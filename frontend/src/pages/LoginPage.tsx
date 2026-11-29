@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Form, Input, Button, Card, Typography, message, Layout, Modal, Tag, Tooltip } from 'antd';
 import {
   UserOutlined,
@@ -17,10 +18,20 @@ const { Title, Text } = Typography;
 
 const LoginPage: React.FC = () => {
   const [form] = Form.useForm();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
   const isDemo = useDemoMode();
+
+  useEffect(() => {
+    const prefilledEmail =
+      (location.state as any)?.email ||
+      new URLSearchParams(location.search).get('email');
+    if (prefilledEmail) {
+      form.setFieldsValue({ username: prefilledEmail });
+    }
+  }, [location, form]);
 
   useEffect(() => {
     if (isDemo) {
