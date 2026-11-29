@@ -31,8 +31,9 @@ export class AuthController {
   @Post('login')
   async login(@Body() body: any, @Req() req: any) {
     const ip = this.rateLimitService.getClientIp(req);
-    const username = this.rateLimitService.normalizeIdentifier(body?.username);
-    const user = await this.authService.validateUser(body?.username, body?.password);
+    const rawIdentifier = body?.username ?? body?.email;
+    const username = this.rateLimitService.normalizeIdentifier(rawIdentifier);
+    const user = await this.authService.validateUser(username, body?.password);
 
     if (!user) {
       // Record failure for IP

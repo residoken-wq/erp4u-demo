@@ -60,6 +60,7 @@ const PriceListsPage = React.lazy(() => import('./pages/PriceListPage'));
 const UsersPage = React.lazy(() => import('./pages/UsersPage'));
 const UserGroupsPage = React.lazy(() => import('./pages/UserGroupsPage'));
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
+const ActivatePage = React.lazy(() => import('./pages/ActivatePage'));
 const InventoryPage = React.lazy(() => import('./pages/InventoryPage'));
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
 const DeliveriesManagementPage = React.lazy(() => import('./pages/DeliveriesManagementPage'));
@@ -499,6 +500,7 @@ const AppShell: React.FC<AppShellProps> = ({
             )}
             <Routes>
                 <Route path="/login" element={!isAuthenticated ? <LoginPage /> : <Navigate to="/" />} />
+                <Route path="/activate" element={<ActivatePage />} />
                 <Route path="/portal/quote/:uuid" element={<PortalQuotePage />} />
                 <Route path="/portal/po/:uuid" element={<PortalPurchasePage />} />
                 <Route path="/portal/recruitment/:token" element={<PortalRecruitmentPage />} />
