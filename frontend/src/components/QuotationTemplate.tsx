@@ -3,6 +3,7 @@ import { Row, Col, Typography, Table, Tag, Image } from 'antd';
 import { CheckCircleFilled } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { cleanComboDescription } from '../utils/productDescription';
+import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 
 const { Title, Text } = Typography;
 
@@ -22,7 +23,11 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
     const finalAmount = remainingAmount > 0 ? remainingAmount : Number(data.total_amount);
 
     const customerName = data.customer?.name || data.customer_name || data.receiver_name || 'Khách lẻ';
-    const qrLink = `https://img.vietqr.io/image/ACB-0000000000-compact2.jpg?amount=${Math.floor(finalAmount)}&addInfo=${data.order_code}&accountName=CTY TNHH SAN XUAT MAU`;
+    const bankInfo = getCompanyBankInfo(data.company_info || data.companyConfig);
+    const qrLink = generateVietQRUrl(bankInfo, {
+        amount: Math.floor(finalAmount),
+        orderCode: data.order_code,
+    });
 
     return (
         <div className="quotation-print-container" style={{ padding: 24, background: '#fff', fontSize: 13, fontFamily: "'Inter', sans-serif", color: '#1f2937' }}>
@@ -54,10 +59,10 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                 <Col span={12}>
                     <div style={{ background: '#f8fafc', padding: 15, borderRadius: 8, height: '100%', border: '1px solid #e2e8f0' }}>
                         <h4 style={{ marginTop: 0, color: '#1e3a8a', borderBottom: '1px solid #cbd5e1', paddingBottom: 5, textTransform: 'uppercase', fontFamily: "'Outfit', sans-serif" }}>BÊN BÁN</h4>
-                        <p style={{ marginBottom: 5 }}><b>CÔNG TY TNHH SẢN XUẤT MẪU</b></p>
+                        <p style={{ marginBottom: 5 }}><b>{bankInfo.companyName || 'CÔNG TY TNHH ERP4U'}</b></p>
                         <p style={{ marginBottom: 5 }}>📍 Số 123 Đường Demo, Phường Demo, Quận 1, TP. Hồ Chí Minh</p>
                         <p style={{ marginBottom: 5 }}>📞 1900-0000 - 0900000001</p>
-                        <p style={{ marginBottom: 5 }}><b>MST:</b> 0000000000</p>
+                        {bankInfo.hasTaxCode && <p style={{ marginBottom: 5 }}><b>MST:</b> {bankInfo.taxCode}</p>}
                         <p style={{ marginBottom: 5 }}><b>Email:</b> {(data.assigned_to?.email || data.created_by?.email || data.sale_agent?.email || data.sale_email)?.trim() || 'support@example.com'}</p>
                         <p style={{ marginBottom: 0 }}><b>Sale Agent:</b> {data.assigned_to?.full_name || data.created_by?.full_name || data.created_by?.name || data.sale_agent?.name || data.sale_name || '...'} - {data.assigned_to?.phone || data.created_by?.phone || data.sale_agent?.phone || data.sale_phone || '...'}</p>
                     </div>
@@ -208,16 +213,23 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                             <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
                             <div style={{ fontSize: 18, fontWeight: '800', color: '#389e0d' }}>{(Number(data.total_amount) - paidAmount).toLocaleString()} ₫</div>
                         </div>
-                        <div style={{ fontSize: 11, lineHeight: 1.6, textAlign: 'left', marginBottom: 15 }}>
-                            <div><b>ACB - TP.HCM</b></div>
-                            <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>0000000000</span></div>
-                            <div>Chủ TK: CTY TNHH SAN XUAT MAU</div>
-                            <div>Nội dung: <b>{data.order_code}</b></div>
-                        </div>
-                        
-                        <div style={{ marginBottom: 5, fontSize: 11, color: '#666' }}>Quét mã để thanh toán</div>
-                        <Image src={qrLink} width={150} preview={false} />
-                        <div style={{ marginTop: 5, fontWeight: 'bold', color: '#272F72', fontSize: 12 }}>ERP4U PAYMENT</div>
+                        {bankInfo.hasBankInfo && qrLink ? (
+                            <>
+                                <div style={{ fontSize: 11, lineHeight: 1.6, textAlign: 'left', marginBottom: 15 }}>
+                                    {bankInfo.bankName && <div><b>{bankInfo.bankName}</b></div>}
+                                    <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>{bankInfo.bankAccount}</span></div>
+                                    {bankInfo.bankHolder && <div>Chủ TK: {bankInfo.bankHolder}</div>}
+                                    <div>Nội dung: <b>{data.order_code}</b></div>
+                                </div>
+                                <div style={{ marginBottom: 5, fontSize: 11, color: '#666' }}>Quét mã để thanh toán</div>
+                                <Image src={qrLink} width={150} preview={false} />
+                                <div style={{ marginTop: 5, fontWeight: 'bold', color: '#272F72', fontSize: 12 }}>ERP4U PAYMENT</div>
+                            </>
+                        ) : (
+                            <div style={{ padding: '8px 12px', background: '#fffbe6', border: '1px dashed #ffe58f', borderRadius: 4, color: '#d48806', fontSize: 12, marginBottom: 10 }}>
+                                {bankInfo.reminderMessage}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

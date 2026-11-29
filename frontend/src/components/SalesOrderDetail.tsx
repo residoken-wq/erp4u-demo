@@ -416,7 +416,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             r7.getCell(5).alignment = { wrapText: true };
 
             // Row 8: MST / Phone
-            const r8 = sheet.addRow(['MST: 0000000000', '', '', '', 'SĐT: ' + (form.getFieldValue('contact_phone') || initialData?.customer?.phone || '')]);
+            const sellerTax = initialData?.company_info?.COMPANY_TAX_CODE && !/^0+$/.test(initialData.company_info.COMPANY_TAX_CODE)
+                ? 'MST: ' + initialData.company_info.COMPANY_TAX_CODE
+                : '';
+            const r8 = sheet.addRow([sellerTax, '', '', '', 'SĐT: ' + (form.getFieldValue('contact_phone') || initialData?.customer?.phone || '')]);
             sheet.mergeCells('A8:D8');
             sheet.mergeCells('E8:H8');
 

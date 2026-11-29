@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Customer, CustomerType } from './customer.entity';
@@ -12,7 +12,26 @@ import { SalesOrder } from '../sales/sales-order.entity';
 import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
+import { SystemService } from '../system/system.service';
 import * as crypto from 'crypto';
+
+export function normalizeCustomerPhone(phone?: string | null): string | null {
+    if (!phone) return null;
+    let p = String(phone).replace(/[\s.\-()]/g, '').trim();
+    if (!p) return null;
+    if (p.startsWith('+84')) {
+        p = '0' + p.slice(3);
+    } else if (p.startsWith('84') && p.length >= 11) {
+        p = '0' + p.slice(2);
+    }
+    return p;
+}
+
+export function normalizeCustomerEmail(email?: string | null): string | null {
+    if (!email) return null;
+    const cleaned = String(email).trim().toLowerCase();
+    return cleaned || null;
+}
 
 @Injectable()
 export class CustomersService {
@@ -29,6 +48,8 @@ export class CustomersService {
         private transRepo: Repository<Transaction>,
         @InjectRepository(PortalSession)
         private sessionRepo: Repository<PortalSession>,
+        @Optional()
+        private systemService?: SystemService,
     ) { }
 
     async create(data: any) {
@@ -40,16 +61,25 @@ export class CustomersService {
         const existing = await this.customerRepo.findOne({ where: { code: data.code } });
         if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + data.code);
 
-        if (data.phone) {
-            const existingPhone = await this.customerRepo.findOne({ where: { phone: data.phone } });
-            if (existingPhone) {
-                throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${existingPhone.name} (${existingPhone.code})`);
+        const normalizedPhone = normalizeCustomerPhone(data.phone);
+        const normalizedEmail = normalizeCustomerEmail(data.email);
+        if (data.phone) data.phone = normalizedPhone;
+        if (data.email) data.email = normalizedEmail;
+
+        const policy = await this.getDuplicatePolicy();
+
+        let existingPhone: Customer | null = null;
+        if (normalizedPhone) {
+            existingPhone = await this.customerRepo.findOne({ where: { phone: normalizedPhone } });
+            if (existingPhone && policy === 'block') {
+                throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${existingPhone.code}`);
             }
         }
-        if (data.email) {
-            const existingEmail = await this.customerRepo.findOne({ where: { email: data.email } });
-            if (existingEmail) {
-                throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${existingEmail.name} (${existingEmail.code})`);
+        let existingEmail: Customer | null = null;
+        if (normalizedEmail) {
+            existingEmail = await this.customerRepo.findOne({ where: { email: normalizedEmail } });
+            if (existingEmail && policy === 'block') {
+                throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${existingEmail.code}`);
             }
         }
 
@@ -66,7 +96,30 @@ export class CustomersService {
             parent: parent,
             contacts: data.contacts?.map((c: any) => this.contactRepo.create(c) as unknown as CustomerContact) || []
         });
-        return this.customerRepo.save(customer);
+        const saved = await this.customerRepo.save(customer);
+
+        const warnings: string[] = [];
+        if (existingPhone) {
+            warnings.push(`Số điện thoại đã tồn tại ở khách hàng: ${existingPhone.code}`);
+        }
+        if (existingEmail) {
+            warnings.push(`Email đã tồn tại ở khách hàng: ${existingEmail.code}`);
+        }
+        if (warnings.length > 0) {
+            (saved as any).warning = warnings.join('; ');
+            (saved as any).duplicate_codes = [existingPhone?.code, existingEmail?.code].filter(Boolean);
+        }
+
+        return saved;
+    }
+
+    private async getDuplicatePolicy(): Promise<string> {
+        try {
+            const val = await this.systemService?.getValue('CUSTOMER_DUPLICATE_POLICY');
+            return (val || 'warn').toLowerCase().trim();
+        } catch {
+            return 'warn';
+        }
     }
 
     // --- AUTO-GENERATE CUSTOMER CODE ---
@@ -306,6 +359,36 @@ export class CustomersService {
             }
         }
 
+        if (info.phone !== undefined) {
+            info.phone = normalizeCustomerPhone(info.phone);
+            if (info.phone) {
+                const dupPhone = await this.customerRepo.createQueryBuilder('c')
+                    .where('c.phone = :phone AND c.id != :id', { phone: info.phone, id })
+                    .getOne();
+                if (dupPhone) {
+                    const policy = await this.getDuplicatePolicy();
+                    if (policy === 'block') {
+                        throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${dupPhone.code}`);
+                    }
+                }
+            }
+        }
+
+        if (info.email !== undefined) {
+            info.email = normalizeCustomerEmail(info.email);
+            if (info.email) {
+                const dupEmail = await this.customerRepo.createQueryBuilder('c')
+                    .where('c.email = :email AND c.id != :id', { email: info.email, id })
+                    .getOne();
+                if (dupEmail) {
+                    const policy = await this.getDuplicatePolicy();
+                    if (policy === 'block') {
+                        throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${dupEmail.code}`);
+                    }
+                }
+            }
+        }
+
         Object.assign(customer, info);
         return this.customerRepo.save(customer);
     }
@@ -324,20 +407,23 @@ export class CustomersService {
     }
 
     async checkDuplicate(params: { phone?: string; email?: string; excludeId?: number }) {
-        if (params.phone) {
-            const query = this.customerRepo.createQueryBuilder('c').where('c.phone = :phone', { phone: params.phone });
+        const phone = normalizeCustomerPhone(params.phone);
+        const email = normalizeCustomerEmail(params.email);
+
+        if (phone) {
+            const query = this.customerRepo.createQueryBuilder('c').where('c.phone = :phone', { phone });
             if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
             const existing = await query.getOne();
             if (existing) {
-                return { hasDuplicate: true, duplicateType: 'phone' as const, customer: { id: existing.id, code: existing.code, name: existing.name } };
+                return { hasDuplicate: true, duplicateType: 'phone' as const, customer: { id: existing.id, code: existing.code } };
             }
         }
-        if (params.email) {
-            const query = this.customerRepo.createQueryBuilder('c').where('c.email = :email', { email: params.email });
+        if (email) {
+            const query = this.customerRepo.createQueryBuilder('c').where('c.email = :email', { email });
             if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
             const existing = await query.getOne();
             if (existing) {
-                return { hasDuplicate: true, duplicateType: 'email' as const, customer: { id: existing.id, code: existing.code, name: existing.name } };
+                return { hasDuplicate: true, duplicateType: 'email' as const, customer: { id: existing.id, code: existing.code } };
             }
         }
         return { hasDuplicate: false };

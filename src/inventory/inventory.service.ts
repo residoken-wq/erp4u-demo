@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull } from 'typeorm';
+import { Repository, In, IsNull, EntityManager } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from './entities/goods-receipt.entity';
@@ -100,6 +100,14 @@ export class InventoryService {
     return this.historyRepo.find({ order: { created_at: 'DESC' }, take: 100 });
   }
 
+  async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {
+    const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+    const stock = await stockRepo.findOne({
+      where: { item_type: itemType, item_id: itemId, warehouse_code: warehouseCode }
+    });
+    return Number(stock?.quantity || 0);
+  }
+
   async adjustStock(
     type: 'IMPORT' | 'EXPORT',
     itemType: 'PRODUCT' | 'MATERIAL',
@@ -108,31 +116,37 @@ export class InventoryService {
     refCode: string,
     note: string,
     warehouse: string, // <--- Tham số mới
-    updated_by: string = 'System' // <--- MỚI
+    updated_by: string = 'System', // <--- MỚI
+    manager?: EntityManager,
   ) {
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
+
+    const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+    const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
+    const materialRepo = manager ? manager.getRepository(Material) : this.materialRepo;
+    const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
 
     let masterItem: any;
     let itemCode = '';
 
     // 1. Kiểm tra Item Master
     if (itemType === 'PRODUCT') {
-      masterItem = await this.productRepo.findOne({ where: { id: itemId } });
+      masterItem = await productRepo.findOne({ where: { id: itemId } });
       if (!masterItem) throw new BadRequestException('SP không tồn tại');
       itemCode = masterItem.sku;
     } else {
-      masterItem = await this.materialRepo.findOne({ where: { id: itemId } });
+      masterItem = await materialRepo.findOne({ where: { id: itemId } });
       if (!masterItem) throw new BadRequestException('NPL không tồn tại');
       itemCode = masterItem.code;
     }
 
     // 2. Lấy hoặc Tạo record tồn kho cho KHO CỤ THỂ
-    let stockRecord = await this.stockRepo.findOne({
+    let stockRecord = await stockRepo.findOne({
       where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse }
     });
 
     if (!stockRecord) {
-      stockRecord = this.stockRepo.create({
+      stockRecord = stockRepo.create({
         item_type: itemType, item_id: itemId, warehouse_code: warehouse, quantity: 0
       });
     }
@@ -144,23 +158,23 @@ export class InventoryService {
     // Nếu xuất quá tồn kho (tùy nghiệp vụ, ở đây cho phép âm hoặc chặn)
     // if (stockRecord.quantity < 0) throw new BadRequestException('Không đủ tồn kho để xuất');
 
-    await this.stockRepo.save(stockRecord);
+    await stockRepo.save(stockRecord);
 
     // 4. Cập nhật Tổng Tồn vào Master (để hiển thị nhanh - Bỏ qua KHO_MAU)
     // Tính tổng lại từ bảng inventory_stock cho chính xác
-    const allStocks = await this.stockRepo.find({ where: { item_type: itemType, item_id: itemId } });
+    const allStocks = await stockRepo.find({ where: { item_type: itemType, item_id: itemId } });
     const totalQty = allStocks
       .filter(s => s.warehouse_code !== 'KHO_MAU')
       .reduce((sum, s) => sum + Number(s.quantity), 0);
 
     if (itemType === 'PRODUCT') {
-      await this.productRepo.update(itemId, { quantity_in_stock: totalQty });
+      await productRepo.update(itemId, { quantity_in_stock: totalQty });
     } else {
-      await this.materialRepo.update(itemId, { quantity_in_stock: totalQty });
+      await materialRepo.update(itemId, { quantity_in_stock: totalQty });
     }
 
     // 5. Ghi Log
-    const history = this.historyRepo.create({
+    const history = historyRepo.create({
       type, item_type: itemType, item_id: itemId, item_code: itemCode,
       quantity: quantity,
       balance_after: stockRecord.quantity, // Balance của riêng kho này
@@ -170,7 +184,7 @@ export class InventoryService {
       updated_by
     });
 
-    return this.historyRepo.save(history);
+    return historyRepo.save(history);
   }
 
   // --- CHUYỂN ĐỔI BTP (BTP REPURPOSING) ---

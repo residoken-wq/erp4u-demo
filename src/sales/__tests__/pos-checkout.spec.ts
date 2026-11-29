@@ -1,0 +1,316 @@
+import { SalesService } from '../sales.service';
+import { SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
+import { BadRequestException } from '@nestjs/common';
+import { Customer } from '../../customers/customer.entity';
+import { InventoryStock } from '../../inventory/inventory-stock.entity';
+import { SalesOrder } from '../sales-order.entity';
+import { SalesOrderItem } from '../sales-order-item.entity';
+import { Transaction } from '../../finance/transaction.entity';
+
+describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
+  let service: SalesService;
+  let mockOrderRepo: any;
+  let mockItemRepo: any;
+  let mockProductsService: any;
+  let mockInventoryService: any;
+  let mockSystemService: any;
+  let mockTransRepo: any;
+  let mockDataSource: any;
+  let mockManager: any;
+  let mockStockRepo: any;
+  let mockCustomerRepo: any;
+
+  beforeEach(() => {
+    mockCustomerRepo = {
+      findOne: jest.fn().mockResolvedValue({ id: 10, name: 'Khách VIP' }),
+    };
+
+    mockStockRepo = {
+      findOne: jest.fn().mockResolvedValue({ quantity: 100 }),
+    };
+
+    const savedOrders: any[] = [];
+    mockOrderRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      create: jest.fn((o) => ({ id: savedOrders.length + 1, ...o })),
+      save: jest.fn(async (o) => {
+        const item = { id: o.id || savedOrders.length + 1, ...o };
+        savedOrders.push(item);
+        return item;
+      }),
+      createQueryBuilder: jest.fn(() => ({
+        where: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(null),
+      })),
+    };
+
+    mockItemRepo = {
+      create: jest.fn((i) => ({ id: Math.floor(Math.random() * 1000), ...i })),
+      save: jest.fn(async (i) => i),
+    };
+
+    mockTransRepo = {
+      create: jest.fn((t) => ({ id: 1, ...t })),
+      save: jest.fn(async (t) => ({ id: 1, ...t })),
+      find: jest.fn().mockResolvedValue([]),
+    };
+
+    mockProductsService = {
+      findOne: jest.fn(async (id) => ({
+        id,
+        sku: `SKU-${id}`,
+        name: `Sản phẩm ${id}`,
+        base_price: 50000,
+        product_type: 'STANDARD',
+      })),
+      findOneBySku: jest.fn(async (sku) => ({
+        id: 101,
+        sku,
+        name: `Sản phẩm ${sku}`,
+        base_price: 50000,
+        product_type: 'STANDARD',
+      })),
+      getComboComponents: jest.fn().mockResolvedValue([]),
+      update: jest.fn(),
+    };
+
+    mockInventoryService = {
+      adjustStock: jest.fn(async () => ({})),
+      getAllStocks: jest.fn().mockResolvedValue([]),
+      getStockQuantity: jest.fn().mockResolvedValue(100),
+    };
+
+    mockSystemService = {
+      getValue: jest.fn(async (key: string) => {
+        if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'false';
+        return null;
+      }),
+      logAction: jest.fn(async () => ({})),
+    };
+
+    mockManager = {
+      getRepository: jest.fn((entity: any) => {
+        if (entity === Customer) return mockCustomerRepo;
+        if (entity === InventoryStock) return mockStockRepo;
+        if (entity === SalesOrder) return mockOrderRepo;
+        if (entity === SalesOrderItem) return mockItemRepo;
+        if (entity === Transaction) return mockTransRepo;
+        return {
+          findOne: jest.fn(),
+          save: jest.fn(async (x) => x),
+          create: jest.fn((x) => x),
+        };
+      }),
+      query: jest.fn(),
+    };
+
+    mockDataSource = {
+      options: { type: 'better-sqlite3' },
+      transaction: jest.fn(async (cb: (mgr: any) => Promise<any>) => {
+        return await cb(mockManager);
+      }),
+    };
+
+    const mockChecklistRepo = {
+      findOne: jest.fn().mockResolvedValue({ id: 1, items: [] }),
+      create: jest.fn((c) => ({ id: 1, ...c })),
+      save: jest.fn(async (c) => ({ id: 1, ...c })),
+      delete: jest.fn(),
+    };
+    const mockChecklistItemRepo = {
+      create: jest.fn((i) => ({ id: 1, ...i })),
+      save: jest.fn(async (i) => i),
+      delete: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
+    };
+
+    service = new SalesService(
+      mockOrderRepo,
+      mockItemRepo,
+      {} as any,
+      {} as any,
+      { delete: jest.fn() } as any,
+      mockChecklistRepo as any,
+      mockChecklistItemRepo as any,
+      mockSystemService,
+      mockTransRepo,
+      {} as any,
+      {} as any,
+      {} as any,
+      { delete: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      mockProductsService,
+      mockInventoryService,
+      {} as any,
+      { create: jest.fn() } as any,
+      { createSOProject: jest.fn(), cancelSOProject: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      undefined,
+      undefined,
+      undefined,
+      { hasAny: jest.fn().mockResolvedValue(true) } as any,
+      mockDataSource as any,
+    );
+  });
+
+  describe('POS Checkout Success Flow', () => {
+    it('creates 1 order (COMPLETED, PAID) + receipts + inventory deducted', async () => {
+      const dto = {
+        customer_name: 'Khách lẻ Test',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 2 }],
+        payments: [{ method: 'CASH', amount: 100000 }],
+        client_request_id: 'REQ-SUCCESS-01',
+      };
+
+      const result = await service.posCheckout(dto, { username: 'cashier1' });
+
+      expect(result).toBeDefined();
+      expect(result.status).toBe(SalesOrderStatus.COMPLETED);
+      expect(result.payment_status).toBe(PaymentStatus.PAID);
+      expect(result.paid_amount).toBe(100000);
+      expect(result.total_amount).toBe(100000);
+
+      // Verify transaction / receipt created
+      expect(mockTransRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'INCOME',
+          status: 'COMPLETED',
+          amount: 100000,
+          reference_code: expect.any(String),
+          partner_name: 'Khách lẻ Test',
+        }),
+      );
+      expect(mockTransRepo.save).toHaveBeenCalled();
+
+      // Verify stock export deducted in KHO_TP within transaction manager
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledWith(
+        'EXPORT',
+        'PRODUCT',
+        101,
+        2,
+        'POS-CHECKOUT',
+        expect.any(String),
+        'KHO_TP',
+        'cashier1',
+        mockManager,
+      );
+    });
+  });
+
+  describe('POS Checkout Fail Midway & Rollback', () => {
+    it('rolls back completely when stock deduction fails on item 2', async () => {
+      // First item succeeds, second item fails during adjustStock
+      mockInventoryService.adjustStock
+        .mockResolvedValueOnce({}) // item 1 succeeds
+        .mockRejectedValueOnce(new Error('Lỗi trừ kho vật lý')); // item 2 fails
+
+      const dto = {
+        customer_name: 'Khách lẻ Test',
+        items: [
+          { product_id: 101, sku: 'SKU-101', quantity: 1 },
+          { product_id: 102, sku: 'SKU-102', quantity: 1 },
+        ],
+        payments: [{ method: 'CASH', amount: 100000 }],
+        client_request_id: 'REQ-FAIL-01',
+      };
+
+      await expect(service.posCheckout(dto, { username: 'cashier1' })).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // Verify order save did not complete after failure
+      expect(mockTransRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Negative stock policy check', () => {
+    it('throws 400 and prevents checkout when stock is insufficient and ALLOW_NEGATIVE_STOCK_POS=false', async () => {
+      mockInventoryService.getStockQuantity.mockResolvedValueOnce(2); // only 2 in stock
+      mockSystemService.getValue.mockResolvedValueOnce('false');
+
+      const dto = {
+        customer_name: 'Khách lẻ',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 10 }], // requested 10
+        payments: [{ method: 'CASH', amount: 500000 }],
+        client_request_id: 'REQ-STOCK-01',
+      };
+
+      await expect(service.posCheckout(dto)).rejects.toThrow(BadRequestException);
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('allows checkout when ALLOW_NEGATIVE_STOCK_POS=true even if stock is insufficient', async () => {
+      mockInventoryService.getStockQuantity.mockResolvedValueOnce(2);
+      mockSystemService.getValue.mockResolvedValueOnce('true');
+
+      const dto = {
+        customer_name: 'Khách lẻ',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 10 }],
+        payments: [{ method: 'CASH', amount: 500000 }],
+        client_request_id: 'REQ-STOCK-ALLOW-01',
+      };
+
+      const result = await service.posCheckout(dto);
+      expect(result.status).toBe(SalesOrderStatus.COMPLETED);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalled();
+    });
+  });
+
+  describe('Idempotency with client_request_id', () => {
+    it('returns existing order on duplicate client_request_id without creating a new order', async () => {
+      const dto = {
+        customer_name: 'Khách lẻ Test Idempotency',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id: 'IDEMPOTENCY-KEY-001',
+      };
+
+      const order1 = await service.posCheckout(dto);
+      expect(order1).toBeDefined();
+
+      const order2 = await service.posCheckout(dto);
+      expect(order2).toBe(order1);
+
+      // Inventory adjust was called only once for the first execution
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Payment validation', () => {
+    it('throws 400 when payments are missing or total paid is less than final total', async () => {
+      const dtoNoPayments = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+        payments: [],
+      };
+      await expect(service.posCheckout(dtoNoPayments as any)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      const dtoInsufficientPayment = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 2 }], // 100,000
+        payments: [{ method: 'CASH', amount: 40000 }], // only 40,000
+      };
+      await expect(service.posCheckout(dtoInsufficientPayment as any)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('Server pricing enforcement', () => {
+    it('ignores client unit_price for regular user and uses server base_price', async () => {
+      const dto = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1, unit_price: 1000 }], // Client says 1,000
+        payments: [{ method: 'CASH', amount: 1000 }], // Client only pays 1,000, but server base_price is 50,000
+      };
+
+      // Regular staff should not be able to override price, so total is 50,000 and 1,000 is insufficient
+      await expect(
+        service.posCheckout(dto as any, { role: 'staff', username: 'staff1' }),
+      ).rejects.toThrow(/Số tiền thanh toán không đủ/);
+    });
+  });
+});

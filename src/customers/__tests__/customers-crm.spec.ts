@@ -1,4 +1,4 @@
-import { CustomersService } from '../customers.service';
+import { CustomersService, normalizeCustomerPhone, normalizeCustomerEmail } from '../customers.service';
 import { CustomerType } from '../customer.entity';
 import { BadRequestException } from '@nestjs/common';
 
@@ -8,6 +8,7 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
   let mockContactRepo: any;
   let mockCommentRepo: any;
   let mockTransRepo: any;
+  let mockSystemService: any;
 
   beforeEach(() => {
     mockCustomerRepo = {
@@ -44,6 +45,9 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
         getMany: jest.fn().mockResolvedValue([]),
       })),
     };
+    mockSystemService = {
+      getValue: jest.fn().mockResolvedValue('warn'),
+    };
 
     service = new CustomersService(
       mockCustomerRepo,
@@ -52,52 +56,100 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
       {} as any,
       mockTransRepo,
       {} as any,
+      mockSystemService,
     );
   });
 
-  describe('create duplicate validation', () => {
-    it('rejects creating customer if phone already exists', async () => {
+  describe('phone & email normalization', () => {
+    it('normalizes VN phone numbers (+84, dots, dashes, spaces)', () => {
+      expect(normalizeCustomerPhone('+84 90 123 4567')).toBe('0901234567');
+      expect(normalizeCustomerPhone('090.123.4567')).toBe('0901234567');
+      expect(normalizeCustomerPhone('090-123-4567')).toBe('0901234567');
+      expect(normalizeCustomerPhone('+84901234567')).toBe('0901234567');
+      expect(normalizeCustomerPhone('84901234567')).toBe('0901234567');
+      expect(normalizeCustomerPhone(undefined)).toBeNull();
+    });
+
+    it('normalizes email (trim and lowercase)', () => {
+      expect(normalizeCustomerEmail('  User@Example.COM  ')).toBe('user@example.com');
+      expect(normalizeCustomerEmail(undefined)).toBeNull();
+    });
+  });
+
+  describe('create duplicate validation (CUSTOMER_DUPLICATE_POLICY)', () => {
+    it('under warn mode (default), saves customer with warning if phone duplicate exists', async () => {
+      mockSystemService.getValue.mockResolvedValueOnce('warn');
       mockCustomerRepo.findOne.mockResolvedValueOnce(null); // code check
-      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 5, name: 'Khách hàng Cũ 01', code: 'KH-001' }); // phone check
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 5, code: 'KH-001' }); // phone check
+
+      const res = await service.create({
+        code: 'KH-NEW',
+        name: 'Khách hàng Mới',
+        phone: '+84 90 123 4567',
+      });
+
+      expect(res).toBeDefined();
+      expect((res as any).warning).toContain('KH-001');
+      expect(mockCustomerRepo.save).toHaveBeenCalled();
+    });
+
+    it('under block mode, throws BadRequestException if phone already exists', async () => {
+      mockSystemService.getValue.mockResolvedValueOnce('block');
+      mockCustomerRepo.findOne.mockResolvedValueOnce(null); // code check
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 5, code: 'KH-001' }); // phone check
 
       await expect(
         service.create({
           code: 'KH-NEW',
           name: 'Khách hàng Mới',
-          phone: '0900000001',
+          phone: '0901234567',
         }),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('rejects creating customer if email already exists', async () => {
+    it('under block mode, throws BadRequestException if email already exists', async () => {
+      mockSystemService.getValue.mockResolvedValueOnce('block');
       mockCustomerRepo.findOne.mockResolvedValueOnce(null); // code check
       mockCustomerRepo.findOne.mockResolvedValueOnce(null); // phone check
-      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 6, name: 'Khách hàng Cũ 02', code: 'KH-002' }); // email check
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 6, code: 'KH-002' }); // email check
 
       await expect(
         service.create({
           code: 'KH-NEW2',
           name: 'Khách hàng Mới 2',
           phone: '0900000002',
-          email: 'test@example.com',
+          email: 'Test@Example.COM',
         }),
       ).rejects.toThrow(BadRequestException);
     });
   });
 
   describe('checkDuplicate', () => {
-    it('returns hasDuplicate=true when phone matches an existing customer', async () => {
+    it('returns hasDuplicate=true with minimal info (id, code only) when phone matches', async () => {
       const qb = {
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
-        getOne: jest.fn().mockResolvedValueOnce({ id: 7, code: 'KH-007', name: 'Khách Đã Có' }),
+        getOne: jest.fn().mockResolvedValueOnce({ id: 7, code: 'KH-007', name: 'Khách Đã Có', phone: '0900000007' }),
       };
       mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(qb);
 
-      const res = await service.checkDuplicate({ phone: '0900000007' });
+      const res = await service.checkDuplicate({ phone: '+84 900 000 007' });
       expect(res.hasDuplicate).toBe(true);
       expect(res.duplicateType).toBe('phone');
-      expect(res.customer?.code).toBe('KH-007');
+      expect(res.customer).toEqual({ id: 7, code: 'KH-007' });
+      expect((res.customer as any).phone).toBeUndefined();
+    });
+
+    it('returns hasDuplicate=false when no match found', async () => {
+      const qb = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValueOnce(null),
+      };
+      mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+      const res = await service.checkDuplicate({ phone: '0988888888' });
+      expect(res.hasDuplicate).toBe(false);
     });
   });
 

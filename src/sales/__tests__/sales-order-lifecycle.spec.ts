@@ -253,8 +253,8 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
     });
   });
 
-  describe('POS Order creation', () => {
-    it('creates completed POS order with paid transaction and inventory export', async () => {
+  describe('createOrder ignores client COMPLETED or POS shortcuts', () => {
+    it('always creates pending order (SO_PENDING) with UNPAID status and no direct transactions or deductions', async () => {
       const mockProduct = { id: 201, sku: 'POS-ITEM-01', base_price: 50000 };
       mockProductsService.findOneBySku.mockResolvedValue(mockProduct);
 
@@ -267,26 +267,11 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         shipping_fee: 0,
       });
 
-      expect(res.status).toBe(SalesOrderStatus.COMPLETED);
-      expect(res.payment_status).toBe(PaymentStatus.PAID);
-      expect(res.paid_amount).toBe(100000);
-      expect(mockTransRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'INCOME',
-          status: 'COMPLETED',
-          amount: 100000,
-        }),
-      );
-      expect(mockInventoryService.adjustStock).toHaveBeenCalledWith(
-        'EXPORT',
-        'PRODUCT',
-        201,
-        2,
-        expect.any(String),
-        expect.any(String),
-        'KHO_TP',
-        'POS',
-      );
+      expect(res.status).toBe(SalesOrderStatus.SO_PENDING);
+      expect(res.payment_status).toBe(PaymentStatus.UNPAID);
+      expect(res.paid_amount).toBe(0);
+      expect(mockTransRepo.save).not.toHaveBeenCalled();
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
     });
   });
 });

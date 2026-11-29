@@ -8,6 +8,7 @@ import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import { getVietQRBankCode } from '../utils/vietqr';
+import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import PackageLockedPage from './PackageLockedPage';
 import ReactQuill from 'react-quill';
@@ -210,15 +211,16 @@ const PortalQuotePage: React.FC = () => {
         const vatAddress = data.customer?.legal_address || data.vat_address || customerAddress;
 
         // Dynamic Company / Seller Info
-        const sellerName = data.company_info?.COMPANY_NAME || 'CÔNG TY TNHH SẢN XUẤT MẪU';
+        const bankInfo = getCompanyBankInfo(data.company_info);
+        const sellerName = bankInfo.companyName || 'CONIX ERP4U';
         const sellerAddress = data.company_info?.COMPANY_ADDRESS || 'Số 123 Đường Demo, Phường Demo, Quận 1, TP. HCM, VN';
         const sellerPhone = data.company_info?.COMPANY_PHONE || '1900-0000 - 0900000001';
-        const sellerTaxCode = data.company_info?.COMPANY_TAX_CODE || '0000000000';
+        const sellerTaxCode = bankInfo.taxCode || '';
         const saleAgentEmail = (data.assigned_to?.email || data.sale_agent?.email || data.sale_email || data.created_by?.email)?.trim();
         const sellerEmail = saleAgentEmail || data.company_info?.COMPANY_EMAIL || 'support@example.com';
-        const sellerBankName = data.company_info?.COMPANY_BANK_NAME || 'ACB - TP.HCM';
-        const sellerBankAccount = data.company_info?.COMPANY_BANK_ACCOUNT || '0000000000';
-        const sellerBankHolder = data.company_info?.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU';
+        const sellerBankName = bankInfo.bankName || '';
+        const sellerBankAccount = bankInfo.bankAccount || '';
+        const sellerBankHolder = bankInfo.bankHolder || '';
         
         const bannerUrl = data.print_header_banner
             ? (data.print_header_banner.startsWith('/uploads/') ? `${API_URL}/upload/files/${data.print_header_banner.replace('/uploads/', '')}` : data.print_header_banner)
@@ -1218,12 +1220,18 @@ const PortalQuotePage: React.FC = () => {
                                 <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
                                 <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{(Number(data.total_amount) - Number(data.paid_amount)).toLocaleString()} ₫</div>
                             </div>
-                            <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-                                <div><b>ACB - TP.HCM</b></div>
-                                <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>0000000000</span></div>
-                                <div>Chủ TK: CTY TNHH SAN XUAT MAU</div>
-                                <div>Nội dung: <b>{data.order_code}</b></div>
-                            </div>
+                            {bankInfo.hasBankInfo ? (
+                                <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                                    {bankInfo.bankName && <div><b>{bankInfo.bankName}</b></div>}
+                                    <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>{bankInfo.bankAccount}</span></div>
+                                    {bankInfo.bankHolder && <div>Chủ TK: {bankInfo.bankHolder}</div>}
+                                    <div>Nội dung: <b>{data.order_code}</b></div>
+                                </div>
+                            ) : (
+                                <div style={{ padding: '6px 8px', background: '#fffbe6', borderRadius: 4, color: '#d48806', fontSize: 12 }}>
+                                    {bankInfo.reminderMessage}
+                                </div>
+                            )}
                         </Card>
                     </Col>
                     </>
@@ -1732,10 +1740,10 @@ const PortalQuotePage: React.FC = () => {
                                     qrAmount = remaining > 0 ? remaining : 0;
                                 }
                                 
-                                const sellerBankName = data.company_info?.COMPANY_BANK_NAME || 'ACB - TP.HCM';
-                                const sellerBankAccount = data.company_info?.COMPANY_BANK_ACCOUNT || '0000000000';
-                                const sellerBankHolder = data.company_info?.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU';
-                                const rawBankCode = getVietQRBankCode(sellerBankName);
+                                const sellerBankName = bankInfo.bankName || '';
+                                const sellerBankAccount = bankInfo.bankAccount || '';
+                                const sellerBankHolder = bankInfo.bankHolder || '';
+                                const rawBankCode = bankInfo.bankCode || 'ACB';
                                 
                                 const pendingDrafts = (data.payments || []).filter((p: any) => p.status === 'DRAFT');
                                 const hasPayments = data.payments && data.payments.length > 0;
