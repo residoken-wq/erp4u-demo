@@ -12,6 +12,10 @@ import { CorePackage } from '../common/packages/requires-package.decorator';
 import { WEBSITE_SERVICE, WebsiteMediaUsageBridge } from '../common/extension-points';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 
+const EXCEL_FILE_UPLOAD_OPTIONS = {
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit for Excel imports
+};
+
 @Controller('upload')
 @CorePackage()
 export class UploadController {
@@ -124,7 +128,7 @@ export class UploadController {
 
   @AnyPerm(['INVENTORY', 'create'], ['PRODUCT', 'create'])
   @Post('materials')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadMaterials(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
     if (!file) throw new BadRequestException('Chua chon file!');
     const canViewPurchaseCost = this.permCacheService
@@ -143,7 +147,7 @@ export class UploadController {
 
   @Perm('PRODUCT', 'create')
   @Post('products')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadProducts(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
     if (!file) throw new BadRequestException('Chua chon file!');
     const canViewCost = this.permCacheService
@@ -161,7 +165,7 @@ export class UploadController {
 
   @AnyPerm(['INVENTORY', 'create'], ['PRODUCT', 'create'])
   @Post('boms')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadBoms(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chua chon file!');
     return this.uploadService.importBoms(file.buffer);
@@ -169,7 +173,7 @@ export class UploadController {
 
   @Perm('PRODUCT', 'create')
   @Post('combos')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadCombos(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chua chon file!');
     return this.uploadService.importCombos(file.buffer);
@@ -178,7 +182,7 @@ export class UploadController {
   // --- API IMPORT CUSTOMERS (MOI) ---
   @Perm('SALES', 'create')
   @Post('customers')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadCustomers(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
     return this.uploadService.importCustomers(file.buffer);
@@ -187,7 +191,7 @@ export class UploadController {
   // --- API IMPORT SUPPLIERS (MOI) ---
   @Perm('INVENTORY', 'create')
   @Post('suppliers')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadSuppliers(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
     return this.uploadService.importSuppliers(file.buffer);
@@ -196,7 +200,7 @@ export class UploadController {
   // --- API IMPORT SALES ORDERS (MOI) ---
   @Perm('SALES', 'create')
   @Post('sales')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadSales(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
     return this.uploadService.importSalesOrders(file.buffer);

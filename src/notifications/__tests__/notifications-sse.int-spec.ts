@@ -475,7 +475,7 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
           group_id: 1,
           tid: 'tenant_sse_a',
         },
-        { expiresIn: '1s' },
+        { expiresIn: '3s' },
       );
 
       const conn = await connectSse({
@@ -492,9 +492,9 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
         connClosed = true;
       });
 
-      // Wait for JWT to expire and connection to close (around 1-2s)
+      // Wait for JWT to expire and connection to close (around 3s)
       const start = Date.now();
-      while (!connClosed && Date.now() - start < 3500) {
+      while (!connClosed && Date.now() - start < 6000) {
         await new Promise((r) => setTimeout(r, 100));
       }
 

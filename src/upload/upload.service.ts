@@ -27,6 +27,17 @@ async function streamToBuffer(stream: Readable): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+export const DEFAULT_IMPORT_MAX_ROWS = 5000;
+
+export function getImportMaxRows(): number {
+  const envVal = process.env.IMPORT_MAX_ROWS;
+  if (envVal) {
+    const parsed = parseInt(envVal, 10);
+    if (!isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return DEFAULT_IMPORT_MAX_ROWS;
+}
+
 @Injectable()
 export class UploadService {
   constructor(
@@ -520,14 +531,34 @@ export class UploadService {
   }
 
   private async parseExcelSheet(buffer: Buffer): Promise<Record<string, any>[]> {
+    if (
+      !buffer ||
+      !Buffer.isBuffer(buffer) ||
+      buffer.length < 4 ||
+      buffer[0] !== 0x50 ||
+      buffer[1] !== 0x4b ||
+      buffer[2] !== 0x03 ||
+      buffer[3] !== 0x04
+    ) {
+      throw new BadRequestException(
+        'Chỉ hỗ trợ .xlsx (Excel 2007+). File .xls hãy mở và Lưu thành .xlsx',
+      );
+    }
+
     const workbook = new ExcelJS.Workbook();
     try {
       await workbook.xlsx.load(buffer as any);
     } catch (err: any) {
-      throw new BadRequestException('File Excel không hợp lệ hoặc bị lỗi: ' + (err?.message || err));
+      console.error('Lỗi khi đọc file Excel:', err?.message || err);
+      throw new BadRequestException('File Excel không hợp lệ hoặc bị lỗi.');
     }
     const worksheet = workbook.worksheets[0];
     if (!worksheet) return [];
+
+    const maxRows = getImportMaxRows();
+    if (worksheet.rowCount - 1 > maxRows) {
+      throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
+    }
 
     const headers: { col: number; name: string }[] = [];
     const headerRow = worksheet.getRow(1);
@@ -548,8 +579,13 @@ export class UploadService {
         let val: any = cell.value;
         if (val !== null && val !== undefined) {
           if (typeof val === 'object' && !(val instanceof Date)) {
-            if ('result' in val) {
+            if ('error' in val) {
+              val = null;
+            } else if ('result' in val) {
               val = (val as any).result;
+              if (val && typeof val === 'object' && 'error' in val) {
+                val = null;
+              }
             } else if ('richText' in val && Array.isArray((val as any).richText)) {
               val = (val as any).richText.map((item: any) => item.text || '').join('');
             } else if ('text' in val) {
@@ -563,6 +599,9 @@ export class UploadService {
         }
       }
       if (hasValue) {
+        if (rows.length >= maxRows) {
+          throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
+        }
         rows.push(rowObj);
       }
     }

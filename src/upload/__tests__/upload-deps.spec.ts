@@ -1,5 +1,6 @@
 const sharp = require('sharp');
 import * as ExcelJS from 'exceljs';
+import { BadRequestException } from '@nestjs/common';
 import { UploadService } from '../upload.service';
 
 describe('DEPS2 - Dependency Verification Tests', () => {
@@ -141,6 +142,86 @@ describe('DEPS2 - Dependency Verification Tests', () => {
           email: 'ncc01@example.com',
         }),
       );
+    });
+
+    it('should throw 400 when buffer is not ZIP (e.g. OLE compound file) and not call ExcelJS', async () => {
+      const workbookSpy = jest.spyOn(ExcelJS, 'Workbook');
+      workbookSpy.mockClear();
+
+      const oleBuffer = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+
+      await expect(uploadService.importSuppliers(oleBuffer)).rejects.toThrow(BadRequestException);
+      await expect(uploadService.importSuppliers(oleBuffer)).rejects.toThrow(
+        'Chỉ hỗ trợ .xlsx (Excel 2007+). File .xls hãy mở và Lưu thành .xlsx',
+      );
+
+      expect(workbookSpy).not.toHaveBeenCalled();
+      workbookSpy.mockRestore();
+    });
+
+    it('should ignore cell error values such as { error: "#N/A" } and treat them as empty', async () => {
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Sheet1');
+      sheet.addRow(['Code', 'Name', 'Type', 'Phone', 'Email', 'Address']);
+
+      const row2 = sheet.addRow(['NCC_ERR_1', 'Nhà cung cấp Demo Lỗi', 'MATERIAL', '', 'err@example.com', '123 Đường Test']);
+      row2.getCell(4).value = { error: '#N/A' } as any;
+
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      const result = await uploadService.importSuppliers(buffer);
+      expect(result.count).toBe(1);
+      expect(result.errors).toHaveLength(0);
+      expect(mockSupplierRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'NCC_ERR_1',
+          name: 'Nhà cung cấp Demo Lỗi',
+          phone: null,
+          email: 'err@example.com',
+        }),
+      );
+    });
+
+    it('should reject file when data rows exceed default IMPORT_MAX_ROWS (5000) with 400', async () => {
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet('Sheet1');
+      sheet.addRow(['Code', 'Name', 'Type', 'Phone', 'Email', 'Address']);
+
+      for (let i = 0; i < 5001; i++) {
+        sheet.addRow([`NCC_${i}`, `Nhà cung cấp ${i}`, 'MATERIAL', '0900000000', 'test@example.com', 'Địa chỉ']);
+      }
+
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+      await expect(uploadService.importSuppliers(buffer)).rejects.toThrow(BadRequestException);
+      await expect(uploadService.importSuppliers(buffer)).rejects.toThrow(
+        'Số dòng vượt quá giới hạn cho phép (5000 dòng).',
+      );
+    });
+
+    it('should respect custom IMPORT_MAX_ROWS environment variable', async () => {
+      const originalEnv = process.env.IMPORT_MAX_ROWS;
+      process.env.IMPORT_MAX_ROWS = '10';
+      try {
+        const workbook = new ExcelJS.Workbook();
+        const sheet = workbook.addWorksheet('Sheet1');
+        sheet.addRow(['Code', 'Name', 'Type']);
+        for (let i = 0; i < 11; i++) {
+          sheet.addRow([`NCC_${i}`, `Nhà cung cấp ${i}`, 'MATERIAL']);
+        }
+        const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+        await expect(uploadService.importSuppliers(buffer)).rejects.toThrow(BadRequestException);
+        await expect(uploadService.importSuppliers(buffer)).rejects.toThrow(
+          'Số dòng vượt quá giới hạn cho phép (10 dòng).',
+        );
+      } finally {
+        if (originalEnv !== undefined) {
+          process.env.IMPORT_MAX_ROWS = originalEnv;
+        } else {
+          delete process.env.IMPORT_MAX_ROWS;
+        }
+      }
     });
   });
 });
