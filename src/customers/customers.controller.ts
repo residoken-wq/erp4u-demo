@@ -24,9 +24,23 @@ export class CustomersController {
       compact: compact === 'true',
     });
   }
+  @Perm('SALES', 'view')
+  @Get('check-duplicate')
+  @RequirePermission('SALES', 'can_view')
+  checkDuplicate(@Query('phone') phone?: string, @Query('email') email?: string, @Query('excludeId') excludeId?: number) {
+    return this.s.checkDuplicate({ phone, email, excludeId: excludeId ? Number(excludeId) : undefined });
+  }
+
   @Perm('SALES', 'view') @Get(':id') @RequirePermission('SALES', 'can_view') findOne(@Param('id') id: number) { return this.s.findOne(id); }
   @Perm('SALES', 'update') @Put(':id') @RequirePermission('SALES', 'can_update') update(@Param('id') id: number, @Body() b: any) { return this.s.update(id, b); }
   @Perm('SALES', 'delete') @Delete(':id') @RequirePermission('SALES', 'can_delete') remove(@Param('id') id: number) { return this.s.remove(id); }
+
+  @Perm('SALES', 'update')
+  @Post(':id/convert-to-customer')
+  @RequirePermission('SALES', 'can_update')
+  convertToCustomer(@Param('id') id: number) {
+    return this.s.convertToCustomer(Number(id));
+  }
 
   @Perm('SALES', 'view')
   @Post(':id/impersonate')

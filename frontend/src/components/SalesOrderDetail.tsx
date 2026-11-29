@@ -370,7 +370,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             ];
 
             // Row 1: Logo & Title
-            const r1 = sheet.addRow(['NỆM MẦM NON ERP4U', '', '', '', isQuotation ? 'BẢNG BÁO GIÁ' : 'ĐƠN ĐẶT HÀNG']);
+            const r1 = sheet.addRow(['ERP4U', '', '', '', isQuotation ? 'BẢNG BÁO GIÁ' : 'ĐƠN ĐẶT HÀNG']);
             sheet.mergeCells('A1:D1');
             sheet.mergeCells('E1:H1');
             r1.getCell(1).font = { bold: true, size: 16, color: { argb: 'FF0070C0' } };
@@ -519,6 +519,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const dr = sheet.addRow(['', '', '', '', '', '', 'Chiết khấu:', -discount]);
                 dr.getCell(8).numFmt = '#,##0';
             }
+
+            const taxable = Math.max(0, totalAmount - discount);
+            const vatRate = Number(form.getFieldValue('vat_rate')) || 0;
+            const vatAmount = Math.round(taxable * vatRate / 100);
+            if (vatAmount > 0) {
+                const vr = sheet.addRow(['', '', '', '', '', '', `Thuế GTGT (${vatRate}%):`, vatAmount]);
+                vr.getCell(8).numFmt = '#,##0';
+            }
             
             const shipping = form.getFieldValue('shipping_fee') || 0;
             if (shipping > 0) {
@@ -532,7 +540,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 dpr.getCell(8).numFmt = '#,##0';
             }
             
-            const finalTotal = totalAmount - discount + shipping;
+            const finalTotal = taxable + vatAmount + shipping;
             const remaining = finalTotal - deposit;
 
             const finalRow = sheet.addRow(['', '', '', '', '', '', 'Thanh toán:', finalTotal]);
@@ -2345,9 +2353,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             pageData.forEach((item: any) => {
                                 totalAmount += (Number(item.quantity) || 0) * (Number(item.unit_price) || 0);
                             });
+                            const discountAmt = Number(form.getFieldValue('discount_amount')) || 0;
+                            const taxable = Math.max(0, totalAmount - discountAmt);
                             const vatRate = Number(form.getFieldValue('vat_rate')) || 0;
-                            const vatAmount = totalAmount * (vatRate / 100);
-                            const grandTotal = totalAmount + vatAmount;
+                            const vatAmount = Math.round(taxable * (vatRate / 100));
+                            const shipping = Number(form.getFieldValue('shipping_fee')) || 0;
+                            const grandTotal = taxable + vatAmount + shipping;
                             
                             return (
                                 <>
@@ -2356,11 +2367,25 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{totalAmount.toLocaleString()} ₫</b></Table.Summary.Cell>
                                         <Table.Summary.Cell index={2} />
                                     </Table.Summary.Row>
+                                    {discountAmt > 0 && (
+                                        <Table.Summary.Row>
+                                            <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Chiết khấu:</b></Table.Summary.Cell>
+                                            <Table.Summary.Cell index={1} colSpan={2} align="right"><b style={{ color: '#cf1322' }}>-{discountAmt.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                            <Table.Summary.Cell index={2} />
+                                        </Table.Summary.Row>
+                                    )}
                                     <Table.Summary.Row>
                                         <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Tiền thuế GTGT ({vatRate}%):</b></Table.Summary.Cell>
                                         <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{vatAmount.toLocaleString()} ₫</b></Table.Summary.Cell>
                                         <Table.Summary.Cell index={2} />
                                     </Table.Summary.Row>
+                                    {shipping > 0 && (
+                                        <Table.Summary.Row>
+                                            <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Phí vận chuyển:</b></Table.Summary.Cell>
+                                            <Table.Summary.Cell index={1} colSpan={2} align="right"><b>{shipping.toLocaleString()} ₫</b></Table.Summary.Cell>
+                                            <Table.Summary.Cell index={2} />
+                                        </Table.Summary.Row>
+                                    )}
                                     <Table.Summary.Row>
                                         <Table.Summary.Cell index={0} colSpan={7} align="right"><b>Tổng tiền thanh toán:</b></Table.Summary.Cell>
                                         <Table.Summary.Cell index={1} colSpan={2} align="right"><b style={{ color: '#d4380d', fontSize: 14 }}>{grandTotal.toLocaleString()} ₫</b></Table.Summary.Cell>

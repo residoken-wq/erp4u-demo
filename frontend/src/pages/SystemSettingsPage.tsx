@@ -425,11 +425,11 @@ const PrintBrandingTab: React.FC = () => {
 
     // Preset color options
     const colorPresets = [
-        { label: 'Xanh Navy Conix (Mặc định)', value: '#272F72' },
+        { label: 'Xanh Navy ERP4U (Mặc định)', value: '#272F72' },
         { label: 'Xanh Navy Đậm', value: '#1D2459' },
         { label: 'Đỏ Đô Sang Trọng', value: '#a8071a' },
         { label: 'Xanh Lá Tươi Mới', value: '#135200' },
-        { label: 'Cam Conix Năng Động', value: '#F04E23' },
+        { label: 'Cam Năng Động', value: '#F04E23' },
         { label: 'Tím Hoàng Gia', value: '#531dab' },
         { label: 'Xám Đen Tối Giản', value: '#1f1f1f' }
     ];
@@ -483,6 +483,15 @@ const PrintBrandingTab: React.FC = () => {
     };
 
     const handleUploadImage = async (file: File, targetConfigKey: string, setLocalState: (url: string) => void) => {
+        if (!file.type.startsWith('image/')) {
+            message.error('Vui lòng chỉ tải lên file hình ảnh (PNG, JPG, WEBP, SVG)!');
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            message.error('Kích thước file ảnh không được vượt quá 5MB!');
+            return;
+        }
+
         const formData = new FormData();
         formData.append('file', file);
         formData.append('source', 'erp');

@@ -40,6 +40,19 @@ export class CustomersService {
         const existing = await this.customerRepo.findOne({ where: { code: data.code } });
         if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + data.code);
 
+        if (data.phone) {
+            const existingPhone = await this.customerRepo.findOne({ where: { phone: data.phone } });
+            if (existingPhone) {
+                throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${existingPhone.name} (${existingPhone.code})`);
+            }
+        }
+        if (data.email) {
+            const existingEmail = await this.customerRepo.findOne({ where: { email: data.email } });
+            if (existingEmail) {
+                throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${existingEmail.name} (${existingEmail.code})`);
+            }
+        }
+
         let parent = null;
         if (data.parent_id) {
             parent = await this.customerRepo.findOne({ where: { id: data.parent_id } });
@@ -310,8 +323,31 @@ export class CustomersService {
         return this.customerRepo.save(customer);
     }
 
+    async checkDuplicate(params: { phone?: string; email?: string; excludeId?: number }) {
+        if (params.phone) {
+            const query = this.customerRepo.createQueryBuilder('c').where('c.phone = :phone', { phone: params.phone });
+            if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
+            const existing = await query.getOne();
+            if (existing) {
+                return { hasDuplicate: true, duplicateType: 'phone' as const, customer: { id: existing.id, code: existing.code, name: existing.name } };
+            }
+        }
+        if (params.email) {
+            const query = this.customerRepo.createQueryBuilder('c').where('c.email = :email', { email: params.email });
+            if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
+            const existing = await query.getOne();
+            if (existing) {
+                return { hasDuplicate: true, duplicateType: 'email' as const, customer: { id: existing.id, code: existing.code, name: existing.name } };
+            }
+        }
+        return { hasDuplicate: false };
+    }
+
     async convertToCustomer(id: number) {
-        return this.customerRepo.update(id, { type: CustomerType.CUSTOMER });
+        const customer = await this.customerRepo.findOne({ where: { id } });
+        if (!customer) throw new NotFoundException('Customer not found');
+        customer.type = CustomerType.CUSTOMER;
+        return this.customerRepo.save(customer);
     }
 
     async updateBodFollowUp(id: number, bodData: any) {
@@ -488,7 +524,7 @@ export class CustomersService {
 
         const paymentMap = new Map<string, number>();
         payments.forEach(p => {
-            if (p.type === 'INCOME' || p.reference_type === 'SALES') {
+            if (p.type === 'INCOME') {
                 const current = paymentMap.get(p.reference_code) || 0;
                 paymentMap.set(p.reference_code, current + Number(p.amount || 0));
             }

@@ -66,8 +66,14 @@ const PosPage: React.FC = () => {
 
     // Helper: Add to Cart
     const addToCart = (product: Product) => {
-        if (product.quantity_in_stock < 0) {
-            message.warning('Sản phẩm này đã hết hàng kho (Tồn < 0)');
+        if (product.quantity_in_stock <= 0) {
+            message.warning('Sản phẩm này đã hết hàng kho');
+            return;
+        }
+
+        const currentInCart = cart.find(item => item.id === product.id)?.qty || 0;
+        if (currentInCart + 1 > product.quantity_in_stock) {
+            message.warning(`Không thể thêm quá số lượng tồn kho (${product.quantity_in_stock})`);
             return;
         }
 
@@ -83,8 +89,14 @@ const PosPage: React.FC = () => {
 
     // Helper: Update Qty
     const updateQty = (id: number, delta: number) => {
+        const product = products.find(p => p.id === id);
         setCart(prev => prev.map(item => {
             if (item.id === id) {
+                const maxStock = product?.quantity_in_stock ?? Infinity;
+                if (delta > 0 && item.qty + delta > maxStock) {
+                    message.warning(`Số lượng vượt quá tồn kho khả dụng (${maxStock})`);
+                    return item;
+                }
                 const newQty = Math.max(1, item.qty + delta);
                 return { ...item, qty: newQty };
             }
@@ -103,6 +115,7 @@ const PosPage: React.FC = () => {
 
         try {
             const payload = {
+                order_source: 'POS',
                 customer_id: selectedCustomer ? selectedCustomer.id : null,
                 customer_name: selectedCustomer ? selectedCustomer.name : 'Khách lẻ',
                 items: cart.map(item => ({
@@ -191,7 +204,7 @@ const PosPage: React.FC = () => {
 
             <Row gutter={[16, 16]}>
                 {filteredProducts.map(product => {
-                    const isOutOfStock = product.quantity_in_stock < 0;
+                    const isOutOfStock = product.quantity_in_stock <= 0;
                     return (
                         <Col xs={12} sm={12} md={8} lg={6} xl={4} key={product.id}>
                             {/* xs={12} allows 2 items per row on mobile */}
@@ -444,8 +457,8 @@ const PosPage: React.FC = () => {
         const orderItems = printedOrder.items || [];
         const qrcodeUrl = `https://img.vietqr.io/image/ACB-0000000000-compact2.jpg?amount=${printedOrder.total_amount}&addInfo=${printedOrder.order_code}&accountName=CTY TNHH SAN XUAT MAU`;
 
-        const subtotal = (printedOrder.total_amount || 0) / (1 + (printedOrder.vat_rate || 0) / 100);
-        const vatVal = (printedOrder.total_amount || 0) - subtotal;
+        const subtotal = orderItems.reduce((acc: number, item: any) => acc + (Number(item.quantity || 0) * Number(item.unit_price || 0)), 0);
+        const vatVal = Math.round(subtotal * (Number(printedOrder.vat_rate || 0) / 100));
 
         return (
             <Modal

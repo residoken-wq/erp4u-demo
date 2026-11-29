@@ -6,8 +6,9 @@ import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/en
 import { PackageKey } from '../common/packages/package.registry';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { TENANT_REGISTRY, TenantRegistry } from '../common/tenancy/tenant-registry.interface';
-import { SalesOrder, SalesOrderStatus, VatInvoiceRecord } from './sales-order.entity';
+import { SalesOrder, SalesOrderStatus, PaymentStatus, VatInvoiceRecord } from './sales-order.entity';
 import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
+import { calculateOrderTotals } from './sales-calculation.util';
 import { ProductSample } from './product-sample.entity';
 import { SalesDelivery } from './sales-delivery.entity';
 import { SalesComment } from './sales-comment.entity';
@@ -235,12 +236,71 @@ export class SalesService {
 
         order.items = orderItems;
 
-        const subtotal = itemsTotal;
-        const discountAmount = order.discount_amount; // Đã chốt số tiền giảm từ FE hoặc tính toán trước
-        // Công thức: (Subtotal - Discount) * (1 + VAT) + Shipping
-        const taxable = Math.max(0, subtotal - discountAmount);
-        order.total_amount = taxable * (1 + order.vat_rate / 100) + order.shipping_fee;
+        const isPos = data.order_source === 'POS' || data.status === 'COMPLETED';
+        const calc = calculateOrderTotals({
+            items: orderItems,
+            discount_rate: order.discount_rate,
+            discount_amount: order.discount_amount,
+            vat_rate: order.vat_rate,
+            shipping_fee: order.shipping_fee,
+        });
+        order.discount_amount = calc.discountAmount;
+        order.total_amount = calc.totalAmount;
+        if (isPos) {
+            order.status = SalesOrderStatus.COMPLETED;
+            order.paid_amount = calc.totalAmount;
+            order.payment_status = PaymentStatus.PAID;
+        }
+
         const saved = await this.orderRepo.save(order);
+
+        // POS retail post-save actions: record payment and deduct inventory
+        if (isPos) {
+            try {
+                const nowStr = new Date().toISOString().split('T')[0];
+                const trans = this.transRepo.create({
+                    type: 'INCOME',
+                    status: 'COMPLETED',
+                    reference_code: saved.order_code,
+                    reference_type: 'SALES',
+                    amount: saved.total_amount,
+                    date: nowStr,
+                    partner_name: saved.customer_name || 'Khách lẻ',
+                    description: `Thanh toán đơn hàng POS ${saved.order_code}`,
+                });
+                await this.transRepo.save(trans);
+            } catch (err: any) {
+                this.logger.error(`Lỗi tạo phiếu thu POS cho đơn ${saved.order_code}: ${err.message}`);
+            }
+
+            try {
+                for (const item of orderItems) {
+                    if (item.product && item.quantity > 0) {
+                        if (item.product.product_type === 'COMBO') {
+                            const components = await this.productsService.getComboComponents(item.product.sku);
+                            for (const comp of components) {
+                                if (comp.child_product) {
+                                    const deductQty = Number(item.quantity) * Number(comp.quantity);
+                                    await this.inventoryService.adjustStock(
+                                        'EXPORT', 'PRODUCT', comp.child_product.id, deductQty,
+                                        saved.order_code, `Bán lẻ POS Combo ${item.sku} (${saved.order_code})`,
+                                        'KHO_TP', data.username || 'POS'
+                                    );
+                                }
+                            }
+                        } else {
+                            await this.inventoryService.adjustStock(
+                                'EXPORT', 'PRODUCT', item.product.id, Number(item.quantity),
+                                saved.order_code, `Bán lẻ POS ${saved.order_code}`,
+                                'KHO_TP', data.username || 'POS'
+                            );
+                        }
+                    }
+                }
+            } catch (err: any) {
+                this.logger.error(`Lỗi trừ kho POS cho đơn ${saved.order_code}: ${err.message}`);
+            }
+        }
 
         // AUTO-INIT CHECKLIST
         await this.initChecklist(saved.id, saved.status);
@@ -265,10 +325,61 @@ export class SalesService {
         return saved;
     }
 
+    // --- REVERT BOOKED INVENTORY ---
+    private async releaseOrderBookings(order: SalesOrder) {
+        if (!order.items || order.items.length === 0) return;
+        for (const item of order.items) {
+            const bookedQty = Number(item.booked_quantity || 0);
+            if (bookedQty <= 0 || item.booking_status === BookingStatus.NONE || item.booking_status === BookingStatus.EXPIRED) {
+                continue;
+            }
+
+            const product = item.product || (item.sku ? await this.productsService.findOneBySku(item.sku) : null);
+            if (product) {
+                const isConfirmed = item.booking_status === BookingStatus.CONFIRMED;
+                if (product.product_type === 'COMBO') {
+                    const components = await this.productsService.getComboComponents(product.sku);
+                    for (const comp of components) {
+                        if (comp.child_product) {
+                            const returnQty = bookedQty * Number(comp.quantity);
+                            comp.child_product.booking_stock = Math.max(0, Number(comp.child_product.booking_stock || 0) - returnQty);
+                            const updates: any = { booking_stock: comp.child_product.booking_stock };
+                            if (isConfirmed) {
+                                comp.child_product.approved_booking_stock = Math.max(0, Number(comp.child_product.approved_booking_stock || 0) - returnQty);
+                                updates.approved_booking_stock = comp.child_product.approved_booking_stock;
+                            }
+                            await this.productsService.update(comp.child_product.id, updates);
+                        }
+                    }
+                } else {
+                    product.booking_stock = Math.max(0, Number(product.booking_stock || 0) - bookedQty);
+                    const updates: any = { booking_stock: product.booking_stock };
+                    if (isConfirmed) {
+                        product.approved_booking_stock = Math.max(0, Number(product.approved_booking_stock || 0) - bookedQty);
+                        updates.approved_booking_stock = product.approved_booking_stock;
+                    }
+                    await this.productsService.update(product.id, updates);
+                }
+            }
+
+            item.booking_status = BookingStatus.NONE;
+            item.booked_quantity = 0;
+            item.booking_expires_at = null as any;
+            await this.itemRepo.save(item);
+        }
+    }
+
     // --- CANCEL ORDER ---
     async cancelOrder(id: number, reason: string) {
-        const order = await this.orderRepo.findOne({ where: { id } });
+        const order = await this.orderRepo.findOne({
+            where: { id },
+            relations: ['items', 'items.product']
+        });
         if (!order) throw new NotFoundException('Order not found');
+        if (order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
+            throw new BadRequestException('Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng');
+        }
+        await this.releaseOrderBookings(order);
         order.status = SalesOrderStatus.CANCELLED;
         order.cancel_reason = reason;
         return this.orderRepo.save(order);
@@ -502,10 +613,15 @@ export class SalesService {
             order.items = newItems;
 
             // Recalculate Total
-            const subtotal = itemsTotal;
-            const discount = Number(order.discount_amount) || 0;
-            const taxable = Math.max(0, subtotal - discount);
-            order.total_amount = taxable * (1 + order.vat_rate / 100) + order.shipping_fee;
+            const calc = calculateOrderTotals({
+                items: newItems,
+                discount_rate: order.discount_rate,
+                discount_amount: order.discount_amount,
+                vat_rate: order.vat_rate,
+                shipping_fee: order.shipping_fee,
+            });
+            order.discount_amount = calc.discountAmount;
+            order.total_amount = calc.totalAmount;
         }
 
         const saved = await this.orderRepo.save(order);
@@ -874,12 +990,27 @@ export class SalesService {
     }
     
     async convertQuoteToSo(id: number, accepted: boolean) {
-        const order = await this.orderRepo.findOne({ where: { id } });
-        if (!order) throw new NotFoundException();
+        const order = await this.orderRepo.findOne({
+            where: { id },
+            relations: ['items', 'items.product']
+        });
+        if (!order) throw new NotFoundException('Order not found');
+        if (order.status !== SalesOrderStatus.QUOTATION) {
+            throw new BadRequestException('Chỉ có thể chuyển đổi khi ở trạng thái Báo giá (QUOTATION)');
+        }
+
         order.status = accepted ? SalesOrderStatus.SO_PENDING : SalesOrderStatus.CANCELLED;
         const saved = await this.orderRepo.save(order);
         if (accepted) {
             await this.syncChecklistWithStatus(saved.id, saved.status);
+            // Convert customer from LEAD to CUSTOMER if applicable
+            if (saved.customer_id) {
+                try {
+                    await this.customersService.convertToCustomer(saved.customer_id);
+                } catch (e: any) {
+                    this.logger.warn(`Could not convert customer ${saved.customer_id} to CUSTOMER: ${e.message}`);
+                }
+            }
             // Auto-create SO Project template
             try {
                 await this.projectsService.createSOProject(saved.id);
@@ -888,10 +1019,11 @@ export class SalesService {
             }
         } else {
             // Cancel project if SO is rejected/cancelled
-             try {
+            await this.releaseOrderBookings(order);
+            try {
                 await this.projectsService.cancelSOProject(saved.id);
             } catch (error) {
-                 this.logger.error(`Failed to cancel SO_PROJECT for SO ${saved.id}`, error);
+                this.logger.error(`Failed to cancel SO_PROJECT for SO ${saved.id}`, error);
             }
         }
         return saved;
@@ -906,8 +1038,18 @@ export class SalesService {
         return saved;
     }
     async deleteQuote(id: number, cascade: boolean = false) {
-        const order = await this.orderRepo.findOne({ where: { id } });
+        const order = await this.orderRepo.findOne({
+            where: { id },
+            relations: ['items', 'items.product']
+        });
         if (!order) throw new NotFoundException('Quote not found');
+
+        if (order.status !== SalesOrderStatus.QUOTATION && order.status !== SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Chỉ có thể xóa báo giá ở trạng thái "Báo giá" hoặc "Đã hủy"');
+        }
+
+        // Release any booked inventory before deleting items
+        await this.releaseOrderBookings(order);
 
         // Xóa các items liên quan
         await this.itemRepo.delete({ order: { id } });
@@ -956,13 +1098,19 @@ export class SalesService {
 
     // --- DELETE ORDER (Only SO_PENDING status allowed) ---
     async deleteOrder(id: number, cascade: boolean = false) {
-        const order = await this.orderRepo.findOne({ where: { id } });
+        const order = await this.orderRepo.findOne({
+            where: { id },
+            relations: ['items', 'items.product']
+        });
         if (!order) throw new NotFoundException('Order not found');
 
         // Chỉ cho phép xóa SO ở trạng thái "Mới" (SO_PENDING)
         if (order.status !== SalesOrderStatus.SO_PENDING) {
             throw new BadRequestException('Chỉ có thể xóa đơn hàng ở trạng thái "Mới"');
         }
+
+        // Release any booked inventory before deleting items
+        await this.releaseOrderBookings(order);
 
         // Xóa các items liên quan
         await this.itemRepo.delete({ order: { id } });

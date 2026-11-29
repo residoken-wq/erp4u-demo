@@ -25,7 +25,7 @@ const AddonUnavailablePage: React.FC<AddonUnavailablePageProps> = ({
           <Button
             type="primary"
             key="learn-more"
-            href="https://erp4u.conix.cloud"
+            href="https://demo.erp4u.local"
             target="_blank"
             rel="noopener noreferrer"
           >

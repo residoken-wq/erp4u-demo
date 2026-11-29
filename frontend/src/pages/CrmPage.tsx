@@ -338,7 +338,9 @@ const CrmPage: React.FC = () => {
                     await api.post('/customers', { code, type: 'LEAD', ...payload });
                 } else {
                     if (!customer_id) { message.error('Chọn khách hàng'); return; }
-                    await api.put(`/customers/${customer_id}`, { type: 'LEAD', ...payload });
+                    const selectedCust = allCustomers.find((c: any) => c.id === customer_id);
+                    const existingType = selectedCust?.type || 'LEAD';
+                    await api.put(`/customers/${customer_id}`, { type: existingType, ...payload });
                     const followNote = isReturningCustomer
                         ? '🔄 Khách hàng cũ quay lại đặt hàng - Tạo Lead mới'
                         : 'Lead created';
