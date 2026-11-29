@@ -287,7 +287,7 @@ export class UploadController {
     const canViewPurchaseCost = this.permCacheService
       ? await this.permCacheService.canViewPurchaseCost(req?.user, ['PURCHASE', 'INVENTORY', 'FINANCE'])
       : false;
-    const buffer = this.uploadService.getTemplate(type, { canViewCost, canViewPurchaseCost });
+    const buffer = await this.uploadService.getTemplate(type, { canViewCost, canViewPurchaseCost });
 
     res.set({
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
