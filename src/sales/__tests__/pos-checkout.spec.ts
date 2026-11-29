@@ -19,6 +19,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   let mockManager: any;
   let mockStockRepo: any;
   let mockCustomerRepo: any;
+  let mockPermCache: any;
 
   beforeEach(() => {
     mockCustomerRepo = {
@@ -27,6 +28,10 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
     mockStockRepo = {
       findOne: jest.fn().mockResolvedValue({ quantity: 100 }),
+    };
+
+    mockPermCache = {
+      hasAny: jest.fn().mockResolvedValue(true),
     };
 
     const savedOrders: any[] = [];
@@ -84,6 +89,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
     mockSystemService = {
       getValue: jest.fn(async (key: string) => {
         if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'false';
+        if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
         return null;
       }),
       logAction: jest.fn(async () => ({})),
@@ -152,7 +158,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       undefined,
       undefined,
       undefined,
-      { hasAny: jest.fn().mockResolvedValue(true) } as any,
+      mockPermCache,
       mockDataSource as any,
     );
   });
@@ -230,7 +236,11 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   describe('Negative stock policy check', () => {
     it('throws 400 and prevents checkout when stock is insufficient and ALLOW_NEGATIVE_STOCK_POS=false', async () => {
       mockInventoryService.getStockQuantity.mockResolvedValueOnce(2); // only 2 in stock
-      mockSystemService.getValue.mockResolvedValueOnce('false');
+      mockSystemService.getValue.mockImplementation(async (key: string) => {
+        if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'false';
+        if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
+        return null;
+      });
 
       const dto = {
         customer_name: 'Khách lẻ',
@@ -245,7 +255,11 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
     it('allows checkout when ALLOW_NEGATIVE_STOCK_POS=true even if stock is insufficient', async () => {
       mockInventoryService.getStockQuantity.mockResolvedValueOnce(2);
-      mockSystemService.getValue.mockResolvedValueOnce('true');
+      mockSystemService.getValue.mockImplementation(async (key: string) => {
+        if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'true';
+        if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
+        return null;
+      });
 
       const dto = {
         customer_name: 'Khách lẻ',
@@ -302,6 +316,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
   describe('Server pricing enforcement', () => {
     it('ignores client unit_price for regular user and uses server base_price', async () => {
+      mockPermCache.hasAny.mockResolvedValue(false);
       const dto = {
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1, unit_price: 1000 }], // Client says 1,000
         payments: [{ method: 'CASH', amount: 1000 }], // Client only pays 1,000, but server base_price is 50,000
@@ -309,8 +324,127 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
       // Regular staff should not be able to override price, so total is 50,000 and 1,000 is insufficient
       await expect(
-        service.posCheckout(dto as any, { role: 'staff', username: 'staff1' }),
+        service.posCheckout(dto as any, { role: 'staff', username: 'staff1', groupId: 2 }),
       ).rejects.toThrow(/Số tiền thanh toán không đủ/);
+    });
+
+    it('uses server base_price when user has username: admin but does not have price override permission', async () => {
+      mockPermCache.hasAny.mockResolvedValue(false);
+
+      const dto = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1, unit_price: 1000 }], // Client says 1,000
+        payments: [{ method: 'CASH', amount: 1000 }], // Pays 1,000, server price 50,000
+      };
+
+      // User has username 'admin' but no SALES:update permission in their group -> server base_price must be used
+      await expect(
+        service.posCheckout(dto as any, { role: 'admin', username: 'admin', groupId: 99 }),
+      ).rejects.toThrow(/Số tiền thanh toán không đủ/);
+    });
+
+    it('allows client unit_price when user has price override permission', async () => {
+      mockPermCache.hasAny.mockResolvedValue(true);
+
+      const dto = {
+        customer_name: 'Khách VIP',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1, unit_price: 30000 }],
+        payments: [{ method: 'CASH', amount: 30000 }],
+      };
+
+      const result = await service.posCheckout(dto as any, { username: 'manager1', groupId: 1 });
+      expect(result.total_amount).toBe(30000);
+      expect(result.items[0].unit_price).toBe(30000);
+    });
+  });
+
+  describe('POS Discount rate limit (TASK SALES-R1-r3)', () => {
+    it('throws 400 when regular user gives 50% discount exceeding max 10%, and does not create order or deduct stock', async () => {
+      mockPermCache.hasAny.mockResolvedValue(false);
+
+      const dto = {
+        customer_name: 'Khách lẻ',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }], // 50,000
+        discount_rate: 50, // 50% discount
+        payments: [{ method: 'CASH', amount: 25000 }],
+      };
+
+      await expect(
+        service.posCheckout(dto as any, { username: 'cashier1', groupId: 2 }),
+      ).rejects.toThrow(/vượt quá hạn mức/i);
+
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+      expect(mockTransRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('throws 400 when regular user gives discount_amount exceeding max 10%', async () => {
+      mockPermCache.hasAny.mockResolvedValue(false);
+
+      const dto = {
+        customer_name: 'Khách lẻ',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }], // 50,000
+        discount_amount: 25000, // 25,000 > 10%
+        payments: [{ method: 'CASH', amount: 25000 }],
+      };
+
+      await expect(
+        service.posCheckout(dto as any, { username: 'cashier1', groupId: 2 }),
+      ).rejects.toThrow(/vượt quá hạn mức/i);
+
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('throws 400 when discount rate or discount amount is negative', async () => {
+      const dtoNegativeRate = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+        discount_rate: -10,
+        payments: [{ method: 'CASH', amount: 50000 }],
+      };
+      await expect(service.posCheckout(dtoNegativeRate as any)).rejects.toThrow(/không được âm/i);
+
+      const dtoNegativeAmount = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+        discount_amount: -5000,
+        payments: [{ method: 'CASH', amount: 50000 }],
+      };
+      await expect(service.posCheckout(dtoNegativeAmount as any)).rejects.toThrow(/không được âm/i);
+    });
+
+    it('allows 50% discount when user has permission (SALES:update)', async () => {
+      mockPermCache.hasAny.mockResolvedValue(true);
+
+      const dto = {
+        customer_name: 'Khách lẻ',
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }], // 50,000
+        discount_rate: 50,
+        payments: [{ method: 'CASH', amount: 25000 }],
+      };
+
+      const result = await service.posCheckout(dto as any, { username: 'manager1', groupId: 1 });
+      expect(result.total_amount).toBe(25000);
+      expect(result.discount_amount).toBe(25000);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalled();
+    });
+  });
+
+  describe('client_request_id validation', () => {
+    it('throws 400 when client_request_id contains invalid characters or exceeds 64 characters', async () => {
+      const dtoWithInvalidChars = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id: 'INVALID KEY WITH SPACES @!#',
+      };
+      await expect(service.posCheckout(dtoWithInvalidChars as any)).rejects.toThrow(
+        /client_request_id không hợp lệ/i,
+      );
+
+      const dtoWithTooLongId = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id: 'A'.repeat(65),
+      };
+      await expect(service.posCheckout(dtoWithTooLongId as any)).rejects.toThrow(
+        /client_request_id không hợp lệ/i,
+      );
     });
   });
 });

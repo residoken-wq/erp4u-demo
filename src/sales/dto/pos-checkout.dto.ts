@@ -1,4 +1,4 @@
-import { IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class PosCheckoutItemDto {
@@ -54,10 +54,12 @@ export class PosCheckoutDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0, { message: 'Tỷ lệ chiết khấu không được âm' })
   discount_rate?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0, { message: 'Số tiền chiết khấu không được âm' })
   discount_amount?: number;
 
   @IsOptional()
@@ -70,6 +72,7 @@ export class PosCheckoutDto {
 
   @IsOptional()
   @IsString()
+  @Matches(/^[A-Za-z0-9_-]{1,64}$/, { message: 'client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])' })
   client_request_id?: string;
 
   @IsOptional()

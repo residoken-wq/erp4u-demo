@@ -280,24 +280,18 @@ export class SalesService {
     }
 
     async posCheckout(dto: PosCheckoutDto, actor?: any, clientRequestIdHeader?: string) {
-        const clientRequestId = (clientRequestIdHeader || dto.client_request_id || '').trim();
+        const rawRequestId = clientRequestIdHeader || dto.client_request_id;
+        const clientRequestId = rawRequestId ? String(rawRequestId).trim() : '';
 
-        // 1. Check idempotency if client_request_id is provided
+        // 1. Validate client_request_id and check in-memory cache
         if (clientRequestId) {
+            if (clientRequestId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(clientRequestId)) {
+                throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
+            }
+
             const cached = this.posIdempotencyCache.get(clientRequestId);
             if (cached && Date.now() < cached.expiresAt) {
                 return cached.order;
-            }
-
-            const existingOrder = await this.orderRepo.findOne({
-                where: [
-                    { payment_note: Like(`%[client_request_id:${clientRequestId}]%`) }
-                ],
-                relations: ['items', 'items.product']
-            });
-            if (existingOrder) {
-                this.posIdempotencyCache.set(clientRequestId, { order: existingOrder, expiresAt: Date.now() + 60000 });
-                return existingOrder;
             }
         }
 
@@ -313,8 +307,12 @@ export class SalesService {
             }
         }
 
-        // 3. Resolve products and enforce server pricing
-        const isAdmin = actor?.role === 'admin' || actor?.username === 'admin';
+        // 3. Resolve products and enforce server pricing based on RBAC permissions (no string role/username bypass)
+        let canOverridePrice = false;
+        const actorGroupId = actor?.groupId || actor?.group_id;
+        if (actorGroupId && this.permCache) {
+            canOverridePrice = await this.permCache.hasAny(actorGroupId, [{ module: 'SALES', action: 'update' }]);
+        }
         const orderItemsData: any[] = [];
 
         for (let idx = 0; idx < rawItems.length; idx++) {
@@ -332,7 +330,7 @@ export class SalesService {
 
             const serverBasePrice = Number(product.base_price || 0);
             let unitPrice = serverBasePrice;
-            if (isAdmin && item.unit_price !== undefined) {
+            if (canOverridePrice && item.unit_price !== undefined) {
                 unitPrice = Number(item.unit_price);
             }
 
@@ -349,14 +347,42 @@ export class SalesService {
             });
         }
 
-        // 4. Calculate total amounts
+        // 4. Validate discounts and calculate total amounts
+        const discountRateInput = Number(dto.discount_rate) || 0;
+        const discountAmountInput = Number(dto.discount_amount) || 0;
+        if (discountRateInput < 0 || discountAmountInput < 0) {
+            throw new BadRequestException('Chiết khấu không được âm');
+        }
+
         const calc = calculateOrderTotals({
             items: orderItemsData,
-            discount_rate: Number(dto.discount_rate) || 0,
-            discount_amount: Number(dto.discount_amount) || 0,
+            discount_rate: discountRateInput,
+            discount_amount: discountAmountInput,
             vat_rate: Number(dto.vat_rate) || 0,
             shipping_fee: Number(dto.shipping_fee) || 0,
         });
+
+        // Enforce POS max discount limit unless user has permission to override price/discount
+        if (!canOverridePrice) {
+            const maxDiscountConfig = await this.systemService.getValue('POS_MAX_DISCOUNT_RATE');
+            const maxDiscountRate = maxDiscountConfig !== null && !isNaN(Number(maxDiscountConfig))
+                ? Number(maxDiscountConfig)
+                : 10;
+
+            if (discountRateInput > maxDiscountRate) {
+                throw new BadRequestException(`Tỷ lệ chiết khấu (${discountRateInput}%) vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
+            }
+
+            const itemsSubtotal = calc.itemsSubtotal;
+            if (itemsSubtotal > 0) {
+                const effectiveDiscountRate = (calc.discountAmount / itemsSubtotal) * 100;
+                if (effectiveDiscountRate > maxDiscountRate + 0.0001) {
+                    throw new BadRequestException(`Chiết khấu (${calc.discountAmount.toLocaleString('vi-VN')}đ ~ ${effectiveDiscountRate.toFixed(1)}%) vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
+                }
+            } else if (calc.discountAmount > 0) {
+                throw new BadRequestException(`Chiết khấu vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
+            }
+        }
 
         const finalTotal = calc.totalAmount;
 
@@ -377,13 +403,22 @@ export class SalesService {
 
         // 7. Execute transaction
         const executeInTransaction = async (manager: EntityManager) => {
-            if (this.dataSource?.options?.type === 'postgres') {
-                try {
-                    const schema = TenantContext.current().schema;
-                    if (schema && schema !== 'public') {
-                        await manager.query(`SET search_path TO "${schema}", public`);
-                    }
-                } catch {}
+            // Idempotency within transaction: acquire advisory lock on postgres and verify existing order
+            if (clientRequestId) {
+                const dbType = this.dataSource?.options?.type || manager.connection?.options?.type;
+                if (dbType === 'postgres') {
+                    await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [clientRequestId]);
+                }
+
+                const existingOrder = await manager.getRepository(SalesOrder).findOne({
+                    where: [
+                        { payment_note: Like(`%[client_request_id:${clientRequestId}]%`) }
+                    ],
+                    relations: ['items', 'items.product']
+                });
+                if (existingOrder) {
+                    return { order: existingOrder, isExisting: true };
+                }
             }
 
             let customerName = dto.customer_name || 'Khách lẻ';
@@ -395,7 +430,7 @@ export class SalesService {
                 customerId = null;
             }
 
-            // Deduct stock in KHO_TP and check stock availability
+            // Deduct stock in KHO_TP and check stock availability (locked via manager)
             for (const itemData of orderItemsData) {
                 const prod = itemData.product;
                 if (prod.product_type === 'COMBO') {
@@ -485,15 +520,15 @@ export class SalesService {
                 }
             }
 
-            return savedOrder;
+            return { order: savedOrder, isExisting: false };
         };
 
-        let resultOrder: SalesOrder;
+        let result: { order: SalesOrder; isExisting: boolean };
         try {
             if (this.dataSource?.transaction) {
-                resultOrder = await this.dataSource.transaction(executeInTransaction);
+                result = await this.dataSource.transaction(executeInTransaction);
             } else {
-                resultOrder = await executeInTransaction(this.orderRepo.manager);
+                result = await executeInTransaction(this.orderRepo.manager);
             }
         } catch (err: any) {
             this.logger.error(`POS Checkout thất bại: ${err.message}`);
@@ -501,15 +536,19 @@ export class SalesService {
             throw new BadRequestException(err.message || 'Lỗi xử lý thanh toán POS');
         }
 
+        const resultOrder = result.order;
+
         if (clientRequestId) {
             this.posIdempotencyCache.set(clientRequestId, { order: resultOrder, expiresAt: Date.now() + 60000 });
         }
 
-        try {
-            await this.initChecklist(resultOrder.id, resultOrder.status);
-            await this.systemService.logAction('SALES', 'POS_CHECKOUT', `POS Checkout ${resultOrder.order_code}`, actor?.id, actor?.username, resultOrder.order_code);
-        } catch (postErr: any) {
-            this.logger.warn(`Lỗi post-action sau POS checkout: ${postErr.message}`);
+        if (!result.isExisting) {
+            try {
+                await this.initChecklist(resultOrder.id, resultOrder.status);
+                await this.systemService.logAction('SALES', 'POS_CHECKOUT', `POS Checkout ${resultOrder.order_code}`, actor?.id, actor?.username, resultOrder.order_code);
+            } catch (postErr: any) {
+                this.logger.warn(`Lỗi post-action sau POS checkout: ${postErr.message}`);
+            }
         }
 
         return resultOrder;
@@ -1097,10 +1136,14 @@ export class SalesService {
             throw new ForbiddenException('Không thể sửa bình luận của khách hàng');
         }
 
-        const isAdmin = user?.username === 'admin';
+        let hasSalesUpdate = false;
+        const commentUserGroupId = user?.groupId || user?.group_id;
+        if (commentUserGroupId && this.permCache) {
+            hasSalesUpdate = await this.permCache.hasAny(commentUserGroupId, [{ module: 'SALES', action: 'update' }]);
+        }
         const isOwner = comment.created_by_user_id && comment.created_by_user_id === (user?.id || user?.userId);
 
-        if (!isAdmin && !isOwner) {
+        if (!hasSalesUpdate && !isOwner) {
             throw new ForbiddenException('Bạn không có quyền sửa bình luận này');
         }
 

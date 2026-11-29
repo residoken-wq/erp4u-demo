@@ -102,6 +102,29 @@ export class InventoryService {
 
   async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+    if (manager) {
+      let stock = await stockRepo.findOne({
+        where: { item_type: itemType, item_id: itemId, warehouse_code: warehouseCode },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!stock) {
+        try {
+          const newStock = stockRepo.create({
+            item_type: itemType,
+            item_id: itemId,
+            warehouse_code: warehouseCode,
+            quantity: 0,
+          });
+          stock = await stockRepo.save(newStock);
+        } catch {
+          stock = await stockRepo.findOne({
+            where: { item_type: itemType, item_id: itemId, warehouse_code: warehouseCode },
+            lock: { mode: 'pessimistic_write' },
+          });
+        }
+      }
+      return Number(stock?.quantity || 0);
+    }
     const stock = await stockRepo.findOne({
       where: { item_type: itemType, item_id: itemId, warehouse_code: warehouseCode }
     });
@@ -140,15 +163,41 @@ export class InventoryService {
       itemCode = masterItem.code;
     }
 
-    // 2. Lấy hoặc Tạo record tồn kho cho KHO CỤ THỂ
-    let stockRecord = await stockRepo.findOne({
-      where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse }
-    });
-
-    if (!stockRecord) {
-      stockRecord = stockRepo.create({
-        item_type: itemType, item_id: itemId, warehouse_code: warehouse, quantity: 0
+    // 2. Lấy hoặc Tạo record tồn kho cho KHO CỤ THỂ (có pessimistic_write lock khi trong transaction)
+    let stockRecord: InventoryStock | null = null;
+    if (manager) {
+      stockRecord = await stockRepo.findOne({
+        where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse },
+        lock: { mode: 'pessimistic_write' },
       });
+      if (!stockRecord) {
+        try {
+          const newRecord = stockRepo.create({
+            item_type: itemType,
+            item_id: itemId,
+            warehouse_code: warehouse,
+            quantity: 0,
+          });
+          stockRecord = await stockRepo.save(newRecord);
+        } catch {
+          stockRecord = await stockRepo.findOne({
+            where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse },
+            lock: { mode: 'pessimistic_write' },
+          });
+        }
+      }
+    } else {
+      stockRecord = await stockRepo.findOne({
+        where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse },
+      });
+      if (!stockRecord) {
+        stockRecord = stockRepo.create({
+          item_type: itemType,
+          item_id: itemId,
+          warehouse_code: warehouse,
+          quantity: 0,
+        });
+      }
     }
 
     // 3. Tính toán
