@@ -91,7 +91,12 @@ const PortalLoginPage: React.FC = () => {
                 {/* Logo */}
                 <div style={styles.logoSection}>
                     <a href="https://demo.erp4u.local" target="_blank" rel="noopener noreferrer" style={styles.logoLink}>
-                        <img src="/logo-erp4u.png" alt="ERP4U" style={{ height: 150, width: 'auto', marginBottom: 8, objectFit: 'contain' }} />
+                        <img
+                            src="/logo-erp4u.png"
+                            alt="ERP4U"
+                            style={{ height: 64, width: 'auto', marginBottom: 8, objectFit: 'contain' }}
+                            onError={(e) => { e.currentTarget.src = '/favicon.svg'; }}
+                        />
                         <div style={styles.logoSub}>Cổng Đối Tác B2B</div>
                     </a>
                 </div>

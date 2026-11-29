@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import useMobile from '../../hooks/useMobile';
 import { getVietQRBankCode } from '../../utils/vietqr';
+import { getCompanyBankInfo } from '../../utils/companyBankHelper';
 import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
 
 interface Props {
@@ -237,21 +238,17 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             config = await fetchCompanyConfig();
         }
 
-        const bankName = config?.COMPANY_BANK_NAME || 'ACB - TP.HCM';
-        const bankAccount = config?.COMPANY_BANK_ACCOUNT || '0000000000';
-        const bankHolder = config?.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU';
-
-        if (!bankAccount) {
-            return message.warning('Chưa cấu hình tài khoản ngân hàng trong hệ thống (Cài đặt > Doanh nghiệp & Ngân hàng).');
+        const bankInfo = getCompanyBankInfo(config);
+        if (!bankInfo.hasBankInfo || !bankInfo.bankAccount) {
+            return message.warning(bankInfo.reminderMessage + ' (Cài đặt > Doanh nghiệp & Ngân hàng).');
         }
 
-        const rawBankCode = getVietQRBankCode(bankName);
         setQrModalData({
             amount: item.amount,
-            bankCode: rawBankCode,
-            bankName: bankName,
-            bankAccount: bankAccount,
-            bankHolder: bankHolder,
+            bankCode: bankInfo.bankCode || 'ACB',
+            bankName: bankInfo.bankName || '',
+            bankAccount: bankInfo.bankAccount,
+            bankHolder: bankInfo.bankHolder || '',
             description: orderCode
         });
     };

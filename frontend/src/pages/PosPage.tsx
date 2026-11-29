@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal } from 'antd';
+import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber } from 'antd';
 import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
-import { FloatButton } from 'antd'; // <--- Import FloatButton
-import { InputNumber } from 'antd'; // <--- Import InputNumber
+import { calculateOrderTotals } from '../utils/salesCalculation';
+import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 
 const { Header, Content } = Layout;
 const { Title, Text } = Typography;
@@ -43,18 +43,26 @@ const PosPage: React.FC = () => {
     const [printModalVisible, setPrintModalVisible] = useState<boolean>(false);
     const [printedOrder, setPrintedOrder] = useState<any>(null);
     const [shippingFee, setShippingFee] = useState<number>(0);
+    const [companyConfig, setCompanyConfig] = useState<any>(null);
+    const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
 
     // Initial Data Fetch
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const [resProd, resCust] = await Promise.all([
+                const [resProd, resCust, resCompany, resAllowNegative] = await Promise.allSettled([
                     api.get('/products'),
-                    api.get('/customers')
+                    api.get('/customers'),
+                    api.get('/system/company'),
+                    api.get('/system/config/ALLOW_NEGATIVE_STOCK_POS'),
                 ]);
-                setProducts(resProd.data || []);
-                setCustomers(resCust.data || []);
+                if (resProd.status === 'fulfilled') setProducts(resProd.value.data || []);
+                if (resCust.status === 'fulfilled') setCustomers(resCust.value.data || []);
+                if (resCompany.status === 'fulfilled') setCompanyConfig(resCompany.value.data || null);
+                if (resAllowNegative.status === 'fulfilled') {
+                    setAllowNegativeStock(resAllowNegative.value.data?.value === 'true');
+                }
             } catch (error) {
                 message.error('Lỗi tải dữ liệu');
             } finally {
@@ -66,8 +74,14 @@ const PosPage: React.FC = () => {
 
     // Helper: Add to Cart
     const addToCart = (product: Product) => {
-        if (product.quantity_in_stock < 0) {
-            message.warning('Sản phẩm này đã hết hàng kho (Tồn < 0)');
+        if (!allowNegativeStock && product.quantity_in_stock <= 0) {
+            message.warning('Sản phẩm này đã hết hàng kho');
+            return;
+        }
+
+        const currentInCart = cart.find(item => item.id === product.id)?.qty || 0;
+        if (!allowNegativeStock && currentInCart + 1 > product.quantity_in_stock) {
+            message.warning(`Không thể thêm quá số lượng tồn kho (${product.quantity_in_stock})`);
             return;
         }
 
@@ -83,8 +97,14 @@ const PosPage: React.FC = () => {
 
     // Helper: Update Qty
     const updateQty = (id: number, delta: number) => {
+        const product = products.find(p => p.id === id);
         setCart(prev => prev.map(item => {
             if (item.id === id) {
+                const maxStock = product?.quantity_in_stock ?? Infinity;
+                if (!allowNegativeStock && delta > 0 && item.qty + delta > maxStock) {
+                    message.warning(`Số lượng vượt quá tồn kho khả dụng (${maxStock})`);
+                    return item;
+                }
                 const newQty = Math.max(1, item.qty + delta);
                 return { ...item, qty: newQty };
             }
@@ -102,28 +122,30 @@ const PosPage: React.FC = () => {
         if (cart.length === 0) return message.warning('Giỏ hàng trống');
 
         try {
+            const clientRequestId = `pos_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
             const payload = {
+                client_request_id: clientRequestId,
                 customer_id: selectedCustomer ? selectedCustomer.id : null,
                 customer_name: selectedCustomer ? selectedCustomer.name : 'Khách lẻ',
                 items: cart.map(item => ({
                     sku: item.sku,
                     product_id: item.id,
-                    product_sku: item.sku,
-                    product_name: item.name,
                     quantity: item.qty,
                     unit_price: item.base_price,
-                    total_price: item.qty * item.base_price
                 })),
-                total_amount: totalAmount,
                 vat_rate: vatRate,
                 shipping_fee: shippingFee,
-                status: 'COMPLETED', // Auto complete for retail
+                payments: [
+                    { method: 'CASH', amount: totalAmount }
+                ],
                 billing_address: 'Tại quầy',
-                notes: 'Đơn bán lẻ POS' // Identify source
+                notes: 'Đơn bán lẻ POS',
             };
 
-            const res = await api.post('/sales', payload);
-            message.success('Thanh toán thành công!');
+            const res = await api.post('/sales/pos/checkout', payload, {
+                headers: { 'x-client-request-id': clientRequestId },
+            });
+            message.success('Thanh toán POS thành công!');
             setCart([]);
             setSelectedCustomer(null);
             setVatRate(0);
@@ -133,8 +155,9 @@ const PosPage: React.FC = () => {
                 setPrintedOrder(res.data);
                 setPrintModalVisible(true);
             }
-        } catch (error) {
-            message.error('Lỗi thanh toán');
+        } catch (error: any) {
+            const errMsg = error?.response?.data?.message || error?.message || 'Lỗi thanh toán';
+            message.error(`Thanh toán thất bại: ${errMsg}`);
         }
     };
 
@@ -160,9 +183,18 @@ const PosPage: React.FC = () => {
     }, [products, searchText, selectedCategory]);
 
     const categories = useMemo(() => [...new Set(products.map(p => p.category || 'Khác'))], [products]);
-    const subtotalAmount = cart.reduce((acc, item) => acc + (item.qty * item.base_price), 0);
-    const vatAmount = subtotalAmount * vatRate / 100;
-    const totalAmount = subtotalAmount + vatAmount + shippingFee;
+    const cartTotals = useMemo(() => {
+        return calculateOrderTotals({
+            items: cart.map(item => ({ quantity: item.qty, unit_price: item.base_price })),
+            discount_rate: 0,
+            discount_amount: 0,
+            vat_rate: vatRate,
+            shipping_fee: shippingFee,
+        });
+    }, [cart, vatRate, shippingFee]);
+    const subtotalAmount = cartTotals.itemsSubtotal;
+    const vatAmount = cartTotals.vatAmount;
+    const totalAmount = cartTotals.totalAmount;
     const totalQty = cart.reduce((acc, item) => acc + item.qty, 0);
 
     // --- RENDER HELPERS ---
@@ -191,7 +223,7 @@ const PosPage: React.FC = () => {
 
             <Row gutter={[16, 16]}>
                 {filteredProducts.map(product => {
-                    const isOutOfStock = product.quantity_in_stock < 0;
+                    const isOutOfStock = product.quantity_in_stock <= 0;
                     return (
                         <Col xs={12} sm={12} md={8} lg={6} xl={4} key={product.id}>
                             {/* xs={12} allows 2 items per row on mobile */}
@@ -442,10 +474,26 @@ const PosPage: React.FC = () => {
         if (!printedOrder) return null;
 
         const orderItems = printedOrder.items || [];
-        const qrcodeUrl = `https://img.vietqr.io/image/ACB-0000000000-compact2.jpg?amount=${printedOrder.total_amount}&addInfo=${printedOrder.order_code}&accountName=CTY TNHH SAN XUAT MAU`;
+        const printCalc = calculateOrderTotals({
+            items: orderItems.map((item: any) => ({
+                quantity: Number(item.quantity || 0),
+                unit_price: Number(item.unit_price || 0),
+            })),
+            discount_rate: Number(printedOrder.discount_rate) || 0,
+            discount_amount: Number(printedOrder.discount_amount) || 0,
+            vat_rate: Number(printedOrder.vat_rate) || 0,
+            shipping_fee: Number(printedOrder.shipping_fee) || 0,
+        });
 
-        const subtotal = (printedOrder.total_amount || 0) / (1 + (printedOrder.vat_rate || 0) / 100);
-        const vatVal = (printedOrder.total_amount || 0) - subtotal;
+        const subtotal = printCalc.itemsSubtotal;
+        const vatVal = printCalc.vatAmount;
+        const totalVal = Number(printedOrder.total_amount) || printCalc.totalAmount;
+
+        const bankInfo = getCompanyBankInfo(companyConfig);
+        const qrcodeUrl = generateVietQRUrl(bankInfo, {
+            amount: totalVal,
+            orderCode: printedOrder.order_code,
+        });
 
         return (
             <Modal
@@ -527,12 +575,20 @@ const PosPage: React.FC = () => {
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: 15, marginTop: 5 }}>
                         <span>TỔNG CỘNG:</span>
-                        <span>{Number(printedOrder.total_amount).toLocaleString('vi-VN')}đ</span>
+                        <span>{Number(totalVal).toLocaleString('vi-VN')}đ</span>
                     </div>
-                    <div style={{ textAlign: 'center', marginTop: 20 }}>
-                        <div style={{ marginBottom: 5, fontSize: 12 }}>Quét mã để thanh toán / Chuyển khoản</div>
-                        <img src={qrcodeUrl} alt="VietQR" style={{ width: 180, height: 180 }} />
-                    </div>
+                    {bankInfo.hasBankInfo && qrcodeUrl ? (
+                        <div style={{ textAlign: 'center', marginTop: 20 }}>
+                            <div style={{ marginBottom: 5, fontSize: 12 }}>Quét mã để thanh toán / Chuyển khoản</div>
+                            <img src={qrcodeUrl} alt="VietQR" style={{ width: 180, height: 180 }} />
+                            {bankInfo.bankName && <div style={{ fontSize: 11, color: '#555' }}>{bankInfo.bankName}</div>}
+                            <div style={{ fontSize: 11, color: '#333' }}>STK: {bankInfo.bankAccount}</div>
+                        </div>
+                    ) : (
+                        <div style={{ textAlign: 'center', marginTop: 15, padding: '6px 10px', background: '#fffbe6', border: '1px dashed #ffe58f', borderRadius: 4, color: '#d48806', fontSize: 11 }}>
+                            {bankInfo.reminderMessage}
+                        </div>
+                    )}
                     <div style={{ textAlign: 'center', marginTop: 15, fontSize: 12, borderTop: '1px dashed #000', paddingTop: 10 }}>
                         Trân trọng cảm ơn quý khách!
                     </div>
