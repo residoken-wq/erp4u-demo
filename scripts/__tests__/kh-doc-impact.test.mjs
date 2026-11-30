@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -44,7 +44,9 @@ test('đọc danh sách và mô tả PR từ file, chỉ chấp nhận lý do đ
 });
 
 test('miễn kiểm tra khi PR sửa các file chứa bài bị ảnh hưởng', () => {
-  const updated = [salesPage, help + 'helpTopicsData.ts', help + 'articles/finance.ts', help + 'articles/sales.ts'];
+  // Mọi file bài hiện có (bài ở file articles/* khác cũng có thể trích SalesPage)
+  const articleFiles = readdirSync(help + 'articles').filter(f => f.endsWith('.ts')).map(f => help + 'articles/' + f);
+  const updated = [salesPage, help + 'helpTopicsData.ts', ...articleFiles];
   assert.equal(run(updated.slice(0, 2).join('\n')).status, 1);
   const result = run(updated.join('\n'));
   assert.equal(result.status, 0);
