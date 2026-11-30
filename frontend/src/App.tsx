@@ -27,7 +27,7 @@ import LoadingDisplay from './components/LoadingDisplay';
 import CopilotPanel from './components/copilot/CopilotPanel';
 import AnnouncementBanner from './components/common/AnnouncementBanner'; // <--- Import Announcement Banner
 import { LanguageSwitcher } from './components/common/LanguageSwitcher';
-import { hasPermission, isSystemAdmin } from './utils/permissions';
+import { hasPermission } from './utils/permissions';
 
 ConfigProvider.config({
     holderRender: (children) => <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>,
@@ -462,7 +462,7 @@ const AppShell: React.FC<AppShellProps> = ({
                 );
             }
 
-            if (isSystemAdmin(currentUser)) {
+            if (hasPermission(currentUser, 'SYSTEM', 'view')) {
                 systemChildren.push(
                     getItem(<Link to="/system/rbac">🛡️ Nhật ký RBAC</Link>, 'sys_rbac', <SafetyCertificateOutlined />)
                 );
@@ -680,7 +680,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/announcements" element={renderRoute('/announcements', <AnnouncementsPage />)} />
                                                         <Route path="/system/logs" element={renderRoute('/system/logs', <ActivityLogPage />)} /> {/* <--- Activity Log Route */}
                                                         <Route path="/ai-dashboard" element={renderRoute('/ai-dashboard', <AiDashboardPage />)} />
-                                                        {isSystemAdmin(currentUser) && (
+                                                        {hasPermission(currentUser, 'SYSTEM', 'view') && (
                                                             <Route path="/system/rbac" element={renderRoute('/system/rbac', <RbacLogPage />)} />
                                                         )}
                                                     </>
