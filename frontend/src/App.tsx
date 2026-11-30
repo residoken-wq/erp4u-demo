@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // ERP4U Frontend Application
 import React, { useState, useEffect, useMemo } from 'react';
 import { Layout, Menu, theme, Button, Avatar, Dropdown, Modal, Form, Input, message, Alert, ConfigProvider } from 'antd';
@@ -72,6 +73,7 @@ const SalesPage = React.lazy(() => import('./pages/SalesPage'));
 const PosPage = React.lazy(() => import('./pages/PosPage')); // <--- MỚI
 const BodFollowUpPage = React.lazy(() => import('./pages/sales/BodFollowUpPage'));
 const HelpPage = React.lazy(() => import('./pages/HelpPage'));
+const ContextHelpButton = React.lazy(() => import('./components/help/ContextHelpButton'));
 const DocsPage = import.meta.env.DEV
     ? React.lazy(() => import('./pages/DocsPage'))
     : null;
@@ -559,6 +561,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                         <LanguageSwitcher />
                                         <div style={{ width: 10 }} />
                                         <HeaderNotifications />
+                                        <React.Suspense fallback={null}>
+                                            <ContextHelpButton user={currentUser} />
+                                        </React.Suspense>
                                         <div style={{ width: 20 }} />
                                         <Dropdown overlay={userMenu}>
                                             <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
