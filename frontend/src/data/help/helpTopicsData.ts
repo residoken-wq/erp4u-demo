@@ -10,6 +10,8 @@ import { PRODUCTION_ARTICLES } from './articles/production.ts';
 import { MARKETING_ARTICLES } from './articles/marketing.ts';
 import { PROCESS_ARTICLES } from './articles/processes.ts';
 import { FAQ_ARTICLES } from './articles/faq.ts';
+import { HR_ARTICLES } from './articles/hr.ts';
+import { DESIGN_ARTICLES } from './articles/design.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     ...PROCESS_ARTICLES,
@@ -78,44 +80,32 @@ export const HELP_TOPICS: HelpTopic[] = [
     // ----------------------------------------------------
     {
         id: 'designs-guide',
-        title: 'Quản Lý Thiết Kế In Ấn & Thêu (Design Management Workflow)',
+        title: 'Phạm vi tính năng Thiết kế in/thêu',
         category: 'DESIGN',
-        categoryName: 'Thiết Kế & Sáng Tạo',
-        tags: ['Thiết kế', 'In ấn', 'Thêu', 'Mockup', 'Duyệt mẫu', 'Mới'],
-        summary: 'Quy trình toàn diện từ khi tiếp nhận file mẫu, phân loại công nghệ in thêu, upload file vector gốc, chia sẻ link portal cho khách duyệt đến kết nối Lệnh sản xuất.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        isFeatured: true,
-        deepLink: {
-            label: 'Mở Quản Lý Thiết Kế',
-            path: '/designs'
-        },
+        categoryName: 'Thiết Kế & In Thêu',
+        tags: ['Thiết kế', 'In ấn', 'Thêu'],
+        summary: 'Các thao tác quản lý đơn thiết kế dùng API của gói Thiết kế in/thêu trên Cloud Premium.',
+        estimatedReadTime: '1 phút',
+        updatedAt: '30/11/2026',
+        type: 'reference',
+        status: 'review',
+        packages: [PackageKey.DESIGN],
+        permissions: [],
+        audience: ['Nhân viên phụ trách thiết kế'],
+        verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:373',
+            'frontend/src/App.tsx:623',
+            'frontend/src/pages/DesignManagementPage.tsx:18',
+            'frontend/src/components/designs/DesignOrderList.tsx:28',
+            'erp4u-cloud/src/premium/designs/designs.controller.ts:9',
+            'erp4u-cloud/src/premium/designs/designs.controller.ts:103',
+        ],
+        related: [],
+        deepLink: { label: 'Thiết kế In ấn & Thêu', path: '/designs' },
         steps: [
-            {
-                title: 'Bước 1: Khởi tạo Hồ sơ Thiết kế',
-                description: 'Tại menu Sản xuất (MRP) -> Thiết kế In ấn & Thêu (/designs), nhấn nút "Thêm Thiết Kế". Nhập mã thiết kế, tên mẫu, và liên kết với Khách hàng hoặc Đơn hàng SO tương ứng.',
-                tip: 'Nên đặt tên gợi nhớ theo định dạng: [Tên KH] - [Tên Sản Phẩm] - [Vị trí in/thêu].'
-            },
-            {
-                title: 'Bước 2: Phân loại Công nghệ Gia công',
-                description: 'Chọn công nghệ áp dụng: In lụa (Screen Print), In chuyển nhiệt (Decal), In kỹ thuật số (DTG) hoặc Thêu vi tính. Nhập kích thước vùng in thực tế (VD: 25cm x 30cm) và số lượng màu.',
-            },
-            {
-                title: 'Bước 3: Tải lên File Gốc & Mockup Preview',
-                description: 'Upload file vector gốc độ nét cao (hỗ trợ .AI, .CDR, .EPS, .PDF, .SVG) để chuyển xưởng in. Đồng thời tải lên file ảnh Mockup 3D trực quan (.PNG, .JPG) mô phỏng vị trí in trên áo/sản phẩm.',
-                warning: 'File vector cần convert font chữ thành outline để tránh lỗi mất font khi mở máy xưởng.'
-            },
-            {
-                title: 'Bước 4: Gửi Link Duyệt Mẫu cho Khách Hàng',
-                description: 'Nhấn nút "Tạo Link Portal". Hệ thống sinh link duyệt trực tuyến an toàn. Khách hàng có thể mở link trên điện thoại, phóng to kiểm tra market, gõ phản hồi hoặc ký duyệt số.',
-                tip: 'Trạng thái sẽ tự động đổi sang "APPROVED" ngay khi khách nhấn Duyệt.'
-            },
-            {
-                title: 'Bước 5: Chuyển Sang Sản Xuất',
-                description: 'Khi mẫu đã duyệt, hồ sơ thiết kế được khóa lại. Bộ phận Kế hoạch (Planning) và Báo cáo Gia công In (/print-production) có thể trích xuất trực tiếp file gốc và thông số để vận hành.',
-            }
-        ]
+            { title: 'Kiểm tra phạm vi triển khai', description: 'Menu “Thiết kế In ấn & Thêu” có chỉ dấu Cloud khi gói chưa được cài. Danh sách “Đơn Thiết Kế” gọi API của Cloud Premium.' },
+        ],
     },
 
     // ----------------------------------------------------
@@ -1163,36 +1153,50 @@ export const HELP_TOPICS: HelpTopic[] = [
     // PHÂN HỆ NHÂN SỰ (HR)
     // ----------------------------------------------------
     {
-        id: 'hr-overview',
-        title: 'Tổng Quan Phân Hệ Nhân Sự, Chấm Công & Tiền Lương (HR)',
+        id: "hr-overview",
+        title: "Tìm các chức năng chấm công, nghỉ phép và lương",
         category: 'HR',
         categoryName: 'Nhân Sự & Vận Hành',
-        tags: ['HR', 'Chấm công', 'Nghỉ phép', 'Phiếu lương', 'Hồ sơ'],
-        summary: 'Toàn bộ quy trình nhân sự: Chấm công định vị GPS/IP, gửi đơn xin nghỉ phép trực tuyến, theo dõi hạn ngạch ngày phép và tra cứu phiếu lương bảo mật.',
-        estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
-        deepLink: {
-            label: 'Mở Phân Hệ Nhân Sự',
-            path: '/hr'
-        },
+        tags: ["Tìm các chức năng chấm công, nghỉ phép và lương", 'HR'],
+        summary: "Mở các thẻ quản lý chấm công, nghỉ phép và phiếu lương trong phân hệ Nhân sự.",
+        estimatedReadTime: '2 phút',
+        updatedAt: '30/11/2026',
+        type: 'reference',
+        status: 'review',
+        packages: [PackageKey.HR],
+        permissions: [{ module: 'HR', action: 'view' }],
+        audience: ['Nhân viên phụ trách nhân sự'],
+        verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:408',
+            'frontend/src/App.tsx:654',
+            'frontend/src/pages/HRPage.tsx:44',
+            'frontend/src/pages/HRPage.tsx:74',
+            'frontend/src/pages/HRPage.tsx:81',
+            'frontend/src/pages/HRPage.tsx:95',
+            'frontend/src/pages/HRPage.tsx:126',
+            'frontend/src/pages/HRPage.tsx:130',
+            'frontend/src/pages/HRPage.tsx:138',
+            'src/hr/hr.controller.ts:12',
+            'src/hr/hr.controller.ts:48',
+            'src/hr/hr.controller.ts:91',
+            'src/hr/hr.controller.ts:142',
+            'src/hr/hr.controller.ts:243',
+        ],
+        deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
+        related: ["HR-007", "HR-010", "HR-019"],
         steps: [
-            {
-                title: '1. Chấm công hàng ngày (Attendance)',
-                description: 'Nhân viên đăng nhập trên máy tính hoặc điện thoại, nhấn "Chấm công vào ca" / "Chấm công tan ca" kèm xác thực vị trí.',
-            },
-            {
-                title: '2. Quản lý nghỉ phép (Leave Request)',
-                description: 'Tạo đơn xin nghỉ (phép năm, ốm đau, việc riêng). Quản lý phòng ban nhận thông báo và duyệt trực tuyến trong 1 chạm.',
-            },
-            {
-                title: '3. Tra cứu phiếu lương cá nhân (Payslip)',
-                description: 'Vào tab Phiếu Lương để xem chi tiết lương cơ bản, phụ cấp, thưởng KPI, các khoản khấu trừ bảo hiểm và thực nhận.',
-            }
-        ]
+            // TODO(KH-014 screenshot): hr-overview-step-01-vi.png — /hr, nhóm HR:view
+            { title: "Chọn thẻ nghiệp vụ", description: "Mở “Nhân sự (HR)” rồi chọn “Chấm công”, “Nghỉ phép” hoặc “Lương”. Trên màn hình nhỏ, các thẻ có thể chỉ hiện biểu tượng đồng hồ, lịch hoặc ký hiệu đô la." },
+            // TODO(KH-014 screenshot): hr-overview-step-02-vi.png — /hr, nhóm HR:view
+            { title: "Kiểm tra dữ liệu của thẻ", description: "Trong “Chấm công”, chọn nhân viên để xem bản ghi. Trong “Nghỉ phép”, xem danh sách đơn. Trong “Lương”, xem danh sách phiếu. Các bài liên quan trình bày thao tác cần quyền nhóm bổ sung." },
+        ],
     },
     ...SALES_ARTICLES,
     ...CORE_ARTICLES,
     ...FINANCE_ARTICLES,
+    ...HR_ARTICLES,
+    ...DESIGN_ARTICLES,
     ...PROJECTS_ARTICLES,
     ...MARKETING_ARTICLES,
 ];
