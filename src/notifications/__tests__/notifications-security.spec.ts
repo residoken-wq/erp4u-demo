@@ -17,6 +17,10 @@ describe('Notifications Security (Task P11a)', () => {
     service = new NotificationsService(mockRepo);
   });
 
+  afterEach(() => {
+    service.onModuleDestroy();
+  });
+
   describe('markAsRead', () => {
     it('returns 404 when notification belongs to another user', async () => {
       mockRepo.findOne.mockResolvedValueOnce(null); // not found with { id: 1, user_id: 10 }

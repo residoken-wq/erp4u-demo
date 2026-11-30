@@ -12,6 +12,7 @@ import { SystemConfig } from '../../system/system-config.entity';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
 
 describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
+  let module: TestingModule;
   let service: ProjectsService;
   let mockProjectRepo: any;
   let mockMilestoneRepo: any;
@@ -69,7 +70,7 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       }),
     };
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         ProjectsService,
         { provide: getRepositoryToken(Project), useValue: mockProjectRepo },
@@ -84,6 +85,10 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
     }).compile();
 
     service = module.get<ProjectsService>(ProjectsService);
+  });
+
+  afterEach(async () => {
+    await module.close();
   });
 
   describe('findAll', () => {
