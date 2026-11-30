@@ -4,7 +4,10 @@ import { PackageKey } from '../../config/packages.ts';
 import { GETTING_STARTED_ARTICLES } from './articles/gettingStarted.ts';
 import { CORE_ARTICLES } from './articles/core.ts';
 
+import { INVENTORY_ARTICLES } from './articles/inventory.ts';
+
 export const HELP_TOPICS: HelpTopic[] = [
+    ...INVENTORY_ARTICLES,
     // ----------------------------------------------------
     // GIỚI THIỆU CHUNG
     // ----------------------------------------------------
@@ -670,56 +673,157 @@ export const HELP_TOPICS: HelpTopic[] = [
     // PHÂN HỆ KHO VẬN
     // ----------------------------------------------------
     {
-        id: 'inventory-guide',
-        title: 'Quản Lý Kho & Quy Đổi Đơn Vị Tính (Unit Conversion)',
+        id: 'INV-002',
+        legacyId: 'inventory-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.INVENTORY],
+        permissions: [
+            { module: 'INVENTORY', action: 'view' },
+            { module: 'INVENTORY', action: 'create' },
+            { module: 'INVENTORY', action: 'update' },
+        ],
+        audience: ['Nhân viên danh mục kho'],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/pages/MaterialsPage.tsx:25',
+            'frontend/src/pages/MaterialsPage.tsx:44',
+            'frontend/src/pages/MaterialsPage.tsx:47',
+            'frontend/src/pages/MaterialsPage.tsx:148',
+            'frontend/src/pages/MaterialsPage.tsx:176',
+            'frontend/src/pages/MaterialsPage.tsx:199',
+            'frontend/src/pages/MaterialsPage.tsx:206',
+            'frontend/src/pages/MaterialsPage.tsx:215',
+            'frontend/src/pages/MaterialsPage.tsx:217',
+            'frontend/src/pages/MaterialsPage.tsx:228',
+            'frontend/src/pages/MaterialsPage.tsx:230',
+            'frontend/src/App.tsx:328',
+            'frontend/src/App.tsx:594',
+            'src/materials/materials.controller.ts:9',
+            'src/materials/materials.controller.ts:21',
+            'src/materials/materials.controller.ts:25',
+        ],
+        related: ['INV-005', 'INV-022'],
+        title: 'Thêm nguyên liệu và cấu hình đơn vị tính',
         category: 'INVENTORY',
         categoryName: 'Kho Vận & Nhà Cung Cấp',
-        tags: ['Kho', 'Đơn vị tính', 'Quy đổi', 'Base Unit', 'Factor'],
-        summary: 'Nguyên lý quản lý kho đa đơn vị tính: Nhập kho theo quy cách mua hàng (Cây, Cuộn, Thùng) và tự động quy đổi về đơn vị cơ sở (Mét, Cái, Gram) để phục vụ sản xuất.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        deepLink: {
-            label: 'Mở Danh Mục Nguyên Liệu',
-            path: '/materials'
-        },
+        tags: ['Kho', 'Nguyên liệu'],
+        summary: 'Mở danh mục nguyên liệu. Kiểm tra quy đổi sau khi lưu.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: 'Nguyên liệu', path: '/materials' },
         steps: [
+            // TODO(KH-014 screenshot): INV-002-step-01-vi.png — /materials, Nhân viên danh mục kho
             {
-                title: '1. Đơn vị Cơ sở (Base Unit)',
-                description: 'Là đơn vị nhỏ nhất dùng để tính toán tồn kho và cấu thành Định mức BOM (Ví dụ: Mét, Gram, Cái).',
+                title: '1. Mở danh mục nguyên liệu',
+                description: 'Chọn “Nguyên liệu” và dùng “Tìm kiếm Mã hoặc Tên...” để kiểm tra mã. Chọn “Thêm Mới” để tạo hoặc “Sửa” trên dòng có sẵn để cập nhật.',
             },
             {
-                title: '2. Đơn vị Mua (Purchase Unit) & Hệ số Quy đổi (Factor)',
-                description: 'Là đơn vị khi đặt hàng từ nhà cung cấp (Ví dụ: Cây vải, Bao gòn). Hệ số quy đổi là tỷ lệ giữa 2 đơn vị (Ví dụ: 1 Cây vải = 50 Mét -> Factor = 50).',
+                title: '2. Nhập thông tin và đơn vị',
+                description: 'Điền “Mã VL”, “Tên Nguyên Liệu” và “ĐVT Kho (Gốc)” bắt buộc. Ví dụ dùng NPL-TEST-01, Vải Test 01 và m. “ĐVT Mua” và “Hệ số” là tùy chọn. Form thêm mới mặc định hệ số 1. Nếu mua theo cây 50 m, nhập cây và 50.',
             },
             {
-                title: '3. Công thức nhập xuất kho chuẩn hóa',
-                description: 'Số lượng Tồn kho thực tế (Base) = Số lượng Nhập (Mua) x Hệ số quy đổi. Đơn giá cơ sở = Đơn giá mua / Hệ số quy đổi.',
-            }
-        ]
+                title: '3. Kiểm tra quy đổi sau khi lưu',
+                description: 'Tìm lại mã trên “Danh Sách Tồn Kho”. Nếu có đơn vị mua và hệ số lớn hơn 1, mở “Cấu Hình Quy Đổi” và đối chiếu 1 cây tương ứng 50 m.',
+            },
+        ],
     },
     {
-        id: 'supplier-stock',
-        title: 'Quản Lý Tồn Kho NPL Tại Xưởng Gia Công Ngoài',
+        id: 'INV-015',
+        legacyId: 'supplier-stock',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
+        permissions: [
+            { module: 'PURCHASE', action: 'view' },
+            { module: 'INVENTORY', action: 'view' },
+            { module: 'INVENTORY', action: 'create' },
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'create' },
+        ],
+        audience: ['Nhân viên mua hàng, kho và kế hoạch'],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:358',
+            'frontend/src/App.tsx:630',
+            'frontend/src/pages/PlanningPage.tsx:216',
+            'frontend/src/pages/PlanningPage.tsx:220',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:565',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:649',
+            'frontend/src/components/planning/MaterialMatrix.tsx:258',
+            'src/planning/planning.controller.ts:13',
+            'src/planning/planning.controller.ts:136',
+            'src/planning/planning.controller.ts:162',
+            'src/planning/pfo-sourcing.service.ts:136',
+            'src/planning/pfo-sourcing.service.ts:149',
+            'src/planning/pfo-sourcing.service.ts:182',
+            'src/planning/pfo-sourcing.service.ts:188',
+            'frontend/src/App.tsx:331',
+            'frontend/src/App.tsx:361',
+            'frontend/src/App.tsx:597',
+            'frontend/src/App.tsx:618',
+            'frontend/src/pages/PurchasingPage.tsx:656',
+            'frontend/src/pages/PurchasingPage.tsx:983',
+            'frontend/src/pages/PurchasingPage.tsx:2062',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:127',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:150',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:152',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:168',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:395',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:570',
+            'frontend/src/pages/InventoryPage.tsx:513',
+            'frontend/src/pages/InventoryPage.tsx:946',
+            'frontend/src/pages/InventoryPage.tsx:990',
+            'frontend/src/pages/InventoryPage.tsx:1000',
+            'frontend/src/pages/InventoryPage.tsx:1006',
+            'frontend/src/pages/InventoryPage.tsx:1013',
+            'frontend/src/pages/InventoryPage.tsx:1726',
+            'frontend/src/pages/InventoryPage.tsx:1763',
+            'src/inventory/inventory.controller.ts:12',
+            'src/inventory/inventory.controller.ts:155',
+            'src/inventory/inventory.controller.ts:181',
+            'src/inventory/inventory.controller.ts:196',
+            'src/inventory/inventory.controller.ts:202',
+            'src/purchasing/purchasing.controller.ts:10',
+            'src/purchasing/purchasing.controller.ts:22',
+            'src/purchasing/purchasing.controller.ts:68',
+            'src/inventory/inventory.service.ts:890',
+            'src/inventory/inventory.service.ts:915',
+            'src/inventory/inventory.service.ts:925',
+            'src/inventory/inventory.service.ts:988',
+            'src/inventory/inventory.service.ts:1013',
+        ],
+        related: ['INV-009', 'INV-018', 'INV-022'],
+        title: 'Xuất NPL cho sản xuất hoặc gia công',
         category: 'INVENTORY',
         categoryName: 'Kho Vận & Nhà Cung Cấp',
-        tags: ['Kho gia công', 'Tồn kho xưởng ngoài', 'NPL', 'Gửi hàng'],
-        summary: 'Kiểm soát số lượng vải và nguyên phụ liệu đang gửi tại các xưởng may/in gia công ngoài, tự động trừ tồn kho theo định mức khi xưởng giao thành phẩm.',
+        tags: ['Kho', 'Đơn Mua Hàng & GC'],
+        summary: 'Lập phiếu xuất nháp. Ghi nhận bàn giao.',
         estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        updatedAt: '30/11/2026',
+        deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
+            // TODO(KH-014 screenshot): INV-015-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
-                title: '1. Xuất NPL sang xưởng gia công',
-                description: 'Tạo phiếu xuất kho NPL kèm nhãn chỉ định Xưởng gia công tiếp nhận. Số dư live của xưởng lập tức tăng tương ứng.',
+                title: '1. Lập phiếu xuất nháp',
+                description: 'Trong “Gia Công” (di động: “GC”), chọn “Xuất Kho NPL” trên PO gia công. Nhập lượng cần xuất ở các dòng Vải Test 01, rồi chọn “Tạo Phiếu Xuất Kho”. Cần ít nhất một dòng có lượng xuất dương.',
+            },
+            // TODO(KH-014 screenshot): INV-015-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
+            {
+                title: '2. Xác nhận lượng thực cấp',
+                description: 'Trong “Nhập xuất kho” → “Phiếu Xuất NPL (Gia Công)”, chọn “Xác nhận xuất”. Đối chiếu “SL Yêu cầu”, nhập “Thực cấp”, kiểm tra “Nhà gia công” rồi chọn “Xác nhận”. Phiếu chuyển “Đã duyệt (Chờ giao)”. Với dòng NPL có nhà gia công, hệ thống trừ kho NPL và cộng tồn tại nhà gia công khi xác nhận.',
             },
             {
-                title: '2. Nhập thành phẩm & Trừ kho tự động',
-                description: 'Khi xưởng giao thành phẩm, hệ thống căn cứ theo định mức BOM để tự động trừ số lượng NPL tương ứng mà xưởng đang nắm giữ.',
+                title: '3. Ghi nhận bàn giao',
+                description: 'Sau khi giao hàng thực tế, bấm “Đã giao NCC” trên phiếu đã duyệt. Phiếu chuyển DELIVERED. Nếu báo “Phiếu đã xử lý” khi xác nhận xuất, tải lại để kiểm tra trạng thái.',
             },
+            // TODO(KH-014 screenshot): INV-015-step-04-vi.png — /planning, nhân viên kế hoạch PRODUCTION:view/create
             {
-                title: '3. Bù trừ hao hụt & Kiểm kê',
-                description: 'Nếu thực tế xưởng tiêu hao nhiều hơn định mức, lập Phiếu Điều Chỉnh Kho hoặc Phiếu Bù NPL để đồng bộ với số liệu kiểm kê tại xưởng.',
-            }
-        ]
+                title: '4. Tạo phiếu xuất từ nhu cầu của lệnh sản xuất',
+                description: 'Trong “Lập Kế Hoạch SX”, mở lệnh có nhu cầu dùng Vải Test 01 từ tồn kho. Vào “Nhu cầu NPL” và chọn “Tạo PO Vật Tư”. Nếu còn lượng NPL lấy từ kho chưa xuất, hệ thống tạo phiếu PRODUCTION ở trạng thái DRAFT. Lấy mã phiếu trong “PXK NPL” rồi xác nhận lượng thực cấp theo bước 2.',
+                warning: 'Kiểm tra các phiếu nháp của lệnh trước khi tạo lại. Thao tác này còn có thể cập nhật chứng từ mua hoặc gia công của lệnh.',
+            },
+        ],
     },
 
     // ----------------------------------------------------
