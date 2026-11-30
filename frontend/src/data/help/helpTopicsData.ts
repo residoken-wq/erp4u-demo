@@ -3,11 +3,11 @@ import { SALES_ARTICLES } from './articles/sales.ts';
 import { PackageKey } from '../../config/packages.ts';
 import { GETTING_STARTED_ARTICLES } from './articles/gettingStarted.ts';
 import { CORE_ARTICLES } from './articles/core.ts';
-
+import { PROJECTS_ARTICLES } from './articles/projects.ts';
 import { INVENTORY_ARTICLES } from './articles/inventory.ts';
 import { FINANCE_ARTICLES } from './articles/finance.ts';
 import { PRODUCTION_ARTICLES } from './articles/production.ts';
-
+import { MARKETING_ARTICLES } from './articles/marketing.ts';
 import { PROCESS_ARTICLES } from './articles/processes.ts';
 import { FAQ_ARTICLES } from './articles/faq.ts';
 import { HR_ARTICLES } from './articles/hr.ts';
@@ -1197,6 +1197,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     ...FINANCE_ARTICLES,
     ...HR_ARTICLES,
     ...DESIGN_ARTICLES,
+    ...PROJECTS_ARTICLES,
+    ...MARKETING_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [

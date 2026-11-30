@@ -970,7 +970,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ['Người dùng đã đăng nhập và có dự án để ghi giờ'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
         evidence: [
             'frontend/src/App.tsx:642',
             'frontend/src/pages/WorkSpacePage.tsx:35',
@@ -990,8 +990,9 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'src/tasks/tasks.controller.ts:60',
             'src/tasks/tasks.controller.ts:66',
             'src/tasks/tasks.controller.ts:72',
+            'src/tasks/tasks.service.ts:230',
         ],
-        related: ['COR-028'],
+        related: ['COR-028', 'PJT-006', 'PJT-007'],
         title: 'Tạo công việc và ghi thời gian làm',
         category: 'ALL',
         categoryName: 'CORE',
@@ -1008,11 +1009,12 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Bắt đầu ghi giờ',
-                description: 'Với gói PROJECTS và quyền PROJECTS:view, mở dự án ở /projects và vào tab “Tasks”, tìm công việc và bấm “Start Working”. Kiểm tra đồng hồ bắt đầu chạy.',
+                description: 'Với gói PROJECTS và quyền PROJECTS:view, mở Dự án Test 01 trong “Quản lý Dự án”, chọn “Tasks” rồi bấm “Start Working” ở Công việc Test 01. Kiểm tra đồng hồ bắt đầu chạy.',
+                warning: 'Nếu thấy “Failed to start timer”, kiểm tra bạn là người tạo, người được giao việc hoặc có quyền PROJECTS:update.',
             },
             {
                 title: '3. Lưu thời gian',
-                description: 'Bấm “Stop”. Trong “Log Work”, nhập mô tả rồi xác nhận. Kiểm tra nhật ký thời gian của công việc.',
+                description: 'Bấm “Stop”. Trong “Log Work”, có thể nhập mô tả rồi xác nhận. Sau thông báo “Timer stopped and logged”, kiểm tra nhật ký thời gian của công việc.',
             },
         ],
     },
@@ -1024,7 +1026,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [],
         audience: ['Thành viên dùng gói PROJECTS'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
         evidence: [
             'frontend/src/App.tsx:642',
             'frontend/src/pages/WorkSpacePage.tsx:17',
@@ -1054,7 +1056,8 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Đăng chủ đề',
-                description: 'Nhập “Tiêu đề” và “Nội dung” cho Thảo luận Test 01. Chọn “Nhóm (Tùy chọn)” nếu chủ đề dành cho một nhóm cụ thể. Bấm “Tạo thảo luận” và kiểm tra danh sách ở phạm vi tương ứng.',
+                description: 'Nhập “Tiêu đề” và “Nội dung” cho Thảo luận Test 01. Chọn “Nhóm (Tùy chọn)” nếu chủ đề dành cho một nhóm cụ thể. Bấm “Tạo thảo luận” và kiểm tra danh sách ở phạm vi tương ứng sau thông báo “Đã tạo thảo luận thành công”.',
+                warning: 'Nếu thấy “Tạo thảo luận thất bại”, kiểm tra dữ liệu trong biểu mẫu và nhóm đã chọn.',
             },
         ],
     },
