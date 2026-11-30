@@ -38,4 +38,5 @@
 | Task | Trạng thái | Bằng chứng |
 | --- | --- | --- |
 | KH-C8 (KH-030) | 14 bài HR mới, 2 bài cập nhật (hr-overview, designs-guide) ở trạng thái review. DESIGN 10 cloud-only, 2 unsupported; HR 6 unsupported. Chờ ảnh KH-014 và QA. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C8.md, frontend/src/data/help/articles/hr.ts, frontend/src/data/help/articles/design.ts |
+| KH-C8b | 7 bài DESIGN mới cho 10 ứng viên cloud-only ở trạng thái review (gộp DES-002 vào DES-001, DES-006 vào DES-005, DES-008 vào DES-010). DES-004, DES-009 giữ unsupported. designs-guide cập nhật quyền và SHA. | coverage-matrix.csv, article-inventory.csv, frontend/src/data/help/articles/design.ts, frontend/src/data/help/helpTopicsData.ts, .agent/reports/KH-C8b.md |
 | KH-C11 (KH-033) | 12 bài quản trị, 15 thuật ngữ và 7 FAQ mới ở trạng thái review. Dùng lại 8 mục quản trị. | coverage-matrix.csv, article-inventory.csv và .agent/reports/KH-C11.md. Chờ ảnh KH-014, xác nhận SHA và QA theo vai trò. |
