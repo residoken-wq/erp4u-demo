@@ -6,9 +6,11 @@ import { CORE_ARTICLES } from './articles/core.ts';
 
 import { INVENTORY_ARTICLES } from './articles/inventory.ts';
 import { FINANCE_ARTICLES } from './articles/finance.ts';
+import { PRODUCTION_ARTICLES } from './articles/production.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     ...INVENTORY_ARTICLES,
+    ...PRODUCTION_ARTICLES,
     // ----------------------------------------------------
     // GIỚI THIỆU CHUNG
     // ----------------------------------------------------
@@ -115,44 +117,56 @@ export const HELP_TOPICS: HelpTopic[] = [
     // PHÂN HỆ SẢN XUẤT: 2D NESTING (MỚI)
     // ----------------------------------------------------
     {
-        id: 'mrp-nesting',
-        title: 'Công Cụ Xếp Sơ Đồ Cắt 2D Nesting (Fabric Pattern Packing)',
+        id: 'PRD-010',
+        legacyId: 'mrp-nesting',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE],
+        permissions: [
+            { module: 'PRODUCT', action: 'view' },
+            { module: 'PRODUCT', action: 'update' },
+        ],
+        audience: ["Nhân viên kỹ thuật rập"],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:584',
+            'frontend/src/pages/ProductsPage.tsx:730',
+            'frontend/src/pages/ProductsPage.tsx:1322',
+            'frontend/src/components/products/ProductPatternTab.tsx:123',
+            'frontend/src/components/products/ProductPatternTab.tsx:143',
+            'frontend/src/components/products/ProductPatternTab.tsx:170',
+            'frontend/src/components/products/ProductPatternTab.tsx:203',
+            'frontend/src/components/products/ProductPatternTab.tsx:241',
+            'frontend/src/components/products/ProductPatternTab.tsx:250',
+            'frontend/src/components/products/ProductPatternTab.tsx:258',
+            'frontend/src/components/products/ProductPatternTab.tsx:265',
+            'src/products/products.controller.ts:189',
+            'src/products/products.controller.ts:191',
+        ],
+        related: ['PRD-001'],
+        title: "Lưu rập cắt và ước tính định mức vải",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['Nesting', 'Xếp sơ đồ', 'Cắt vải', 'Định mức', 'Mới'],
-        summary: 'Hướng dẫn sử dụng công cụ Canvas 2D tương tác để bố trí các chi tiết rập lên khổ vải, tối ưu hóa định mức tiêu hao nguyên vật liệu và xuất ảnh sơ đồ kỹ thuật cho xưởng cắt.',
-        estimatedReadTime: '6 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        isFeatured: true,
-        deepLink: {
-            label: 'Xem trong Lập Kế Hoạch',
-            path: '/planning'
-        },
+        tags: ["Sản xuất","Sản phẩm (Lẻ)"],
+        summary: "Lưu kích thước các tấm rập và định mức vải ước tính cho Sản phẩm Test 01.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở Sản phẩm (Lẻ)", path: '/products' },
         steps: [
             {
-                title: 'Bước 1: Khởi động công cụ Nesting',
-                description: 'Từ màn hình Lập Kế Hoạch Sản Xuất (Planning), tại bảng phân tích chi tiết bán thành phẩm, nhấn nút "Xếp Sơ Đồ 2D" ở thanh công cụ phía trên.',
+                title: "1. Mở thông tin rập",
+                description: "Trong “Sản phẩm (Lẻ)”, mở biểu tượng bút chì trên dòng Sản phẩm Test 01, chọn “Sơ đồ & Định mức” rồi đến “Sơ đồ Rập (Marker)”.",
+            },
+            // TODO(KH-014 screenshot): PRD-010-step-02-vi.png — /products, Nhân viên kỹ thuật rập
+            {
+                title: "2. Nhập chi tiết và tính định mức",
+                description: "Nhập “Khổ vải (cm)” lớn hơn 0. Bấm “Thêm chi tiết”, nhập “Tên chi tiết”, “Dài (cm)”, “Rộng (cm)” và “Số lượng”. Bấm “Tự động tính từ chi tiết” để xem định mức ước tính.",
             },
             {
-                title: 'Bước 2: Thiết lập Thông số Khổ vải',
-                description: 'Nhập chiều rộng khổ vải thực tế (ví dụ: 160 cm, trừ biên an toàn 2 cm còn 158 cm). Nhập khoảng cách an toàn giữa các chi tiết (Gap spacing: thường là 0.5 - 1 cm).',
-                tip: 'Trừ biên an toàn đúng giúp tránh tình trạng mép vải xơ làm hỏng chi tiết thành phẩm.'
+                title: "3. Lưu và đối chiếu",
+                description: "Bấm “Lưu Thông Tin Rập”. Khi thấy “Lưu sơ đồ rập thành công”, mở lại tab để đối chiếu thông số đã lưu. Nếu gặp “Lỗi khi lưu”, kiểm tra lại các trường và dữ liệu đã ghi.",
             },
-            {
-                title: 'Bước 3: Tự động xếp tối ưu (Auto Nesting)',
-                description: 'Bấm nút "Chạy Xếp Tự Động". Thuật toán hình học sẽ tính toán và sắp xếp sơ bộ các mảnh chi tiết rập vào diện tích vải nhỏ nhất.',
-            },
-            {
-                title: 'Bước 4: Tinh chỉnh thủ công trực quan trên Canvas',
-                description: 'Nhấp chọn từng chi tiết trên Canvas: Kéo chuột để di chuyển đến vị trí mong muốn; dùng nút Xoay 90° hoặc 180° để lồng ghép các đường cong rập khít vào nhau.',
-                warning: 'Đối với vải có tuyết hoặc họa tiết một chiều, không được xoay chi tiết ngược hướng canh sợi.'
-            },
-            {
-                title: 'Bước 5: Kiểm tra Hiệu suất & Xuất file',
-                description: 'Quan sát thanh thống kê: % Diện tích hữu dụng (Efficiency) và Độ dài sơ đồ (Length m). Sau khi đạt định mức tốt nhất, nhấn "Xuất Ảnh Sơ Đồ" để lưu file PNG độ nét cao đính kèm PO cắt.',
-            }
-        ]
+        ],
     },
 
     // ----------------------------------------------------
@@ -188,37 +202,63 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     {
-        id: 'qc-guide',
-        title: 'Phân Hệ Kiểm Tra Chất Lượng (Quality Control - QC)',
+        id: 'PRD-025',
+        legacyId: 'qc-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'create' },
+            { module: 'PURCHASE', action: 'view' },
+        ],
+        audience: ["Nhân viên kiểm tra chất lượng"],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:633',
+            'frontend/src/pages/QCPage.tsx:61',
+            'frontend/src/pages/QCPage.tsx:79',
+            'frontend/src/pages/QCPage.tsx:95',
+            'frontend/src/pages/QCPage.tsx:156',
+            'frontend/src/pages/QCPage.tsx:206',
+            'frontend/src/pages/QCPage.tsx:276',
+            'frontend/src/pages/QCPage.tsx:330',
+            'frontend/src/pages/QCPage.tsx:388',
+            'frontend/src/pages/QCPage.tsx:421',
+            'frontend/src/pages/QCPage.tsx:566',
+            'src/qc/qc.controller.ts:9',
+            'src/qc/qc.controller.ts:15',
+            'src/qc/qc.controller.ts:21',
+            'src/qc/qc.controller.ts:49',
+            'src/qc/qc.controller.ts:56',
+            'src/qc/qc.controller.ts:62',
+            'src/purchasing/purchasing.controller.ts:22',
+            'src/qc/qc.service.ts:105',
+        ],
+        related: ['PRD-022', 'PRD-026'],
+        title: "Tạo và hoàn thành phiếu QC nghiệm thu",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['QC', 'Kiểm tra', 'Chất lượng', 'Lỗi', 'Đạt chuẩn', 'Mới'],
-        summary: 'Quy trình kiểm định chất lượng 3 lớp: Kiểm tra NPL đầu vào (IQC), Kiểm tra công đoạn sản xuất (PQC) và Kiểm tra đóng gói xuất xưởng (OQC).',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        deepLink: {
-            label: 'Mở Phân Hệ QC',
-            path: '/qc'
-        },
+        tags: ["Sản xuất","Kiểm Tra Chất Lượng"],
+        summary: "Ghi nhận kết quả kiểm tra thành phẩm hoặc hàng gia công trên phiếu QC.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở Kiểm Tra Chất Lượng", path: '/qc' },
         steps: [
             {
-                title: 'Bước 1: Tạo Phiếu Kiểm Định QC',
-                description: 'Tại menu Sản xuất -> Kiểm Tra Chất Lượng (/qc), bấm "Tạo Phiếu Kiểm Tra". Chọn loại kiểm định: Đầu vào NPL, Sau in/thêu, Sau may hoặc Thành phẩm xuất xưởng.',
+                title: "1. Tạo phiếu QC",
+                description: "Vào “Kiểm Tra Chất Lượng” → “Tạo Phiếu QC”. Chọn “Loại kiểm tra”, ví dụ “✅ Thành phẩm” hoặc “🏭 Hàng gia công”. Nhập “Tổng SL kiểm” từ 1 trở lên. Có thể liên kết PO để điền sẵn nhà cung cấp và số lượng. Bấm “Tạo Phiếu”.",
             },
             {
-                title: 'Bước 2: Lấy mẫu & Nhập kết quả',
-                description: 'Áp dụng quy chuẩn lấy mẫu AQL hoặc kiểm 100%. Nhập: Số lượng lấy mẫu, Số lượng đạt (Pass), Số lượng lỗi (Defect).',
+                title: "2. Bắt đầu kiểm tra",
+                description: "Trong “📋 Danh sách Phiếu QC”, mở biểu tượng con mắt ở dòng phiếu vừa tạo. Bấm “🔍 Bắt đầu Kiểm Tra”. Khi phiếu đang kiểm, có thể ghi lỗi bằng “+ Thêm Lỗi”.",
             },
+            // TODO(KH-014 screenshot): PRD-025-step-03-vi.png — /qc, Nhân viên kiểm tra chất lượng
             {
-                title: 'Bước 3: Phân loại Lỗi & Chụp ảnh minh chứng',
-                description: 'Chọn danh mục lỗi (Lỗi đường may, Lỗi màu sắc, Lỗi quy cách kích thước). Upload ảnh chụp vị trí lỗi để đối chất với xưởng gia công.',
+                title: "3. Hoàn thành phiếu và đối chiếu kết quả",
+                description: "Bấm “✅ Hoàn thành”. Kiểm tra “SL đã kiểm” và “SL đạt” (bắt buộc, tối thiểu 0), bổ sung “Biện pháp khắc phục” nếu cần và chọn “Xác nhận”. Mở lại chi tiết để đối chiếu kết quả PASSED, CONDITIONAL hoặc FAILED. Nếu gặp “Lỗi hoàn thành”, kiểm tra trạng thái phiếu trước khi xác nhận lại.",
             },
-            {
-                title: 'Bước 4: Kết luận & Phê duyệt',
-                description: 'Đánh giá kết luận: Chấp nhận toàn bộ (Accept), Chấp nhận có điều kiện, hoặc Từ chối trả hàng (Reject). Lô hàng chỉ được phép nhập kho thành phẩm khi đạt kết luận QC.',
-            }
-        ]
+        ],
     },
 
     // ----------------------------------------------------
@@ -948,13 +988,13 @@ export const HELP_TOPICS: HelpTopic[] = [
             { module: 'INVENTORY', action: 'view' },
         ],
         audience: ['Nhân viên quản lý dữ liệu sản phẩm'],
-        verifiedAt: { sha: 'c04cac5', date: '2026-11-30' },
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
             'frontend/src/App.tsx:295',
-            'frontend/src/App.tsx:298',
-            'frontend/src/App.tsx:583',
-            'frontend/src/App.tsx:357',
-            'frontend/src/App.tsx:629',
+            'frontend/src/App.tsx:299',
+            'frontend/src/App.tsx:584',
+            'frontend/src/App.tsx:358',
+            'frontend/src/App.tsx:630',
             'frontend/src/pages/ProductsPage.tsx:154',
             'frontend/src/pages/ProductsPage.tsx:730',
             'frontend/src/pages/ProductsPage.tsx:1295',
@@ -975,7 +1015,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'src/planning/planning.controller.ts:13',
             'src/planning/planning.controller.ts:67',
         ],
-        related: ['GS-001', 'mrp-guide'],
+        related: ['GS-001', 'PRD-011'],
         title: 'Thêm nguyên phụ liệu vào BOM sản phẩm',
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
@@ -988,12 +1028,12 @@ export const HELP_TOPICS: HelpTopic[] = [
             path: '/products',
         },
         steps: [
-            // TODO(KH-014 screenshot): PRD-001-step-01-vi.webp — /products, nhân viên PRODUCT:view/update và INVENTORY:view
+            // TODO(KH-014 screenshot): PRD-001-step-01-vi.png — /products, nhân viên PRODUCT:view/update và INVENTORY:view
             {
                 title: '1. Mở “Sản phẩm (Lẻ)” và chọn “BOM (Nguyên liệu)”',
                 description: 'Vào “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” (/products). Bấm biểu tượng bút chì trên dòng sản phẩm có sẵn rồi mở tab “BOM (Nguyên liệu)”. Cần CORE và PRODUCT:view để vào menu, PRODUCT:update để sửa và lưu BOM.',
             },
-            // TODO(KH-014 screenshot): PRD-001-step-02-vi.webp — /products, nhân viên PRODUCT:view/update và INVENTORY:view
+            // TODO(KH-014 screenshot): PRD-001-step-02-vi.png — /products, nhân viên PRODUCT:view/update và INVENTORY:view
             {
                 title: '2. Điền biểu mẫu “Thêm NPL”',
                 description: 'Bắt buộc chọn “Nguyên Vật Liệu” và nhập “Số lượng” (tối thiểu 0 trên form). Có thể nhập “Hao hụt (%)” từ 0 đến 100. Danh mục NPL cần gói INVENTORY và quyền xem INVENTORY:view hoặc PURCHASE:view.',
@@ -1011,60 +1051,107 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
     },
     {
-        id: 'mrp-guide',
-        title: 'SOP: Lập Kế Hoạch Sản Xuất & Chạy Phân Tích MRP',
+        id: 'PRD-011',
+        legacyId: 'mrp-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'create' },
+        ],
+        audience: ["Nhân viên kế hoạch"],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:630',
+            'frontend/src/pages/PlanningPage.tsx:66',
+            'frontend/src/pages/PlanningPage.tsx:100',
+            'frontend/src/pages/PlanningPage.tsx:293',
+            'frontend/src/pages/PlanningPage.tsx:316',
+            'frontend/src/pages/PlanningPage.tsx:339',
+            'frontend/src/components/planning/PendingOrdersTab.tsx:395',
+            'src/planning/planning.controller.ts:61',
+            'src/planning/planning.controller.ts:62',
+            'src/planning/planning.controller.ts:67',
+            'src/planning/planning.controller.ts:68',
+            'src/planning/planning.controller.ts:70',
+        ],
+        related: ['PRD-002', 'PRD-016', 'PRD-017'],
+        title: "Phát hành kế hoạch sản xuất từ một đơn bán",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['MRP', 'Kế hoạch', 'BOM', 'Cần mua', 'Gia công ngoài'],
-        summary: 'Quy trình gom các Đơn hàng (SO) cần sản xuất, tự động bóc tách BOM, kiểm tra tồn kho sẵn có và tự sinh PO Mua NPL & PO Gia Công.',
-        estimatedReadTime: '6 phút',
-        updatedAt: '14/09/2026',
-        deepLink: {
-            label: 'Mở Lập Kế Hoạch (MRP)',
-            path: '/planning'
-        },
+        tags: ["Sản xuất","Lập Kế Hoạch SX"],
+        summary: "Tạo lệnh kế hoạch sản xuất (PFO) từ một đơn bán có trong danh sách cần lập kế hoạch.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở Lập Kế Hoạch SX", path: '/planning' },
         steps: [
             {
-                title: 'Bước 1: Chọn các Đơn hàng cần sản xuất',
-                description: 'Tại màn hình Lập Kế Hoạch, chọn các SO ở trạng thái đã chốt để đưa vào đợt phân tích MRP tập trung.',
+                title: "1. Chọn đơn cần lập kế hoạch",
+                description: "Trong “Lập Kế Hoạch SX”, mở “Danh sách cần lập KHSX”, chọn một đơn của Khách hàng Test 01 rồi bấm “Lập Kế Hoạch (1)”. Nếu chọn nhiều đơn, màn hình báo “Hiện tại 1 PFO chỉ link 1 Sales Order”.",
+            },
+            // TODO(KH-014 screenshot): PRD-011-step-02-vi.png — /planning, Nhân viên kế hoạch
+            {
+                title: "2. Điền và phát hành PFO",
+                description: "Trong “Phát hành Lệnh SX (PFO)”, kiểm tra “Mã PFO” và “Tên Lệnh” điền sẵn. Chọn “Thời Gian (Planned Start - End)” và xác nhận. Cả ba trường bắt buộc.",
             },
             {
-                title: 'Bước 2: Chạy tính toán tự động',
-                description: 'Hệ thống bóc tách định mức BOM của từng sản phẩm, đối chiếu Tồn kho thực tế (bao gồm cả tồn tại nhà máy và tồn tại xưởng đối tác).',
+                title: "3. Kiểm tra PFO vừa phát hành",
+                description: "Khi có thông báo “Đã phát hành Lệnh SX (PFO)”, tìm lệnh ở “Kanban Theo Dõi (PFO)”. API cũng chạy tính nhu cầu vật tư khi tạo. Nếu có “Lỗi phát hành PFO”, đối chiếu danh sách trước khi gửi lại.",
             },
-            {
-                title: 'Bước 3: Rà soát Bảng khuyến nghị Cần Mua & Cần Gia Công',
-                description: 'Hệ thống tính chính xác số lượng NPL Cần Mua (đã trừ tồn kho an toàn) và các công đoạn cần thuê ngoài.',
-            },
-            {
-                title: 'Bước 4: Tự động sinh PO tập trung',
-                description: 'Nhấn nút "Tạo PO Tập Trung". Hệ thống tự động sinh các Đơn mua hàng PO NPL và PO Gia Công để bộ phận Mua hàng xử lý tiếp.',
-            }
-        ]
+        ],
     },
     {
-        id: 'mrp-tracking',
-        title: 'Theo Dõi Tiến Độ Kế Hoạch Sản Xuất & Lịch Sử Phiên Bản',
+        id: 'PRD-017',
+        legacyId: 'mrp-tracking',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+        ],
+        audience: ["Nhân viên theo dõi sản xuất"],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:630',
+            'frontend/src/pages/PlanningPage.tsx:67',
+            'frontend/src/pages/PlanningPage.tsx:110',
+            'frontend/src/pages/PlanningPage.tsx:316',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:32',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:469',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:488',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:525',
+            'frontend/src/components/planning/PfoGanttChart.tsx:38',
+            'frontend/src/components/planning/PfoGanttChart.tsx:89',
+            'src/planning/planning.controller.ts:33',
+            'src/planning/planning.controller.ts:89',
+            'src/planning/planning.controller.ts:168',
+            'src/planning/planning.controller.ts:174',
+        ],
+        related: ['PRD-011', 'PRD-030'],
+        title: "Theo dõi tiến độ PFO và đối chiếu chi phí",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['Tiến độ', 'Pipeline', 'Lịch sử', 'BOD FollowUp'],
-        summary: 'Quản lý trạng thái từng công đoạn sản xuất (Pipeline), lưu trữ Snapshot các phiên bản tính toán và đồng bộ dữ liệu sang BOD FollowUp của Đơn hàng.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
+        tags: ["Sản xuất","Lập Kế Hoạch SX"],
+        summary: "Xem lịch PFO và đối chiếu dự tính theo BOM với chi phí ghi nhận trong chi tiết lệnh.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở Lập Kế Hoạch SX", path: '/planning' },
         steps: [
             {
-                title: '1. Theo dõi Pipeline công đoạn',
-                description: 'Cập nhật trạng thái từng công đoạn (Chờ NPL -> Cắt -> In/Thêu -> May -> Đóng gói) trực tiếp trên thanh tiến độ.',
+                title: "1. Tìm lệnh đang theo dõi",
+                description: "Mở “Lập Kế Hoạch SX” → “Kanban Theo Dõi (PFO)”. Mở PFO-TEST-01 và đọc trạng thái ở đầu chi tiết.",
             },
             {
-                title: '2. Lịch sử phiên bản (Version History)',
-                description: 'Mỗi lần lưu kết quả hoặc tính lại, hệ thống tự động lưu 1 bản Snapshot. Người dùng có thể xem lại hoặc so sánh sự thay đổi định mức.',
+                title: "2. Xem lịch",
+                description: "Mở “Gantt Chart” để xem “Biểu đồ Gantt Tiến độ” và các mốc có dữ liệu, ví dụ PO NPL gắn với lệnh.",
             },
+            // TODO(KH-014 screenshot): PRD-017-step-03-vi.png — /planning, Nhân viên theo dõi sản xuất
             {
-                title: '3. Đồng bộ BOD FollowUp',
-                description: 'Bấm nút "Sync BOD" để cập nhật nhanh tiến độ NPL và Sản xuất vào màn hình giám sát BOD của Đơn hàng mà không ghi đè ghi chú cũ.',
-            }
-        ]
+                title: "3. Đối chiếu chi phí",
+                description: "So sánh “Dự Tính Chi Phí Theo BOM” với “Chi Phí Thực Tế (Từ PO)”, theo nhóm NPL, gia công và vận chuyển. Kiểm tra cả “CP NPL (Từ kho)” trong thẻ thực tế. Nếu thấy “—”, kiểm tra quyền xem giá vốn của nhóm.",
+            },
+        ],
     },
 
     // ----------------------------------------------------
