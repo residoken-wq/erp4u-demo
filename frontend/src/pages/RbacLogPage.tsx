@@ -92,8 +92,8 @@ const RbacLogPage: React.FC = () => {
     // Current user & permissions check
     const userStr = typeof localStorage !== 'undefined' ? localStorage.getItem('user') : null;
     const currentUser = userStr ? JSON.parse(userStr) : null;
-    const isAdmin = hasPermission(currentUser, 'SYSTEM', 'view'); // khớp @Perm('SYSTEM','view') ở rbac.controller.ts
     const canManageRbac = hasPermission(currentUser, 'SYSTEM', 'update');
+    const canViewReport = canManageRbac; // khớp assertPermission SYSTEM:update ở GET /auth/rbac/report
 
     // RBAC Mode
     const [modeInfo, setModeInfo] = useState<{ mode: string; effective_mode: string; forced: boolean }>({
@@ -202,10 +202,10 @@ const RbacLogPage: React.FC = () => {
     useEffect(() => {
         fetchMode();
         fetchReadiness(readinessDays);
-        if (isAdmin) {
+        if (canViewReport) {
             fetchReports();
         }
-    }, [fetchMode, fetchReadiness, readinessDays, fetchReports, isAdmin]);
+    }, [fetchMode, fetchReadiness, readinessDays, fetchReports, canViewReport]);
 
     // Handle Switch to ENFORCE (with typing confirmation)
     const handleConfirmEnforce = async () => {
@@ -762,7 +762,7 @@ const RbacLogPage: React.FC = () => {
                                 </div>
                             )
                         },
-                        ...(isAdmin ? [{
+                        ...(canViewReport ? [{
                             key: 'report',
                             label: '🛡️ Báo cáo Quyền (Tổng hợp)',
                             children: (
@@ -863,7 +863,7 @@ const RbacLogPage: React.FC = () => {
                     onChange={(activeKey) => {
                         if (activeKey === 'readiness' && !readinessData) {
                             fetchReadiness(readinessDays);
-                        } else if (activeKey === 'report' && isAdmin && reports.length === 0) {
+                        } else if (activeKey === 'report' && canViewReport && reports.length === 0) {
                             fetchReports();
                         } else if (activeKey === 'unclassified' && unclassified.length === 0) {
                             fetchUnclassified();
