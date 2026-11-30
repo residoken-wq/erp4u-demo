@@ -39,7 +39,7 @@ export const PLACEHOLDER_GUIDE = [
     { key: '{SHIPPING_FEE}', label: 'Phí vận chuyển', example: '200,000' },
     { key: '{SHIPPING_CARRIER_INFO}', label: 'Đơn vị vận chuyển / Chành xe', example: 'Đơn vị vận chuyển Mẫu' },
     { key: '{PAYMENT_METHOD}', label: 'Hình thức thanh toán', example: 'Chuyển khoản ngân hàng' },
-    { key: '{BANK_INFO}', label: 'Thông tin tài khoản ngân hàng', example: 'Ngân hàng Mẫu - 000011112222 - CTY TNHH SAN XUAT MAU' },
+    { key: '{BANK_INFO}', label: 'Thông tin tài khoản ngân hàng', example: 'Ngân hàng Mẫu - 0123456789 - CONIX ERP4U' },
     { key: '{SALE_NAME}', label: 'Tên Sale Agent / Admin', example: 'Nhân viên Kinh doanh 01' },
     { key: '{HOTLINE}', label: 'Hotline ERP4U', example: '1900-0000' },
 ];
@@ -285,10 +285,12 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
         ? `Thanh toán COD khi nhận hàng` 
         : `Chuyển khoản`;
 
-    const bankName = companyConfig.COMPANY_BANK_NAME || 'ACB - TP.HCM';
-    const bankAccount = companyConfig.COMPANY_BANK_ACCOUNT || '0000000000';
-    const bankHolder = companyConfig.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU';
-    const bankInfoStr = `NH ${bankName} - STK: ${bankAccount} - Chủ TK: ${bankHolder}`;
+    const bankName = companyConfig.COMPANY_BANK_NAME || '';
+    const bankAccount = companyConfig.COMPANY_BANK_ACCOUNT || '';
+    const bankHolder = companyConfig.COMPANY_BANK_HOLDER || '';
+    const bankInfoStr = bankAccount
+        ? `NH ${bankName || 'Ngân hàng'} - STK: ${bankAccount} - Chủ TK: ${bankHolder || 'Doanh nghiệp'}`
+        : 'Chưa cấu hình thông tin ngân hàng';
 
     const saleName = order.assigned_to?.full_name || order.assigned_to?.name || order.created_by?.full_name || 'Admin ERP4U';
     const salePhone = order.assigned_to?.phone || order.created_by?.phone || '';

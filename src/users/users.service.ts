@@ -364,11 +364,20 @@ export class UsersService {
 
   // --- QUAN TRỌNG: Lấy user kèm theo Permissions ---
   async findOneByUsernameForAuth(username: string) {
+    if (!username || typeof username !== 'string') {
+      return null;
+    }
+    const normalized = username.trim().toLowerCase();
     return this.userRepo.createQueryBuilder('user')
       .addSelect('user.password')
       .leftJoinAndSelect('user.group', 'group')
       .leftJoinAndSelect('group.permissions', 'permissions') // Lấy danh sách quyền
-      .where('user.username = :username', { username })
+      .where('LOWER(user.username) = LOWER(:u)', { u: normalized })
+      .orderBy('user.id', 'ASC')
       .getOne();
+  }
+
+  async updatePasswordHash(userId: number, passwordHash: string): Promise<void> {
+    await this.userRepo.update(userId, { password: passwordHash });
   }
 }

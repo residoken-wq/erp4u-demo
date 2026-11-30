@@ -234,9 +234,9 @@ const CompanyConfigTab: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [bankValues, setBankValues] = useState<{ bank: string, account: string, holder: string }>({
-        bank: 'ACB - TP.HCM',
-        account: '0000000000',
-        holder: 'CTY TNHH SAN XUAT MAU'
+        bank: '',
+        account: '',
+        holder: ''
     });
 
     const fetchCompanyInfo = async () => {
@@ -246,9 +246,9 @@ const CompanyConfigTab: React.FC = () => {
             form.setFieldsValue(res.data);
             if (res.data) {
                 setBankValues({
-                    bank: res.data.COMPANY_BANK_NAME || 'ACB - TP.HCM',
-                    account: res.data.COMPANY_BANK_ACCOUNT || '0000000000',
-                    holder: res.data.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU'
+                    bank: res.data.COMPANY_BANK_NAME || '',
+                    account: res.data.COMPANY_BANK_ACCOUNT || '',
+                    holder: res.data.COMPANY_BANK_HOLDER || ''
                 });
             }
         } catch (e) {
@@ -305,7 +305,7 @@ const CompanyConfigTab: React.FC = () => {
                                 </Col>
                                 <Col span={12}>
                                     <Form.Item name="COMPANY_TAX_CODE" label="Mã Số Thuế (MST)">
-                                        <Input placeholder="VD: 0000000000" />
+                                        <Input placeholder="VD: 0123456789" />
                                     </Form.Item>
                                 </Col>
                                 <Col span={12}>
@@ -349,7 +349,7 @@ const CompanyConfigTab: React.FC = () => {
                                 <Col span={12}>
                                     <Form.Item name="COMPANY_BANK_ACCOUNT" label="Số Tài Khoản">
                                         <Input 
-                                            placeholder="VD: 0000000000" 
+                                            placeholder="VD: 1234567890" 
                                             onChange={(e) => setBankValues(prev => ({ ...prev, account: e.target.value }))}
                                         />
                                     </Form.Item>
@@ -357,7 +357,7 @@ const CompanyConfigTab: React.FC = () => {
                                 <Col span={24}>
                                     <Form.Item name="COMPANY_BANK_HOLDER" label="Tên Chủ Tài Khoản (In hoa không dấu)">
                                         <Input 
-                                            placeholder="VD: CTY TNHH SAN XUAT MAU" 
+                                            placeholder="VD: CONIX ERP4U J.S.C" 
                                             onChange={(e) => setBankValues(prev => ({ ...prev, holder: e.target.value }))}
                                         />
                                     </Form.Item>
@@ -483,6 +483,15 @@ const PrintBrandingTab: React.FC = () => {
     };
 
     const handleUploadImage = async (file: File, targetConfigKey: string, setLocalState: (url: string) => void) => {
+        if (!file.type.startsWith('image/')) {
+            message.error('Vui lòng chỉ tải lên file hình ảnh (PNG, JPG, WEBP, SVG)!');
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            message.error('Kích thước file ảnh không được vượt quá 5MB!');
+            return;
+        }
+
         const formData = new FormData();
         formData.append('file', file);
         formData.append('source', 'erp');

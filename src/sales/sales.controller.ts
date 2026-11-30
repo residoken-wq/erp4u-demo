@@ -7,6 +7,7 @@ import { RequirePermission, Perm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { PosCheckoutDto } from './dto/pos-checkout.dto';
 
 @Controller('sales')
 @RequiresPackage(PackageKey.SALES)
@@ -20,6 +21,14 @@ export class SalesController {
     // ============================================================
     // 1. CÁC API TĨNH (STATIC ROUTES) - ĐẶT LÊN ĐẦU ĐỂ TRÁNH CONFLICT
     // ============================================================
+
+    @Perm('SALES', 'create')
+    @Post('pos/checkout')
+    @RequirePermission('SALES', 'can_create')
+    posCheckout(@Body() body: PosCheckoutDto, @Req() req: any) {
+        const clientRequestId = (req.headers['x-client-request-id'] as string) || body.client_request_id;
+        return this.s.posCheckout(body, req.user, clientRequestId);
+    }
 
     @Perm('SALES', 'create')
     @Post('price-lists')

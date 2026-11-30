@@ -13,6 +13,7 @@ import { Material } from '../materials/material.entity';
 import { BOM } from '../bom/bom.entity';
 import { ProductComponent } from '../products/product-component.entity';
 import { Customer, CustomerType } from '../customers/customer.entity';
+import { normalizeCustomerPhone, normalizeCustomerEmail } from '../customers/customers.service';
 import { Supplier, SupplierType } from '../suppliers/supplier.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { FILE_STORAGE, FileStorage } from '../common/storage/file-storage.interface';
@@ -775,7 +776,11 @@ export class UploadService {
     const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
     let count = 0;
     const errors: any[] = [];
+    const warnings: any[] = [];
     let rowIdx = 1;
+
+    const policyConfig = await this.configRepo.findOne({ where: { key: 'CUSTOMER_DUPLICATE_POLICY' } });
+    const duplicatePolicy = (policyConfig?.value || 'warn').toLowerCase().trim();
 
     for (const rawRow of data) {
       rowIdx++;
@@ -791,14 +796,61 @@ export class UploadService {
           type = CustomerType.CUSTOMER;
         }
 
+        const rawPhone = (row['phone'] || row['sdt'] || row['dienthoai'] || '').toString().trim() || null;
+        const rawEmail = (row['email'] || '').toString().trim() || null;
+        const normalizedPhone = normalizeCustomerPhone(rawPhone);
+        const normalizedEmail = normalizeCustomerEmail(rawEmail);
+
+        // Kiểm tra duplicate phone / email với khách hàng khác (khác code)
+        let dupPhone = null;
+        if (normalizedPhone) {
+          dupPhone = await this.customerRepo.createQueryBuilder('c')
+            .where('c.phone = :phone AND c.code != :code', { phone: normalizedPhone, code })
+            .getOne();
+          if (dupPhone && duplicatePolicy === 'block') {
+            errors.push({
+              row: rowIdx,
+              code,
+              error: `Trùng số điện thoại với khách hàng ${dupPhone.code}`
+            });
+            continue;
+          }
+        }
+
+        let dupEmail = null;
+        if (normalizedEmail) {
+          dupEmail = await this.customerRepo.createQueryBuilder('c')
+            .where('c.email = :email AND c.code != :code', { email: normalizedEmail, code })
+            .getOne();
+          if (dupEmail && duplicatePolicy === 'block') {
+            errors.push({
+              row: rowIdx,
+              code,
+              error: `Trùng email với khách hàng ${dupEmail.code}`
+            });
+            continue;
+          }
+        }
+
+        const customerWarnings: string[] = [];
+        if (dupPhone) customerWarnings.push(`Trùng SĐT với ${dupPhone.code}`);
+        if (dupEmail) customerWarnings.push(`Trùng Email với ${dupEmail.code}`);
+        if (customerWarnings.length > 0) {
+          warnings.push({
+            row: rowIdx,
+            code,
+            warning: customerWarnings.join('; ')
+          });
+        }
+
         const customerData: Partial<Customer> = {
           code: code,
           name: (row['name'] || row['ten'] || row['tenkh'] || row['tenkhachhang'] || 'No Name').toString().trim(),
           type: type,
           lead_status: (row['leadstatus'] || row['lead_status'] || row['trangthai'] || '').toString().trim() || null,
           lead_source: (row['leadsource'] || row['lead_source'] || row['nguon'] || '').toString().trim() || null,
-          phone: (row['phone'] || row['sdt'] || row['dienthoai'] || '').toString().trim() || null,
-          email: (row['email'] || '').toString().trim() || null,
+          phone: normalizedPhone,
+          email: normalizedEmail,
           address: (row['address'] || row['diachi'] || '').toString().trim() || null,
           province: (row['province'] || row['tinh'] || row['thanhpho'] || row['tinhthanh'] || '').toString().trim() || null,
           district: (row['district'] || row['huyen'] || row['quanhuyen'] || row['quan'] || '').toString().trim() || null,
@@ -814,9 +866,20 @@ export class UploadService {
 
         const existing = await this.customerRepo.findOne({ where: { code: customerData.code } });
         if (existing) {
+          if (customerWarnings.length > 0) {
+            customerData.history = [
+              ...(existing.history || []),
+              { date: new Date(), note: `Cảnh báo import: ${customerWarnings.join('; ')}`, user: 'Import' }
+            ];
+          }
           await this.customerRepo.update(existing.id, customerData);
         } else {
           customerData.current_debt = 0;
+          if (customerWarnings.length > 0) {
+            customerData.history = [
+              { date: new Date(), note: `Cảnh báo import: ${customerWarnings.join('; ')}`, user: 'Import' }
+            ];
+          }
           await this.customerRepo.save(customerData);
         }
         count++;
@@ -824,7 +887,7 @@ export class UploadService {
         errors.push({ row: rowIdx, code: rawRow['Code'] || rawRow['Mã'] || rawRow['code'], error: e.message });
       }
     }
-    return { message: `Imported ${count} khách hàng`, count, errors };
+    return { message: `Imported ${count} khách hàng`, count, errors, warnings };
   }
 
   // 6. IMPORT SUPPLIERS
