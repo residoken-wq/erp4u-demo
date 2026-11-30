@@ -87,11 +87,10 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
   });
 
   describe('findAll', () => {
-    it('admin user (username === "admin") sees all projects', async () => {
-      const adminUser = { id: 1, username: 'admin', groupId: 1 };
+    it('admin without PROJECTS:update sees only owned or assigned projects', async () => {
+      const adminUser = { id: 10, username: 'admin', groupId: 1 };
       const res = await service.findAll(adminUser);
-      expect(res.length).toBe(2);
-      expect(res.map((p) => p.id)).toEqual([101, 102]);
+      expect(res.map((p) => p.id)).toEqual([101]);
     });
 
     it('user with PROJECTS:update sees all projects', async () => {
@@ -131,8 +130,8 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
   });
 
   describe('findOne', () => {
-    it('admin user can access any project', async () => {
-      const adminUser = { id: 1, username: 'admin', groupId: 1 };
+    it('admin with PROJECTS:update can access any project', async () => {
+      const adminUser = { id: 1, username: 'admin', groupId: 2 };
       const res = await service.findOne(102, adminUser);
       expect(res.id).toBe(102);
     });

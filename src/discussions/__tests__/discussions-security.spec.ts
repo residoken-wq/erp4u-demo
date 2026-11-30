@@ -43,7 +43,9 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
       create: jest.fn(async () => ({})),
     };
     mockPermCache = {
-      hasAny: jest.fn(),
+      hasAny: jest.fn(async (groupId, perms) =>
+        groupId === 3 && perms.some(({ module, action }) => module === 'SYSTEM' && action === 'update'),
+      ),
     };
 
     service = new DiscussionsService(
@@ -57,8 +59,8 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
   });
 
   describe('isModerator', () => {
-    it('grants moderator strictly when username is admin', async () => {
-      expect(await service.isModerator({ username: 'admin' })).toBe(true);
+    it('denies moderator to admin without SYSTEM:update', async () => {
+      expect(await service.isModerator({ username: 'admin', groupId: 2 })).toBe(false);
       expect(await service.isModerator({ username: 'admin_user', role: 'ADMIN' })).toBe(false);
       expect(await service.isModerator({ is_admin: true })).toBe(false);
     });
@@ -100,7 +102,7 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
         creator_id: 100,
         comments: [],
       });
-      const admin = { id: 99, username: 'admin' };
+      const admin = { id: 99, username: 'admin', groupId: 3 };
       const res = await service.findOne(1, admin);
       expect(res.id).toBe(1);
       expect(res.can_pin).toBe(true);
@@ -126,7 +128,7 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
     });
 
     it('moderator can create discussion in any group', async () => {
-      const admin = { id: 99, username: 'admin' };
+      const admin = { id: 99, username: 'admin', groupId: 3 };
       const res = await service.create({ title: 'Admin in Group 2', content: 'Hello', group_id: 2 }, admin);
       expect(res).toBeDefined();
     });
@@ -156,7 +158,7 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
       };
       mockRepo.findOne.mockResolvedValue(savedDiscussion);
 
-      const admin = { id: 99, username: 'admin' };
+      const admin = { id: 99, username: 'admin', groupId: 3 };
       await expect(service.update(1, { title: 'Admin edit' }, admin)).rejects.toThrow(ForbiddenException);
     });
 
@@ -203,7 +205,7 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
         group_id: null,
       });
 
-      const admin = { id: 99, username: 'admin' };
+      const admin = { id: 99, username: 'admin', groupId: 3 };
       const res = await service.remove(1, admin);
       expect(mockRepo.delete).toHaveBeenCalledWith(1);
     });
@@ -221,7 +223,7 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
         group_id: null,
         comments: [],
       });
-      const admin = { id: 1, username: 'admin' };
+      const admin = { id: 1, username: 'admin', groupId: 3 };
       await service.pin(1, true, admin);
       expect(mockRepo.update).toHaveBeenCalledWith(1, { is_pinned: true });
     });
@@ -302,7 +304,7 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
         group_id: null,
       });
 
-      const admin = { id: 99, username: 'admin' };
+      const admin = { id: 99, username: 'admin', groupId: 3 };
       await expect(service.updateComment(10, { content: 'Admin mod' }, admin)).rejects.toThrow(ForbiddenException);
     });
 
@@ -428,11 +430,11 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
 
     it('mentions in group discussion only notify valid active members of that group or moderators', async () => {
       // User 10 is in group 2 (active)
-      // User 30 is in group 3 (not moderator)
-      // User 99 is in group 3 but is admin (moderator)
+      // User 30 is in group 4 (not moderator)
+      // User 99 is in group 3 with SYSTEM:update
       mockUserRepo.find.mockResolvedValueOnce([
         { id: 10, group_id: 2, is_active: true },
-        { id: 30, group_id: 3, is_active: true },
+        { id: 30, group_id: 4, is_active: true },
         { id: 99, group_id: 3, username: 'admin', is_active: true },
       ]);
       mockUserRepo.find.mockResolvedValueOnce([]); // group members
@@ -461,7 +463,7 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
           title: '📢 Có người nhắc đến bạn',
         }),
       );
-      // User 30 is in group 3 and not moderator -> ignored
+      // User 30 is in group 4 and not moderator -> ignored
       expect(mockNotiService.create).not.toHaveBeenCalledWith(
         expect.objectContaining({ user_id: 30 }),
       );

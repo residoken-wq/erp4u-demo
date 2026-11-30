@@ -114,8 +114,8 @@ describe('Announcements Security & Group Targeting (Task P11a)', () => {
   });
 
   describe('Explicit Permission Enforcement (Task P11a-r3)', () => {
-    it('admin bypasses permission checks on all admin endpoints', async () => {
-      const adminUser = { id: 1, username: 'admin' };
+    it('admin with USERS permissions can manage announcements', async () => {
+      const adminUser = { id: 1, username: 'admin', groupId: 1 };
 
       await service.findAll({}, adminUser);
       await service.findOne(1, adminUser);
@@ -123,7 +123,9 @@ describe('Announcements Security & Group Targeting (Task P11a)', () => {
       await service.update(1, { title: 'Admin Update' }, adminUser);
       await service.delete(1, adminUser);
 
-      expect(mockPermCache.hasAny).not.toHaveBeenCalled();
+      for (const action of ['view', 'create', 'update', 'delete']) {
+          expect(mockPermCache.hasAny).toHaveBeenCalledWith(1, [{ module: 'USERS', action }]);
+      }
     });
 
     it('rejects findAll and findOne with 403 when user lacks USERS:view', async () => {

@@ -148,7 +148,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     // User 5: user_production (Group 5 - Sản xuất)
     // User 6: user_accounting (Group 6 - Kế toán)
     // User 7: user_hr (Group 7 - Nhân sự)
-    // User 8: admin (Superadmin with username === 'admin', Group 1)
+    // User 8: admin (thuộc Group 1 Quản trị, quyền đến từ nhóm, không theo tên)
     const usersData = [
       { id: 1, username: 'user_admin', groupId: 1, name: 'Quản trị viên' },
       { id: 2, username: 'user_sales', groupId: 2, name: 'Nhân viên kinh doanh' },
@@ -627,7 +627,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       });
     }
 
-    it('Superadmin (username === "admin") bypasses all ENFORCE checks on any endpoint', async () => {
+    it('admin thuộc nhóm Quản trị (đủ quyền) gọi mọi endpoint ở ENFORCE -> 200', async () => {
       if (!dbAvailable) return;
 
       const tokenAdmin = jwtService.sign({
@@ -907,7 +907,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         expect('total_cost' in resSales.body).toBe(true);
       });
 
-      it('Superadmin (username === "admin") gọi GET /products, GET /materials, GET /sales -> có đầy đủ tất cả giá vốn', async () => {
+      it('admin thuộc nhóm Quản trị (view_cost_price) gọi GET /products, GET /materials, GET /sales -> có đầy đủ giá vốn', async () => {
         if (!dbAvailable) return;
 
         const token = jwtService.sign({

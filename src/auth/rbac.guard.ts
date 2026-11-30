@@ -91,9 +91,6 @@ export class RbacGuard implements CanActivate {
 
       if (!user) {
         decision = 'DENY_NO_AUTH';
-      } else if (user.username === 'admin') {
-        decision = 'ALLOW';
-        req.rbacSelfOnly = false;
       } else if (rule.tier === 'PERM') {
         const hasPerm = await this.permCacheService.hasAny(user.groupId, rule.any);
         if (!hasPerm) {

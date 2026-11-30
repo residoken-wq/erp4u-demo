@@ -239,7 +239,7 @@ describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
         content: 'Customer text',
       });
 
-      const admin = { id: 1, username: 'admin' };
+      const admin = { id: 1, username: 'admin', groupId: 1 };
       await expect(service.updateStaffComment(10, 'Edited', admin)).rejects.toThrow(
         ForbiddenException,
       );
@@ -296,7 +296,7 @@ describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
     });
 
     describe('Explicit SALES Permissions (Task P11a-r3)', () => {
-      it('admin bypasses permission checks for sales comment operations', async () => {
+      it('admin with SALES permissions can manage sales comments', async () => {
         mockOrderRepo.findOne.mockResolvedValue({ id: 1, order_code: 'SO-01' });
         mockCommentRepo.findOne.mockResolvedValue({
           id: 10,
@@ -306,14 +306,16 @@ describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
           is_visible: true,
         });
 
-        const admin = { id: 1, username: 'admin' };
+        const admin = { id: 1, username: 'admin', groupId: 1 };
         await service.getComments(1, admin);
         await service.addStaffComment(1, { content: 'Admin chat', comment_type: 'INTERNAL' }, admin);
         await service.updateStaffComment(10, 'Admin edit', admin);
         await service.toggleCommentVisibility(10, admin);
         await service.softDeleteStaffComment(10, admin);
 
-        expect(mockPermCache.hasAny).not.toHaveBeenCalled();
+        for (const action of ['view', 'create', 'update', 'delete']) {
+          expect(mockPermCache.hasAny).toHaveBeenCalledWith(1, [{ module: 'SALES', action }]);
+        }
       });
 
       it('rejects addStaffComment with 403 when user lacks SALES:create', async () => {

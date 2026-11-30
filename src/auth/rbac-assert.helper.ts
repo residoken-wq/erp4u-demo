@@ -2,15 +2,6 @@ import { ForbiddenException } from '@nestjs/common';
 import { PermissionCacheService } from './permission-cache.service';
 import { PermAction } from './permission-catalog';
 
-export function assertAdmin(
-  user: any,
-  message: string = 'Chỉ admin mới có quyền truy cập',
-): void {
-  if (!user || user.username !== 'admin') {
-    throw new ForbiddenException(message);
-  }
-}
-
 export async function hasPermission(
   user: any,
   permCache: PermissionCacheService | undefined,
@@ -19,9 +10,6 @@ export async function hasPermission(
 ): Promise<boolean> {
   if (!user) {
     return false;
-  }
-  if (user.username === 'admin') {
-    return true;
   }
   const groupId = user.groupId || user.group_id;
   if (!groupId || !permCache) {
@@ -54,9 +42,6 @@ export async function assertAnyPermission(
 ): Promise<void> {
   if (!user) {
     throw new ForbiddenException(message || 'Quyền truy cập bị từ chối');
-  }
-  if (user.username === 'admin') {
-    return;
   }
   const groupId = user.groupId || user.group_id;
   if (!groupId || !permCache) {

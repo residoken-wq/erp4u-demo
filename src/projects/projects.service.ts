@@ -29,7 +29,6 @@ export class ProjectsService {
 
     private async canViewAllProjects(user: any): Promise<boolean> {
         if (!user) return false;
-        if (user.username === 'admin') return true;
         return hasPermission(user, this.permCacheService, 'PROJECTS', 'update');
     }
 
@@ -70,7 +69,7 @@ export class ProjectsService {
         });
         if (!project) throw new NotFoundException('Project not found');
 
-        // Access check: admin or PROJECTS:update bypasses ownership check; otherwise creator, manager, member, or task assignee
+        // Access check: PROJECTS:update bypasses ownership check; otherwise creator, manager, member, or task assignee
         if (user) {
             const canViewAll = await this.canViewAllProjects(user);
             if (!canViewAll) {
