@@ -253,6 +253,15 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                                             )}
                                         </div>
 
+                                        {step.image && (
+                                            <img
+                                                src={step.image}
+                                                alt={`Ảnh minh họa bước ${idx + 1}: ${step.title}`}
+                                                loading="lazy"
+                                                style={{ display: 'block', maxWidth: '100%', height: 'auto', marginTop: 12 }}
+                                            />
+                                        )}
+
                                         {step.tip && (
                                             <Alert
                                                 message={<span><strong>Mẹo thao tác:</strong> {step.tip}</span>}

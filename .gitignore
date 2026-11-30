@@ -41,3 +41,8 @@ Thumbs.db
 .agent
 .codebase-viz
 backups/
+
+# Knowledge Hub screenshot tool
+/tools/kh-screenshots/node_modules/
+/tools/kh-screenshots/manifest.json
+/tools/kh-screenshots/capture-report.json
