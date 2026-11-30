@@ -28,7 +28,8 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
-    const { canView: canViewDesign } = usePermission('DESIGN');
+    // GET /designs/print-designs kiểm @AnyPerm(['PRODUCT', 'view'], ['PRODUCTION', 'view'])
+    const { canView: canViewDesign } = usePermission(['PRODUCT', 'PRODUCTION']);
 
     const [isAiDraftModalOpen, setIsAiDraftModalOpen] = useState(false);
     const [aiDraftData, setAiDraftData] = useState<any>(null);
