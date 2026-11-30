@@ -1,6 +1,6 @@
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { Button, Popover, Space, Tag } from 'antd';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { HELP_TOPICS } from '../../data/help/helpTopicsData';
 import { useEntitlements } from '../../hooks/useEntitlements';
@@ -16,12 +16,16 @@ const statuses = {
 
 function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserWithPermissions | null }) {
     const [open, setOpen] = useState(false);
+    const triggerRef = useRef<HTMLButtonElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
     const { isEnabled, loading } = useEntitlements();
-    const topics = getContextHelp(pathname, HELP_TOPICS, {
+    const allTopics = getContextHelp(pathname, HELP_TOPICS, {
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
         user,
-    });
+    }, Infinity);
+    const topics = allTopics.slice(0, 5);
+    const moreCount = allTopics.length - topics.length;
     if (!topics.length) return null;
 
     return (
@@ -31,28 +35,47 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
             placement="bottomRight"
             open={open}
             onOpenChange={setOpen}
+            afterOpenChange={visible => {
+                if (visible) contentRef.current?.focus();
+            }}
             content={
-                <Space direction="vertical" style={{ maxWidth: 'min(320px, 75vw)' }}>
-                    {topics.map(topic => {
-                        const status = topic.status ? statuses[topic.status] : undefined;
-                        return (
-                            <div key={topic.id}>
-                                <Button type="link" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }}
-                                    onClick={() => {
-                                        setOpen(false);
-                                        navigate(helpArticlePath(topic.id));
-                                    }}>
-                                    {topic.title}
-                                </Button>{' '}
-                                <Tag color={status?.color}>{status?.text ?? 'Chưa gắn trạng thái'}</Tag>
-                            </div>
-                        );
-                    })}
-                    <Link to="/help">Xem tất cả hướng dẫn</Link>
-                </Space>
+                <div
+                    ref={contentRef}
+                    tabIndex={-1}
+                    role="group"
+                    aria-label="Hướng dẫn cho màn hình này"
+                    onKeyDown={event => {
+                        if (event.key !== 'Escape') return;
+                        event.stopPropagation();
+                        setOpen(false);
+                        triggerRef.current?.focus();
+                    }}
+                >
+                    <Space direction="vertical" style={{ maxWidth: 'min(320px, 75vw)' }}>
+                        {topics.map(topic => {
+                            const status = topic.status ? statuses[topic.status] : undefined;
+                            return (
+                                <div key={topic.id}>
+                                    <Button type="link" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }}
+                                        onClick={() => {
+                                            setOpen(false);
+                                            navigate(helpArticlePath(topic.id));
+                                        }}>
+                                        {topic.title}
+                                    </Button>{' '}
+                                    <Tag color={status?.color}>{status?.text ?? 'Chưa gắn trạng thái'}</Tag>
+                                </div>
+                            );
+                        })}
+                        {moreCount > 0 && (
+                            <span>Còn {moreCount} bài khác cho màn hình này trong trang Hướng dẫn.</span>
+                        )}
+                        <Link to="/help">Xem tất cả hướng dẫn</Link>
+                    </Space>
+                </div>
             }
         >
-            <Button type="text" icon={<QuestionCircleOutlined />} aria-label="Trợ giúp theo ngữ cảnh" aria-expanded={open} />
+            <Button ref={triggerRef} type="text" icon={<QuestionCircleOutlined />} aria-label="Trợ giúp theo ngữ cảnh" aria-expanded={open} />
         </Popover>
     );
 }

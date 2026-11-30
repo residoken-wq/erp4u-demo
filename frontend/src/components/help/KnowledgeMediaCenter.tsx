@@ -73,6 +73,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                         return (
                             <Button
                                 key={rf.key}
+                                aria-pressed={isSelected}
                                 type={isSelected ? 'primary' : 'default'}
                                 onClick={() => setSelectedCategory(rf.key as RoleCategory)}
                                 style={{
@@ -81,7 +82,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     height: 36,
                                     padding: '0 16px',
                                     border: isSelected ? 'none' : '1px solid #e2e8f0',
-                                    background: isSelected ? '#0284c7' : '#ffffff',
+                                    background: isSelected ? '#0369a1' : '#ffffff',
                                     boxShadow: isSelected ? '0 4px 12px rgba(2, 132, 199, 0.25)' : 'none',
                                     transition: 'all 0.2s ease'
                                 }}
@@ -130,11 +131,16 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     flex: 1
                                 }}
                                 cover={
-                                    <div
+                                    <button
+                                        type="button"
+                                        aria-label={`Xem video: ${item.title}`}
                                         onClick={() => setActiveVideo(item)}
                                         style={{
                                             position: 'relative',
                                             height: 190,
+                                            width: '100%',
+                                            border: 0,
+                                            padding: 0,
                                             background: '#0f172a',
                                             cursor: 'pointer',
                                             overflow: 'hidden'
@@ -155,7 +161,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                         />
 
                                         {/* Play Button Overlay */}
-                                        <div
+                                        <span
                                             style={{
                                                 position: 'absolute',
                                                 top: '50%',
@@ -173,10 +179,10 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                             }}
                                         >
                                             <PlayCircleOutlined style={{ fontSize: 32, color: '#ffffff' }} />
-                                        </div>
+                                        </span>
 
                                         {/* Duration Badge */}
-                                        <div
+                                        <span
                                             style={{
                                                 position: 'absolute',
                                                 bottom: 10,
@@ -194,11 +200,11 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                         >
                                             <ClockCircleOutlined />
                                             {item.duration}
-                                        </div>
+                                        </span>
 
                                         {/* Top Badge */}
                                         {item.badge && (
-                                            <div
+                                            <span
                                                 style={{
                                                     position: 'absolute',
                                                     top: 10,
@@ -213,9 +219,9 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                                 }}
                                             >
                                                 {item.badge}
-                                            </div>
+                                            </span>
                                         )}
-                                    </div>
+                                    </button>
                                 }
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
@@ -228,14 +234,12 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                 </div>
 
                                 <Title
-                                    level={5}
-                                    onClick={() => setActiveVideo(item)}
+                                    level={4}
                                     style={{
                                         margin: '0 0 8px 0',
                                         color: '#0f172a',
                                         fontSize: 15,
                                         fontWeight: 600,
-                                        cursor: 'pointer',
                                         lineHeight: 1.4
                                     }}
                                 >
