@@ -585,17 +585,33 @@ export class HrService {
         return saved;
     }
 
-    async submitAssessment(token: string, answers: any[]) {
+    async submitAssessment(token: string, answers: { question: string; answer_text: string }[]) {
         const candidate = await this.getCandidateByToken(token);
         if (!candidate) throw new NotFoundException('Invalid token');
 
         const assessment = await this.getAssessmentByCandidate(candidate.id);
         if (!assessment) throw new NotFoundException('No pending assessment found');
 
-        assessment.answers_json = answers;
-        assessment.status = AssessmentStatus.SUBMITTED;
-        assessment.submitted_at = new Date();
-        await this.assessmentRepo.save(assessment);
+        if (assessment.status !== AssessmentStatus.PENDING) {
+            throw new ConflictException('Assessment is no longer pending');
+        }
+        const questions = assessment.questions_json;
+        if (!Array.isArray(questions) || answers.length !== questions.length ||
+            questions.some((question, index) => question?.question !== answers[index].question)) {
+            throw new BadRequestException('Answers must match the assessment questions');
+        }
+        const submission = await this.assessmentRepo.update({
+            id: assessment.id,
+            candidate_id: candidate.id,
+            status: AssessmentStatus.PENDING,
+        }, {
+            answers_json: answers,
+            status: AssessmentStatus.SUBMITTED,
+            submitted_at: new Date(),
+        });
+        if (submission.affected !== 1) {
+            throw new ConflictException('Assessment is no longer pending');
+        }
 
         return this.evaluateAssessment(assessment.id); // Auto evaluate after submit
     }
