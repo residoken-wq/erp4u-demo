@@ -28,8 +28,8 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
-    // GET /designs/print-designs kiểm @AnyPerm(['PRODUCT', 'view'], ['PRODUCTION', 'view'])
-    const { canView: canViewDesign } = usePermission(['PRODUCT', 'PRODUCTION']);
+    // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
+    const { canView: canViewDesign } = usePermission('PRODUCT');
 
     const [isAiDraftModalOpen, setIsAiDraftModalOpen] = useState(false);
     const [aiDraftData, setAiDraftData] = useState<any>(null);
