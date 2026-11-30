@@ -1,0 +1,15 @@
+{
+  "name": "kh-screenshots",
+  "private": true,
+  "type": "module",
+  "description": "Chụp ảnh hướng dẫn Knowledge Hub (KH-014) trên tenant demo bằng tài khoản Học viên Test 01. Không phải một phần của build sản phẩm.",
+  "scripts": {
+    "manifest": "node manifest.mjs",
+    "capture": "node capture.mjs",
+    "apply": "node apply.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "playwright": "1.48.2"
+  }
+}
