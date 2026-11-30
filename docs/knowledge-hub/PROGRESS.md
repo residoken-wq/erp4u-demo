@@ -15,6 +15,8 @@
 | --- | --- | --- |
 | KH-010 | Xong schema và mẫu hướng dẫn | frontend/src/data/help/types.ts, TEMPLATES.md |
 | KH-011 | Xong kiểm tra tự động | helpArticles.test.ts chạy trong npm test và workflow CI. Validator registry vẫn chạy |
+| KH-012 | Đã triển khai URL bài, breadcrumb, mục lục và bài liên quan | .agent/reports/KH-T1.md và kiểm tra route |
+| KH-013 | Đã triển khai tìm không dấu, lọc theo gói, quyền và trạng thái | helpSearch.test.ts và .agent/reports/KH-T1.md |
 | KH-015-text | Xong ba bản text ở trạng thái review | GS-001 và SAL-006 cập nhật từ intro và sales-create. PRD-001 có bài BOM riêng, liên kết đến mrp-guide |
 | KH-014 | Chờ QA chụp ảnh thật theo vai trò | Chú thích TODO trong các bài pilot chỉ rõ tên tệp, route và vai trò |
 | KH-016 | Chờ Owner duyệt G1 | Xác minh tenant demo, ảnh và duyệt nội dung sau QA |
