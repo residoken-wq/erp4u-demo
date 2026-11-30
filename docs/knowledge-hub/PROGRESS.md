@@ -32,3 +32,9 @@
 | KH-C6 (KH-025) | 13 bài FINANCE ở trạng thái review, 3 ứng viên unsupported. Chờ QA, ảnh và duyệt | .agent/reports/KH-C6.md, coverage-matrix.csv, article-inventory.csv |
 | KH-C5 | 18 bài PRODUCTION ở review, chờ KH-014 và QA | 25/30 mục có bài, 5 mục unsupported. Xem .agent/reports/KH-C5.md |
 | KH-C7b (KH-026) | 6 quy trình và 29 FAQ ở trạng thái review. Chờ QA theo vai trò, ảnh KH-014 và duyệt | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C7b.md |
+
+# Tiến độ Phase 3
+
+| Task | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| KH-C8 (KH-030) | 14 bài HR mới, 2 bài cập nhật (hr-overview, designs-guide) ở trạng thái review. DESIGN 10 cloud-only, 2 unsupported; HR 6 unsupported. Chờ ảnh KH-014 và QA. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C8.md, frontend/src/data/help/articles/hr.ts, frontend/src/data/help/articles/design.ts |
