@@ -117,12 +117,14 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
        (1, 'Admin', 'Admin group'),
        (3, 'Production Team', 'Production group'),
        (4, 'Sales Team', 'Sales group'),
-       (6, 'HR Team', 'HR manager group')
+       (6, 'HR Team', 'HR manager group'),
+       (7, 'Project Staff', 'Chỉ xem dự án')
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
       `INSERT INTO "tenant_a"."group_permissions" ("group_id", "module_code", "can_view", "can_create", "can_update", "can_delete") VALUES
-       (1, 'PROJECTS', true, false, false, false),
+       (1, 'PROJECTS', true, true, true, true),
+       (7, 'PROJECTS', true, false, false, false),
        (3, 'PRODUCTION', true, false, false, false),
        (3, 'SALES', true, false, false, false),
        (4, 'SALES', true, false, false, false),
@@ -135,7 +137,7 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
        (10, 'prod_user_a', '${passwordHash}', 'Prod User A', 3, true),
        (11, 'sales_user_a', '${passwordHash}', 'Sales User A', 4, true),
        (12, 'hr_user_a', '${passwordHash}', 'HR User A', 6, true),
-       (13, 'group1_staff', '${passwordHash}', 'Group 1 Staff User', 1, true)
+       (13, 'group1_staff', '${passwordHash}', 'Group 1 Staff User', 7, true)
        ON CONFLICT DO NOTHING`,
     );
 
@@ -200,6 +202,7 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
     );
     await adminDs.query(
       `INSERT INTO "tenant_b"."group_permissions" ("group_id", "module_code", "can_view", "can_create", "can_update", "can_delete") VALUES
+       (1, 'SYSTEM', true, true, true, true),
        (5, 'SYSTEM', true, false, false, false)
        ON CONFLICT DO NOTHING`,
     );
@@ -466,7 +469,7 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
             .set('Authorization', `Bearer ${tokenSystemView}`);
           expect(resUnclass.status).toBe(200);
 
-          // GET report -> 403 (admin only)
+          // GET report -> 403 (cần SYSTEM:update)
           const resReport = await request(app.getHttpServer())
             .get(`${prefix}/report`)
             .set('X-Test-Tenant', 'tenant_b')
@@ -474,7 +477,7 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
           expect(resReport.status).toBe(403);
         });
 
-        it(`admin can access report (200)`, async () => {
+        it(`nhóm có SYSTEM:update truy cập report (200)`, async () => {
           if (!dbAvailable) return;
 
           const tokenAdmin = jwtService.sign({
@@ -898,13 +901,13 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
         expect(resInvalid.status).toBe(400);
       });
 
-      it('user thuộc nhóm id 1 nhưng không phải admin và không có PROJECTS:update -> không thấy dự án của người khác', async () => {
+      it('user chỉ có PROJECTS:view -> không thấy dự án của người khác; nhóm có PROJECTS:update thấy (quyền theo nhóm, không theo tên)', async () => {
         if (!dbAvailable) return;
 
         const tokenGroup1Staff = jwtService.sign({
           sub: 13,
           username: 'group1_staff',
-          group_id: 1,
+          group_id: 7,
           tid: 'tenant_a',
         });
 
@@ -931,7 +934,7 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
           .set('Authorization', `Bearer ${tokenGroup1Staff}`);
         expect(resDetailStaff.status).toBe(404);
 
-        // 3. admin (username === 'admin') sees project 3001
+        // 3. admin thuộc nhóm có PROJECTS:update -> thấy project 3001
         const resListAdmin = await request(app.getHttpServer())
           .get('/api/projects')
           .set('X-Test-Tenant', 'tenant_a')

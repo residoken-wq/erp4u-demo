@@ -322,7 +322,7 @@ export class UsersService {
   }
 
   async createGroup(data: any, actor?: any) {
-    if (actor && actor.username !== 'admin') {
+    if (actor) {
       const actorGroupId = actor.groupId || actor.group_id;
       if (data.permissions && Array.isArray(data.permissions) && data.permissions.length > 0) {
         await this.assertPermissionsNotExceedingActor(actorGroupId, data.permissions);
@@ -349,7 +349,7 @@ export class UsersService {
     const group = await this.groupRepo.findOne({ where: { id: groupId } });
     if (!group) throw new NotFoundException('Không tìm thấy nhóm');
 
-    if (actor && actor.username !== 'admin') {
+    if (actor) {
       const actorGroupId = actor.groupId || actor.group_id;
       if (actorGroupId && Number(actorGroupId) === Number(groupId)) {
         throw new ForbiddenException('Không thể tự chỉnh sửa quyền nhóm của chính mình');
