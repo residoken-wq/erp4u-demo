@@ -341,7 +341,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     <Button
                         type="primary"
                         icon={<ArrowRightOutlined />}
-                        onClick={() => navigate(topic.deepLink!.path)}
+                        onClick={() => navigate(topic.deepLink!.fallbackPath ?? topic.deepLink!.path)}
                         style={{
                             background: '#2563eb',
                             borderColor: '#2563eb',

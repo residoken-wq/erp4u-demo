@@ -41,3 +41,4 @@
 | KH-C8b | 7 bài DESIGN mới cho 10 ứng viên cloud-only ở trạng thái review (gộp DES-002 vào DES-001, DES-006 vào DES-005, DES-008 vào DES-010). DES-004, DES-009 giữ unsupported. designs-guide cập nhật quyền và SHA. | coverage-matrix.csv, article-inventory.csv, frontend/src/data/help/articles/design.ts, frontend/src/data/help/helpTopicsData.ts, .agent/reports/KH-C8b.md |
 | KH-C9 (KH-031) | 11 bài mới ở trạng thái review, 2 bài CORE cập nhật cho 3 ứng viên, 9 unsupported và 7 cloud-only. Chờ QA, ảnh KH-014 và duyệt | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C9.md |
 | KH-C10 (KH-032) | 32 bài WEBSITE và AI ở trạng thái review. WEB-015 unsupported. Chờ QA trên tenant demo, ảnh KH-014 và duyệt. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C10.md |
+| KH-C21 · Phủ route | 41/54 → 54/54 route có bài. Thêm 11 bài review và gắn lại 2 bài hiện có. Chờ QA theo vai trò và ảnh KH-014. | .agent/reports/KH-C21.md, article-inventory.csv |
