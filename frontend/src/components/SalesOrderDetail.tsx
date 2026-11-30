@@ -19,6 +19,7 @@ import ContractBuilderModal from './sales/ContractBuilderModal';
 import SalesActivityLogsTab from './sales/SalesActivityLogsTab';
 import { SendZnsModal } from './sales/SendZnsModal';
 import useMobile from '../hooks/useMobile';
+import usePermission from '../hooks/usePermission';
 import { cleanComboDescription } from '../utils/productDescription';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { confirmDraft } from './copilot/draftApi';
@@ -66,7 +67,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [copySearchText, setCopySearchText] = useState<string>('');
     const [loadingQuotesList, setLoadingQuotesList] = useState(false);
 
-    // Zalo ZNS State
+    // Zalo ZNS State & Permissions (requires SALES:update)
+    const canUpdateSales = usePermission('SALES', 'update');
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
     const [latestZnsLog, setLatestZnsLog] = useState<any>(null);
 
@@ -1193,7 +1195,17 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             { key: 'del_q', label: <span style={{color: 'red'}}>Xóa Báo Giá</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('quote', initialData.id) }
                                         ] : []),
                                         ...(!isQuotation && initialData.status !== 'CANCELLED' ? [
-                                            { key: 'zns_send', label: 'Gửi ZNS Xác Nhận', icon: <MessageOutlined style={{ color: '#0068ff' }} />, onClick: () => setSendZnsModalOpen(true) }
+                                            canUpdateSales ? {
+                                                key: 'zns_send',
+                                                label: 'Gửi ZNS Xác Nhận',
+                                                icon: <MessageOutlined style={{ color: '#0068ff' }} />,
+                                                onClick: () => setSendZnsModalOpen(true)
+                                            } : {
+                                                key: 'zns_send',
+                                                label: 'Gửi ZNS Xác Nhận (Cần quyền SALES:update)',
+                                                disabled: true,
+                                                icon: <MessageOutlined style={{ color: '#bfbfbf' }} />
+                                            }
                                         ] : []),
                                         { key: 'copy_q', label: 'Copy từ Báo giá / Đơn cũ', icon: <CopyOutlined style={{ color: '#0958d9' }} />, onClick: handleOpenCopyModal },
                                         ...(!isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
@@ -1241,14 +1253,28 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             </Button>
 
                             {(!isQuotation && initialData && initialData.status !== 'CANCELLED') && (
-                                <Button
-                                    size="middle"
-                                    icon={<MessageOutlined style={{ color: '#0068ff' }} />}
-                                    onClick={() => setSendZnsModalOpen(true)}
-                                    style={{ borderColor: '#91d5ff', color: '#0068ff', background: '#f0f5ff' }}
-                                >
-                                    Gửi ZNS Xác Nhận
-                                </Button>
+                                canUpdateSales ? (
+                                    <Button
+                                        size="middle"
+                                        icon={<MessageOutlined style={{ color: '#0068ff' }} />}
+                                        onClick={() => setSendZnsModalOpen(true)}
+                                        style={{ borderColor: '#91d5ff', color: '#0068ff', background: '#f0f5ff' }}
+                                    >
+                                        Gửi ZNS Xác Nhận
+                                    </Button>
+                                ) : (
+                                    <Tooltip title="Cần quyền SALES:update để gửi ZNS Xác Nhận.">
+                                        <span>
+                                            <Button
+                                                size="middle"
+                                                disabled
+                                                icon={<MessageOutlined />}
+                                            >
+                                                Gửi ZNS Xác Nhận
+                                            </Button>
+                                        </span>
+                                    </Tooltip>
+                                )
                             )}
 
                             {(!isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (

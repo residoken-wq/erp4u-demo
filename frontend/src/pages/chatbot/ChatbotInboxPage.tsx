@@ -18,6 +18,7 @@ import {
   Empty,
   Spin,
   message,
+  Tooltip,
 } from 'antd';
 import {
   SearchOutlined,
@@ -33,6 +34,7 @@ import {
 } from '@ant-design/icons';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 
 const { Text, Title, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -234,6 +236,10 @@ const ChatbotInboxPage: React.FC = () => {
 
   // Take conversation
   const handleTake = async () => {
+    if (!canUpdateChatbot) {
+      message.error('Cần quyền CHATBOT:update để tiếp quản hội thoại.');
+      return;
+    }
     if (!selectedId) return;
     try {
       await api.post(`/chatbot/admin/inbox/conversations/${selectedId}/take`);
@@ -247,6 +253,10 @@ const ChatbotInboxPage: React.FC = () => {
 
   // Release conversation
   const handleRelease = async () => {
+    if (!canUpdateChatbot) {
+      message.error('Cần quyền CHATBOT:update để trả lại bot.');
+      return;
+    }
     if (!selectedId) return;
     try {
       await api.post(`/chatbot/admin/inbox/conversations/${selectedId}/release`);
@@ -258,8 +268,14 @@ const ChatbotInboxPage: React.FC = () => {
     }
   };
 
+  const canUpdateChatbot = usePermission('CHATBOT', 'update');
+
   // Send staff message
   const handleSendMessage = async () => {
+    if (!canUpdateChatbot) {
+      message.error('Cần quyền CHATBOT:update để gửi tin nhắn.');
+      return;
+    }
     if (!selectedId || !msgText.trim()) return;
     try {
       setSendingMsg(true);
@@ -652,16 +668,16 @@ const ChatbotInboxPage: React.FC = () => {
                 <div>
                   <TextArea
                     rows={2}
-                    placeholder="Nhập tin nhắn trả lời khách hàng (Enter để gửi)..."
+                    placeholder={canUpdateChatbot ? "Nhập tin nhắn trả lời khách hàng (Enter để gửi)..." : "Cần quyền CHATBOT:update để trả lời tin nhắn."}
                     value={msgText}
                     onChange={(e) => setMsgText(e.target.value)}
                     onPressEnter={(e) => {
-                      if (!e.shiftKey) {
+                      if (!e.shiftKey && canUpdateChatbot) {
                         e.preventDefault();
                         handleSendMessage();
                       }
                     }}
-                    disabled={sendingMsg}
+                    disabled={sendingMsg || !canUpdateChatbot}
                   />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
                     <Text type="secondary" style={{ fontSize: 11 }}>
@@ -672,7 +688,7 @@ const ChatbotInboxPage: React.FC = () => {
                       icon={<SendOutlined />}
                       loading={sendingMsg}
                       onClick={handleSendMessage}
-                      disabled={!msgText.trim()}
+                      disabled={!msgText.trim() || !canUpdateChatbot}
                     >
                       Gửi tin
                     </Button>
@@ -702,26 +718,36 @@ const ChatbotInboxPage: React.FC = () => {
           >
             {/* Take / Release Actions */}
             <div style={{ marginBottom: 16 }}>
-              {selectedConv?.human_active ? (
-                <Button
-                  block
-                  danger
-                  onClick={handleRelease}
-                  icon={<SyncOutlined />}
-                  style={{ height: 38 }}
-                >
-                  Trả lại cho Bot tự động
-                </Button>
+              {canUpdateChatbot ? (
+                selectedConv?.human_active ? (
+                  <Button
+                    block
+                    danger
+                    onClick={handleRelease}
+                    icon={<SyncOutlined />}
+                    style={{ height: 38 }}
+                  >
+                    Trả lại cho Bot tự động
+                  </Button>
+                ) : (
+                  <Button
+                    block
+                    type="primary"
+                    onClick={handleTake}
+                    icon={<CheckCircleOutlined />}
+                    style={{ height: 38, background: '#52c41a', borderColor: '#52c41a' }}
+                  >
+                    Nhận xử lý hội thoại
+                  </Button>
+                )
               ) : (
-                <Button
-                  block
-                  type="primary"
-                  onClick={handleTake}
-                  icon={<CheckCircleOutlined />}
-                  style={{ height: 38, background: '#52c41a', borderColor: '#52c41a' }}
-                >
-                  Nhận xử lý hội thoại
-                </Button>
+                <Tooltip title="Cần quyền CHATBOT:update để tiếp quản hội thoại.">
+                  <span>
+                    <Button block disabled style={{ height: 38 }}>
+                      {selectedConv?.human_active ? 'Đang do nhân viên xử lý' : 'Đang do Bot xử lý'}
+                    </Button>
+                  </span>
+                </Tooltip>
               )}
             </div>
 

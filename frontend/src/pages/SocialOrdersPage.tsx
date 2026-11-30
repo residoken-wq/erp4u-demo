@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Tag, Modal, message, Space, Tooltip, Badge, Tabs, Select, DatePicker } from 'antd';
 import { SyncOutlined, EyeOutlined, CheckCircleOutlined, CloseCircleOutlined, ShoppingCartOutlined, FacebookOutlined, ShopOutlined, TikTokOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
@@ -32,6 +33,7 @@ const SocialOrdersPage: React.FC = () => {
     const [detailModalOpen, setDetailModalOpen] = useState(false);
     const [platformFilter, setPlatformFilter] = useState<string | undefined>();
     const [statusFilter, setStatusFilter] = useState<string | undefined>();
+    const canCreateMarketing = usePermission('MARKETING', 'create');
 
     const fetchOrders = async () => {
         setLoading(true);
@@ -43,9 +45,15 @@ const SocialOrdersPage: React.FC = () => {
             if (params.toString()) url += `?${params.toString()}`;
 
             const res = await api.get(url);
-            setOrders(res.data);
-        } catch (e) {
-            message.error('Lỗi tải đơn hàng');
+            setOrders(Array.isArray(res.data) ? res.data : []);
+        } catch (e: any) {
+            if (e.response?.status === 403) {
+                message.error('Bạn không có quyền xem đơn hàng social (yêu cầu MARKETING:view).');
+            } else if (e.response?.status === 402) {
+                message.warning('Tính năng Kênh bán Social yêu cầu kích hoạt gói MARKETING.');
+            } else {
+                message.error('Lỗi tải đơn hàng');
+            }
         }
         setLoading(false);
     };
@@ -55,6 +63,10 @@ const SocialOrdersPage: React.FC = () => {
     }, [platformFilter, statusFilter]);
 
     const handleSync = async (orderId: number) => {
+        if (!canCreateMarketing) {
+            message.error('Cần quyền MARKETING:create để đồng bộ đơn hàng.');
+            return;
+        }
         try {
             await api.post(`/social/orders/${orderId}/sync`);
             message.success('Đồng bộ thành công');
@@ -163,14 +175,26 @@ const SocialOrdersPage: React.FC = () => {
                         />
                     </Tooltip>
                     {record.sync_status === 'PENDING' && (
-                        <Tooltip title="Đồng bộ về SO">
-                            <Button
-                                icon={<SyncOutlined />}
-                                size="small"
-                                type="primary"
-                                onClick={() => handleSync(record.id)}
-                            />
-                        </Tooltip>
+                        canCreateMarketing ? (
+                            <Tooltip title="Đồng bộ về SO">
+                                <Button
+                                    icon={<SyncOutlined />}
+                                    size="small"
+                                    type="primary"
+                                    onClick={() => handleSync(record.id)}
+                                />
+                            </Tooltip>
+                        ) : (
+                            <Tooltip title="Cần quyền MARKETING:create để đồng bộ đơn.">
+                                <span>
+                                    <Button
+                                        icon={<SyncOutlined />}
+                                        size="small"
+                                        disabled
+                                    />
+                                </span>
+                            </Tooltip>
+                        )
                     )}
                 </Space>
             ),
