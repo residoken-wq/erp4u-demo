@@ -23,6 +23,7 @@ import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
+import { hasPermission } from '../utils/permissions';
 
 const { Option } = Select;
 
@@ -30,10 +31,7 @@ const { Option } = Select;
 const hasPerm = (moduleCode: string) => {
     const userStr = localStorage.getItem('user');
     const user = userStr ? JSON.parse(userStr) : null;
-    if (user?.username === 'admin') return true;
-    const permissions = user?.permissions || [];
-    const p = permissions.find((perm: any) => perm.module_code === moduleCode);
-    return !!(p && (p.can_view === true || p.can_view === 1));
+    return hasPermission(user, moduleCode, 'view');
 };
 
 const FinancePage: React.FC = () => {

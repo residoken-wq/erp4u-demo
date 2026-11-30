@@ -12,6 +12,7 @@ import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/vi';
 import api from '../utils/api';
+import { hasPermission } from '../utils/permissions';
 import LeadCareModal from '../components/crm/LeadCareModal';
 import AlertsSummaryWidget from '../components/dashboard/AlertsSummaryWidget';
 
@@ -35,9 +36,7 @@ const DashboardPage: React.FC = () => {
     const permissions = user?.permissions || [];
 
     const hasPerm = (moduleCode: string) => {
-        if (user?.username === 'admin') return true;
-        const p = permissions.find((perm: any) => perm.module_code === moduleCode);
-        return !!(p && (p.can_view === true || p.can_view === 1));
+        return hasPermission(user, moduleCode, 'view');
     };
 
     const [loadingStats, setLoadingStats] = useState(true);

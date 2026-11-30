@@ -11,6 +11,7 @@ import 'react-quill/dist/quill.snow.css';
 
 import api from '../../utils/api';
 import useMobile from '../../hooks/useMobile';
+import { hasPermission } from '../../utils/permissions';
 import './SalesComments.css';
 
 interface User {
@@ -413,7 +414,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                             {item.is_visible ? 'Hiện' : 'Ẩn'}
                                         </Button>
                                     )}
-                                    {item.sender_type === 'STAFF' && ((item.created_by_user_id && item.created_by_user_id === currentUser?.id) || currentUser?.username === 'admin') && (
+                                    {item.sender_type === 'STAFF' && ((item.created_by_user_id && item.created_by_user_id === currentUser?.id) || hasPermission(currentUser, 'SALES', 'update')) && (
                                         <Button type="link" size="small" onClick={() => handleEdit(item)}>
                                             Sửa
                                         </Button>

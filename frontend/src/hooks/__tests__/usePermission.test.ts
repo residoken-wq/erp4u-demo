@@ -29,7 +29,7 @@ describe('usePermission Pure Helpers Unit Tests', () => {
         assert.strictEqual(checkPermission('SALES', 'create'), false);
     });
 
-    test('admin user bypasses all permissions (all true)', () => {
+    test('admin user without permissions returns all false flags (no username bypass)', () => {
         localStorage.setItem('user', JSON.stringify({
             username: 'admin',
             permissions: [],
@@ -37,15 +37,15 @@ describe('usePermission Pure Helpers Unit Tests', () => {
 
         const flags = getPermissionFlags('ANY_MODULE');
         assert.deepStrictEqual(flags, {
-            canView: true,
-            canCreate: true,
-            canUpdate: true,
-            canDelete: true,
-            canViewCost: true,
+            canView: false,
+            canCreate: false,
+            canUpdate: false,
+            canDelete: false,
+            canViewCost: false,
         });
-        assert.strictEqual(checkPermission('ANY_MODULE', 'view'), true);
-        assert.strictEqual(checkPermission('ANY_MODULE', 'delete'), true);
-        assert.strictEqual(checkPermission('ANY_MODULE', 'view_cost_price'), true);
+        assert.strictEqual(checkPermission('ANY_MODULE', 'view'), false);
+        assert.strictEqual(checkPermission('ANY_MODULE', 'delete'), false);
+        assert.strictEqual(checkPermission('ANY_MODULE', 'view_cost_price'), false);
     });
 
     test('regular user with specific permissions returns exact flags', () => {
