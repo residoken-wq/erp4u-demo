@@ -18,3 +18,4 @@
 | KH-015-text | Xong ba bản text ở trạng thái review | GS-001 và SAL-006 cập nhật từ intro và sales-create. PRD-001 có bài BOM riêng, liên kết đến mrp-guide |
 | KH-014 | Chờ QA chụp ảnh thật theo vai trò | Chú thích TODO trong các bài pilot chỉ rõ tên tệp, route và vai trò |
 | KH-016 | Chờ Owner duyệt G1 | Xác minh tenant demo, ảnh và duyệt nội dung sau QA |
+| KH-C2 | 27 bài CORE ở trạng thái review, bao phủ 29 ứng viên. COR-002 unsupported | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C2.md. Chờ QA theo vai trò và ảnh KH-014 |

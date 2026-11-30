@@ -1,5 +1,6 @@
 import type { HelpTopic } from './types';
 import { PackageKey } from '../../config/packages.ts';
+import { CORE_ARTICLES } from './articles/core.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     // ----------------------------------------------------
@@ -814,7 +815,8 @@ export const HELP_TOPICS: HelpTopic[] = [
                 description: 'Vào tab Phiếu Lương để xem chi tiết lương cơ bản, phụ cấp, thưởng KPI, các khoản khấu trừ bảo hiểm và thực nhận.',
             }
         ]
-    }
+    },
+    ...CORE_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [
