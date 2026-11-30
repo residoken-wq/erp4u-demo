@@ -82,6 +82,8 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
     res: http.IncomingMessage;
     chunks: string[];
     waitForChunk: (predicate: (chunk: string) => boolean, timeoutMs?: number) => Promise<string>;
+    waitForClose: (timeoutMs?: number) => Promise<void>;
+    isClosed: () => boolean;
     close: () => void;
   }> {
     return new Promise((resolve, reject) => {
@@ -107,6 +109,23 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
         (res) => {
           const chunks: string[] = [];
           const waitingListeners: Array<() => void> = [];
+          let isClosed = false;
+          const closeListeners: Array<() => void> = [];
+
+          const markClosed = () => {
+            if (!isClosed) {
+              isClosed = true;
+              for (const fn of closeListeners) {
+                fn();
+              }
+            }
+          };
+
+          res.on('end', markClosed);
+          res.on('close', markClosed);
+          res.on('error', markClosed);
+          req.on('close', markClosed);
+          req.on('error', markClosed);
 
           res.on('data', (buf) => {
             const str = buf.toString('utf-8');
@@ -140,11 +159,41 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
             });
           };
 
+          const waitForClose = (timeoutMs = 5000): Promise<void> => {
+            return new Promise((resClose, rejClose) => {
+              if (isClosed || res.readableEnded || res.destroyed || (res as any).closed) {
+                isClosed = true;
+                return resClose();
+              }
+              const timer = setTimeout(() => {
+                rejClose(
+                  new Error(
+                    `Timeout after ${timeoutMs}ms waiting for connection to close`,
+                  ),
+                );
+              }, timeoutMs);
+              timer.unref?.();
+
+              closeListeners.push(() => {
+                clearTimeout(timer);
+                resClose();
+              });
+            });
+          };
+
           const close = () => {
             req.destroy();
           };
 
-          resolve({ req, res, chunks, waitForChunk, close });
+          resolve({
+            req,
+            res,
+            chunks,
+            waitForChunk,
+            waitForClose,
+            isClosed: () => isClosed || res.readableEnded || res.destroyed || (res as any).closed === true,
+            close,
+          });
         },
       );
 
@@ -153,6 +202,30 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
       });
 
       req.end();
+    });
+  }
+
+  function waitForCondition(
+    predicate: () => boolean,
+    timeoutMs = 5000,
+    intervalMs = 25,
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const start = Date.now();
+      const check = () => {
+        try {
+          if (predicate()) {
+            return resolve();
+          }
+        } catch (err) {
+          return reject(err);
+        }
+        if (Date.now() - start > timeoutMs) {
+          return reject(new Error(`Timeout after ${timeoutMs}ms waiting for condition`));
+        }
+        setTimeout(check, intervalMs);
+      };
+      check();
     });
   }
 
@@ -407,8 +480,13 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
       // Close the connection
       client.close();
 
-      // Wait a tick for close event to propagate
-      await new Promise((r) => setTimeout(r, 100));
+      // Wait for cleanup to propagate to service
+      await waitForCondition(
+        () =>
+          notificationsService.getActiveConnectionsCount('tenant_sse_a', 1) === 0 &&
+          notificationsService.getObserverCount() === 0,
+        5000,
+      );
 
       expect(notificationsService.getActiveConnectionsCount('tenant_sse_a', 1)).toBe(0);
       expect(notificationsService.getObserverCount()).toBe(0);
@@ -454,10 +532,16 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
       expect(evictedChunk).toContain('event: evicted');
       expect(evictedChunk).toContain('data: {}');
 
-      // Wait for server to end oldest connection
-      await new Promise((r) => setTimeout(r, 150));
+      // Wait for server to end oldest connection and update active count
+      await connections[0].waitForClose(5000);
+      await waitForCondition(
+        () =>
+          (firstConnClosed || connections[0].isClosed()) &&
+          notificationsService.getActiveConnectionsCount('tenant_sse_a', 1) === 5,
+        5000,
+      );
 
-      expect(firstConnClosed).toBe(true);
+      expect(firstConnClosed || connections[0].isClosed()).toBe(true);
       expect(notificationsService.getActiveConnectionsCount('tenant_sse_a', 1)).toBe(5);
 
       // Cleanup
@@ -478,13 +562,17 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
         { expiresIn: '1s' },
       );
 
+      // Decode token to extract exact expiration timestamp (exp in seconds)
+      const decoded: any = jwtService.decode(shortToken);
+      const tokenExpMs = decoded && typeof decoded.exp === 'number' ? decoded.exp * 1000 : Date.now() + 1000;
+
       const conn = await connectSse({
         token: shortToken,
         tenantId: 'tenant_sse_a',
       });
       expect(conn.res.statusCode).toBe(200);
 
-      let connClosed = false;
+      let connClosed = conn.isClosed();
       conn.res.on('close', () => {
         connClosed = true;
       });
@@ -492,11 +580,16 @@ describe('Notifications Real-time SSE Integration (Task P11c)', () => {
         connClosed = true;
       });
 
-      // Wait for JWT to expire and connection to close (around 1-2s)
-      const start = Date.now();
-      while (!connClosed && Date.now() - start < 3500) {
-        await new Promise((r) => setTimeout(r, 100));
-      }
+      // Calculate deterministic timeout based on decoded token exp + server latency + safety margin
+      // Server schedules setTimeout(..., expMs - Date.now()).
+      // Theoretical maximum latency is token exp time + event loop lag + TCP teardown.
+      // An added grace margin of 5000ms ensures deterministic behavior on busy CI runners.
+      const timeUntilExp = Math.max(0, tokenExpMs - Date.now());
+      const serverGracePeriodMs = 5000;
+      const maxWaitMs = timeUntilExp + serverGracePeriodMs;
+
+      await conn.waitForClose(maxWaitMs);
+      connClosed = conn.isClosed() || connClosed;
 
       expect(connClosed).toBe(true);
 

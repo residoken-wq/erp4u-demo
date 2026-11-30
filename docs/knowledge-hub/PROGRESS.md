@@ -37,4 +37,5 @@
 
 | Task | Trạng thái | Bằng chứng |
 | --- | --- | --- |
+| KH-C8 (KH-030) | 14 bài HR mới, 2 bài cập nhật (hr-overview, designs-guide) ở trạng thái review. DESIGN 10 cloud-only, 2 unsupported; HR 6 unsupported. Chờ ảnh KH-014 và QA. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C8.md, frontend/src/data/help/articles/hr.ts, frontend/src/data/help/articles/design.ts |
 | KH-C10 (KH-032) | 32 bài WEBSITE và AI ở trạng thái review. WEB-015 unsupported. Chờ QA trên tenant demo, ảnh KH-014 và duyệt. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C10.md |
