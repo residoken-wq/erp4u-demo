@@ -15,12 +15,18 @@
 | --- | --- | --- |
 | KH-010 | Xong schema và mẫu hướng dẫn | frontend/src/data/help/types.ts, TEMPLATES.md |
 | KH-011 | Xong kiểm tra tự động | helpArticles.test.ts chạy trong npm test và workflow CI. Validator registry vẫn chạy |
+| KH-012 | Đã triển khai URL bài, breadcrumb, mục lục và bài liên quan | .agent/reports/KH-T1.md và kiểm tra route |
+| KH-013 | Đã triển khai tìm không dấu, lọc theo gói, quyền và trạng thái | helpSearch.test.ts và .agent/reports/KH-T1.md |
 | KH-015-text | Xong ba bản text ở trạng thái review | GS-001 và SAL-006 cập nhật từ intro và sales-create. PRD-001 có bài BOM riêng, liên kết đến mrp-guide |
 | KH-014 | Chờ QA chụp ảnh thật theo vai trò | Chú thích TODO trong các bài pilot chỉ rõ tên tệp, route và vai trò |
 | KH-016 | Chờ Owner duyệt G1 | Xác minh tenant demo, ảnh và duyệt nội dung sau QA |
+| KH-C1 | Bản review, chờ ảnh và duyệt | 8 bài mới. GS-010 dùng SAL-006. Ma trận ghi phạm vi Cloud và checklist chưa có. Xem .agent/reports/KH-C1.md |
+| KH-C2 | 27 bài CORE ở trạng thái review, bao phủ 29 ứng viên. COR-002 unsupported | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C2.md. Chờ QA theo vai trò và ảnh KH-014 |
+| KH-C3 | 21 bài SALES ở trạng thái review, chờ ảnh KH-014 và QA | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C3.md |
 
 # Tiến độ Phase 2
 
 | Task | Trạng thái | Bằng chứng |
 | --- | --- | --- |
+| KH-C4 | 17 bài review cho 22/28 ứng viên INVENTORY (KH-023). Còn 6 ứng viên unsupported trong Core. Chờ ảnh và QA theo vai trò. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C4.md |
 | KH-C6 (KH-025) | 13 bài FINANCE ở trạng thái review, 3 ứng viên unsupported. Chờ QA, ảnh và duyệt | .agent/reports/KH-C6.md, coverage-matrix.csv, article-inventory.csv |

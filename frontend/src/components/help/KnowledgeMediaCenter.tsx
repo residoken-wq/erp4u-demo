@@ -14,30 +14,31 @@ import { KnowledgeVideoItem, RoleCategory } from '../../data/help/types';
 import { ROLE_FILTERS } from '../../data/help/helpTopicsData';
 import { MediaViewerModal } from './MediaViewerModal';
 import { useNavigate } from 'react-router-dom';
+import { normalizeHelpSearch } from '../../utils/helpSearch';
 
 const { Title, Paragraph, Text } = Typography;
 
 interface KnowledgeMediaCenterProps {
     searchTerm?: string;
     onSelectTopic?: (topicId: string) => void;
+    canSelectTopic?: (topicId: string) => boolean;
 }
 
 export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
     searchTerm = '',
-    onSelectTopic
+    onSelectTopic,
+    canSelectTopic
 }) => {
     const navigate = useNavigate();
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
     const [activeVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
 
     // Filter by search term and role
+    const searchWords = normalizeHelpSearch(searchTerm).split(' ');
     const filteredList = KNOWLEDGE_MEDIA_LIST.filter(item => {
         const matchesCategory = selectedCategory === 'ALL' || item.category === selectedCategory;
-        const matchesSearch =
-            searchTerm.trim() === '' ||
-            item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            item.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            item.keySteps.some(step => step.toLowerCase().includes(searchTerm.toLowerCase()));
+        const searchable = [item.title, item.description, ...item.keySteps].map(normalizeHelpSearch);
+        const matchesSearch = searchWords.every(word => searchable.some(value => value.includes(word)));
         return matchesCategory && matchesSearch;
     });
 
@@ -281,7 +282,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                         Xem Video
                                     </Button>
 
-                                    {item.topicId && onSelectTopic && (
+                                    {item.topicId && onSelectTopic && (canSelectTopic?.(item.topicId) ?? true) && (
                                         <Button
                                             icon={<BookOutlined />}
                                             onClick={() => onSelectTopic(item.topicId!)}
