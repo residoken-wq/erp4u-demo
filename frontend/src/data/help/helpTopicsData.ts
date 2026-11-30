@@ -3,11 +3,11 @@ import { SALES_ARTICLES } from './articles/sales.ts';
 import { PackageKey } from '../../config/packages.ts';
 import { GETTING_STARTED_ARTICLES } from './articles/gettingStarted.ts';
 import { CORE_ARTICLES } from './articles/core.ts';
-
+import { PROJECTS_ARTICLES } from './articles/projects.ts';
 import { INVENTORY_ARTICLES } from './articles/inventory.ts';
 import { FINANCE_ARTICLES } from './articles/finance.ts';
 import { PRODUCTION_ARTICLES } from './articles/production.ts';
-
+import { MARKETING_ARTICLES } from './articles/marketing.ts';
 import { PROCESS_ARTICLES } from './articles/processes.ts';
 import { FAQ_ARTICLES } from './articles/faq.ts';
 import { HR_ARTICLES } from './articles/hr.ts';
@@ -92,18 +92,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         type: 'reference',
         status: 'review',
         packages: [PackageKey.DESIGN],
-        permissions: [],
+        permissions: [{ module: 'PRODUCT', action: 'view' }],
         audience: ['Nhân viên phụ trách thiết kế'],
-        verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
+        verifiedAt: { sha: 'aa10320', date: '2026-11-30' },
         evidence: [
-            'frontend/src/App.tsx:373',
-            'frontend/src/App.tsx:623',
+            'frontend/src/App.tsx:375',
+            'frontend/src/App.tsx:628',
             'frontend/src/pages/DesignManagementPage.tsx:18',
             'frontend/src/components/designs/DesignOrderList.tsx:28',
             'erp4u-cloud/src/premium/designs/designs.controller.ts:9',
             'erp4u-cloud/src/premium/designs/designs.controller.ts:103',
         ],
-        related: [],
+        related: ['DES-001', 'DES-012'],
         deepLink: { label: 'Thiết kế In ấn & Thêu', path: '/designs' },
         steps: [
             { title: 'Kiểm tra phạm vi triển khai', description: 'Menu “Thiết kế In ấn & Thêu” có chỉ dấu Cloud khi gói chưa được cài. Danh sách “Đơn Thiết Kế” gọi API của Cloud Premium.' },
@@ -1199,6 +1199,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     ...FINANCE_ARTICLES,
     ...HR_ARTICLES,
     ...DESIGN_ARTICLES,
+    ...PROJECTS_ARTICLES,
+    ...MARKETING_ARTICLES,
     ...WEBSITE_ARTICLES,
     ...AI_ARTICLES,
 ];
