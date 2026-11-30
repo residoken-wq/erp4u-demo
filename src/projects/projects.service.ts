@@ -113,6 +113,7 @@ export class ProjectsService {
     async update(id: number, data: any) {
         const { member_ids, ...rest } = data;
         const project = await this.repo.findOne({ where: { id } });
+        if (!project) throw new NotFoundException('Project not found');
 
         if (member_ids) {
             project.members = member_ids.map((uid: number) => ({ id: uid }));
@@ -323,6 +324,7 @@ export class ProjectsService {
     async updateMilestone(id: number, data: any) {
         await this.milestoneRepo.update(id, data);
         const ms = await this.milestoneRepo.findOne({ where: { id } });
+        if (!ms) throw new NotFoundException('Milestone not found');
         return this.findOne(ms.project_id);
     }
 

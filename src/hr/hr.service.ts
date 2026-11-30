@@ -797,6 +797,8 @@ You MUST return ONLY a valid JSON object in this structure:
     }
 
     async createInterview(data: Partial<Interview>) {
+        if (data?.candidate_id == null) throw new BadRequestException('candidate_id is required');
+
         const interview = this.interviewRepo.create(data);
         await this.candidateRepo.update(data.candidate_id, { status: CandidateStatus.INTERVIEW_SCHEDULED });
         const saved = await this.interviewRepo.save(interview);
