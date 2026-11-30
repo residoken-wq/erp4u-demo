@@ -39,9 +39,18 @@ jobs:
       - name: Run Backend Build
         run: npm run build
 
+      - name: Setup Node.js 24.x for frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
       - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm ci
+
+      - name: Run Frontend Tests
+        working-directory: frontend
+        run: npm test
 
       - name: Run Frontend Build
         run: |
