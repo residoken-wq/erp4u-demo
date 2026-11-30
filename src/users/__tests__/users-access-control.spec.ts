@@ -317,7 +317,7 @@ describe('UsersAccessControl (Unit Test)', () => {
         actorStaff,
       );
       expect(res).toBeDefined();
-      expect(mockUserRepo.save).toHaveBeenCalled();
+      expect(mockUserRepo.update).toHaveBeenCalled();
     });
 
     it('other user: non-admin without USERS:update gets 403', async () => {
@@ -340,7 +340,7 @@ describe('UsersAccessControl (Unit Test)', () => {
     });
 
     it('other user: non-admin CANNOT change password of admin user (403)', async () => {
-      permCacheService.hasAny.mockResolvedValue(true); // Has USERS:update
+      permCacheService.hasAny.mockImplementation(async (_groupId, perms) => perms[0].module === 'USERS');
       mockUserRepo.createQueryBuilder.mockReturnValue({
         addSelect: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -360,7 +360,7 @@ describe('UsersAccessControl (Unit Test)', () => {
 
     it('other user: non-admin CANNOT change password of user in group with USERS:update (lateral escalation 403)', async () => {
       // actor has USERS:update
-      permCacheService.hasAny.mockResolvedValue(true);
+      permCacheService.hasAny.mockImplementation(async (_groupId, perms) => perms[0].module === 'USERS');
       mockUserRepo.createQueryBuilder.mockReturnValue({
         addSelect: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -381,7 +381,7 @@ describe('UsersAccessControl (Unit Test)', () => {
     it('other user: non-admin with USERS:update CAN change password of regular staff (200)', async () => {
       // actor has USERS:update for self, but target group 4 does NOT have USERS:update
       permCacheService.hasAny.mockImplementation(async (groupId, perms) => {
-        if (groupId === 3) return true; // actor group has USERS:update
+        if (groupId === 3) return perms[0].module === 'USERS';
         if (groupId === 4) return false; // target group does NOT have USERS:update
         return false;
       });
@@ -400,10 +400,11 @@ describe('UsersAccessControl (Unit Test)', () => {
 
       const res = await service.changePassword(4, { password: 'newPassword123' }, actorManager);
       expect(res).toBeDefined();
-      expect(mockUserRepo.save).toHaveBeenCalled();
+      expect(mockUserRepo.update).toHaveBeenCalled();
     });
 
-    it('other user: admin can change password of regular staff and other users (200)', async () => {
+    it('other user: SYSTEM:update can change password of regular staff and other users (200)', async () => {
+      permCacheService.hasAny.mockResolvedValue(true);
       mockUserRepo.createQueryBuilder.mockReturnValue({
         addSelect: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -418,7 +419,7 @@ describe('UsersAccessControl (Unit Test)', () => {
 
       const res = await service.changePassword(4, { password: 'newPassword123' }, actorAdmin);
       expect(res).toBeDefined();
-      expect(mockUserRepo.save).toHaveBeenCalled();
+      expect(mockUserRepo.update).toHaveBeenCalled();
     });
   });
 

@@ -70,7 +70,7 @@ export class UsersController {
   @Post()
   async create(@Body() body: any, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'USERS', 'create');
-    return this.service.createUser(body);
+    return this.service.createUser(body, req?.user);
   }
 
   @Perm('USERS', 'update')

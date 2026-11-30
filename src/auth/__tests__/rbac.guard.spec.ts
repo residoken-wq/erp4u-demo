@@ -39,7 +39,12 @@ describe('RbacGuard (SHADOW, ENFORCE & Fail-Closed)', () => {
       hasAny: jest.fn().mockResolvedValue(false),
     } as any;
 
-    guard = new RbacGuard(reflector, jwtService, rbacModeService, accessLog, permCacheService);
+    guard = new RbacGuard(reflector, jwtService, rbacModeService, accessLog, permCacheService, {
+      validate: async (payload: any) => ({
+        id: payload.sub, userId: payload.sub, username: payload.username,
+        full_name: payload.full_name, groupId: payload.group_id,
+      }),
+    } as any);
   });
 
   function createMockContext(headers: Record<string, string> = {}): ExecutionContext {

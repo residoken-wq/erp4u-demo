@@ -126,6 +126,9 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
 
     await adminDs.query(
       `INSERT INTO "tenant_users_h1"."group_permissions" ("group_id", "module_code", "can_view", "can_create", "can_update", "can_delete") VALUES
+       (1, 'USERS', true, true, true, true),
+       (1, 'SYSTEM', true, true, true, true),
+       (1, 'SALES', true, true, true, true),
        (3, 'USERS', false, false, true, false),
        (4, 'USERS', false, false, true, false),
        (5, 'USERS', true, false, false, false),

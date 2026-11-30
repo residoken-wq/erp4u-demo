@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { TenantContext } from '../common/tenancy/tenant-context';
 
+const DISABLED_ACCOUNT_MESSAGE = 'Tài khoản đã bị vô hiệu hoá. Liên hệ quản trị.';
 const BCRYPT_REGEX = /^\$2[aby]\$\d{2}\$/;
 
 function timingSafeEqualStr(a: string, b: string): boolean {
@@ -44,8 +45,8 @@ export class AuthService {
         isMatch = await bcrypt.compare(pass, user.password);
       } else {
         // Legacy plaintext password: one-time constant-time comparison, then rehash with bcrypt immediately
-        if (timingSafeEqualStr(pass, user.password)) {
-          isMatch = true;
+        isMatch = timingSafeEqualStr(pass, user.password);
+        if (isMatch && user.is_active !== false) {
           try {
             const salt = await bcrypt.genSalt(10);
             const hashedPassword = await bcrypt.hash(pass, salt);
@@ -63,6 +64,7 @@ export class AuthService {
       }
 
       if (isMatch) {
+        if (user.is_active === false) throw new UnauthorizedException(DISABLED_ACCOUNT_MESSAGE);
         this.logger.debug(`Password match for user ID: ${user.id}`);
         const { password, ...result } = user;
         return result;
@@ -103,11 +105,11 @@ export class AuthService {
   }
 
   async me(jwtUser: any) {
-    const username = jwtUser.username;
-    const user = await this.usersService.findOneByUsernameForAuth(username);
+    const user = await this.usersService.findOneByIdForProfile(jwtUser.id);
     if (!user) {
       throw new UnauthorizedException('Người dùng không tồn tại');
     }
+    if (user.is_active === false) throw new UnauthorizedException(DISABLED_ACCOUNT_MESSAGE);
     return this.buildUserPayload(user);
   }
 }
