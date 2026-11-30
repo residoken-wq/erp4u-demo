@@ -9,7 +9,6 @@ import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
 import { JwtStrategy } from './jwt.strategy';
 import { PermissionsGuard } from './permissions.guard';
-import { SuperAdminGuard } from './super-admin.guard';
 import { RbacGuard } from './rbac.guard';
 import { RbacModeService } from './rbac-mode.service';
 import { RbacAccessLogService } from './rbac-access-log.service';
@@ -48,7 +47,6 @@ import { CostVisibilityInterceptor } from './cost-visibility';
     AuthService,
     JwtStrategy,
     PermissionsGuard,
-    SuperAdminGuard,
     RbacModeService,
     PermissionCacheService,
     RbacAccessLogService,
@@ -67,7 +65,6 @@ import { CostVisibilityInterceptor } from './cost-visibility';
     PassportModule,
     JwtModule,
     PermissionsGuard,
-    SuperAdminGuard,
     RbacModeService,
     PermissionCacheService,
     RbacAccessLogService,

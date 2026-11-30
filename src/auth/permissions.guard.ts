@@ -38,18 +38,13 @@ export class PermissionsGuard implements CanActivate {
             throw new ForbiddenException('Không xác định được người dùng');
         }
 
-        // 3. Admin bypass tất cả
-        if (jwtUser.username === 'admin') {
-            return true;
-        }
-
-        // 4. Lấy group_id từ JWT payload
+        // 3. Lấy group_id từ JWT payload
         const groupId = jwtUser.groupId;
         if (!groupId) {
             throw new ForbiddenException('Tài khoản chưa được gán nhóm quyền');
         }
 
-        // 5. Query permission từ DB
+        // 4. Query permission từ DB
         if ('any' in requirement && Array.isArray((requirement as any).any)) {
             const pairs: { moduleCode: string; action: string }[] = (requirement as any).any;
             const perms = await this.permRepo.find({
@@ -83,7 +78,7 @@ export class PermissionsGuard implements CanActivate {
             );
         }
 
-        // 6. Check action cụ thể
+        // 5. Check action cụ thể
         const allowed = perm[action as keyof GroupPermission];
         if (!allowed) {
             const actionLabels: Record<string, string> = {
