@@ -18,3 +18,9 @@
 | KH-015-text | Xong ba bản text ở trạng thái review | GS-001 và SAL-006 cập nhật từ intro và sales-create. PRD-001 có bài BOM riêng, liên kết đến mrp-guide |
 | KH-014 | Chờ QA chụp ảnh thật theo vai trò | Chú thích TODO trong các bài pilot chỉ rõ tên tệp, route và vai trò |
 | KH-016 | Chờ Owner duyệt G1 | Xác minh tenant demo, ảnh và duyệt nội dung sau QA |
+
+# Tiến độ Phase 2
+
+| Task | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| KH-C6 (KH-025) | 13 bài FINANCE ở trạng thái review, 3 ứng viên unsupported. Chờ QA, ảnh và duyệt | .agent/reports/KH-C6.md, coverage-matrix.csv, article-inventory.csv |

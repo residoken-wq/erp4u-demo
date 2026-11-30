@@ -1,5 +1,6 @@
 import type { HelpTopic } from './types';
 import { PackageKey } from '../../config/packages.ts';
+import { FINANCE_ARTICLES } from './articles/finance.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     // ----------------------------------------------------
@@ -510,89 +511,196 @@ export const HELP_TOPICS: HelpTopic[] = [
     // PHÂN HỆ TÀI CHÍNH & KẾ TOÁN
     // ----------------------------------------------------
     {
-        id: 'finance-so-profit',
-        title: 'Tính Toán Lợi Nhuận Đơn Hàng (SO Profit) & Chi Phí Thực Tế',
+        id: 'FIN-020',
+        legacyId: 'finance-so-profit',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.FINANCE],
+        permissions: [{ module: 'FINANCE', action: 'view' }],
+        audience: ['Nhân viên phụ trách thu chi và công nợ'],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:390',
+            'frontend/src/App.tsx:639',
+            'frontend/src/config/packages.ts:90',
+            'src/finance/finance.controller.ts:11',
+            'frontend/src/pages/FinancePage.tsx:154',
+            'frontend/src/pages/FinancePage.tsx:536',
+            'frontend/src/pages/FinancePage.tsx:551',
+            'frontend/src/pages/FinancePage.tsx:572',
+            'frontend/src/pages/FinancePage.tsx:581',
+            'frontend/src/pages/FinancePage.tsx:1164',
+            'frontend/src/pages/FinancePage.tsx:1210',
+            'frontend/src/pages/FinancePage.tsx:1221',
+            'src/finance/finance.controller.ts:73',
+            'src/finance/finance.service.ts:254',
+            'src/finance/finance.service.ts:270',
+            'src/finance/finance.service.ts:287',
+            'src/finance/finance.service.ts:339',
+            'src/finance/finance.service.ts:372',
+        ],
+        related: ['FIN-018', 'FIN-021'],
+        title: 'Xem chi phí dự kiến và lợi nhuận đơn bán',
         category: 'FINANCE',
-        categoryName: 'Tài Chính & Kế Toán',
-        tags: ['Lợi nhuận', 'SO Profit', 'Chi phí', 'COGS', 'Hạch toán'],
-        summary: 'Cơ chế tự động phân bổ chi phí nguyên vật liệu xuất kho và giá vốn hàng bán trực tiếp vào từng đơn hàng bán để đo lường tỷ suất lợi nhuận thực tế.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isFeatured: true,
-        deepLink: {
-            label: 'Mở Báo Cáo Tài Chính',
-            path: '/finance'
-        },
+        categoryName: 'Tài Chính & Thu Chi',
+        tags: ['Tài chính', 'Xem chi phí dự kiến và lợi nhuận đơn bán'],
+        summary: 'Xem các khoản thu chi theo SO và so với chi phí dự kiến của đơn.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
-                title: '1. Xuất NPL cho Kế hoạch Sản xuất (GOODS_ISSUE_NPL)',
-                description: 'Khi KHSX xuất kho nguyên phụ liệu, hệ thống tính tổng giá trị NPL theo cost_price và tự động chia tỷ lệ để phân bổ chi phí này cho các Đơn hàng (SO) nằm trong đợt sản xuất.',
+                title: '1. Mở Lợi Nhuận SO',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance), chọn tháng theo ngày đơn, rồi mở “Lợi Nhuận SO”. Tìm Test-SO-01 trong cột “Mã SO”. Báo giá và đơn đã hủy bị loại khỏi danh sách.',
+            },
+            // TODO(KH-014 screenshot): FIN-020-step-02-vi.png — /finance, nhân viên FINANCE:view
+            {
+                title: '2. Xem chi phí dự kiến',
+                description: 'Xem “Tổng Chi Dự Kiến” và mở chi tiết ở dòng đơn để xem phần nguyên phụ liệu, hàng có sẵn, gia công và vận chuyển. “LN Dự kiến” lấy tổng tiền đơn trừ tổng chi phí dự kiến.',
             },
             {
-                title: '2. Xuất kho Bán hàng / Giao hàng (GOODS_ISSUE_PRODUCT)',
-                description: 'Khi xuất kho giao sản phẩm cho khách, hệ thống tính Giá vốn hàng bán (COGS) dựa trên giá thành sản xuất và phân bổ 100% vào SO tương ứng.',
+                title: '3. Đối chiếu lợi nhuận thực tế',
+                description: 'So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Lợi nhuận là thực thu trừ thực chi. “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.',
+                warning: 'Danh sách lợi nhuận lấy giao dịch đã liên kết theo phân bổ hoặc mã tham chiếu và không lọc theo trạng thái giao dịch. Kiểm tra phiếu nháp nếu số khác bảng Dòng tiền.',
             },
-            {
-                title: '3. Xem Báo Cáo Lợi Nhuận SO thời gian thực',
-                description: 'Tại chi tiết đơn hàng hoặc phân hệ Tài chính, xem biểu đồ Doanh thu trừ Tổng chi phí (NPL + Gia công + Vận chuyển) để nắm chính xác % Biên lợi nhuận (Profit Margin).',
-            }
-        ]
+        ],
     },
     {
-        id: 'finance-guide',
-        title: 'Quản Lý Thu Chi, Hạch Toán & Sổ Quỹ Tiền Mặt',
+        id: 'FIN-003',
+        legacyId: 'finance-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.FINANCE],
+        permissions: [{ module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }],
+        audience: ['Nhân viên phụ trách thu chi và công nợ'],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:390',
+            'frontend/src/App.tsx:639',
+            'frontend/src/config/packages.ts:90',
+            'src/finance/finance.controller.ts:11',
+            'frontend/src/pages/FinancePage.tsx:168',
+            'frontend/src/pages/FinancePage.tsx:830',
+            'frontend/src/pages/FinancePage.tsx:849',
+            'frontend/src/pages/FinancePage.tsx:937',
+            'frontend/src/pages/FinancePage.tsx:1403',
+            'frontend/src/pages/FinancePage.tsx:1423',
+            'frontend/src/pages/FinancePage.tsx:1447',
+            'frontend/src/pages/FinancePage.tsx:1470',
+            'frontend/src/pages/FinancePage.tsx:1505',
+            'frontend/src/pages/FinancePage.tsx:1525',
+            'frontend/src/pages/FinancePage.tsx:1613',
+            'src/finance/finance.controller.ts:23',
+            'src/finance/finance.controller.ts:33',
+            'src/finance/finance.service.ts:56',
+            'src/finance/transaction.entity.ts:15',
+            'src/lookups/lookups.controller.ts:24',
+            'src/lookups/lookups.controller.ts:29',
+        ],
+        related: ['FIN-001', 'FIN-006', 'FIN-015', 'FIN-021'],
+        title: 'Lập phiếu thu và phiếu chi',
         category: 'FINANCE',
-        categoryName: 'Tài Chính & Kế Toán',
-        tags: ['Thu chi', 'Sổ quỹ', 'Hạch toán', 'Báo cáo tài chính'],
-        summary: 'Theo dõi dòng tiền vào/ra, hạch toán hóa đơn chứng từ kế toán thuế và xem báo cáo tài chính tổng hợp theo tháng/năm.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        deepLink: {
-            label: 'Vào Quản Lý Thu Chi',
-            path: '/finance'
-        },
-        steps: [
-            {
-                title: 'Quản lý Phiếu Thu (Income)',
-                description: 'Tự động sinh khi khách thanh toán SO, hoặc tạo thủ công cho các khoản thu khác (thanh lý tài sản, thu hồi nợ...).',
-            },
-            {
-                title: 'Quản lý Phiếu Chi (Expense)',
-                description: 'Tự động sinh khi thanh toán PO mua hàng/gia công, hoặc tạo phiếu chi nội bộ (tiền điện, tiền thuê xưởng, tiếp khách...).',
-            },
-            {
-                title: 'Quy trình Hạch toán Kế toán',
-                description: 'Kế toán kiểm tra giao dịch -> Nhấn "Hạch toán" -> Nhập Số hóa đơn/chứng từ đính kèm -> Giao dịch chuyển sang trạng thái "Đã HT".',
-            },
-            {
-                title: 'Báo Cáo Tài Chính Tổng Hợp',
-                description: 'Tab Báo Cáo Tài Chính tổng hợp mọi giao dịch ĐÃ HẠCH TOÁN, tự động tính Doanh thu thuần, Tổng chi phí và Lợi nhuận ròng theo từng kỳ.',
-            }
-        ]
-    },
-    {
-        id: 'finance-supplier-payment',
-        title: 'Quản Lý Công Nợ & Thanh Toán Gộp PO Đối Tác (Bulk Payment)',
-        category: 'FINANCE',
-        categoryName: 'Tài Chính & Kế Toán',
-        tags: ['Công nợ', 'Thanh toán gộp', 'Nhà cung cấp', 'PO'],
-        summary: 'Cách gom nhiều đơn đặt hàng (PO NPL hoặc PO Gia công) của cùng một nhà cung cấp để thanh toán một lần và theo dõi số dư công nợ tự động.',
+        categoryName: 'Tài Chính & Thu Chi',
+        tags: ['Tài chính', 'Lập phiếu thu và phiếu chi'],
+        summary: 'Ghi giao dịch trực tiếp trong Tài chính. Chuẩn bị danh mục Thu hoặc Chi và thông tin người nộp hoặc người nhận.',
         estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        updatedAt: '30/11/2026',
+        deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
-                title: 'Bước 1: Theo dõi công nợ Real-time',
-                description: 'Vào danh mục Nhà Cung Cấp / Nhà Gia Công, chuyển sang tab Công Nợ để xem số tiền đang nợ từng đối tác.',
+                title: '1. Mở form lập phiếu',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance). Ở tab “Thu” bấm “Tạo Phiếu Thu”, hoặc ở tab “Chi” bấm “Tạo Phiếu Chi”. Kiểm tra “Loại phiếu” trong “Lập Phiếu Thu / Chi”.',
+            },
+            // TODO(KH-014 screenshot): FIN-003-step-02-vi.png — /finance, nhân viên FINANCE:view, FINANCE:create
+            {
+                title: '2. Chọn đối tác',
+                description: 'Với phiếu thu, dùng “Chọn khách hàng từ hệ thống” hoặc bật “Khách lẻ / Vãng lai” và nhập “Tên khách hàng”. Với phiếu chi, dùng “Chọn Nhà Cung Cấp / NGC” hoặc bật “Chi khác / Nội bộ (Không có NCC)” và nhập “Tên đơn vị / Người nhận”.',
             },
             {
-                title: 'Bước 2: Thanh toán gộp nhiều đơn',
-                description: 'Bấm nút "Thanh Toán". Chọn danh sách các PO cần chi trả và nhập số tiền thanh toán cho từng PO.',
+                title: '3. Điền nội dung',
+                description: 'Chọn “Ngày giao dịch” (DD/MM/YYYY), nhập “Số tiền” bằng đồng và điền “Chọn Danh mục (Lọc theo Loại phiếu)”. Ba trường này bắt buộc. Có thể thêm “Diễn giải / Lý do” và “Mã tham chiếu (SO, PO, Hợp đồng...)”.',
             },
             {
-                title: 'Bước 3: Tự động sinh Phiếu Chi gộp',
-                description: 'Hệ thống tự tạo 1 Phiếu Chi liên kết với các PO này và cập nhật số tiền đã trả cho mỗi PO tương ứng.',
-            }
-        ]
+                title: '4. Lưu Phiếu',
+                description: 'Bấm “Lưu Phiếu”. Khi thấy “Đã lưu giao dịch”, kiểm tra phiếu trong tab cùng loại và tháng giao dịch. Phiếu tạo theo luồng này mặc định là COMPLETED.',
+                tip: 'Nếu hiện “Lỗi lưu”, kiểm tra trường bắt buộc và danh mục cùng loại. Để cập nhật trạng thái thanh toán SO, dùng luồng thu trên đơn ở bài liên quan.',
+            },
+        ],
+    },
+    {
+        id: 'FIN-013',
+        legacyId: 'finance-supplier-payment',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.INVENTORY, PackageKey.FINANCE],
+        permissions: [{ module: 'PURCHASE', action: 'view' }, { module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }],
+        audience: ['Nhân viên phụ trách thu chi và công nợ'],
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:361',
+            'frontend/src/App.tsx:618',
+            'frontend/src/config/packages.ts:76',
+            'src/finance/finance.controller.ts:11',
+            'frontend/src/pages/PurchasingPage.tsx:376',
+            'frontend/src/pages/PurchasingPage.tsx:2017',
+            'frontend/src/components/purchasing/POPayments.tsx:29',
+            'frontend/src/components/purchasing/POPayments.tsx:34',
+            'frontend/src/components/purchasing/POPayments.tsx:79',
+            'frontend/src/components/purchasing/POPayments.tsx:89',
+            'frontend/src/components/purchasing/POPayments.tsx:281',
+            'frontend/src/components/purchasing/POPayments.tsx:318',
+            'frontend/src/components/purchasing/POPayments.tsx:354',
+            'frontend/src/components/purchasing/POPayments.tsx:360',
+            'src/purchasing/purchasing.controller.ts:10',
+            'src/purchasing/purchasing.controller.ts:45',
+            'src/finance/finance.controller.ts:82',
+            'src/finance/finance.controller.ts:92',
+            'src/finance/finance.controller.ts:99',
+            'src/finance/finance.service.ts:120',
+            'frontend/src/App.tsx:329',
+            'frontend/src/App.tsx:595',
+            'frontend/src/pages/SuppliersPage.tsx:317',
+            'frontend/src/pages/SuppliersPage.tsx:425',
+            'frontend/src/pages/SuppliersPage.tsx:625',
+            'frontend/src/pages/SuppliersPage.tsx:655',
+            'frontend/src/pages/SuppliersPage.tsx:697',
+            'src/suppliers/suppliers.controller.ts:24',
+            'frontend/src/pages/PurchasingPage.tsx:645',
+        ],
+        related: ['FIN-008', 'FIN-016'],
+        title: 'Ghi nhận thanh toán PO và đối chiếu lịch sử',
+        category: 'FINANCE',
+        categoryName: 'Tài Chính & Thu Chi',
+        tags: ['Tài chính', 'Ghi nhận thanh toán PO và đối chiếu lịch sử'],
+        summary: 'Ghi nhận chi tiền cho một PO hoặc phân bổ một khoản chi cho nhiều PO cùng nhà cung cấp.',
+        estimatedReadTime: '5 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
+        steps: [
+            {
+                title: '1. Mở lịch sử thanh toán PO',
+                description: 'Vào “Đơn Mua Hàng & GC” (/purchasing), mở PO Test-PO-01 và chọn “Lịch sử thanh toán”.',
+            },
+            {
+                title: '2. Đối chiếu số đã trả',
+                description: 'So “Tổng tiền đơn hàng (PO)”, “Đã thanh toán” và “Còn lại cần thanh toán” với “Lịch sử các lần chi tiền thanh toán”. Khi có khoản phân bổ từ PO gộp, xem cột “Nguồn”.',
+            },
+            // TODO(KH-014 screenshot): FIN-013-step-03-vi.png — /purchasing, nhân viên PURCHASE:view, FINANCE:view, FINANCE:create
+            {
+                title: '3. Ghi nhận chi cho một PO',
+                description: 'Chọn “Thêm thanh toán”. “Ngày thanh toán” mặc định hôm nay. “Số tiền chi (₫)” mặc định là số còn lại nếu dương và phải lớn hơn 0. Chọn “Phân loại”, có thể nhập hóa đơn, ghi chú và chứng từ. Bấm “Xác nhận chi tiền” rồi kiểm tra dòng mới trong lịch sử.',
+                tip: 'Nếu có “Lỗi khi ghi nhận thanh toán”, kiểm tra lịch sử và quyền trước khi thử lại.',
+            },
+            // TODO(KH-014 screenshot): FIN-013-step-04-vi.png — /suppliers, nhân viên PURCHASE:view, FINANCE:view, FINANCE:create
+            {
+                title: '4. Phân bổ chi cho nhiều PO',
+                description: 'Vào “Nhà cung cấp (NPL)” (/suppliers), mở “Quản Lý Công Nợ” và bấm “Thanh Toán” ở Công ty Test 01. Chọn các PO, rà soát “Số tiền trả” của từng PO và “Ngày thanh toán”. Mỗi dòng chọn ban đầu lấy số còn nợ, cần ít nhất một phân bổ dương. Bấm “Thanh Toán” kèm số PO đã chọn.',
+            },
+            {
+                title: '5. Xác nhận phân bổ',
+                description: 'Khi thấy “Thanh toán thành công”, kiểm tra số đã trả và lịch sử trên từng PO. Backend lưu một phiếu chi kèm danh sách phân bổ. Nếu hiện “Lỗi thanh toán”, kiểm tra lại lịch sử trước khi gửi lần nữa.',
+            },
+        ],
     },
 
     // ----------------------------------------------------
@@ -814,7 +922,8 @@ export const HELP_TOPICS: HelpTopic[] = [
                 description: 'Vào tab Phiếu Lương để xem chi tiết lương cơ bản, phụ cấp, thưởng KPI, các khoản khấu trừ bảo hiểm và thực nhận.',
             }
         ]
-    }
+    },
+    ...FINANCE_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [
