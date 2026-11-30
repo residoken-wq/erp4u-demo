@@ -10,12 +10,16 @@ import { PRODUCTION_ARTICLES } from './articles/production.ts';
 
 import { PROCESS_ARTICLES } from './articles/processes.ts';
 import { FAQ_ARTICLES } from './articles/faq.ts';
+import { ADMIN_ARTICLES } from './articles/admin.ts';
+import { GLOSSARY_ARTICLES } from './articles/glossary.ts';
 import { HR_ARTICLES } from './articles/hr.ts';
 import { DESIGN_ARTICLES } from './articles/design.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     ...PROCESS_ARTICLES,
     ...FAQ_ARTICLES,
+    ...ADMIN_ARTICLES,
+    ...GLOSSARY_ARTICLES,
     ...INVENTORY_ARTICLES,
     ...PRODUCTION_ARTICLES,
     // ----------------------------------------------------
@@ -289,7 +293,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             "src/sales/sales.controller.ts:197",
             "src/sales/sales.controller.ts:198",
         ],
-        related: ["SAL-019","SAL-022"],
+        related: ["SAL-019","SAL-022","ADM-021","FAQ-035"],
         title: "Tạo và kiểm tra hóa đơn nháp EasyInvoice",
         category: "SALES",
         categoryName: "Bán Hàng & CRM",
