@@ -8,7 +8,12 @@ import { INVENTORY_ARTICLES } from './articles/inventory.ts';
 import { FINANCE_ARTICLES } from './articles/finance.ts';
 import { PRODUCTION_ARTICLES } from './articles/production.ts';
 
+import { PROCESS_ARTICLES } from './articles/processes.ts';
+import { FAQ_ARTICLES } from './articles/faq.ts';
+
 export const HELP_TOPICS: HelpTopic[] = [
+    ...PROCESS_ARTICLES,
+    ...FAQ_ARTICLES,
     ...INVENTORY_ARTICLES,
     ...PRODUCTION_ARTICLES,
     // ----------------------------------------------------
