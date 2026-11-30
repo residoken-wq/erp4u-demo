@@ -9,6 +9,7 @@ import 'dayjs/locale/vi';
 import RichTextEditor from '../components/common/RichTextEditor';
 import { brandColors } from '../theme/brand';
 import { isNewBadge, isEditedLabel } from '../utils/discussionUi';
+import { hasPermission } from '../utils/permissions';
 
 dayjs.extend(relativeTime);
 dayjs.locale('vi');
@@ -32,7 +33,7 @@ const DiscussionsPage: React.FC = () => {
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
     const userGroupId = currentUser.groupId || currentUser.group_id;
-    const isModerator = currentUser.username === 'admin' || !!(currentUser.permissions || []).find((p: any) => p.module_code === 'SYSTEM' && (p.can_update === true || p.can_update === 1));
+    const isModerator = hasPermission(currentUser, 'SYSTEM', 'update');
 
     const visibleGroups = isModerator
         ? groups

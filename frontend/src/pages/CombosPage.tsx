@@ -6,6 +6,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import api from '../utils/api';
+import { hasPermission } from '../utils/permissions';
 import DraggableRow from '../components/common/DraggableRow';
 
 const ExpandedComboRow = ({ comboSku, productMap }: { comboSku: string, productMap: any }) => {
@@ -76,13 +77,11 @@ const CombosPage: React.FC = () => {
     useEffect(() => {
         const userStr = localStorage.getItem('user');
         if (userStr) {
-            const user = JSON.parse(userStr);
-            const perms = user.permissions || [];
-            const prodPerm = perms.find((p: any) => p.module_code === 'PRODUCT');
-            if (user.username === 'admin') {
-                setCanViewCost(true);
-            } else if (prodPerm && (prodPerm.view_cost_price === true || prodPerm.view_cost_price === 1)) {
-                setCanViewCost(true);
+            try {
+                const user = JSON.parse(userStr);
+                setCanViewCost(hasPermission(user, 'PRODUCT', 'view_cost_price'));
+            } catch {
+                setCanViewCost(false);
             }
         }
     }, []);

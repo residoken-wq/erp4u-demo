@@ -10,6 +10,7 @@ import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import { getVietQRBankCode } from '../utils/vietqr';
 import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 import { formatInvoiceDate } from '../utils/dateUtils';
+import { isSystemAdmin } from '../utils/permissions';
 import PackageLockedPage from './PackageLockedPage';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
@@ -81,7 +82,7 @@ const PortalQuotePage: React.FC = () => {
     const isMobile = useMobile(); // <--- Detect Mobile
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-    const isAdmin = currentUser.username === 'admin' || currentUser.role === 'ADMIN';
+    const isAdmin = isSystemAdmin(currentUser);
 
     const handlePreview = (imageUrl: string) => {
         setPreviewImage(imageUrl);

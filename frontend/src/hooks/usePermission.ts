@@ -29,12 +29,7 @@ export const getPermissionFlags = (moduleCode: string | string[]): PermissionFla
     try {
         const user = JSON.parse(userStr);
 
-        // Admin bypass tất cả
-        if (user.username === 'admin') {
-            return { canView: true, canCreate: true, canUpdate: true, canDelete: true, canViewCost: true };
-        }
-
-        const permissions = user.permissions || [];
+        const permissions = user?.permissions || [];
         const modules = Array.isArray(moduleCode) ? moduleCode : [moduleCode];
         const matchingPerms = permissions.filter((p: any) => modules.includes(p.module_code));
 

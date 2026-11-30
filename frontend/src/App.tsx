@@ -27,6 +27,7 @@ import LoadingDisplay from './components/LoadingDisplay';
 import CopilotPanel from './components/copilot/CopilotPanel';
 import AnnouncementBanner from './components/common/AnnouncementBanner'; // <--- Import Announcement Banner
 import { LanguageSwitcher } from './components/common/LanguageSwitcher';
+import { hasPermission } from './utils/permissions';
 
 ConfigProvider.config({
     holderRender: (children) => <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>,
@@ -71,7 +72,9 @@ const SalesPage = React.lazy(() => import('./pages/SalesPage'));
 const PosPage = React.lazy(() => import('./pages/PosPage')); // <--- MỚI
 const BodFollowUpPage = React.lazy(() => import('./pages/sales/BodFollowUpPage'));
 const HelpPage = React.lazy(() => import('./pages/HelpPage'));
-const DocsPage = React.lazy(() => import('./pages/DocsPage'));
+const DocsPage = import.meta.env.DEV
+    ? React.lazy(() => import('./pages/DocsPage'))
+    : null;
 const SystemSettingsPage = React.lazy(() => import('./pages/SystemSettingsPage'));
 const ActivityLogPage = React.lazy(() => import('./pages/ActivityLogPage'));
 const DashboardPage = React.lazy(() => import('./pages/DashboardPage')); // <--- Import Dashboard
@@ -229,9 +232,7 @@ const AppShell: React.FC<AppShellProps> = ({
     };
 
     const hasPerm = (moduleCode: string) => {
-        if (currentUser?.username === 'admin') return true;
-        const p = permissions.find((perm: any) => perm.module_code === moduleCode);
-        return !!(p && (p.can_view === true || p.can_view === 1));
+        return hasPermission(currentUser, moduleCode, 'view');
     };
 
     const menuItems = useMemo(() => {
@@ -396,7 +397,7 @@ const AppShell: React.FC<AppShellProps> = ({
                 items.push(getItem(<Link to="/projects">Quản lý Dự án</Link>, '/projects', <FolderOutlined />));
             }
             items.push(getItem(<Link to="/help">Hướng dẫn sử dụng</Link>, '/help', <QuestionCircleOutlined />));
-            if (currentUser?.username === 'admin') {
+            if (import.meta.env.DEV) {
                 items.push(getItem(<Link to="/docs">Dev Docs (Technical)</Link>, '/docs', <CodeOutlined />));
             }
             items.push(getItem(<Link to="/profile">Hồ sơ cá nhân</Link>, '/profile', <UserOutlined />));
@@ -461,7 +462,7 @@ const AppShell: React.FC<AppShellProps> = ({
                 );
             }
 
-            if (currentUser?.username === 'admin') {
+            if (hasPermission(currentUser, 'SYSTEM', 'view')) {
                 systemChildren.push(
                     getItem(<Link to="/system/rbac">🛡️ Nhật ký RBAC</Link>, 'sys_rbac', <SafetyCertificateOutlined />)
                 );
@@ -644,7 +645,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                 <Route path="/projects" element={renderRoute('/projects', <ProjectsPage />)} />
                                                 <Route path="/projects/:id" element={renderRoute('/projects/:id', <ProjectDetailPage />)} />
                                                 <Route path="/help" element={renderRoute('/help', <HelpPage />)} />
-                                                {currentUser?.username === 'admin' && (
+                                                {import.meta.env.DEV && DocsPage && (
                                                     <Route path="/docs" element={renderRoute('/docs', <DocsPage />)} />
                                                 )}
                                                 <Route path="/profile" element={renderRoute('/profile', <ProfilePage />)} />
@@ -679,7 +680,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/announcements" element={renderRoute('/announcements', <AnnouncementsPage />)} />
                                                         <Route path="/system/logs" element={renderRoute('/system/logs', <ActivityLogPage />)} /> {/* <--- Activity Log Route */}
                                                         <Route path="/ai-dashboard" element={renderRoute('/ai-dashboard', <AiDashboardPage />)} />
-                                                        {currentUser?.username === 'admin' && (
+                                                        {hasPermission(currentUser, 'SYSTEM', 'view') && (
                                                             <Route path="/system/rbac" element={renderRoute('/system/rbac', <RbacLogPage />)} />
                                                         )}
                                                     </>

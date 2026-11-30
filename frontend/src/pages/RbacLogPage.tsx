@@ -13,6 +13,7 @@ import dayjs from 'dayjs';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { brandColors } from '../theme/brand';
+import { hasPermission } from '../utils/permissions';
 
 const { Title, Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
@@ -91,12 +92,8 @@ const RbacLogPage: React.FC = () => {
     // Current user & permissions check
     const userStr = typeof localStorage !== 'undefined' ? localStorage.getItem('user') : null;
     const currentUser = userStr ? JSON.parse(userStr) : null;
-    const isAdmin = currentUser?.username === 'admin';
-    const canManageRbac =
-        isAdmin ||
-        (currentUser?.permissions || []).some(
-            (p: any) => p.module_code === 'SYSTEM' && (p.can_update === true || p.can_update === 1)
-        );
+    const isAdmin = hasPermission(currentUser, 'SYSTEM', 'view'); // khớp @Perm('SYSTEM','view') ở rbac.controller.ts
+    const canManageRbac = hasPermission(currentUser, 'SYSTEM', 'update');
 
     // RBAC Mode
     const [modeInfo, setModeInfo] = useState<{ mode: string; effective_mode: string; forced: boolean }>({
