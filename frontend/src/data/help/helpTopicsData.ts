@@ -1,4 +1,5 @@
 import type { HelpTopic } from './types';
+import { SALES_ARTICLES } from './articles/sales.ts';
 import { PackageKey } from '../../config/packages.ts';
 import { GETTING_STARTED_ARTICLES } from './articles/gettingStarted.ts';
 import { CORE_ARTICLES } from './articles/core.ts';
@@ -220,98 +221,115 @@ export const HELP_TOPICS: HelpTopic[] = [
     // PHÂN HỆ BÁN HÀNG & HÓA ĐƠN
     // ----------------------------------------------------
     {
-        id: 'sales-easyinvoice',
-        title: 'Xuất Hóa Đơn Điện Tử VAT Tự Động (Tích Hợp EasyInvoice)',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & Kế Toán',
-        tags: ['EasyInvoice', 'Hóa đơn đỏ', 'VAT', 'Thuế', 'Tự động'],
-        summary: 'Quy trình 5 bước đồng bộ đơn hàng ERP4U sang cổng phần mềm EasyInvoice, tự động tính thuế suất 8%/10%, xem trước bản nháp và phát hành ký số.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isFeatured: true,
-        deepLink: {
-            label: 'Xem Danh Sách Đơn Hàng',
-            path: '/orders'
-        },
+        id: "SAL-023",
+        legacyId: "sales-easyinvoice",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"update"}],
+        audience: ["Nhân viên bán hàng"],
+        verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
+        evidence: [
+            "frontend/src/components/SalesOrderDetail.tsx:2184",
+            "src/sales/sales.service.ts:3196",
+            "frontend/src/components/SalesOrderDetail.tsx:1809",
+            "frontend/src/components/SalesOrderDetail.tsx:1827",
+            "frontend/src/App.tsx:610",
+            "frontend/src/pages/SalesPage.tsx:175",
+            "frontend/src/pages/SalesPage.tsx:349",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/components/SalesOrderDetail.tsx:219",
+            "frontend/src/components/SalesOrderDetail.tsx:223",
+            "frontend/src/components/SalesOrderDetail.tsx:233",
+            "frontend/src/components/SalesOrderDetail.tsx:1591",
+            "frontend/src/components/SalesOrderDetail.tsx:1695",
+            "frontend/src/components/SalesOrderDetail.tsx:1723",
+            "frontend/src/components/SalesOrderDetail.tsx:2177",
+            "src/sales/sales.controller.ts:190",
+            "src/sales/sales.controller.ts:191",
+            "src/sales/sales.controller.ts:197",
+            "src/sales/sales.controller.ts:198",
+        ],
+        related: ["SAL-019","SAL-022"],
+        title: "Tạo và kiểm tra hóa đơn nháp EasyInvoice",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Tạo và kiểm tra hóa đơn nháp EasyInvoice","Đơn Hàng (SO)"],
+        summary: "Chuẩn bị SO có dữ liệu xuất hóa đơn và tích hợp EasyInvoice thử đã cấu hình.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "30/11/2026",
+        deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-023-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
             {
-                title: 'Bước 1: Kiểm tra thông tin pháp nhân đơn vị mua',
-                description: 'Tại SO Detail (Tab Hợp đồng & Hóa đơn), kiểm tra các trường "Tên đơn vị (Xuất HĐ)", "MST", "Địa chỉ". Hệ thống tự động ưu tiên lấy tên công ty pháp nhân thay vì tên người liên hệ.',
-                tip: 'Nút kiểm tra MST nhanh sẽ tra cứu dữ liệu từ cổng thông tin Tổng cục Thuế để xác thực doanh nghiệp còn hoạt động.'
+                title: "1. Mở vùng hóa đơn",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “2. Hợp đồng & Hóa đơn” rồi tìm “Tích Hợp EasyInvoice”.",
             },
             {
-                title: 'Bước 2: Tạo Hóa đơn nháp (Draft)',
-                description: 'Nhấn nút "Tạo Hóa Đơn Nháp". Hệ thống gọi API truyền toàn bộ dòng sản phẩm, đơn giá thỏa thuận và thuế suất sang EasyInvoice dưới dạng hóa đơn chờ phát hành.',
+                title: "2. Kiểm tra dòng xuất",
+                description: "Chọn “Tạo Hóa Đơn Nháp” hoặc “+ Tạo Thêm Hóa Đơn Nháp”. Kiểm tra sản phẩm và số lượng trong hộp thoại rồi chọn “Xác nhận Tạo HĐ”.",
             },
             {
-                title: 'Bước 3: Tải/Xem trước Hóa đơn PDF',
-                description: 'Sau khi tạo nháp thành công, hệ thống hiển thị nút "Xem Hóa Đơn". Bạn có thể tải file PDF nháp gửi khách hàng kiểm tra tên hàng, số lượng và tổng tiền trước khi ký số.',
+                title: "3. Kiểm tra hóa đơn nháp",
+                description: "Khi thấy “Đã tạo hóa đơn nháp thành công!”, kiểm tra hóa đơn vừa tạo trong vùng tích hợp. Dùng “Kiểm tra trạng thái HĐ này” để tra lại trạng thái. Nếu có liên kết, dùng “Mở Portal EasyInvoice” để xem trên hệ thống hóa đơn. “Lỗi khi tạo hóa đơn nháp” có thể đi kèm thông báo trả về từ máy chủ.",
             },
-            {
-                title: 'Bước 4: Ký số và Phát hành chính thức',
-                description: 'Kế toán đăng nhập vào Portal EasyInvoice (bằng USB Token hoặc HSM) để thực hiện thao tác Ký số và cấp Số hóa đơn chính thức.',
-                warning: 'Đảm bảo USB Token chữ ký số còn hạn sử dụng và đã cắm vào máy tính kế toán.'
-            },
-            {
-                title: 'Bước 5: Cập nhật Trạng thái trên ERP',
-                description: 'Trạng thái hóa đơn (Đã phát hành / Đã gửi khách) tự động cập nhật về ERP4U. Có thể bấm "Gửi Email" để gửi hóa đơn điện tử chính thức kèm mã tra cứu cho khách hàng.',
-            }
-        ]
+        ],
     },
     {
-        id: 'sales-order-detail-full-guide',
-        title: 'Cẩm Nang Chi Tiết Đơn Hàng (SO Detail): Toàn Bộ 9 Tab & Chức Năng Nút Thao Tác',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & CRM',
-        tags: ['SO Detail', 'Chi tiết đơn hàng', '9 Tab', 'Thao tác', 'Báo giá', 'Nút bấm', 'Mới'],
-        summary: 'Hướng dẫn toàn diện về cấu trúc giao diện Chi Tiết Đơn Hàng (SO Detail): Chức năng chuyên sâu của 9 Tab nghiệp vụ (Thông tin SP, Hợp đồng & Hóa đơn, Thanh toán, Giao hàng, Trao đổi, Checklist, Mẫu SX, Lịch sử báo giá, Lịch sử hoạt động) và ý nghĩa từng nút hành động.',
-        estimatedReadTime: '8 phút',
-        updatedAt: '17/09/2026',
-        isNew: true,
-        isFeatured: true,
-        deepLink: {
-            label: 'Xem Danh Sách Đơn Hàng',
-            path: '/orders'
-        },
+        id: "SAL-007",
+        legacyId: "sales-order-detail-full-guide",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"update"}],
+        audience: ["Nhân viên bán hàng"],
+        verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
+        evidence: [
+            "src/sales/sales.service.ts:789",
+            "src/sales/sales.service.ts:833",
+            "frontend/src/App.tsx:610",
+            "frontend/src/pages/SalesPage.tsx:175",
+            "frontend/src/pages/SalesPage.tsx:349",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/components/SalesOrderDetail.tsx:1032",
+            "frontend/src/components/SalesOrderDetail.tsx:1040",
+            "frontend/src/components/SalesOrderDetail.tsx:1183",
+            "frontend/src/components/SalesOrderDetail.tsx:1284",
+            "frontend/src/components/SalesOrderDetail.tsx:1289",
+            "frontend/src/components/SalesOrderDetail.tsx:1314",
+            "frontend/src/components/SalesOrderDetail.tsx:1318",
+            "frontend/src/components/SalesOrderDetail.tsx:1417",
+            "frontend/src/components/SalesOrderDetail.tsx:1430",
+            "src/sales/sales.controller.ts:285",
+            "src/sales/sales.controller.ts:293",
+            "src/sales/sales.service.ts:719",
+            "src/sales/sales.service.ts:780",
+        ],
+        related: ["SAL-010","SAL-021","SAL-022"],
+        title: "Sửa thông tin và dòng sản phẩm trên đơn hàng",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Sửa thông tin và dòng sản phẩm trên đơn hàng","Đơn Hàng (SO)"],
+        summary: "Cập nhật một đơn đã lưu. Dùng đơn thử của Khách hàng Test 01.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "30/11/2026",
+        deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-007-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
             {
-                title: '1. Vòng Đời Trạng Thái Đơn Hàng (Order Lifecycle)',
-                description: 'Đơn hàng trải qua các trạng thái: Báo giá (QUOTATION) -> Xác nhận đơn (SO_PENDING) -> Đã đặt cọc (DEPOSITED) -> Đã duyệt mẫu SX (SAMPLE_APPROVED) -> Đang sản xuất (IN_PRODUCTION) -> Giao 1 phần (PARTIAL_DELIVERY) -> Đã giao hàng (DELIVERED) -> Hoàn tất (COMPLETED). Nếu có sự cố, đơn có thể chuyển sang Đã hủy (CANCELLED).',
-                tip: 'Trạng thái đơn hàng sẽ quyết định những thao tác nào được phép thực hiện (ví dụ: chỉ đơn SO_PENDING mới được xóa; đơn đã hoàn tất không thể hủy).'
+                title: "1. Mở chi tiết đơn",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “1. Thông tin & Sản phẩm” (màn hình nhỏ: “1. SP”).",
             },
             {
-                title: '2. Tab 1: 1. Thông tin & Sản phẩm',
-                description: 'Quản lý thông tin chung: Khách hàng, Ngày đặt, Ngày giao dự kiến, Nhân sự phụ trách (assigned_to), Công tắc "Lấy hóa đơn VAT", Checkbox "Đã duyệt mẫu SX". Nhập Ghi chú nội bộ hiển thị trên Portal và Chọn mẫu Điều khoản & Quy định báo giá. Bảng sản phẩm hỗ trợ: gõ SKU tìm kiếm, tùy biến đơn giá bán sỉ/lẻ, chỉnh sửa ô Mô tả VAT riêng, tải ảnh mẫu thực tế và tính năng "Copy từ Báo giá / Đơn cũ". Phía dưới tự động tính: Tổng tiền hàng, Giảm giá (% hoặc VNĐ), Thuế VAT, Phí ship, và Yêu cầu đặt cọc.',
-                tip: 'Sử dụng nút "Copy từ Báo giá cũ" ở đầu bảng sản phẩm giúp nhân viên sale tái sử dụng đơn giá và quy cách sản phẩm cực kỳ nhanh chóng.'
+                title: "2. Sửa thông tin",
+                description: "Chỉnh các trường cần cập nhật như “Khách hàng”, “Ngày đặt” hoặc các dòng sản phẩm. Kiểm tra lại số lượng và đơn giá trước khi lưu.",
             },
             {
-                title: '3. Tab 2: 2. Hợp đồng & Hóa đơn',
-                description: 'Phân hệ pháp lý và hóa đơn: Cung cấp nút "Đồng bộ pháp nhân từ KH" để tự động điền Tên đơn vị, MST, Địa chỉ xuất hóa đơn. Tích hợp nút "Tra cứu MST" kiểm tra trực tiếp trạng thái doanh nghiệp từ cơ quan thuế. Nút "Tạo / Chỉnh Sửa Hợp Đồng" mở trình soạn thảo hợp đồng kinh tế theo mẫu có sẵn, hỗ trợ "In Hợp Đồng" và "Tải PDF HĐ". Phía dưới là phân hệ tích hợp EasyInvoice hỗ trợ tạo Hóa đơn nháp nhiều đợt, Đồng bộ trạng thái ký số, Xem/Tải PDF hóa đơn và Gửi email hóa đơn cho khách.',
-                warning: 'Cần kiểm tra chính xác MST trước khi nhấn "Tạo Hóa Đơn Nháp" để tránh sai sót dữ liệu thuế.'
+                title: "3. Lưu và đối chiếu",
+                description: "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Cập nhật thành công”, mở lại đơn để kiểm tra. Khi thay SKU hoặc số lượng của mặt hàng đã giữ kho, đối chiếu lại thông tin giữ kho trong “4. Giao hàng”.",
+                warning: "Khi gặp “Lỗi lưu đơn hàng”, kiểm tra quyền SALES:update và dữ liệu biểu mẫu trước khi thử lại.",
             },
-            {
-                title: '4. Tab 3: 3. Thanh toán & In Mẫu Đề Nghị Thanh Toán (DNTT)',
-                description: 'Theo dõi tài chính đơn hàng: Thanh số liệu thống kê thời gian thực gồm Tổng tiền, Đã thanh toán, Còn lại. Bảng lịch sử thanh toán ghi nhận các đợt [ĐẶT CỌC], [THANH TOÁN], [TẤT TOÁN] (hỗ trợ tạo đợt nháp DRAFT hoặc ghi nhận COMPLETED, tự động xử lý tiền dư sang Credit khách hàng hoặc Hoàn tiền). Nút "Xem QR" tạo mã VietQR động theo số tiền từng đợt kèm STK công ty. Tải lên và lưu chứng từ chuyển khoản (ủy nhiệm chi). ĐẶC BIỆT: Chức năng "In ĐNTT" và "DNTT PDF" cho phép xuất Giấy Đề Nghị Thanh Toán với 2 mẫu chuyên nghiệp: Mẫu 1 (PDF có mộc tròn đỏ và chữ ký giám đốc) và Mẫu 2 (In DNTT để ký sống).',
-                tip: 'Bạn có thể in Giấy đề nghị thanh toán ngay trong Modal tạo đợt thanh toán bằng nút "In Mẫu ĐNTT" hoặc in từ từng dòng trong bảng lịch sử.'
-            },
-            {
-                title: '5. Tab 4: 4. Giao hàng & Logistics',
-                description: 'Quản lý giao nhận hàng hóa: Lấy danh sách địa chỉ/chi nhánh giao hàng từ hồ sơ khách hàng. Quản lý việc lập các đợt giao hàng từng phần (Partial Deliveries), tạo phiếu giao hàng / phiếu xuất kho (Delivery Note). Hỗ trợ liên kết đẩy đơn hãng vận chuyển (GHTK), in trực tiếp nhãn bưu gửi PDF và theo dõi hành trình đơn giao hàng thời gian thực.',
-            },
-            {
-                title: '6. Tab 5 & Tab 6: 5. Trao đổi & 6. Checklist',
-                description: 'Tab Trao đổi: Kênh chat nội bộ gắn liền với từng đơn hàng, hỗ trợ gắn thẻ @nhân_sự để thông báo, đính kèm ảnh và tài liệu trao đổi giữa Sales, Kế toán và Xưởng sản xuất. Tab Checklist: Danh sách các mốc kiểm soát quy trình chuẩn (Checklist SOP) từ tiếp nhận đơn, chuẩn bị NPL, tiến độ may/in đến đóng gói và đối soát công nợ.',
-            },
-            {
-                title: '7. Tab 7, Tab 8 & Tab 9: 7. Mẫu SX, 8. Lịch sử Báo giá & 9. Lịch sử hoạt động',
-                description: 'Tab Mẫu SX: Quản lý hồ sơ ảnh mẫu thực tế, market in/thêu, thực hiện xác nhận "Đã duyệt mẫu sản xuất" trước khi chuyển xưởng chạy số lượng lớn. Tab Lịch sử Báo giá: Lưu trữ các phiên bản báo giá (v1, v2, v3...) giúp sales dễ dàng đối chiếu khi khách yêu cầu thay đổi số lượng hoặc cấu hình sản phẩm. Tab Lịch sử hoạt động: Nhật ký kiểm toán (Audit Trail) ghi nhận chi tiết thời gian và nhân viên đã thực hiện chỉnh sửa dữ liệu, đổi trạng thái hoặc thu tiền trên đơn.',
-            },
-            {
-                title: '8. Chi Tiết Chức Năng Từng Nút Thao Tác (Action Buttons)',
-                description: 'Hệ thống các nút thao tác tại thanh tiêu đề và thanh công cụ phía dưới Drawer SO Detail: \n• "Lưu Thông Tin": Lưu toàn bộ các thay đổi về sản phẩm, đơn giá, địa chỉ giao hàng và điều khoản.\n• "Tạo Version Mới" (Báo giá): Nhân bản báo giá thành phiên bản tiếp theo (v2, v3...) mà không làm mất lịch sử cũ.\n• "Xóa Báo Giá / Xóa Đơn Hàng": Xóa đơn khi đơn còn ở trạng thái sơ khởi (SO_PENDING) hoặc báo giá nháp.\n• "Lịch Sử Phiên Bản": Mở cửa sổ so sánh giữa các phiên bản báo giá trước đây.\n• "Copy Báo Giá Cũ": Mở bộ lọc tìm kiếm đơn cũ và sao chép danh mục sản phẩm vào đơn hiện tại.\n• "Gửi ZNS Xác Nhận": Gửi tin nhắn thông báo xác nhận đơn tự động qua Zalo Official Account (ZNS) đến số điện thoại khách hàng.\n• "Hủy Đơn": Mở modal bắt buộc nhập lý do hủy và chuyển trạng thái đơn hàng sang CANCELLED.\n• "Tạo Dự Án": Chuyển giao thông tin đơn hàng sang phân hệ Kế hoạch & Sản xuất để lập tiến độ gia công.\n• "Giữ Kho (Book)": Khóa và giữ trước số lượng nguyên phụ liệu tồn kho dành riêng cho đơn hàng này để tránh bị xuất nhầm cho đơn khác.\n• "Hoàn Tất Đơn Hàng": Xác nhận đóng đơn hàng sau khi đã giao đủ hàng và thu đủ tiền.',
-                warning: 'Thao tác "Hủy Đơn" và "Xóa Đơn" cần được thực hiện cẩn trọng vì sẽ ảnh hưởng đến kế hoạch vật tư liên quan.'
-            }
-        ]
+        ],
     },
     {
         id: 'sales-payment-request-guide',
@@ -354,28 +372,53 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     {
-        id: 'sales-process',
-        title: 'Quy Trình Phối Kết Hợp Bán Hàng Sỉ (Wholesale Workflow)',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & CRM',
-        tags: ['Quy trình bán hàng', 'Wholesale', 'Pre-Sales', 'SOP'],
-        summary: 'Quy trình tương tác chặt chẽ 3 bên: Sales Team tiếp nhận Lead, Purchasing Team kiểm tra nguồn cung NPL, và Production Team kiểm tra công suất xưởng.',
-        estimatedReadTime: '6 phút',
-        updatedAt: '14/09/2026',
+        id: "SAL-005",
+        legacyId: "sales-process",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"},{"module":"SALES","action":"update"}],
+        audience: ["Nhân viên bán hàng"],
+        verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
+        evidence: [
+            "frontend/src/App.tsx:605",
+            "frontend/src/pages/CrmPage.tsx:798",
+            "frontend/src/pages/CrmPage.tsx:865",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/pages/CrmPage.tsx:383",
+            "frontend/src/pages/CrmPage.tsx:384",
+            "frontend/src/pages/CrmPage.tsx:566",
+            "frontend/src/pages/CrmPage.tsx:872",
+            "frontend/src/App.tsx:610",
+            "src/sales/sales.controller.ts:301",
+            "src/sales/sales.controller.ts:302",
+            "src/sales/sales.service.ts:1231",
+            "src/sales/sales.service.ts:1235",
+            "src/sales/sales.service.ts:1238",
+            "src/sales/sales.service.ts:1242",
+            "src/sales/sales.service.ts:1249",
+        ],
+        related: ["SAL-004","SAL-010"],
+        title: "Chuyển báo giá thành đơn hàng bán",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Chuyển báo giá thành đơn hàng bán","Leads & Báo giá"],
+        summary: "Chốt nội bộ một báo giá đang ở trạng thái QUOTATION.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "30/11/2026",
+        deepLink: {"label":"Mở Leads & Báo giá","path":"/sales"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-005-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view, SALES:create, SALES:update)
             {
-                title: 'Giai đoạn 1: Chăm sóc Lead & Tư vấn giải pháp',
-                description: 'Sales Team tiếp nhận nhu cầu từ khách hàng sỉ, trao đổi quy cách sản phẩm, phối hợp với Kho để kiểm tra số lượng tồn sẵn có và gửi Báo giá khả thi.',
+                title: "1. Chọn báo giá để chốt",
+                description: "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn nút dấu tích trên dòng báo giá.",
             },
             {
-                title: 'Giai đoạn 2: Chốt Đơn hàng & Lập Kế hoạch',
-                description: 'Sau khi khách duyệt mẫu và ký hợp đồng: Sales tạo Đơn hàng (SO) -> Purchasing nhận BOM tạo PO mua NPL -> Production tiếp nhận KHSX lên lịch gia công chi tiết.',
+                title: "2. Xác nhận",
+                description: "Trong “Xác nhận chốt đơn?”, chọn “Chốt” trên máy tính. Khi thấy “Đã chốt báo giá!”, mở “Đơn Hàng (SO)” và kiểm tra đơn mới ở trạng thái SO_PENDING.",
+                warning: "Máy chủ chỉ chuyển báo giá ở trạng thái QUOTATION. Nếu báo giá vừa được duyệt trên Portal, kiểm tra danh sách SO trước khi thử lại.",
             },
-            {
-                title: 'Giai đoạn 3: Giao hàng & Chăm sóc sau bán',
-                description: 'Production đóng gói thành phẩm -> Sales phối hợp bàn giao, lập biên bản thanh lý hợp đồng, ghi nhận đánh giá của khách hàng và định kỳ chăm sóc tái đặt hàng.',
-            }
-        ]
+        ],
     },
     {
         id: 'SAL-006',
@@ -396,7 +439,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/pages/SalesPage.tsx:304',
             'frontend/src/pages/SalesPage.tsx:459',
             'frontend/src/pages/SalesPage.tsx:477',
-            'frontend/src/pages/SalesPage.tsx:612',
+            'frontend/src/pages/SalesPage.tsx:476',
             'frontend/src/components/SalesOrderDetail.tsx:1035',
             'frontend/src/components/SalesOrderDetail.tsx:1040',
             'frontend/src/components/SalesOrderDetail.tsx:1182',
@@ -418,7 +461,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'src/sales/sales.service.ts:1268',
             'src/sales/sales.service.ts:1579',
         ],
-        related: ['GS-001', 'GS-008', 'GS-009', 'sales-pos'],
+        related: ['GS-001', 'GS-008', 'GS-009', 'SAL-016'],
         title: 'Tạo đơn hàng bán đầu tiên',
         category: 'SALES',
         categoryName: 'Bán Hàng & CRM',
@@ -449,7 +492,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: '4. Đối chiếu các nhánh xử lý',
-                description: 'Yêu cầu tạo báo giá khởi tạo QUOTATION. Khi chuyển báo giá, chấp nhận đưa về SO_PENDING và từ chối đưa về CANCELLED. Duyệt mẫu có thể đưa SO_PENDING sang SAMPLE_APPROVED. Phiếu giao có trạng thái riêng PENDING_EXPORT khi tạo theo mặc định. Bán tại quầy dùng màn hình “Bán tại quầy” (/sales/pos), xem bài liên quan.',
+                description: 'Yêu cầu tạo báo giá khởi tạo QUOTATION. Khi chuyển báo giá, chấp nhận đưa về SO_PENDING và từ chối đưa về CANCELLED. Duyệt mẫu có thể đưa SO_PENDING sang SAMPLE_APPROVED. Phiếu giao có trạng thái riêng PENDING_EXPORT khi tạo theo mặc định. Bán tại quầy dùng màn hình “Bán Lẻ (POS)” (/sales/pos), xem bài liên quan.',
             },
         ],
     },
@@ -478,37 +521,60 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     {
-        id: 'sales-pos',
-        title: 'Bán Lẻ POS & Quản Lý Cửa Hàng (Point of Sale)',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & CRM',
-        tags: ['POS', 'Bán lẻ', 'Thu ngân', 'Mã vạch', 'In bill'],
-        summary: 'Giao diện thu ngân cảm ứng, tìm kiếm nhanh qua Barcode/mã vạch, tự động áp dụng chính sách khuyến mãi và in hóa đơn nhiệt 80mm.',
-        estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        deepLink: {
-            label: 'Mở Màn Hình POS',
-            path: '/sales/pos'
-        },
+        id: "SAL-016",
+        legacyId: "sales-pos",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.CORE, PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
+        audience: ["Nhân viên bán hàng"],
+        verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
+        evidence: [
+            "frontend/src/pages/PosPage.tsx:55",
+            "frontend/src/pages/PosPage.tsx:460",
+            "src/products/products.controller.ts:67",
+            "src/customers/customers.controller.ts:16",
+            "src/sales/sales.service.ts:282",
+            "frontend/src/App.tsx:606",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/pages/SalesPage.tsx:476",
+            "frontend/src/pages/PosPage.tsx:84",
+            "frontend/src/pages/PosPage.tsx:105",
+            "frontend/src/pages/PosPage.tsx:121",
+            "frontend/src/pages/PosPage.tsx:145",
+            "frontend/src/pages/PosPage.tsx:148",
+            "frontend/src/pages/PosPage.tsx:160",
+            "frontend/src/pages/PosPage.tsx:263",
+            "frontend/src/pages/PosPage.tsx:380",
+            "frontend/src/pages/PosPage.tsx:399",
+            "src/sales/sales.controller.ts:25",
+            "src/sales/sales.controller.ts:26",
+        ],
+        related: ["SAL-006","SAL-010"],
+        title: "Thanh toán bán lẻ tại POS",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Thanh toán bán lẻ tại POS","Bán Lẻ (POS)"],
+        summary: "Chuẩn bị một sản phẩm còn tồn kho và chọn đúng phương thức thanh toán tại quầy.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "30/11/2026",
+        deepLink: {"label":"Mở Bán Lẻ (POS)","path":"/sales/pos"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-016-step-01-vi.png — /sales/pos, Nhân viên bán hàng (SALES:view, SALES:create)
             {
-                title: 'Bước 1: Khởi động ca bán hàng POS',
-                description: 'Mở menu Bán Hàng -> Bán Lẻ (POS) (/sales/pos). Thu ngân kiểm tra số dư đầu ca tiền mặt trong két.',
+                title: "1. Mở quầy bán lẻ",
+                description: "Vào “Đơn Hàng (SO)” và chọn “Bán Lẻ (POS)”.",
             },
             {
-                title: 'Bước 2: Quét mã vạch hoặc chọn sản phẩm',
-                description: 'Dùng máy quét Barcode quét mã sản phẩm hoặc tìm nhanh theo tên trên màn hình cảm ứng.',
+                title: "2. Thêm sản phẩm",
+                description: "Chọn sản phẩm còn hàng bằng “Thêm” trên máy tính hoặc tìm theo tên/SKU trong “Tìm & Thêm nhanh (Tên/SKU)...” trên màn hình nhỏ. Kiểm tra số lượng trong giỏ.",
+                warning: "Khi số lượng vượt tồn kho khả dụng, giảm số lượng hoặc chọn sản phẩm khác.",
             },
             {
-                title: 'Bước 3: Áp dụng khuyến mãi & Thanh toán',
-                description: 'Hệ thống tự nhận diện các chương trình giảm giá đang chạy. Chọn hình thức: Tiền mặt, Chuyển khoản VietQR động hoặc Thẻ.',
+                title: "3. Thanh toán",
+                description: "Kiểm tra tổng tiền và phương thức thanh toán rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
             },
-            {
-                title: 'Bước 4: In hóa đơn & Trừ kho tự động',
-                description: 'Hệ thống tự động kích hoạt máy in bill nhiệt 80mm và lập tức giảm tồn kho khả dụng tại cửa hàng.',
-            }
-        ]
+        ],
     },
 
     // ----------------------------------------------------
@@ -820,6 +886,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             }
         ]
     },
+    ...SALES_ARTICLES,
     ...CORE_ARTICLES,
 ];
 

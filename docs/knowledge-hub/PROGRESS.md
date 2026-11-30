@@ -22,3 +22,4 @@
 | KH-016 | Chờ Owner duyệt G1 | Xác minh tenant demo, ảnh và duyệt nội dung sau QA |
 | KH-C1 | Bản review, chờ ảnh và duyệt | 8 bài mới. GS-010 dùng SAL-006. Ma trận ghi phạm vi Cloud và checklist chưa có. Xem .agent/reports/KH-C1.md |
 | KH-C2 | 27 bài CORE ở trạng thái review, bao phủ 29 ứng viên. COR-002 unsupported | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C2.md. Chờ QA theo vai trò và ảnh KH-014 |
+| KH-C3 | 21 bài SALES ở trạng thái review, chờ ảnh KH-014 và QA | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C3.md |
