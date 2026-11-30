@@ -16,6 +16,8 @@ import {
 import { HelpTopic } from '../../data/help/types';
 import { Link, useNavigate } from 'react-router-dom';
 import { helpArticlePath } from '../../utils/helpSearch';
+import api from '../../utils/api';
+import { submitHelpFeedback, type FeedbackSessionMap } from '../../utils/helpFeedback';
 import { MediaViewerModal } from './MediaViewerModal';
 
 const { Title, Paragraph, Text } = Typography;
@@ -33,7 +35,8 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
 }) => {
     const navigate = useNavigate();
     const [isVideoOpen, setIsVideoOpen] = useState(false);
-    const [feedback, setFeedback] = useState<'LIKED' | 'DISLIKED' | null>(null);
+    const [sessionFeedback, setSessionFeedback] = useState<FeedbackSessionMap>({});
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleCopyLink = async () => {
         try {
@@ -45,12 +48,28 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
         message.success('Đã sao chép liên kết bài viết vào bộ nhớ tạm!');
     };
 
-    const handleFeedback = (type: 'LIKED' | 'DISLIKED') => {
-        setFeedback(type);
-        if (type === 'LIKED') {
-            message.success('Cảm ơn bạn đã phản hồi tích cực!');
-        } else {
-            message.info('Cảm ơn bạn! Chúng tôi sẽ tiếp tục cải thiện nội dung hướng dẫn này.');
+    const handleFeedback = async (type: 'LIKED' | 'DISLIKED') => {
+        const kind = type === 'LIKED' ? 'up' : 'down';
+        if (sessionFeedback[topic.id] || isSubmitting) {
+            return;
+        }
+        setIsSubmitting(true);
+        try {
+            const res = await submitHelpFeedback(api, topic.id, kind, sessionFeedback);
+            if (res.success) {
+                setSessionFeedback(res.nextMap);
+                if (kind === 'up') {
+                    message.success('Cảm ơn bạn đã phản hồi tích cực!');
+                } else {
+                    message.info('Cảm ơn bạn! Chúng tôi sẽ tiếp tục cải thiện nội dung hướng dẫn này.');
+                }
+            } else if (res.error) {
+                message.warning('Không thể gửi phản hồi lúc này. Vui lòng thử lại sau.');
+            }
+        } catch {
+            message.warning('Không thể gửi phản hồi lúc này. Vui lòng thử lại sau.');
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -341,43 +360,54 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
             <Divider style={{ margin: '28px 0' }} />
 
             {/* Helpful Feedback Section */}
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
-                    background: '#f8fafc',
-                    padding: '16px 20px',
-                    borderRadius: 10,
-                    border: '1px solid #f1f5f9'
-                }}
-            >
-                <div>
-                    <span style={{ fontWeight: 600, color: '#334155', fontSize: 14 }}>
-                        Tài liệu này có giải đáp được thắc mắc của bạn không?
-                    </span>
-                </div>
+            {(() => {
+                const currentFeedback = sessionFeedback[topic.id] || null;
+                const isAlreadySubmitted = Boolean(currentFeedback);
+                return (
+                    <div
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
+                            background: '#f8fafc',
+                            padding: '16px 20px',
+                            borderRadius: 10,
+                            border: '1px solid #f1f5f9'
+                        }}
+                    >
+                        <div>
+                            <span style={{ fontWeight: 600, color: '#334155', fontSize: 14 }}>
+                                {isAlreadySubmitted
+                                    ? 'Bạn đã gửi phản hồi cho bài viết này. Cảm ơn ý kiến của bạn!'
+                                    : 'Tài liệu này có giải đáp được thắc mắc của bạn không?'}
+                            </span>
+                        </div>
 
-                <Space wrap>
-                    <Button
-                        icon={<LikeOutlined />}
-                        type={feedback === 'LIKED' ? 'primary' : 'default'}
-                        onClick={() => handleFeedback('LIKED')}
-                        style={{ borderRadius: 6 }}
-                    >
-                        Hữu ích
-                    </Button>
-                    <Button
-                        icon={<DislikeOutlined />}
-                        type={feedback === 'DISLIKED' ? 'primary' : 'default'}
-                        danger={feedback === 'DISLIKED'}
-                        onClick={() => handleFeedback('DISLIKED')}
-                        style={{ borderRadius: 6 }}
-                    >
-                        Cần bổ sung
-                    </Button>
-                </Space>
-            </div>
+                        <Space wrap>
+                            <Button
+                                icon={<LikeOutlined />}
+                                type={currentFeedback === 'up' ? 'primary' : 'default'}
+                                disabled={isAlreadySubmitted || isSubmitting}
+                                loading={isSubmitting && !isAlreadySubmitted}
+                                onClick={() => handleFeedback('LIKED')}
+                                style={{ borderRadius: 6 }}
+                            >
+                                Hữu ích
+                            </Button>
+                            <Button
+                                icon={<DislikeOutlined />}
+                                type={currentFeedback === 'down' ? 'primary' : 'default'}
+                                danger={currentFeedback === 'down'}
+                                disabled={isAlreadySubmitted || isSubmitting}
+                                onClick={() => handleFeedback('DISLIKED')}
+                                style={{ borderRadius: 6 }}
+                            >
+                                Cần bổ sung
+                            </Button>
+                        </Space>
+                    </div>
+                );
+            })()}
 
             {relatedTopics.length > 0 && (
                 <section aria-labelledby="help-related-title">

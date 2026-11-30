@@ -145,6 +145,7 @@ import { AnalyticsVisitor } from '../analytics/analytics-visitor.entity';
 
 import { ZaloApiConfig } from '../zns/entities/zalo-api-config.entity';
 import { ZnsMessageLog } from '../zns/entities/zns-message-log.entity';
+import { HelpArticleFeedbackDaily } from '../help/entities/help-article-feedback-daily.entity';
 
 export const CORE_ENTITIES = [
   Product, Material, BOM, ProductComponent, ProductRouting, ProductLogistics, ProductPattern, ProductPackingSpec,
@@ -175,6 +176,7 @@ export const CORE_ENTITIES = [
   AnalyticsVisitor,
   TenantEntitlement,
   UsageCounter,
+  HelpArticleFeedbackDaily,
 ];
 
 /**
