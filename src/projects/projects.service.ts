@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Inject, forwardRef, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { FindManyOptions, Repository, In } from 'typeorm';
 import { Project, ProjectStatus, ProjectType } from './entities/project.entity';
 import { Milestone } from './entities/milestone.entity';
 import { SalesOrder } from '../sales/sales-order.entity';
@@ -33,31 +33,36 @@ export class ProjectsService {
     }
 
     async findAll(user: any) {
-        // Get all projects where user is manager, member, or assigned to a task
-        const allProjects = await this.repo.find({
+        const options: FindManyOptions<Project> = {
             relations: ['manager', 'members', 'sales_order', 'sales_order.customer', 'tasks'],
             order: { created_at: 'DESC' },
-        });
+        };
 
-        const canViewAll = await this.canViewAllProjects(user);
-        if (canViewAll) {
-            return allProjects;
+        if (await this.canViewAllProjects(user)) {
+            return this.repo.find(options);
         }
 
-        return allProjects.filter(p => {
-            // Creator always sees the project
-            if (p.created_by_id === Number(user?.id)) return true;
-            // Manager always sees the project
-            if (p.manager_id === Number(user?.id)) return true;
-            // Members see the project
-            if (p.members?.some(m => m.id === Number(user?.id))) return true;
-            // For SO_PROJECT: users assigned to any task see the project
-            if (p.tasks?.some(t => t.assignee_id === Number(user?.id))) return true;
-            // For SO_PROJECT: owner of the SO should always see it
-            if (p.sales_order?.assigned_to_id === Number(user?.id)) return true;
-            
-            return false;
-        });
+        const userId = Number(user?.id);
+        if (!Number.isInteger(userId) || userId < -2147483648 || userId > 2147483647) {
+            return [];
+        }
+
+        // Keep access predicates separate from the joins that populate the response.
+        const query = this.repo.createQueryBuilder('project').setFindOptions(options);
+        const membership = query.subQuery().select('1').from(Project, 'member_project')
+            .innerJoin('member_project.members', 'member')
+            .where('member_project.id = project.id AND member.id = :userId');
+        const assignment = query.subQuery().select('1').from(Task, 'assigned_task')
+            .where('assigned_task.project_id = project.id AND assigned_task.assignee_id = :userId');
+        const salesOwnership = query.subQuery().select('1').from(SalesOrder, 'owned_order')
+            .where('owned_order.id = project.sales_order_id AND owned_order.assigned_to_id = :userId');
+
+        return query.where(
+            `(project.created_by_id = :userId OR project.manager_id = :userId
+                OR EXISTS ${membership.getQuery()} OR EXISTS ${assignment.getQuery()}
+                OR EXISTS ${salesOwnership.getQuery()})`,
+            { userId },
+        ).getMany();
     }
 
     async findOne(id: number, user?: any) {

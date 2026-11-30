@@ -21,13 +21,20 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
   let mockPoRepo: any;
   let mockConfigRepo: any;
   let mockPermCacheService: any;
+  let listQuery: any;
+  let visibilityQueries: any[];
+
+  const listOptions = {
+    relations: ['manager', 'members', 'sales_order', 'sales_order.customer', 'tasks'],
+    order: { created_at: 'DESC' },
+  };
 
   const mockProjects = [
     {
       id: 101,
       title: 'Project 101 by User 10',
       created_by_id: 10,
-      manager_id: 10,
+      manager_id: 60,
       members: [],
       tasks: [],
       sales_order: null,
@@ -44,8 +51,32 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
   ];
 
   beforeEach(async () => {
+    visibilityQueries = ['membership', 'assignment', 'salesOwnership'].map(name => ({
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getQuery: jest.fn().mockReturnValue(`(${name})`),
+    }));
+    let userId: number;
+    let queryIndex = 0;
+    listQuery = {
+      setFindOptions: jest.fn().mockReturnThis(),
+      subQuery: jest.fn(() => visibilityQueries[queryIndex++ % visibilityQueries.length]),
+      where: jest.fn(function (_predicate, parameters) {
+        userId = parameters.userId;
+        return this;
+      }),
+      getMany: jest.fn(async () => mockProjects.filter(project =>
+        project.created_by_id === userId || project.manager_id === userId
+        || project.members.some(member => member.id === userId)
+        || project.tasks.some(task => task.assignee_id === userId)
+        || project.sales_order?.assigned_to_id === userId,
+      )),
+    };
     mockProjectRepo = {
       find: jest.fn().mockResolvedValue([...mockProjects]),
+      createQueryBuilder: jest.fn().mockReturnValue(listQuery),
       findOne: jest.fn().mockImplementation(({ where: { id } }: any) => {
         const found = mockProjects.find((p) => p.id === id);
         return Promise.resolve(found ? { ...found } : null);
@@ -98,6 +129,8 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       const res = await service.findAll(managerUser);
       expect(res.length).toBe(2);
       expect(res.map((p) => p.id)).toEqual([101, 102]);
+      expect(mockProjectRepo.find).toHaveBeenCalledWith(listOptions);
+      expect(mockProjectRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
 
     it('user in groupId 1 but NOT admin and WITHOUT PROJECTS:update only sees own/assigned projects', async () => {
@@ -126,6 +159,27 @@ describe('ProjectsService (Unit Tests / P12b1-r4)', () => {
       const stranger = { id: 999, username: 'stranger', groupId: 1 };
       const res = await service.findAll(stranger);
       expect(res).toEqual([]);
+    });
+
+    it('passes visibility predicates to SQL and loads unrestricted relations for matching projects', async () => {
+      expect(await service.findAll({ id: '60', groupId: 9 })).toEqual([mockProjects[0]]);
+      expect(mockProjectRepo.find).not.toHaveBeenCalled();
+      expect(listQuery.setFindOptions).toHaveBeenCalledWith(listOptions);
+      expect(visibilityQueries[0].innerJoin).toHaveBeenCalledWith('member_project.members', 'member');
+      expect(visibilityQueries[0].where).toHaveBeenCalledWith('member_project.id = project.id AND member.id = :userId');
+      expect(visibilityQueries[1].where).toHaveBeenCalledWith('assigned_task.project_id = project.id AND assigned_task.assignee_id = :userId');
+      expect(visibilityQueries[2].where).toHaveBeenCalledWith('owned_order.id = project.sales_order_id AND owned_order.assigned_to_id = :userId');
+      const [predicate, parameters] = listQuery.where.mock.calls[0];
+      expect(predicate.replace(/\s+/g, ' ')).toBe(
+        '(project.created_by_id = :userId OR project.manager_id = :userId OR EXISTS (membership) OR EXISTS (assignment) OR EXISTS (salesOwnership))',
+      );
+      expect(parameters).toEqual({ userId: 60 });
+    });
+
+    it('returns an empty list for a missing user', async () => {
+      expect(await service.findAll(undefined)).toEqual([]);
+      expect(mockProjectRepo.find).not.toHaveBeenCalled();
+      expect(mockProjectRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
 

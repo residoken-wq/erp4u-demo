@@ -458,27 +458,27 @@ export class CustomersService {
         });
 
         // 2. Get ALL comments from all SOs (both STAFF and CUSTOMER types)
-        const soComments: any[] = [];
+        const soComments: (SalesComment & { source: string; order_code: string })[] = [];
         if (customer.orders && customer.orders.length > 0) {
-            for (const order of customer.orders) {
-                // Use TypeORM repository for cross-database compatibility
-                const comments = await this.commentRepo.manager
-                    .getRepository(SalesComment)
-                    .find({
-                        where: { order: { id: order.id } },
-                        order: { created_at: 'DESC' }
-                    });
+            const comments = await this.commentRepo.manager.getRepository(SalesComment)
+                .createQueryBuilder('comment')
+                .innerJoin('comment.order', 'sales_order')
+                .where('sales_order.customer_id = :customerId', { customerId })
+                .andWhere('comment.deleted_at IS NULL')
+                .orderBy('comment.created_at', 'DESC')
+                .getMany();
 
-                comments.forEach((c: any) => {
-                    // Filter out deleted comments
-                    if (!c.deleted_at) {
-                        soComments.push({
-                            ...c,
-                            source: 'SO',
-                            order_code: order.order_code
-                        });
-                    }
-                });
+            const commentsByOrder = new Map<number, SalesComment[]>();
+            for (const comment of comments) {
+                const orderComments = commentsByOrder.get(comment.order_id);
+                if (orderComments) orderComments.push(comment);
+                else commentsByOrder.set(comment.order_id, [comment]);
+            }
+            // Preserve the original order traversal for equal timestamps.
+            for (const order of customer.orders) {
+                for (const comment of commentsByOrder.get(order.id) ?? []) {
+                    soComments.push({ ...comment, source: 'SO', order_code: order.order_code });
+                }
             }
         }
 
