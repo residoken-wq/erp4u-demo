@@ -21,3 +21,4 @@
 | KH-014 | Chờ QA chụp ảnh thật theo vai trò | Chú thích TODO trong các bài pilot chỉ rõ tên tệp, route và vai trò |
 | KH-016 | Chờ Owner duyệt G1 | Xác minh tenant demo, ảnh và duyệt nội dung sau QA |
 | KH-C2 | 27 bài CORE ở trạng thái review, bao phủ 29 ứng viên. COR-002 unsupported | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C2.md. Chờ QA theo vai trò và ảnh KH-014 |
+| KH-C7 | 6 quy trình và 29 FAQ ở trạng thái review | coverage-matrix.csv, article-inventory.csv và .agent/reports/KH-C7.md. Chờ QA theo vai trò, ảnh KH-014 và duyệt |
