@@ -1376,8 +1376,8 @@ const FinancePage: React.FC = () => {
                             </div>
                         )
                     },
-                    // --- TAB DÒNG TIỀN (với phân quyền CASHFLOW) ---
-                    ...(hasPerm('CASHFLOW') ? [{
+                    // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
+                    ...(hasPerm('FINANCE') ? [{
                         key: 'CASHFLOW',
                         label: <span><LineChartOutlined /> Dòng tiền</span>,
                         children: <CashFlowDashboard />

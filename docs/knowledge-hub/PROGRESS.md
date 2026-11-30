@@ -29,3 +29,4 @@
 | Task | Trạng thái | Bằng chứng |
 | --- | --- | --- |
 | KH-C4 | 17 bài review cho 22/28 ứng viên INVENTORY (KH-023). Còn 6 ứng viên unsupported trong Core. Chờ ảnh và QA theo vai trò. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C4.md |
+| KH-C6 (KH-025) | 13 bài FINANCE ở trạng thái review, 3 ứng viên unsupported. Chờ QA, ảnh và duyệt | .agent/reports/KH-C6.md, coverage-matrix.csv, article-inventory.csv |
