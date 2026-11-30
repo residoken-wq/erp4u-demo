@@ -15,3 +15,20 @@
 - BP-003. Phân biệt PFO, work order và QC. QC còn có kết quả `CONDITIONAL`. Duyệt sơ đồ với BA trước khi gộp trạng thái các chứng từ. `src/planning/pfo.entity.ts:7`, `src/production/work-order.entity.ts:5`, `src/qc/quality-inspection.entity.ts:6`.
 - SAL-006. Bước mở đơn ghi `Thêm Mới` và deep link tới CRM. Màn hình đơn tại `/orders` dùng nút `Tạo Đơn Mới`. `frontend/src/data/help/helpTopicsData.ts:380`, `:387`, `frontend/src/App.tsx:602`, `:607`, `frontend/src/pages/SalesPage.tsx:477`.
 - PRD-001. Form BOM gọi endpoint sản phẩm với `PRODUCT:update`. Cần trình bày tách điều kiện của sản phẩm và lập kế hoạch. `frontend/src/components/products/ProductBOMTab.tsx:61`, `src/products/products.controller.ts:233`, `src/planning/planning.controller.ts:13`.
+
+## Kết quả G0 (Owner duyệt 2026-11-30)
+
+Owner duyệt toàn bộ 5 quyết định **theo đề xuất**:
+
+- **G0-01:** phạm vi đợt đầu là 5 gói P0 của Core: Bắt đầu, Bán hàng, Mua hàng, Kho, Sản xuất. Cloud (AI, billing, add-on) làm sau, cần baseline riêng.
+- **G0-02:** giữ dữ liệu TypeScript (`frontend/src/data/help`) cho pilot. Đánh giá lại Markdown sau KH-015.
+- **G0-03:**
+  - Hướng dẫn người dùng là công khai.
+  - Nội dung kỹ thuật và Dev Docs chỉ dành cho quản trị, kiểm ở server.
+  - SEC2 đưa Dev Docs ra khỏi bundle production.
+- **G0-04:**
+  - Owner chưa chỉ định tên người duyệt. Tạm thời Owner duyệt nghiệp vụ, Planning Manager (Claude) QA kỹ thuật.
+  - Ảnh chụp dùng tenant demo với dữ liệu giả rõ ràng.
+- **G0-05:** pilot gồm GS-001, SAL-006 và PRD-001.
+
+Các mục BP-001…003 vẫn chờ BA xác nhận. Pilot lấy code tại `c04cac5` (v0.21.0) làm nguồn sự thật.
