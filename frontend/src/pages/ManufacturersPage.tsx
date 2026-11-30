@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../utils/api';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
+type StockDateRange = [Dayjs | null, Dayjs | null] | null;
 
 const ManufacturersPage: React.FC = () => {
   const [data, setData] = useState<any[]>([]);
@@ -34,7 +35,7 @@ const ManufacturersPage: React.FC = () => {
   // Tồn kho NPL (Supplier Stock)
   const [supplierStocks, setSupplierStocks] = useState<any[]>([]);
   const [supplierTransactions, setSupplierTransactions] = useState<any[]>([]);
-  const [stockDateRange, setStockDateRange] = useState<any>([]);
+  const [stockDateRange, setStockDateRange] = useState<StockDateRange>(null);
 
   const [form] = Form.useForm();
 
@@ -97,19 +98,19 @@ const ManufacturersPage: React.FC = () => {
       
       setPriceDrawerOpen(true);
       setDateRange([]); 
-      setStockDateRange([]);
+      setStockDateRange(null);
       loadPrices(manu.id);
-      loadSupplierStocks(manu.id, []);
+      loadSupplierStocks(manu.id, null);
   };
 
   const loadPrices = async (id: number) => {
       try { const res = await api.get(`/suppliers/${id}/prices`); setPriceList(res.data); } catch(e) { setPriceList([]); }
   };
 
-  const loadSupplierStocks = async (id: number, dates: any[]) => {
+  const loadSupplierStocks = async (id: number, dates: StockDateRange) => {
       try {
           let url = `/inventory/supplier-stocks/${id}`;
-          if (dates && dates.length === 2) {
+          if (dates?.[0] && dates[1]) {
               const startDate = dates[0].startOf('day').toISOString();
               const endDate = dates[1].endOf('day').toISOString();
               url += `?startDate=${startDate}&endDate=${endDate}`;

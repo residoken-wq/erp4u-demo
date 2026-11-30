@@ -152,7 +152,7 @@ const MrpSummaryDashboardTab: React.FC<MrpSummaryDashboardTabProps> = ({ isMobil
                                         return (
                                             <div style={{ padding: '10px 20px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 4 }}>
                                                 <div style={{ fontWeight: 'bold', marginBottom: 10, color: '#096dd9' }}>Chi tiết nhu cầu (đã gộp các đơn):</div>
-                                                <Table 
+                                                <Table<{ product_name: string }>
                                                     dataSource={record.details} 
                                                     rowKey={(r, i) => `${r.product_name}_${i}`}
                                                     pagination={false}
