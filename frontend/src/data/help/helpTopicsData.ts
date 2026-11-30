@@ -1,55 +1,60 @@
-import { HelpTopic } from './types';
+import type { HelpTopic } from './types';
+import { PackageKey } from '../../config/packages.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     // ----------------------------------------------------
     // GIỚI THIỆU CHUNG
     // ----------------------------------------------------
     {
-        id: 'intro',
-        title: 'Tổng Quan Hệ Thống & Luồng Vận Hành Khép Kín (Overall Workflow)',
+        id: 'GS-001',
+        legacyId: 'intro',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE],
+        permissions: [],
+        audience: ['Người dùng mới'],
+        verifiedAt: { sha: 'c04cac5', date: '2026-11-30' },
+        evidence: [
+            'docs/knowledge-hub/DECISIONS.md:23',
+            'frontend/src/config/packages.ts:49',
+            'frontend/src/config/packages.ts:66',
+            'frontend/src/config/packages.ts:73',
+            'frontend/src/config/packages.ts:76',
+            'frontend/src/config/packages.ts:79',
+            'frontend/src/App.tsx:157',
+            'frontend/src/App.tsx:330',
+            'frontend/src/App.tsx:342',
+            'frontend/src/App.tsx:357',
+            'frontend/src/App.tsx:360',
+            'frontend/src/App.tsx:398',
+            'frontend/src/App.tsx:646',
+            'frontend/src/pages/HelpPage.tsx:124',
+        ],
+        related: ['SAL-006', 'PRD-001'],
+        title: 'Bắt đầu sử dụng ERP4U Core',
         category: 'ALL',
         categoryName: 'Tổng Quan',
-        tags: ['Bắt đầu', 'SOP', 'Tổng quan', 'Luồng dữ liệu'],
-        summary: 'Giới thiệu kiến trúc vận hành xuyên suốt của ERP4U từ giai đoạn tiếp nhận Lead, tạo Báo giá, phân tích MRP, Mua hàng, Sản xuất đến Giao hàng và Kế toán.',
-        estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        tags: ['Bắt đầu', 'Core', 'Hướng dẫn'],
+        summary: 'Tìm hướng dẫn và xác định màn hình phù hợp với công việc. Đợt hướng dẫn Core P0 gồm Bắt đầu, Bán hàng, Mua hàng, Kho và Sản xuất.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
         isFeatured: true,
         steps: [
+            // TODO(KH-014 screenshot): GS-001-step-01-vi.webp — /help, người dùng mới đã đăng nhập
             {
-                title: '1. Kinh Doanh (Sales CRM)',
-                description: 'Tiếp nhận yêu cầu từ thị trường -> Tạo Báo giá (Quote) -> Khách hàng chốt đơn -> Chuyển thành Đơn hàng bán (Sales Order - SO).',
-                tip: 'Có thể tùy biến đơn giá và upload ảnh mẫu trực tiếp mà không cần sinh SKU mới.'
+                title: '1. Mở “Hướng dẫn sử dụng”',
+                description: 'Đăng nhập bằng tài khoản được cấp, mở “Hướng dẫn sử dụng” (/help) và chọn “Tài Liệu Hướng Dẫn (Docs & SOP)”. Màn hình này thuộc CORE.',
             },
             {
-                title: '2. Kế Hoạch Sản Xuất (Planning & MRP)',
-                description: 'Tổng hợp các SO đã chốt -> Chạy phân tích MRP -> Bóc tách Định mức (BOM), đối chiếu Tồn kho thực tế -> Xác định nhu cầu Nguyên phụ liệu (NPL) & Gia công ngoài.',
-                tip: 'Hệ thống tự động tính cả tồn kho gửi tại xưởng gia công ngoài.'
+                title: '2. Chọn màn hình theo công việc',
+                description: 'Bán hàng dùng “Đơn Hàng (SO)” (/orders, SALES). Mua hàng dùng “Đơn Mua Hàng & GC” (/purchasing, INVENTORY). Kho dùng “Nhập xuất kho” (/inventory, INVENTORY). Sản xuất dùng “Lập Kế Hoạch SX” (/planning, PRODUCTION).',
+                tip: 'Nếu thiếu mục cần dùng, hỏi quản trị viên về gói đang bật và quyền xem tương ứng: SALES, PURCHASE, INVENTORY hoặc PRODUCTION.',
             },
             {
-                title: '3. Mua Hàng & Gia Công (Purchasing)',
-                description: 'Tạo Đơn mua hàng (PO NPL) từ yêu cầu của bộ phận Kế hoạch -> Gửi cho Nhà cung cấp; Tạo PO Gia công giao xưởng.',
-                warning: 'Cần kiểm tra kỹ giá thỏa thuận và thời hạn giao hàng cam kết.'
+                title: '3. Chọn bài để thực hành',
+                description: 'Bắt đầu với “Tạo đơn hàng bán” hoặc “Thêm nguyên phụ liệu vào BOM sản phẩm”. Việc mở hướng dẫn và xem menu không tạo chứng từ.',
             },
-            {
-                title: '4. Kho Vận (Inventory)',
-                description: 'Nhập kho NPL (GRN) theo đơn vị mua hàng (hệ thống tự quy đổi) -> Soạn hàng & Xuất kho NPL cho Xưởng sản xuất hoặc xuất Thành phẩm giao khách.',
-                tip: 'Hệ thống hỗ trợ kiểm tra tồn kho Live tại xưởng đối tác.'
-            },
-            {
-                title: '5. Sản Xuất & Gia Công (Production & Print)',
-                description: 'Nhận NPL -> Thực hiện công đoạn (Cắt, In lụa/In nhiệt, Thêu, May, Ủi, Đóng gói) -> Kiểm tra chất lượng QC -> Nhập kho Thành phẩm.',
-                tip: 'Sử dụng công cụ 2D Nesting để tối ưu sơ đồ cắt rập vải.'
-            },
-            {
-                title: '6. Giao Hàng (Logistics)',
-                description: 'Đóng gói thành phẩm -> In phiếu giao hàng (Delivery Note) -> Bàn giao cho đối tác vận chuyển hoặc giao trực tiếp cho khách.',
-            },
-            {
-                title: '7. Tài Chính & Kế Toán (Finance)',
-                description: 'Xuất hóa đơn điện tử EasyInvoice -> Tự động hạch toán chi phí xuất kho vào Lợi nhuận đơn hàng (SO Profit) -> Theo dõi công nợ -> Thu tiền (Payment).',
-                tip: 'Hệ thống tự ghi nhận credit dư tiền nếu khách chuyển khoản thừa.'
-            }
-        ]
+        ],
     },
 
     // ----------------------------------------------------
@@ -369,41 +374,79 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     {
-        id: 'sales-create',
-        title: 'Tạo Đơn Hàng Mới & Tùy Biến Sản Phẩm (Custom Variants)',
+        id: 'SAL-006',
+        legacyId: 'sales-create',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.SALES],
+        permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
+        audience: ['Nhân viên bán hàng'],
+        verifiedAt: { sha: 'c04cac5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:339',
+            'frontend/src/App.tsx:342',
+            'frontend/src/App.tsx:350',
+            'frontend/src/App.tsx:605',
+            'frontend/src/App.tsx:609',
+            'frontend/src/pages/SalesPage.tsx:42',
+            'frontend/src/pages/SalesPage.tsx:304',
+            'frontend/src/pages/SalesPage.tsx:459',
+            'frontend/src/pages/SalesPage.tsx:477',
+            'frontend/src/pages/SalesPage.tsx:612',
+            'frontend/src/components/SalesOrderDetail.tsx:1035',
+            'frontend/src/components/SalesOrderDetail.tsx:1040',
+            'frontend/src/components/SalesOrderDetail.tsx:1182',
+            'frontend/src/components/SalesOrderDetail.tsx:1183',
+            'frontend/src/components/SalesOrderDetail.tsx:1289',
+            'frontend/src/components/SalesOrderDetail.tsx:1417',
+            'frontend/src/components/SalesOrderDetail.tsx:1430',
+            'frontend/src/components/sales/SalesOrderItemsTable.tsx:214',
+            'frontend/src/components/sales/SalesOrderItemsTable.tsx:295',
+            'frontend/src/components/sales/SalesOrderItemsTable.tsx:331',
+            'src/sales/sales.controller.ts:12',
+            'src/sales/sales.controller.ts:26',
+            'src/sales/sales.controller.ts:273',
+            'src/sales/sales.service.ts:253',
+            'src/sales/sales.service.ts:255',
+            'src/sales/sales.service.ts:602',
+            'src/sales/sales.service.ts:1235',
+            'src/sales/sales.service.ts:1268',
+            'src/sales/sales.service.ts:1579',
+        ],
+        related: ['GS-001', 'sales-pos'],
+        title: 'Tạo đơn hàng bán',
         category: 'SALES',
         categoryName: 'Bán Hàng & CRM',
-        tags: ['Tạo đơn', 'Báo giá', 'SO', 'Variants', 'Ảnh mẫu'],
-        summary: 'Cách tạo Báo giá/SO mới, tìm kiếm khách hàng nhanh và mẹo bán sản phẩm tùy biến quy cách riêng cho từng khách mà không cần tạo mã SKU mới trong kho.',
+        tags: ['Tạo đơn', 'SO', 'Bán hàng'],
+        summary: 'Tạo trực tiếp đơn hàng bán (SO) từ danh sách đơn. Chuẩn bị một khách hàng và sản phẩm có sẵn, ví dụ Khách hàng Test 01 trên môi trường thử.',
         estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        updatedAt: '30/11/2026',
         deepLink: {
-            label: 'Tạo Báo Giá Mới',
-            path: '/sales'
+            label: 'Mở Đơn Hàng (SO)',
+            path: '/orders',
         },
         steps: [
+            // TODO(KH-014 screenshot): SAL-006-step-01-vi.webp — /orders, nhân viên SALES:view và SALES:create
             {
-                title: 'Bước 1: Truy cập giao diện tạo đơn',
-                description: 'Vào menu Bán hàng (CRM) -> Sales Orders. Nhấn nút "Thêm Mới" ở góc trên bên phải.',
+                title: '1. Mở “Đơn Hàng (SO)” và chọn “Tạo Đơn Mới”',
+                description: 'Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)” (/orders). Chọn “Tạo Đơn Mới” trên máy tính hoặc “Tạo” trên màn hình nhỏ.',
+                tip: 'Nếu nút không hiện, kiểm tra quyền SALES:create và quyền SALES:view để vào menu.',
+            },
+            // TODO(KH-014 screenshot): SAL-006-step-02-vi.webp — /orders, nhân viên SALES:view và SALES:create
+            {
+                title: '2. Chọn “Khách hàng” và thêm sản phẩm',
+                description: 'Chọn khách đã có trong trường “Khách hàng”. Nhấn “+ Thêm sản phẩm” trên máy tính hoặc “Thêm sản phẩm” trên màn hình nhỏ. Tại “Chọn SP (Tìm tên hoặc mã SKU)”, chọn sản phẩm rồi kiểm tra số lượng và “Đơn giá”.',
             },
             {
-                title: 'Bước 2: Điền thông tin Khách hàng',
-                description: 'Tìm kiếm khách hàng bằng Tên hoặc Số điện thoại. Nếu là khách mới, nhấn icon (+) để tạo nhanh khách hàng kèm MST và địa chỉ xuất hóa đơn.',
+                title: '3. Chọn “Lưu Thông Tin” và kiểm tra kết quả',
+                description: 'Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau thông báo “Tạo đơn hàng thành công”, kiểm tra đơn “Mới” (SO_PENDING) trong danh sách. Máy chủ khởi tạo số tiền đã thu bằng 0 và trạng thái thanh toán UNPAID, bỏ qua trạng thái và số tiền đã thu gửi trong yêu cầu tạo.',
+                tip: 'Nếu gặp “Lỗi lưu đơn hàng”, kiểm tra quyền và dữ liệu đã chọn. Dùng “Đóng” để thoát form trước khi lưu.',
             },
             {
-                title: 'Bước 3: Thêm sản phẩm & Tùy biến linh hoạt',
-                description: 'Gõ SKU hoặc tên sản phẩm. Bạn có thể sửa trực tiếp Đơn giá bán thỏa thuận, sửa ô "Mô tả VAT" để hiển thị đúng nội dung yêu cầu của khách, và bấm icon máy ảnh để upload ảnh mẫu riêng.',
-                tip: 'Tính năng này giúp báo giá cho các đơn hàng may/in theo yêu cầu cực kỳ nhanh gọn mà không làm rác danh mục SKU kho.'
+                title: '4. Đối chiếu các nhánh xử lý',
+                description: 'Yêu cầu tạo báo giá khởi tạo QUOTATION. Khi chuyển báo giá, chấp nhận đưa về SO_PENDING và từ chối đưa về CANCELLED. Duyệt mẫu có thể đưa SO_PENDING sang SAMPLE_APPROVED. Phiếu giao có trạng thái riêng PENDING_EXPORT khi tạo theo mặc định. Bán tại quầy dùng màn hình “Bán tại quầy” (/sales/pos), xem bài liên quan.',
             },
-            {
-                title: 'Bước 4: Cấu hình Thuế & Thanh toán',
-                description: 'Chọn mức thuế GTGT (8% hoặc 10%) và phương thức thanh toán. Hệ thống tự động tính Tiền hàng, Tiền thuế và Tổng tiền bằng chữ.',
-            },
-            {
-                title: 'Bước 5: Lưu & Gửi link cho khách',
-                description: 'Nhấn "Lưu". Bạn có thể sao chép link Customer Portal để gửi qua Zalo/Email cho khách xem báo giá trực tuyến.',
-            }
-        ]
+        ],
     },
     {
         id: 'internal-sales',
@@ -441,12 +484,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         isNew: true,
         deepLink: {
             label: 'Mở Màn Hình POS',
-            path: '/pos'
+            path: '/sales/pos'
         },
         steps: [
             {
                 title: 'Bước 1: Khởi động ca bán hàng POS',
-                description: 'Mở menu Bán Hàng -> Bán Lẻ (POS) (/pos). Thu ngân kiểm tra số dư đầu ca tiền mặt trong két.',
+                description: 'Mở menu Bán Hàng -> Bán Lẻ (POS) (/sales/pos). Thu ngân kiểm tra số dư đầu ca tiền mặt trong két.',
             },
             {
                 title: 'Bước 2: Quét mã vạch hoặc chọn sản phẩm',
@@ -611,6 +654,79 @@ export const HELP_TOPICS: HelpTopic[] = [
     // ----------------------------------------------------
     // PHÂN HỆ SẢN XUẤT: MRP
     // ----------------------------------------------------
+    {
+        id: 'PRD-001',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'PRODUCT', action: 'view' },
+            { module: 'PRODUCT', action: 'update' },
+            { module: 'INVENTORY', action: 'view' },
+        ],
+        audience: ['Nhân viên quản lý dữ liệu sản phẩm'],
+        verifiedAt: { sha: 'c04cac5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:295',
+            'frontend/src/App.tsx:298',
+            'frontend/src/App.tsx:583',
+            'frontend/src/App.tsx:357',
+            'frontend/src/App.tsx:629',
+            'frontend/src/pages/ProductsPage.tsx:154',
+            'frontend/src/pages/ProductsPage.tsx:730',
+            'frontend/src/pages/ProductsPage.tsx:1295',
+            'frontend/src/components/products/ProductBOMTab.tsx:61',
+            'frontend/src/components/products/ProductBOMTab.tsx:65',
+            'frontend/src/components/products/ProductBOMTab.tsx:78',
+            'frontend/src/components/products/ProductBOMTab.tsx:138',
+            'frontend/src/components/products/ProductBOMTab.tsx:144',
+            'frontend/src/components/products/ProductBOMTab.tsx:146',
+            'frontend/src/components/products/ProductBOMTab.tsx:150',
+            'frontend/src/components/products/ProductBOMTab.tsx:151',
+            'frontend/src/components/products/ProductBOMTab.tsx:153',
+            'src/materials/materials.controller.ts:9',
+            'src/materials/materials.controller.ts:17',
+            'src/products/products.controller.ts:14',
+            'src/products/products.controller.ts:210',
+            'src/products/products.controller.ts:233',
+            'src/planning/planning.controller.ts:13',
+            'src/planning/planning.controller.ts:67',
+        ],
+        related: ['GS-001', 'mrp-guide'],
+        title: 'Thêm nguyên phụ liệu vào BOM sản phẩm',
+        category: 'PRODUCTION',
+        categoryName: 'Sản Xuất & MRP',
+        tags: ['BOM', 'Định mức', 'NPL', 'Sản phẩm'],
+        summary: 'Thêm một dòng nguyên phụ liệu (NPL) vào định mức (BOM) của sản phẩm đã có, ví dụ NPL Test 01.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: {
+            label: 'Mở Sản phẩm (Lẻ)',
+            path: '/products',
+        },
+        steps: [
+            // TODO(KH-014 screenshot): PRD-001-step-01-vi.webp — /products, nhân viên PRODUCT:view/update và INVENTORY:view
+            {
+                title: '1. Mở “Sản phẩm (Lẻ)” và chọn “BOM (Nguyên liệu)”',
+                description: 'Vào “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” (/products). Bấm biểu tượng bút chì trên dòng sản phẩm có sẵn rồi mở tab “BOM (Nguyên liệu)”. Cần CORE và PRODUCT:view để vào menu, PRODUCT:update để sửa và lưu BOM.',
+            },
+            // TODO(KH-014 screenshot): PRD-001-step-02-vi.webp — /products, nhân viên PRODUCT:view/update và INVENTORY:view
+            {
+                title: '2. Điền biểu mẫu “Thêm NPL”',
+                description: 'Bắt buộc chọn “Nguyên Vật Liệu” và nhập “Số lượng” (tối thiểu 0 trên form). Có thể nhập “Hao hụt (%)” từ 0 đến 100. Danh mục NPL cần gói INVENTORY và quyền xem INVENTORY:view hoặc PURCHASE:view.',
+                tip: 'Nếu danh sách trống, kiểm tra quyền xem danh mục và xác nhận NPL đã có.',
+            },
+            {
+                title: '3. Chọn “Thêm” và kiểm tra BOM',
+                description: '“Thêm” lưu ngay qua API sản phẩm. Chờ “Đã lưu BOM” rồi mở lại sản phẩm để đối chiếu dòng NPL. Nếu thêm nhầm, dùng biểu tượng thùng rác và xác nhận “Xóa?” để lưu lại danh sách.',
+                warning: 'Nếu gặp “Lỗi lưu BOM”, mở lại sản phẩm để kiểm tra dữ liệu đã lưu trước khi thử lại.',
+            },
+            {
+                title: '4. Chuyển sang “Lập Kế Hoạch SX” khi cần',
+                description: 'Thêm NPL cập nhật định mức sản phẩm. Tạo kế hoạch là thao tác riêng tại /planning, cần gói PRODUCTION và quyền PRODUCTION:create cho bước tạo. Xem bài lập kế hoạch MRP để tiếp tục.',
+            },
+        ],
+    },
     {
         id: 'mrp-guide',
         title: 'SOP: Lập Kế Hoạch Sản Xuất & Chạy Phân Tích MRP',

@@ -1,0 +1,16 @@
+# Mẫu bài hướng dẫn thao tác
+
+Dùng một mục trong helpTopicsData.ts. Giữ ID ổn định từ backlog. Dùng legacyId khi chuyển bài cũ sang ID backlog để liên kết cũ vẫn mở đúng bài.
+
+1. **Tiêu đề và mục đích.** Dùng động từ và nêu kết quả người đọc muốn đạt được.
+2. **Đối tượng và điều kiện trước khi làm.** Ghi audience, packages và permissions theo mã hệ thống. Nêu dữ liệu hoặc chứng từ cần có và dùng ví dụ giả rõ ràng.
+3. **Đường dẫn và bước thực hiện.** Ghi menu, route và các bước đánh số. Chép đúng nhãn đang hiển thị. Ghi biến thể theo kích thước màn hình nếu có.
+4. **Kết quả và trạng thái.** Nêu cách xác nhận thành công và mã trạng thái nếu có.
+5. **Bảng trường.** Ghi tên trường, bắt buộc, định dạng, mặc định và giới hạn khi thao tác có biểu mẫu.
+6. **Tác động và ngoại lệ.** Ghi tác động nghiệp vụ, các nhánh, cách hủy hoặc hoàn tác được hỗ trợ và cách xử lý lỗi.
+7. **Bài liên quan.** Ghi ID đích trong related.
+8. **Bằng chứng.** Ghi verifiedAt gồm SHA và ngày YYYY-MM-DD, cùng evidence gồm các tham chiếu file:dòng cho nhãn, route, quyền, gói và trạng thái.
+
+Đặt type là howto. Dùng status draft khi soạn, review khi chuyển duyệt và approved sau khi duyệt. Với bước cần ảnh, để chú thích theo mẫu sau cho QA chụp giao diện đúng phiên bản và vai trò.
+
+    // TODO(KH-014 screenshot): <article-id>-step-<nn>-vi.webp — route, vai trò
