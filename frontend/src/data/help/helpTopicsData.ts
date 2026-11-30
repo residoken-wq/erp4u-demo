@@ -1,6 +1,8 @@
 import type { HelpTopic } from './types';
 import { SALES_ARTICLES } from './articles/sales.ts';
 import { PackageKey } from '../../config/packages.ts';
+import { GETTING_STARTED_ARTICLES } from './articles/gettingStarted.ts';
+import { CORE_ARTICLES } from './articles/core.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     // ----------------------------------------------------
@@ -14,7 +16,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng mới'],
-        verifiedAt: { sha: 'c04cac5', date: '2026-11-30' },
+        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
             'docs/knowledge-hub/DECISIONS.md:23',
             'frontend/src/config/packages.ts:49',
@@ -22,13 +24,13 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/config/packages.ts:73',
             'frontend/src/config/packages.ts:76',
             'frontend/src/config/packages.ts:79',
-            'frontend/src/App.tsx:157',
-            'frontend/src/App.tsx:330',
-            'frontend/src/App.tsx:342',
+            'frontend/src/App.tsx:160',
+            'frontend/src/App.tsx:331',
+            'frontend/src/App.tsx:343',
             'frontend/src/App.tsx:357',
-            'frontend/src/App.tsx:360',
-            'frontend/src/App.tsx:398',
-            'frontend/src/App.tsx:646',
+            'frontend/src/App.tsx:361',
+            'frontend/src/App.tsx:399',
+            'frontend/src/App.tsx:647',
             'frontend/src/pages/HelpPage.tsx:124',
         ],
         related: ['SAL-006', 'PRD-001'],
@@ -53,10 +55,12 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: '3. Chọn bài để thực hành',
-                description: 'Bắt đầu với “Tạo đơn hàng bán” hoặc “Thêm nguyên phụ liệu vào BOM sản phẩm”. Việc mở hướng dẫn và xem menu không tạo chứng từ.',
+                description: 'Bắt đầu với “Tạo đơn hàng bán đầu tiên” hoặc “Thêm nguyên phụ liệu vào BOM sản phẩm”. Việc mở hướng dẫn và xem menu không tạo chứng từ.',
             },
         ],
     },
+
+    ...GETTING_STARTED_ARTICLES,
 
     // ----------------------------------------------------
     // PHÂN HỆ THIẾT KẾ (MỚI)
@@ -421,15 +425,15 @@ export const HELP_TOPICS: HelpTopic[] = [
         legacyId: 'sales-create',
         type: 'howto',
         status: 'review',
-        packages: [PackageKey.SALES],
+        packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
         audience: ['Nhân viên bán hàng'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
-            'frontend/src/App.tsx:339',
-            'frontend/src/App.tsx:342',
-            'frontend/src/App.tsx:350',
+            'frontend/src/App.tsx:340',
             'frontend/src/App.tsx:343',
+            'frontend/src/App.tsx:351',
+            'frontend/src/App.tsx:605',
             'frontend/src/App.tsx:610',
             'frontend/src/pages/SalesPage.tsx:42',
             'frontend/src/pages/SalesPage.tsx:304',
@@ -447,8 +451,9 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/components/sales/SalesOrderItemsTable.tsx:295',
             'frontend/src/components/sales/SalesOrderItemsTable.tsx:331',
             'src/sales/sales.controller.ts:12',
-            'src/sales/sales.controller.ts:26',
+            'src/sales/sales.controller.ts:13',
             'src/sales/sales.controller.ts:273',
+            'src/sales/sales.controller.ts:278',
             'src/sales/sales.service.ts:253',
             'src/sales/sales.service.ts:255',
             'src/sales/sales.service.ts:602',
@@ -456,12 +461,12 @@ export const HELP_TOPICS: HelpTopic[] = [
             'src/sales/sales.service.ts:1268',
             'src/sales/sales.service.ts:1579',
         ],
-        related: ['GS-001', 'SAL-016'],
-        title: 'Tạo đơn hàng bán',
+        related: ['GS-001', 'GS-008', 'GS-009', 'SAL-016'],
+        title: 'Tạo đơn hàng bán đầu tiên',
         category: 'SALES',
         categoryName: 'Bán Hàng & CRM',
         tags: ['Tạo đơn', 'SO', 'Bán hàng'],
-        summary: 'Tạo trực tiếp đơn hàng bán (SO) từ danh sách đơn. Chuẩn bị một khách hàng và sản phẩm có sẵn, ví dụ Khách hàng Test 01 trên môi trường thử.',
+        summary: 'Tạo trực tiếp đơn hàng bán (SO) từ danh sách đơn. Chuẩn bị một khách hàng và sản phẩm có sẵn, ví dụ Khách hàng Test 01 và Sản phẩm Test 01 trên môi trường thử.',
         estimatedReadTime: '4 phút',
         updatedAt: '30/11/2026',
         deepLink: {
@@ -882,6 +887,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     ...SALES_ARTICLES,
+    ...CORE_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [

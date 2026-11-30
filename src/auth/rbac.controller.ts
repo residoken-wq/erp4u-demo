@@ -13,7 +13,7 @@ import { RbacModeService } from './rbac-mode.service';
 import { RbacAccessLogService } from './rbac-access-log.service';
 import { PermissionCacheService } from './permission-cache.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
-import { assertAdmin, assertPermission } from './rbac-assert.helper';
+import { assertPermission } from './rbac-assert.helper';
 
 @Controller(['auth/rbac', 'rbac'])
 @CorePackage()
@@ -56,7 +56,7 @@ export class RbacController {
     @Query('to') to?: string,
     @Query('decision') decision?: string,
   ) {
-    assertAdmin(req?.user);
+    await assertPermission(req?.user, this.permCacheService, 'SYSTEM', 'update');
     return this.logService.getReport(from, to, decision);
   }
 

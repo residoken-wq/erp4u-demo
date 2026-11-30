@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Typography, Tag, Card, Divider, Alert, Button, Space, message, Tooltip } from 'antd';
+import { Breadcrumb, Typography, Tag, Card, Divider, Alert, Button, Space, message, Tooltip } from 'antd';
 import {
     ClockCircleOutlined,
     CalendarOutlined,
@@ -14,26 +14,34 @@ import {
     CheckCircleFilled
 } from '@ant-design/icons';
 import { HelpTopic } from '../../data/help/types';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { helpArticlePath } from '../../utils/helpSearch';
 import { MediaViewerModal } from './MediaViewerModal';
 
 const { Title, Paragraph, Text } = Typography;
 
 interface HelpDocReaderProps {
     topic: HelpTopic;
+    relatedTopics: HelpTopic[];
     onAskAiAboutTopic?: (topicTitle: string) => void;
 }
 
 export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
     topic,
+    relatedTopics,
     onAskAiAboutTopic
 }) => {
     const navigate = useNavigate();
     const [isVideoOpen, setIsVideoOpen] = useState(false);
     const [feedback, setFeedback] = useState<'LIKED' | 'DISLIKED' | null>(null);
 
-    const handleCopyLink = () => {
-        navigator.clipboard.writeText(window.location.href);
+    const handleCopyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(new URL(helpArticlePath(topic.id), window.location.origin).href);
+        } catch {
+            message.error('Không thể sao chép liên kết.');
+            return;
+        }
         message.success('Đã sao chép liên kết bài viết vào bộ nhớ tạm!');
     };
 
@@ -47,13 +55,23 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
     };
 
     return (
-        <div style={{ maxWidth: 960, margin: '0 auto' }}>
+        <article style={{ maxWidth: 960, minWidth: 0, margin: '0 auto', overflowWrap: 'anywhere' }}>
+            <Breadcrumb
+                style={{ marginBottom: 16 }}
+                items={[
+                    { title: <Link to="/help">Hướng dẫn</Link> },
+                    { title: topic.categoryName },
+                    { title: topic.title }
+                ]}
+            />
             {/* Header Metadata */}
             <div style={{ marginBottom: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
                     <Tag color="blue" style={{ borderRadius: 4, padding: '2px 8px', fontSize: 12 }}>
                         {topic.categoryName}
                     </Tag>
+                    {topic.status === 'draft' && <Tag color="orange">Bản nháp</Tag>}
+                    {topic.status === 'review' && <Tag color="blue">Đang duyệt</Tag>}
                     {topic.isNew && (
                         <Tag color="green" style={{ borderRadius: 4, padding: '2px 8px', fontSize: 12 }}>
                             Mới ra mắt
@@ -71,7 +89,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                 </Title>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, color: '#64748b', fontSize: 13, borderBottom: '1px solid #f1f5f9', paddingBottom: 16 }}>
-                    <Space size="middle">
+                    <Space size="middle" wrap>
                         <span>
                             <ClockCircleOutlined style={{ marginRight: 6 }} />
                             Thời lượng đọc: <strong>{topic.estimatedReadTime}</strong>
@@ -82,7 +100,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         </span>
                     </Space>
 
-                    <Space>
+                    <Space wrap>
                         <Tooltip title="Chia sẻ liên kết">
                             <Button size="small" icon={<ShareAltOutlined />} onClick={handleCopyLink}>
                                 Chia sẻ
@@ -115,7 +133,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         marginBottom: 24,
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'space-between',
+                        justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
                         cursor: 'pointer',
                         boxShadow: '0 2px 8px rgba(239, 68, 68, 0.08)',
                         transition: 'all 0.2s ease'
@@ -173,6 +191,17 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                 <strong>Tóm lược: </strong> {topic.summary}
             </div>
 
+            {topic.steps && topic.steps.length >= 3 && (
+                <nav aria-label="Mục lục" style={{ marginBottom: 24 }}>
+                    <Title level={5}>Mục lục</Title>
+                    <ol>
+                        {topic.steps.map((step, index) => (
+                            <li key={index}><a href={`#help-step-${index + 1}`}>{step.title}</a></li>
+                        ))}
+                    </ol>
+                </nav>
+            )}
+
             {/* Steps Content */}
             {topic.steps && topic.steps.length > 0 && (
                 <div style={{ marginBottom: 32 }}>
@@ -184,6 +213,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         {topic.steps.map((step, idx) => (
                             <Card
                                 key={idx}
+                                id={`help-step-${idx + 1}`}
                                 style={{
                                     borderRadius: 12,
                                     border: '1px solid #e2e8f0',
@@ -210,7 +240,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                                         {idx + 1}
                                     </div>
 
-                                    <div style={{ flex: 1 }}>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
                                         <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>
                                             {step.title}
                                         </div>
@@ -252,7 +282,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
 
             {/* Custom Content Renderer (if any) */}
             {topic.contentRenderer && (
-                <div style={{ marginBottom: 32 }}>
+                <div style={{ marginBottom: 32, overflowX: 'auto' }}>
                     {topic.contentRenderer()}
                 </div>
             )}
@@ -264,10 +294,10 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                         border: '1px solid #bfdbfe',
                         borderRadius: 12,
-                        padding: '18px 24px',
+                        padding: '18px clamp(12px, 4vw, 24px)',
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'space-between',
+                        justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
                         marginBottom: 32
                     }}
                 >
@@ -287,6 +317,9 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         style={{
                             background: '#2563eb',
                             borderColor: '#2563eb',
+                            maxWidth: '100%',
+                            height: 'auto',
+                            whiteSpace: 'normal',
                             borderRadius: 8,
                             fontWeight: 600
                         }}
@@ -303,7 +336,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                 style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
+                    justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
                     background: '#f8fafc',
                     padding: '16px 20px',
                     borderRadius: 10,
@@ -316,7 +349,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     </span>
                 </div>
 
-                <Space>
+                <Space wrap>
                     <Button
                         icon={<LikeOutlined />}
                         type={feedback === 'LIKED' ? 'primary' : 'default'}
@@ -337,6 +370,17 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                 </Space>
             </div>
 
+            {relatedTopics.length > 0 && (
+                <section aria-labelledby="help-related-title">
+                    <Title level={4} id="help-related-title">Bài liên quan</Title>
+                    <ul>
+                        {relatedTopics.map(related => (
+                            <li key={related.id}><Link to={helpArticlePath(related.id)}>{related.title}</Link></li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+
             {/* Video Modal Player */}
             {(topic.youtubeId || topic.videoUrl) && (
                 <MediaViewerModal
@@ -349,6 +393,6 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     deepLink={topic.deepLink}
                 />
             )}
-        </div>
+        </article>
     );
 };

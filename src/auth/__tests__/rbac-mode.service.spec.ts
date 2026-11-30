@@ -133,10 +133,13 @@ describe('RbacModeService', () => {
     );
   });
 
-  it('allows admin (exact username admin) to setMode and records ActivityLog', async () => {
+  it('allows admin with SYSTEM:update to setMode and records ActivityLog', async () => {
     configRepo.findOne.mockResolvedValue({ key: 'RBAC_MODE', value: 'SHADOW' } as any);
 
-    const result = await service.setMode('ENFORCE', { username: 'admin', id: 1 });
+    permCacheService.hasAny.mockImplementation(async (groupId, perms) =>
+      groupId === 1 && perms.some(({ module, action }) => module === 'SYSTEM' && action === 'update'),
+    );
+    const result = await service.setMode('ENFORCE', { username: 'admin', id: 1, groupId: 1 });
     expect(result).toBe('ENFORCE');
     expect(configRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'RBAC_MODE', value: 'ENFORCE' }),
