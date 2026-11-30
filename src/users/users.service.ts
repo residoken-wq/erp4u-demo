@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, NotFoundException, ForbiddenException, Inject, forwardRef, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, ForbiddenException, UnauthorizedException, Inject, forwardRef, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, Not, Raw, Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { UserGroup } from './entities/user-group.entity';
 import { GroupPermission } from './entities/group-permission.entity';
@@ -9,6 +9,7 @@ import { DemoModeService } from '../common/services/demo-mode.service';
 import { UsageService } from '../common/packages/usage.service';
 import { UserQuotaService } from './user-quota.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
+import { TenantContext } from '../common/tenancy/tenant-context';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -31,156 +32,176 @@ export class UsersService {
     return this.userRepo.find({ relations: ['group'], order: { id: 'DESC' } });
   }
 
-  async createUser(data: any) {
-    const executeInManager = async (manager: EntityManager) => {
-      if (this.dataSource?.options?.type === 'postgres') {
-        try {
-          await manager.query(
-            "SELECT pg_advisory_xact_lock(hashtext('user_quota:' || current_schema()))",
-          );
-        } catch {
-          // Fallback if advisory lock fails (e.g. non-postgres or mock)
-        }
+  private readonly sessionUsers = new Map<string, {
+    expiresAt: number;
+    user: Promise<Pick<User, 'id' | 'username' | 'full_name' | 'group_id' | 'is_active'> | null>;
+  }>();
+
+  private sessionKey(id: number) {
+    return `${TenantContext.current().schema}:${id}`;
+  }
+
+  async resolveSessionUser(id: number) {
+    if (!Number.isSafeInteger(id) || id <= 0) throw new UnauthorizedException();
+
+    const key = this.sessionKey(id);
+    const now = Date.now();
+    let entry = this.sessionUsers.get(key);
+    if (!entry || entry.expiresAt <= now) {
+      if (this.sessionUsers.size >= 10_000) {
+        this.sessionUsers.delete(this.sessionUsers.keys().next().value!);
       }
+      entry = {
+        expiresAt: now + 30_000,
+        user: this.userRepo.findOne({
+          where: { id },
+          select: { id: true, username: true, full_name: true, group_id: true, is_active: true },
+        }),
+      };
+      this.sessionUsers.set(key, entry);
+    }
 
-      const willBeActive = data.is_active !== false;
-      if (willBeActive && this.quotaService) {
-        await this.quotaService.assertQuota(manager);
-      }
+    const user = await entry.user.catch((error) => {
+      if (this.sessionUsers.get(key) === entry) this.sessionUsers.delete(key);
+      throw error;
+    });
+    if (!user || user.is_active === false) throw new UnauthorizedException();
+    return { id, userId: id, username: user.username, full_name: user.full_name, groupId: user.group_id };
+  }
 
-      const repo = manager.getRepository(User);
-      const existing = await repo.findOne({ where: { username: data.username } });
-      if (existing) throw new BadRequestException('Tên đăng nhập đã tồn tại');
+  private async hasSystemUpdate(actor: any) {
+    const groupId = actor?.groupId ?? actor?.group_id;
+    return !!groupId && await this.permCacheService.hasAny(groupId, [
+      { module: 'SYSTEM', action: 'update' },
+    ]);
+  }
 
-      // Hash password
-      const hashedPassword = await bcrypt.hash(data.password, 10);
-      const user = repo.create({ ...data, password: hashedPassword });
-      const saved = await repo.save(user);
+  private async assertAssignableGroup(groupId: number | null | undefined, actor?: any) {
+    if (!actor || groupId == null) return;
+    const actorGroupId = actor.groupId ?? actor.group_id;
+    if (groupId === Number(actorGroupId)) return;
+    const permissions = await this.permRepo.find({ where: { group_id: groupId } });
+    await this.assertPermissionsNotExceedingActor(actorGroupId, permissions);
+  }
+
+  private userFields(data: any) {
+    const { username, full_name, email, group_id, is_active } = data;
+    if (username !== undefined && (typeof username !== 'string' || !username.trim())) {
+      throw new BadRequestException('Tên đăng nhập không hợp lệ');
+    }
+    if (group_id != null && !((typeof group_id === 'number' || typeof group_id === 'string')
+      && Number.isSafeInteger(Number(group_id)) && Number(group_id) > 0)) {
+      throw new BadRequestException('Nhóm quyền không hợp lệ');
+    }
+    if (is_active !== undefined && typeof is_active !== 'boolean') {
+      throw new BadRequestException('Trạng thái người dùng không hợp lệ');
+    }
+    return {
+      username: username?.trim().toLowerCase() as string | undefined,
+      full_name,
+      email,
+      group_id: group_id == null ? group_id : Number(group_id),
+      is_active,
+    };
+  }
+
+  private async assertUniqueUsername(repo: Repository<User>, username: string, id?: number) {
+    const existing = await repo.findOne({
+      where: {
+        username: Raw((column) => `LOWER(${column}) = LOWER(:username)`, { username }),
+        ...(id === undefined ? {} : { id: Not(id) }),
+      },
+    });
+    if (existing) throw new BadRequestException('Tên đăng nhập đã tồn tại');
+  }
+
+  private async lockUserWrites(manager?: EntityManager) {
+    if (manager && this.dataSource?.options?.type === 'postgres') {
+      await manager.query("SELECT pg_advisory_xact_lock(hashtext('user_quota:' || current_schema()))");
+    }
+  }
+
+  async createUser(data: any, actor?: any) {
+    const fields = this.userFields(data);
+    const { username } = fields;
+    if (!username) throw new BadRequestException('Tên đăng nhập không hợp lệ');
+    if (actor && username === 'admin' && !await this.hasSystemUpdate(actor)) {
+      throw new ForbiddenException('Không thể tạo tài khoản admin');
+    }
+    await this.assertAssignableGroup(fields.group_id, actor);
+
+    const execute = async (manager?: EntityManager) => {
+      await this.lockUserWrites(manager);
+      const repo = manager?.getRepository(User) ?? this.userRepo;
+      if (fields.is_active !== false) await this.quotaService?.assertQuota(manager);
+      await this.assertUniqueUsername(repo, username);
+      const password = await bcrypt.hash(data.password, 10);
+      const saved = await repo.save(repo.create({ ...fields, password }));
       await this.usageService?.increment('users_created');
+      delete (saved as Partial<User>).password;
       return saved;
     };
 
-    if (this.dataSource?.transaction) {
-      return await this.dataSource.transaction(executeInManager);
-    }
-
-    // Fallback if dataSource is not injected (e.g. unit tests with mockUserRepo)
-    const willBeActive = data.is_active !== false;
-    if (willBeActive && this.quotaService) {
-      await this.quotaService.assertQuota();
-    }
-    const existing = await this.userRepo.findOne({ where: { username: data.username } });
-    if (existing) throw new BadRequestException('Tên đăng nhập đã tồn tại');
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(data.password, 10);
-    const user = this.userRepo.create({ ...data, password: hashedPassword });
-    const saved = await this.userRepo.save(user);
-    await this.usageService?.increment('users_created');
-    return saved;
+    return this.dataSource?.transaction ? this.dataSource.transaction(execute) : execute();
   }
 
   async updateUser(id: number, data: any, actor?: any) {
-    const isActorAdmin = actor?.username === 'admin';
-    const isSelf = actor && Number(id) === Number(actor.id);
+    const fields = this.userFields(data);
+    const canManageSystem = actor && await this.hasSystemUpdate(actor);
+    if (actor && !canManageSystem && fields.username === 'admin') {
+      throw new ForbiddenException('Không thể đổi tên đăng nhập thành admin');
+    }
 
-    if (actor && !isActorAdmin) {
-      // 1. không được đổi username thành admin -> 403
-      if (data.username && typeof data.username === 'string' && data.username.toLowerCase() === 'admin') {
-        throw new ForbiddenException('Không thể đổi tên đăng nhập thành admin');
-      }
-      // 2. không được gán group_id cho chính mình (chặn tự nâng quyền) -> 403
-      if (isSelf && (data.group_id !== undefined || data.groupId !== undefined || data.group !== undefined)) {
+    const execute = async (manager?: EntityManager) => {
+      await this.lockUserWrites(manager);
+      const repo = manager?.getRepository(User) ?? this.userRepo;
+      if (actor && !canManageSystem && Number(actor.id) === id
+        && fields.group_id !== undefined && fields.group_id !== (actor.groupId ?? actor.group_id)) {
         throw new ForbiddenException('Không thể tự thay đổi nhóm quyền của chính mình');
       }
-    }
-
-    // Bỏ qua các trường không cho phép trong body (password không được đổi qua route này)
-    const sanitizedData = { ...data };
-    delete sanitizedData.password;
-    delete sanitizedData.id;
-    if (sanitizedData.group) {
-      delete sanitizedData.group;
-    }
-    if (sanitizedData.groupId !== undefined && sanitizedData.group_id === undefined) {
-      sanitizedData.group_id = sanitizedData.groupId;
-      delete sanitizedData.groupId;
-    }
-
-    const executeInManager = async (manager: EntityManager) => {
-      const repo = manager.getRepository(User);
       const user = await repo.findOne({ where: { id } });
       if (!user) throw new NotFoundException('User not found');
 
-      if (this.demoModeService.isDemoMode() && this.demoModeService.isDemoUser(user.username)) {
-        if (data.password || data.group_id !== undefined || data.groupId !== undefined || data.group !== undefined) {
-          throw new ForbiddenException('Không được phép trên bản demo');
-        }
+      if (this.demoModeService.isDemoMode() && this.demoModeService.isDemoUser(user.username)
+        && (data.password || data.group_id !== undefined || data.groupId !== undefined || data.group !== undefined)) {
+        throw new ForbiddenException('Không được phép trên bản demo');
       }
-
-      // người không phải admin không được sửa user admin -> 403
-      if (actor && !isActorAdmin && user.username === 'admin') {
+      if (actor && !canManageSystem && user.username === 'admin') {
         throw new ForbiddenException('Không có quyền chỉnh sửa tài khoản admin');
       }
-
-      const isActivating = !user.is_active && sanitizedData.is_active === true;
-      if (isActivating) {
-        if (this.dataSource?.options?.type === 'postgres') {
-          try {
-            await manager.query(
-              "SELECT pg_advisory_xact_lock(hashtext('user_quota:' || current_schema()))",
-            );
-          } catch {
-            // Fallback
-          }
-        }
-        if (this.quotaService) {
-          await this.quotaService.assertQuota(manager);
-        }
+      if (fields.username !== undefined && fields.username !== user.username) {
+        await this.assertUniqueUsername(repo, fields.username, id);
       }
+      if (fields.group_id !== undefined) {
+        await this.assertAssignableGroup(fields.group_id, actor);
+      }
+      if (!user.is_active && fields.is_active === true) await this.quotaService?.assertQuota(manager);
 
-      await repo.update(id, sanitizedData);
+      const changes = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+      if (Object.keys(changes).length) await repo.update(id, changes);
       return repo.findOne({ where: { id }, relations: ['group'] });
     };
 
-    if (this.dataSource?.transaction) {
-      return await this.dataSource.transaction(executeInManager);
-    }
-
-    // Fallback if dataSource is not injected
-    const user = await this.userRepo.findOne({ where: { id } });
-    if (!user) throw new NotFoundException('User not found');
-
-    if (this.demoModeService.isDemoMode() && this.demoModeService.isDemoUser(user.username)) {
-      if (data.password || data.group_id !== undefined || data.groupId !== undefined || data.group !== undefined) {
-        throw new ForbiddenException('Không được phép trên bản demo');
-      }
-    }
-
-    // người không phải admin không được sửa user admin -> 403
-    if (actor && !isActorAdmin && user.username === 'admin') {
-      throw new ForbiddenException('Không có quyền chỉnh sửa tài khoản admin');
-    }
-
-    const isActivating = !user.is_active && sanitizedData.is_active === true;
-    if (isActivating && this.quotaService) {
-      await this.quotaService.assertQuota();
-    }
-
-    await this.userRepo.update(id, sanitizedData);
-    return this.userRepo.findOne({ where: { id }, relations: ['group'] });
+    const updated = await (this.dataSource?.transaction ? this.dataSource.transaction(execute) : execute());
+    this.sessionUsers.delete(this.sessionKey(id));
+    return updated;
   }
 
   async deleteUser(id: number, actor?: any) {
     const user = await this.userRepo.findOne({ where: { id } });
-    if (!user) return;
+    if (!user) {
+      this.sessionUsers.delete(this.sessionKey(id));
+      return;
+    }
     if (this.demoModeService.isDemoMode() && this.demoModeService.isDemoUser(user.username)) {
       throw new ForbiddenException('Không được phép trên bản demo');
     }
     if (user.username === 'admin') {
       throw new ForbiddenException('Không thể xóa tài khoản admin');
     }
-    return this.userRepo.delete(id);
+    const deleted = await this.userRepo.delete(id);
+    this.sessionUsers.delete(this.sessionKey(id));
+    return deleted;
   }
 
   async changePassword(id: number, data: any, actor?: any) {
@@ -209,7 +230,6 @@ export class UsersService {
 
     if (actor) {
       const isSelf = Number(id) === Number(actor.id);
-      const isActorAdmin = actor.username === 'admin';
 
       if (isSelf) {
         if (!currentPass || typeof currentPass !== 'string') {
@@ -220,13 +240,14 @@ export class UsersService {
           throw new BadRequestException('Mật khẩu hiện tại không chính xác');
         }
       } else {
-        await assertPermission(actor, this.permCacheService, 'USERS', 'update');
+        await assertPermission({ groupId: actor.groupId ?? actor.group_id }, this.permCacheService, 'USERS', 'update');
+        const canManageSystem = await this.hasSystemUpdate(actor);
 
-        if (user.username === 'admin' && !isActorAdmin) {
+        if (user.username === 'admin' && !canManageSystem) {
           throw new ForbiddenException('Không có quyền đổi mật khẩu của tài khoản admin');
         }
 
-        if (!isActorAdmin) {
+        if (!canManageSystem) {
           const targetGroupId = user.group_id || user.group?.id;
           if (targetGroupId && this.permCacheService) {
             const hasUsersUpdate = await this.permCacheService.hasAny(targetGroupId, [
@@ -240,10 +261,9 @@ export class UsersService {
       }
     }
 
-    user.password = await bcrypt.hash(newPass, 10);
-    const saved = await this.userRepo.save(user);
-    delete (saved as any).password;
-    return saved;
+    await this.updatePasswordHash(id, await bcrypt.hash(newPass, 10));
+    const { password, ...profile } = user;
+    return profile;
   }
 
   async getOnlineUsers() {
@@ -375,6 +395,10 @@ export class UsersService {
       .where('LOWER(user.username) = LOWER(:u)', { u: normalized })
       .orderBy('user.id', 'ASC')
       .getOne();
+  }
+
+  async findOneByIdForProfile(id: number) {
+    return this.userRepo.findOne({ where: { id }, relations: ['group', 'group.permissions'] });
   }
 
   async updatePasswordHash(userId: number, passwordHash: string): Promise<void> {
