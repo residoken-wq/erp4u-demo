@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Layout, Tabs, Typography, Tag, Card, Row, Col, Input, Button, Breadcrumb, Badge, Empty } from 'antd';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Alert, Spin, Layout, Tabs, Typography, Tag, Card, Row, Col, Input, Button, Breadcrumb, Badge, Empty } from 'antd';
 import {
     BookOutlined,
     VideoCameraOutlined,
@@ -24,42 +25,48 @@ import { WhatsNewChangelog } from '../components/help/WhatsNewChangelog';
 import { HelpAiAssistant } from '../components/help/HelpAiAssistant';
 import { HELP_TOPICS, ROLE_FILTERS } from '../data/help/helpTopicsData';
 import { KNOWLEDGE_MEDIA_LIST } from '../data/help/knowledgeMediaData';
-import { HelpTopic, RoleCategory } from '../data/help/types';
-
-const { Content, Sider } = Layout;
+import type { RoleCategory } from '../data/help/types';
+import { useEntitlements } from '../hooks/useEntitlements';
+import type { UserWithPermissions } from '../utils/permissions';
+import { getRelatedHelpTopics, helpArticlePath, resolveHelpTopic, searchHelpTopics, type HelpSearchContext } from '../utils/helpSearch';
 const { Title, Paragraph, Text } = Typography;
 
-const HelpPage: React.FC = () => {
+const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => {
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { articleId } = useParams();
+    const { isEnabled, loading } = useEntitlements();
+    const requestedId = articleId ?? new URLSearchParams(location.search).get('article');
+    const ctx = useMemo<HelpSearchContext>(() => ({
+        isPackageEnabled: pkg => !loading && isEnabled(pkg),
+        user
+    }), [isEnabled, loading, user]);
     const [activeTab, setActiveTab] = useState<'docs' | 'knowledge' | 'changelog' | 'ai'>('docs');
-    const [selectedTopicId, setSelectedTopicId] = useState<string>(HELP_TOPICS[0].id);
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
     const [searchTerm, setSearchTerm] = useState<string>('');
     const [aiInitialQuestion, setAiInitialQuestion] = useState<string | undefined>(undefined);
 
-    // Filtered topics based on search query and category
-    const filteredTopics = useMemo(() => {
-        return HELP_TOPICS.filter(t => {
-            const matchesCategory = selectedCategory === 'ALL' || t.category === selectedCategory;
-            const matchesSearch =
-                searchTerm.trim() === '' ||
-                t.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                t.summary.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                t.tags.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
-            return matchesCategory && matchesSearch;
-        });
-    }, [searchTerm, selectedCategory]);
+    const visibleTopics = useMemo(() => searchHelpTopics(HELP_TOPICS, '', ctx), [ctx]);
+    const filteredTopics = useMemo(() => searchHelpTopics(visibleTopics, searchTerm, ctx)
+        .filter(topic => selectedCategory === 'ALL' || topic.category === selectedCategory),
+    [visibleTopics, searchTerm, selectedCategory, ctx]);
 
-    // Active topic object
-    const currentTopic = useMemo(() => {
-        return HELP_TOPICS.find(t => t.id === selectedTopicId) || HELP_TOPICS[0];
-    }, [selectedTopicId]);
+    const linkedTopic = requestedId === null ? undefined : resolveHelpTopic(HELP_TOPICS, requestedId, ctx);
+    const currentTopic = linkedTopic ?? visibleTopics[0];
 
-    // Handle switching to a topic directly
-    const handleSelectTopic = (topicId: string) => {
-        setSelectedTopicId(HELP_TOPICS.find(topic => topic.legacyId === topicId)?.id ?? topicId);
+    useEffect(() => {
+        if (requestedId !== null) setActiveTab('docs');
+    }, [requestedId, location.key]);
+
+    const handleSelectTopic = (id: string) => {
+        const topic = resolveHelpTopic(HELP_TOPICS, id, ctx);
         setActiveTab('docs');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigate(topic ? helpArticlePath(topic.id) : '/help', { state: { articleUnavailable: !topic } });
     };
+
+    useEffect(() => {
+        if (articleId) window.scrollTo({ top: 0 });
+    }, [articleId]);
 
     // Handle asking AI about a specific topic
     const handleAskAi = (topicTitle: string) => {
@@ -71,8 +78,16 @@ const HelpPage: React.FC = () => {
         setSearchTerm(keyword);
     };
 
+    if (requestedId !== null && !linkedTopic) {
+        if (loading) return <Spin />;
+        return <Navigate replace to="/help" state={{ articleUnavailable: true }} />;
+    }
+    if (linkedTopic && linkedTopic.id !== articleId) {
+        return <Navigate replace to={helpArticlePath(linkedTopic.id)} />;
+    }
+
     return (
-        <div style={{ background: '#f8fafc', minHeight: '100vh', padding: '16px 24px 40px' }}>
+        <div style={{ background: '#f8fafc', minHeight: '100vh', padding: '16px clamp(8px, 4vw, 24px) 40px', overflowWrap: 'anywhere' }}>
             {/* Top Breadcrumb */}
             <Breadcrumb
                 style={{ marginBottom: 16 }}
@@ -92,12 +107,16 @@ const HelpPage: React.FC = () => {
                 ]}
             />
 
+            {location.state?.articleUnavailable && (
+                <Alert type="info" showIcon message="Không tìm thấy bài hướng dẫn." style={{ marginBottom: 16 }} />
+            )}
+
             {/* Hero Banner with Instant Search */}
             <HelpHeaderHero
                 searchTerm={searchTerm}
                 onSearchChange={setSearchTerm}
                 onSelectKeyword={handleSelectKeyword}
-                totalDocs={HELP_TOPICS.length}
+                totalDocs={visibleTopics.length}
                 totalVideos={KNOWLEDGE_MEDIA_LIST.length}
                 onOpenAiAssistant={() => setActiveTab('ai')}
             />
@@ -212,11 +231,12 @@ const HelpPage: React.FC = () => {
                                         <Empty description="Không có bài viết phù hợp" style={{ padding: '20px 0' }} />
                                     ) : (
                                         filteredTopics.map(topic => {
-                                            const isSelected = topic.id === selectedTopicId;
+                                            const isSelected = topic.id === currentTopic?.id;
                                             return (
-                                                <div
+                                                <Link
                                                     key={topic.id}
-                                                    onClick={() => setSelectedTopicId(topic.id)}
+                                                    to={helpArticlePath(topic.id)}
+                                                    aria-current={isSelected ? 'page' : undefined}
                                                     style={{
                                                         padding: '10px 12px',
                                                         borderRadius: 10,
@@ -259,12 +279,14 @@ const HelpPage: React.FC = () => {
                                                         )}
                                                     </div>
 
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#94a3b8' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11, color: '#94a3b8' }}>
                                                         <span>{topic.categoryName}</span>
                                                         <span>•</span>
                                                         <span>{topic.estimatedReadTime}</span>
+                                                        {topic.status === 'draft' && <Tag color="orange">Bản nháp</Tag>}
+                                                        {topic.status === 'review' && <Tag color="blue">Đang duyệt</Tag>}
                                                     </div>
-                                                </div>
+                                                </Link>
                                             );
                                         })
                                     )}
@@ -273,7 +295,7 @@ const HelpPage: React.FC = () => {
                         </Col>
 
                         {/* Right Content Area: Detailed Document Reader */}
-                        <Col xs={24} lg={16} xl={17}>
+                        <Col xs={24} lg={16} xl={17} style={{ minWidth: 0 }}>
                             <Card
                                 style={{
                                     borderRadius: 14,
@@ -281,9 +303,16 @@ const HelpPage: React.FC = () => {
                                     boxShadow: '0 2px 10px rgba(0, 0, 0, 0.03)',
                                     minHeight: 600
                                 }}
-                                bodyStyle={{ padding: '28px 32px' }}
+                                bodyStyle={{ padding: 'clamp(12px, 4vw, 28px)' }}
                             >
-                                <HelpDocReader topic={currentTopic} onAskAiAboutTopic={handleAskAi} />
+                                {currentTopic ? (
+                                    <HelpDocReader
+                                        key={currentTopic.id}
+                                        topic={currentTopic}
+                                        relatedTopics={getRelatedHelpTopics(currentTopic, HELP_TOPICS, ctx)}
+                                        onAskAiAboutTopic={handleAskAi}
+                                    />
+                                ) : <Empty description="Chưa có bài hướng dẫn." />}
                             </Card>
                         </Col>
                     </Row>
@@ -300,7 +329,11 @@ const HelpPage: React.FC = () => {
                     }}
                     bodyStyle={{ padding: '24px 28px' }}
                 >
-                    <KnowledgeMediaCenter searchTerm={searchTerm} onSelectTopic={handleSelectTopic} />
+                    <KnowledgeMediaCenter
+                        searchTerm={searchTerm}
+                        onSelectTopic={handleSelectTopic}
+                        canSelectTopic={id => !!resolveHelpTopic(HELP_TOPICS, id, ctx)}
+                    />
                 </Card>
             )}
 

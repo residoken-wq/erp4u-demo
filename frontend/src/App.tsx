@@ -644,7 +644,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                 <Route path="/workspace/discussions/:id" element={renderRoute('/workspace/discussions/:id', <DiscussionDetailPage />)} />
                                                 <Route path="/projects" element={renderRoute('/projects', <ProjectsPage />)} />
                                                 <Route path="/projects/:id" element={renderRoute('/projects/:id', <ProjectDetailPage />)} />
-                                                <Route path="/help" element={renderRoute('/help', <HelpPage />)} />
+                                                <Route path="/help/:articleId?" element={renderRoute('/help', <HelpPage user={currentUser} />)} />
                                                 {import.meta.env.DEV && DocsPage && (
                                                     <Route path="/docs" element={renderRoute('/docs', <DocsPage />)} />
                                                 )}
