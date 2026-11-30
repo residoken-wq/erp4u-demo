@@ -116,7 +116,7 @@ test('Knowledge Hub coverage matrix has valid gap statuses and article reference
     const articleIdsColumn = header.indexOf('article_ids');
     assert.ok(gapStatusColumn >= 0 && articleIdsColumn >= 0, 'Coverage matrix is missing required columns');
     const gapStatuses = new Set([
-        'existing-unverified', 'cloud-only', 'unsupported', 'review', 'missing', 'unsupported-or-unknown',
+        'existing-unverified', 'cloud-only', 'unsupported', 'review', 'missing', 'unsupported-or-unknown', 'deferred-p1', 'deferred-p2',
     ]);
     const articleIdentifiers = new Set(HELP_TOPICS.flatMap(({ id, legacyId }) => legacyId ? [id, legacyId] : [id]));
     const errors: string[] = [];
