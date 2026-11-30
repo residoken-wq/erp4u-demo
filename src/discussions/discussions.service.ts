@@ -30,13 +30,10 @@ export class DiscussionsService {
     ) { }
 
     /**
-     * Moderator check:
-     * Admin: user.username === 'admin' strictly.
-     * Moderator: admin OR user's group has SYSTEM:update permission.
+     * Moderation requires the group's SYSTEM:update permission.
      */
     async isModerator(user: any): Promise<boolean> {
         if (!user) return false;
-        if (user.username === 'admin') return true;
         const groupId = user.groupId || user.group_id;
         if (!groupId) return false;
         return this.permCache.hasAny(groupId, [{ module: 'SYSTEM', action: 'update' }]);

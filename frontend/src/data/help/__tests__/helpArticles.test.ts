@@ -12,7 +12,11 @@ const permissionActions = new Set(Object.keys(ACTION_COLUMN));
 const types = new Set(['howto', 'tutorial', 'reference', 'explanation', 'process', 'troubleshooting']);
 const statuses = new Set(['draft', 'review', 'approved']);
 const appSource = readFileSync(new URL('../../../App.tsx', import.meta.url), 'utf8');
-const routes = new Set(Array.from(appSource.matchAll(/\bpath="([^"]+)"/g), match => match[1]));
+const routes = new Set(Array.from(appSource.matchAll(/\bpath="([^"]+)"/g), match => match[1]).flatMap(route => {
+    // Route có tham số tuỳ chọn ở cuối (vd "/help/:articleId?") cũng khớp đường dẫn không có tham số đó
+    const optional = route.match(/^(.*)\/:[^/]+\?$/);
+    return optional ? [route, optional[1] || '/'] : [route];
+}));
 
 test('Knowledge Hub articles have unique IDs and legacy aliases', () => {
     assert.equal(ids.size, HELP_TOPICS.length, 'Duplicate article ID');

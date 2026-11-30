@@ -66,7 +66,6 @@ export class PermissionCacheService {
 
   async canViewCostPrice(user: any, allowedModules: string[] = ['PRODUCT']): Promise<boolean> {
     if (!user) return false;
-    if (user.username === 'admin') return true;
     const groupId = user.groupId || user.group_id;
     if (!groupId) return false;
 
@@ -85,7 +84,6 @@ export class PermissionCacheService {
 
   async canViewPurchaseCost(user: any, allowedModules: string[] = ['PURCHASE', 'INVENTORY']): Promise<boolean> {
     if (!user) return false;
-    if (user.username === 'admin') return true;
     const canCost = await this.canViewCostPrice(user, allowedModules);
     if (canCost) return true;
     const groupId = user.groupId || user.group_id;

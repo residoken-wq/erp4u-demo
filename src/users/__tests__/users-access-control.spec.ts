@@ -497,35 +497,33 @@ describe('UsersAccessControl (Unit Test)', () => {
       expect(mockPermRepo.save).toHaveBeenCalled();
     });
 
-    it('admin can update permissions of any group including own group without restriction (200)', async () => {
+    it('admin cannot edit their own group', async () => {
       mockGroupRepo.findOne.mockResolvedValue({ id: 1, name: 'Admin' });
-
-      const res = await service.updateGroupPermissions(1, {
-        permissions: [{ module_code: 'USERS', can_view: true, can_create: true, can_delete: true }]
-      }, actorAdmin);
-
-      expect(res).toEqual({ success: true });
-      expect(mockPermRepo.delete).toHaveBeenCalledWith({ group_id: 1 });
+      await expect(service.updateGroupPermissions(1, {}, actorAdmin)).rejects.toThrow(ForbiddenException);
+      expect(mockPermRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('createGroup: non-admin cannot grant permissions they do not have (403), admin can grant any (200)', async () => {
-      mockPermRepo.find.mockResolvedValue([
-        { module_code: 'SALES', can_view: true }
-      ]);
+    it('admin cannot grant HR:view when updating another group without that right', async () => {
+      mockGroupRepo.findOne.mockResolvedValue({ id: 5, name: 'Test Group 05' });
+      mockPermRepo.find.mockResolvedValue([{ module_code: 'SALES', can_view: true }]);
+      await expect(service.updateGroupPermissions(5, {
+        permissions: [{ module_code: 'HR', can_view: true }],
+      }, actorAdmin)).rejects.toThrow(ForbiddenException);
+      expect(mockPermRepo.find).toHaveBeenCalledWith({ where: { group_id: 1 } });
+      expect(mockPermRepo.delete).not.toHaveBeenCalled();
+    });
 
-      await expect(
-        service.createGroup({
-          name: 'New Rogue Group',
-          permissions: [{ module_code: 'HR', can_view: true }]
-        }, actorStaff),
-      ).rejects.toThrow(ForbiddenException);
+    it('admin can only create a group with permissions held by their own group', async () => {
+      const data = {
+        name: 'Test Group 05',
+        permissions: [{ module_code: 'HR', can_view: true }],
+      };
+      mockPermRepo.find.mockResolvedValueOnce([{ module_code: 'SALES', can_view: true }]);
+      await expect(service.createGroup(data, actorAdmin)).rejects.toThrow(ForbiddenException);
+      expect(mockGroupRepo.save).not.toHaveBeenCalled();
 
-      const resAdmin = await service.createGroup({
-        name: 'New Admin Created Group',
-        permissions: [{ module_code: 'HR', can_view: true, can_create: true }]
-      }, actorAdmin);
-
-      expect(resAdmin).toBeDefined();
+      mockPermRepo.find.mockResolvedValueOnce([{ module_code: 'HR', can_view: true }]);
+      await expect(service.createGroup(data, actorAdmin)).resolves.toBeDefined();
       expect(mockGroupRepo.save).toHaveBeenCalled();
     });
   });
