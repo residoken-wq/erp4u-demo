@@ -12,6 +12,8 @@ import { PROCESS_ARTICLES } from './articles/processes.ts';
 import { FAQ_ARTICLES } from './articles/faq.ts';
 import { HR_ARTICLES } from './articles/hr.ts';
 import { DESIGN_ARTICLES } from './articles/design.ts';
+import { WEBSITE_ARTICLES } from './articles/website.ts';
+import { AI_ARTICLES } from './articles/ai.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     ...PROCESS_ARTICLES,
@@ -1199,6 +1201,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     ...DESIGN_ARTICLES,
     ...PROJECTS_ARTICLES,
     ...MARKETING_ARTICLES,
+    ...WEBSITE_ARTICLES,
+    ...AI_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [
