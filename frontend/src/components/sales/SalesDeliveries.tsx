@@ -10,6 +10,7 @@ import {
     PictureOutlined, GlobalOutlined, DollarOutlined, EyeOutlined
 } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { API_URL } from '../../config';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
@@ -96,6 +97,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [isFreeship, setIsFreeship] = useState<number>(1); // 1: Shop trả cước, 0: Khách trả
     const [packageWeight, setPackageWeight] = useState<number>(500); // grams
     // Packing Specs & Dimensions state
+    const { canView: canViewShippingConfig, canCreate: canSaveShippingConfig } = usePermission('SYSTEM');
+    const canViewPackingSpecs = usePermission('PRODUCT', 'view');
+    const [packingError, setPackingError] = useState('');
+    const [shippingConfigDenied, setShippingConfigDenied] = useState(false);
+    const canUseShippingConfig = canViewShippingConfig && !shippingConfigDenied;
     const [packingSpecs, setPackingSpecs] = useState<any[]>([]);
     const [selectedPackingSpecId, setSelectedPackingSpecId] = useState<number | null>(null);
     const [packageLength, setPackageLength] = useState<number | null>(null);
@@ -191,6 +197,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [deliveryZnsResult, setDeliveryZnsResult] = useState<any>(null);
 
     const fetchGhtkConfig = async () => {
+        if (!canViewShippingConfig) return;
         try {
             const res = await api.get('/shipping/config');
             if (res.data) {
@@ -202,10 +209,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     setGhtkPickOption(res.data.defaultPickOption);
                 }
             }
-        } catch (e) { }
+        } catch (e: any) {
+            if (e.response?.status === 403) setShippingConfigDenied(true);
+        }
     };
 
     const handleOpenGhtkConfig = () => {
+        if (!canUseShippingConfig) return;
         setGhtkIsSandboxInput(ghtkConfig?.isSandbox || false);
         setGhtkPartnerCodeInput(ghtkConfig?.partnerCode || '');
         setGhtkDefaultPickAddressInput(ghtkConfig?.defaultPickAddressId || '');
@@ -216,6 +226,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleTestGhtkConnection = async () => {
+        if (!canUseShippingConfig) return;
         try {
             setGhtkTestLoading(true);
             setGhtkTestResult(null);
@@ -239,6 +250,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleSaveGhtkConfig = async () => {
+        if (!canUseShippingConfig || !canSaveShippingConfig) return;
         try {
             setGhtkSaveLoading(true);
             const payload: any = {
@@ -308,10 +320,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const fetchPackingSpecs = async () => {
+        if (!canViewPackingSpecs) return;
+        setPackingError('');
         try {
             const res = await api.get('/products/packing-specs');
             setPackingSpecs(Array.isArray(res.data) ? res.data : []);
-        } catch (e) { }
+        } catch (e: any) {
+            setPackingSpecs([]);
+            setPackingError(e.response?.status === 403 ? 'Cần quyền PRODUCT:view để chọn mẫu đóng gói.' : 'Lỗi tải mẫu đóng gói.');
+        }
     };
 
     const handleSelectPackingSpec = (specId: number | null) => {
@@ -674,7 +691,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             </div>
         );
 
-        if (!ghtkConfig?.isConfigured) {
+        if (canUseShippingConfig && !ghtkConfig?.isConfigured) {
             Modal.confirm({
                 title: 'Chưa cấu hình Token GHTK thật',
                 content: (
@@ -739,11 +756,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     // LALAMOVE HANDLERS (API v3)
     // ==========================================
     const fetchLalamoveConfig = async () => {
+        if (!canUseShippingConfig) return null;
         try {
             const res = await api.get('/shipping/lalamove/config');
             setLalamoveConfig(res.data);
             return res.data;
-        } catch (e) {
+        } catch (e: any) {
+            if (e.response?.status === 403) setShippingConfigDenied(true);
             return null;
         }
     };
@@ -2760,7 +2779,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         </div>
                         {shippingCarrier === 'GHTK' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {ghtkConfig?.isConfigured ? (
+                                {!canUseShippingConfig ? <Tag>Cần quyền SYSTEM:view để xem cấu hình GHTK</Tag> : ghtkConfig?.isConfigured ? (
                                     <Tag color="green" style={{ margin: 0 }}>
                                         ✅ GHTK API Đã kết nối {ghtkConfig.isSandbox ? '(Staging)' : '(Production)'}
                                     </Tag>
@@ -2774,6 +2793,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     type="link" 
                                     icon={<SettingOutlined />} 
                                     onClick={handleOpenGhtkConfig}
+                                    disabled={!canUseShippingConfig}
                                     style={{ fontSize: 11, padding: 0, height: 20 }}
                                 >
                                     Cấu hình
@@ -2782,7 +2802,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         )}
                         {shippingCarrier === 'LALAMOVE' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {lalamoveConfig?.isConfigured ? (
+                                {!canUseShippingConfig ? <Tag>Cần quyền SYSTEM:view để xem cấu hình Lalamove</Tag> : lalamoveConfig?.isConfigured ? (
                                     <Tag color="orange" style={{ margin: 0 }}>
                                         ✅ Lalamove API {lalamoveConfig.isSandbox ? '(Sandbox)' : '(Production)'}
                                     </Tag>
@@ -3017,7 +3037,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 style={{ width: '100%' }}
                                 size="small"
                                 allowClear
-                                placeholder="-- Chọn mẫu quy cách đóng gói --"
+                                placeholder={!canViewPackingSpecs ? "Cần quyền PRODUCT:view để chọn mẫu đóng gói." : packingError || "-- Chọn mẫu quy cách đóng gói --"}
+                                disabled={!canViewPackingSpecs || !!packingError}
                                 value={selectedPackingSpecId || undefined}
                                 onChange={(val) => handleSelectPackingSpec(val || null)}
                                 options={packingSpecs.map((spec: any) => {
@@ -3149,7 +3170,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     {/* GHTK ENHANCED PANEL */}
                     {shippingCarrier === 'GHTK' && (
                         <div style={{ background: '#ffffff', padding: 10, borderRadius: 6, border: '1px solid #d9f7be', marginTop: 8 }}>
-                            {!ghtkConfig?.isConfigured && (
+                            {canUseShippingConfig && !ghtkConfig?.isConfigured && (
                                 <Alert 
                                     style={{ marginBottom: 10, fontSize: 12, padding: '6px 10px' }}
                                     type="warning"
@@ -3751,7 +3772,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <span>Cấu hình Kết nối Giao Hàng Tiết Kiệm (GHTK)</span>
                     </div>
                 }
-                open={ghtkConfigModalOpen}
+                open={ghtkConfigModalOpen && canUseShippingConfig}
                 onCancel={() => setGhtkConfigModalOpen(false)}
                 footer={[
                     <Button key="cancel" onClick={() => setGhtkConfigModalOpen(false)}>Đóng</Button>,
@@ -3765,6 +3786,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     </Button>,
                     <Button 
                         key="save" 
+                        disabled={!canSaveShippingConfig}
+                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:create để lưu cấu hình." : undefined}
                         type="primary" 
                         style={{ background: '#008444', borderColor: '#008444' }} 
                         loading={ghtkSaveLoading} 

@@ -5,6 +5,7 @@ import { Stage, Layer, Rect as KonvaRect, Image as KonvaImage, Transformer, Grou
 import useImage from 'use-image';
 import jsPDF from 'jspdf';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { packMultipleBins, Bin, Rect, BinResult, packContinuous } from '../../utils/binPacking';
 
 const { Step } = Steps;
@@ -296,6 +297,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
     // --- Step 1 Data ---
     const [poList, setPoList] = useState<any[]>([]);
+    const canViewPO = usePermission('PURCHASE', 'view');
+    const [poError, setPOError] = useState('');
     const [selectedPo, setSelectedPo] = useState<any>(null);
     const [selectedItem, setSelectedItem] = useState<any>(
         standaloneProduct 
@@ -506,9 +509,12 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
     useEffect(() => {
         fetchPOs();
-    }, []);
+    }, [canViewPO]);
 
     const fetchPOs = async () => {
+        setPoList([]);
+        setPOError('');
+        if (!canViewPO) return;
         setLoadingPo(true);
         try {
             const res = await api.get('/purchasing');
@@ -524,8 +530,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                 po.items && po.items.some(isRelevantItem)
             );
             setPoList(filtered);
-        } catch (e) {
-            message.error('Lỗi tải danh sách PO');
+        } catch (e: any) {
+            setPOError(e.response?.status === 403 ? 'Cần quyền PURCHASE:view để xem PO in.' : 'Lỗi tải danh sách PO.');
         }
         setLoadingPo(false);
     };
@@ -1080,6 +1086,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
                 <Table 
                     columns={poColumns} 
+                    locale={{ emptyText: poError || (!canViewPO ? "Cần quyền PURCHASE:view để xem PO in." : undefined) }}
                     dataSource={filteredPoList} 
                     rowKey="id" 
                     expandable={{ expandedRowRender, defaultExpandAllRows: true }}
