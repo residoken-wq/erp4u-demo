@@ -31,7 +31,7 @@ const { Title, Paragraph, Text } = Typography;
 
 const HelpPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'docs' | 'knowledge' | 'changelog' | 'ai'>('docs');
-    const [selectedTopicId, setSelectedTopicId] = useState<string>('intro');
+    const [selectedTopicId, setSelectedTopicId] = useState<string>(HELP_TOPICS[0].id);
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
     const [searchTerm, setSearchTerm] = useState<string>('');
     const [aiInitialQuestion, setAiInitialQuestion] = useState<string | undefined>(undefined);
@@ -56,7 +56,7 @@ const HelpPage: React.FC = () => {
 
     // Handle switching to a topic directly
     const handleSelectTopic = (topicId: string) => {
-        setSelectedTopicId(topicId);
+        setSelectedTopicId(HELP_TOPICS.find(topic => topic.legacyId === topicId)?.id ?? topicId);
         setActiveTab('docs');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
