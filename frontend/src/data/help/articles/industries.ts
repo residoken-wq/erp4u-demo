@@ -56,7 +56,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Bản đồ quy trình",
-                description: "Chốt báo giá theo BP-001. Nếu cần gia công, dùng BP-003 để tính nhu cầu, kiểm tra lô và nhập hàng trước khi trở lại BP-001 để xuất và ghi thu.",
+                description: "Kinh doanh chốt báo giá theo BP-001. Sản xuất xem định tuyến theo PRD-031. Người có PRODUCT:update lưu thay đổi định tuyến. Nếu cần gia công, dùng BP-003 để tính nhu cầu, kiểm tra lô và nhập hàng trước khi trở lại BP-001 để xuất và ghi thu.",
             },
             {
                 title: "Báo cáo và bảng tra cứu",
@@ -147,7 +147,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Bản đồ quy trình",
-                description: "Lập PO, xác nhận lượng nhận từng đợt và ghi khoản trả theo BP-002. Dùng BP-001 để xuất theo SO và BP-005/BP-006 để đối chiếu số dư.",
+                description: "Mua hàng tạo và sửa PO. Kho xác nhận lượng nhận từng đợt. Kế toán xem PO và ghi khoản trả theo quyền tài chính trong BP-002. Dùng BP-001 để xuất theo SO và BP-005/BP-006 để đối chiếu số dư.",
             },
             {
                 title: "Báo cáo và bảng tra cứu",
@@ -225,7 +225,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Bản đồ thuật ngữ",
-                description: "BOM là định mức cấu thành (PRD-001). Routing là quy trình công đoạn (PRD-008). MRP tính nhu cầu vật tư theo lệnh (BP-003).",
+                description: "BOM là định mức cấu thành (PRD-001). Routing là quy trình công đoạn. Sản xuất xem định tuyến tại Định nghĩa Quy trình (PRD-031). Lưu định tuyến cần PRODUCT:update. MRP tính nhu cầu vật tư theo lệnh (BP-003).",
             },
             {
                 title: "Bản đồ quy trình",

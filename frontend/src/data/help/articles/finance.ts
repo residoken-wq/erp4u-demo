@@ -94,6 +94,10 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
+                title: "Quyền thao tác",
+                description: "Kế toán mở SO với SALES:view và ghi thu ở tab tài chính với FINANCE:create. Chuyển yêu cầu sửa thông tin SO hoặc giao hàng cho Kinh doanh.",
+            },
+            {
                 title: '1. Mở lịch sử của đơn',
                 description: 'Vào “Đơn Hàng (SO)” (/orders), chọn mã đơn Test-SO-01 đã lưu và mở “3. Thanh toán” (trên điện thoại là “3. TT”).',
             },
@@ -147,6 +151,10 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán dùng SALES:view để tra cứu SO và đối chiếu lịch sử thu. Chuyển chênh lệch do thông tin đơn bán cho Kinh doanh kiểm tra.",
+            },
             {
                 title: '1. Mở lịch sử của đơn',
                 description: 'Vào “Đơn Hàng (SO)” (/orders), chọn mã đơn Test-SO-01 đã lưu và mở “3. Thanh toán” (trên điện thoại là “3. TT”).',
