@@ -7,6 +7,7 @@ export interface Rect {
     x?: number;
     y?: number;
     rotated?: boolean;
+    rotation?: number;
     data?: any; // Additional data like color, image URL
 }
 

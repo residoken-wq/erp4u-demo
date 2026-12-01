@@ -4,6 +4,7 @@ import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpS
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Response } from 'express';
+import { isEmail } from 'class-validator';
 import { SystemConfig } from '../system/system-config.entity';
 import { SalesService } from '../sales/sales.service';
 import { SystemService } from '../system/system.service';
@@ -76,8 +77,21 @@ export class PublicController {
     })
     @Post('recruitment/apply')
     async applyJob(@Body() data: any) {
-        // data contains job_post_id, name, email, phone, cv_url, etc.
-        const candidate = await this.hrService.createCandidate(data);
+        const { name, email, job_post_id, phone, cv_url, extra_info } = data ?? {};
+        const jobId = typeof job_post_id === 'string' && /^\d+$/.test(job_post_id)
+            ? Number(job_post_id)
+            : job_post_id;
+        if (!Number.isSafeInteger(jobId) || jobId <= 0 ||
+            typeof name !== 'string' || !name.trim() || name.length > 250 ||
+            typeof email !== 'string' || email.length > 254 || !isEmail(email) ||
+            (phone != null && (typeof phone !== 'string' || phone.length > 64)) ||
+            (cv_url != null && (typeof cv_url !== 'string' || cv_url.length > 4096)) ||
+            (extra_info != null && JSON.stringify(extra_info).length > 16384)) {
+            throw new HttpException('Invalid job application', HttpStatus.BAD_REQUEST);
+        }
+        const candidate = await this.hrService.createCandidate({
+            name, email, job_post_id: jobId, phone, cv_url, extra_info,
+        });
 
         // TODO: Send email to candidate with portal_token here if SMTP is configured
 
@@ -211,7 +225,6 @@ export class PublicController {
         if (!isRecentDuplicate) {
             const updatedLogs = [...currentLogs, newLog].slice(-50); // Keep last 50 views
             await this.salesService.updateViewLogs(quote.id, updatedLogs);
-            quote.portal_view_logs = updatedLogs; // return updated logs to frontend
         }
 
         const watermarkConfig = await this.configRepo.findOne({ where: { key: 'PORTAL_WATERMARK_IMAGE' } });
@@ -229,7 +242,7 @@ export class PublicController {
         const companyInfo = await this.systemService.getCompanyConfig();
 
         return {
-            ...quote,
+            ...this.toPublicQuote(quote),
             is_design_order: isDesignOrder,
             company_info: companyInfo,
             watermark_image: watermarkConfig?.value || '',
@@ -241,10 +254,37 @@ export class PublicController {
         };
     }
 
+    private toPublicQuote(quote: any) {
+        if (!quote) return quote;
+        const { total_cost, portal_view_logs, bod_follow_up, items, ...visibleQuote } = quote;
+        return {
+            ...visibleQuote,
+            ...(items && {
+                items: items.map(({ internal_note, product, ...item }) => ({
+                    ...item,
+                    ...(product === undefined ? {} : {
+                        product: product && {
+                            name: product.name,
+                            unit: product.unit,
+                            image_url: product.image_url,
+                            customer_description: product.customer_description,
+                            product_type: product.product_type,
+                        },
+                    }),
+                })),
+            }),
+        };
+    }
+
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'quote:action:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('portal/quote/:uuid/action')
     async portalQuoteAction(@Param('uuid') uuid: string, @Body() body: any, @Req() req: any) {
+        if (body?.action !== 'ACCEPT' && body?.action !== 'REJECT') {
+            throw new HttpException('Invalid quote action', HttpStatus.BAD_REQUEST);
+        }
         const ip = req.headers['x-forwarded-for'] || req.connection?.remoteAddress;
         const userAgent = req.headers['user-agent'];
         const metadata = { ip, userAgent };
@@ -261,11 +301,13 @@ export class PublicController {
             }
         }
 
-        return this.salesService.customerAction(uuid, body.action, metadata);
+        return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata));
     }
 
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'quote:comment:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('portal/quote/:uuid/comment')
     portalAddComment(@Param('uuid') uuid: string, @Body() body: any) {
         return this.salesService.portalAddComment(uuid, body);
@@ -273,6 +315,8 @@ export class PublicController {
 
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'quote:delete-comment:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Delete('portal/quote/:uuid/comment/:commentId')
     portalDeleteComment(@Param('uuid') uuid: string, @Param('commentId') commentId: number) {
         return this.salesService.portalDeleteComment(uuid, Number(commentId));

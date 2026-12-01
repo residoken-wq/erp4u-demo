@@ -119,7 +119,7 @@ const ProductDemandDashboard: React.FC<Props> = ({ isMobile }) => {
                 const isSemi = record.product_type === 'SEMI_FINISHED';
                 const isCombo = record.product_type === 'COMBO';
                 return (
-                    <Space orientation="vertical" size={2}>
+                    <Space direction="vertical" size={2}>
                         <Tag color="geekblue" style={{ fontWeight: 600 }}>{text || 'N/A'}</Tag>
                         {isSemi && <Tag color="orange" style={{ fontSize: 10, lineHeight: '14px' }}>BTP</Tag>}
                         {isCombo && <Tag color="purple" style={{ fontSize: 10, lineHeight: '14px' }}>Combo</Tag>}
@@ -271,7 +271,7 @@ const ProductDemandDashboard: React.FC<Props> = ({ isMobile }) => {
                 <div style={{ marginBottom: 6, fontWeight: 600, fontSize: 13, color: '#272F72' }}>
                     Chi tiết yêu cầu gia công theo từng Lệnh Sản Xuất (PFO):
                 </div>
-                <Table
+                <Table<{ pfo_id?: number | string }>
                     columns={expandedColumns}
                     dataSource={record.details}
                     pagination={false}

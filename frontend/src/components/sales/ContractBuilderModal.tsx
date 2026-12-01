@@ -143,18 +143,12 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     }, [open, initialData, templates]);
 
     const extractVarsFromTemplate = (content: string) => {
-        const matches = content.match(/\{\{([^\}]+)\}\}/g);
-        let extractedVars: string[] = [];
-        if (matches) {
-            extractedVars = matches.map((m: string) => m.replace('{{', '').replace('}}', '').trim());
-            extractedVars = [...new Set(extractedVars)]; // unique
-            extractedVars = extractedVars.filter(v => !BUILT_IN_VARS.includes(v)); // Keep only custom
-        }
+        const matches = content.matchAll(/\{\{([^}]+)\}\}/g);
+        const templateVars = new Set(Array.from(matches, match => match[1].trim()));
+        const extractedVars = [...templateVars].filter(key => !BUILT_IN_VARS.includes(key));
         setCustomVariables(extractedVars);
-
-        // Detect which text_content vars are in template
-        const allVarsInTemplate = matches ? matches.map((m: string) => m.replace('{{', '').replace('}}', '').trim()) : [];
-        setActiveTextContentVars(TEXT_CONTENT_KEYS.filter(k => allVarsInTemplate.includes(k)));
+        setActiveTextContentVars(TEXT_CONTENT_KEYS.filter(key => templateVars.has(key)));
+        return extractedVars;
     };
 
     const suggestions = useMemo(() => {
@@ -243,7 +237,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
         let content = template.content;
 
-        extractVarsFromTemplate(content);
+        const extractedVars = extractVarsFromTemplate(content);
 
         const data: any = {
             customer_name: initialData.customer?.name || '...',

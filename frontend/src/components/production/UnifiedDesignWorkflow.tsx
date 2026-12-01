@@ -284,6 +284,31 @@ const RulerLayer = ({ width, height, scale, offsetX = 0, offsetY = 0 }: { width:
     );
 };
 
+interface FacePackingResult {
+    binResults: BinResult[];
+    unpacked: Rect[];
+    stats?: {
+        runs: number;
+        qtyPerFile: number;
+        totalQty: number;
+        productQuantity: number;
+        width: number;
+        length: number;
+        remainderQty: number;
+        remainderLength: number;
+        expectedTotalLength: number;
+        wasteArea: number;
+    };
+}
+
+interface ContinuousConfig {
+    width: number;
+    qtyPerFile: number;
+    totalQty: number;
+    productQuantity?: number;
+    manualLength?: number;
+}
+
 interface UnifiedDesignWorkflowProps {
     standaloneProduct?: any;
     onStandaloneComplete?: () => void;
@@ -452,17 +477,17 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     const [binsByFace, setBinsByFace] = useState<Record<string, Bin[]>>({
         'face-1': [{ w: 400, h: 120 }]
     });
-    const [resultsByFace, setResultsByFace] = useState<Record<string, { binResults: BinResult[], unpacked: Rect[] }>>({});
+    const [resultsByFace, setResultsByFace] = useState<Record<string, FacePackingResult>>({});
     
     const [padding, setPadding] = useState(2);
     const [allowRotation, setAllowRotation] = useState(true);
     const stageRefs = useRef<Record<string, any[]>>({}); // Refs for multiple canvases mapped by faceId
 
     const [packingMode, setPackingMode] = useState<'CONTINUOUS' | 'FIXED_BINS'>('CONTINUOUS');
-    const [continuousConfigs, setContinuousConfigs] = useState<Record<string, { width: number, qtyPerFile: number, totalQty: number, manualLength?: number }>>({});
+    const [continuousConfigs, setContinuousConfigs] = useState<Record<string, ContinuousConfig>>({});
     const [printOverrides, setPrintOverrides] = useState<Record<string, { length?: number, runs?: number }>>({});
 
-    const [selectedPiece, setSelectedPiece] = useState<{faceId: string, binIdx: number, rectId: string} | null>(null);
+    const [selectedPiece, setSelectedPiece] = useState<{faceId: string, binIdx: number, rectId: Rect['id']} | null>(null);
     const [customPiece, setCustomPiece] = useState({ name: 'Túi hông', w: 10, h: 10, color: '#ffec3d' });
 
     const handleAddCustomPiece = (faceId: string, binIdx: number) => {
@@ -723,7 +748,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
     const executeAutoPack = (options?: { orientation: 'width' | 'height', force: boolean }) => {
         if (!selectedItem) return;
-        const newResults: Record<string, any> = {};
+        const newResults: Record<string, FacePackingResult> = {};
         const newConfigs = { ...continuousConfigs };
         let hasUnpacked = false;
         let hasError = false;
@@ -1368,7 +1393,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                         let xSet = new Set([0, binW]);
                                                         let ySet = new Set([0, binH]);
                                                         
-                                                        result.packed.forEach((p: any) => {
+                                                        result.packed.forEach(p => {
+                                                            if (p.x === undefined || p.y === undefined) return;
                                                             const pW = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.h : p.w;
                                                             const pH = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.w : p.h;
                                                             xSet.add(p.x);
@@ -1382,7 +1408,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                         const R = xCoords.length - 1;
                                                         const C = yCoords.length - 1;
                                                         
-                                                        const grid = [];
+                                                        const grid: boolean[][] = [];
                                                         for(let i=0; i<R; i++) {
                                                             grid[i] = [];
                                                             const cx = xCoords[i];
@@ -1395,6 +1421,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                 
                                                                 let filled = false;
                                                                 for(const p of result.packed) {
+                                                                    if (p.x === undefined || p.y === undefined) continue;
                                                                     const pW = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.h : p.w;
                                                                     const pH = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.w : p.h;
                                                                     if (midX > p.x && midX < p.x + pW && midY > p.y && midY < p.y + pH) {
@@ -1468,7 +1495,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                             const rectIdx = packed.findIndex((r: any) => r.id === rect.id);
                                                                             if (rectIdx !== -1) {
                                                                                 packed.splice(rectIdx, 1);
-                                                                                if (packingMode === 'CONTINUOUS' && newResults[face.id].stats) {
+                                                                                const stats = newResults[face.id].stats;
+                                                                                if (packingMode === 'CONTINUOUS' && stats) {
                                                                                     let maxLength = 0;
                                                                                     let totalArea = 0;
                                                                                     packed.forEach((r: any) => {
@@ -1479,7 +1507,6 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                                         totalArea += (r.w * r.h);
                                                                                     });
                                                                                     if (maxLength === 0) maxLength = 10;
-                                                                                    const stats = newResults[face.id].stats;
                                                                                     stats.length = maxLength;
                                                                                     stats.expectedTotalLength = stats.runs * maxLength;
                                                                                     stats.wasteArea = Math.max(0, (maxLength * stats.width) - totalArea);
@@ -1497,7 +1524,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                                 packed[rectIdx] = { ...packed[rectIdx], ...newAttrs };
                                                                                 
                                                                                 // Recalculate stats for continuous mode
-                                                                                if (packingMode === 'CONTINUOUS' && newResults[face.id].stats) {
+                                                                                const stats = newResults[face.id].stats;
+                                                                                if (packingMode === 'CONTINUOUS' && stats) {
                                                                                     let maxLength = 0;
                                                                                     let totalArea = 0;
                                                                                     packed.forEach((r: any) => {
@@ -1509,7 +1537,6 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                                     });
                                                                                     // Prevent zero length if everything is dragged to 0
                                                                                     if (maxLength === 0) maxLength = 10;
-                                                                                    const stats = newResults[face.id].stats;
                                                                                     stats.length = maxLength;
                                                                                     stats.expectedTotalLength = stats.runs * maxLength;
                                                                                     stats.wasteArea = Math.max(0, (maxLength * stats.width) - totalArea);
@@ -1557,7 +1584,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                             expectedTotalLength: stats.expectedTotalLength.toFixed(2),
                                             wasteArea: stats.wasteArea.toFixed(2)
                                         };
-                                    }).filter(Boolean)}
+                                    }).filter(row => row !== null)}
                                     columns={[
                                         { title: 'Nội dung in', dataIndex: 'name', render: t => <b>{t}</b> },
                                         { title: 'Số lượng SP', dataIndex: 'productQuantity', render: v => <b>{v}</b> },
@@ -1594,7 +1621,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                             expectedTotalLength: calculatedExpected,
                                             faceId: face.id
                                         };
-                                    }).filter(Boolean)}
+                                    }).filter(row => row !== null)}
                                     columns={[
                                         { 
                                             title: 'IN VẢI', 
