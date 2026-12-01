@@ -9,7 +9,7 @@ import { ShippingCarrier } from './entities/shipping-carrier.entity';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { Supplier } from '../suppliers/supplier.entity';
-import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
@@ -20,6 +20,7 @@ import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction, SupplierTransactionType } from './entities/supplier-transaction.entity';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
+import { PfoStatus } from '../planning/pfo.entity';
 import * as dayjs from 'dayjs';
 
 @Injectable()
@@ -449,6 +450,32 @@ export class InventoryService {
     return { success: true, message: 'Đã xóa phiếu nhập' };
   }
 
+  private static readonly ALLOWED_RECEIPT_PO_STATUSES = [
+    POStatus.CONFIRMED,
+    POStatus.ORDERED,
+    POStatus.PARTIAL_DELIVERED,
+  ];
+
+  private static readonly BLOCKED_GI_PO_STATUSES = [
+    POStatus.DRAFT,
+    POStatus.COMPLETED,
+    POStatus.CANCELLED,
+  ];
+
+  private static readonly BLOCKED_GI_PFO_STATUSES = [
+    PfoStatus.READY_TO_SHIP,
+    PfoStatus.RECEIVING,
+    PfoStatus.RECONCILIATION,
+    PfoStatus.CLOSED,
+  ];
+
+  private static readonly ADVANCEABLE_PFO_STATUSES = [
+    PfoStatus.DRAFT,
+    PfoStatus.PENDING_APPROVAL,
+    PfoStatus.WAITING_VENDOR,
+    PfoStatus.MATERIAL_PREP,
+  ];
+
   async confirmReceipt(id: number, data?: { items?: any[], actual_receive_date?: string, shipping_fee?: number, delivery_note_url?: string }, warehouseCode: string = 'KHO_NPL', updated_by: string = 'System') {
     const receipt = await this.receiptRepo.findOne({
       where: { id },
@@ -456,6 +483,16 @@ export class InventoryService {
     });
     if (!receipt) throw new BadRequestException('Phiếu nhập không tồn tại');
     if (receipt.status !== GoodsReceiptStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
+
+    if (receipt.po_id || receipt.purchase_order) {
+      const po = receipt.purchase_order || (receipt.po_id ? await this.poRepo.findOne({ where: { id: receipt.po_id } }) : null);
+      if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
+      if (!InventoryService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
+        throw new BadRequestException(
+          `Không thể xác nhận nhập kho: PO đang ở trạng thái ${po.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`
+        );
+      }
+    }
 
     // Cập nhật thông tin phiếu nếu có
     if (data) {
@@ -578,6 +615,7 @@ export class InventoryService {
     try {
       const po = await this.poRepo.findOne({ where: { id: poId }, relations: ['items'] });
       if (!po || !po.items || po.items.length === 0) return;
+      if ([POStatus.COMPLETED, POStatus.CANCELLED].includes(po.status)) return;
 
       // Lấy tất cả phiếu nhập đã confirmed cho PO này
       const allReceipts = await this.receiptRepo.find({
@@ -792,18 +830,64 @@ export class InventoryService {
     return this.goodsIssueRepo.findOne({ where: { id: saved.id }, relations: ['items', 'items.material', 'supplier'] });
   }
 
+  private async validateGoodsIssueParents(pfoId?: number | null, poId?: number | null) {
+    let po: PurchaseOrder | null = null;
+    if (poId) {
+      po = await this.poRepo.findOne({ where: { id: poId } });
+      if (!po) throw new BadRequestException('PO liên kết không tồn tại');
+      if (InventoryService.BLOCKED_GI_PO_STATUSES.includes(po.status)) {
+        throw new BadRequestException(`Không thể thao tác phiếu xuất NPL: PO liên kết đang ở trạng thái ${po.status}`);
+      }
+    }
+
+    const effectivePfoId = pfoId || po?.pfo_id || null;
+    if (effectivePfoId) {
+      const pfo: any = await this.goodsIssueRepo.manager.findOne('ProductionFulfillmentOrder', { where: { id: effectivePfoId } });
+      if (!pfo) throw new BadRequestException('Lệnh SX (PFO) liên kết không tồn tại');
+      if (InventoryService.BLOCKED_GI_PFO_STATUSES.includes(pfo.status)) {
+        throw new BadRequestException(`Không thể thao tác phiếu xuất NPL: Lệnh SX (PFO) đã qua giai đoạn sản xuất (${pfo.status})`);
+      }
+    }
+
+    return { po, effectivePfoId };
+  }
+
   async updateGoodsIssue(id: number, data: any) {
     const gi = await this.goodsIssueRepo.findOne({ where: { id }, relations: ['items'] });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
 
-    // Có thể cập nhật metadata cho mọi trạng thái
+    // Kiểm tra trạng thái cha hiện tại trước khi sửa
+    await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id);
+
+    // Không cho đổi liên kết PFO / PO / NCC sau khi phiếu đã xác nhận
+    if (gi.status !== GoodsIssueStatus.DRAFT) {
+      if (data.pfo_id !== undefined && (data.pfo_id ?? null) !== (gi.pfo_id ?? null)) {
+        throw new BadRequestException('Không thể thay đổi Lệnh SX (PFO) khi phiếu xuất đã xác nhận');
+      }
+      if (data.po_id !== undefined && (data.po_id ?? null) !== (gi.po_id ?? null)) {
+        throw new BadRequestException('Không thể thay đổi PO liên kết khi phiếu xuất đã xác nhận');
+      }
+      if (data.supplier_id !== undefined && (data.supplier_id ?? null) !== (gi.supplier_id ?? null)) {
+        throw new BadRequestException('Không thể thay đổi Nhà gia công khi phiếu xuất đã xác nhận');
+      }
+    }
+
+    const nextPfoId = data.pfo_id !== undefined ? data.pfo_id : gi.pfo_id;
+    const nextPoId = data.po_id !== undefined ? data.po_id : gi.po_id;
+    if ((nextPfoId ?? null) !== (gi.pfo_id ?? null) || (nextPoId ?? null) !== (gi.po_id ?? null)) {
+      await this.validateGoodsIssueParents(nextPfoId, nextPoId);
+    }
+
+    // Có thể cập nhật metadata khi cha chưa đóng/hủy (liên kết chỉ đổi khi DRAFT)
     if (data.note !== undefined) gi.note = data.note;
     if (data.vehicle !== undefined) gi.vehicle = data.vehicle;
-    if (data.supplier_id !== undefined) gi.supplier_id = data.supplier_id;
-    if (data.pfo_id !== undefined) gi.pfo_id = data.pfo_id;
-    if (data.po_id !== undefined) gi.po_id = data.po_id;
-    if (data.type !== undefined) gi.type = data.type;
-    if (data.delivery_mode !== undefined) gi.delivery_mode = data.delivery_mode;
+    if (gi.status === GoodsIssueStatus.DRAFT) {
+      if (data.supplier_id !== undefined) gi.supplier_id = data.supplier_id;
+      if (data.pfo_id !== undefined) gi.pfo_id = data.pfo_id;
+      if (data.po_id !== undefined) gi.po_id = data.po_id;
+      if (data.type !== undefined) gi.type = data.type;
+      if (data.delivery_mode !== undefined) gi.delivery_mode = data.delivery_mode;
+    }
     if (data.issue_date !== undefined) gi.issue_date = data.issue_date;
 
     await this.goodsIssueRepo.save(gi);
@@ -871,6 +955,11 @@ export class InventoryService {
   async linkGoodsIssueToPo(id: number, poId: number) {
     const gi = await this.goodsIssueRepo.findOne({ where: { id } });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+    await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id);
+    const { po } = await this.validateGoodsIssueParents(gi.pfo_id, poId);
+    if (gi.pfo_id && po?.pfo_id && Number(gi.pfo_id) !== Number(po.pfo_id)) {
+      throw new BadRequestException('Phiếu xuất kho và PO không thuộc cùng Lệnh SX (PFO)');
+    }
     gi.po_id = poId;
     return this.goodsIssueRepo.save(gi);
   }
@@ -891,6 +980,9 @@ export class InventoryService {
     });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
     if (gi.status !== GoodsIssueStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
+
+    // Kiểm tra trạng thái PFO & PO liên kết trước khi xuất kho / ghi dữ liệu
+    await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id);
 
     // Cập nhật số lượng và nhà gia công cho từng item
     if (body?.items && body.items.length > 0) {
@@ -991,16 +1083,20 @@ export class InventoryService {
     gi.status = GoodsIssueStatus.CONFIRMED;
     const saved = await this.goodsIssueRepo.save(gi);
 
-    // [AUTO-UPDATE PFO] Cập nhật KHSX sang IN_PRODUCTION và tự động duyệt Booking tạm thời
+    // [AUTO-UPDATE PFO] Cập nhật KHSX sang IN_PRODUCTION (không ép lùi trạng thái) và tự động duyệt Booking tạm thời
     if (gi.pfo_id) {
       try {
-        await this.goodsIssueRepo.manager.update('ProductionFulfillmentOrder', gi.pfo_id, { status: 'IN_PRODUCTION' });
         const pfo: any = await this.goodsIssueRepo.manager.findOne('ProductionFulfillmentOrder', { where: { id: gi.pfo_id } });
-        if (pfo && pfo.sales_order_id) {
+        if (pfo) {
+          if (InventoryService.ADVANCEABLE_PFO_STATUSES.includes(pfo.status)) {
+            await this.goodsIssueRepo.manager.update('ProductionFulfillmentOrder', gi.pfo_id, { status: PfoStatus.IN_PRODUCTION });
+          }
+          if (pfo.sales_order_id) {
             await this.goodsIssueRepo.manager.update(SalesOrderItem, 
                 { order_id: pfo.sales_order_id, booking_status: BookingStatus.TEMPORARY }, 
                 { booking_status: BookingStatus.CONFIRMED, booking_expires_at: null }
             );
+          }
         }
       } catch (err) {
         console.error('Error auto-updating PFO and bookings on material issue:', err);
@@ -1013,6 +1109,10 @@ export class InventoryService {
   async markGoodsIssueDelivered(id: number) {
     const gi = await this.goodsIssueRepo.findOne({ where: { id } });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+    if (gi.status !== GoodsIssueStatus.CONFIRMED) {
+      throw new BadRequestException('Chỉ có thể đánh dấu đã giao cho phiếu đã xác nhận xuất kho (CONFIRMED)');
+    }
+    await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id);
     gi.status = GoodsIssueStatus.DELIVERED;
     return this.goodsIssueRepo.save(gi);
   }
@@ -1024,17 +1124,12 @@ export class InventoryService {
     });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
 
-    // Nếu phiếu đã xác nhận xuất kho hoặc đã giao mà bị xóa (vd: do trùng lặp), hoàn trả lại số lượng tồn kho
+    // Chặn xóa phiếu đã xác nhận xuất kho hoặc đã giao
     if (gi.status === GoodsIssueStatus.CONFIRMED || gi.status === GoodsIssueStatus.DELIVERED) {
-      for (const item of (gi.items || [])) {
-        if (item.material_id) {
-          const mat = await this.materialRepo.findOne({ where: { id: item.material_id } });
-          if (mat) {
-            mat.quantity_in_stock = Number(mat.quantity_in_stock || 0) + Number(item.quantity || 0);
-            await this.materialRepo.save(mat);
-          }
-        }
-      }
+      throw new BadRequestException('Phiếu đã xuất — lập phiếu nhập hoàn trả NPL');
+    }
+    if (gi.status !== GoodsIssueStatus.DRAFT) {
+      throw new BadRequestException('Chỉ xóa được phiếu nháp');
     }
 
     if (gi.items && gi.items.length > 0) {

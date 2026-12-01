@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
-import { Card, Row, Col, Typography, Tag, Tabs, Table, Statistic, Divider, Button, Popconfirm, message, Space, InputNumber, Modal, Checkbox, Form, DatePicker, Input } from 'antd';
+import { Card, Row, Col, Typography, Tag, Tabs, Table, Statistic, Divider, Button, Popconfirm, message, Space, InputNumber, Modal, Checkbox, Form, DatePicker, Input, Tooltip } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 import { usePermission } from '../../hooks/usePermission';
+import { getGoodsIssueDeleteBlockReason } from '../../utils/stateGuards';
 import MaterialMatrix from './MaterialMatrix';
 import PfoProcessRouting from './PfoProcessRouting';
 import PfoGanttChart from './PfoGanttChart';
@@ -377,26 +378,37 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
         {
             title: 'Thao tác',
             key: 'action',
-            render: (_: any, record: any) => canDeleteIssue && (
-                <Popconfirm
-                    title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
-                    okText="Xóa"
-                    cancelText="Hủy"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={async () => {
-                        if (!canDeleteIssue) return;
-                        try {
-                            await api.delete(`/inventory/goods-issue/${record.id}`);
-                            message.success('Đã xóa phiếu xuất kho thành công');
-                            onRefreshDetails?.();
-                        } catch (e: any) {
-                            message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
-                        }
-                    }}
-                >
-                    <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
-                </Popconfirm>
-            )
+            render: (_: any, record: any) => {
+                if (!canDeleteIssue) return null;
+                const deleteBlockReason = getGoodsIssueDeleteBlockReason(record.status);
+                if (deleteBlockReason) {
+                    return (
+                        <Tooltip title={deleteBlockReason}>
+                            <Button size="small" danger icon={<DeleteOutlined />} disabled>Xóa</Button>
+                        </Tooltip>
+                    );
+                }
+                return (
+                    <Popconfirm
+                        title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
+                        okText="Xóa"
+                        cancelText="Hủy"
+                        okButtonProps={{ danger: true }}
+                        onConfirm={async () => {
+                            if (!canDeleteIssue) return;
+                            try {
+                                await api.delete(`/inventory/goods-issue/${record.id}`);
+                                message.success('Đã xóa phiếu xuất kho thành công');
+                                onRefreshDetails?.();
+                            } catch (e: any) {
+                                message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
+                            }
+                        }}
+                    >
+                        <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
+                    </Popconfirm>
+                );
+            }
         }
     ];
 
