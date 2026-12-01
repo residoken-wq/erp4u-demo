@@ -64,7 +64,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/finance/finance.service.ts:196',
             'src/finance/finance.service.ts:202',
         ],
-        related: ['SAL-005', 'INV-007', 'SAL-022', 'INV-019', 'FIN-006', 'SAL-006', 'PRD-001', 'BP-004', 'BP-005', 'FAQ-009', 'FAQ-012', 'FAQ-013', 'FAQ-025'],
+        related: ['SAL-005', 'INV-007', 'SAL-022', 'INV-019', 'FIN-006', 'SAL-006', 'PRD-001', 'BP-004', 'BP-005', 'FAQ-009', 'FAQ-012', 'FAQ-013', 'FAQ-025', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/sales' },
         steps: [
             // TODO(KH-014 screenshot): BP-001-step-01-vi.png — /sales, Nhân viên bán hàng
@@ -148,7 +148,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:92',
             'src/finance/finance.controller.ts:93',
         ],
-        related: ['INV-010', 'INV-013', 'FIN-013', 'COR-015', 'BP-004', 'FAQ-015', 'FAQ-018', 'FAQ-020'],
+        related: ['INV-010', 'INV-013', 'FIN-013', 'COR-015', 'BP-004', 'FAQ-015', 'FAQ-018', 'FAQ-020', 'GLO-007', 'GLO-013'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): BP-002-step-01-vi.png — /purchasing, Nhân viên mua hàng
@@ -234,7 +234,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:92',
             'src/inventory/inventory.service.ts:612',
         ],
-        related: ['PRD-001', 'PRD-011', 'PRD-002', 'PRD-020', 'PRD-025', 'PRD-022', 'BP-002', 'FAQ-021', 'FAQ-022', 'FAQ-024'],
+        related: ['PRD-001', 'PRD-011', 'PRD-002', 'PRD-020', 'PRD-025', 'PRD-022', 'BP-002', 'FAQ-021', 'FAQ-022', 'FAQ-024', 'GLO-009', 'GLO-010', 'GLO-012'],
         deepLink: { label: 'Mở màn hình', path: '/planning' },
         steps: [
             // TODO(KH-014 screenshot): BP-003-step-01-vi.png — /products, Nhân viên quản lý định mức
@@ -355,7 +355,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/finance/finance.service.ts:196',
             'src/finance/finance.service.ts:202',
         ],
-        related: ['FIN-008', 'FIN-006', 'FIN-009', 'SAL-005', 'FAQ-025', 'FAQ-026'],
+        related: ['FIN-008', 'FIN-006', 'FIN-009', 'SAL-005', 'FAQ-025', 'FAQ-026', 'GLO-013'],
         deepLink: { label: 'Mở màn hình', path: '/finance' },
         steps: [
             // TODO(KH-014 screenshot): BP-005-step-01-vi.png — /finance, Kế toán có quyền xem Dòng tiền
@@ -420,7 +420,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/finance/finance.service.ts:140',
             'src/finance/finance.service.ts:147',
         ],
-        related: ['FIN-008', 'FIN-013', 'BP-002', 'COR-015', 'FAQ-020'],
+        related: ['FIN-008', 'FIN-013', 'BP-002', 'COR-015', 'FAQ-020', 'GLO-013'],
         deepLink: { label: 'Mở màn hình', path: '/finance' },
         steps: [
             // TODO(KH-014 screenshot): BP-006-step-01-vi.png — /finance, Kế toán có quyền xem Dòng tiền
@@ -541,7 +541,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/qc/qc.controller.ts:15',
             'src/inventory/inventory.controller.ts:91',
         ],
-        related: ['PRD-011', 'PRD-020', 'PRD-022', 'PRD-025', 'INV-010', 'INV-013', 'INV-019', 'BP-002', 'BP-003'],
+        related: ['PRD-011', 'PRD-020', 'PRD-022', 'PRD-025', 'INV-010', 'INV-013', 'INV-019', 'BP-002', 'BP-003', 'GLO-007', 'GLO-008'],
         deepLink: { label: 'Mở màn hình', path: '/planning' },
         steps: [
             // TODO(KH-014 screenshot): BP-008-step-01-vi.png — /planning, Nhân viên kế hoạch
@@ -607,7 +607,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/qc/qc.service.ts:134',
             'frontend/src/pages/InventoryPage.tsx:290',
         ],
-        related: ['PRD-025', 'PRD-020', 'PRD-022', 'INV-013', 'BP-003', 'BP-008', 'FAQ-024'],
+        related: ['PRD-025', 'PRD-020', 'PRD-022', 'INV-013', 'BP-003', 'BP-008', 'FAQ-024', 'GLO-012'],
         deepLink: { label: 'Mở màn hình', path: '/qc' },
         steps: [
             // TODO(KH-014 screenshot): BP-009-step-01-vi.png — /qc, Nhân viên QC
@@ -666,7 +666,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:301',
             'src/sales/sales.service.ts:609',
         ],
-        related: ['COR-003', 'COR-004', 'SAL-001', 'SAL-005', 'SAL-006', 'MKT-001', 'BP-001'],
+        related: ['COR-003', 'COR-004', 'SAL-001', 'SAL-005', 'SAL-006', 'MKT-001', 'BP-001', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/customers' },
         steps: [
             // TODO(KH-014 screenshot): BP-010-step-01-vi.png — /customers, Nhân viên kinh doanh
@@ -896,7 +896,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:301',
             'src/customers/customers.controller.ts:16',
         ],
-        related: ['MKT-001', 'MKT-003', 'COR-003', 'SAL-001', 'SAL-005', 'SAL-006', 'BP-010'],
+        related: ['MKT-001', 'MKT-003', 'COR-003', 'SAL-001', 'SAL-005', 'SAL-006', 'BP-010', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/marketing' },
         steps: [
             // TODO(KH-014 screenshot): BP-014-step-01-vi.png — /marketing, Nhân viên marketing
@@ -954,7 +954,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'erp4u-cloud/src/premium/website/website-public.controller.ts:63',
             'erp4u-cloud/src/premium/website/website-public.controller.ts:154',
         ],
-        related: ['WEB-001', 'WEB-002', 'WEB-003', 'WEB-004', 'WEB-006', 'WEB-008', 'SAL-006', 'SAL-022', 'BP-001'],
+        related: ['WEB-001', 'WEB-002', 'WEB-003', 'WEB-004', 'WEB-006', 'WEB-008', 'SAL-006', 'SAL-022', 'BP-001', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): BP-015-step-01-vi.png — /orders, Quản trị website

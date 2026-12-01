@@ -45,7 +45,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             'erp4u-cloud/src/premium/designs/designs.controller.ts:117',
         ],
         deepLink: { label: 'Thiết kế In ấn & Thêu', path: '/designs' },
-        related: ["DES-003", "DES-012", "designs-guide"],
+        related: ["DES-003", "DES-012", "designs-guide", "GLO-006", "GLO-007"],
         steps: [
             // TODO(KH-014 screenshot): DES-001-step-01-vi.png — /designs, Nhân viên thiết kế
             {

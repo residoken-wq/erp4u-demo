@@ -101,7 +101,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/common/packages/me-entitlements.controller.ts:10',
             'src/common/packages/entitlement.guard.ts:38',
         ],
-        related: ['GS-001', 'FAQ-004', 'FAQ-040'],
+        related: ['GS-001', 'FAQ-004', 'FAQ-040', 'GLO-001'],
         deepLink: { label: 'Mở màn hình', path: '/subscription' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-003-step-01-vi.png — /help/:articleId?, Người dùng
@@ -134,7 +134,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/auth/rbac.controller.ts:51',
             'src/auth/rbac.controller.ts:52',
         ],
-        related: ['COR-005', 'COR-007'],
+        related: ['COR-005', 'COR-007', 'GLO-003'],
         deepLink: { label: 'Mở màn hình', path: '/system/rbac' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-004-step-01-vi.png — /system/rbac, Người dùng
@@ -168,7 +168,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/upload/upload.controller.ts:275',
             'src/upload/upload.service.ts:1269',
         ],
-        related: ['GS-001', 'FAQ-008'],
+        related: ['GS-001', 'FAQ-008', 'GLO-004'],
         deepLink: { label: 'Mở màn hình', path: '/upload' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-005-step-01-vi.png — /upload, Nhân viên nhập dữ liệu
@@ -207,7 +207,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/upload/upload.service.ts:686',
             'src/upload/upload.controller.ts:162',
         ],
-        related: ['PRD-001', 'FAQ-008'],
+        related: ['PRD-001', 'FAQ-008', 'GLO-009'],
         deepLink: { label: 'Mở màn hình', path: '/upload' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-006-step-01-vi.png — /upload, Nhân viên nhập dữ liệu
@@ -244,7 +244,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/upload/upload.service.ts:811',
             'src/upload/upload.service.ts:814',
         ],
-        related: ['COR-024', 'FAQ-008'],
+        related: ['COR-024', 'FAQ-008', 'GLO-004'],
         deepLink: { label: 'Mở màn hình', path: '/upload' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-007-step-01-vi.png — /upload, Nhân viên nhập dữ liệu
@@ -320,7 +320,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/sales/sales.service.ts:1230',
             'src/sales/sales.service.ts:1232',
         ],
-        related: ['SAL-005', 'SAL-006'],
+        related: ['SAL-005', 'SAL-006', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/sales' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-009-step-01-vi.png — /sales, Nhân viên bán hàng
@@ -354,7 +354,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/public/public.controller.ts:135',
             'src/public/public.controller.ts:246',
         ],
-        related: ['SAL-005'],
+        related: ['SAL-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/sales' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-011-step-01-vi.png — /portal/quote/:uuid, Nhân viên bán hàng
@@ -390,7 +390,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/sales/sales.service.ts:607',
             'src/sales/sales.service.ts:609',
         ],
-        related: ['SAL-005'],
+        related: ['SAL-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-012-step-01-vi.png — /orders, Nhân viên bán hàng
@@ -425,7 +425,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:174',
             'src/sales/sales.service.ts:1557',
         ],
-        related: ['SAL-005', 'BP-004', 'FAQ-014'],
+        related: ['SAL-005', 'BP-004', 'FAQ-014', 'GLO-011'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-013-step-01-vi.png — /orders, Nhân viên bán hàng
@@ -466,7 +466,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/planning/planning.service.ts:526',
             'src/planning/planning.service.ts:553',
         ],
-        related: ['SAL-005', 'FAQ-013'],
+        related: ['SAL-005', 'FAQ-013', 'GLO-011'],
         deepLink: { label: 'Mở màn hình', path: '/planning' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-014-step-01-vi.png — /planning, Nhân viên kế hoạch / sản xuất
@@ -505,7 +505,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.service.ts:454',
             'src/inventory/inventory.service.ts:455',
         ],
-        related: ['BP-002', 'BP-004'],
+        related: ['BP-002', 'BP-004', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/inventory' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-015-step-01-vi.png — /inventory, Nhân viên kho
@@ -578,7 +578,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:131',
             'frontend/src/pages/PurchasingPage.tsx:2070',
         ],
-        related: ['BP-002'],
+        related: ['BP-002', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-017-step-01-vi.png — /purchasing, Nhân viên mua hàng
@@ -615,7 +615,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:77',
             'src/inventory/inventory.service.ts:612',
         ],
-        related: ['BP-002', 'FAQ-015'],
+        related: ['BP-002', 'FAQ-015', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-018-step-01-vi.png — /purchasing, Nhân viên mua hàng
@@ -648,7 +648,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/purchasing/purchasing.controller.ts:42',
             'src/purchasing/purchasing.service.ts:175',
         ],
-        related: ['BP-002'],
+        related: ['BP-002', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-019-step-01-vi.png — /purchasing, Nhân viên mua hàng
@@ -687,7 +687,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/purchasing/purchasing.controller.ts:45',
             'src/purchasing/purchasing.controller.ts:46',
         ],
-        related: ['FIN-013'],
+        related: ['FIN-013', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-020-step-01-vi.png — /purchasing, Nhân viên mua hàng
@@ -722,7 +722,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/planning/planning.controller.ts:126',
             'src/planning/planning.controller.ts:127',
         ],
-        related: ['PRD-011', 'PRD-001'],
+        related: ['PRD-011', 'PRD-001', 'GLO-009', 'GLO-015'],
         deepLink: { label: 'Mở màn hình', path: '/planning' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-021-step-01-vi.png — /planning, Nhân viên kế hoạch / sản xuất
@@ -755,7 +755,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/planning/planning.controller.ts:49',
             'src/planning/planning.controller.ts:50',
         ],
-        related: ['PRD-011', 'PRD-001'],
+        related: ['PRD-011', 'PRD-001', 'GLO-010'],
         deepLink: { label: 'Mở màn hình', path: '/planning' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-022-step-01-vi.png — /planning, Nhân viên kế hoạch / sản xuất
@@ -794,7 +794,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/qc/qc.service.ts:130',
             'src/qc/qc.service.ts:134',
         ],
-        related: ['PRD-011', 'PRD-025'],
+        related: ['PRD-011', 'PRD-025', 'GLO-012'],
         deepLink: { label: 'Mở màn hình', path: '/qc' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-024-step-01-vi.png — /qc, Nhân viên kế hoạch / sản xuất
@@ -834,7 +834,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/components/SalesOrderDetail.tsx:1897',
             'frontend/src/components/SalesOrderDetail.tsx:1898',
         ],
-        related: ['BP-005'],
+        related: ['BP-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-025-step-01-vi.png — /orders, Nhân viên kế toán
@@ -873,7 +873,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/finance/cash-flow.service.ts:205',
             'src/finance/cash-flow.service.ts:217',
         ],
-        related: ['BP-005'],
+        related: ['BP-005', 'GLO-006', 'GLO-013'],
         deepLink: { label: 'Mở màn hình', path: '/finance' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-026-step-01-vi.png — /finance, Nhân viên kế toán
@@ -945,7 +945,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:67',
             'src/finance/finance.controller.ts:68',
         ],
-        related: ['BP-005', 'FIN-013'],
+        related: ['BP-005', 'FIN-013', 'GLO-014'],
         deepLink: { label: 'Mở màn hình', path: '/finance' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-028-step-01-vi.png — /finance, Nhân viên kế toán
@@ -1012,7 +1012,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/upload/upload.controller.ts:206',
             'src/upload/upload.controller.ts:207',
         ],
-        related: ['BP-005', 'FAQ-025'],
+        related: ['BP-005', 'FAQ-025', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-039-step-01-vi.png — /orders, Nhân viên bán hàng
@@ -1049,7 +1049,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/users/users.controller.ts:69',
             'src/users/user-quota.service.ts:56',
         ],
-        related: ['FAQ-003', 'GS-001'],
+        related: ['FAQ-003', 'GS-001', 'GLO-001'],
         deepLink: { label: 'Mở màn hình', path: '/subscription' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-040-step-01-vi.png — /help/:articleId?, Người dùng
@@ -1195,7 +1195,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             "src/hr/hr.controller.ts:91",
             "src/hr/hr.controller.ts:142",
         ],
-        related: ["hr-overview","COR-005","FAQ-040"],
+        related: ["hr-overview","COR-005","FAQ-040","GLO-003"],
         deepLink: { label: "Mở màn hình", path: "/hr" },
         steps: [
             // TODO(KH-014 screenshot): FAQ-032-step-01-vi.png — /hr, Nhân sự
@@ -1305,7 +1305,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             "frontend/src/components/SalesOrderDetail.tsx:236",
             "frontend/src/components/SalesOrderDetail.tsx:2177",
         ],
-        related: ["SAL-023","ADM-021"],
+        related: ["SAL-023","ADM-021","GLO-006"],
         deepLink: { label: "Mở màn hình", path: "/orders" },
         steps: [
             // TODO(KH-014 screenshot): FAQ-035-step-01-vi.png — /orders, Nhân viên bán hàng, che giá trị khoá

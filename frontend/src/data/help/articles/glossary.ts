@@ -24,7 +24,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/system/system-subscription.controller.ts:36",
             "src/system/system-subscription.controller.ts:45",
         ],
-        related: ["GS-001","GS-012"],
+        related: ["GS-001","GS-012","AI-002"],
         deepLink: { label: "Mở màn hình", path: "/subscription" },
         steps: [
             // TODO(KH-014 screenshot): GLO-001-step-01-vi.png — /subscription, Người dùng
@@ -58,7 +58,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/system/system-subscription.controller.ts:39",
             "src/system/system-subscription.controller.ts:45",
         ],
-        related: ["GS-012","FAQ-040"],
+        related: ["GS-012","FAQ-040","AI-002"],
         deepLink: { label: "Mở màn hình", path: "/subscription" },
         steps: [
             // TODO(KH-014 screenshot): GLO-002-step-01-vi.png — /subscription, Người dùng
@@ -90,7 +90,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/users/users.controller.ts:102",
             "src/users/users.controller.ts:126",
         ],
-        related: ["COR-005","COR-007"],
+        related: ["COR-005","COR-007","GS-005"],
         deepLink: { label: "Mở màn hình", path: "/users/groups" },
         steps: [
             // TODO(KH-014 screenshot): GLO-003-step-01-vi.png — /users/groups, Quản trị viên
@@ -124,7 +124,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/products/products.controller.ts:73",
             "src/products/products.controller.ts:104",
         ],
-        related: ["COR-017","COR-020"],
+        related: ["COR-017","COR-020","GS-006"],
         deepLink: { label: "Mở màn hình", path: "/products" },
         steps: [
             // TODO(KH-014 screenshot): GLO-004-step-01-vi.png — /products, Người dùng
@@ -157,7 +157,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/CrmPage.tsx:127",
             "src/customers/customers.controller.ts:16",
         ],
-        related: ["COR-010","COR-011","COR-012"],
+        related: ["COR-010","COR-011","COR-012","BP-010"],
         deepLink: { label: "Mở màn hình", path: "/sales" },
         steps: [
             // TODO(KH-014 screenshot): GLO-005-step-01-vi.png — /sales, Nhân viên bán hàng
@@ -191,7 +191,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/sales/sales.controller.ts:278",
             "src/sales/sales.service.ts:879",
         ],
-        related: ["SAL-002","SAL-006","FAQ-009"],
+        related: ["SAL-002","SAL-006","FAQ-009","BP-001"],
         deepLink: { label: "Mở màn hình", path: "/orders" },
         steps: [
             // TODO(KH-014 screenshot): GLO-006-step-01-vi.png — /orders, Nhân viên bán hàng
@@ -225,7 +225,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/purchasing/purchasing.controller.ts:22",
             "src/inventory/inventory.controller.ts:87",
         ],
-        related: ["BP-002","FAQ-018"],
+        related: ["BP-002","FAQ-018","INV-013"],
         deepLink: { label: "Mở màn hình", path: "/purchasing" },
         steps: [
             // TODO(KH-014 screenshot): GLO-007-step-01-vi.png — /purchasing, Nhân viên kho và mua hàng
@@ -258,7 +258,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/InventoryPage.tsx:117",
             "src/inventory/inventory.controller.ts:24",
         ],
-        related: ["INV-005","PRD-018","PRD-022"],
+        related: ["INV-005","PRD-018","PRD-022","PRD-003"],
         deepLink: { label: "Mở màn hình", path: "/inventory" },
         steps: [
             // TODO(KH-014 screenshot): GLO-008-step-01-vi.png — /inventory, Nhân viên kho và mua hàng
@@ -291,7 +291,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/products/products.controller.ts:217",
             "src/products/products.controller.ts:233",
         ],
-        related: ["PRD-001","FAQ-021"],
+        related: ["PRD-001","FAQ-021","PRD-002"],
         deepLink: { label: "Mở màn hình", path: "/products" },
         steps: [
             // TODO(KH-014 screenshot): GLO-009-step-01-vi.png — /products, Người dùng
@@ -326,7 +326,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/planning/planning.controller.ts:55",
             "src/planning/planning.controller.ts:90",
         ],
-        related: ["PRD-008","PRD-016","FAQ-022"],
+        related: ["PRD-008","PRD-016","FAQ-022","PRD-031"],
         deepLink: { label: "Mở màn hình", path: "/planning" },
         steps: [
             // TODO(KH-014 screenshot): GLO-010-step-01-vi.png — /planning, Nhân viên sản xuất
@@ -359,7 +359,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/planning/planning.controller.ts:39",
             "src/sales/sales.service.ts:1198",
         ],
-        related: ["FAQ-014","INV-005"],
+        related: ["FAQ-014","INV-005","SAL-021","INV-006"],
         deepLink: { label: "Mở màn hình", path: "/planning" },
         steps: [
             // TODO(KH-014 screenshot): GLO-011-step-01-vi.png — /planning, Nhân viên sản xuất
@@ -396,7 +396,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/qc/quality-inspection.entity.ts:10",
             "src/qc/quality-inspection.entity.ts:11",
         ],
-        related: ["PRD-025","PRD-026","FAQ-024"],
+        related: ["PRD-025","PRD-026","FAQ-024","BP-009"],
         deepLink: { label: "Mở màn hình", path: "/qc" },
         steps: [
             // TODO(KH-014 screenshot): GLO-012-step-01-vi.png — /qc, Nhân viên sản xuất
@@ -428,7 +428,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/finance/cash-flow.controller.ts:41",
             "src/finance/cash-flow.controller.ts:51",
         ],
-        related: ["FIN-008","BP-005","BP-006"],
+        related: ["FIN-008","BP-005","BP-006","FAQ-026"],
         deepLink: { label: "Mở màn hình", path: "/finance" },
         steps: [
             // TODO(KH-014 screenshot): GLO-013-step-01-vi.png — /finance, Nhân viên tài chính
@@ -461,7 +461,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/finance/cash-flow.controller.ts:20",
             "src/finance/cash-flow.controller.ts:30",
         ],
-        related: ["FIN-020","FIN-017"],
+        related: ["FIN-020","FIN-017","FIN-021"],
         deepLink: { label: "Mở màn hình", path: "/finance" },
         steps: [
             // TODO(KH-014 screenshot): GLO-014-step-01-vi.png — /finance, Nhân viên tài chính
@@ -497,7 +497,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
             "src/planning/planning.controller.ts:90",
             "src/planning/pfo.entity.ts:7",
         ],
-        related: ["PRD-011","PRD-016","BP-003"],
+        related: ["PRD-011","PRD-016","BP-003","PRD-020"],
         deepLink: { label: "Mở màn hình", path: "/planning" },
         steps: [
             // TODO(KH-014 screenshot): GLO-015-step-01-vi.png — /planning, Nhân viên sản xuất

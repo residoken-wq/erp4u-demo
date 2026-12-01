@@ -73,7 +73,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             "src/system/system.controller.ts:111",
             "src/system/system.controller.ts:115",
         ],
-        related: ["SAL-019","ADM-002"],
+        related: ["SAL-019","ADM-002","GLO-006"],
         deepLink: { label: "Mở màn hình", path: "/system/settings" },
         steps: [
             // TODO(KH-014 screenshot): ADM-003-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
@@ -202,7 +202,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/FinancePage.tsx:974",
             "src/finance/finance.controller.ts:67",
         ],
-        related: ["FIN-021","FAQ-028"],
+        related: ["FIN-021","FAQ-028","GLO-003","COR-005","COR-007"],
         deepLink: { label: "Mở màn hình", path: "/finance" },
         steps: [
             // TODO(KH-014 screenshot): ADM-012-step-01-vi.png — /finance, Quản trị viên, che giá trị khoá
@@ -515,7 +515,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             "src/auth/api-key.guard.ts:37",
             "src/auth/api-key.guard.ts:43",
         ],
-        related: ["SAL-006","FAQ-004","ADM-018"],
+        related: ["SAL-006","FAQ-004","ADM-018","GLO-006","COR-009"],
         deepLink: { label: "Mở màn hình", path: "/orders" },
         steps: [
             // TODO(KH-014 screenshot): ADM-019-step-01-vi.png — /orders, Quản trị viên, che giá trị khoá

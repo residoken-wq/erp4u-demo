@@ -62,7 +62,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "erp4u-cloud/src/premium/ai-platform/controllers/ai-settings.controller.ts:45",
             "erp4u-cloud/src/premium/ai-platform/controllers/ai-settings.controller.ts:61",
         ],
-        related: ["AI-004","AI-016","AI-018"],
+        related: ["AI-004","AI-016","AI-018","GLO-001","GLO-002"],
         deepLink: { label: "Mở trang ERP", path: "/" },
         steps: [
             // TODO(KH-014 screenshot): AI-002-step-01-vi.png — /, Người quản trị tenant Cloud có quyền nhóm SYSTEM:view
@@ -104,7 +104,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "erp4u-cloud/src/premium/ai-platform/services/ai-tool.registry.ts:79",
             "erp4u-cloud/src/premium/ai-platform/services/ai-tool.registry.ts:182",
         ],
-        related: ["AI-016","AI-018"],
+        related: ["AI-016","AI-018","GLO-003"],
         deepLink: { label: "Mở trang ERP", path: '/' },
         steps: [
             // TODO(KH-014 screenshot): AI-003-step-01-vi.png — /, Người dùng ERP đã đăng nhập
@@ -266,7 +266,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "erp4u-cloud/src/premium/ai-platform/drafts/purchase-order.draft.ts:185",
             "erp4u-cloud/src/premium/ai-platform/services/ai-draft.service.ts:64",
         ],
-        related: ["AI-008","AI-009"],
+        related: ["AI-008","AI-009","GLO-007"],
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): AI-007-step-01-vi.png — /, Người dùng có quyền nhóm PURCHASE:create
@@ -315,7 +315,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:120",
             "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:223",
         ],
-        related: ["AI-007","AI-009"],
+        related: ["AI-007","AI-009","GLO-007"],
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): AI-008-step-01-vi.png — /purchasing, Người dùng có quyền nhóm PURCHASE:create
@@ -476,7 +476,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "frontend/src/components/documents/ScanReviewPurchaseOrderModal.tsx:350",
             "erp4u-cloud/src/premium/ai-platform/services/ai-document-scan.service.ts:400",
         ],
-        related: ["AI-011","AI-008"],
+        related: ["AI-011","AI-008","GLO-007"],
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): AI-012-step-01-vi.png — /purchasing, Người dùng có quyền nhóm PURCHASE:create
@@ -648,7 +648,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "erp4u-cloud/src/premium/ai-platform/services/ai-tool.registry.ts:92",
             "erp4u-cloud/src/premium/ai-platform/services/ai-draft.service.ts:216",
         ],
-        related: ["AI-003","AI-008"],
+        related: ["AI-003","AI-008","GLO-001","GLO-003"],
         deepLink: { label: "Mở trang ERP", path: '/' },
         steps: [
             // TODO(KH-014 screenshot): AI-016-step-01-vi.png — /, Người dùng ERP đã đăng nhập
@@ -803,7 +803,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             'erp4u-cloud/src/premium/chatbot/controllers/chatbot-inbox.controller.ts:35',
             'erp4u-cloud/src/premium/chatbot/controllers/chatbot-inbox.controller.ts:298',
         ],
-        related: ['AI-021'],
+        related: ['AI-021', 'GLO-006'],
         title: "Tìm yêu cầu tư vấn và báo giá từ chatbot",
         category: 'ALL',
         categoryName: "AI",
@@ -885,7 +885,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             'erp4u-cloud/src/premium/ai/ai.controller.ts:12',
             'erp4u-cloud/src/premium/ai/ai.controller.ts:96',
         ],
-        related: ['AI-013'],
+        related: ['AI-013', 'GLO-001'],
         title: "Xem số liệu sử dụng trên AI Dashboard",
         category: 'ALL',
         categoryName: "AI",
