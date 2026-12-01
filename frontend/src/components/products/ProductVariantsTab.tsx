@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 // src/components/products/ProductVariantsTab.tsx
 
 import React, { useState } from 'react';
@@ -13,6 +14,7 @@ interface ProductVariantsTabProps {
 }
 
 const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, data, fetchData, fetchDetailData }) => {
+    const canWriteProduct = usePermission('PRODUCT', 'create');
     
     // Giả định: Các biến thể cùng loại được tìm thông qua một tiền tố SKU chung
     const baseSku = editingItem.sku?.split('_')[0] || editingItem.sku;
@@ -26,6 +28,7 @@ const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, da
 
     // --- COPY HANDLERS ---
     const handleCopy = async (type: 'bom' | 'routings' | 'logistics' | 'semi-finished', targetSku: string, sourceSku: string) => {
+        if (!canWriteProduct) return;
         if (!sourceSku) {
             return message.error("Vui lòng chọn hoặc xác định biến thể nguồn.");
         }
@@ -74,7 +77,7 @@ const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, da
             title: 'Sao chép từ SP này →', 
             key: 'action', 
             width: 340, 
-            render: (v: any) => (
+            render: (v: any) => canWriteProduct && (
                 <Space size="small">
                     <Popconfirm
                         title={`Sao chép BOM từ ${v.sku} sang ${editingItem.sku}?`}
@@ -146,7 +149,7 @@ const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, da
                             />
                         </Form.Item>
                         <Space direction="vertical" style={{ width: '100%' }}>
-                            <Button 
+                            {canWriteProduct && <Button
                                 type="primary" 
                                 onClick={() => selectedVariant && handleCopy('bom', editingItem.sku, selectedVariant)} 
                                 disabled={!selectedVariant || selectedVariant === editingItem.sku}
@@ -154,31 +157,31 @@ const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, da
                                 icon={<CopyOutlined />}
                             >
                                 Copy BOM
-                            </Button>
-                            <Button 
+                            </Button>}
+                            {canWriteProduct && <Button
                                 onClick={() => selectedVariant && handleCopy('routings', editingItem.sku, selectedVariant)} 
                                 disabled={!selectedVariant || selectedVariant === editingItem.sku}
                                 block
                                 icon={<ExperimentOutlined />}
                             >
                                 Copy Quy trình gia công
-                            </Button>
-                            <Button 
+                            </Button>}
+                            {canWriteProduct && <Button
                                 onClick={() => selectedVariant && handleCopy('logistics', editingItem.sku, selectedVariant)} 
                                 disabled={!selectedVariant || selectedVariant === editingItem.sku}
                                 block
                                 icon={<SendOutlined />}
                             >
                                 Copy Logistics & Khác
-                            </Button>
-                            <Button 
+                            </Button>}
+                            {canWriteProduct && <Button
                                 onClick={() => selectedVariant && handleCopy('semi-finished', editingItem.sku, selectedVariant)} 
                                 disabled={!selectedVariant || selectedVariant === editingItem.sku}
                                 block
                                 icon={<CopyOutlined />}
                             >
                                 Copy Bán Thành Phẩm
-                            </Button>
+                            </Button>}
                         </Space>
                     </Form>
                 </Card>

@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, Statistic, Row, Col, Divider, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Space, Tooltip, Popconfirm, Dropdown } from 'antd';
 import { DollarOutlined, QrcodeOutlined, CheckCircleOutlined, EditOutlined, DeleteOutlined, FilePdfOutlined, PrinterOutlined } from '@ant-design/icons';
@@ -22,6 +23,8 @@ interface Props {
 }
 
 const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, onSuccess }) => {
+    const canCreateCredit = usePermission('SALES', 'create');
+    const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
     const [history, setHistory] = useState<any[]>([]);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -68,10 +71,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const remainingAmount = Math.round(totalAmount - realTimePaidAmount);
 
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
+        if (!(editingPayment ? canUpdate : canCreate)) return;
         if (amount <= 0) return message.warning('Nhập số tiền hợp lệ');
 
         const overpayment = amount - remainingAmount;
         const isOverpaying = overpayment > 0;
+        if (!editingPayment && isOverpaying && targetStatus === 'COMPLETED' && overpaymentAction === 'CREDIT' && !canCreateCredit) return;
 
         const prefix = type === 'DEPOSIT' ? '[ĐẶT CỌC]' : type === 'FINAL' ? '[TẤT TOÁN]' : '[THANH TOÁN]';
         let finalNote = `${prefix} ${note}`.trim();
@@ -151,6 +156,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     const handleConfirmPayment = async (transactionId: number) => {
+        if (!canUpdate) return;
         try {
             await api.put(`/finance/transactions/${transactionId}`, { status: 'COMPLETED' });
             message.success('Đã xác nhận thu tiền thành công!');
@@ -162,6 +168,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     const handleDeleteDraft = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/finance/transactions/${id}`);
             message.success('Đã xóa đợt thanh toán nháp thành công!');
@@ -210,6 +217,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     const handleUpdateAttachments = async (transactionId: number, newAttachments: string[]) => {
+        if (!canUpdate) return;
         // 1. Optimistic Update
         const oldHistory = [...history];
         setHistory(prev => prev.map(item =>
@@ -316,14 +324,14 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                 <b>Lịch sử thanh toán:</b>
-                <Button
+                {canCreate && <Button
                     type="primary"
                     icon={<DollarOutlined />}
                     onClick={openModal}
                     size={isMobile ? 'small' : 'middle'}
                 >
                     {isMobile ? 'Thêm TT' : 'Thêm thanh toán'}
-                </Button>
+                </Button>}
             </div>
 
             <Table
@@ -389,13 +397,13 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                             <Tooltip title="Xem QR VietQR">
                                                 <Button size="small" icon={<QrcodeOutlined />} onClick={() => showQR(r)} />
                                             </Tooltip>
-                                            <Tooltip title="Sửa thanh toán nháp">
+                                            {canUpdate && <Tooltip title="Sửa thanh toán nháp">
                                                 <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEdit(r)} />
-                                            </Tooltip>
-                                            <Tooltip title="Xác nhận đã thu">
+                                            </Tooltip>}
+                                            {canUpdate && <Tooltip title="Xác nhận đã thu">
                                                 <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => handleConfirmPayment(r.id)} />
-                                            </Tooltip>
-                                            <Tooltip title="Xóa nháp">
+                                            </Tooltip>}
+                                            {canDelete && <Tooltip title="Xóa nháp">
                                                 <Popconfirm
                                                     title="Xóa đợt thanh toán nháp này?"
                                                     onConfirm={() => handleDeleteDraft(r.id)}
@@ -405,7 +413,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                                 >
                                                     <Button size="small" danger icon={<DeleteOutlined />} />
                                                 </Popconfirm>
-                                            </Tooltip>
+                                            </Tooltip>}
                                         </>
                                     )}
                                     <Tooltip title="Mẫu 1: DNTT PDF (Có mộc & Chữ ký GĐ)">
@@ -428,8 +436,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             return (
                                 <AttachmentUpload
                                     value={r.attachments || []}
-                                    allowDelete={!isOrderCompleted}
-                                    allowUpload={true}
+                                    allowDelete={canUpdate && !isOrderCompleted}
+                                    allowUpload={canUpdate}
                                     maxFiles={5}
                                     onChange={(newFiles) => handleUpdateAttachments(r.id, newFiles)}
                                 />
@@ -441,10 +449,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
             <Modal 
                 title={editingPayment ? `Chỉnh Sửa Đợt Thanh Toán Nháp (#${editingPayment.id})` : "Thêm Đợt Thanh Toán"} 
-                open={isModalOpen} 
+                open={isModalOpen && (editingPayment ? canUpdate : canCreate)}
                 onCancel={() => { setIsModalOpen(false); setEditingPayment(null); }}
                 footer={[
-                    editingPayment && (
+                    canDelete && editingPayment && (
                         <Popconfirm
                             key="delete"
                             title="Xóa đợt thanh toán nháp này?"
@@ -487,7 +495,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     <Button key="draft" type="default" onClick={() => handlePayment('DRAFT')} style={{ borderColor: '#faad14', color: '#faad14' }}>
                         {editingPayment ? 'Lưu Nháp' : 'Tạo Nháp (Lấy QR)'}
                     </Button>,
-                    <Button key="submit" type="primary" onClick={() => handlePayment('COMPLETED')}>
+                    <Button key="submit" type="primary" disabled={!editingPayment && amount > remainingAmount && overpaymentAction === 'CREDIT' && !canCreateCredit} onClick={() => handlePayment('COMPLETED')}>
                         {editingPayment ? 'Xác Nhận Đã Thu' : 'Lưu Đã Thu Tiền'}
                     </Button>
                 ]}
@@ -517,7 +525,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                     <b>⚠️ Số tiền dư: {(amount - remainingAmount).toLocaleString()}đ</b>
                                 </div>
                                 <Radio.Group value={overpaymentAction} onChange={e => setOverpaymentAction(e.target.value)} size="small">
-                                    <Radio value="CREDIT">Tạo Credit (cấn trừ đơn khác)</Radio>
+                                    <Radio value="CREDIT" disabled={!canCreateCredit}>Tạo Credit (cấn trừ đơn khác)</Radio>
                                     <Radio value="REFUND">Hoàn tiền mặt</Radio>
                                 </Radio.Group>
                             </div>

@@ -771,6 +771,7 @@ const PurchasingPage: React.FC = () => {
     }
 
     const handleSavePOChanges = async () => {
+        if (!canUpdate) return;
         const isPooled = currentPO?.type === 'POOLED';
         try {
             await api.put(`/purchasing/${currentPO.id}`, {
@@ -953,14 +954,14 @@ const PurchasingPage: React.FC = () => {
                         </Space>
                     ) : (
                         <Space>
-                            <DocumentScanButton
+                            {canCreate && <DocumentScanButton
                                 kind="supplier_quote"
                                 moduleCode="PURCHASE"
                                 onSuccess={(scanRes) => {
                                     setAiScanData(scanRes);
                                     setIsAiScanModalOpen(true);
                                 }}
-                            />
+                            />}
                             {canCreate && (activeTab === 'REQ_NPL' || activeTab === 'REQ_GC') && <Button type="primary" onClick={handleCreatePooledPO} disabled={selectedReqs.length === 0}>+ Tạo PO Gộp ({selectedReqs.length})</Button>}
                             {canCreate && (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && <Button type="primary" onClick={handleCreatePooledPO} disabled={selectedMainRows.length === 0} icon={<LinkOutlined />}>Gộp PO ({selectedMainRows.length})</Button>}
                             {canDelete && (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && selectedMainRows.length > 0 && (
@@ -968,7 +969,8 @@ const PurchasingPage: React.FC = () => {
                                     <Button danger icon={<DeleteOutlined />}>Xóa PO ({selectedMainRows.length})</Button>
                                 </Popconfirm>
                             )}
-                            {activeTab === 'POOLED' && <Popconfirm title="Xóa tất cả PO Gộp?" onConfirm={async () => {
+                            {activeTab === 'POOLED' && canDelete && <Popconfirm title="Xóa tất cả PO Gộp?" onConfirm={async () => {
+                                if (!canDelete) return;
                                 await api.delete(`/purchasing/pooled/all`);
                                 message.success('Đã xóa dữ liệu gộp');
                                 fetchData();
@@ -1153,7 +1155,7 @@ const PurchasingPage: React.FC = () => {
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
                     <Button key="export" icon={<FileExcelOutlined />} onClick={() => exportPOToExcel(currentPO, editingItems, packingList)} style={{ backgroundColor: '#107c41', color: 'white' }}>Xuất Excel</Button>,
                     canCreateInventory && <Button key="receipt" icon={<ImportOutlined />} type="dashed" onClick={handleCreateReceipt}>Tạo Phiếu Kho</Button>,
-                    <Button key="save" type="primary" onClick={handleSavePOChanges}>Lưu Thay Đổi</Button>,
+                    canUpdate && <Button key="save" type="primary" onClick={handleSavePOChanges}>Lưu Thay Đổi</Button>,
                     <Button key="close" onClick={() => setIsDetailOpen(false)}>Đóng</Button>
                 ]}
             >
@@ -2086,7 +2088,7 @@ const PurchasingPage: React.FC = () => {
 
             {aiScanData && (
                 <ScanReviewPurchaseOrderModal
-                    open={isAiScanModalOpen}
+                    open={isAiScanModalOpen && canCreate}
                     onClose={() => setIsAiScanModalOpen(false)}
                     scan={aiScanData}
                     suppliers={suppliers}

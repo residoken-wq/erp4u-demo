@@ -11,7 +11,7 @@ import 'react-quill/dist/quill.snow.css';
 
 import api from '../../utils/api';
 import useMobile from '../../hooks/useMobile';
-import { hasPermission } from '../../utils/permissions';
+import usePermission from '../../hooks/usePermission';
 import './SalesComments.css';
 
 interface User {
@@ -43,6 +43,7 @@ interface SalesCommentsProps {
 const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, highlightCommentId }) => {
     const [comments, setComments] = useState<Comment[]>([]);
     const [text, setText] = useState('');
+    const { canCreate, canUpdate } = usePermission('SALES');
     const [editingId, setEditingId] = useState<number | null>(null);
     const [activeTab, setActiveTab] = useState<'CUSTOMER' | 'INTERNAL'>(
         (defaultTab === 'INTERNAL' ? 'INTERNAL' : 'CUSTOMER')
@@ -129,6 +130,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
 
     // Send/Update comment
     const send = async () => {
+        if (!(editingId ? canUpdate : canCreate)) return;
         // Strip HTML tags to check if empty
         const stripped = text.replace(/<[^>]*>?/gm, '').trim();
         if (!stripped) return;
@@ -167,6 +169,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
 
     // Toggle visibility
     const toggle = async (id: number) => {
+        if (!canCreate) return;
         await api.post(`/sales/comment/${id}/toggle`);
         fetchComments();
     };
@@ -404,7 +407,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                 )}
 
                                 <div className="comment-actions">
-                                    {activeTab === 'CUSTOMER' && (
+                                    {canCreate && activeTab === 'CUSTOMER' && (
                                         <Button
                                             type="text"
                                             size="small"
@@ -414,7 +417,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                             {item.is_visible ? 'Hiện' : 'Ẩn'}
                                         </Button>
                                     )}
-                                    {item.sender_type === 'STAFF' && ((item.created_by_user_id && item.created_by_user_id === currentUser?.id) || hasPermission(currentUser, 'SALES', 'update')) && (
+                                    {canUpdate && item.sender_type === 'STAFF' && (
                                         <Button type="link" size="small" onClick={() => handleEdit(item)}>
                                             Sửa
                                         </Button>
@@ -498,13 +501,13 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                 {editingId && (
                     <Button onClick={cancelEdit}>Hủy</Button>
                 )}
-                <Button
+                {(editingId ? canUpdate : canCreate) && <Button
                     type="primary"
                     icon={<SendOutlined />}
                     onClick={send}
                 >
                     {editingId ? 'Cập nhật' : 'Gửi'}
-                </Button>
+                </Button>}
             </div>
         </div>
     );

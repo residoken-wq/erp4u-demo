@@ -24,6 +24,7 @@ export default function BodFollowUpPage() {
     const isMobile = useMobile();
     const [ordersData, setOrdersData] = useState<any[]>([]);
     const [leadsData, setLeadsData] = useState<any[]>([]);
+    const canUpdate = usePermission('SALES', 'update');
     const canViewPlanning = usePermission('PRODUCTION', 'view');
     const [planningError, setPlanningError] = useState('');
     const [pfos, setPfos] = useState<any[]>([]);
@@ -166,6 +167,7 @@ export default function BodFollowUpPage() {
     };
 
     const handleOpenEdit = (order: any, colKey: FollowUpKey) => {
+        if (!canUpdate) return;
         if (!checkPermissionForCol(colKey)) {
             message.warning('Bạn không có quyền cập nhật mục này!');
             return;
@@ -242,6 +244,7 @@ export default function BodFollowUpPage() {
     };
 
     const handleSaveFollowUp = async (values: any) => {
+        if (!canUpdate) return;
         if (!currentOrder) return;
         try {
             const currentFup = currentOrder.bod_follow_up || {};
@@ -302,7 +305,7 @@ export default function BodFollowUpPage() {
         const plainText = noteStr.replace(/<[^>]*>?/gm, '').substring(0, 50) + (noteStr.length > 50 ? '...' : '');
 
         return (
-            <div style={{ minHeight: 40, cursor: 'pointer' }} onClick={() => handleOpenEdit(order, key)}>
+            <div style={{ minHeight: 40, cursor: canUpdate ? 'pointer' : undefined }} onClick={canUpdate ? () => handleOpenEdit(order, key) : undefined}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div style={{ flex: 1 }}>
                         {cbs}
@@ -780,7 +783,7 @@ export default function BodFollowUpPage() {
                 width={isMobile ? '100%' : 700}
                 open={drawerOpen}
                 onClose={() => setDrawerOpen(false)}
-                extra={<Button type="primary" onClick={() => form.submit()}>Lưu thông tin</Button>}
+                extra={canUpdate && <Button type="primary" onClick={() => form.submit()}>Lưu thông tin</Button>}
                 destroyOnClose
             >
                 <Form form={form} layout="vertical" onFinish={handleSaveFollowUp}>

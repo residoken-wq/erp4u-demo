@@ -12,9 +12,12 @@ interface ProductPatternTabProps {
     editingItem: any;
 }
 
+const designModules = ['PRODUCT', 'PRODUCTION'];
+
 const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) => {
+    const canWriteProduct = usePermission('PRODUCT', 'update');
     const [loading, setLoading] = useState(false);
-    const { canView: canViewDesign, canCreate: canCreateDesign, canUpdate: canUpdateDesign } = usePermission(['PRODUCT', 'PRODUCTION']);
+    const { canView: canViewDesign, canCreate: canCreateDesign, canUpdate: canUpdateDesign } = usePermission(designModules);
     const [imageUrl, setImageUrl] = useState<string>('');
     const [details, setDetails] = useState<any[]>([]); // Danh sách chi tiết rập
     const [form] = Form.useForm();
@@ -180,6 +183,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     };
 
     const handleSave = async (values: any) => {
+        if (!canWriteProduct) return;
         try {
             await api.post(`/products/${editingItem.id}/pattern`, {
                 ...values,
@@ -269,7 +273,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
                             <Input.TextArea rows={3} placeholder="Lưu ý khi giác sơ đồ, độ co rút..." />
                         </Form.Item>
 
-                        <Button type="primary" htmlType="submit" icon={<SaveOutlined />} block>Lưu Thông Tin Rập</Button>
+                        {canWriteProduct && <Button type="primary" htmlType="submit" icon={<SaveOutlined />} block>Lưu Thông Tin Rập</Button>}
                     </Form>
                 </Card>
             </Col>
