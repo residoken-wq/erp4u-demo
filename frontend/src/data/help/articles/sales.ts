@@ -39,6 +39,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Leads & Báo giá","path":"/sales"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-001-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view, SALES:create)
             {
                 title: "1. Mở biểu mẫu",
@@ -89,6 +93,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Leads & Báo giá","path":"/sales"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create để tạo phiên bản và SALES:update để sửa báo giá. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-002-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view, SALES:create, SALES:update)
             {
                 title: "1. Mở báo giá",
@@ -251,6 +259,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-009-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
             {
                 title: "1. Mở đơn cần hủy",
@@ -300,6 +312,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán dùng SALES:view để mở và đọc SO. Kinh doanh lưu thay đổi trạng thái đơn với SALES:update.",
+            },
             // TODO(KH-014 screenshot): SAL-010-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view)
             {
                 title: "1. Xem danh sách SO",
@@ -351,6 +367,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán tra cứu đơn và checklist với SALES:view. Kinh doanh phụ trách đánh dấu và thêm việc. Nếu thiếu nút khi được phân công, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-011-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view)
             {
                 title: "1. Mở checklist",
@@ -556,6 +576,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Trang import","path":"/upload"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-018-step-01-vi.png — /upload, Nhân viên bán hàng (SALES:create)
             {
                 title: "1. Lấy mẫu đơn bán",
@@ -613,6 +637,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:update. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-019-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
             {
                 title: "1. Mở công cụ soạn hợp đồng",
@@ -635,7 +663,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         status: "review",
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{"module":"SALES","action":"view"},{"module":"FINANCE","action":"create"}],
-        audience: ["Nhân viên bán hàng"],
+        audience: ["Kế toán", "Người có FINANCE:create"],
         verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
         evidence: [
             "frontend/src/App.tsx:610",
@@ -666,6 +694,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán mở SO với SALES:view và ghi khoản đặt cọc trên tab tài chính với FINANCE:create. Nếu thiếu nút thêm khoản thu, liên hệ quản trị kiểm tra quyền.",
+            },
             // TODO(KH-014 screenshot): SAL-020-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, FINANCE:create)
             {
                 title: "1. Mở lịch sử thanh toán",
@@ -718,6 +750,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-021-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
             {
                 title: "1. Mở thao tác giữ kho",
@@ -770,6 +806,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         updatedAt: "30/11/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): SAL-022-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
             {
                 title: "1. Mở phiếu xuất",

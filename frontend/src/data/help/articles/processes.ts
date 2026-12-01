@@ -14,7 +14,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '4 phút',
         updatedAt: '30/11/2026',
         packages: [PackageKey.CORE, PackageKey.SALES, PackageKey.PRODUCTION, PackageKey.INVENTORY, PackageKey.FINANCE],
-        permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'update' }, { module: 'SALES', action: 'create' }, { module: 'PRODUCTION', action: 'update' }, { module: 'INVENTORY', action: 'create' }, { module: 'FINANCE', action: 'create' }],
+        permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'update' }, { module: 'SALES', action: 'create' }, { module: 'PRODUCTION', action: 'update' }, { module: 'INVENTORY', action: 'create' }, { module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'update' }],
         audience: ['Nhân viên bán hàng', 'Nhân viên kế hoạch', 'Nhân viên kho', 'Kế toán'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
@@ -67,6 +67,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['SAL-005', 'INV-007', 'SAL-022', 'INV-019', 'FIN-006', 'SAL-006', 'PRD-001', 'BP-004', 'BP-005', 'FAQ-009', 'FAQ-012', 'FAQ-013', 'FAQ-025', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/sales' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh lập và chốt báo giá, cập nhật SO và lập phiếu giao theo quyền SALES của từng bước. Kế toán xem đơn với SALES:view, ghi thu với FINANCE:create và xử lý hóa đơn VAT với FINANCE:update theo FAQ-035.",
+            },
             // TODO(KH-014 screenshot): BP-001-step-01-vi.png — /sales, Nhân viên bán hàng
             {
                 title: '1. Chốt báo giá',
@@ -112,7 +116,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '4 phút',
         updatedAt: '30/11/2026',
         packages: [PackageKey.INVENTORY, PackageKey.FINANCE],
-        permissions: [{ module: 'PURCHASE', action: 'view' }, { module: 'PURCHASE', action: 'create' }, { module: 'INVENTORY', action: 'view' }, { module: 'INVENTORY', action: 'create' }, { module: 'FINANCE', action: 'create' }],
+        permissions: [{ module: 'PURCHASE', action: 'view' }, { module: 'PURCHASE', action: 'create' }, { module: 'PURCHASE', action: 'update' }, { module: 'INVENTORY', action: 'view' }, { module: 'INVENTORY', action: 'create' }, { module: 'FINANCE', action: 'create' }],
         audience: ['Nhân viên mua hàng', 'Nhân viên kho', 'Kế toán'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
@@ -151,6 +155,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['INV-010', 'INV-013', 'FIN-013', 'COR-015', 'BP-004', 'FAQ-015', 'FAQ-018', 'FAQ-020', 'GLO-007', 'GLO-013'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Mua hàng tạo PO với PURCHASE:create và sửa PO với PURCHASE:update. Kế toán xem PO với PURCHASE:view và ghi khoản chi với FINANCE:create. Nếu thiếu nút được phân công, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): BP-002-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
                 title: '1. Tạo PO gộp từ yêu cầu',
@@ -358,6 +366,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['FIN-008', 'FIN-006', 'FIN-009', 'SAL-005', 'FAQ-025', 'FAQ-026', 'GLO-013'],
         deepLink: { label: 'Mở màn hình', path: '/finance' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán đọc đơn với SALES:view và ghi thu ở tab tài chính với FINANCE:create. Chuyển yêu cầu thay đổi SO cho Kinh doanh.",
+            },
             // TODO(KH-014 screenshot): BP-005-step-01-vi.png — /finance, Kế toán có quyền xem Dòng tiền
             {
                 title: '1. Xác định khoản phải thu',
@@ -423,6 +435,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['FIN-008', 'FIN-013', 'BP-002', 'COR-015', 'FAQ-020', 'GLO-013'],
         deepLink: { label: 'Mở màn hình', path: '/finance' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán xem PO với PURCHASE:view và ghi khoản thanh toán với FINANCE:create. Chuyển yêu cầu chỉnh thông tin PO cho Mua hàng có PURCHASE:update. Nếu thiếu nút thanh toán, liên hệ quản trị kiểm tra quyền.",
+            },
             // TODO(KH-014 screenshot): BP-006-step-01-vi.png — /finance, Kế toán có quyền xem Dòng tiền
             {
                 title: '1. Xác định khoản phải trả',
@@ -669,6 +685,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         related: ['COR-003', 'COR-004', 'SAL-001', 'SAL-005', 'SAL-006', 'MKT-001', 'BP-001', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/customers' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create để tạo hồ sơ và SALES:update để cập nhật. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): BP-010-step-01-vi.png — /customers, Nhân viên kinh doanh
             {
                 title: '1. Tiếp nhận và tạo hồ sơ khách hàng tiềm năng',
