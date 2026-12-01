@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import axios from 'axios';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
-import { SalesOrder } from '../../sales/sales-order.entity';
+import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
 import { DemoModeService } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
@@ -705,6 +705,10 @@ export class GhtkService {
         });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
 
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy, không thể tạo vận đơn hoặc thêm phí ưu tiên.');
+        }
+
         if (this.demoModeService.guard('GHTK', deliveryId)) {
             const mockTracking = `DEMO-GHTK-${deliveryId}-${Date.now()}`;
             delivery.tracking_code = mockTracking;
@@ -1129,8 +1133,11 @@ export class GhtkService {
      * Lấy link in nhãn vận đơn GHTK (trả về URL endpoint nội bộ proxy PDF có đính kèm token xác thực)
      */
     async getLabelUrl(deliveryId: number, pageSize: string = 'A6') {
-        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId } });
+        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId }, relations: ['sales_order'] });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy.');
+        }
         if (!delivery.tracking_code) throw new BadRequestException('Phiếu xuất kho chưa có mã vận đơn');
 
         // Trả về URL proxy nội bộ của ERP (đã tự động đính kèm Token GHTK bí mật)
@@ -1151,6 +1158,9 @@ export class GhtkService {
             relations: ['sales_order', 'sales_order.customer', 'items'],
         });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy.');
+        }
         if (!delivery.tracking_code) throw new BadRequestException('Phiếu xuất kho chưa có mã vận đơn');
 
         const { headers, cfg } = await this.getHeaders();
@@ -1419,7 +1429,7 @@ export class GhtkService {
      * Tra cứu trạng thái hành trình vận đơn
      */
     async getTracking(deliveryId: number) {
-        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId } });
+        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId }, relations: ['sales_order'] });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
         if (!delivery.tracking_code) {
             return {
@@ -1468,7 +1478,8 @@ export class GhtkService {
                 if (statusId !== undefined && !isNaN(statusId)) {
                     delivery.shipping_status_id = statusId;
                 }
-                if (statusId === 5 || statusId === 6) {
+                if ((statusId === 5 || statusId === 6) && delivery.status === 'PENDING_EXPORT'
+                    && delivery.sales_order?.status !== SalesOrderStatus.CANCELLED) {
                     delivery.status = 'SHIPPED';
                 }
                 await this.deliveryRepo.save(delivery);
