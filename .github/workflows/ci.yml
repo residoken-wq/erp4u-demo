@@ -56,6 +56,9 @@ jobs:
         working-directory: frontend
         run: npm test
 
+      - name: Validate Knowledge Hub Registry & Coverage
+        run: node scripts/kh-validate.mjs
+
       - name: Run Frontend Build
         run: |
           cd frontend
