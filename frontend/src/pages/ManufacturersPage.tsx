@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography } from 'antd';
+import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
@@ -9,6 +9,12 @@ const { Option } = Select;
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
 type StockDateRange = [Dayjs | null, Dayjs | null] | null;
+const SUPPLIER_PRICE_PERMISSION_MODULES = ['INVENTORY', 'PURCHASE'];
+const formatCurrencyValue = (raw: unknown): string => {
+  if (raw === null || raw === undefined || raw === '') return '-';
+  const num = Number(raw);
+  return Number.isFinite(num) ? `${num.toLocaleString()} ₫` : String(raw);
+};
 
 const ManufacturersPage: React.FC = () => {
   const [data, setData] = useState<any[]>([]);
@@ -21,9 +27,11 @@ const ManufacturersPage: React.FC = () => {
   const [currentManu, setCurrentManu] = useState<any>(null);
   
   // Data for Pricing
-  const [priceList, setPriceList] = useState([]);
+  const [priceList, setPriceList] = useState<any[]>([]);
+  const [routingPrices, setRoutingPrices] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]); 
   const { canView: canViewProcesses, canCreate: canSeedProcesses } = usePermission('PRODUCTION');
+  const { canDelete: canDeleteMaterialPrice } = usePermission(SUPPLIER_PRICE_PERMISSION_MODULES);
   const [processError, setProcessError] = useState('');
   const [processes, setProcesses] = useState<any[]>([]); 
   const [products, setProducts] = useState<any[]>([]); 
@@ -116,7 +124,14 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const loadPrices = async (id: number) => {
-      try { const res = await api.get(`/suppliers/${id}/prices`); setPriceList(res.data); } catch(e) { setPriceList([]); }
+      try {
+          const res = await api.get(`/suppliers/${id}`);
+          setPriceList(Array.isArray(res.data?.price_list) ? res.data.price_list : []);
+          setRoutingPrices(Array.isArray(res.data?.routings) ? res.data.routings : []);
+      } catch (e) {
+          setPriceList([]);
+          setRoutingPrices([]);
+      }
   };
 
   const loadSupplierStocks = async (id: number, dates: StockDateRange) => {
@@ -159,46 +174,85 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const handleRemovePrice = async (priceId: number) => {
-      await api.delete(`/suppliers/price/${priceId}`);
-      loadPrices(currentManu.id);
+      if (!canDeleteMaterialPrice) {
+          message.error('Bạn không có quyền xóa giá nguyên liệu');
+          return;
+      }
+      try {
+          await api.delete(`/suppliers/material-price/${priceId}`);
+          message.success('Đã xóa giá');
+          if (currentManu?.id) {
+              loadPrices(currentManu.id);
+          }
+      } catch (e) {
+          message.error('Lỗi xóa giá');
+      }
   };
 
   // --- FIX: RENDER TABLE AN TOÀN HƠN ---
-  const renderPriceTable = (type: string) => {
-      // Lọc dữ liệu theo tab
-      const data = priceList.filter((p:any) => type === 'MATERIAL' ? p.material_id : p.process_id);
-      
+  const renderPriceTable = (type: 'MATERIAL' | 'PROCESS') => {
+      if (type === 'PROCESS') {
+          return (
+              <div>
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="Giá gia công quản lý tại định tuyến sản phẩm"
+                    style={{ marginBottom: 12 }}
+                  />
+                  <List
+                    bordered
+                    dataSource={routingPrices}
+                    renderItem={(item: any) => {
+                        const matchedProcess = processes.find((p: any) => p.value === item.process_id);
+                        const processLabel = item.process?.name || matchedProcess?.label || item.step_name || (item.process_id ? `Công đoạn #${item.process_id}` : 'Công đoạn');
+                        const costText = formatCurrencyValue(item.cost ?? item.price);
+
+                        return (
+                          <List.Item>
+                            <List.Item.Meta
+                              title={
+                                <div>
+                                    <ExperimentOutlined /> <span style={{fontWeight:'bold'}}>{processLabel}</span>
+                                    <div style={{color:'#666', fontSize:12}}>
+                                        <TagsOutlined/> Áp dụng: {item.product ? (item.product.sku || item.product.name) : <span style={{color:'orange'}}>Chung (Tất cả SP)</span>}
+                                    </div>
+                                </div>
+                              }
+                              description={
+                                item.step_order != null
+                                  ? <Tag>Bước {item.step_order}</Tag>
+                                  : <span style={{fontSize:12,color:'#888'}}>Định tuyến sản phẩm</span>
+                              }
+                            />
+                            <div style={{fontWeight: 'bold', color: '#272F72', fontSize: 16}}>
+                                {costText}
+                            </div>
+                          </List.Item>
+                        );
+                    }}
+                  />
+              </div>
+          );
+      }
+
+      const materialPrices = priceList.filter((p: any) => Boolean(p.material_id));
+
       return (
           <List
             bordered
-            dataSource={data}
+            dataSource={materialPrices}
             renderItem={(item: any) => {
-                // Logic hiển thị tiêu đề an toàn (Safe Title)
-                let titleNode;
-                if (type === 'MATERIAL') {
-                    if (item.material) {
-                        titleNode = <span><AppstoreOutlined /> {item.material.name} ({item.material.code})</span>;
-                    } else {
-                        titleNode = <span style={{color:'red'}}><WarningOutlined/> Dữ liệu lỗi (ID: {item.material_id})</span>;
-                    }
-                } else {
-                    // PROCESS
-                    if (item.process) {
-                        titleNode = (
-                            <div>
-                                <ExperimentOutlined /> <span style={{fontWeight:'bold'}}>{item.process.name}</span>
-                                <div style={{color:'#666', fontSize:12}}>
-                                    <TagsOutlined/> Áp dụng: {item.product ? item.product.sku : <span style={{color:'orange'}}>Chung (Tất cả SP)</span>}
-                                </div>
-                            </div>
-                        );
-                    } else {
-                        titleNode = <span style={{color:'red'}}><WarningOutlined/> Dữ liệu lỗi (ID: {item.process_id})</span>;
-                    }
-                }
+                const titleNode = item.material
+                    ? <span><AppstoreOutlined /> {item.material.name} ({item.material.code})</span>
+                    : <span style={{color:'red'}}><WarningOutlined/> Dữ liệu lỗi (ID: {item.material_id})</span>;
+                const priceText = formatCurrencyValue(item.price);
+                const itemActions = canDeleteMaterialPrice
+                    ? [<Popconfirm key="delete" title="Xóa?" onConfirm={()=>handleRemovePrice(item.id)}><a style={{color:'red'}}>Xóa</a></Popconfirm>]
+                    : undefined;
 
                 return (
-                  <List.Item actions={[<Popconfirm title="Xóa?" onConfirm={()=>handleRemovePrice(item.id)}><a style={{color:'red'}}>Xóa</a></Popconfirm>]}>
+                  <List.Item actions={itemActions}>
                     <List.Item.Meta
                       title={titleNode}
                       description={
@@ -214,7 +268,7 @@ const ManufacturersPage: React.FC = () => {
                       }
                     />
                     <div style={{fontWeight: 'bold', color: '#272F72', fontSize: 16}}>
-                        {Number(item.price).toLocaleString()} ₫
+                        {priceText}
                     </div>
                   </List.Item>
                 );
@@ -259,7 +313,7 @@ const ManufacturersPage: React.FC = () => {
 
         {/* DRAWER CHI TIẾT NHÀ GIA CÔNG */}
         <Drawer title={`Chi tiết Nhà Gia Công: ${currentManu?.name}`} width={800} open={priceDrawerOpen} onClose={()=>setPriceDrawerOpen(false)}>
-            <Tabs activeKey={activePriceTab} onChange={setActivePriceTab} items={[
+            <Tabs activeKey={activePriceTab} onChange={(key) => { setActivePriceTab(key); setSelItemId(null); setSelProductId(null); }} items={[
                 { 
                     key: 'PROCESS', label: 'Giá Gia Công', icon: <ExperimentOutlined />,
                     children: (
