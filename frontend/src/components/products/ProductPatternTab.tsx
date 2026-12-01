@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Form, Input, InputNumber, Button, Table, Row, Col, Card, Upload, message, Divider, Space, Typography, Modal, List } from 'antd';
 import { UploadOutlined, PlusOutlined, DeleteOutlined, CalculatorOutlined, SaveOutlined, CopyOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { API_URL } from '../../config';
 import UnifiedDesignWorkflow from '../production/UnifiedDesignWorkflow';
 
@@ -13,6 +14,7 @@ interface ProductPatternTabProps {
 
 const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) => {
     const [loading, setLoading] = useState(false);
+    const { canView: canViewDesign, canCreate: canCreateDesign, canUpdate: canUpdateDesign } = usePermission(['PRODUCT', 'PRODUCTION']);
     const [imageUrl, setImageUrl] = useState<string>('');
     const [details, setDetails] = useState<any[]>([]); // Danh sách chi tiết rập
     const [form] = Form.useForm();
@@ -37,6 +39,10 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     }, [editingItem]);
 
     const fetchDesignsByCategory = async () => {
+        if (!canViewDesign) {
+            message.warning('Cần quyền PRODUCT:view hoặc PRODUCTION:view để xem sơ đồ.');
+            return;
+        }
         if (!editingItem?.category_id) {
             message.warning('Sản phẩm chưa có Danh mục!');
             return;
@@ -44,7 +50,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
         try {
             const res = await api.get(`/designs/print-designs?category_id=${editingItem.category_id}`);
             // Filter out current product's designs
-            const filtered = res.data.filter((d: any) => d.product_id !== editingItem.id);
+            const filtered = Array.isArray(res.data) ? res.data.filter((d: any) => d.product_id !== editingItem.id) : [];
             setCategoryDesigns(filtered);
             setIsCopyModalVisible(true);
         } catch (e) {
@@ -53,6 +59,10 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     };
 
     const handleCopyDesign = async (design: any) => {
+        if (!canCreateDesign) {
+            message.warning('Cần quyền PRODUCT:create hoặc PRODUCTION:create để sao chép sơ đồ.');
+            return;
+        }
         try {
             const dataToSave = {
                 code: `SD-${Date.now()}`,
@@ -72,11 +82,15 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     };
 
     const fetchPrintDesigns = async () => {
+        if (!canViewDesign) {
+            setPrintDesigns([]);
+            return;
+        }
         try {
             const res = await api.get(`/designs/print-designs?product_id=${editingItem.id}`);
-            setPrintDesigns(res.data);
+            setPrintDesigns(Array.isArray(res.data) ? res.data : []);
         } catch (e) {
-            console.error('Error fetching print designs', e);
+            setPrintDesigns([]);
         }
     };
     
@@ -296,8 +310,12 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
             size="small"
             extra={
                 <Space>
-                    <Button type="default" icon={<CopyOutlined />} onClick={fetchDesignsByCategory}>Copy Sơ đồ từ SP cùng loại</Button>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingMarker(null); setIsStandaloneModalVisible(true); }}>Tạo Sơ đồ Marker</Button>
+                    {canCreateDesign && (
+                        <>
+                            <Button type="default" icon={<CopyOutlined />} onClick={fetchDesignsByCategory}>Copy Sơ đồ từ SP cùng loại</Button>
+                            <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingMarker(null); setIsStandaloneModalVisible(true); }}>Tạo Sơ đồ Marker</Button>
+                        </>
+                    )}
                 </Space>
             }
         >
@@ -313,7 +331,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
                     { title: 'Khách hàng', render: (r: any) => r.customer?.name || '-' },
                     { title: 'Loại', dataIndex: 'type' },
                     { title: 'SL Mặt vải', render: (r: any) => r.tech_pack?.faces?.length || 0 },
-                    { title: 'Thao tác', render: (r: any) => <Button type="link" onClick={() => { setEditingMarker(r); setIsStandaloneModalVisible(true); }}>Sửa</Button> }
+                    { title: 'Thao tác', render: (r: any) => canUpdateDesign ? <Button type="link" onClick={() => { setEditingMarker(r); setIsStandaloneModalVisible(true); }}>Sửa</Button> : null }
                 ]}
             />
         </Card>
@@ -363,7 +381,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
                 columns={[
                     { title: 'Sản phẩm', render: (r: any) => `${r.product?.sku || ''} - ${r.product?.name || ''}` },
                     { title: 'Tên Sơ đồ', dataIndex: 'name' },
-                    { title: 'Thao tác', render: (r: any) => <Button type="primary" size="small" onClick={() => handleCopyDesign(r)}>Sao chép</Button> }
+                    { title: 'Thao tác', render: (r: any) => canCreateDesign ? <Button type="primary" size="small" onClick={() => handleCopyDesign(r)}>Sao chép</Button> : null }
                 ]}
             />
         </Modal>

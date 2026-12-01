@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, BankOutlined, DollarOutlined, AppstoreOutlined, CalendarOutlined, StarFilled, StarOutlined, ShopOutlined, LinkOutlined, ReloadOutlined, HistoryOutlined, MoreOutlined, FilterOutlined, EnvironmentOutlined, PhoneOutlined, MailOutlined, FileTextOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import RichTextEditor from '../components/common/RichTextEditor';
@@ -22,6 +23,9 @@ const SuppliersPage: React.FC = () => {
 
     // DRAWER PRICE STATE
     const [priceDrawerOpen, setPriceDrawerOpen] = useState(false);
+    const canViewPO = usePermission('PURCHASE', 'view');
+    const canPay = usePermission('FINANCE', 'create');
+    const [poError, setPOError] = useState('');
     const [currentSupplier, setCurrentSupplier] = useState<any>(null);
     const [priceList, setPriceList] = useState<any[]>([]);
     const [materials, setMaterials] = useState<any[]>([]);
@@ -40,14 +44,16 @@ const SuppliersPage: React.FC = () => {
         try {
             const res = await api.get('/suppliers');
             setData(Array.isArray(res.data) ? res.data : []);
-            // Load NPL
-            const resMat = await api.get('/materials');
-            if (Array.isArray(resMat.data)) setMaterials(resMat.data.map((m: any) => ({ label: `${m.code} - ${m.name} (${m.unit})`, value: m.id })));
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => {
+        fetchData();
+        api.get('/lookups/materials').then(({ data }) => {
+            setMaterials(data.map((m: any) => ({ label: m.code + ' - ' + m.name + ' (' + m.unit + ')', value: m.id })));
+        }).catch(() => message.error('Lỗi tải nguyên liệu'));
+    }, []);
 
     // 2. Main CRUD
     const handleSave = async (values: any) => {
@@ -85,12 +91,17 @@ const SuppliersPage: React.FC = () => {
     };
 
     const loadPOs = async (supplierId: number) => {
+        setSupplierPOs([]);
+        setPOError('');
+        if (!canViewPO || !supplierId) return;
         try {
             // Fallback to fetch all and filter if no endpoint
             const res = await api.get('/purchasing');
             const all = Array.isArray(res.data) ? res.data : [];
             setSupplierPOs(all.filter((p: any) => p.supplier_id === supplierId || p.supplier?.id === supplierId));
-        } catch (e) { }
+        } catch (error: any) {
+            setPOError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để xem đơn mua.' : 'Lỗi tải đơn mua.');
+        }
     }
 
     const [supplierTransactions, setSupplierTransactions] = useState<any[]>([]);
@@ -196,7 +207,7 @@ const SuppliersPage: React.FC = () => {
                     <div style={{ fontWeight: 'bold', color: Number(v) > 0 ? '#cf1322' : '#52c41a' }}>
                         {Number(v || 0).toLocaleString()} <small>₫</small>
                     </div>
-                    {Number(v) > 0 && <Button type="link" size="small" style={{ padding: 0, height: 'auto', fontSize: 12 }} onClick={() => openDebtModal(r)}>Thanh toán ngay</Button>}
+                    {canViewPO && canPay && Number(v) > 0 && <Button type="link" size="small" style={{ padding: 0, height: 'auto', fontSize: 12 }} onClick={() => openDebtModal(r)}>Thanh toán ngay</Button>}
                 </div>
             )
         },
@@ -208,7 +219,7 @@ const SuppliersPage: React.FC = () => {
                         <Button type="text" icon={<DollarOutlined style={{ color: '#52c41a' }} />} onClick={() => openPriceList(r)} />
                     </Tooltip>
                     <Tooltip title="Công nợ">
-                        <Button type="text" icon={<BankOutlined style={{ color: '#faad14' }} />} onClick={() => openDebtModal(r)} />
+                        {canViewPO && canPay && <Button type="text" icon={<BankOutlined style={{ color: '#faad14' }} />} onClick={() => openDebtModal(r)} />}
                     </Tooltip>
                     <Tooltip title="Copy Link Portal">
                         <Button type="text" icon={<LinkOutlined style={{ color: '#722ed1' }} />} onClick={async () => {
@@ -263,6 +274,7 @@ const SuppliersPage: React.FC = () => {
     const [allocations, setAllocations] = useState<Record<number, number>>({});
 
     const openDebtModal = async (supplier: any) => {
+        if (!canViewPO || !canPay) return;
         setCurrentSupplier(supplier);
         setIsDebtModalOpen(true);
         // Fetch Unpaid POs
@@ -308,13 +320,14 @@ const SuppliersPage: React.FC = () => {
         { title: 'SĐT', dataIndex: 'phone' },
         {
             title: 'Hành động', key: 'act', align: 'right' as const,
-            render: (_: any, r: any) => (
+            render: (_: any, r: any) => canViewPO && canPay && (
                 <Button type="primary" size="small" icon={<DollarOutlined />} onClick={() => openDebtModal(r)}>Thanh Toán</Button>
             )
         }
     ];
 
     const handleBulkPayment = async () => {
+        if (!canViewPO || !canPay) return;
         try {
             const allocationData = selectedDebtPOs.map((p: any) => ({
                 po_id: p.id,
@@ -431,7 +444,7 @@ const SuppliersPage: React.FC = () => {
                                         ...columns.slice(0, 3), // Reuse first 3 refined columns
                                         {
                                             title: 'Hành động', key: 'act', align: 'right' as const, width: 120,
-                                            render: (_: any, r: any) => <Button type="primary" size="small" icon={<DollarOutlined />} onClick={() => openDebtModal(r)}>Thanh Toán</Button>
+                                            render: (_: any, r: any) => canViewPO && canPay && <Button type="primary" size="small" icon={<DollarOutlined />} onClick={() => openDebtModal(r)}>Thanh Toán</Button>
                                         }
                                     ]}
                                     loading={loading}
@@ -544,14 +557,15 @@ const SuppliersPage: React.FC = () => {
                             children: (
                                 <div>
                                     <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between' }}>
-                                        <Radio.Group value={historyMode} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
-                                            <Radio.Button value="PO">Đơn Mua Hàng (PO)</Radio.Button>
+                                        <Radio.Group value={canViewPO && !poError ? historyMode : "TRANS"} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
+                                            <Radio.Button value="PO" disabled={!canViewPO || !!poError}>Đơn Mua Hàng (PO)</Radio.Button>
                                             <Radio.Button value="TRANS">Giao Dịch (Phiếu Chi)</Radio.Button>
                                         </Radio.Group>
                                         <Button size="small" icon={<ReloadOutlined />} onClick={() => { loadPOs(editingItem?.id); loadTransactions(editingItem?.id); }}>Tải lại</Button>
                                     </div>
 
-                                    {historyMode === 'PO' ? (
+                                    {(!canViewPO || poError) && <p>{poError || 'Cần quyền PURCHASE:view để xem đơn mua.'}</p>}
+                                    {canViewPO && !poError && historyMode === 'PO' ? (
                                         <Table
                                             rowKey="id"
                                             size="small"

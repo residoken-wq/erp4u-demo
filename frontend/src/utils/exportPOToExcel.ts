@@ -1,5 +1,4 @@
-import ExcelJS from 'exceljs';
-import { saveAs } from 'file-saver';
+import type { Borders, Cell, Row, Workbook } from 'exceljs';
 import dayjs from 'dayjs';
 
 export const exportPOToExcel = async (
@@ -7,7 +6,14 @@ export const exportPOToExcel = async (
     editingItems: any[],
     packingList: any[]
 ) => {
-    const workbook = new ExcelJS.Workbook();
+    const [{ default: ExcelJSMod }, fileSaverMod] = await Promise.all([
+        import('exceljs'),
+        import('file-saver')
+    ]);
+    const ExcelJS: any = (ExcelJSMod as any)?.default || ExcelJSMod;
+    const saveAs: any = fileSaverMod.saveAs || (fileSaverMod as any)?.default?.saveAs || (fileSaverMod as any)?.default;
+
+    const workbook: Workbook = new ExcelJS.Workbook();
     workbook.creator = 'ERP4U';
     workbook.created = new Date();
 
@@ -17,7 +23,7 @@ export const exportPOToExcel = async (
     // --- Bảng Màu ---
     const headerBgColor = 'FF1677FF'; // Ant Design Primary Blue
     const headerFontColor = 'FFFFFFFF'; // Trắng
-    const borderStyle: Partial<ExcelJS.Borders> = {
+    const borderStyle: Partial<Borders> = {
         top: { style: 'thin' },
         left: { style: 'thin' },
         bottom: { style: 'thin' },

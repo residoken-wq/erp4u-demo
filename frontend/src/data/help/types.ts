@@ -33,6 +33,8 @@ interface HelpTopicContent {
     deepLink?: {
         label: string;
         path: string;
+        /** List page to open when the context route needs a record ID. */
+        fallbackPath?: string;
     };
     relatedTopics?: string[];
 }

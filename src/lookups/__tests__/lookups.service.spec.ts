@@ -14,6 +14,7 @@ import { Project } from '../../projects/entities/project.entity';
 import { Task } from '../../tasks/task.entity';
 
 describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => {
+  let module: TestingModule;
   let service: LookupsService;
 
   const createMockQueryBuilder = (result: any[]) => {
@@ -120,7 +121,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
       ),
     };
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         LookupsService,
         { provide: getRepositoryToken(User), useValue: mockUserRepo },
@@ -136,6 +137,10 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     }).compile();
 
     service = module.get<LookupsService>(LookupsService);
+  });
+
+  afterEach(async () => {
+    await module.close();
   });
 
   it('getUsers returns only allowed fields (id, full_name, username)', async () => {

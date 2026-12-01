@@ -394,7 +394,7 @@ const PlanningPage: React.FC = () => {
                             type="primary" 
                             ghost
                             icon={<ShoppingCartOutlined />}
-                            onClick={handleGeneratePo}
+                            onClick={() => handleGeneratePo()}
                             loading={loading}
                         >
                             Phát Hành Các PO (Gate 4)

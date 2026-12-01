@@ -1,5 +1,5 @@
 import { Public } from '../auth/public.decorator';
-import { Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
@@ -13,9 +13,10 @@ import { SystemConfig } from '../system/system-config.entity';
 import * as crypto from 'crypto';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
-import { RateLimitService } from '../common/security/rate-limit';
+import { RateLimit, RateLimitGuard, RateLimitService } from '../common/security/rate-limit';
 
 @Controller('public/portal')
+@UseGuards(RateLimitGuard)
 export class PortalController {
     constructor(
         @InjectRepository(Customer)
@@ -100,9 +101,12 @@ export class PortalController {
             );
         }
 
-        const email = body.email?.trim()?.toLowerCase();
+        const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
         if (!email) {
             throw new HttpException('Email không được bỏ trống', HttpStatus.BAD_REQUEST);
+        }
+        if (email.length > 255 || !email.includes('@')) {
+            throw new HttpException('Email không hợp lệ', HttpStatus.BAD_REQUEST);
         }
 
         // Validate email exists in customers table or customer_contacts table
@@ -122,34 +126,24 @@ export class PortalController {
             }
         }
 
-        if (!customer) {
-            throw new HttpException(
-                'Email không tồn tại trong hệ thống. Vui lòng liên hệ sales để được đăng ký.',
-                HttpStatus.NOT_FOUND
-            );
-        }
+        if (customer) {
+            // Generate 6-digit OTP
+            const otpCode = String(crypto.randomInt(100000, 1000000));
+            const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
-        // Generate 6-digit OTP
-        const otpCode = String(Math.floor(100000 + Math.random() * 900000));
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+            // Save OTP
+            try {
+                const otp = this.otpRepo.create({
+                    email,
+                    otp_code: otpCode,
+                    customer_id: customer.id,
+                    is_used: false,
+                    expires_at: expiresAt,
+                });
+                await this.otpRepo.save(otp);
 
-        // Save OTP
-        try {
-            const otp = this.otpRepo.create({
-                email,
-                otp_code: otpCode,
-                customer_id: customer.id,
-                is_used: false,
-                expires_at: expiresAt,
-            });
-            await this.otpRepo.save(otp);
-        } catch (error) {
-            console.error('Error saving OTP:', error);
-            throw new HttpException('Lỗi server khi tạo OTP', HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-
-        // Send OTP email
-        const htmlContent = `
+                // Send OTP email
+                const htmlContent = `
             <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 460px; margin: 0 auto; padding: 30px; background: #fff;">
                 <div style="text-align: center; margin-bottom: 24px;">
                     <h1 style="color: #23A7D3; font-size: 24px; margin: 0;">ERP4U</h1>
@@ -174,16 +168,19 @@ export class PortalController {
             </div>
         `;
 
-        await this.emailService.sendMail(
-            email,
-            '[ERP4U] Mã xác thực đăng nhập Cổng Đối Tác',
-            htmlContent
-        );
+                await this.emailService.sendMail(
+                    email,
+                    '[ERP4U] Mã xác thực đăng nhập Cổng Đối Tác',
+                    htmlContent
+                );
+            } catch (error) {
+                console.error('Error saving or sending OTP:', error);
+            }
+        }
 
         return {
             success: true,
             message: 'Mã OTP đã được gửi đến email của bạn',
-            customer_name: customer.name, // For display on frontend
         };
     }
 
@@ -192,10 +189,11 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:verify-otp:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('verify-otp')
     async verifyOtp(@Body() body: { email: string; otp_code: string }) {
-        const email = body.email?.trim()?.toLowerCase();
-        const otpCode = body.otp_code?.trim();
+        const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+        const otpCode = typeof body?.otp_code === 'string' ? body.otp_code.trim() : '';
 
         if (!email || !otpCode) {
             throw new HttpException('Email và mã OTP không được bỏ trống', HttpStatus.BAD_REQUEST);
@@ -217,7 +215,9 @@ export class PortalController {
             }
 
             // Check if OTP code matches
-            if (activeOtp.otp_code !== otpCode) {
+            const suppliedCode = Buffer.from(otpCode);
+            const storedCode = Buffer.from(activeOtp.otp_code);
+            if (suppliedCode.length !== storedCode.length || !crypto.timingSafeEqual(suppliedCode, storedCode)) {
                 const failKey = this.rateLimitService.buildKey('portal_otp_fail', String(activeOtp.id));
                 const maxFails = this.rateLimitService.getPortalOtpVerifyMax();
                 const record = await this.rateLimitService.recordFailure(failKey, 15 * 60 * 1000);
@@ -225,7 +225,11 @@ export class PortalController {
                 if (record.count >= maxFails) {
                     // Invalidate OTP immediately upon reaching max failed attempts
                     activeOtp.is_used = true;
-                    await this.otpRepo.save(activeOtp);
+                    if (typeof this.otpRepo.update === 'function') {
+                        await this.otpRepo.update({ id: activeOtp.id, is_used: false }, { is_used: true });
+                    } else {
+                        await this.otpRepo.save(activeOtp);
+                    }
                     throw new HttpException(
                         'Mã OTP đã bị vô hiệu do nhập sai quá 5 lần. Vui lòng yêu cầu mã mới.',
                         HttpStatus.UNAUTHORIZED,
@@ -235,9 +239,29 @@ export class PortalController {
                 throw new HttpException('Mã OTP không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
             }
 
-            // Mark OTP as used
+            // Mark OTP as used atomically
+            let updateSuccess = true;
+            if (typeof this.otpRepo.update === 'function') {
+                const consumed = await this.otpRepo.update(
+                    {
+                        id: activeOtp.id,
+                        is_used: false,
+                        expires_at: MoreThan(new Date()),
+                    },
+                    {
+                        is_used: true,
+                    }
+                );
+                updateSuccess = consumed?.affected === 1;
+            } else {
+                activeOtp.is_used = true;
+                await this.otpRepo.save(activeOtp);
+            }
+
+            if (!updateSuccess) {
+                throw new HttpException('Mã OTP không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
+            }
             activeOtp.is_used = true;
-            await this.otpRepo.save(activeOtp);
 
             // Find customer
             const customer = await this.customerRepo.findOne({ where: { id: activeOtp.customer_id } });
@@ -393,6 +417,7 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:reorder:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('reorder/:slug')
     async reorder(
         @Param('slug') slug: string,
@@ -518,6 +543,7 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:promotion-order:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('promotion/:slug/:id/order')
     async orderFromPromotion(
         @Param('slug') slug: string,
@@ -668,6 +694,7 @@ export class PortalController {
     // ============================================================
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @RateLimit({ prefix: 'portal:custom-order:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('custom-order/:slug')
     async createCustomOrder(
         @Param('slug') slug: string,

@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import DOMPurify, { type Config } from 'dompurify';
 
 export function getDOMPurify() {
   const win = typeof window !== 'undefined' ? window : (globalThis as any).window;
@@ -35,7 +35,7 @@ export function sanitizeClientHtml(html: string | null | undefined, profile: 'ba
   }
 
   if (profile === 'rich') {
-    const richConfig: DOMPurify.Config = {
+    const richConfig: Config = {
       USE_PROFILES: { html: true },
       ADD_ATTR: [
         'border',
@@ -72,7 +72,7 @@ export function sanitizeClientHtml(html: string | null | undefined, profile: 'ba
     return purify.sanitize(html, richConfig) as string;
   }
 
-  const basicConfig: DOMPurify.Config = {
+  const basicConfig: Config = {
     ALLOWED_TAGS: [
       'p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'ul', 'ol', 'li',
       'h1', 'h2', 'h3', 'h4', 'blockquote', 'pre', 'code', 'span',

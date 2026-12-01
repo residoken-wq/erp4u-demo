@@ -110,6 +110,8 @@ const ProductsPage: React.FC = () => {
 
     // Permission State
     const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('PRODUCT');
+    const { canView: canViewProduction, canCreate: canSyncBooking } = usePermission('PRODUCTION');
+    const [processError, setProcessError] = useState('');
 
     // Booking Detail State
     const [bookingDetailModalOpen, setBookingDetailModalOpen] = useState(false);
@@ -119,6 +121,7 @@ const ProductsPage: React.FC = () => {
     const [bookingDetailFilter, setBookingDetailFilter] = useState<'ALL' | 'CONFIRMED'>('ALL');
 
     const fetchBookingsBySku = async (sku: string, filter: 'ALL' | 'CONFIRMED' = 'ALL') => {
+        if (!canViewProduction) return;
         setBookingDetailLoading(true);
         setBookingDetailFilter(filter);
         try {
@@ -126,7 +129,9 @@ const ProductsPage: React.FC = () => {
             const all = Array.isArray(res.data) ? res.data : [];
             setBookingDetailData(filter === 'CONFIRMED' ? all.filter((d: any) => d.booking_status === 'CONFIRMED') : all);
         } catch (e) {
-            message.error('Lỗi tải danh sách booking');
+            setBookingDetailData([]);
+            setBookingDetailModalOpen(false);
+            message.error((e as { response?: { status?: number } }).response?.status === 403 ? 'Cần quyền PRODUCTION:view để xem danh sách booking.' : 'Lỗi tải danh sách booking');
         }
         setBookingDetailLoading(false);
     };
@@ -145,13 +150,13 @@ const ProductsPage: React.FC = () => {
             const res = await api.get(`/products`);
             setData(Array.isArray(res.data) ? res.data : []);
 
-            const resCat = await api.get(`/categories`);
+            const resCat = await api.get('/lookups/categories');
             const sortedCategories = Array.isArray(resCat.data)
                 ? resCat.data.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''))
                 : [];
             setCategories(sortedCategories);
 
-            const resMat = await api.get(`/materials`);
+            const resMat = await api.get('/lookups/materials');
             const normalizedMaterials = Array.isArray(resMat.data)
                 ? resMat.data.map(m => ({
                     value: m.id,
@@ -160,11 +165,9 @@ const ProductsPage: React.FC = () => {
                 : [];
             setMaterials(normalizedMaterials);
 
-            const resSup = await api.get(`/suppliers`);
+            const resSup = await api.get('/lookups/suppliers');
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
 
-            const resProc = await api.get(`/processes`);
-            setProcesses(Array.isArray(resProc.data) ? resProc.data : []);
 
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
@@ -173,11 +176,28 @@ const ProductsPage: React.FC = () => {
     useEffect(() => { fetchData(); }, []);
 
     useEffect(() => {
+        setProcesses([]);
+        setProcessError('');
+        if (!canViewProduction) return;
+        let active = true;
+        api.get('/processes').then(({ data }) => {
+            if (active) setProcesses(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setProcessError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để chọn công đoạn.' : 'Lỗi tải công đoạn.');
+        });
+        return () => { active = false; };
+    }, [canViewProduction]);
+
+    useEffect(() => {
         // Luôn fetch booking stats để cập nhật số liệu chính xác nhất
         fetchBookingStats(filterMonth);
-    }, [filterMonth]);
+    }, [filterMonth, canViewProduction]);
 
-    const fetchBookingStats = async (monthStr: string) => {
+    const fetchBookingStats = async (monthStr: string | null) => {
+        if (!canViewProduction) {
+            setBookingStats({});
+            return;
+        }
         setStatsLoading(true);
         try {
             let url = `/planning/booking-stats`;
@@ -188,7 +208,8 @@ const ProductsPage: React.FC = () => {
             const res = await api.get(url);
             setBookingStats(res.data || {});
         } catch (e) {
-            message.error('Lỗi tải thống kê booking');
+            setBookingStats({});
+            message.error((e as { response?: { status?: number } }).response?.status === 403 ? 'Cần quyền PRODUCTION:view để tải thống kê booking.' : 'Lỗi tải thống kê booking');
         }
         setStatsLoading(false);
     };
@@ -656,7 +677,7 @@ const ProductsPage: React.FC = () => {
                 return (
                     <span style={{ color: val > 0 ? '#fa8c16' : '#d9d9d9' }}>
                         {val.toLocaleString()}
-                        {val > 0 && !filterMonth && (
+                        {canViewProduction && val > 0 && !filterMonth && (
                             <Tooltip title="Xem danh sách đơn hàng đã book">
                                 <EyeOutlined
                                     style={{ marginLeft: 6, cursor: 'pointer', color: '#272F72' }}
@@ -681,7 +702,7 @@ const ProductsPage: React.FC = () => {
                 return (
                     <span style={{ color: val > 0 ? '#52c41a' : '#d9d9d9', fontWeight: val > 0 ? 'bold' : 'normal' }}>
                         {val.toLocaleString()}
-                        {val > 0 && !filterMonth && (
+                        {canViewProduction && val > 0 && !filterMonth && (
                             <Tooltip title="Xem danh sách đơn hàng đã duyệt">
                                 <EyeOutlined
                                     style={{ marginLeft: 6, cursor: 'pointer', color: '#52c41a' }}
@@ -982,6 +1003,8 @@ const ProductsPage: React.FC = () => {
                         <DatePicker
                             picker="month"
                             placeholder="Lọc Booking (Tháng/Năm)"
+                            disabled={!canViewProduction}
+                            title={!canViewProduction ? 'Cần quyền PRODUCTION:view để lọc booking.' : undefined}
                             onChange={(date, dateString) => setFilterMonth(Array.isArray(dateString) ? dateString[0] : dateString)}
                             allowClear
                             style={{ width: 220 }}
@@ -990,7 +1013,7 @@ const ProductsPage: React.FC = () => {
                         {canViewCost && (
                             <>
                                 <Button icon={<SyncOutlined />} onClick={handleCalculateAllCosts}>Cập nhật tất cả giá</Button>
-                                <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>
+                                {canSyncBooking && <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>}
                             </>
                         )}
                         <Dropdown menu={printMenuProps} placement="bottomRight">
@@ -1308,6 +1331,8 @@ const ProductsPage: React.FC = () => {
                         key: '3', label: <span><ExperimentOutlined /> Quy Trình Gia Công</span>,
                         disabled: !editingItem,
                         children: (
+                            <>
+                            {(!canViewProduction || processError) && <p>{processError || 'Cần quyền PRODUCTION:view để chọn công đoạn.'}</p>}
                             <ProductRoutingTab
                                 editingItem={editingItem}
                                 routings={routings}
@@ -1316,6 +1341,7 @@ const ProductsPage: React.FC = () => {
                                 fetchDetailData={fetchDetailData}
                                 setRoutings={setRoutings}
                             />
+                            </>
                         )
                     },
                     {

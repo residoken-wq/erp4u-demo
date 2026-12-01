@@ -143,7 +143,6 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
             {/* Video Banner if topic has video */}
             {(topic.youtubeId || topic.videoUrl) && (
                 <div
-                    onClick={() => setIsVideoOpen(true)}
                     style={{
                         background: 'linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%)',
                         border: '1px solid #fecdd3',
@@ -153,7 +152,6 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
-                        cursor: 'pointer',
                         boxShadow: '0 2px 8px rgba(239, 68, 68, 0.08)',
                         transition: 'all 0.2s ease'
                     }}
@@ -187,6 +185,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     <Button
                         type="primary"
                         danger
+                        onClick={() => setIsVideoOpen(true)}
                         style={{ borderRadius: 8, fontWeight: 600 }}
                     >
                         Xem Video
@@ -212,7 +211,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
 
             {topic.steps && topic.steps.length >= 3 && (
                 <nav aria-label="Mục lục" style={{ marginBottom: 24 }}>
-                    <Title level={5}>Mục lục</Title>
+                    <strong>Mục lục</strong>
                     <ol>
                         {topic.steps.map((step, index) => (
                             <li key={index}><a href={`#help-step-${index + 1}`}>{step.title}</a></li>
@@ -224,7 +223,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
             {/* Steps Content */}
             {topic.steps && topic.steps.length > 0 && (
                 <div style={{ marginBottom: 32 }}>
-                    <Title level={4} style={{ color: '#0f172a', marginBottom: 20 }}>
+                    <Title level={3} style={{ color: '#0f172a', marginBottom: 20 }}>
                         📋 Các bước thực hiện chi tiết
                     </Title>
 
@@ -260,9 +259,9 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                                     </div>
 
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>
+                                        <h4 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '0 0 8px' }}>
                                             {step.title}
-                                        </div>
+                                        </h4>
 
                                         <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, marginBottom: step.tip || step.warning ? 12 : 0 }}>
                                             {typeof step.description === 'string' ? (
@@ -341,7 +340,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     <Button
                         type="primary"
                         icon={<ArrowRightOutlined />}
-                        onClick={() => navigate(topic.deepLink!.path)}
+                        onClick={() => navigate(topic.deepLink!.fallbackPath ?? topic.deepLink!.path)}
                         style={{
                             background: '#2563eb',
                             borderColor: '#2563eb',
@@ -411,7 +410,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
 
             {relatedTopics.length > 0 && (
                 <section aria-labelledby="help-related-title">
-                    <Title level={4} id="help-related-title">Bài liên quan</Title>
+                    <Title level={3} id="help-related-title">Bài liên quan</Title>
                     <ul>
                         {relatedTopics.map(related => (
                             <li key={related.id}><Link to={helpArticlePath(related.id)}>{related.title}</Link></li>

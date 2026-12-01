@@ -8,6 +8,7 @@ import {
     EyeOutlined, DollarOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 
 const { Title, Text } = Typography;
 
@@ -38,15 +39,25 @@ export default function WebsiteProductsPage() {
         setLoading(true);
         try {
             const res = await api.get('/products');
-            setProducts(res.data);
-        } catch (error) {
-            message.error('Không thể tải danh sách sản phẩm');
+            setProducts(Array.isArray(res.data) ? res.data : []);
+        } catch (error: any) {
+            if (error.response?.status === 403) {
+                message.error('Bạn không có quyền xem danh sách sản phẩm (yêu cầu PRODUCT:view).');
+            } else if (error.response?.status === 402) {
+                message.warning('Tính năng Website yêu cầu kích hoạt gói WEBSITE. Vui lòng liên hệ quản trị viên.');
+            } else {
+                message.error('Không thể tải danh sách sản phẩm');
+            }
         } finally {
             setLoading(false);
         }
     };
 
     const handleToggleWebsite = async (product: Product, checked: boolean) => {
+        if (!canUpdate) {
+            message.error('Cần quyền PRODUCT:update để thay đổi hiển thị website.');
+            return;
+        }
         try {
             await api.put(`/products/${product.id}`, {
                 show_on_website: checked
@@ -61,6 +72,10 @@ export default function WebsiteProductsPage() {
     };
 
     const handleUpdatePrice = async (id: number, price: number) => {
+        if (!canUpdate) {
+            message.error('Cần quyền PRODUCT:update để cập nhật giá website.');
+            return;
+        }
         try {
             await api.put(`/products/${id}`, { website_price: price });
             setProducts(products.map(p =>
@@ -74,6 +89,10 @@ export default function WebsiteProductsPage() {
     };
 
     const handleUpdateOrder = async (id: number, order: number) => {
+        if (!canUpdate) {
+            message.error('Cần quyền PRODUCT:update để thay đổi thứ tự.');
+            return;
+        }
         try {
             await api.put(`/products/${id}`, { website_order: order });
             setProducts(products.map(p =>
@@ -88,6 +107,7 @@ export default function WebsiteProductsPage() {
         return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
     };
 
+    const canUpdate = usePermission('PRODUCT', 'update');
     const [showOnlyWebsite, setShowOnlyWebsite] = useState(false);
 
     const filteredProducts = products.filter(p =>
@@ -141,21 +161,25 @@ export default function WebsiteProductsPage() {
             key: 'website_price',
             width: 150,
             render: (_: any, record: Product) => (
-                <Space>
-                    <InputNumber
-                        value={record.website_price || record.base_price}
-                        formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                        parser={(v) => Number(v?.replace(/,/g, '') || 0)}
-                        style={{ width: 110 }}
-                        size="small"
-                        onBlur={(e) => {
-                            const value = Number(e.target.value.replace(/,/g, ''));
-                            if (value !== record.website_price) {
-                                handleUpdatePrice(record.id, value);
-                            }
-                        }}
-                    />
-                </Space>
+                canUpdate ? (
+                    <Space>
+                        <InputNumber
+                            value={record.website_price || record.base_price}
+                            formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                            parser={(v) => Number(v?.replace(/,/g, '') || 0)}
+                            style={{ width: 110 }}
+                            size="small"
+                            onBlur={(e) => {
+                                const value = Number(e.target.value.replace(/,/g, ''));
+                                if (canUpdate && value !== record.website_price) {
+                                    handleUpdatePrice(record.id, value);
+                                }
+                            }}
+                        />
+                    </Space>
+                ) : (
+                    <Text strong>{formatPrice(record.website_price || record.base_price)}</Text>
+                )
             ),
         },
         {
@@ -164,13 +188,17 @@ export default function WebsiteProductsPage() {
             key: 'website_order',
             width: 80,
             render: (order: number, record: Product) => (
-                <InputNumber
-                    value={order}
-                    min={0}
-                    size="small"
-                    style={{ width: 60 }}
-                    onChange={(v) => handleUpdateOrder(record.id, v || 0)}
-                />
+                canUpdate ? (
+                    <InputNumber
+                        value={order}
+                        min={0}
+                        size="small"
+                        style={{ width: 60 }}
+                        onChange={(v) => handleUpdateOrder(record.id, v || 0)}
+                    />
+                ) : (
+                    <Text>{order || 0}</Text>
+                )
             ),
         },
         {
@@ -178,12 +206,18 @@ export default function WebsiteProductsPage() {
             key: 'show_on_website',
             width: 90,
             render: (_: any, record: Product) => (
-                <Switch
-                    checked={record.show_on_website}
-                    onChange={(checked) => handleToggleWebsite(record, checked)}
-                    checkedChildren="ON"
-                    unCheckedChildren="OFF"
-                />
+                canUpdate ? (
+                    <Switch
+                        checked={record.show_on_website}
+                        onChange={(checked) => handleToggleWebsite(record, checked)}
+                        checkedChildren="ON"
+                        unCheckedChildren="OFF"
+                    />
+                ) : (
+                    <Tag color={record.show_on_website ? 'success' : 'default'}>
+                        {record.show_on_website ? 'BẬT' : 'TẮT'}
+                    </Tag>
+                )
             ),
         },
     ];
@@ -234,6 +268,16 @@ export default function WebsiteProductsPage() {
                     showIcon
                     style={{ marginBottom: 16 }}
                 />
+
+                {!canUpdate && (
+                    <Alert
+                        type="info"
+                        showIcon
+                        message="Chế độ chỉ xem"
+                        description="Tài khoản chỉ có quyền xem thông tin sản phẩm trên website. Thao tác điều chỉnh giá, thứ tự và bật/tắt hiển thị bị ẩn (yêu cầu quyền PRODUCT:update)."
+                        style={{ marginBottom: 16 }}
+                    />
+                )}
 
                 <Table
                     columns={columns}

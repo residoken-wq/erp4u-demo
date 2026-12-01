@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, EntityManager } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
@@ -179,11 +179,14 @@ export class InventoryService {
             quantity: 0,
           });
           stockRecord = await stockRepo.save(newRecord);
-        } catch {
+        } catch (error) {
           stockRecord = await stockRepo.findOne({
             where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse },
             lock: { mode: 'pessimistic_write' },
           });
+          if (!stockRecord) {
+            throw new ConflictException('Could not establish the warehouse stock record', { cause: error });
+          }
         }
       }
     } else {

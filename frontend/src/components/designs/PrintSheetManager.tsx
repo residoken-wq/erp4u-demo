@@ -1,20 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { Table, Button, Space, DatePicker, Select, Tag, message } from 'antd';
+import { Table, Button, Space, DatePicker, Select, Tag, message, Alert } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 
 const { Option } = Select;
 
 const PrintSheetManager: React.FC = () => {
     const [orders, setOrders] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState<string>('');
+    const canView = usePermission(['PRODUCT', 'PRODUCTION'], 'view');
 
     useEffect(() => {
-        fetchPrintOrders();
-    }, []);
+        if (canView) {
+            fetchPrintOrders();
+        } else {
+            setErrorMsg('Cần quyền PRODUCT:view hoặc PRODUCTION:view để xem danh sách in.');
+        }
+    }, [canView]);
 
     const fetchPrintOrders = async () => {
         setLoading(true);
+        setErrorMsg('');
         try {
             // Lấy các đơn đã chốt thiết kế hoặc đang in
             const res = await api.get('/designs/orders?status=SENT_TO_PRINT,PRINTING,PRINT_DONE');
@@ -22,8 +30,14 @@ const PrintSheetManager: React.FC = () => {
             // Lọc tay hoặc sửa API để hỗ trợ multiple status query, ở đây lọc tay cho chắc
             const printOrders = data.filter(o => ['CUSTOMER_APPROVED', 'SENT_TO_PRINT', 'PRINTING', 'PRINT_DONE'].includes(o.status));
             setOrders(printOrders);
-        } catch (error) {
-            message.error('Lỗi khi tải danh sách in');
+        } catch (error: any) {
+            if (error.response?.status === 403) {
+                setErrorMsg('Bạn không có quyền truy cập dữ liệu in ấn (yêu cầu PRODUCT:view hoặc PRODUCTION:view).');
+            } else if (error.response?.status === 402) {
+                setErrorMsg('Tính năng Thiết kế yêu cầu kích hoạt gói DESIGN.');
+            } else {
+                message.error('Lỗi khi tải danh sách in');
+            }
         }
         setLoading(false);
     };
@@ -61,6 +75,14 @@ const PrintSheetManager: React.FC = () => {
 
     return (
         <div>
+            {errorMsg && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    message={errorMsg}
+                    style={{ marginBottom: 16 }}
+                />
+            )}
             <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
                 <Space>
                     <DatePicker.RangePicker />

@@ -10,13 +10,19 @@ import { PRODUCTION_ARTICLES } from './articles/production.ts';
 import { MARKETING_ARTICLES } from './articles/marketing.ts';
 import { PROCESS_ARTICLES } from './articles/processes.ts';
 import { FAQ_ARTICLES } from './articles/faq.ts';
+import { ADMIN_ARTICLES } from './articles/admin.ts';
+import { GLOSSARY_ARTICLES } from './articles/glossary.ts';
 import { HR_ARTICLES } from './articles/hr.ts';
 import { DESIGN_ARTICLES } from './articles/design.ts';
+import { WEBSITE_ARTICLES } from './articles/website.ts';
+import { AI_ARTICLES } from './articles/ai.ts';
 import { ROLE_ARTICLES } from './articles/roles.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     ...PROCESS_ARTICLES,
     ...FAQ_ARTICLES,
+    ...ADMIN_ARTICLES,
+    ...GLOSSARY_ARTICLES,
     ...INVENTORY_ARTICLES,
     ...PRODUCTION_ARTICLES,
     // ----------------------------------------------------
@@ -30,7 +36,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng mới'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        verifiedAt: { sha: '8408b95', date: '2026-11-30' },
         evidence: [
             'docs/knowledge-hub/DECISIONS.md:23',
             'frontend/src/config/packages.ts:49',
@@ -38,14 +44,14 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/config/packages.ts:73',
             'frontend/src/config/packages.ts:76',
             'frontend/src/config/packages.ts:79',
-            'frontend/src/App.tsx:160',
-            'frontend/src/App.tsx:331',
-            'frontend/src/App.tsx:343',
-            'frontend/src/App.tsx:357',
-            'frontend/src/App.tsx:361',
-            'frontend/src/App.tsx:399',
-            'frontend/src/App.tsx:647',
-            'frontend/src/pages/HelpPage.tsx:124',
+            'frontend/src/App.tsx:162',
+            'frontend/src/App.tsx:333',
+            'frontend/src/App.tsx:345',
+            'frontend/src/App.tsx:360',
+            'frontend/src/App.tsx:363',
+            'frontend/src/App.tsx:401',
+            'frontend/src/App.tsx:652',
+            'frontend/src/pages/HelpPage.tsx:143',
         ],
         related: ['SAL-006', 'PRD-001'],
         title: 'Bắt đầu sử dụng ERP4U Core',
@@ -290,7 +296,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             "src/sales/sales.controller.ts:197",
             "src/sales/sales.controller.ts:198",
         ],
-        related: ["SAL-019","SAL-022"],
+        related: ["SAL-019","SAL-022","ADM-021","FAQ-035"],
         title: "Tạo và kiểm tra hóa đơn nháp EasyInvoice",
         category: "SALES",
         categoryName: "Bán Hàng & CRM",
@@ -398,7 +404,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: 'Bước 3: In Mẫu 1 = DNTT PDF (Có Dấu Mộc Tròn & Chữ Ký Giám Đốc)',
-                description: 'Nhấn nút "DNTT PDF" (hoặc chọn trong menu In ĐNTT -> "Mẫu 1: DNTT PDF"). Hệ thống hiển thị bản xem trước chuẩn định dạng A4 dọc gồm: \n• Quốc hiệu tiêu ngữ và thông tin đơn vị bên bán (Công ty TNHH CONIX ERP4U).\n• Tên đơn vị bên mua (Kính gửi) và Họ tên nhân viên đề nghị.\n• Nội dung thanh toán, Số tiền bằng số và Số tiền bằng chữ chuẩn xác (VD: "Mười một triệu tám trăm mười hai ngàn năm trăm đồng./").\n• Thông tin tài khoản ngân hàng nhận tiền (ACB - STK: 0123456789).\n• Bên phải có sẵn Con dấu tròn đỏ và Chữ ký số của Giám đốc (Đại Diện Giám Đốc); Bên trái người đề nghị để trống chữ ký (chỉ hiển thị họ tên nhân viên).\n• Trình duyệt tự động mở hộp thoại in, bạn có thể bấm "Lưu dưới dạng PDF" (Save as PDF) để gửi file qua Zalo/Email cho khách.',
+                description: 'Nhấn nút "DNTT PDF" (hoặc chọn trong menu In ĐNTT -> "Mẫu 1: DNTT PDF"). Hệ thống hiển thị bản xem trước chuẩn định dạng A4 dọc gồm: \n• Quốc hiệu tiêu ngữ và thông tin đơn vị bên bán (Công ty TNHH CONIX ERP4U).\n• Tên đơn vị bên mua (Kính gửi) và Họ tên nhân viên đề nghị.\n• Nội dung thanh toán, Số tiền bằng số và Số tiền bằng chữ chuẩn xác (VD: "Mười một triệu tám trăm mười hai ngàn năm trăm đồng./").\n• Thông tin tài khoản ngân hàng nhận tiền (Ngân hàng Test - STK: 0000000001 (số tài khoản mẫu)).\n• Bên phải có sẵn Con dấu tròn đỏ và Chữ ký số của Giám đốc (Đại Diện Giám Đốc); Bên trái người đề nghị để trống chữ ký (chỉ hiển thị họ tên nhân viên).\n• Trình duyệt tự động mở hộp thoại in, bạn có thể bấm "Lưu dưới dạng PDF" (Save as PDF) để gửi file qua Zalo/Email cho khách.',
                 tip: 'Mẫu 1 cực kỳ thích hợp cho các giao dịch trực tuyến, chốt hợp đồng từ xa mà không cần in giấy gửi bưu điện.'
             },
             {
@@ -468,18 +474,18 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
         audience: ['Nhân viên bán hàng'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        verifiedAt: { sha: '8408b95', date: '2026-11-30' },
         evidence: [
-            'frontend/src/App.tsx:340',
-            'frontend/src/App.tsx:343',
-            'frontend/src/App.tsx:351',
-            'frontend/src/App.tsx:605',
-            'frontend/src/App.tsx:610',
+            'frontend/src/App.tsx:342',
+            'frontend/src/App.tsx:345',
+            'frontend/src/App.tsx:353',
+            'frontend/src/App.tsx:611',
+            'frontend/src/App.tsx:615',
             'frontend/src/pages/SalesPage.tsx:42',
             'frontend/src/pages/SalesPage.tsx:304',
             'frontend/src/pages/SalesPage.tsx:459',
-            'frontend/src/pages/SalesPage.tsx:477',
             'frontend/src/pages/SalesPage.tsx:476',
+            'frontend/src/pages/SalesPage.tsx:477',
             'frontend/src/components/SalesOrderDetail.tsx:1035',
             'frontend/src/components/SalesOrderDetail.tsx:1040',
             'frontend/src/components/SalesOrderDetail.tsx:1182',
@@ -984,13 +990,14 @@ export const HELP_TOPICS: HelpTopic[] = [
             { module: 'INVENTORY', action: 'view' },
         ],
         audience: ['Nhân viên quản lý dữ liệu sản phẩm'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        verifiedAt: { sha: '8408b95', date: '2026-11-30' },
         evidence: [
-            'frontend/src/App.tsx:295',
+            'frontend/src/App.tsx:297',
             'frontend/src/App.tsx:299',
-            'frontend/src/App.tsx:584',
-            'frontend/src/App.tsx:358',
-            'frontend/src/App.tsx:630',
+            'frontend/src/App.tsx:301',
+            'frontend/src/App.tsx:360',
+            'frontend/src/App.tsx:589',
+            'frontend/src/App.tsx:635',
             'frontend/src/pages/ProductsPage.tsx:154',
             'frontend/src/pages/ProductsPage.tsx:730',
             'frontend/src/pages/ProductsPage.tsx:1295',
@@ -1200,6 +1207,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     ...DESIGN_ARTICLES,
     ...PROJECTS_ARTICLES,
     ...MARKETING_ARTICLES,
+    ...WEBSITE_ARTICLES,
+    ...AI_ARTICLES,
     ...ROLE_ARTICLES,
 ];
 

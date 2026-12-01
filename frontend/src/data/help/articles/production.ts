@@ -650,4 +650,44 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
         ],
     },
+
+    {
+        id: "PRD-031",
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.PRODUCTION],
+        permissions: [{ module: 'PRODUCTION', action: 'view' }],
+        audience: ["Nhân viên sản xuất"],
+        verifiedAt: { sha: '8408b95', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:636',
+            'frontend/src/pages/ProductionRoutePage.tsx:42',
+            'frontend/src/pages/ProductionRoutePage.tsx:96',
+            'frontend/src/pages/ProductionRoutePage.tsx:106',
+            'frontend/src/pages/ProductionRoutePage.tsx:117',
+            'src/products/products.controller.ts:62',
+            'src/products/products.controller.ts:174',
+        ],
+        related: ['PRD-008'],
+        title: "Xem công đoạn đã cấu hình cho sản phẩm",
+        category: 'PRODUCTION',
+        categoryName: "Sản xuất",
+        tags: ["Định nghĩa Quy trình"],
+        summary: "Xem công đoạn đã cấu hình cho sản phẩm.",
+        estimatedReadTime: '2 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Định nghĩa Quy trình", path: '/routes' },
+        steps: [
+            // TODO(KH-014 screenshot): PRD-031-step-01-vi.webp — /routes, Nhân viên sản xuất
+            {
+                title: "1. Mở cấu hình sản phẩm",
+                description: "Mở “Sản xuất (MRP)” → “Định nghĩa Quy trình”. Tìm Sản phẩm Demo 01 trong bảng rồi bấm “Cấu hình”.",
+            },
+            {
+                title: "2. Đối chiếu công đoạn",
+                description: "Đọc “Tên công đoạn”, dấu chọn bắt buộc và “Đơn vị gia công (Mặc định)”. “Đơn giá” chỉ hiện cho tài khoản có quyền xem giá. Đóng hộp thoại bằng nút đóng sau khi đối chiếu.",
+                tip: "Nếu thấy “Lỗi tải quy trình”, kiểm tra sản phẩm còn tồn tại và quyền xem sản xuất rồi mở lại.",
+            },
+        ],
+    },
 ];

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Layout, Typography, Card, Table, Button, Tabs, Space, Modal, Form, InputNumber, Input, Select, message, Tag, Popconfirm, Row, Col, Tooltip } from 'antd';
 import { PlusOutlined, HistoryOutlined, CheckCircleOutlined, AppstoreOutlined, DeleteOutlined, EditOutlined, FileImageOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 
 const { Title } = Typography;
@@ -19,6 +20,10 @@ const getGoogleDriveImageUrl = (link: string) => {
 };
 
 const SampleInventoryPage: React.FC = () => {
+    const { canCreate, canUpdate, canDelete } = usePermission('INVENTORY');
+    const canViewSales = usePermission('SALES', 'view');
+    const [salesError, setSalesError] = useState('');
+    const [customerError, setCustomerError] = useState(false);
     const [activeTab, setActiveTab] = useState('stocks');
     const [stocks, setStocks] = useState<any[]>([]);
     const [transactions, setTransactions] = useState<any[]>([]);
@@ -38,23 +43,30 @@ const SampleInventoryPage: React.FC = () => {
 
     useEffect(() => {
         fetchProducts();
-        fetchSalesAndCustomers();
         if (activeTab === 'stocks') fetchStocks();
         if (activeTab === 'transactions') fetchTransactions();
     }, [activeTab]);
 
-    const fetchSalesAndCustomers = async () => {
-        try {
-            const [custRes, soRes] = await Promise.all([
-                api.get('/customers'),
-                api.get('/sales')
-            ]);
-            setCustomers(Array.isArray(custRes.data) ? custRes.data : []);
-            setSalesOrders(Array.isArray(soRes.data) ? soRes.data : []);
-        } catch (e) {
-            console.error('Error fetching customers or SOs');
-        }
-    };
+    useEffect(() => {
+        if (!canCreate && !canUpdate) return;
+        api.get('/lookups/customers').then(({ data }) => {
+            setCustomers(Array.isArray(data) ? data : []);
+            setCustomerError(false);
+        }).catch(() => setCustomerError(true));
+    }, [canCreate, canUpdate]);
+
+    useEffect(() => {
+        setSalesOrders([]);
+        setSalesError('');
+        if (!canViewSales || (!canCreate && !canUpdate)) return;
+        let active = true;
+        api.get('/sales').then(({ data }) => {
+            if (active) setSalesOrders(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setSalesError(error.response?.status === 403 ? 'Cần quyền SALES:view để liên kết báo giá hoặc SO.' : 'Lỗi tải báo giá và SO.');
+        });
+        return () => { active = false; };
+    }, [canViewSales, canCreate, canUpdate]);
 
     const fetchProducts = async () => {
         try {
@@ -90,6 +102,7 @@ const SampleInventoryPage: React.FC = () => {
     };
 
     const handleCreateTransaction = async (values: any) => {
+        if (editingTxId ? !canUpdate : !canCreate) return;
         if (selectedItems.length === 0) {
             message.warning('Vui lòng thêm ít nhất 1 sản phẩm');
             return;
@@ -397,15 +410,15 @@ const SampleInventoryPage: React.FC = () => {
                 <Space>
                     {r.status === 'DRAFT' && (
                         <>
-                            <Popconfirm title="Xác nhận phiếu này xuất/nhập kho?" onConfirm={() => handleConfirmTransaction(r.id)}>
+                            {canCreate && <Popconfirm title="Xác nhận phiếu này xuất/nhập kho?" onConfirm={() => handleConfirmTransaction(r.id)}>
                                 <Button size="small" type="primary" icon={<CheckCircleOutlined />}>Duyệt</Button>
-                            </Popconfirm>
-                            <Tooltip title="Sửa">
+                            </Popconfirm>}
+                            {canUpdate && <Tooltip title="Sửa">
                                 <Button size="small" onClick={() => handleEditTransaction(r)} icon={<EditOutlined />} />
-                            </Tooltip>
-                            <Popconfirm title="Xóa phiếu nháp này?" onConfirm={() => handleDeleteTransaction(r.id)}>
+                            </Tooltip>}
+                            {canDelete && <Popconfirm title="Xóa phiếu nháp này?" onConfirm={() => handleDeleteTransaction(r.id)}>
                                 <Button size="small" danger icon={<DeleteOutlined />} />
-                            </Popconfirm>
+                            </Popconfirm>}
                         </>
                     )}
                     {r.status === 'COMPLETED' && r.type === 'EXPORT' && (
@@ -429,10 +442,10 @@ const SampleInventoryPage: React.FC = () => {
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
                 <Title level={2} style={{ margin: 0 }}>Quản lý Kho Hàng Mẫu</Title>
-                <Space>
+                {canCreate && <Space>
                     <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal('IMPORT')}>Tạo Phiếu Nhập Mẫu</Button>
                     <Button type="primary" danger icon={<PlusOutlined />} onClick={() => openModal('EXPORT')}>Tạo Phiếu Xuất Mẫu</Button>
-                </Space>
+                </Space>}
             </div>
 
             <Card bodyStyle={{ padding: 0 }}>
@@ -499,8 +512,8 @@ const SampleInventoryPage: React.FC = () => {
                     {modalType === 'EXPORT' && (
                         <Row gutter={16}>
                             <Col span={8}>
-                                <Form.Item name="customer_id" label="Khách hàng">
-                                    <Select showSearch filterOption={(inpt, opt:any) => (opt?.children as string).toLowerCase().includes(inpt.toLowerCase())} placeholder="Chọn khách hàng" onChange={val => {
+                                <Form.Item name="customer_id" label="Khách hàng" extra={customerError ? "Lỗi tải khách hàng." : undefined}>
+                                    <Select showSearch filterOption={(inpt, opt:any) => (opt?.children as string).toLowerCase().includes(inpt.toLowerCase())} placeholder="Chọn khách hàng" disabled={customerError} onChange={val => {
                                         setSelectedCustomerId(val);
                                         const c = customers.find(x => x.id === val);
                                         form.setFieldsValue({ 
@@ -508,17 +521,24 @@ const SampleInventoryPage: React.FC = () => {
                                             reference_type: undefined, 
                                             reference_id: undefined,
                                             receiver_name: c?.name || '',
-                                            receiver_phone: c?.phone || '',
-                                            receiver_address: c?.address || ''
+                                            receiver_phone: '',
+                                            receiver_address: ''
                                         });
+                                        if (canViewSales && val) {
+                                            api.get('/customers/' + val).then(({ data }) => {
+                                                if (form.getFieldValue('customer_id') !== val) return;
+                                                if (!form.getFieldValue('receiver_phone')) form.setFieldValue('receiver_phone', data.phone || '');
+                                                if (!form.getFieldValue('receiver_address')) form.setFieldValue('receiver_address', data.address || '');
+                                            }).catch(() => {});
+                                        }
                                     }}>
                                         {customers.map(c => <Option key={c.id} value={c.id}>{c.name}</Option>)}
                                     </Select>
                                 </Form.Item>
                             </Col>
                             <Col span={8}>
-                                <Form.Item name="ref_order" label="Chọn Báo giá / SO">
-                                    <Select placeholder="Chọn đơn hàng tham chiếu" allowClear
+                                <Form.Item name="ref_order" label="Chọn Báo giá / SO" extra={!canViewSales ? "Cần quyền SALES:view để liên kết báo giá hoặc SO." : salesError || undefined}>
+                                    <Select placeholder="Chọn đơn hàng tham chiếu" allowClear disabled={!canViewSales || !!salesError}
                                         onChange={(val, opt:any) => {
                                             if (val) {
                                                 const order = salesOrders.find(o => o.order_code === val);

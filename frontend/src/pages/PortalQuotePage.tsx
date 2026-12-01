@@ -695,6 +695,8 @@ const PortalQuotePage: React.FC = () => {
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
     if (!data) return <Result status="404" title="404" subTitle="Không tìm thấy dữ liệu hoặc đường dẫn không hợp lệ." />;
 
+    const bankInfo = getCompanyBankInfo(data.company_info);
+
     if (!isPasswordCorrect) {
         return (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#f4f7f6' }}>
