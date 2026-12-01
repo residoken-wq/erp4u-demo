@@ -1,3 +1,4 @@
+import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, InputNumber, Select, Row, Col, Space, Divider, Tooltip, Statistic, Popconfirm, Tag } from 'antd';
 import { PlusOutlined, DeleteOutlined, GiftOutlined, DollarOutlined, EditOutlined, WarningOutlined, SearchOutlined, CalculatorOutlined, RiseOutlined, FallOutlined, MenuOutlined } from '@ant-design/icons';
@@ -57,6 +58,7 @@ const ExpandedComboRow = ({ comboSku, productMap }: { comboSku: string, productM
 };
 
 const CombosPage: React.FC = () => {
+    const { canCreate, canUpdate, canDelete } = usePermission('PRODUCT');
     const [loading, setLoading] = useState(false);
     const [combos, setCombos] = useState<any[]>([]);
     const [products, setProducts] = useState<any[]>([]);
@@ -205,6 +207,7 @@ const CombosPage: React.FC = () => {
 
     // --- HÀM LƯU (ĐÃ SỬA LỖI) ---
     const handleSave = async (values: any) => {
+        if (!(canCreate && (!editingItem || canUpdate))) return;
         try {
             const { sku, name, items, base_price } = values;
 
@@ -243,6 +246,7 @@ const CombosPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/products/${id}`);
             message.success('Đã xóa Combo'); fetchData();
@@ -259,15 +263,15 @@ const CombosPage: React.FC = () => {
             title: '', key: 'act', width: 100, align: 'center' as const,
             render: (r: any) => (
                 <Space>
-                    <Button icon={<EditOutlined />} size="small" onClick={() => openEdit(r)} />
-                    <Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} danger size="small" /></Popconfirm>
+                    {canCreate && canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openEdit(r)} />}
+                    {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} danger size="small" /></Popconfirm>}
                 </Space>
             )
         }
     ];
 
     return (
-        <Card title="Quản lý Combo Quà Tặng" extra={<Space><Input prefix={<SearchOutlined />} placeholder="Tìm combo..." value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 200 }} /><Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setMetrics({ totalRefCost: 0, totalRefSell: 0, diff: 0, profit: 0 }); setIsModalOpen(true); }}>Tạo Combo</Button></Space>}>
+        <Card title="Quản lý Combo Quà Tặng" extra={<Space><Input prefix={<SearchOutlined />} placeholder="Tìm combo..." value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 200 }} />{canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setMetrics({ totalRefCost: 0, totalRefSell: 0, diff: 0, profit: 0 }); setIsModalOpen(true); }}>Tạo Combo</Button>}</Space>}>
             <Table 
                 dataSource={filteredCombos} 
                 columns={columns} 
@@ -281,7 +285,7 @@ const CombosPage: React.FC = () => {
 
             <Modal
                 title={<span><GiftOutlined /> {editingItem ? `Chỉnh sửa: ${editingItem.sku}` : "Thiết lập Combo Mới"}</span>}
-                open={isModalOpen}
+                open={isModalOpen && canCreate && (!editingItem || canUpdate)}
                 onCancel={() => { setIsModalOpen(false); }}
                 onOk={() => form.submit()}
                 width={1100}

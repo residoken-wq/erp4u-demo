@@ -62,6 +62,8 @@ interface Props {
     onSuccess: () => void;
 }
 
+const shippingModules = ['SALES', 'INVENTORY'];
+
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess }) => {
     const [history, setHistory] = useState<any[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -98,6 +100,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [packageWeight, setPackageWeight] = useState<number>(500); // grams
     // Packing Specs & Dimensions state
     const { canView: canViewShippingConfig, canCreate: canSaveShippingConfig } = usePermission('SYSTEM');
+    const canManageCarrier = usePermission(shippingModules, 'create');
+    const canCreateSales = usePermission('SALES', 'create');
+    const canDeleteSales = usePermission('SALES', 'delete');
     const canUpdateSales = usePermission('SALES', 'update');
     const canViewPackingSpecs = usePermission('PRODUCT', 'view');
     const [packingError, setPackingError] = useState('');
@@ -556,6 +561,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleCancelGhtk = async (deliveryId: number) => {
+        if (!canManageCarrier) return;
         Modal.confirm({
             title: 'Hủy Vận Đơn GHTK?',
             content: 'Bạn có chắc chắn muốn hủy vận đơn này trên hệ thống GHTK? Shipper sẽ không đến lấy kiện hàng này nữa.',
@@ -564,6 +570,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             okButtonProps: { danger: true },
             onOk: async () => {
                 try {
+                    if (!canManageCarrier) return;
                     await api.post(`/shipping/delivery/${deliveryId}/cancel-ghtk`);
                     message.success('Đã hủy vận đơn GHTK thành công');
                     fetchHistory();
@@ -654,6 +661,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handlePushSingleDeliveryGhtk = async (delivery: any) => {
+        if (!canManageCarrier) return;
         const isDemo = delivery.tracking_code?.startsWith('GHTK-DEMO');
         const itemCount = (delivery.items && delivery.items.length > 0) ? delivery.items.length : (order?.items?.length || 0);
         const totalQty = (delivery.items && delivery.items.length > 0)
@@ -734,6 +742,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleDeleteDelivery = async (deliveryId: number) => {
+        if (!canDeleteSales) return;
         Modal.confirm({
             title: 'Xóa Phiếu Xuất Kho?',
             content: 'Bạn có chắc muốn xóa phiếu này? Nếu đã xuất kho, tồn kho sẽ được hoàn lại.',
@@ -798,6 +807,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleOpenLalamoveBooking = async (delivery: any) => {
+        if (!canManageCarrier) return;
         setSelectedDeliveryForLalamove(delivery);
         setLalamoveQuotation(null);
         setLalamoveBookingModalOpen(true);
@@ -923,6 +933,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleSyncLalamoveStatus = async (delivery: any) => {
+        if (!canManageCarrier) return;
         if (!delivery?.id) return;
         setSyncingLalamoveId(delivery.id);
         try {
@@ -941,6 +952,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleConfirmPushLalamove = async () => {
+        if (!canManageCarrier) return;
         if (!selectedDeliveryForLalamove) return;
         setLalamovePushingOrder(true);
         try {
@@ -976,6 +988,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleCancelLalamove = (delivery: any) => {
+        if (!canManageCarrier) return;
         Modal.confirm({
             title: 'Hủy cuốc xe Lalamove?',
             content: `Bạn có chắc muốn hủy cuốc xe Lalamove (Mã: ${delivery.tracking_code})? Thao tác này chỉ thực hiện được khi tài xế chưa bốc hàng hoặc trong 5 phút đầu.`,
@@ -984,6 +997,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             cancelText: 'Đóng',
             onOk: async () => {
                 try {
+                    if (!canManageCarrier) return;
                     await api.post(`/shipping/delivery/${delivery.id}/cancel-lalamove`);
                     message.success('Đã hủy cuốc xe Lalamove thành công');
                     fetchHistory();
@@ -995,15 +1009,18 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleOpenLalamoveTipModal = (delivery: any) => {
+        if (!canManageCarrier) return;
         setSelectedDeliveryForLalamove(delivery);
         setLalamoveTipAmount(20000);
         setLalamoveTipModalOpen(true);
     };
 
     const handleConfirmTip = async () => {
+        if (!canManageCarrier) return;
         if (!selectedDeliveryForLalamove) return;
         setLalamoveTipping(true);
         try {
+            if (!canManageCarrier) return;
             const res = await api.post(`/shipping/delivery/${selectedDeliveryForLalamove.id}/lalamove-priority-fee`, {
                 priorityFee: lalamoveTipAmount
             });
@@ -1155,6 +1172,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [bookingLoadingId, setBookingLoadingId] = useState<number | null>(null);
 
     const handleBookSingleItem = async (item: any) => {
+        if (!canCreateSales) return;
         if (!order?.id) return;
         try {
             setBookingLoadingId(item.id);
@@ -1438,6 +1456,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleSaveDeliveryNoticeOnly = async () => {
+        if (!canUpdateSales) return;
         if (!selectedDeliveryForNotice?.id) return;
         try {
             setIsSavingNotice(true);
@@ -1455,6 +1474,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const openCreateModal = (preset: 'none' | 'chanh_xe' | 'direct' = 'none') => {
+        if (!canCreateSales) return;
         setEditingDeliveryId(null);
         setIsDraft(false);
         setShipStatus('PENDING_EXPORT');
@@ -1639,6 +1659,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const openEditModal = (delivery: any) => {
+        if (!canUpdateSales) return;
         setEditingDeliveryId(delivery.id);
         setIsDraft(delivery.status === 'DRAFT');
         setShipStatus(delivery.status || 'PENDING_EXPORT');
@@ -1739,12 +1760,14 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const openUploadModal = (delivery: any) => {
+        if (!canUpdateSales) return;
         setUploadDeliveryId(delivery.id);
         setUploadAttachments(delivery.attachments || []);
         setUploadModalOpen(true);
     };
 
     const handleUploadSave = async () => {
+        if (!canUpdateSales) return;
         if (!uploadDeliveryId) return;
         try {
             await api.put(`/sales/delivery/${uploadDeliveryId}`, {
@@ -1759,6 +1782,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleShip = async () => {
+        if (!(editingDeliveryId ? canUpdateSales : canCreateSales)) return;
         try {
             const isGhtk = (shippingCarrier || '').toUpperCase().includes('GHTK');
             const payload = {
@@ -2128,7 +2152,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             return (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center' }}>
                                     <Tag style={{ margin: 0 }}>Chưa giữ kho</Tag>
-                                    {r.remaining > 0 && (
+                                    {canCreateSales && r.remaining > 0 && (
                                         <Button 
                                             size="small" 
                                             type="primary" 
@@ -2201,20 +2225,20 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 </div>
                 {order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
                     <Space wrap>
-                        <Button 
+                        {canCreateSales && <Button
                             type="primary" 
                             icon={<CarOutlined />} 
                             onClick={() => openCreateModal('chanh_xe')}
                             style={{ background: '#0284c7', borderColor: '#0284c7', fontWeight: 600 }}
                         >
                             🚚 Tạo Tuyến 3 Chặng Chành Xe
-                        </Button>
-                        <Button 
+                        </Button>}
+                        {canCreateSales && <Button
                             icon={<PlusOutlined />} 
                             onClick={() => openCreateModal('none')}
                         >
                             Tạo Phiếu Xuất Kho
-                        </Button>
+                        </Button>}
                     </Space>
                 )}
             </div>
@@ -2223,12 +2247,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 <b>Lịch sử phiếu giao ({history.length} phiếu):</b>
                 {order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
                     <Space size={6}>
-                        <Button size="small" icon={<CarOutlined style={{ color: '#0284c7' }} />} onClick={() => openCreateModal('chanh_xe')}>
+                        {canCreateSales && <Button size="small" icon={<CarOutlined style={{ color: '#0284c7' }} />} onClick={() => openCreateModal('chanh_xe')}>
                             🚚 Mẫu Chành xe
-                        </Button>
-                        <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openCreateModal('none')}>
+                        </Button>}
+                        {canCreateSales && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openCreateModal('none')}>
                             Tạo Phiếu Xuất Kho
-                        </Button>
+                        </Button>}
                     </Space>
                 )}
             </div>
@@ -2264,7 +2288,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 <div style={{ marginTop: 5, fontSize: 11, color: '#0958d9', background: '#f0f5ff', padding: '4px 8px', borderRadius: 4, border: '1px solid #d6e4ff' }}>
                                     <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginBottom: 2 }}>
                                         <span><CarOutlined /> Tuyến vận chuyển đa chặng ({r.shipping_legs.length} chặng):</span>
-                                        {order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
+                                        {canUpdateSales && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
                                             <Button size="small" type="link" onClick={() => openEditModal(r)} style={{ padding: 0, height: 18, fontSize: 11 }}>
                                                 Sửa chặng
                                             </Button>
@@ -2392,7 +2416,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 )
                             )}
 
-                            {(!r.shipping_legs || r.shipping_legs.length === 0) && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
+                            {canUpdateSales && (!r.shipping_legs || r.shipping_legs.length === 0) && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
                                 <div style={{ marginTop: 4 }}>
                                     <Button 
                                         size="small" 
@@ -2436,12 +2460,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     render: (_: any, r: any) => {
                         const moreMenuItems: any[] = [];
 
-                        if (r.status === 'DRAFT') {
+                        if (canUpdateSales && r.status === 'DRAFT') {
                             moreMenuItems.push({
                                 key: 'approve',
                                 icon: <CheckCircleOutlined style={{ color: '#52c41a' }} />,
                                 label: 'Duyệt phiếu chính thức',
                                 onClick: async () => {
+                                    if (!canUpdateSales) return;
                                     try {
                                         await api.put(`/sales/delivery/${r.id}`, { status: 'PENDING_EXPORT' });
                                         message.success('Đã chuyển thành phiếu chính thức');
@@ -2467,7 +2492,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 onClick: () => handleViewTracking(r)
                             });
                             if (r.shipping_status_id !== 5 && r.shipping_status_id !== 6 && r.shipping_status_id !== -1) {
-                                moreMenuItems.push({
+                                if (canManageCarrier) moreMenuItems.push({
                                     key: 'ghtk_cancel',
                                     icon: <CloseCircleOutlined style={{ color: '#ff4d4f' }} />,
                                     label: 'Hủy vận đơn GHTK',
@@ -2478,7 +2503,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         }
 
                         if (r.shipping_carrier === 'GHTK' && (!r.tracking_code || r.tracking_code.startsWith('GHTK-DEMO'))) {
-                            moreMenuItems.push({
+                            if (canManageCarrier) moreMenuItems.push({
                                 key: 'ghtk_push',
                                 icon: <SendOutlined style={{ color: '#fa8c16' }} />,
                                 label: r.tracking_code?.startsWith('GHTK-DEMO') ? 'Đẩy đơn sang GHTK thật' : 'Đẩy đơn sang GHTK',
@@ -2493,7 +2518,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             const podImage = lMeta?.pod?.image;
 
                             if (r.tracking_code) {
-                                moreMenuItems.push({
+                                if (canManageCarrier) moreMenuItems.push({
                                     key: 'llm_sync',
                                     icon: <SyncOutlined spin={syncingLalamoveId === r.id} style={{ color: '#272F72' }} />,
                                     label: '🔄 Cập nhật cước & trạng thái Lalamove',
@@ -2516,13 +2541,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     });
                                 }
                                 if (r.shipping_status_text !== 'COMPLETED' && r.shipping_status_text !== 'CANCELED') {
-                                    moreMenuItems.push({
+                                    if (canManageCarrier) moreMenuItems.push({
                                         key: 'llm_tip',
                                         icon: <DollarOutlined style={{ color: '#faad14' }} />,
                                         label: 'Thêm tiền Tip / Phí ưu tiên',
                                         onClick: () => handleOpenLalamoveTipModal(r)
                                     });
-                                    moreMenuItems.push({
+                                    if (canManageCarrier) moreMenuItems.push({
                                         key: 'llm_cancel',
                                         icon: <CloseCircleOutlined style={{ color: '#ff4d4f' }} />,
                                         label: 'Hủy cuốc xe Lalamove',
@@ -2531,7 +2556,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     });
                                 }
                             } else {
-                                moreMenuItems.push({
+                                if (canManageCarrier) moreMenuItems.push({
                                     key: 'llm_push',
                                     icon: <SendOutlined style={{ color: '#eb6100' }} />,
                                     label: 'Đặt xe Lalamove (Hỏa tốc / Xe tải)',
@@ -2540,7 +2565,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             }
                         } else if (r.shipping_carrier !== 'GHTK') {
                             // Gợi ý gọi xe Lalamove cho các đơn tự giao / chành xe
-                            moreMenuItems.push({
+                            if (canManageCarrier) moreMenuItems.push({
                                 key: 'llm_book_alt',
                                 icon: <SendOutlined style={{ color: '#eb6100' }} />,
                                 label: 'Đặt xe Lalamove (Hỏa tốc / Xe tải)',
@@ -2548,7 +2573,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             });
                         }
 
-                        moreMenuItems.push({
+                        if (canUpdateSales) moreMenuItems.push({
                             key: 'upload_doc',
                             icon: <UploadOutlined style={{ color: '#272F72' }} />,
                             label: 'Tải lên chứng từ giao hàng',
@@ -2576,7 +2601,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             }
                         });
 
-                        if (order.status !== 'COMPLETED' && order.status !== 'CANCELLED') {
+                        if (canDeleteSales && order.status !== 'COMPLETED' && order.status !== 'CANCELLED') {
                             moreMenuItems.push({ type: 'divider' });
                             moreMenuItems.push({
                                 key: 'delete',
@@ -2592,7 +2617,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 <Tooltip title="In Phiếu Xuất Kho">
                                     <Button size="small" icon={<PrinterOutlined />} onClick={() => handlePrint(r)} />
                                 </Tooltip>
-                                {order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
+                                {canUpdateSales && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
                                     <Tooltip title="Sửa phiếu">
                                         <Button size="small" icon={<EditOutlined />} onClick={() => openEditModal(r)} />
                                     </Tooltip>
@@ -2637,7 +2662,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 }
             ]} />
 
-            <Modal title={editingDeliveryId ? "Cập nhật Phiếu Xuất Kho" : "Tạo Phiếu Xuất Kho"} open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={handleShip} width={960}>
+            <Modal title={editingDeliveryId ? "Cập nhật Phiếu Xuất Kho" : "Tạo Phiếu Xuất Kho"} open={isModalOpen && (editingDeliveryId ? canUpdateSales : canCreateSales)} onCancel={() => setIsModalOpen(false)} onOk={handleShip} width={960}>
                 {/* WEBSITE ORDER BANNER */}
                 {websiteOrderParsed?.isWebsiteOrder && (
                     <Alert
@@ -3927,7 +3952,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     >
                         Sao chép nội dung
                     </Button>,
-                    <Button 
+                    canUpdateSales && <Button
                         key="save" 
                         type="primary" 
                         loading={isSavingNotice} 

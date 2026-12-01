@@ -1,3 +1,4 @@
+import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Table, Button, Modal, Form, Input, Select, InputNumber, DatePicker, Switch, Space, Tag, message, Popconfirm, Card, Typography, Tooltip } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, GiftOutlined, ReloadOutlined } from '@ant-design/icons';
@@ -33,6 +34,7 @@ const DISCOUNT_TYPE_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 const PromotionPage: React.FC = () => {
+    const { canCreate, canUpdate, canDelete } = usePermission('SALES');
     const [promotions, setPromotions] = useState<Promotion[]>([]);
     const [loading, setLoading] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
@@ -97,6 +99,7 @@ const PromotionPage: React.FC = () => {
     };
 
     const handleSave = async () => {
+        if (!(editItem ? canUpdate : canCreate)) return;
         try {
             const values = await form.validateFields();
             setSaving(true);
@@ -135,6 +138,7 @@ const PromotionPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/sales/promotions/${id}`);
             message.success('Đã xóa khuyến mãi');
@@ -245,15 +249,15 @@ const PromotionPage: React.FC = () => {
             width: 100,
             render: (_: any, record: Promotion) => (
                 <Space>
-                    <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEdit(record)} />
-                    <Popconfirm
+                    {canUpdate && <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEdit(record)} />}
+                    {canDelete && <Popconfirm
                         title="Xóa khuyến mãi này?"
                         onConfirm={() => handleDelete(record.id)}
                         okText="Xóa"
                         cancelText="Hủy"
                     >
                         <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
+                    </Popconfirm>}
                 </Space>
             ),
         },
@@ -268,9 +272,9 @@ const PromotionPage: React.FC = () => {
                 </Title>
                 <Space>
                     <Button icon={<ReloadOutlined />} onClick={fetchPromotions}>Làm mới</Button>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+                    {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
                         Tạo Khuyến Mãi
-                    </Button>
+                    </Button>}
                 </Space>
             </div>
 
@@ -289,7 +293,7 @@ const PromotionPage: React.FC = () => {
             {/* === MODAL CREATE/EDIT === */}
             <Modal
                 title={editItem ? '✏️ Sửa Khuyến Mãi' : '🎁 Tạo Khuyến Mãi Mới'}
-                open={modalOpen}
+                open={modalOpen && (editItem ? canUpdate : canCreate)}
                 onCancel={() => setModalOpen(false)}
                 onOk={handleSave}
                 confirmLoading={saving}

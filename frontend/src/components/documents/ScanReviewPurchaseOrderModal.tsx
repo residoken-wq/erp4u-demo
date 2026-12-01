@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   Modal,
@@ -43,6 +44,7 @@ export const ScanReviewPurchaseOrderModal: React.FC<ScanReviewPurchaseOrderModal
   suppliers = [],
   onSuccess,
 }) => {
+  const canCreatePurchase = usePermission('PURCHASE', 'create');
   const { token } = theme.useToken();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState<boolean>(false);
@@ -107,6 +109,7 @@ export const ScanReviewPurchaseOrderModal: React.FC<ScanReviewPurchaseOrderModal
   }, [items]);
 
   const handleSubmit = async (values: any) => {
+      if (!canCreatePurchase) return;
     if (items.length === 0) {
       message.error('Đơn mua hàng phải có ít nhất 1 mặt hàng');
       return;
@@ -346,9 +349,9 @@ export const ScanReviewPurchaseOrderModal: React.FC<ScanReviewPurchaseOrderModal
             <Button onClick={onClose} disabled={loading}>
               Bỏ qua
             </Button>
-            <Button type="primary" htmlType="submit" loading={loading} style={{ background: token.colorPrimary, borderColor: token.colorPrimary }}>
+            {canCreatePurchase && <Button type="primary" htmlType="submit" loading={loading} style={{ background: token.colorPrimary, borderColor: token.colorPrimary }}>
               Lưu Đơn Mua Hàng
-            </Button>
+            </Button>}
           </div>
         </Form>
       </ScanReviewLayout>

@@ -107,6 +107,7 @@ const CustomersPage: React.FC = () => {
 
     // Save
     const handleSave = async (values: any) => {
+        if (!(editingItem ? canUpdate : canCreate)) return;
         try {
             if (isAiDraft && aiDraft?.kind === 'lead') {
                 const res = await confirmAiDraft(values);
@@ -133,6 +134,7 @@ const CustomersPage: React.FC = () => {
 
     // Delete
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try { await api.delete(`/customers/${id}`); message.success('Đã xóa'); fetchData(); }
         catch (e) { message.error('Không thể xóa (KH đã có dữ liệu ràng buộc)'); }
     };

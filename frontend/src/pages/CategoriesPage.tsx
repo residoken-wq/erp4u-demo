@@ -4,13 +4,16 @@ import { ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, PercentageO
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
 
+const costModules = ['PRODUCT', 'FINANCE'];
+
 const CategoriesPage: React.FC = () => {
+  const { canCreate, canUpdate, canDelete } = usePermission('PRODUCT');
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [form] = Form.useForm();
-  const { canViewCost } = usePermission(['PRODUCT', 'FINANCE']);
+  const { canViewCost } = usePermission(costModules);
 
   const fetchData = async () => {
     setLoading(true);
@@ -22,6 +25,7 @@ const CategoriesPage: React.FC = () => {
   useEffect(() => { fetchData(); }, []);
 
   const handleSave = async (values: any) => {
+      if (!(editingItem ? canUpdate : canCreate)) return;
       try {
           const payload = { ...values };
           if (!canViewCost) {
@@ -35,6 +39,7 @@ const CategoriesPage: React.FC = () => {
   };
 
   const handleSyncSize = async (id: number) => {
+      if (!canUpdate) return;
       try { 
           const res = await api.post(`/categories/${id}/sync-size`); 
           message.success(res.data.message || 'Đồng bộ thành công');
@@ -43,6 +48,7 @@ const CategoriesPage: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
+      if (!canDelete) return;
       try { await api.delete(`/categories/${id}`); fetchData(); } 
       catch(e) { message.error('Không thể xóa danh mục đang có sản phẩm'); }
   };
@@ -61,9 +67,9 @@ const CategoriesPage: React.FC = () => {
           title: '', key: 'act', align: 'right' as const, width: 140,
           render: (_:any, r:any) => (
               <Space>
-                  <Button size="small" onClick={() => handleSyncSize(r.id)}>Đồng bộ K.thước</Button>
-                  <Button icon={<EditOutlined />} size="small" onClick={()=>{setEditingItem(r); form.setFieldsValue(r); setIsModalOpen(true)}} />
-                  <Popconfirm title="Xóa?" onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>
+                  {canUpdate && <Button size="small" onClick={() => handleSyncSize(r.id)}>Đồng bộ K.thước</Button>}
+                  {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={()=>{setEditingItem(r); form.setFieldsValue(r); setIsModalOpen(true)}} />}
+                  {canDelete && <Popconfirm title="Xóa?" onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
               </Space>
           )
       }
@@ -71,11 +77,11 @@ const CategoriesPage: React.FC = () => {
 
   return (
     <div>
-        <Card title="Quản Lý Danh Mục & Định Giá (Pricing Strategy)" extra={<Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Danh Mục</Button>}>
+        <Card title="Quản Lý Danh Mục & Định Giá (Pricing Strategy)" extra={canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Danh Mục</Button>}>
             <Table dataSource={data} columns={columns} rowKey="id" loading={loading} bordered />
         </Card>
 
-        <Modal title={editingItem ? "Sửa Danh Mục" : "Thêm Danh Mục"} open={isModalOpen} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()}>
+        <Modal title={editingItem ? "Sửa Danh Mục" : "Thêm Danh Mục"} open={isModalOpen && (editingItem ? canUpdate : canCreate)} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()}>
             <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{profit_margin: 30}}>
                 <Form.Item name="code" label="Mã Danh Mục" rules={[{required:true}]}><Input disabled={!!editingItem} /></Form.Item>
                 <Form.Item name="name" label="Tên Danh Mục" rules={[{required:true}]}><Input /></Form.Item>

@@ -1,3 +1,4 @@
+import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
 import { Checkbox, List, Tag, Progress, Button, Input, message, Collapse, Tooltip, Spin, Empty } from 'antd';
 import { PlusOutlined, DeleteOutlined, CheckCircleOutlined, ClockCircleOutlined, SyncOutlined } from '@ant-design/icons';
@@ -44,6 +45,7 @@ const STAGE_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh }) => {
+    const canDelete = usePermission('SALES', 'delete');
     const [checklist, setChecklist] = useState<ChecklistData | null>(null);
     const [loading, setLoading] = useState(false);
     const [newTaskName, setNewTaskName] = useState('');
@@ -98,6 +100,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
     };
 
     const handleDeleteTask = async (itemId: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/sales/${orderId}/checklist/${itemId}`);
             fetchChecklist();
@@ -198,7 +201,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                                             textDecoration: item.is_completed ? 'line-through' : 'none'
                                         }}
                                         actions={[
-                                            item.task_code.startsWith('CUSTOM_') && (
+                                            canDelete && item.task_code.startsWith('CUSTOM_') && (
                                                 <Tooltip title="Xóa">
                                                     <Button
                                                         size="small"

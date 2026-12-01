@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useState, useEffect } from 'react';
 import { Input, Button, Space, message, Carousel, Empty, Popconfirm, Typography, Card } from 'antd';
 import { PlusOutlined, DeleteOutlined, CheckCircleOutlined, PictureOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
@@ -9,7 +10,7 @@ interface SampleImagesTabProps {
     orderId: number;
     initialImages: string[];
     isApproved: boolean;
-    onApprove: () => void;
+    onApprove?: () => void;
     onSave: (images: string[]) => void;
     isQuotation?: boolean;
 }
@@ -80,7 +81,9 @@ const SampleImagesTab: React.FC<SampleImagesTabProps> = ({
         setImages(newImages);
     };
 
+    const canUpdate = usePermission('SALES', 'update');
     const handleSave = async () => {
+        if (!canUpdate) return;
         setSaving(true);
         try {
             await api.put(`/sales/${orderId}`, { approved_sample_images: images });
@@ -208,10 +211,10 @@ const SampleImagesTab: React.FC<SampleImagesTabProps> = ({
 
             {/* Action Buttons */}
             <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-                <Button onClick={handleSave} loading={saving}>
+                {canUpdate && <Button onClick={handleSave} loading={saving}>
                     Lưu URLs
-                </Button>
-                {!isQuotation && (
+                </Button>}
+                {!isQuotation && onApprove && (
                     <Popconfirm
                         title="Xác nhận duyệt mẫu sản xuất?"
                         description="Sau khi duyệt, đơn hàng sẽ chuyển sang trạng thái 'Đã duyệt mẫu'."

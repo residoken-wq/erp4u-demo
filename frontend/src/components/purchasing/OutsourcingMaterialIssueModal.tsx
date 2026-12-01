@@ -13,6 +13,7 @@ interface OutsourcingMaterialIssueModalProps {
 }
 
 const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps> = ({ open, onClose, currentPO, onRefresh }) => {
+    const canUpdatePurchase = usePermission('PURCHASE', 'update');
     const canDeleteIssue = usePermission('INVENTORY', 'delete');
     const canRequestMaterial = usePermission('PRODUCTION', 'create');
     const [materials, setMaterials] = useState<any[]>([]);
@@ -68,6 +69,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleSaveConfig = async () => {
+        if (!canUpdatePurchase) return;
         if (!currentPO?.id) return;
         setLoading(true);
         try {
@@ -150,7 +152,9 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                 material_categories: categoryMap,
                 updated_at: new Date().toISOString()
             };
-            api.put(`/purchasing/${currentPO.id}`, { outsourcing_delivery_info: deliveryInfo }).catch(() => {});
+            if (canUpdatePurchase) {
+                api.put(`/purchasing/${currentPO.id}`, { outsourcing_delivery_info: deliveryInfo }).catch(() => {});
+            }
 
             await api.post(`/inventory/goods-issue`, {
                 type: 'OUTSOURCING',
@@ -231,6 +235,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleDeleteMaterial = async (record: any) => {
+        if (!canUpdatePurchase) return;
         const key = getMaterialKey(record);
         const updated = materials.filter(m => getMaterialKey(m) !== key);
         setMaterials(updated);
@@ -252,6 +257,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleFilterMixedInBtp = async () => {
+        if (!canUpdatePurchase) return;
         const mixedItems = materials.filter(m => m.mixed_in_btp);
         if (mixedItems.length === 0) {
             return message.info('Không có NPL nào thuộc công thức phối trộn BTP');
@@ -278,6 +284,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleResetExcludedMaterials = async () => {
+        if (!canUpdatePurchase) return;
         try {
             if (currentPO) currentPO.excluded_outsourcing_materials = [];
             await api.put(`/purchasing/${currentPO.id}`, { excluded_outsourcing_materials: [] });
@@ -385,7 +392,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <Button key="close" onClick={onClose} size="large">Đóng</Button>
-                        <Button 
+                        {canUpdatePurchase && <Button
                             key="save" 
                             icon={<SaveOutlined />} 
                             onClick={handleSaveConfig} 
@@ -394,7 +401,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                             style={{ borderColor: '#272F72', color: '#272F72', fontWeight: 500 }}
                         >
                             Lưu Cấu Hình
-                        </Button>
+                        </Button>}
                         <Button key="create" type="primary" onClick={handleCreateIssue} loading={loading} icon={<PlusOutlined />} size="large">
                             Tạo Phiếu Xuất Kho
                         </Button>
@@ -408,7 +415,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                     📦 NPL cần giao cho Gia Công ({materials.length}):
                 </div>
                 <Space size={8}>
-                    <Button
+                    {canUpdatePurchase && <Button
                         size="small"
                         icon={<SaveOutlined />}
                         type="primary"
@@ -418,8 +425,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         style={{ fontSize: 12 }}
                     >
                         Lưu cấu hình NPL
-                    </Button>
-                    {materials.some(m => m.mixed_in_btp) && (
+                    </Button>}
+                    {canUpdatePurchase && materials.some(m => m.mixed_in_btp) && (
                         <Button
                             size="small"
                             type="primary"
@@ -430,7 +437,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                             🧹 Lọc bỏ {materials.filter(m => m.mixed_in_btp).length} NPL đã phối vào BTP
                         </Button>
                     )}
-                    {Array.isArray(currentPO?.excluded_outsourcing_materials) && currentPO.excluded_outsourcing_materials.length > 0 && (
+                    {canUpdatePurchase && Array.isArray(currentPO?.excluded_outsourcing_materials) && currentPO.excluded_outsourcing_materials.length > 0 && (
                         <Button
                             size="small"
                             onClick={handleResetExcludedMaterials}
@@ -595,7 +602,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         title: '',
                         width: 44,
                         align: 'center' as const,
-                        render: (_: any, r: any) => (
+                        render: (_: any, r: any) => canUpdatePurchase && (
                             <Popconfirm
                                 title="Xóa NPL này?"
                                 description="NPL này sẽ không được giao cho nhà GC trong PO này."

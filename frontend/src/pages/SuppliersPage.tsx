@@ -10,7 +10,10 @@ import RichTextEditor from '../components/common/RichTextEditor';
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
 
+const supplierModules = ['INVENTORY', 'PURCHASE'];
+
 const SuppliersPage: React.FC = () => {
+    const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
@@ -57,6 +60,7 @@ const SuppliersPage: React.FC = () => {
 
     // 2. Main CRUD
     const handleSave = async (values: any) => {
+        if (!(editingItem ? canUpdate : canCreate)) return;
         try {
             if (editingItem) await api.put(`/suppliers/${editingItem.id}`, values);
             else await api.post('/suppliers', values);
@@ -65,6 +69,7 @@ const SuppliersPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try { await api.delete(`/suppliers/${id}`); fetchData(); } catch (e) { message.error('Lỗi xóa'); }
     };
 
@@ -119,6 +124,7 @@ const SuppliersPage: React.FC = () => {
     };
 
     const handleAddPrice = async () => {
+        if (!canCreate) return;
         if (!selectedMatId || !inputPrice) return message.warning('Chọn NPL và nhập giá');
         try {
             await api.post(`/suppliers/${currentSupplier.id}/material-price`, {
@@ -135,6 +141,7 @@ const SuppliersPage: React.FC = () => {
     };
 
     const handleRemovePrice = async (priceId: number) => {
+        if (!canDelete) return;
         try {
             // Giả sử có API delete, nếu chưa có thì update controller
             await api.delete(`/suppliers/material-price/${priceId}`).catch(() => message.info('Backend cần thêm API xóa'));
@@ -221,10 +228,11 @@ const SuppliersPage: React.FC = () => {
                     <Tooltip title="Công nợ">
                         {canViewPO && canPay && <Button type="text" icon={<BankOutlined style={{ color: '#faad14' }} />} onClick={() => openDebtModal(r)} />}
                     </Tooltip>
-                    <Tooltip title="Copy Link Portal">
+                    {(r.uuid || canUpdate) && <Tooltip title="Copy Link Portal">
                         <Button type="text" icon={<LinkOutlined style={{ color: '#722ed1' }} />} onClick={async () => {
                             let portalUuid = r.uuid;
                             if (!portalUuid) {
+                                if (!canUpdate) return;
                                 try {
                                     portalUuid = crypto.randomUUID();
                                     await api.put(`/suppliers/${r.id}`, { uuid: portalUuid });
@@ -236,8 +244,8 @@ const SuppliersPage: React.FC = () => {
                             navigator.clipboard.writeText(`${window.location.origin}/portal/supplier/${portalUuid}`);
                             message.success('Đã copy link Portal NCC!');
                         }} />
-                    </Tooltip>
-                    <Tooltip title="Chỉnh sửa">
+                    </Tooltip>}
+                    {canUpdate && <Tooltip title="Chỉnh sửa">
                         <Button type="text" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => {
                             setEditingItem(r);
                             form.setFieldsValue(r);
@@ -245,12 +253,12 @@ const SuppliersPage: React.FC = () => {
                             setIsModalOpen(true);
                             loadPOs(r.id);
                         }} />
-                    </Tooltip>
-                    <Tooltip title="Xóa">
+                    </Tooltip>}
+                    {canDelete && <Tooltip title="Xóa">
                         <Button type="text" danger icon={<DeleteOutlined />} onClick={() => Modal.confirm({
                             title: 'Xóa Nhà Cung Cấp?', content: 'Hành động này không thể hoàn tác.', onOk: () => handleDelete(r.id)
                         })} />
-                    </Tooltip>
+                    </Tooltip>}
                 </Space>
             )
         }
@@ -383,7 +391,7 @@ const SuppliersPage: React.FC = () => {
                         </Col>
                         <Col flex={isMobile ? '100px' : 1}>
                             <Card bordered={false} bodyStyle={{ padding: isMobile ? 10 : 16, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-                                <Button type="primary" size={isMobile ? 'middle' : 'large'} icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true) }}>{isMobile ? '' : 'Thêm Mới'}</Button>
+                                {canCreate && <Button type="primary" size={isMobile ? 'middle' : 'large'} icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true) }}>{isMobile ? '' : 'Thêm Mới'}</Button>}
                             </Card>
                         </Col>
                     </Row>
@@ -472,7 +480,7 @@ const SuppliersPage: React.FC = () => {
                 extra={
                     <Space>
                         <Button onClick={() => setIsModalOpen(false)}>Đóng</Button>
-                        <Button type="primary" onClick={() => form.submit()}>Lưu Thông Tin</Button>
+                        {(editingItem ? canUpdate : canCreate) && <Button type="primary" onClick={() => form.submit()}>Lưu Thông Tin</Button>}
                     </Space>
                 }
             >
@@ -525,7 +533,7 @@ const SuppliersPage: React.FC = () => {
                                         </Row>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <Checkbox checked={isDefault} onChange={e => setIsDefault(e.target.checked)}>Đặt làm giá mặc định (Tính BOM)</Checkbox>
-                                            <Button type="primary" onClick={handleAddPrice}>Lưu Giá</Button>
+                                            {canCreate && <Button type="primary" onClick={handleAddPrice}>Lưu Giá</Button>}
                                         </div>
                                     </div>
                                     <List
@@ -533,7 +541,7 @@ const SuppliersPage: React.FC = () => {
                                         itemLayout="horizontal"
                                         dataSource={priceList}
                                         renderItem={(item: any) => (
-                                            <List.Item actions={[<a key="del" style={{ color: 'red' }} onClick={() => handleRemovePrice(item.id)}>Xóa</a>]}>
+                                            <List.Item actions={canDelete ? [<a key="del" style={{ color: 'red' }} onClick={() => handleRemovePrice(item.id)}>Xóa</a>] : []}>
                                                 <List.Item.Meta
                                                     avatar={<Tag color="blue">{item.material?.unit}</Tag>}
                                                     title={<span>{item.material?.name} ({item.material?.code})</span>}

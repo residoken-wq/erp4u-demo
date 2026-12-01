@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useMemo } from 'react';
 import { Table, Button, message, Card, Form, Input, InputNumber, Popconfirm, Row, Col, Statistic } from 'antd';
 import { PlusOutlined, DeleteOutlined, DollarOutlined, CarOutlined } from '@ant-design/icons';
@@ -11,6 +12,7 @@ interface ProductLogisticsTabProps {
 }
 
 const ProductLogisticsTab: React.FC<ProductLogisticsTabProps> = ({ editingItem, logistics, fetchDetailData, setLogistics }) => {
+    const canWriteProduct = usePermission('PRODUCT', 'update');
     const [form] = Form.useForm();
 
     // --- TÍNH TỔNG CHI PHÍ ---
@@ -20,6 +22,7 @@ const ProductLogisticsTab: React.FC<ProductLogisticsTabProps> = ({ editingItem, 
 
     // --- HÀM LƯU (THÊM MỚI) ---
     const handleSave = async (values: any) => {
+        if (!canWriteProduct) return;
         try {
             const newItem = {
                 ...values,
@@ -42,6 +45,7 @@ const ProductLogisticsTab: React.FC<ProductLogisticsTabProps> = ({ editingItem, 
 
     // --- HÀM XÓA ---
     const handleRemove = async (idToRemove: number) => {
+        if (!canWriteProduct) return;
         try {
             const updatedList = logistics.filter(item => item.id !== idToRemove);
             setLogistics(updatedList);
@@ -67,7 +71,7 @@ const ProductLogisticsTab: React.FC<ProductLogisticsTabProps> = ({ editingItem, 
         { title: 'Ghi chú', dataIndex: 'note' },
         { 
             title: '', key: 'action', width: 60, align: 'center' as const, 
-            render: (r:any) => (
+            render: (r:any) => canWriteProduct && (
                 <Popconfirm title="Xóa khoản này?" onConfirm={() => handleRemove(r.id)}>
                     <Button icon={<DeleteOutlined />} size="small" danger />
                 </Popconfirm>
@@ -98,7 +102,7 @@ const ProductLogisticsTab: React.FC<ProductLogisticsTabProps> = ({ editingItem, 
                             <Input.TextArea rows={2} placeholder="Diễn giải chi tiết..." />
                         </Form.Item>
 
-                        <Button type="primary" htmlType="submit" block icon={<PlusOutlined />}>Thêm Chi Phí</Button>
+                        {canWriteProduct && <Button type="primary" htmlType="submit" block icon={<PlusOutlined />}>Thêm Chi Phí</Button>}
                     </Form>
                 </Card>
             </Col>
