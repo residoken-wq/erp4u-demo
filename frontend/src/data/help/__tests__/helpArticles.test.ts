@@ -60,6 +60,11 @@ test('Knowledge Hub article metadata, related IDs and routes are valid', () => {
         if (deepLink) {
             const path = deepLink.path.split(/[?#]/, 1)[0];
             assert.ok(routes.has(path), id + ': unknown route ' + deepLink.path);
+            if (path.split('/').some(segment => segment.startsWith(':'))) {
+                const fallback = deepLink.fallbackPath?.split(/[?#]/, 1)[0];
+                assert.ok(fallback && routes.has(fallback) && !fallback.split('/').some(segment => segment.startsWith(':')),
+                    id + ': parameterized route requires a concrete fallback');
+            }
         }
     }
 });

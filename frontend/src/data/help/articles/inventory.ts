@@ -860,4 +860,44 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
         ],
     },
+
+    {
+        id: "INV-029",
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.INVENTORY],
+        permissions: [{ module: 'INVENTORY', action: 'view' }],
+        audience: ["Nhân viên kho mẫu"],
+        verifiedAt: { sha: '8408b95', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:603',
+            'frontend/src/pages/inventory/SampleInventoryPage.tsx:71',
+            'frontend/src/pages/inventory/SampleInventoryPage.tsx:445',
+            'frontend/src/pages/inventory/SampleInventoryPage.tsx:474',
+            'src/inventory/samples/inventory-samples.controller.ts:10',
+            'src/inventory/samples/inventory-samples.controller.ts:15',
+            'src/inventory/samples/inventory-samples.controller.ts:74',
+        ],
+        related: ['INV-005'],
+        title: "Tra cứu tồn kho và lịch sử hàng mẫu",
+        category: 'INVENTORY',
+        categoryName: "Kho hàng",
+        tags: ["Kho hàng mẫu"],
+        summary: "Tra cứu tồn kho và lịch sử hàng mẫu.",
+        estimatedReadTime: '2 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Kho hàng mẫu", path: '/inventory/samples' },
+        steps: [
+            // TODO(KH-014 screenshot): INV-029-step-01-vi.webp — /inventory/samples, Nhân viên kho mẫu
+            {
+                title: "1. Tìm mã hàng mẫu",
+                description: "Trong “Kho hàng & NCC”, mở “Kho hàng mẫu”. Ở “Tồn Kho Hàng Mẫu”, nhập SKU giả DEMO-MAU-01 vào “Tìm kiếm SKU/Tên SP...” rồi đối chiếu dòng của sản phẩm.",
+            },
+            {
+                title: "2. Đối chiếu lịch sử",
+                description: "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này.",
+                tip: "Nếu thiếu dữ liệu, xóa từ khóa và kiểm tra quyền INVENTORY:view cùng gói INVENTORY.",
+            },
+        ],
+    },
 ];

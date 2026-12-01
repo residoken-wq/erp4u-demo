@@ -1148,4 +1148,43 @@ export const CORE_ARTICLES: HelpTopic[] = [
         ],
     },
 
+    {
+        id: "COR-031",
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.PROJECTS],
+        permissions: [],
+        audience: ["Thành viên có quyền truy cập chủ đề"],
+        verifiedAt: { sha: '8408b95', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:649',
+            'frontend/src/pages/DiscussionsPage.tsx:172',
+            'frontend/src/pages/DiscussionDetailPage.tsx:73',
+            'frontend/src/pages/DiscussionDetailPage.tsx:340',
+            'frontend/src/pages/DiscussionDetailPage.tsx:350',
+            'src/discussions/discussions.controller.ts:27',
+            'src/discussions/discussions.controller.ts:81',
+        ],
+        related: ['COR-028'],
+        title: "Gửi bình luận trong một thảo luận",
+        category: 'ALL',
+        categoryName: "Công việc chung",
+        tags: ["Mở danh sách thảo luận"],
+        summary: "Gửi bình luận trong một thảo luận.",
+        estimatedReadTime: '2 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở danh sách thảo luận", path: '/workspace/discussions/:id', fallbackPath: "/workspace?tab=discussions" },
+        steps: [
+            // TODO(KH-014 screenshot): COR-031-step-01-vi.webp — /workspace/discussions/:id, Thành viên có quyền truy cập chủ đề
+            {
+                title: "1. Mở chủ đề",
+                description: "Trong “Công việc chung”, chọn “Thảo luận” rồi mở tiêu đề Thảo luận Demo 01 mà bạn được phép xem.",
+            },
+            {
+                title: "2. Gửi và kiểm tra",
+                description: "Nhập “Đã kiểm tra bản demo” ở ô “Nhập nội dung bình luận...” rồi bấm “Gửi bình luận”. Kiểm tra thông báo “Đã gửi bình luận” và nội dung mới trong chủ đề.",
+                tip: "Nếu gửi thất bại, kiểm tra nội dung và quyền truy cập chủ đề trước khi thử lại.",
+            },
+        ],
+    },
 ];
