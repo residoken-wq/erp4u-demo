@@ -45,6 +45,23 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 4. **Phiếu nhập kho nháp dự phòng (cho Bước 09–10)**:
    - Chuẩn bị sẵn 01 PO đã `ORDERED` kèm 01 Phiếu nhập kho `DRAFT` (hoặc để `Quản trị Test 01` bấm `Tạo Phiếu Kho` ở Bước 09) để `Kho Test 01` thao tác xác nhận nhập kho thông suốt tại `/inventory`.
 
+### 1.3. Chạy nhanh bằng script tự động (`demo:seed-enforce`)
+
+Có thể chuẩn bị toàn bộ 7 tài khoản (gán đúng nhóm mẫu sẵn có trong tenant, không sửa quyền nhóm) và dữ liệu mẫu tối thiểu ở Mục 1.1–1.2 bằng một lệnh idempotent (`src/database/seeds/demo-enforce-runner.ts`):
+
+1. **Xem trước kế hoạch (`--dry-run`, không ghi DB)**:
+   ```bash
+   DEMO_USER_PASSWORD="<mat-khau-demo>" npm run demo:seed-enforce -- --tenant <schema|id> --dry-run
+   ```
+2. **Thực thi ghi vào tenant đã chỉ định (bắt buộc `--tenant` và `--yes`)**:
+   ```bash
+   DEMO_USER_PASSWORD="<mat-khau-demo>" npm run demo:seed-enforce -- --tenant <schema|id> --yes
+   ```
+3. **Lưu ý an toàn**:
+   - Không ghi cứng mật khẩu; biến môi trường `DEMO_USER_PASSWORD` là bắt buộc và không được in ra log.
+   - Script từ chối chạy khi `NODE_ENV=production` trừ khi truyền thêm `--allow-production`.
+   - Có thể chạy lại nhiều lần mà không nhân bản dữ liệu (tra theo mã / email `@example.com`).
+
 ---
 
 ## 2. Kịch bản chi tiết theo người diễn (18 bước)
