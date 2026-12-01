@@ -287,6 +287,38 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
        ON CONFLICT DO NOTHING`,
     );
 
+    // Đẩy sequence các bảng đã seed id cố định để insert mới không trùng khoá (Task ENFORCE-TEST2b)
+    const seededTablesWithSerial = [
+      'user_groups',
+      'users',
+      'products',
+      'customers',
+      'suppliers',
+      'employees',
+      'projects',
+      'sales_orders',
+      'materials',
+      'production_fulfillment_orders',
+      'purchase_orders',
+      'purchase_order_items',
+      'pfo_material_requirements',
+      'categories',
+      'price_lists',
+      'promotions',
+      'processes',
+      'quality_inspections',
+      'marketing_campaigns',
+      'work_shifts',
+      'transaction_categories',
+      'transactions',
+    ];
+
+    for (const tbl of seededTablesWithSerial) {
+      await adminDs.query(
+        `SELECT setval(pg_get_serial_sequence('"tenant_matrix"."${tbl}"', 'id'), (SELECT COALESCE(MAX(id), 1) FROM "tenant_matrix"."${tbl}"))`,
+      );
+    }
+
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -550,7 +582,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/customers/201/comment',
-          payload: { content: 'KD cham soc khach hang test', sender: 'user_sales' },
+          payload: { content: 'KD cham soc khach hang test', sender: 'STAFF', name: 'user_sales' },
           description: 'Kinh doanh thêm ghi chú chăm sóc khách hàng',
         },
         {
@@ -694,13 +726,13 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/inventory/goods-receipt/draft',
-          payload: { po_id: 801, note: 'Nhap kho nhap tu PO 801' },
+          payload: { po_id: 801, note: 'Nhap kho nhap tu PO 801', items: [] },
           description: 'Kho tạo phiếu nhập kho nháp từ đơn mua hàng',
         },
         {
           method: 'post',
           path: '/api/inventory/goods-issue',
-          payload: { type: 'EXPORT', note: 'Xuat kho test W01', items: [] },
+          payload: { type: 'OUTSOURCING', note: 'Xuat kho test W01', items: [] },
           description: 'Kho lập phiếu xuất kho vật tư',
         },
         {
@@ -724,7 +756,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/inventory/samples/transactions',
-          payload: { type: 'SAMPLE_EXPORT', note: 'Xuat mau test W01', items: [{ product_id: 101, quantity: 1 }] },
+          payload: { type: 'EXPORT', note: 'Xuat mau test W01', items: [{ product_id: 101, quantity: 1 }] },
           description: 'Kho lập phiếu xuất nhập kho mẫu',
         },
       ],
@@ -836,7 +868,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/purchasing/create-pooled',
-          payload: { supplier_id: 301, items: [] },
+          payload: { supplier_id: 301, child_po_ids: [801] },
           description: 'Mua hàng tạo đơn mua hàng gom (pooled PO)',
         },
         {
@@ -974,7 +1006,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'put',
           path: '/api/planning/pfo/701/status',
-          payload: { status: 'IN_PROGRESS' },
+          payload: { status: 'IN_PRODUCTION' },
           description: 'Sản xuất cập nhật trạng thái tiến độ PFO 701',
         },
         {
@@ -1137,7 +1169,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/finance/payment',
-          payload: { orderCode: 'SO-MTRX-01', amount: 500000, type: 'CASH', note: 'Thanh toan test KT W01' },
+          payload: { orderCode: 'SO-MTRX-01', refCode: 'SO-MTRX-01', amount: 500000, type: 'CASH', note: 'Thanh toan test KT W01' },
           description: 'Kế toán ghi nhận thanh toán cho đơn bán hàng',
         },
         {
@@ -1149,7 +1181,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/finance/payment/bulk-po',
-          payload: { poIds: [801], amount: 500000, note: 'Thanh toan bulk test KT W01' },
+          payload: { po_ids: [801], poIds: [801], amount: 500000, note: 'Thanh toan bulk test KT W01' },
           description: 'Kế toán ghi nhận thanh toán gộp nhiều đơn mua hàng',
         },
       ],
@@ -1297,7 +1329,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/hr/entitlements',
-          payload: { employee_id: 401, year: 2026, total_days: 12 },
+          payload: { employee_id: 401, year: 2026, annual_days: 12 },
           description: 'Nhân sự cấp phép năm cho nhân viên',
         },
       ],
@@ -1427,14 +1459,14 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
               }
 
               const res = await reqAgent;
-              if (res.status === 403) {
+              const acceptable = w.acceptableStatuses || [200, 201, 204, 400, 404, 422];
+              if (res.status === 403 || !acceptable.includes(res.status)) {
                 console.error(
-                  `[FAIL ALLOWED WRITE] Role [${testRole.roleName}] ${w.method.toUpperCase()} ${w.path} returned 403 Forbidden:`,
+                  `[FAIL ALLOWED WRITE] Role [${testRole.roleName}] ${w.method.toUpperCase()} ${w.path} returned ${res.status}:`,
                   res.body,
                 );
               }
               expect(res.status).not.toBe(403);
-              const acceptable = w.acceptableStatuses || [200, 201, 204, 400, 404, 422];
               expect(acceptable).toContain(res.status);
             }
           }
