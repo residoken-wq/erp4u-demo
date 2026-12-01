@@ -187,7 +187,12 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     await adminDs.query(
       `INSERT INTO "tenant_matrix"."employees" ("id", "user_id", "full_name", "base_salary", "is_active") VALUES
        (401, 7, 'Nhan vien Matrix HR', 15000000, true),
-       (402, 1, 'Quan tri vien HR', 20000000, true)
+       (402, 1, 'Quan tri vien HR', 20000000, true),
+       (403, 2, 'Nhan vien Kinh doanh Matrix', 12000000, true),
+       (404, 3, 'Thu kho Matrix', 10000000, true),
+       (405, 4, 'Nhan vien Mua hang Matrix', 11000000, true),
+       (406, 5, 'Quan doc San xuat Matrix', 14000000, true),
+       (407, 6, 'Ke toan vien Matrix', 13000000, true)
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
@@ -236,6 +241,36 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
        (712, 701, 101, 'SP-MTRX-01', 'San pham Matrix 01', 5, 70000)
        ON CONFLICT DO NOTHING`,
     );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."categories" ("id", "code", "name") VALUES
+       (1, 'CAT-MTRX-01', 'Danh muc Matrix 01')
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."price_lists" ("id", "name", "valid_from", "valid_to", "is_active") VALUES
+       (1, 'Bang gia Matrix 01', '2026-01-01', '2026-12-31', true)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."promotions" ("id", "name", "discount_type", "discount_value", "start_date", "end_date", "is_active") VALUES
+       (1, 'Khuyen mai Matrix 01', 'PERCENTAGE', 10, '2026-01-01', '2026-12-31', true)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."processes" ("id", "code", "name", "unit", "standard_cost") VALUES
+       (1, 'CD-MTRX-01', 'Cong doan May Matrix', 'cai', 10000)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."quality_inspections" ("id", "code", "type", "status", "po_id", "supplier_id") VALUES
+       (1, 'QC-MTRX-01', 'OUTSOURCING', 'PENDING', 801, 301)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."marketing_campaigns" ("id", "name", "type", "status") VALUES
+       (1, 'Chien dich Matrix 01', 'EMAIL', 'DRAFT')
+       ON CONFLICT DO NOTHING`,
+    );
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -273,6 +308,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     mainApis: string[];
     deniedApis: string[];
     lookupApis: string[];
+    enforceRisks?: string[];
   }
 
   const MATRIX_TEST_ROLES: RoleTestCase[] = [
@@ -346,9 +382,21 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/announcements/user/active',
         '/api/discussions',
         '/api/tasks',
+        // Bổ sung các API màn hình chính của menu (ENFORCE-TEST1)
+        '/api/categories',
+        '/api/suppliers',
+        '/api/suppliers/301',
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/sales/analytics',
+        '/api/processes',
+        '/api/qc',
+        '/api/marketing/campaigns',
+        '/api/inventory/samples/stocks',
       ],
       deniedApis: [],
       lookupApis: ['/api/lookups/users', '/api/lookups/customers', '/api/lookups/products', '/api/lookups/suppliers', '/api/lookups/warehouses'],
+      enforceRisks: [],
     },
     {
       roleName: 'Kinh doanh',
@@ -373,6 +421,15 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Kinh doanh (ENFORCE-TEST1)
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/sales/analytics',
+        '/api/customers/201/comments',
+        '/api/customers/201/portrait-360',
+        '/api/sales/601/activities',
+        '/api/sales/601/deliveries',
+        '/api/shipping/deliveries',
       ],
       deniedApis: [
         '/api/purchasing',
@@ -381,12 +438,23 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Kinh doanh (ENFORCE-TEST1)
+        '/api/materials',
+        '/api/categories',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/customers',
         '/api/lookups/projects',
         '/api/lookups/products',
         '/api/lookups/users',
+      ],
+      enforceRisks: [
+        'GET /users/groups trên màn hình Bảng giá /sales/pricelist (PriceListPage.tsx:39 gọi Promise.all gãy cả trang vì thiếu USERS:view)',
+        'GET /planning và GET /planning/pfo/:id/pos trên màn hình /sales/bod-follow-up (BodFollowUpPage.tsx:81 thiếu PRODUCTION:view)',
+        'GET /products/packing-specs trên màn hình /orders và /sales (SalesDeliveries.tsx:312 thiếu PRODUCT:view)',
+        'GET /shipping/config và GET /shipping/lalamove/config trên /sales và /orders (SalesDeliveries.tsx:195 thiếu SYSTEM:view)',
       ],
     },
     {
@@ -411,6 +479,14 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Kho (ENFORCE-TEST1)
+        '/api/suppliers',
+        '/api/suppliers/301',
+        '/api/suppliers/301/transactions',
+        '/api/inventory/samples/stocks',
+        '/api/inventory/samples/transactions',
+        '/api/shipping/deliveries',
+        '/api/inventory/supplier-stocks/301',
       ],
       deniedApis: [
         '/api/sales',
@@ -418,12 +494,23 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Kho (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/categories',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/warehouses',
         '/api/lookups/suppliers',
         '/api/lookups/products',
         '/api/lookups/materials',
+      ],
+      enforceRisks: [
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'GET /customers và GET /sales trên màn hình Kho hàng mẫu /inventory/samples (SampleInventoryPage:38-55 tải khách hàng/SO thiếu SALES:view)',
+        'GET /purchasing trên màn hình /inventory và /suppliers (InventoryPage:125, SuppliersPage:90 thiếu PURCHASE:view)',
+        'GET /processes trên màn hình Nhà gia công /manufacturers (ManufacturersPage:48-69 tải công đoạn thiếu PRODUCTION:view)',
       ],
     },
     {
@@ -446,6 +533,15 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Mua hàng (ENFORCE-TEST1)
+        '/api/categories',
+        '/api/products/packing-specs',
+        '/api/products/101',
+        '/api/products/101/routings',
+        '/api/products/combo/SKU-MTRX-01',
+        '/api/materials',
+        '/api/suppliers',
+        '/api/purchasing/801/outsourcing-materials',
       ],
       deniedApis: [
         '/api/sales',
@@ -453,11 +549,22 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Mua hàng (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/planning',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/suppliers',
         '/api/lookups/products',
         '/api/lookups/projects',
+      ],
+      enforceRisks: [
+        'POST /inventory/goods-receipt/draft và GET /inventory/goods-issue trên /purchasing (PurchasingPage:1152 tạo phiếu kho và xuất NPL thiếu INVENTORY:create/view)',
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'GET /processes, GET /planning/booking-stats, GET /planning/bookings/:sku trên /products (ProductsPage:145 thiếu PRODUCTION:view)',
+        'GET /finance/history/:refCode và POST /finance/payment/po trên tab thanh toán PO (thiếu FINANCE:view/create)',
       ],
     },
     {
@@ -485,6 +592,16 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Sản xuất (ENFORCE-TEST1)
+        '/api/qc',
+        '/api/processes',
+        '/api/categories',
+        '/api/products/packing-specs',
+        '/api/products/101',
+        '/api/products/combo/SKU-MTRX-01',
+        '/api/suppliers',
+        '/api/suppliers/301',
+        '/api/inventory/samples/stocks',
       ],
       deniedApis: [
         '/api/sales',
@@ -492,11 +609,24 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Sản xuất (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/customers',
       ],
       lookupApis: [
         '/api/lookups/products',
         '/api/lookups/suppliers',
         '/api/lookups/warehouses',
+      ],
+      enforceRisks: [
+        'GET /purchasing trên màn hình QC /qc (QCPage.tsx:59-71 Promise.all tải đồng thời QC và PO thiếu PURCHASE:view làm mất cả trang QC)',
+        'GET /purchasing trên /production-dashboard, /inventory, /suppliers (thiếu PURCHASE:view)',
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'GET /customers và GET /sales trên /inventory/samples (SampleInventoryPage:38-55 thiếu SALES:view)',
+        'POST /inventory/adjust trên /inventory (InventoryPage:816 nút điều chỉnh thiếu INVENTORY:create)',
+        'POST /products/:id/routings trên /routes (ProductionRoutePage:71 lưu định tuyến thiếu PRODUCT:update)',
       ],
     },
     {
@@ -519,17 +649,40 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Kế toán (ENFORCE-TEST1)
+        '/api/finance/cash-flow/summary',
+        '/api/finance/cash-flow/alerts',
+        '/api/customers',
+        '/api/customers/201',
+        '/api/customers/201/orders',
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/sales/analytics',
+        '/api/purchasing/available-for-pooling',
       ],
       deniedApis: [
         '/api/hr/employees',
         '/api/planning',
         '/api/inventory/stocks',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Kế toán (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/categories',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/customers',
         '/api/lookups/suppliers',
         '/api/lookups/projects',
+      ],
+      enforceRisks: [
+        'GET /users/groups trên màn hình Bảng giá /sales/pricelist (PriceListPage.tsx:39 gọi Promise.all gãy cả trang vì thiếu USERS:view)',
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'POST /inventory/goods-receipt/draft và GET /inventory/goods-issue trên /purchasing (thiếu INVENTORY:create/view)',
+        'GET /products/packing-specs trên /sales và /orders (SalesDeliveries.tsx:312 thiếu PRODUCT:view)',
+        'POST /sales, PUT /sales/:id trên màn hình bán hàng (Kế toán chỉ có SALES:view, thiếu SALES:create/update)',
+        'POST /purchasing, PUT /purchasing/:id trên màn hình mua hàng (Kế toán chỉ có PURCHASE:view, thiếu PURCHASE:create/update)',
       ],
     },
     {
@@ -558,6 +711,14 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Nhân sự (ENFORCE-TEST1)
+        '/api/system/company',
+        '/api/hr/me',
+        '/api/hr/me/assets',
+        '/api/hr/me/attendances',
+        '/api/hr/me/balance',
+        '/api/hr/me/leaves',
+        '/api/hr/me/payslips',
       ],
       deniedApis: [
         '/api/sales',
@@ -566,64 +727,84 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/planning',
         '/api/finance/transactions',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Nhân sự (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/materials',
+        '/api/categories',
+        '/api/qc',
       ],
       lookupApis: [
         '/api/lookups/users',
         '/api/lookups/employees',
+      ],
+      enforceRisks: [
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'POST /finance/transactions trên tab Bảng lương /hr (PayslipTab.tsx:131 liên kết phiếu lương với tài chính thiếu FINANCE:create)',
+        'GET /upload/list trên /hr và /workspace (RichTextEditor thiếu CMS:view)',
+        'GET /users/groups trên /workspace (DiscussionsPage:45 thiếu USERS:view)',
       ],
     },
   ];
 
   describe('Table-driven Role Matrix Verification at ENFORCE', () => {
     for (const testRole of MATRIX_TEST_ROLES) {
-      it(`Nhóm [${testRole.roleName}]: màn hình chính 200 (${testRole.mainApis.length} APIs), module ngoài 403 (${testRole.deniedApis.length} APIs), lookups 200 (${testRole.lookupApis.length} APIs)`, async () => {
-        if (!dbAvailable) return;
+      describe(`Nhóm [${testRole.roleName}]`, () => {
+        it(`Nhóm [${testRole.roleName}]: màn hình chính 200 (${testRole.mainApis.length} APIs), module ngoài 403 (${testRole.deniedApis.length} APIs), lookups 200 (${testRole.lookupApis.length} APIs)`, async () => {
+          if (!dbAvailable) return;
 
-        const token = jwtService.sign({
-          sub: testRole.userId,
-          username: testRole.username,
-          group_id: testRole.groupId,
-          tid: 'tenant_matrix',
+          const token = jwtService.sign({
+            sub: testRole.userId,
+            username: testRole.username,
+            group_id: testRole.groupId,
+            tid: 'tenant_matrix',
+          });
+
+          // 1. Gọi danh sách API màn hình chính của module của nhóm -> KHÔNG bị 403 (200 OK)
+          for (const endpoint of testRole.mainApis) {
+            const res = await request(app.getHttpServer())
+              .get(endpoint)
+              .set('X-Test-Tenant', 'tenant_matrix')
+              .set('Authorization', `Bearer ${token}`);
+
+            if (![200, 204].includes(res.status)) {
+              console.error(`[FAIL] Role [${testRole.roleName}] GET ${endpoint} returned ${res.status}:`, res.body);
+            }
+            expect(res.status).not.toBe(403);
+            expect([200, 204]).toContain(res.status);
+          }
+
+          // 2. Gọi 1 endpoint đọc đại diện của module không thuộc nhóm -> 403
+          for (const endpoint of testRole.deniedApis) {
+            const res = await request(app.getHttpServer())
+              .get(endpoint)
+              .set('X-Test-Tenant', 'tenant_matrix')
+              .set('Authorization', `Bearer ${token}`);
+
+            expect(res.status).toBe(403);
+          }
+
+          // 3. Gọi /lookups/* -> 200
+          for (const lookup of testRole.lookupApis) {
+            const res = await request(app.getHttpServer())
+              .get(lookup)
+              .set('X-Test-Tenant', 'tenant_matrix')
+              .set('Authorization', `Bearer ${token}`);
+
+            expect(res.status).toBe(200);
+            expect(Array.isArray(res.body)).toBe(true);
+          }
+
+          console.log(
+            `[RoleMatrix] Nhóm [${testRole.roleName}]: OK - Đã thử ${testRole.mainApis.length} API màn hình chính (0 bị 403), ${testRole.deniedApis.length} API chặn (403), ${testRole.lookupApis.length} API lookup (200)`,
+          );
         });
 
-        // 1. Gọi danh sách API màn hình chính của module của nhóm -> KHÔNG bị 403 (200 OK)
-        for (const endpoint of testRole.mainApis) {
-          const res = await request(app.getHttpServer())
-            .get(endpoint)
-            .set('X-Test-Tenant', 'tenant_matrix')
-            .set('Authorization', `Bearer ${token}`);
-
-          if (![200, 204].includes(res.status)) {
-            console.error(`[FAIL] Role [${testRole.roleName}] GET ${endpoint} returned ${res.status}:`, res.body);
+        // ENFORCE-RISK: Các API sẽ 403 nhưng là thao tác chính của màn hình (chờ Owner/ENFORCE-FIX1 xử lý)
+        if (testRole.enforceRisks && testRole.enforceRisks.length > 0) {
+          for (const risk of testRole.enforceRisks) {
+            it.todo(`ENFORCE-RISK: ${risk} — chờ Owner/ENFORCE-FIX1`);
           }
-          expect(res.status).not.toBe(403);
-          expect([200, 204]).toContain(res.status);
         }
-
-        // 2. Gọi 1 endpoint đọc đại diện của module không thuộc nhóm -> 403
-        for (const endpoint of testRole.deniedApis) {
-          const res = await request(app.getHttpServer())
-            .get(endpoint)
-            .set('X-Test-Tenant', 'tenant_matrix')
-            .set('Authorization', `Bearer ${token}`);
-
-          expect(res.status).toBe(403);
-        }
-
-        // 3. Gọi /lookups/* -> 200
-        for (const lookup of testRole.lookupApis) {
-          const res = await request(app.getHttpServer())
-            .get(lookup)
-            .set('X-Test-Tenant', 'tenant_matrix')
-            .set('Authorization', `Bearer ${token}`);
-
-          expect(res.status).toBe(200);
-          expect(Array.isArray(res.body)).toBe(true);
-        }
-
-        console.log(
-          `[RoleMatrix] Nhóm [${testRole.roleName}]: OK - Đã thử ${testRole.mainApis.length} API màn hình chính (0 bị 403), ${testRole.deniedApis.length} API chặn (403), ${testRole.lookupApis.length} API lookup (200)`,
-        );
       });
     }
 
