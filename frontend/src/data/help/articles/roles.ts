@@ -50,7 +50,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:612',
             'frontend/src/App.tsx:644',
         ],
-        related: ['SAL-025', 'BP-005', 'FIN-021', 'FIN-017'],
+        related: ['SAL-025', 'BP-005', 'FIN-021', 'FIN-017', 'GLO-014', 'GLO-013'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/' },
         steps: [
             {
@@ -90,7 +90,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:610',
             'frontend/src/App.tsx:615',
         ],
-        related: ['COR-012', 'SAL-001', 'SAL-012', 'SAL-025', 'FIN-008', 'SAL-004', 'BP-001'],
+        related: ['COR-012', 'SAL-001', 'SAL-012', 'SAL-025', 'SAL-004', 'BP-001', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/sales' },
         steps: [
             {
@@ -132,7 +132,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:362',
             'frontend/src/App.tsx:508',
         ],
-        related: ['INV-012', 'COR-015', 'INV-010', 'BP-006', 'INV-011', 'INV-013', 'BP-002'],
+        related: ['INV-012', 'COR-015', 'INV-010', 'INV-011', 'INV-013', 'BP-002', 'GLO-007', 'GLO-013'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/purchasing' },
         steps: [
             {
@@ -174,7 +174,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:623',
             'src/planning/planning.controller.ts:196',
         ],
-        related: ['INV-006', 'INV-019', 'INV-013', 'INV-025', 'INV-005', 'BP-004'],
+        related: ['INV-006', 'INV-019', 'INV-013', 'INV-025', 'INV-005', 'BP-004', 'GLO-011', 'GLO-007', 'GLO-008'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/inventory' },
         steps: [
             {
@@ -218,7 +218,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:639',
             'src/planning/planning.controller.ts:196',
         ],
-        related: ['PRD-002', 'PRD-020', 'PRD-026', 'PRD-030', 'BP-003', 'PRD-022'],
+        related: ['PRD-002', 'PRD-020', 'PRD-026', 'PRD-030', 'BP-003', 'PRD-022', 'GLO-009', 'GLO-010', 'GLO-015'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/planning' },
         steps: [
             {
@@ -261,7 +261,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:623',
             'src/finance/finance.controller.ts:37',
         ],
-        related: ['FIN-008', 'BP-005', 'BP-006', 'FIN-021', 'FIN-017', 'FIN-006', 'FIN-015', 'FIN-009'],
+        related: ['FIN-008', 'BP-005', 'BP-006', 'FIN-021', 'FIN-017', 'FIN-006', 'GLO-013', 'GLO-014'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/finance' },
         steps: [
             {
@@ -300,7 +300,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:659',
             'src/hr/hr.controller.ts:156',
         ],
-        related: ['HR-007', 'HR-008', 'HR-010', 'HR-011', 'HR-012', 'HR-016', 'HR-017', 'HR-001', 'HR-019'],
+        related: ['HR-007', 'HR-010', 'HR-011', 'HR-016', 'HR-019', 'BP-012', 'GLO-003'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/hr' },
         steps: [
             {
@@ -342,7 +342,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'src/projects/projects.controller.ts:50',
             'src/projects/projects.controller.ts:57',
         ],
-        related: ['COR-027', 'COR-028'],
+        related: ['COR-027', 'COR-028', 'BP-013', 'GLO-003'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/projects' },
         steps: [
             {
@@ -385,7 +385,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'src/marketing/marketing.controller.ts:37',
             'src/marketing/marketing.controller.ts:43',
         ],
-        related: ['COR-012', 'COR-011', 'SAL-025'],
+        related: ['COR-012', 'COR-011', 'SAL-025', 'BP-010', 'BP-014', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/marketing' },
         steps: [
             {
@@ -428,7 +428,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:689',
             'frontend/src/App.tsx:695',
         ],
-        related: ['COR-008', 'COR-005', 'COR-007', 'GS-003', 'GS-012', 'COR-009', 'COR-004'],
+        related: ['COR-008', 'COR-005', 'COR-007', 'GS-012', 'COR-009', 'COR-004', 'GLO-003', 'GLO-002'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/users' },
         steps: [
             {

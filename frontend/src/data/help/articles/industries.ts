@@ -36,7 +36,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:68',
             'frontend/src/pages/FinancePage.tsx:148',
         ],
-        related: ["GS-003","GS-012","COR-005","COR-017","COR-018","COR-021","COR-026","PRD-001","BP-001","BP-003","FIN-021"],
+        related: ["GS-003","GS-012","COR-005","COR-017","COR-018","COR-021","COR-026","PRD-001","BP-001","BP-003","FIN-021","GLO-009","GLO-015","GLO-012","ROLE-005","ROLE-002","BP-008","BP-009"],
         steps: [
             {
                 title: "Hồ sơ và dữ liệu mẫu",
@@ -127,7 +127,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:19',
             'src/finance/finance.controller.ts:93',
         ],
-        related: ["GS-003","GS-012","COR-005","COR-015","COR-016","GS-008","GS-006","BP-001","BP-002","BP-005","BP-006","INV-012","INV-005","FIN-008"],
+        related: ["GS-003","GS-012","COR-005","COR-015","COR-016","GS-008","GS-006","BP-001","BP-002","BP-005","BP-006","INV-012","INV-005","FIN-008","GLO-007","GLO-006","GLO-013","ROLE-003","ROLE-002","BP-004"],
         steps: [
             {
                 title: "Hồ sơ và dữ liệu mẫu",
@@ -209,7 +209,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:25',
             'src/inventory/inventory.controller.ts:19',
         ],
-        related: ["GS-003","GS-012","COR-005","COR-026","PRD-001","PRD-008","BP-003","BP-004","INV-005"],
+        related: ["GS-003","GS-012","COR-005","COR-026","PRD-001","PRD-008","BP-003","BP-004","INV-005","GLO-009","GLO-010","GLO-015","ROLE-005","ROLE-004","BP-009"],
         steps: [
             {
                 title: "Hồ sơ và dữ liệu mẫu",
@@ -287,7 +287,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:68',
             'frontend/src/pages/FinancePage.tsx:148',
         ],
-        related: ["GS-003","GS-012","COR-005","PJT-001","PJT-004","FIN-001","BP-005","FIN-021"],
+        related: ["GS-003","GS-012","COR-005","PJT-001","PJT-004","FIN-001","BP-005","FIN-021","GLO-003","GLO-013","ROLE-008","ROLE-006","BP-013"],
         steps: [
             {
                 title: "Hồ sơ và dữ liệu mẫu",
@@ -371,7 +371,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:68',
             'frontend/src/pages/FinancePage.tsx:148',
         ],
-        related: ["GS-003","GS-012","COR-005","GS-008","PJT-001","PJT-004","COR-027","BP-001","BP-005","FIN-021"],
+        related: ["GS-003","GS-012","COR-005","GS-008","PJT-001","PJT-004","COR-027","BP-001","BP-005","FIN-021","GLO-006","GLO-013","ROLE-008","ROLE-006","BP-013"],
         steps: [
             {
                 title: "Hồ sơ và dữ liệu mẫu",
@@ -448,7 +448,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:68',
             'frontend/src/pages/FinancePage.tsx:148',
         ],
-        related: ["GS-003","GS-012","COR-005","GS-006","COR-017","INV-005","SAL-016","BP-004","FIN-021"],
+        related: ["GS-003","GS-012","COR-005","GS-006","COR-017","INV-005","SAL-016","BP-004","FIN-021","GLO-004","GLO-011","ROLE-002","ROLE-004","BP-002"],
         steps: [
             {
                 title: "Hồ sơ và dữ liệu mẫu",
@@ -526,7 +526,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             'src/finance/finance.controller.ts:68',
             'frontend/src/pages/FinancePage.tsx:148',
         ],
-        related: ["GS-003","GS-012","COR-005","COR-017","WEB-008","SAL-006","INV-005","INV-025","BP-001","FIN-021"],
+        related: ["GS-003","GS-012","COR-005","COR-017","WEB-008","SAL-006","INV-005","INV-025","BP-001","FIN-021","GLO-004","GLO-006","GLO-011","ROLE-002","ROLE-004","BP-015"],
         steps: [
             {
                 title: "Hồ sơ và dữ liệu mẫu",
