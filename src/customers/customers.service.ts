@@ -395,11 +395,13 @@ export class CustomersService {
 
     async remove(id: number) {
         const customer = await this.findOne(id);
+        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
         return this.customerRepo.remove(customer);
     }
 
     async addHistory(id: number, note: string) {
         const customer = await this.findOne(id);
+        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
         const newLog = { date: new Date(), note: note, user: 'Admin' };
         if (!customer.history) customer.history = [];
         customer.history.unshift(newLog);
