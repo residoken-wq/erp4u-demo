@@ -1,5 +1,6 @@
+import { In, IsNull } from 'typeorm';
 import { POStatus, POType } from '../purchasing/entities/purchase-order.entity';
-import { GoodsIssueType } from './entities/goods-issue.entity';
+import { GoodsIssueStatus, GoodsIssueType } from './entities/goods-issue.entity';
 import { InventoryService } from './inventory.service';
 
 describe('InventoryService.linkGoodsIssueToPo', () => {
@@ -64,5 +65,56 @@ describe('InventoryService.linkGoodsIssueToPo', () => {
       child_pos: [{ ...po, id: 35, pfo_id: null, items: [{ pfo_id: 8 }] }],
     });
     await expect(service.linkGoodsIssueToPo(12, 34)).resolves.toMatchObject({ po_id: 34 });
+  });
+});
+
+describe('InventoryService.getUnlinkedIssues', () => {
+  const goodsIssueRepo = { find: jest.fn() };
+  const service: InventoryService = Object.assign(Object.create(InventoryService.prototype), {
+    goodsIssueRepo,
+  });
+
+  const expectedBaseWhere = {
+    pfo_id: 8,
+    po_id: IsNull(),
+    type: GoodsIssueType.OUTSOURCING,
+    status: In([GoodsIssueStatus.DRAFT, GoodsIssueStatus.CONFIRMED]),
+  };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    goodsIssueRepo.find.mockResolvedValue([]);
+  });
+
+  it('queries all unlinked outsourcing issues for the PFO when supplierId is omitted', async () => {
+    const rows = [{ id: 1, supplier_id: 7 }, { id: 2, supplier_id: 9 }, { id: 3, supplier_id: null }];
+    goodsIssueRepo.find.mockResolvedValue(rows);
+
+    await expect(service.getUnlinkedIssues(8)).resolves.toEqual(rows);
+    expect(goodsIssueRepo.find).toHaveBeenCalledWith({
+      where: expectedBaseWhere,
+      relations: ['items', 'items.material', 'supplier'],
+      order: { created_at: 'DESC' },
+    });
+  });
+
+  it('filters by supplier_id = supplierId OR supplier_id IS NULL when supplierId is provided', async () => {
+    const rows = [{ id: 1, supplier_id: 7, supplier: { id: 7, name: 'NCC Demo 01' } }, { id: 3, supplier_id: null }];
+    goodsIssueRepo.find.mockResolvedValue(rows);
+
+    await expect(service.getUnlinkedIssues(8, 7)).resolves.toEqual(rows);
+    expect(goodsIssueRepo.find).toHaveBeenCalledWith({
+      where: [
+        { ...expectedBaseWhere, supplier_id: 7 },
+        { ...expectedBaseWhere, supplier_id: IsNull() },
+      ],
+      relations: ['items', 'items.material', 'supplier'],
+      order: { created_at: 'DESC' },
+    });
+  });
+
+  it.each([0, -1, 1.5, NaN])('rejects invalid supplierId (%s) with 400', async (badSupplierId) => {
+    await expect(service.getUnlinkedIssues(8, badSupplierId)).rejects.toMatchObject({ status: 400 });
+    expect(goodsIssueRepo.find).not.toHaveBeenCalled();
   });
 });

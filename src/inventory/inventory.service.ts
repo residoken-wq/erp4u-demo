@@ -855,16 +855,29 @@ export class InventoryService {
     });
   }
 
-  async getUnlinkedIssues(pfoId: number) {
+  async getUnlinkedIssues(pfoId: number, supplierId?: number) {
+    if (supplierId !== undefined && (!Number.isSafeInteger(supplierId) || supplierId <= 0)) {
+      throw new BadRequestException('supplierId phải là số nguyên dương');
+    }
+
+    const baseWhere = {
+      pfo_id: pfoId,
+      po_id: IsNull(),
+      type: GoodsIssueType.OUTSOURCING,
+      status: In([GoodsIssueStatus.DRAFT, GoodsIssueStatus.CONFIRMED]),
+    };
+
+    const where = supplierId !== undefined
+      ? [
+          { ...baseWhere, supplier_id: supplierId },
+          { ...baseWhere, supplier_id: IsNull() },
+        ]
+      : baseWhere;
+
     return this.goodsIssueRepo.find({
-      where: {
-        pfo_id: pfoId,
-        po_id: IsNull(),
-        type: GoodsIssueType.OUTSOURCING,
-        status: In([GoodsIssueStatus.DRAFT, GoodsIssueStatus.CONFIRMED])
-      },
-      relations: ['items', 'items.material'],
-      order: { created_at: 'DESC' }
+      where,
+      relations: ['items', 'items.material', 'supplier'],
+      order: { created_at: 'DESC' },
     });
   }
 
