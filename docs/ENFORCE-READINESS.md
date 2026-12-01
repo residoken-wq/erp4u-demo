@@ -1,6 +1,6 @@
 # Sẵn sàng bật RBAC ENFORCE
 
-**Demo 16/12 và SaaS 23/12.** Cần xử lý các luồng chính có 403 trước khi chốt phạm vi bật ENFORCE. Ưu tiên Bảng giá, QC, Dự án, Kho mẫu và luồng phiếu kho từ PO.
+**Demo 16/12 và SaaS 23/12.** Cần xử lý các luồng chính có 403 trước khi chốt phạm vi bật ENFORCE. Ưu tiên Bảng giá, QC, Dự án, Kho mẫu và luồng phiếu kho từ PO. Đối chiếu hai bảng luồng chính và rủi ro theo nhóm mẫu ghi nhận **110 mục Đã xử lý** và **74 mục Còn mở**. Bảng bổ sung cho #83 bên dưới theo dõi riêng các thao tác premium và ZNS.
 
 ## Inventory backend core
 
@@ -30,7 +30,7 @@ Hướng dẫn gửi phản hồi qua `HelpDocReader` → `submitHelpFeedback`. 
 | Kho, Mua hàng, Sản xuất, Kế toán, Nhân sự | Quản lý dự án | GET /projects | PROJECTS:view | Chính | App.tsx:399–401 hiện menu theo gói, ProjectsPage.tsx:51–63 luôn tải danh sách. | **Đã xử lý ở shell (`2a04bdb`)** — `App.tsx:400–402, 652–655` ẩn menu và route `/projects`, `/projects/:id` khi thiếu `PROJECTS:view`. *(Còn lưu ý: `ProjectsPage.tsx:51–63` chưa tự kiểm tra quyền nếu gọi ngoài `AppShell`.)* |
 | Kho, Sản xuất | Kho hàng mẫu | GET /customers; GET /sales | SALES:view | Chính | SampleInventoryPage.tsx:38–55 để trống dữ liệu chọn khách hàng/SO. Tồn và lịch sử được tải riêng. | **Đã xử lý (`2a04bdb`)** — `SampleInventoryPage.tsx:24, 50–69, 527–541` dùng `GET /lookups/customers`, chỉ gọi `GET /customers/:id` & `GET /sales` khi có `SALES:view`, và ẩn nút thao tác mẫu theo `INVENTORY`. |
 | Mua hàng, Kế toán | Đơn mua hàng | POST /inventory/goods-receipt/draft; GET /inventory/goods-issue | INVENTORY:create; INVENTORY:view | Chính | PurchasingPage.tsx:1152 có nút tạo phiếu kho và dòng 657 mở luồng xuất NPL cho PO gia công. | **Đã xử lý UI (`2a04bdb`)** — `PurchasingPage.tsx:31, 573, 659, 803, 1155, 1668, 2067` ẩn nút "Tạo Phiếu Kho" và luồng "Xuất Kho NPL" khi thiếu `INVENTORY:create`/`INVENTORY:view`; `OutsourcingMaterialIssueModal.tsx:16–17, 293, 546, 686, 697` gate xóa phiếu và yêu cầu NPL. |
-| Sản xuất | Nhập xuất kho | POST /inventory/adjust | INVENTORY:create | Chính | InventoryPage.tsx:816 hiện nút điều chỉnh và dòng 153 gửi request. | **Đã xử lý UI (`2a04bdb`)** — `InventoryPage.tsx:107, 708, 831, 840, 928, 1023–1027, 1404, 1419` ẩn nút "Điều Chỉnh Kho" và thao tác kho khi thiếu `INVENTORY:create`/`INVENTORY:delete`; tách `GET /purchasing`, `GET /planning` tại dòng `149–173`. *(Ghi chú: `handleAdjust` ở dòng 175 chưa có guard nội bộ.)* |
+| Sản xuất | Nhập xuất kho | POST /inventory/adjust | INVENTORY:create | Chính | InventoryPage.tsx:816 hiện nút điều chỉnh và dòng 153 gửi request. | **Đã xử lý UI (`2a04bdb`)** — `InventoryPage.tsx:107, 708, 831, 840, 928, 1023–1027, 1404–1405, 1419` ẩn nút "Điều Chỉnh Kho" và thao tác kho khi thiếu `INVENTORY:create`/`INVENTORY:delete`; tách `GET /purchasing`, `GET /planning` tại dòng `149–173`. *(Ghi chú: `handleAdjust` ở dòng 175 chưa có guard nội bộ.)* |
 | Sản xuất | Định nghĩa quy trình | POST /products/:id/routings | PRODUCT:update | Chính | Nhóm có PRODUCTION đủ CRUD và PRODUCT chỉ xem. Owner cần xác định bên lưu định tuyến sản phẩm. | **Còn mở quyết định Owner** *(đã bọc UI chỉ xem ở `2a04bdb` — `ProductionRoutePage.tsx:10, 70, 104, 111, 115–116`, nhóm Sản xuất vẫn chỉ có `PRODUCT:view`).* |
 | Mua hàng | Sản phẩm | GET /processes; GET /planning/booking-stats; GET /planning/bookings/:sku | PRODUCTION:view | Phụ | ProductsPage.tsx:145 gán danh sách sản phẩm trước khi đọc công đoạn, booking tải riêng. | **Đã xử lý (`2a04bdb`)** — `ProductsPage.tsx:113, 124–144, 178–219, 680, 705, 1006, 1016, 1334` gate các API `PRODUCTION` theo `PRODUCTION:view`/`PRODUCTION:create`, chuyển danh mục/nguyên liệu/NCC sang `/lookups/*` (`153–168`). |
 | Kho | Nhà gia công | GET /processes | PRODUCTION:view | Phụ | ManufacturersPage.tsx:48–69 tải danh sách nhà gia công trước, bộ chọn công đoạn thiếu dữ liệu. | **Đã xử lý (`2a04bdb`)** — `ManufacturersPage.tsx:26, 61–87, 267–274` dùng `/lookups/materials`, `/lookups/products`, chỉ gọi `GET /processes` khi có `PRODUCTION:view` và `POST /processes/seed` khi có `PRODUCTION:create`. |
@@ -63,7 +63,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/orders` | `DELETE /upload/files/:filename` | CMS:delete | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | Còn mở |
 | `/orders` | `GET /shipping/config`<br>`POST /shipping/test-connection`<br>`GET /shipping/lalamove/config` | SYSTEM:view | Phụ | Giữ cấu hình vận chuyển cho Quản trị. Tách lookup trạng thái/hãng nếu cần. | **Đã xử lý UI (`2a04bdb`)** — `SalesDeliveries.tsx:100, 197–216, 226, 560–570, 2782–2805, 3775` |
 | `/orders` | `POST /shipping/config` | SYSTEM:create | Phụ | Giữ cấu hình vận chuyển cho Quản trị. Tách lookup trạng thái/hãng nếu cần. | **Đã xử lý UI (`2a04bdb`)** — `SalesDeliveries.tsx:100, 251, 3789–3790` |
-| `/orders` | `GET /products/packing-specs` | PRODUCT:view | Phụ | Kiểm tra dữ liệu trang cần. Dùng lookup nếu chỉ chọn tham chiếu hoặc giữ kiểm tra quyền cho dữ liệu nghiệp vụ. | **Đã xử lý UI (`2a04bdb`)** — `SalesDeliveries.tsx:101, 323–332, 3040–3041` |
+| `/orders` | `GET /products/packing-specs` | PRODUCT:view | Phụ | Kiểm tra dữ liệu trang cần. Dùng lookup nếu chỉ chọn tham chiếu hoặc giữ kiểm tra quyền cho dữ liệu nghiệp vụ. | **Đã xử lý UI (`2a04bdb`)** — `SalesDeliveries.tsx:102, 323–332, 3058–3059` |
 | `/upload` | `POST /upload/materials`<br>`POST /upload/boms` | INVENTORY:create \| PRODUCT:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
 | `/upload` | `POST /upload/products`<br>`POST /upload/combos` | PRODUCT:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
 | `/upload` | `POST /upload/suppliers` | INVENTORY:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
@@ -104,7 +104,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/products` | `GET /planning/bookings/:sku`<br>`GET /processes`<br>`GET /planning/booking-stats` | PRODUCTION:view | Phụ | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | **Đã xử lý (`2a04bdb`)** — `ProductsPage.tsx:113, 124–144, 178–219, 680, 705, 1006, 1334` |
 | `/products` | `PUT /products/:id`<br>`POST /products/:id/boms`<br>`POST /products/:id/routings`<br>`POST /products/:id/pattern`<br>`POST /products/:id/logistics` | PRODUCT:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/products` | `POST /products`<br>`POST /products/create-variant`<br>`POST /products/copy-bom`<br>`POST /products/copy-routings`<br>`POST /products/copy-logistics`<br>`POST /products/copy-semi-finished`<br>`POST /products/:id/components` | PRODUCT:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/products` | `DELETE /products/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
+| `/products` | `DELETE /products/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI** — `ProductsPage.tsx:112, 275–276, 752` ẩn thao tác xóa khi thiếu quyền. |
 | `/products` | `POST /planning/sync-booking-stock` | PRODUCTION:create | Phụ | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | **Đã xử lý UI (`2a04bdb`)** — `ProductsPage.tsx:113, 1016` |
 | `/projects` | `GET /projects` | PROJECTS:view | Chính | Đồng bộ menu với PROJECTS:view. Chỉ cấp quyền xem cho nhóm cần tham gia dự án sau khi Owner duyệt. | **Đã xử lý ở shell (`2a04bdb`)** — `App.tsx:400–402, 652–655` |
 | `/purchasing` | `POST /inventory/goods-receipt/draft`<br>`POST /inventory/goods-issue`<br>`POST /inventory/goods-issue/:id/confirm`<br>`POST /inventory/goods-issue/:id/delivered`<br>`POST /inventory/goods-issue/:id/link-po` | INVENTORY:create | Chính | Owner xác định bên lập/xác nhận phiếu. Giới hạn thao tác theo quyền kho hoặc API PO chuyên biệt. | **Đã xử lý UI (`2a04bdb`)** — `PurchasingPage.tsx:31, 573, 659, 803, 1155, 1668, 2067` |
@@ -119,7 +119,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/upload` | `POST /upload/products`<br>`POST /upload/combos` | PRODUCT:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
 | `/upload` | `POST /upload/customers`<br>`POST /upload/sales` | SALES:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
 | `/upload` | `POST /upload/suppliers` | INVENTORY:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
-| `/website-products` | `PUT /products/:id` | PRODUCT:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI (`2a04bdb`)** — `WebsiteProductsPage.tsx:92, 149, 158, 172, 187` |
+| `/website-products` | `PUT /products/:id` | PRODUCT:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI (`6cc87dc`)** — `WebsiteProductsPage.tsx:57–61, 75–79, 92–96, 110, 164–209, 272` |
 | `/workspace` | `GET /users/groups` | USERS:view | Phụ | Dùng lookup nhóm tối giản nếu chỉ cần ID/tên. Giữ giới hạn của API quản trị. | **Đã xử lý (`2a04bdb`)** — `DiscussionsPage.tsx:37, 47, 273–274` |
 | `/workspace` | `GET /upload/list` | CMS:view | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | **Đã xử lý (`2a04bdb`)** — `RichTextEditor.tsx:108, 295, 340–350` |
 
@@ -159,7 +159,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/routes` | `POST /products/:id/routings` | PRODUCT:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI (`2a04bdb`)** — `ProductionRoutePage.tsx:10, 70, 104, 111, 115–116` *(chỉ xem; chờ Owner chốt quyền)* |
 | `/products` | `PUT /products/:id`<br>`POST /products/:id/boms`<br>`POST /products/:id/routings`<br>`POST /products/:id/pattern`<br>`POST /products/:id/logistics` | PRODUCT:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/products` | `POST /products`<br>`POST /products/create-variant`<br>`POST /products/copy-bom`<br>`POST /products/copy-routings`<br>`POST /products/copy-logistics`<br>`POST /products/copy-semi-finished`<br>`POST /products/:id/components` | PRODUCT:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/products` | `DELETE /products/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
+| `/products` | `DELETE /products/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI** — `ProductsPage.tsx:112, 275–276, 752` ẩn thao tác xóa khi thiếu quyền. |
 | `/products` | `PUT /purchasing/:id` | PURCHASE:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở *(gián tiếp chặn tải PO qua `UnifiedDesignWorkflow.tsx:325, 537`)* |
 | `/products` | `GET /purchasing` | PURCHASE:view | Phụ | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | **Đã xử lý (`2a04bdb`)** — `UnifiedDesignWorkflow.tsx:325, 537–560` |
 | `/projects` | `GET /projects` | PROJECTS:view | Chính | Đồng bộ menu với PROJECTS:view. Chỉ cấp quyền xem cho nhóm cần tham gia dự án sau khi Owner duyệt. | **Đã xử lý ở shell (`2a04bdb`)** — `App.tsx:400–402, 652–655` |
@@ -174,7 +174,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/upload` | `POST /upload/products`<br>`POST /upload/combos` | PRODUCT:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
 | `/upload` | `POST /upload/customers`<br>`POST /upload/sales` | SALES:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
 | `/upload` | `POST /upload/suppliers` | INVENTORY:create | Chính | Ẩn từng loại import theo quyền create yêu cầu. | **Đã xử lý (`2a04bdb`)** — `App.tsx:241, 325, 587`; `UploadPage.tsx:98–102, 147–150, 225` |
-| `/website-products` | `PUT /products/:id` | PRODUCT:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI (`2a04bdb`)** — `WebsiteProductsPage.tsx:92, 149, 158, 172, 187` |
+| `/website-products` | `PUT /products/:id` | PRODUCT:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI (`6cc87dc`)** — `WebsiteProductsPage.tsx:57–61, 75–79, 92–96, 110, 164–209, 272` |
 | `/workspace` | `GET /users/groups` | USERS:view | Phụ | Dùng lookup nhóm tối giản nếu chỉ cần ID/tên. Giữ giới hạn của API quản trị. | **Đã xử lý (`2a04bdb`)** — `DiscussionsPage.tsx:37, 47, 273–274` |
 | `/workspace` | `GET /upload/list` | CMS:view | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | **Đã xử lý (`2a04bdb`)** — `RichTextEditor.tsx:108, 295, 340–350` |
 
@@ -195,7 +195,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/sales` | `POST /shipping/delivery/:deliveryId/cancel-ghtk`<br>`POST /shipping/delivery/:deliveryId/push-ghtk`<br>`POST /shipping/delivery/:deliveryId/sync-lalamove`<br>`POST /shipping/delivery/:deliveryId/push-lalamove`<br>`POST /shipping/delivery/:deliveryId/cancel-lalamove`<br>`POST /shipping/delivery/:deliveryId/lalamove-priority-fee` | SALES:create \| INVENTORY:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/customers` | `PUT /customers/:id` | SALES:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/customers` | `POST /customers` | SALES:create | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/customers` | `DELETE /customers/:id` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
+| `/customers` | `DELETE /customers/:id` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI** — `CustomersPage.tsx:23, 135–136, 242` ẩn thao tác xóa khi thiếu quyền. |
 | `/customers` | `POST /customers/:id/comment` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/customers` | `PUT /customers/:id/portrait-notes` | SALES:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/customers` | `GET /upload/list` | CMS:view | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | **Đã xử lý (`2a04bdb`)** — `RichTextEditor.tsx:108, 295, 340–350` |
@@ -239,10 +239,30 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | Trang | API | Quyền thiếu | Mức | Khuyến nghị | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
 | `/hr` | `POST /finance/transactions` | FINANCE:create | Phụ | Giữ quyền tài chính. Chuyển thao tác cho Kế toán hoặc duyệt quyền hẹp nếu luồng cần. | **Đã xử lý UI (`2a04bdb`)** — `PayslipTab.tsx:17, 175–179` |
-| `/hr` | `GET /upload/list` | CMS:view | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | **Đã xử lý (`2a04bdb`)** — `RichTextEditor.tsx:108, 295, 340–350` |
+| `/hr` | `GET /upload/list` | CMS:view | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | **Đã xử lý (`2a04bdb`)** — `RichTextEditor.tsx:108, 289–300, 336–337, 349` |
 | `/projects` | `GET /projects` | PROJECTS:view | Chính | Đồng bộ menu với PROJECTS:view. Chỉ cấp quyền xem cho nhóm cần tham gia dự án sau khi Owner duyệt. | **Đã xử lý ở shell (`2a04bdb`)** — `App.tsx:400–402, 652–655` |
 | `/workspace` | `GET /users/groups` | USERS:view | Phụ | Dùng lookup nhóm tối giản nếu chỉ cần ID/tên. Giữ giới hạn của API quản trị. | **Đã xử lý (`2a04bdb`)** — `DiscussionsPage.tsx:37, 47, 273–274` |
 | `/workspace` | `GET /upload/list` | CMS:view | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | **Đã xử lý (`2a04bdb`)** — `RichTextEditor.tsx:108, 295, 340–350` |
+
+### Rủi ro premium và ZNS đối chiếu với #83
+
+Các trạng thái dưới đây mô tả cổng quyền và khả năng tải dữ liệu quan sát được trên frontend. Việc ghép hợp đồng API add-on cho môi trường lắp đặt vẫn được theo dõi ở mục *Lời gọi chưa ghép với inventory core*.
+
+| Màn hình / luồng | Rủi ro | Trạng thái |
+| --- | --- | --- |
+| AI Dashboard | Phân tích cần USERS:view, tải riêng dữ liệu chủ động. | **Đã xử lý (`6cc87dc`)** — `AiDashboardPage.tsx:14, 20–44, 68–78` xét quyền trước khi gọi phân tích và xử lý từng kết quả tải. |
+| Marketing | Một API tải thất bại có thể làm mất dữ liệu của các phần khác. | **Đã xử lý (`6cc87dc`)** — `MarketingPage.tsx:49–72` xử lý riêng kết quả chiến dịch, phân khúc và dashboard. |
+| Marketing | Tạo, sửa, đổi trạng thái và xóa chiến dịch. | **Đã xử lý UI (`6cc87dc`)** — `MarketingPage.tsx:47, 77–121, 220–248` kiểm tra quyền tương ứng ở UI và handler. |
+| Kênh social | Lỗi tải thống kê của một kênh ảnh hưởng danh sách kênh. | **Đã xử lý (`6cc87dc`)** — `SocialChannelsPage.tsx:30–50` tải thống kê riêng bằng Promise.allSettled. |
+| Kênh social | Tạo, sửa và xóa kênh. | **Đã xử lý UI (`6cc87dc`)** — `SocialChannelsPage.tsx:28, 66–96, 189–215` kiểm tra quyền MARKETING tương ứng. |
+| Đơn social | Đồng bộ đơn khi thiếu MARKETING:create. | **Đã xử lý UI (`6cc87dc`)** — `SocialOrdersPage.tsx:36, 65–71, 178–190`. |
+| Thiết kế / In | Tải dashboard đơn thiết kế và danh sách đơn in. | **Đã xử lý (`6cc87dc`)** — `DesignDashboard.tsx:19–24, 61`; `PrintSheetManager.tsx:13–18, 34` kiểm tra PRODUCT:view hoặc PRODUCTION:view và xử lý 403. |
+| Đơn thiết kế | Tạo, sửa, đổi trạng thái và xóa. | **Đã xử lý UI (`6cc87dc`)** — `DesignOrderList.tsx:19, 48–54, 98–104, 150`; `DesignOrderForm.tsx:19–20, 33–49, 168`; `DesignOrderDetail.tsx:36, 64–94, 157–177`. |
+| Sản phẩm / Rập | Xem thiết kế in, sao chép thiết kế và mở trình sửa mẫu. | **Đã xử lý UI (`6cc87dc`)** — `ProductPatternTab.tsx:17, 42–76, 85–90, 313, 334, 384`. |
+| Chatbot Inbox | Nhận, trả và trả lời hội thoại khi thiếu CHATBOT:update. | **Đã xử lý UI (`6cc87dc`)** — `ChatbotInboxPage.tsx:238–282, 671–691, 721–727`. |
+| Chatbot Requests | Lưu yêu cầu khi thiếu CHATBOT:update. | **Đã xử lý UI (`6cc87dc`)** — `ChatbotRequestsPage.tsx:186–205, 418`. |
+| Đơn hàng | Gửi ZNS xác nhận khi thiếu SALES:update. | **Đã xử lý UI (`6cc87dc`)** — `SalesOrderDetail.tsx:70–71, 1198–1207, 1256–1274`; `SendZnsModal.tsx:23–24, 45–58, 121–136`. |
+| Giao hàng | Gửi ZNS thông báo giao hàng khi thiếu SALES:update. | **Đã xử lý UI (`6cc87dc`)** — `SalesDeliveries.tsx:101, 1408–1420, 2608–2625, 4006–4018`. |
 
 ### Giới hạn cần giữ
 
@@ -1416,12 +1436,12 @@ Các API AI, thiết kế, chatbot, social/TikTok, ZNS và báo cáo in cần đ
 | `frontend/src/components/products/ProductPatternTab.tsx:45` | `GET `/designs/print-designs?category_id=${editingItem.category_id}`` | ProductsPage |
 | `frontend/src/components/products/ProductPatternTab.tsx:65` | `POST '/designs/print-designs'` | ProductsPage |
 | `frontend/src/components/products/ProductPatternTab.tsx:76` | `GET `/designs/print-designs?product_id=${editingItem.id}`` | ProductsPage |
-| `frontend/src/components/sales/SalesDeliveries.tsx:1396` | `POST `/zns/deliveries/${selectedDeliveryForZns.id}/send-notice`` | CrmPage, SalesPage |
+| `frontend/src/components/sales/SalesDeliveries.tsx:1420` | `POST `/zns/deliveries/${selectedDeliveryForZns.id}/send-notice`` | CrmPage, SalesPage |
 | `frontend/src/components/sales/SalesDeliveries.tsx:2544` | `POST `/sales/delivery/${r.id}/email`` | CrmPage, SalesPage |
-| `frontend/src/components/sales/SendZnsModal.tsx:33` | `GET `/zns/orders/${order.id}/latest-log`` | CrmPage, SalesPage |
-| `frontend/src/components/sales/SendZnsModal.tsx:50` | `POST `/zns/orders/${order.id}/send-confirmation`` | CrmPage, SalesPage |
-| `frontend/src/components/SalesOrderDetail.tsx:678` | `GET `/zns/orders/${initialData.id}/latest-log`` | CrmPage, SalesPage |
-| `frontend/src/components/SalesOrderDetail.tsx:2170` | `GET `/zns/orders/${initialData.id}/latest-log`` | CrmPage, SalesPage |
+| `frontend/src/components/sales/SendZnsModal.tsx:37` | `GET `/zns/orders/${order.id}/latest-log`` | CrmPage, SalesPage |
+| `frontend/src/components/sales/SendZnsModal.tsx:58` | `POST `/zns/orders/${order.id}/send-confirmation`` | CrmPage, SalesPage |
+| `frontend/src/components/SalesOrderDetail.tsx:680` | `GET `/zns/orders/${initialData.id}/latest-log`` | CrmPage, SalesPage |
+| `frontend/src/components/SalesOrderDetail.tsx:2196` | `GET `/zns/orders/${initialData.id}/latest-log`` | CrmPage, SalesPage |
 | `frontend/src/components/settings/AlertAdminSettingsTab.tsx:70` | `GET '/alerts/settings'` | SystemSettingsPage |
 | `frontend/src/components/settings/AlertAdminSettingsTab.tsx:116` | `GET '/alerts/runs?limit=15'` | SystemSettingsPage |
 | `frontend/src/components/settings/AlertAdminSettingsTab.tsx:168` | `PUT '/alerts/settings'` | SystemSettingsPage |
