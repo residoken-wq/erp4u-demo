@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PackageKey } from '../../config/packages.ts';
+import { PackageKey } from '../../config/packages.ts';
 import { handleUnauthorized } from '../../utils/authSession.ts';
 
 export function getApiBaseUrl(overrideUrl?: string): string {
@@ -345,22 +345,22 @@ export function parseSseBuffer(buffer: string): { events: CopilotSseEvent[]; rem
  * dựa theo danh sách gói tính năng đang bật (SALES, INVENTORY, PRODUCTION, FINANCE, HR).
  * Luôn trả về 2 - 4 câu hỏi.
  */
-export function getSuggestedQuestions(isPackageEnabled: (pkg: PackageKey | string) => boolean): string[] {
+export function getSuggestedQuestions(isPackageEnabled: (pkg: PackageKey) => boolean): string[] {
   const suggestions: string[] = [];
 
-  if (isPackageEnabled('SALES')) {
+  if (isPackageEnabled(PackageKey.SALES)) {
     suggestions.push('Doanh thu và khách hàng công nợ cao nhất tháng này?');
   }
-  if (isPackageEnabled('INVENTORY')) {
+  if (isPackageEnabled(PackageKey.INVENTORY)) {
     suggestions.push('Những sản phẩm hay nguyên vật liệu nào sắp hết hàng?');
   }
-  if (isPackageEnabled('PRODUCTION')) {
+  if (isPackageEnabled(PackageKey.PRODUCTION)) {
     suggestions.push('Tiến độ và các lệnh sản xuất nào đang trễ hạn?');
   }
-  if (isPackageEnabled('FINANCE')) {
+  if (isPackageEnabled(PackageKey.FINANCE)) {
     suggestions.push('Tổng hợp thu chi và dòng tiền tháng này?');
   }
-  if (isPackageEnabled('HR')) {
+  if (isPackageEnabled(PackageKey.HR)) {
     suggestions.push('Thống kê tổng số lượng nhân sự và tình hình chấm công?');
   }
 
