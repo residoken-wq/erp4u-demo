@@ -1,3 +1,4 @@
+import { resolveContainedFile } from '../common/storage/resolve-contained-file';
 import { Injectable, BadRequestException, Inject } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -243,6 +244,7 @@ export class UploadService {
 
   // Helper to serve file
   async serveFile(filename: string, res: any) {
+    res.set('X-Content-Type-Options', 'nosniff');
     // Security: Prevent path traversal
     const safeName = path.basename(filename);
 
@@ -260,7 +262,6 @@ export class UploadService {
       res.set('Access-Control-Allow-Origin', '*'); // CORS - allow all origins
       res.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
       res.set('Access-Control-Allow-Headers', '*');
-      res.set('X-Content-Type-Options', 'nosniff'); // Security header
 
       return stored.stream.pipe(res);
     }
@@ -268,9 +269,9 @@ export class UploadService {
     // Legacy fallback: Check 'frontend/public/uploads' ONLY for default tenant (single-tenant/dev)
     if (TenantContext.current().tenantId === DEFAULT_TENANT_CONTEXT.tenantId) {
       const fallbackDir = resolveCoreAsset(path.join('frontend', 'public', 'uploads'), __dirname);
-      const fallbackPath = path.join(fallbackDir, safeName);
-      if (fs.existsSync(fallbackPath)) {
-        const stat = fs.statSync(fallbackPath);
+      const file = await resolveContainedFile(fallbackDir, safeName);
+      if (file) {
+        const { path: fallbackPath, stat } = file;
         const ext = path.extname(safeName).toLowerCase();
         const mimeTypes: Record<string, string> = {
           '.jpg': 'image/jpeg',
@@ -283,7 +284,6 @@ export class UploadService {
         res.set('Content-Type', contentType);
         res.set('Content-Length', stat.size);
         res.set('Access-Control-Allow-Origin', '*');
-        res.set('X-Content-Type-Options', 'nosniff');
         const stream = fs.createReadStream(fallbackPath);
         return stream.pipe(res);
       }
@@ -417,6 +417,7 @@ export class UploadService {
   }
 
   async serveOriginalFile(filename: string, res: any) {
+    res.set('X-Content-Type-Options', 'nosniff');
     const safeName = path.basename(filename);
     const stored = await this.fileStorage.get(`_originals/${safeName}`);
 
@@ -435,6 +436,7 @@ export class UploadService {
   }
 
   async serveB2BFile(filename: string, res: any) {
+    res.set('X-Content-Type-Options', 'nosniff');
     const safeName = path.basename(filename);
     const stored = await this.fileStorage.get(`_b2b/${safeName}`);
 

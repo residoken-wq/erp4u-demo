@@ -9,7 +9,7 @@ import { SystemConfig } from '../system/system-config.entity';
 import { SalesService } from '../sales/sales.service';
 import { SystemService } from '../system/system.service';
 import { HrService } from '../hr/hr.service';
-import { JobPostStatus } from '../hr/entities/job-post.entity';
+import { JobPost, JobPostStatus } from '../hr/entities/job-post.entity';
 import { DESIGN_ORDER_HOOKS, DesignOrderHooks } from '../common/extension-points';
 import { DemoModeService } from '../common/services/demo-mode.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
@@ -17,6 +17,11 @@ import { PackageKey } from '../common/packages/package.registry';
 import { handleProxyImage } from '../common/security/proxy-image.util';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
+
+function publicJob(job: JobPost) {
+    const { id, slug, title, department, location, description, salary_range, job_type, expires_at } = job;
+    return { id, slug, title, department, location, description, salary_range, job_type, expires_at };
+}
 
 @Controller('public')
 export class PublicController {
@@ -53,7 +58,7 @@ export class PublicController {
     async getPublicJobs() {
         // Return only published & show_on_website jobs
         const allJobs = await this.hrService.findAllJobs();
-        return allJobs.filter(job => job.status === JobPostStatus.PUBLISHED && job.show_on_website);
+        return allJobs.filter(job => job.status === JobPostStatus.PUBLISHED && job.show_on_website).map(publicJob);
     }
 
     @Public()
@@ -64,7 +69,7 @@ export class PublicController {
         if (!job || job.status !== JobPostStatus.PUBLISHED || !job.show_on_website) {
             throw new HttpException('Job not found', HttpStatus.NOT_FOUND);
         }
-        return job;
+        return publicJob(job);
     }
 
     @Public()
@@ -118,11 +123,27 @@ export class PublicController {
         const assessment = await this.hrService.getAssessmentByCandidate(candidate.id);
         const interviews = await this.hrService.findInterviews(candidate.id);
 
+        const job = candidate.job_post;
+        const jobPost = job ? { title: job.title, job_type: job.job_type } : job;
         return {
-            candidate,
-            job_post: candidate.job_post,
-            assessment,
-            interviews
+            candidate: {
+                name: candidate.name,
+                email: candidate.email,
+                phone: candidate.phone,
+                status: candidate.status,
+                applied_at: candidate.applied_at,
+                job_post: jobPost,
+            },
+            job_post: jobPost,
+            assessment: assessment ? {
+                status: assessment.status,
+                questions_json: Array.isArray(assessment.questions_json)
+                    ? assessment.questions_json.map(item => ({ question: item?.question }))
+                    : [],
+            } : null,
+            interviews: interviews.map(({ id, scheduled_at, location, meeting_link, result_status }) => ({
+                id, scheduled_at, location, meeting_link, result_status,
+            })),
         };
     }
 
@@ -135,8 +156,16 @@ export class PublicController {
         windowMsGetter: (s) => s.getRecruitmentIpWindowMs(),
     })
     @Post('recruitment/portal/:token/submit-assessment')
-    async submitPortalAssessment(@Param('token') token: string, @Body() body: any) {
-        return this.hrService.submitAssessment(token, body.answers);
+    async submitPortalAssessment(@Param('token') token: string, @Body() body: unknown) {
+        const answers = (body as { answers?: unknown } | null)?.answers;
+        if (!Array.isArray(answers) || answers.length < 1 || answers.length > 100 ||
+            answers.some(answer => !answer ||
+                typeof answer.question !== 'string' || !answer.question.trim() || answer.question.length > 4000 ||
+                typeof answer.answer_text !== 'string' || !answer.answer_text.trim() || answer.answer_text.length > 10000)) {
+            throw new HttpException('Invalid assessment answers', HttpStatus.BAD_REQUEST);
+        }
+        await this.hrService.submitAssessment(token, answers.map(({ question, answer_text }) => ({ question, answer_text })));
+        return { success: true };
     }
 
     // ========================================

@@ -101,9 +101,12 @@ export class PortalController {
             );
         }
 
-        const email = body.email?.trim()?.toLowerCase();
+        const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
         if (!email) {
             throw new HttpException('Email không được bỏ trống', HttpStatus.BAD_REQUEST);
+        }
+        if (email.length > 255 || !email.includes('@')) {
+            throw new HttpException('Email không hợp lệ', HttpStatus.BAD_REQUEST);
         }
 
         // Validate email exists in customers table or customer_contacts table
@@ -123,34 +126,24 @@ export class PortalController {
             }
         }
 
-        if (!customer) {
-            throw new HttpException(
-                'Email không tồn tại trong hệ thống. Vui lòng liên hệ sales để được đăng ký.',
-                HttpStatus.NOT_FOUND
-            );
-        }
+        if (customer) {
+            // Generate 6-digit OTP
+            const otpCode = String(crypto.randomInt(100000, 1000000));
+            const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
-        // Generate 6-digit OTP
-        const otpCode = String(crypto.randomInt(100000, 1000000));
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+            // Save OTP
+            try {
+                const otp = this.otpRepo.create({
+                    email,
+                    otp_code: otpCode,
+                    customer_id: customer.id,
+                    is_used: false,
+                    expires_at: expiresAt,
+                });
+                await this.otpRepo.save(otp);
 
-        // Save OTP
-        try {
-            const otp = this.otpRepo.create({
-                email,
-                otp_code: otpCode,
-                customer_id: customer.id,
-                is_used: false,
-                expires_at: expiresAt,
-            });
-            await this.otpRepo.save(otp);
-        } catch (error) {
-            console.error('Error saving OTP:', error);
-            throw new HttpException('Lỗi server khi tạo OTP', HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-
-        // Send OTP email
-        const htmlContent = `
+                // Send OTP email
+                const htmlContent = `
             <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 460px; margin: 0 auto; padding: 30px; background: #fff;">
                 <div style="text-align: center; margin-bottom: 24px;">
                     <h1 style="color: #23A7D3; font-size: 24px; margin: 0;">ERP4U</h1>
@@ -175,16 +168,19 @@ export class PortalController {
             </div>
         `;
 
-        await this.emailService.sendMail(
-            email,
-            '[ERP4U] Mã xác thực đăng nhập Cổng Đối Tác',
-            htmlContent
-        );
+                await this.emailService.sendMail(
+                    email,
+                    '[ERP4U] Mã xác thực đăng nhập Cổng Đối Tác',
+                    htmlContent
+                );
+            } catch (error) {
+                console.error('Error saving or sending OTP:', error);
+            }
+        }
 
         return {
             success: true,
             message: 'Mã OTP đã được gửi đến email của bạn',
-            customer_name: customer.name, // For display on frontend
         };
     }
 
@@ -229,7 +225,11 @@ export class PortalController {
                 if (record.count >= maxFails) {
                     // Invalidate OTP immediately upon reaching max failed attempts
                     activeOtp.is_used = true;
-                    await this.otpRepo.save(activeOtp);
+                    if (typeof this.otpRepo.update === 'function') {
+                        await this.otpRepo.update({ id: activeOtp.id, is_used: false }, { is_used: true });
+                    } else {
+                        await this.otpRepo.save(activeOtp);
+                    }
                     throw new HttpException(
                         'Mã OTP đã bị vô hiệu do nhập sai quá 5 lần. Vui lòng yêu cầu mã mới.',
                         HttpStatus.UNAUTHORIZED,
@@ -239,9 +239,29 @@ export class PortalController {
                 throw new HttpException('Mã OTP không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
             }
 
-            // Mark OTP as used
+            // Mark OTP as used atomically
+            let updateSuccess = true;
+            if (typeof this.otpRepo.update === 'function') {
+                const consumed = await this.otpRepo.update(
+                    {
+                        id: activeOtp.id,
+                        is_used: false,
+                        expires_at: MoreThan(new Date()),
+                    },
+                    {
+                        is_used: true,
+                    }
+                );
+                updateSuccess = consumed?.affected === 1;
+            } else {
+                activeOtp.is_used = true;
+                await this.otpRepo.save(activeOtp);
+            }
+
+            if (!updateSuccess) {
+                throw new HttpException('Mã OTP không hợp lệ hoặc đã hết hạn', HttpStatus.UNAUTHORIZED);
+            }
             activeOtp.is_used = true;
-            await this.otpRepo.save(activeOtp);
 
             // Find customer
             const customer = await this.customerRepo.findOne({ where: { id: activeOtp.customer_id } });
