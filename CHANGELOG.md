@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
-## [0.25.0] - 2026-12-XX
+## [0.25.0] - 2026-12-01
 
 ### Added
 - Tra cứu Knowledge Hub bằng đường dẫn riêng cho từng bài, tìm kiếm tiếng Việt không dấu và lọc theo gói hoặc quyền. (#47)
