@@ -14,3 +14,11 @@ Dùng một mục trong helpTopicsData.ts. Giữ ID ổn định từ backlog. D
 Đặt type là howto. Dùng status draft khi soạn, review khi chuyển duyệt và approved sau khi duyệt. Với bước cần ảnh, để chú thích theo mẫu sau cho QA chụp giao diện đúng phiên bản và vai trò.
 
     // TODO(KH-014 screenshot): <article-id>-step-<nn>-vi.webp — route, vai trò
+
+## Miễn kiểm tra ảnh hưởng tài liệu trên PR
+
+Khi CI liệt kê bài có thể bị ảnh hưởng, rà soát và cập nhật bài tương ứng. CI dùng danh sách file thay đổi để nhận biết PR đã sửa các file chứa những bài đó. Nếu đã rà soát và xác định bài vẫn đúng, thêm một dòng riêng vào mô tả PR theo mẫu sau, với lý do ít nhất 10 ký tự sau dấu gạch dài:
+
+    docs-impact: none — Chỉ đổi bố cục mã nguồn, thao tác và nhãn vẫn như cũ.
+
+Job ghi danh sách bài vào phần tóm tắt CI và chỉ cảnh báo trong giai đoạn đầu.
