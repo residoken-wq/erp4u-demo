@@ -268,7 +268,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "src/products/products.controller.ts:141",
             "erp4u-cloud/src/premium/website/website-public.controller.ts:225",
         ],
-        related: ["WEB-009","WEB-011"],
+        related: ["WEB-009","WEB-011","GLO-004"],
         deepLink: { label: "Mở Sản phẩm (Bán online)", path: '/website-products' },
         steps: [
             // TODO(KH-014 screenshot): WEB-008-step-01-vi.png — /website-products, Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update
@@ -490,7 +490,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "src/sales/sales.controller.ts:278",
             "frontend/src/pages/SalesPage.tsx:126",
         ],
-        related: ["SAL-006","WEB-008"],
+        related: ["SAL-006","WEB-008","GLO-006"],
         deepLink: { label: "Mở Đơn Hàng (SO)", path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): WEB-014-step-01-vi.png — /orders, Người dùng có quyền nhóm SALES:view

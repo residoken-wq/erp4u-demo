@@ -115,7 +115,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
             'src/projects/projects.service.ts:47',
             'src/projects/projects.service.ts:72',
         ],
-        related: ['PJT-002'],
+        related: ['PJT-002', 'GLO-003'],
         title: "Kiểm tra quyền xem dự án",
         category: 'ALL',
         categoryName: 'Dự án',
