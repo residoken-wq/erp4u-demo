@@ -17,6 +17,7 @@ import { DESIGN_ARTICLES } from './articles/design.ts';
 import { WEBSITE_ARTICLES } from './articles/website.ts';
 import { AI_ARTICLES } from './articles/ai.ts';
 import { ROLE_ARTICLES } from './articles/roles.ts';
+import { INDUSTRY_ARTICLES } from './articles/industries.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     ...PROCESS_ARTICLES,
@@ -1210,6 +1211,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     ...WEBSITE_ARTICLES,
     ...AI_ARTICLES,
     ...ROLE_ARTICLES,
+    ...INDUSTRY_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [

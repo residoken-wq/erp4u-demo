@@ -50,3 +50,4 @@
 | Task | Trạng thái | Bằng chứng |
 | --- | --- | --- |
 | KH-040 (KH-C13) | 10 hướng dẫn theo vai trò ở trạng thái review. Chờ xác nhận SHA, QA theo vai trò và ảnh KH-014. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C13.md |
+| KH-041 (KH-C16) | Bảy playbook IND-001 đến IND-007 ở trạng thái review. Chờ QA theo vai trò và xác nhận ID thuật ngữ. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C16.md |
