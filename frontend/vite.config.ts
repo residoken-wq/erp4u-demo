@@ -15,7 +15,7 @@ export default defineConfig({
     },
   },
   build: {
-    minify: false, // Tắt minify để tránh treo RAM trên VPS yếu
+    minify: 'esbuild', // Build chạy trên CI (không build trên VPS) — esbuild minify nhẹ, giảm dung lượng tải
     sourcemap: false,
     reportCompressedSize: false // Tắt tính toán gzip size để tăng tốc build
   }
