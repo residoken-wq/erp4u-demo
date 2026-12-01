@@ -31,7 +31,7 @@ Hướng dẫn gửi phản hồi qua `HelpDocReader` → `submitHelpFeedback`. 
 | Kho, Sản xuất | Kho hàng mẫu | GET /customers; GET /sales | SALES:view | Chính | SampleInventoryPage.tsx:38–55 để trống dữ liệu chọn khách hàng/SO. Tồn và lịch sử được tải riêng. | **Đã xử lý (`2a04bdb`)** — `SampleInventoryPage.tsx:24, 50–69, 527–541` dùng `GET /lookups/customers`, chỉ gọi `GET /customers/:id` & `GET /sales` khi có `SALES:view`, và ẩn nút thao tác mẫu theo `INVENTORY`. |
 | Mua hàng, Kế toán | Đơn mua hàng | POST /inventory/goods-receipt/draft; GET /inventory/goods-issue | INVENTORY:create; INVENTORY:view | Chính | PurchasingPage.tsx:1152 có nút tạo phiếu kho và dòng 657 mở luồng xuất NPL cho PO gia công. | **Đã xử lý UI (`2a04bdb`)** — `PurchasingPage.tsx:31, 573, 659, 803, 1155, 1668, 2067` ẩn nút "Tạo Phiếu Kho" và luồng "Xuất Kho NPL" khi thiếu `INVENTORY:create`/`INVENTORY:view`; `OutsourcingMaterialIssueModal.tsx:16–17, 293, 546, 686, 697` gate xóa phiếu và yêu cầu NPL. |
 | Sản xuất | Nhập xuất kho | POST /inventory/adjust | INVENTORY:create | Chính | InventoryPage.tsx:816 hiện nút điều chỉnh và dòng 153 gửi request. | **Đã xử lý UI (`2a04bdb`)** — `InventoryPage.tsx:107, 708, 831, 840, 928, 1023–1027, 1404–1405, 1419` ẩn nút "Điều Chỉnh Kho" và thao tác kho khi thiếu `INVENTORY:create`/`INVENTORY:delete`; tách `GET /purchasing`, `GET /planning` tại dòng `149–173`. *(Ghi chú: `handleAdjust` ở dòng 175 chưa có guard nội bộ.)* |
-| Sản xuất | Định nghĩa quy trình | POST /products/:id/routings | PRODUCT:update | Chính | Nhóm có PRODUCTION đủ CRUD và PRODUCT chỉ xem. Owner cần xác định bên lưu định tuyến sản phẩm. | **Còn mở quyết định Owner** *(đã bọc UI chỉ xem ở `2a04bdb` — `ProductionRoutePage.tsx:10, 70, 104, 111, 115–116`, nhóm Sản xuất vẫn chỉ có `PRODUCT:view`).* |
+| Sản xuất | Định nghĩa quy trình | POST /products/:id/routings | PRODUCT:update | Chính | Nhóm Sản xuất xem định tuyến với PRODUCT:view. | **Đã quyết Q01 = A** — Lưu định tuyến cần PRODUCT:update. Giao diện ẩn nút lưu và mở biểu mẫu chỉ xem. |
 | Mua hàng | Sản phẩm | GET /processes; GET /planning/booking-stats; GET /planning/bookings/:sku | PRODUCTION:view | Phụ | ProductsPage.tsx:145 gán danh sách sản phẩm trước khi đọc công đoạn, booking tải riêng. | **Đã xử lý (`2a04bdb`)** — `ProductsPage.tsx:113, 124–144, 178–219, 680, 705, 1006, 1016, 1334` gate các API `PRODUCTION` theo `PRODUCTION:view`/`PRODUCTION:create`, chuyển danh mục/nguyên liệu/NCC sang `/lookups/*` (`153–168`). |
 | Kho | Nhà gia công | GET /processes | PRODUCTION:view | Phụ | ManufacturersPage.tsx:48–69 tải danh sách nhà gia công trước, bộ chọn công đoạn thiếu dữ liệu. | **Đã xử lý (`2a04bdb`)** — `ManufacturersPage.tsx:26, 61–87, 267–274` dùng `/lookups/materials`, `/lookups/products`, chỉ gọi `GET /processes` khi có `PRODUCTION:view` và `POST /processes/seed` khi có `PRODUCTION:create`. |
 | Nhân sự | Nhân sự | POST /finance/transactions | FINANCE:create | Phụ | PayslipTab.tsx:131 liên kết phiếu lương với giao dịch tài chính. | **Đã xử lý UI (`2a04bdb`)** — `PayslipTab.tsx:17, 175–179` ẩn nút "Thanh toán" khi thiếu `FINANCE:create`. |
@@ -156,7 +156,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/packing-specs` | `DELETE /products/packing-specs/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/planning` | `POST /sales/:id/delivery` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/planning` | `DELETE /inventory/goods-issue/:id` | INVENTORY:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/routes` | `POST /products/:id/routings` | PRODUCT:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI (`2a04bdb`)** — `ProductionRoutePage.tsx:10, 70, 104, 111, 115–116` *(chỉ xem; chờ Owner chốt quyền)* |
+| `/routes` | `POST /products/:id/routings` | PRODUCT:update | Chính | Sản xuất xem định tuyến. | **Đã quyết Q01 = A** — `ProductionRoutePage.tsx:70, 104, 115–116` chặn lưu và mở biểu mẫu chỉ xem khi thiếu PRODUCT:update. |
 | `/products` | `PUT /products/:id`<br>`POST /products/:id/boms`<br>`POST /products/:id/routings`<br>`POST /products/:id/pattern`<br>`POST /products/:id/logistics` | PRODUCT:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/products` | `POST /products`<br>`POST /products/create-variant`<br>`POST /products/copy-bom`<br>`POST /products/copy-routings`<br>`POST /products/copy-logistics`<br>`POST /products/copy-semi-finished`<br>`POST /products/:id/components` | PRODUCT:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/products` | `DELETE /products/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã xử lý UI** — `ProductsPage.tsx:112, 275–276, 752` ẩn thao tác xóa khi thiếu quyền. |
@@ -182,11 +182,12 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 
 | Trang | API | Quyền thiếu | Mức | Khuyến nghị | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| `/sales` | `DELETE /customers/:id`<br>`DELETE /sales/quote/:id`<br>`DELETE /sales/:id`<br>`DELETE /sales/delivery/:deliveryId`<br>`DELETE /sales/:id/checklist/:itemId` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/sales` | `PUT /customers/:id`<br>`POST /sales/:id/issue-vat-invoice`<br>`POST /sales/:id/vat-invoice-email`<br>`DELETE /sales/:id/vat-invoice/:ikey`<br>`PUT /sales/delivery/:deliveryId`<br>`PUT /sales/comment/:id` | SALES:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/sales` | `POST /customers/:id/follow`<br>`POST /customers`<br>`POST /sales/:id/approve-samples`<br>`POST /sales/:id/cancel`<br>`POST /sales/:id/revision`<br>`POST /sales/:id/book-items`<br>`POST /customers/:id/credits`<br>`POST /sales/:id/delivery`<br>`POST /sales/:id/comment`<br>`POST /sales/comment/:id/toggle` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/sales` | `POST /sales/:id/convert`<br>`POST /sales` | SALES:create | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/sales` | `PUT /sales/:id` | SALES:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
+| `/sales` | `DELETE /customers/:id`<br>`DELETE /sales/quote/:id`<br>`DELETE /sales/:id`<br>`DELETE /sales/delivery/:deliveryId`<br>`DELETE /sales/:id/checklist/:itemId` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
+| `/sales` | `PUT /customers/:id`<br>`PUT /sales/delivery/:deliveryId`<br>`PUT /sales/comment/:id` | SALES:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
+| `/sales` | `POST /sales/:id/issue-vat-invoice`<br>`POST /sales/:id/vat-invoice-email`<br>`DELETE /sales/:id/vat-invoice/:ikey` | SALES:update \| FINANCE:update | Phụ | Dùng quyền hẹp cho ba thao tác VAT. | **Đã quyết Q11 = C** — API và nút VAT yêu cầu SALES:update hoặc FINANCE:update. |
+| `/sales` | `POST /customers/:id/follow`<br>`POST /customers`<br>`POST /sales/:id/approve-samples`<br>`POST /sales/:id/cancel`<br>`POST /sales/:id/revision`<br>`POST /sales/:id/book-items`<br>`POST /customers/:id/credits`<br>`POST /sales/:id/delivery`<br>`POST /sales/:id/comment`<br>`POST /sales/comment/:id/toggle` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
+| `/sales` | `POST /sales/:id/convert`<br>`POST /sales` | SALES:create | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
+| `/sales` | `PUT /sales/:id` | SALES:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
 | `/sales` | `POST /projects/from-so/:soId` | PROJECTS:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/sales` | `DELETE /upload/files/:filename` | CMS:delete | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | Còn mở |
 | `/sales` | `GET /shipping/config`<br>`POST /shipping/test-connection`<br>`GET /shipping/lalamove/config` | SYSTEM:view | Phụ | Giữ cấu hình vận chuyển cho Quản trị. Tách lookup trạng thái/hãng nếu cần. | **Đã xử lý UI (`2a04bdb`)** — `SalesDeliveries.tsx:100, 197–216, 226, 560–570, 2782–2805, 3775` |
@@ -207,21 +208,22 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/sales/promotions` | `POST /sales/promotions` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/sales/promotions` | `DELETE /sales/promotions/:id` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/purchasing` | `POST /inventory/goods-receipt/draft`<br>`POST /inventory/goods-issue`<br>`POST /inventory/goods-issue/:id/confirm`<br>`POST /inventory/goods-issue/:id/delivered`<br>`POST /inventory/goods-issue/:id/link-po` | INVENTORY:create | Chính | Owner xác định bên lập/xác nhận phiếu. Giới hạn thao tác theo quyền kho hoặc API PO chuyên biệt. | **Đã xử lý UI (`2a04bdb`)** — `PurchasingPage.tsx:31, 573, 659, 803, 1155, 1668, 2067` |
-| `/purchasing` | `PUT /purchasing/:id` | PURCHASE:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
+| `/purchasing` | `PUT /purchasing/:id` | PURCHASE:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q14 = A** — Kế toán xem PO. Nút tạo và lưu theo PURCHASE:create/update. |
 | `/purchasing` | `GET /inventory/goods-issue`<br>`GET /inventory/goods-issue/unlinked/:pfoId` | INVENTORY:view | Chính | Owner xác định bên lập/xác nhận phiếu. Giới hạn thao tác theo quyền kho hoặc API PO chuyên biệt. | **Đã xử lý UI (`2a04bdb`)** — `PurchasingPage.tsx:31, 659, 2067` |
 | `/purchasing` | `DELETE /inventory/goods-issue/:id` | INVENTORY:delete | Phụ | Owner xác định bên lập/xác nhận phiếu. Giới hạn thao tác theo quyền kho hoặc API PO chuyên biệt. | **Đã xử lý UI (`2a04bdb`)** — `OutsourcingMaterialIssueModal.tsx:16, 686–689` |
 | `/purchasing` | `POST /planning/pfo/:id/request-material` | PRODUCTION:create | Phụ | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | **Đã xử lý UI (`2a04bdb`)** — `OutsourcingMaterialIssueModal.tsx:17, 293, 546, 697` |
 | `/purchasing` | `DELETE /upload/files/:filename` | CMS:delete | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | Còn mở |
-| `/purchasing` | `POST /purchasing` | PURCHASE:create | Chính | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | Còn mở |
+| `/purchasing` | `POST /purchasing` | PURCHASE:create | Chính | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | **Đã quyết Q14 = A** — Kế toán xem PO. Nút tạo và lưu theo PURCHASE:create/update. |
 | `/sales/bod-follow-up` | `GET /planning`<br>`GET /planning/pfo/:id/pos`<br>`GET /planning/pfo/:id/pxks` | PRODUCTION:view | Phụ | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | **Đã xử lý (`2a04bdb`)** — `BodFollowUpPage.tsx:27, 106–117, 181, 840` |
 | `/sales/bod-follow-up` | `PUT /customers/:id/bod-follow-up`<br>`PUT /sales/:id/bod-follow-up` | SALES:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
 | `/sales/bod-follow-up` | `GET /upload/list` | CMS:view | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | **Đã xử lý (`2a04bdb`)** — `RichTextEditor.tsx:108, 295, 340–350` |
-| `/orders` | `POST /sales/:id/issue-vat-invoice`<br>`POST /sales/:id/vat-invoice-email`<br>`DELETE /sales/:id/vat-invoice/:ikey`<br>`PUT /sales/delivery/:deliveryId`<br>`PUT /sales/comment/:id` | SALES:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/orders` | `PUT /sales/:id` | SALES:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/orders` | `POST /sales`<br>`POST /sales/:id/delivery` | SALES:create | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/orders` | `POST /sales/:id/approve-samples`<br>`POST /sales/:id/cancel`<br>`POST /sales/:id/revision`<br>`POST /sales/:id/book-items`<br>`POST /customers/:id/credits`<br>`POST /sales/:id/comment`<br>`POST /sales/comment/:id/toggle` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
+| `/orders` | `PUT /sales/delivery/:deliveryId`<br>`PUT /sales/comment/:id` | SALES:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
+| `/orders` | `POST /sales/:id/issue-vat-invoice`<br>`POST /sales/:id/vat-invoice-email`<br>`DELETE /sales/:id/vat-invoice/:ikey` | SALES:update \| FINANCE:update | Phụ | Dùng quyền hẹp cho ba thao tác VAT. | **Đã quyết Q11 = C** — API và nút VAT yêu cầu SALES:update hoặc FINANCE:update. |
+| `/orders` | `PUT /sales/:id` | SALES:update | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
+| `/orders` | `POST /sales`<br>`POST /sales/:id/delivery` | SALES:create | Chính | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
+| `/orders` | `POST /sales/:id/approve-samples`<br>`POST /sales/:id/cancel`<br>`POST /sales/:id/revision`<br>`POST /sales/:id/book-items`<br>`POST /customers/:id/credits`<br>`POST /sales/:id/comment`<br>`POST /sales/comment/:id/toggle` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
 | `/orders` | `POST /projects/from-so/:soId` | PROJECTS:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
-| `/orders` | `DELETE /sales/:id`<br>`DELETE /sales/delivery/:deliveryId`<br>`DELETE /sales/:id/checklist/:itemId` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | Còn mở |
+| `/orders` | `DELETE /sales/:id`<br>`DELETE /sales/delivery/:deliveryId`<br>`DELETE /sales/:id/checklist/:itemId` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
 | `/orders` | `DELETE /upload/files/:filename` | CMS:delete | Phụ | Giới hạn bộ chọn/xóa theo quyền và phạm vi tệp của nghiệp vụ. Chấp nhận thiếu chức năng thư viện khi không được cấp quyền. | Còn mở |
 | `/orders` | `GET /shipping/config`<br>`POST /shipping/test-connection`<br>`GET /shipping/lalamove/config` | SYSTEM:view | Phụ | Giữ cấu hình vận chuyển cho Quản trị. Tách lookup trạng thái/hãng nếu cần. | **Đã xử lý UI (`2a04bdb`)** — `SalesDeliveries.tsx:100, 197–216, 226, 560–570, 2782–2805, 3775` |
 | `/orders` | `POST /shipping/config` | SYSTEM:create | Phụ | Giữ cấu hình vận chuyển cho Quản trị. Tách lookup trạng thái/hãng nếu cần. | **Đã xử lý UI (`2a04bdb`)** — `SalesDeliveries.tsx:100, 251, 3789–3790` |
@@ -384,7 +386,7 @@ Nguồn `frontend/src/pages/CrmPage.tsx`. Menu `/sales` · Quản trị, Kinh do
 | `DELETE /finance/transactions/:id` | `PERM FINANCE:delete` | `FINANCE` | `components/sales/SalesPayments.tsx:166` | `src/finance/finance.controller.ts:35` |
 | `DELETE /sales/:id` | `PERM SALES:delete` | `SALES` | `components/SalesOrderDetail.tsx:1133` | `src/sales/sales.controller.ts:352` |
 | `DELETE /sales/:id/checklist/:itemId` | `PERM SALES:delete` | `SALES` | `components/SalesChecklistPanel.tsx:102` | `src/sales/sales.controller.ts:399` |
-| `DELETE /sales/:id/vat-invoice/:ikey` | `PERM SALES:update` | `SALES` | `components/SalesOrderDetail.tsx:334` | `src/sales/sales.controller.ts:218` |
+| `DELETE /sales/:id/vat-invoice/:ikey` | `PERM SALES:update \| FINANCE:update` | `SALES` | `components/SalesOrderDetail.tsx:334` | `src/sales/sales.controller.ts:218` |
 | `DELETE /sales/delivery/:deliveryId` | `PERM SALES:delete` | `SALES` | `components/sales/SalesDeliveries.tsx:727` | `src/sales/sales.controller.ts:345` |
 | `DELETE /sales/quote/:id` | `PERM SALES:delete` | `SALES` | `pages/CrmPage.tsx:405` | `src/sales/sales.controller.ts:316` |
 | `DELETE /upload/files/:filename` | `PERM CMS:delete` | `CORE` | `components/common/AttachmentUpload.tsx:75` | `src/upload/upload.controller.ts:307` |
@@ -430,9 +432,9 @@ Nguồn `frontend/src/pages/CrmPage.tsx`. Menu `/sales` · Quản trị, Kinh do
 | `POST /sales/:id/comment` | `PERM SALES:create` | `SALES` | `components/sales/SalesComments.tsx:148` | `src/sales/sales.controller.ts:139` |
 | `POST /sales/:id/convert` | `PERM SALES:create` | `SALES` | `pages/CrmPage.tsx:383` | `src/sales/sales.controller.ts:301` |
 | `POST /sales/:id/delivery` | `PERM SALES:create` | `SALES` | `components/sales/SalesDeliveries.tsx:1770` | `src/sales/sales.controller.ts:173` |
-| `POST /sales/:id/issue-vat-invoice` | `PERM SALES:update` | `SALES` | `components/SalesOrderDetail.tsx:219` | `src/sales/sales.controller.ts:190` |
+| `POST /sales/:id/issue-vat-invoice` | `PERM SALES:update \| FINANCE:update` | `SALES` | `components/SalesOrderDetail.tsx:219` | `src/sales/sales.controller.ts:190` |
 | `POST /sales/:id/revision` | `PERM SALES:create` | `SALES` | `components/SalesOrderDetail.tsx:1081`<br>`components/sales/ContractBuilderModal.tsx:522` | `src/sales/sales.controller.ts:335` |
-| `POST /sales/:id/vat-invoice-email` | `PERM SALES:update` | `SALES` | `components/SalesOrderDetail.tsx:306` | `src/sales/sales.controller.ts:211` |
+| `POST /sales/:id/vat-invoice-email` | `PERM SALES:update \| FINANCE:update` | `SALES` | `components/SalesOrderDetail.tsx:306` | `src/sales/sales.controller.ts:211` |
 | `POST /sales/comment/:id/toggle` | `PERM SALES:create` | `SALES` | `components/sales/SalesComments.tsx:170` | `src/sales/sales.controller.ts:151` |
 | `POST /shipping/config` | `PERM SYSTEM:create` | `INVENTORY` | `components/sales/SalesDeliveries.tsx:253` | `src/shipping/shipping.controller.ts:249` |
 | `POST /shipping/delivery/:deliveryId/cancel-ghtk` | `PERM SALES:create \| INVENTORY:create` | `INVENTORY` | `components/sales/SalesDeliveries.tsx:549` | `src/shipping/shipping.controller.ts:288` |
@@ -1154,7 +1156,7 @@ Nguồn `frontend/src/pages/SalesPage.tsx`. Menu `/orders` · Quản trị, Kinh
 | `DELETE /finance/transactions/:id` | `PERM FINANCE:delete` | `FINANCE` | `components/sales/SalesPayments.tsx:166` | `src/finance/finance.controller.ts:35` |
 | `DELETE /sales/:id` | `PERM SALES:delete` | `SALES` | `components/SalesOrderDetail.tsx:1133` | `src/sales/sales.controller.ts:352` |
 | `DELETE /sales/:id/checklist/:itemId` | `PERM SALES:delete` | `SALES` | `components/SalesChecklistPanel.tsx:102` | `src/sales/sales.controller.ts:399` |
-| `DELETE /sales/:id/vat-invoice/:ikey` | `PERM SALES:update` | `SALES` | `components/SalesOrderDetail.tsx:334` | `src/sales/sales.controller.ts:218` |
+| `DELETE /sales/:id/vat-invoice/:ikey` | `PERM SALES:update \| FINANCE:update` | `SALES` | `components/SalesOrderDetail.tsx:334` | `src/sales/sales.controller.ts:218` |
 | `DELETE /sales/delivery/:deliveryId` | `PERM SALES:delete` | `SALES` | `components/sales/SalesDeliveries.tsx:727` | `src/sales/sales.controller.ts:345` |
 | `DELETE /upload/files/:filename` | `PERM CMS:delete` | `CORE` | `components/common/AttachmentUpload.tsx:75` | `src/upload/upload.controller.ts:307` |
 | `GET /customers` | `PERM SALES:view` | `CORE` | `pages/SalesPage.tsx:128` | `src/customers/customers.controller.ts:16` |
@@ -1196,9 +1198,9 @@ Nguồn `frontend/src/pages/SalesPage.tsx`. Menu `/orders` · Quản trị, Kinh
 | `POST /sales/:id/checklist/toggle/:itemId` | `PERM SALES:view` | `SALES` | `components/SalesChecklistPanel.tsx:74` | `src/sales/sales.controller.ts:381` |
 | `POST /sales/:id/comment` | `PERM SALES:create` | `SALES` | `components/sales/SalesComments.tsx:148` | `src/sales/sales.controller.ts:139` |
 | `POST /sales/:id/delivery` | `PERM SALES:create` | `SALES` | `components/sales/SalesDeliveries.tsx:1770` | `src/sales/sales.controller.ts:173` |
-| `POST /sales/:id/issue-vat-invoice` | `PERM SALES:update` | `SALES` | `components/SalesOrderDetail.tsx:219` | `src/sales/sales.controller.ts:190` |
+| `POST /sales/:id/issue-vat-invoice` | `PERM SALES:update \| FINANCE:update` | `SALES` | `components/SalesOrderDetail.tsx:219` | `src/sales/sales.controller.ts:190` |
 | `POST /sales/:id/revision` | `PERM SALES:create` | `SALES` | `components/SalesOrderDetail.tsx:1081`<br>`components/sales/ContractBuilderModal.tsx:522` | `src/sales/sales.controller.ts:335` |
-| `POST /sales/:id/vat-invoice-email` | `PERM SALES:update` | `SALES` | `components/SalesOrderDetail.tsx:306` | `src/sales/sales.controller.ts:211` |
+| `POST /sales/:id/vat-invoice-email` | `PERM SALES:update \| FINANCE:update` | `SALES` | `components/SalesOrderDetail.tsx:306` | `src/sales/sales.controller.ts:211` |
 | `POST /sales/comment/:id/toggle` | `PERM SALES:create` | `SALES` | `components/sales/SalesComments.tsx:170` | `src/sales/sales.controller.ts:151` |
 | `POST /shipping/config` | `PERM SYSTEM:create` | `INVENTORY` | `components/sales/SalesDeliveries.tsx:253` | `src/shipping/shipping.controller.ts:249` |
 | `POST /shipping/delivery/:deliveryId/cancel-ghtk` | `PERM SALES:create \| INVENTORY:create` | `INVENTORY` | `components/sales/SalesDeliveries.tsx:549` | `src/shipping/shipping.controller.ts:288` |
@@ -2282,7 +2284,7 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `DELETE /inventory/goods-issue/:id` | PurchasingPage | 403 |
 | `DELETE /sales/:id` | CrmPage, SalesPage | 403 |
 | `DELETE /sales/:id/checklist/:itemId` | CrmPage, SalesPage | 403 |
-| `DELETE /sales/:id/vat-invoice/:ikey` | CrmPage, SalesPage | 403 |
+| `DELETE /sales/:id/vat-invoice/:ikey` | CrmPage, SalesPage | Cho qua RBAC với FINANCE:update (Q11 = C) |
 | `DELETE /sales/delivery/:deliveryId` | CrmPage, SalesPage | 403 |
 | `DELETE /sales/promotions/:id` | PromotionPage | 403 |
 | `DELETE /sales/quote/:id` | CrmPage | 403 |
@@ -2379,9 +2381,9 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `POST /sales/:id/comment` | CrmPage, SalesPage | 403 |
 | `POST /sales/:id/convert` | CrmPage | 403 |
 | `POST /sales/:id/delivery` | CrmPage, SalesPage | 403 |
-| `POST /sales/:id/issue-vat-invoice` | CrmPage, SalesPage | 403 |
+| `POST /sales/:id/issue-vat-invoice` | CrmPage, SalesPage | Cho qua RBAC với FINANCE:update (Q11 = C) |
 | `POST /sales/:id/revision` | CrmPage, SalesPage | 403 |
-| `POST /sales/:id/vat-invoice-email` | CrmPage, SalesPage | 403 |
+| `POST /sales/:id/vat-invoice-email` | CrmPage, SalesPage | Cho qua RBAC với FINANCE:update (Q11 = C) |
 | `POST /sales/analytics/push-reminder` | SalesStrategyDashboard | Cho qua RBAC |
 | `POST /sales/comment/:id/toggle` | CrmPage, SalesPage | 403 |
 | `POST /sales/price-lists` | PriceListPage | 403 |
