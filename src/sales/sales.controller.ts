@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, Req, UseGuards, Res } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -375,40 +375,48 @@ export class SalesController {
     @Perm('SALES', 'update')
     @Post(':id/checklist/init')
     @RequirePermission('SALES', 'can_update')
-    initChecklist(@Param('id') id: number, @Body() body: any) {
-        return this.s.initChecklist(id, body.status || 'QUOTATION');
+    initChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
+        return this.s.initChecklist(id, status);
     }
 
     @Perm('SALES', 'update')
     @Post(':id/checklist/toggle/:itemId')
     @RequirePermission('SALES', 'can_update')
-    toggleChecklistItem(@Param('id') id: number, @Param('itemId') itemId: number, @Body() body: any) {
-        return this.s.toggleChecklistItem(itemId, body.username);
+    toggleChecklistItem(
+        @Param('id', ParseIntPipe) id: number,
+        @Param('itemId', ParseIntPipe) itemId: number,
+        @Req() req: any,
+    ) {
+        return this.s.toggleChecklistItem(id, itemId, req.user.username);
     }
 
     @Perm('SALES', 'update')
     @Post(':id/checklist/add')
     @RequirePermission('SALES', 'can_update')
-    addChecklistItem(@Param('id') id: number, @Body() body: any) {
-        return this.s.addCustomChecklistItem(id, body.task_name, body.due_date);
+    addChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
+        return this.s.addCustomChecklistItem(id, body?.task_name, body?.due_date);
     }
 
     @Perm('SALES', 'update')
     @Put(':id/checklist/:itemId/note')
-    updateChecklistNote(@Param('itemId') itemId: number, @Body() body: any) {
-        return this.s.updateChecklistItemNote(itemId, body.note);
+    updateChecklistNote(
+        @Param('id', ParseIntPipe) id: number,
+        @Param('itemId', ParseIntPipe) itemId: number,
+        @Body() body: any,
+    ) {
+        return this.s.updateChecklistItemNote(id, itemId, body.note);
     }
 
     @Perm('SALES', 'delete')
     @Delete(':id/checklist/:itemId')
-    deleteChecklistItem(@Param('itemId') itemId: number) {
-        return this.s.deleteChecklistItem(itemId);
+    deleteChecklistItem(@Param('id', ParseIntPipe) id: number, @Param('itemId', ParseIntPipe) itemId: number) {
+        return this.s.deleteChecklistItem(id, itemId);
     }
 
     @Perm('SALES', 'update')
     @Post(':id/checklist/sync')
     @RequirePermission('SALES', 'can_update')
-    syncChecklist(@Param('id') id: number, @Body() body: any) {
-        return this.s.syncChecklistWithStatus(id, body.status);
+    syncChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
+        return this.s.syncChecklistWithStatus(id, status);
     }
 }
