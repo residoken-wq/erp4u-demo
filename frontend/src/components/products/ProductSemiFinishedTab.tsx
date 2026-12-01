@@ -289,9 +289,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
             // Cập nhật liên kết component vào Sản phẩm chính
             const finalComponents = [...otherComponents, ...savedBtpSkus];
             await api.post(`/products/${editingItem.id}/components`, finalComponents);
-            
-            // Tính lại giá
-            await api.get(`/products/calculate-cost/${encodeURIComponent(editingItem.sku)}`);
+
 
             message.success('Đã lưu toàn bộ thiết lập Bán Thành Phẩm!');
             fetchDetailData(editingItem.id);
