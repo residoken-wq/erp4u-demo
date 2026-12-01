@@ -3217,6 +3217,7 @@ export class SalesService {
                 relations: ['items', 'items.product', 'customer']
             });
             if (!order) throw new NotFoundException('Order not found');
+            if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
             if (!order.vat_company_name && !order.customer?.legal_name && !order.customer?.name) {
                 throw new Error('Thiếu thông tin công ty xuất hóa đơn');
             }
@@ -3283,12 +3284,10 @@ export class SalesService {
             };
 
             const updatedInvoices = [...existingInvoices, newInvoiceRecord];
-            order.vat_invoice_data = updatedInvoices;
-            if (newInvoiceRecord.linkView) {
-                order.vat_invoice_link = newInvoiceRecord.linkView;
-            }
-
-            await this.orderRepo.save(order);
+            await this.orderRepo.update(order.id, {
+                vat_invoice_data: updatedInvoices,
+                ...(newInvoiceRecord.linkView ? { vat_invoice_link: newInvoiceRecord.linkView } : {}),
+            } as Partial<SalesOrder>);
             
             this.systemService.logAction('SALES', 'CREATE_VAT_INVOICE_DRAFT', `Tạo hóa đơn VAT nháp (${newIkey}) cho SO ${order.order_code}`, null, 'System', String(order.id));
 
@@ -3394,6 +3393,7 @@ export class SalesService {
         if (!order || !order.vat_invoice_data) {
             throw new Error('Chưa có thông tin hóa đơn');
         }
+        if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
         if (invoices.length === 0) {
@@ -3463,8 +3463,7 @@ export class SalesService {
         // 5. Ghi log hoạt động
         targetInvoice.lastEmailSentAt = new Date().toISOString();
         targetInvoice.lastEmailSentTo = email;
-        order.vat_invoice_data = invoices;
-        await this.orderRepo.save(order);
+        await this.orderRepo.update(order.id, { vat_invoice_data: invoices });
         this.systemService.logAction('SALES', 'SEND_VAT_INVOICE_EMAIL', `Gửi email hóa đơn PDF (${targetInvoice.ikey}) cho khách hàng: ${email}`, null, 'System', String(orderId));
 
         return { success: true, message: 'Đã gửi email thông báo phát hành hóa đơn kèm PDF' };
@@ -3475,6 +3474,7 @@ export class SalesService {
         if (!order || !order.vat_invoice_data) {
             throw new NotFoundException('Không tìm thấy thông tin hóa đơn');
         }
+        if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
         const invoiceIndex = invoices.findIndex(i => i.ikey === ikey);
@@ -3496,11 +3496,11 @@ export class SalesService {
 
         // Xóa khỏi danh sách hóa đơn của order
         invoices.splice(invoiceIndex, 1);
-        order.vat_invoice_data = invoices;
         const latestWithLink = [...invoices].reverse().find(i => i.linkView);
-        order.vat_invoice_link = latestWithLink?.linkView || '';
-
-        await this.orderRepo.save(order);
+        await this.orderRepo.update(order.id, {
+            vat_invoice_data: invoices,
+            vat_invoice_link: latestWithLink?.linkView || '',
+        } as Partial<SalesOrder>);
         this.systemService.logAction('SALES', 'DELETE_VAT_INVOICE_DRAFT', `Xóa hóa đơn VAT nháp (${ikey}) của SO ${order.order_code}`, null, 'System', String(order.id));
 
         return { success: true, message: 'Đã xóa hóa đơn nháp thành công', data: invoices };
