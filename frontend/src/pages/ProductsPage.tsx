@@ -245,6 +245,7 @@ const ProductsPage: React.FC = () => {
 
     // 3. Main CRUD
     const handleSave = async (values: any) => {
+        if (!(editingItem ? canUpdate : canCreate)) return;
         try {
             const payload = { ...values };
             if (!canViewCost) {
@@ -278,6 +279,7 @@ const ProductsPage: React.FC = () => {
     };
 
     const handleToggleFlag = async (record: any) => {
+        if (!canUpdate) return;
         try {
             await api.put(`/products/${record.id}`, { is_flagged: !record.is_flagged });
             message.success(record.is_flagged ? 'Đã bỏ đánh dấu ưu tiên' : 'Đã đánh dấu ưu tiên');
@@ -321,6 +323,7 @@ const ProductsPage: React.FC = () => {
     }
 
     const handleCreateVariant = async (values: any) => {
+        if (!canCreate) return;
         const { base_sku, variant_sku_suffix, variant_name_suffix, front_color, back_color, size, logo, design, ...otherValues } = values;
 
         const newSku = `${base_sku}_${variant_sku_suffix}`;
@@ -552,8 +555,8 @@ const ProductsPage: React.FC = () => {
                 <Space>
                     <Tooltip title={r.is_flagged ? "Bỏ ưu tiên" : "Đánh dấu ưu tiên hiển thị tồn kho"}>
                         {r.is_flagged ? 
-                            <StarFilled style={{ color: '#faad14', cursor: 'pointer', fontSize: 16 }} onClick={(e) => { e.stopPropagation(); handleToggleFlag(r); }} /> : 
-                            <StarOutlined style={{ color: '#d9d9d9', cursor: 'pointer', fontSize: 16 }} onClick={(e) => { e.stopPropagation(); handleToggleFlag(r); }} />}
+                            <StarFilled style={{ color: '#faad14', cursor: 'pointer', fontSize: 16 }} onClick={canUpdate ? (e) => { e.stopPropagation(); handleToggleFlag(r); } : undefined} /> :
+                            <StarOutlined style={{ color: '#d9d9d9', cursor: 'pointer', fontSize: 16 }} onClick={canUpdate ? (e) => { e.stopPropagation(); handleToggleFlag(r); } : undefined} />}
                     </Tooltip>
                     <b>{t}</b>
                 </Space>

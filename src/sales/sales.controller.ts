@@ -3,7 +3,7 @@ import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { RequirePermission, Perm } from '../auth/permissions.decorator';
+import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
@@ -187,9 +187,9 @@ export class SalesController {
     getPaymentHistory(@Param('code') code: string) { return this.s.getPaymentHistory(code); }
 
     // --- EASYINVOICE APIS ---
-    @Perm('SALES', 'update')
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Post(':id/issue-vat-invoice')
-    @RequirePermission('SALES', 'can_update')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     issueVatInvoice(@Param('id') id: number, @Body() body?: { items?: any[] }) {
         return this.s.issueVatInvoice(Number(id), body);
     }
@@ -208,16 +208,16 @@ export class SalesController {
         return this.s.previewVatInvoice(Number(id), ikey);
     }
 
-    @Perm('SALES', 'update')
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Post(':id/vat-invoice-email')
-    @RequirePermission('SALES', 'can_update')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     sendVatInvoiceEmail(@Param('id') id: number, @Body() body: { email: string; ikey?: string }) {
         return this.s.sendVatInvoiceEmail(Number(id), body.email, body.ikey);
     }
 
-    @Perm('SALES', 'update')
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Delete(':id/vat-invoice/:ikey')
-    @RequirePermission('SALES', 'can_update')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     deleteDraftVatInvoice(@Param('id') id: number, @Param('ikey') ikey: string) {
         return this.s.deleteDraftVatInvoice(Number(id), ikey);
     }

@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import SafeHtml from '../common/SafeHtml';
 import { Modal, Form, Select, Button, Checkbox, Row, Col, Input, Divider, Card, AutoComplete, message, Spin } from 'antd';
@@ -445,7 +446,9 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
         setPreviewHtml(content);
     };
 
+    const { canCreate, canUpdate } = usePermission('SALES');
     const handleSave = async (createVersion: boolean = false) => {
+        if (!canUpdate || (createVersion && !canCreate)) return;
         try {
             setSaving(true);
             const values = form.getFieldsValue();
@@ -587,12 +590,12 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             footer={[
                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }} key="footer-group">
                     <div>
-                        <Button key="save_draft" type="default" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving}>
+                        {canUpdate && <Button key="save_draft" type="default" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving}>
                             Lưu Bản Nháp
-                        </Button>
-                        <Button key="save_version" type="dashed" icon={<FileSyncOutlined />} onClick={() => handleSave(true)} loading={saving} style={{ marginLeft: 8 }}>
+                        </Button>}
+                        {canUpdate && canCreate && <Button key="save_version" type="dashed" icon={<FileSyncOutlined />} onClick={() => handleSave(true)} loading={saving} style={{ marginLeft: 8 }}>
                             Lưu & Tạo Version
-                        </Button>
+                        </Button>}
                     </div>
                     <div>
                         <Button key="cancel" onClick={onCancel}>Đóng</Button>

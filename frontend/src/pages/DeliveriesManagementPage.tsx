@@ -1,3 +1,4 @@
+import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { 
     Table, Tag, Button, Input, Select, DatePicker, Card, Row, Col, Space, 
@@ -96,7 +97,10 @@ interface DeliveryStats {
     total_pick_money: number;
 }
 
+const shippingModules = ['SALES', 'INVENTORY'];
+
 const DeliveriesManagementPage: React.FC = () => {
+    const canManageCarrier = usePermission(shippingModules, 'create');
     const [loading, setLoading] = useState<boolean>(false);
     const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
     const [stats, setStats] = useState<DeliveryStats>({
@@ -135,6 +139,7 @@ const DeliveriesManagementPage: React.FC = () => {
     const [creatingExpenseId, setCreatingExpenseId] = useState<number | null>(null);
 
     const handleCreateExpense = async (record: DeliveryRecord) => {
+        if (!canManageCarrier) return;
         try {
             setCreatingExpenseId(record.id);
             const res = await api.post(`/shipping/delivery/${record.id}/create-expense`);
@@ -260,6 +265,7 @@ const DeliveriesManagementPage: React.FC = () => {
 
     // Sync Carrier Status
     const handleSyncStatus = async (record: DeliveryRecord) => {
+        if (!canManageCarrier) return;
         try {
             setSyncingId(record.id);
             const res = await api.post(`/shipping/delivery/${record.id}/sync-carrier`);
@@ -484,7 +490,7 @@ const DeliveriesManagementPage: React.FC = () => {
                                         Chi: Nháp
                                     </Tag>
                                 </Tooltip>
-                            ) : r.expense_status === 'UNCREATED' ? (
+                            ) : canManageCarrier && r.expense_status === 'UNCREATED' ? (
                                 <Button 
                                     size="small" 
                                     type="dashed" 
@@ -566,7 +572,7 @@ const DeliveriesManagementPage: React.FC = () => {
                         </Tooltip>
 
                         {/* Đồng bộ trạng thái */}
-                        {(isGhtk || isLalamove) && r.tracking_code && (
+                        {canManageCarrier && (isGhtk || isLalamove) && r.tracking_code && (
                             <Tooltip title="Đồng bộ trạng thái từ hãng vận chuyển">
                                 <Button 
                                     size="small" 

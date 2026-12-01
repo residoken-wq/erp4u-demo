@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useState, useMemo } from 'react'; // Bổ sung useMemo
 import { Table, Button, message, Card, Form, Select, InputNumber, Popconfirm, Row, Col, Tag, Checkbox, Input, Statistic } from 'antd';
 import { PlusOutlined, DeleteOutlined, DollarOutlined } from '@ant-design/icons';
@@ -13,6 +14,7 @@ interface ProductRoutingTabProps {
 }
 
 const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, routings, suppliers, processes, fetchDetailData, setRoutings }) => {
+    const canWriteProduct = usePermission('PRODUCT', 'update');
     const [routingForm] = Form.useForm();
 
     // Tính tổng chi phí gia công bắt buộc (tính vào giá vốn)
@@ -33,6 +35,7 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
     }));
 
     const handleSaveRouting = async (values: any) => {
+        if (!canWriteProduct) return;
         try {
             // Lấy tên Process đã chọn từ danh sách options
             const processName = processOptions.find(p => p.value === values.process_id)?.name || 'N/A';
@@ -62,6 +65,7 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
     };
 
     const handleRemoveRouting = async (idToRemove: number) => {
+        if (!canWriteProduct) return;
         const updatedRoutings = routings.filter(r => r.id !== idToRemove);
         setRoutings(updatedRoutings);
 
@@ -83,7 +87,7 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
         { title: 'NCC', dataIndex: 'supplier_id', render: (id: number) => suppliers.find(s => s.id === id)?.name || '-' },
         { title: 'Bắt buộc', dataIndex: 'is_required', render: (val: boolean) => val ? <Tag color="green">Có</Tag> : <Tag color="red">Không</Tag> },
         { title: 'Chi phí', dataIndex: 'cost', width: 100, align: 'right' as const, render: (v: number) => Number(v).toLocaleString() },
-        { title: '', key: 'action', width: 70, align: 'center' as const, render: (r: any) => (<Popconfirm title="Xóa?" onConfirm={() => handleRemoveRouting(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>) },
+        { title: '', key: 'action', width: 70, align: 'center' as const, render: (r: any) => canWriteProduct && (<Popconfirm title="Xóa?" onConfirm={() => handleRemoveRouting(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>) },
     ];
 
     return (
@@ -109,7 +113,7 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
                         <Form.Item name="is_required" valuePropName="checked">
                             <Checkbox>Công đoạn bắt buộc (Tính vào giá vốn)</Checkbox>
                         </Form.Item>
-                        <Button type="primary" htmlType="submit" block><PlusOutlined /> Thêm</Button>
+                        {canWriteProduct && <Button type="primary" htmlType="submit" block><PlusOutlined /> Thêm</Button>}
                     </Form>
                 </Card>
             </Col>

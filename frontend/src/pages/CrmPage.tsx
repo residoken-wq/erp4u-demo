@@ -300,6 +300,7 @@ const CrmPage: React.FC = () => {
     };
 
     const handleDeleteLead = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/customers/${id}`);
             message.success('Đã xóa Lead'); fetchData();
@@ -317,6 +318,7 @@ const CrmPage: React.FC = () => {
     };
 
     const handleSaveLead = async (values: any) => {
+        if (editingLeadId ? (!canUpdate || (isReturningCustomer && !canCreate)) : (!canCreate || (!isNewCustomerMode && !canUpdate))) return;
         try {
             const { code, customer_id, name, phone, lead_status, potential_value, assigned_to_id, lead_source, created_at } = values;
             const payload = {
@@ -353,6 +355,7 @@ const CrmPage: React.FC = () => {
     };
 
     const handleFollowLead = async () => {
+        if (!canCreate) return;
         if (!followNote) return;
         try {
             await api.post(`/customers/${currentCustomer.id}/follow`, { note: followNote });
@@ -364,6 +367,7 @@ const CrmPage: React.FC = () => {
 
     // --- Quick Status Change ---
     const handleChangeStatus = async (id: number, status: string) => {
+        if (!canUpdate) return;
         try {
             await api.put(`/customers/${id}`, { lead_status: status });
             message.success('Đã cập nhật trạng thái');
@@ -379,6 +383,7 @@ const CrmPage: React.FC = () => {
     };
 
     const handleConvertQuote = async (id: number, accepted: boolean) => {
+        if (!canCreate) return;
         try {
             await api.post(`/sales/${id}/convert`, { accepted });
             message.success(accepted ? 'Đã chốt báo giá!' : 'Đã hủy'); fetchData();
@@ -386,6 +391,7 @@ const CrmPage: React.FC = () => {
     };
 
     const handleDeleteQuote = (id: number) => {
+        if (!canDelete) return;
         let cascade = false;
         Modal.confirm({
             title: 'Xác nhận Xóa Báo Giá',
@@ -402,6 +408,7 @@ const CrmPage: React.FC = () => {
             okButtonProps: { danger: true },
             onOk: async () => {
                 try { 
+                    if (!canDelete) return;
                     await api.delete(`/sales/quote/${id}?cascade=${cascade}`); 
                     message.success('Đã xóa'); 
                     fetchData(); 
@@ -470,6 +477,7 @@ const CrmPage: React.FC = () => {
                     value={st || 'NEW'}
                     size="small"
                     style={{ width: 120 }}
+                    disabled={!canUpdate}
                     onChange={(v) => handleChangeStatus(r.id, v)}
                     dropdownMatchSelectWidth={false}
                 >
@@ -563,7 +571,7 @@ const CrmPage: React.FC = () => {
                     <Tooltip title="Xem"><Button icon={<PrinterOutlined />} size="small" onClick={() => { openDetailModal(r); setTimeout(() => setIsPreviewOpen(true), 500) }} /></Tooltip>
                     <Tooltip title="Sửa">{canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openDetailModal(r, true)} />}</Tooltip>
                     <Tooltip title="Task"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'SALES')} /></Tooltip>
-                    {canUpdate && <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)}><Button type="primary" size="small" icon={<CheckOutlined />} /></Popconfirm>}
+                    {canCreate && <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)}><Button type="primary" size="small" icon={<CheckOutlined />} /></Popconfirm>}
                     {canDelete && <Tooltip title="Xóa"><Button icon={<DeleteOutlined />} size="small" danger onClick={() => handleDeleteQuote(r.id)} /></Tooltip>}
                 </Space>
             ) : <Tag color={r.status === 'CANCELLED' ? 'error' : 'default'}>{r.status === 'CANCELLED' ? 'Đã hủy' : 'Đã chốt'}</Tag>
@@ -868,7 +876,7 @@ const CrmPage: React.FC = () => {
                                                             <Tooltip title="Nhắc việc">
                                                                 <Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'SALES')} />
                                                             </Tooltip>
-                                                            {isQuote && canUpdate && (
+                                                            {isQuote && canCreate && (
                                                                 <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)} okText="Chốt" cancelText="Hủy">
                                                                     <Button type="primary" size="small" icon={<CheckOutlined />} />
                                                                 </Popconfirm>
@@ -998,7 +1006,7 @@ const CrmPage: React.FC = () => {
                 </Form>
             </Modal>
 
-            <Drawer title={`Chăm sóc: ${currentCustomer?.name}`} width={isMobile ? '100%' : 450} open={followDrawerOpen} onClose={() => setFollowDrawerOpen(false)} footer={<Button type="primary" block onClick={() => { setFollowDrawerOpen(false); setEditingOrder({ customer_id: currentCustomer.id }); setIsQuotationMode(true); setDetailModalOpen(true); }}>Tạo Báo Giá Ngay</Button>}>
+            <Drawer title={`Chăm sóc: ${currentCustomer?.name}`} width={isMobile ? '100%' : 450} open={followDrawerOpen} onClose={() => setFollowDrawerOpen(false)} footer={canCreate && <Button type="primary" block onClick={() => { setFollowDrawerOpen(false); setEditingOrder({ customer_id: currentCustomer.id }); setIsQuotationMode(true); setDetailModalOpen(true); }}>Tạo Báo Giá Ngay</Button>}>
                 {/* Customer Info Section */}
                 <div style={{ background: '#f6f8fa', borderRadius: 8, padding: 12, marginBottom: 16 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
@@ -1018,7 +1026,7 @@ const CrmPage: React.FC = () => {
                 {/* Add Note Section */}
                 <div style={{ marginBottom: 20 }}>
                     <Input.TextArea rows={3} value={followNote} onChange={e => setFollowNote(e.target.value)} placeholder="Nhập nội dung trao đổi..." />
-                    <Button block type="primary" style={{ marginTop: 10 }} onClick={handleFollowLead}>Lưu Ghi Chú</Button>
+                    {canCreate && <Button block type="primary" style={{ marginTop: 10 }} onClick={handleFollowLead}>Lưu Ghi Chú</Button>}
                 </div>
                 <Divider>Lịch sử tương tác</Divider>
                 <Timeline mode="left">

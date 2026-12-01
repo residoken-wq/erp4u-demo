@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
 import SafeHtml from '../common/SafeHtml';
 import { List, Avatar, Button, Input, message, Tag, Spin, Empty, Divider, Tooltip } from 'antd';
@@ -13,6 +14,7 @@ interface LeadCarePanelProps {
 }
 
 const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName }) => {
+    const canCreateComment = usePermission('SALES', 'create');
     const [comments, setComments] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [text, setText] = useState('');
@@ -44,6 +46,7 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
     }, [customerId]);
 
     const handleSend = async () => {
+        if (!canCreateComment) return;
         const stripped = text.replace(/<[^>]+>/g, '').trim();
         if (!stripped) return message.warning('Nhập nội dung tin nhắn');
 
@@ -175,9 +178,9 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <Button type="primary" icon={<SendOutlined />} onClick={handleSend}>
+                {canCreateComment && <Button type="primary" icon={<SendOutlined />} onClick={handleSend}>
                     Gửi
-                </Button>
+                </Button>}
             </div>
         </div>
     );

@@ -317,6 +317,7 @@ interface UnifiedDesignWorkflowProps {
 }
 
 const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standaloneProduct, onStandaloneComplete, initialMarker }) => {
+    const canUpdatePurchase = usePermission('PURCHASE', 'update');
     // --- Global State ---
     const [currentStep, setCurrentStep] = useState(0);
 
@@ -406,6 +407,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     };
 
     const handleSaveDesign = () => {
+        if (!standaloneProduct && selectedPo && !canUpdatePurchase) return;
         if (!selectedItem) {
             message.warning('Chưa chọn sản phẩm!');
             return;
@@ -415,6 +417,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     };
 
     const confirmSaveDesign = async () => {
+        if (!standaloneProduct && selectedPo && !canUpdatePurchase) return;
         setIsSaveNameModalVisible(false);
         try {
             const dataToSave = {
@@ -1336,7 +1339,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                     {Object.keys(resultsByFace).length > 0 && (
                         <Card title="Xuất File & Lưu Sơ Đồ" size="small" style={{ marginTop: 16 }}>
                             <Space direction="vertical" style={{ width: '100%' }}>
-                                <Button block icon={<SaveOutlined />} type="primary" onClick={handleSaveDesign}>Lưu Sơ Đồ</Button>
+                                {(standaloneProduct || !selectedPo || canUpdatePurchase) && <Button block icon={<SaveOutlined />} type="primary" onClick={handleSaveDesign}>Lưu Sơ Đồ</Button>}
                                 <Button block icon={<FilePdfOutlined />} onClick={exportToPDF} style={{ color: '#cf1322', borderColor: '#cf1322' }}>Xuất PDF Gộp</Button>
                                 <Button block icon={<FileImageOutlined />} onClick={exportToPNG}>Xuất PNG Rời</Button>
                             </Space>
@@ -1722,7 +1725,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
             <div style={{ marginTop: 24, textAlign: 'right' }}>
                 {currentStep > 0 && <Button style={{ margin: '0 8px' }} onClick={handlePrev}>Quay Lại</Button>}
                 {currentStep < steps.length - 1 && <Button type="primary" onClick={handleNext}>Tiếp Tục</Button>}
-                {currentStep === steps.length - 1 && <Button type="primary" style={{ background: '#52c41a' }} onClick={handleSaveDesign}>Hoàn Thành</Button>}
+                {currentStep === steps.length - 1 && (standaloneProduct || !selectedPo || canUpdatePurchase) && <Button type="primary" style={{ background: '#52c41a' }} onClick={handleSaveDesign}>Hoàn Thành</Button>}
             </div>
 
             <Modal title="Chọn Sơ đồ mẫu để Sao chép" open={isCopyModalVisible} onCancel={() => setIsCopyModalVisible(false)} footer={null} width={600}>

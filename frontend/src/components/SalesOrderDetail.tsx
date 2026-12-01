@@ -68,7 +68,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [loadingQuotesList, setLoadingQuotesList] = useState(false);
 
     // Zalo ZNS State & Permissions (requires SALES:update)
+    const canCreateSales = usePermission('SALES', 'create');
+    const canDeleteSales = usePermission('SALES', 'delete');
+    const canCreateProject = usePermission('PROJECTS', 'create');
     const canUpdateSales = usePermission('SALES', 'update');
+    const canUpdateFinance = usePermission('FINANCE', 'update');
+    const canManageVatInvoices = (canUpdateSales || canUpdateFinance) && initialData?.status !== 'CANCELLED';
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
     const [latestZnsLog, setLatestZnsLog] = useState<any>(null);
 
@@ -145,6 +150,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleIssueInvoiceDraft = () => {
+        if (!canManageVatInvoices) return;
         const itemsToUse = (orderItems && orderItems.length > 0) 
             ? orderItems 
             : (initialData?.items || []);
@@ -209,6 +215,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const confirmIssueInvoiceDraft = async () => {
+        if (!canManageVatInvoices) return;
         if (!initialData?.id) return;
         const validItems = invoiceDraftItems.filter(i => (Number(i.quantity) || 0) > 0);
         if (validItems.length === 0) {
@@ -292,12 +299,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleOpenSendEmailModal = (invoice: any) => {
+        if (!canManageVatInvoices) return;
         setEmailInvoiceTarget(invoice);
         setEmailRecipient(form.getFieldValue('vat_email') || initialData?.customer?.einvoice_email || initialData?.customer?.email || '');
         setSendEmailModalOpen(true);
     };
 
     const confirmSendInvoiceEmail = async () => {
+        if (!canManageVatInvoices) return;
         if (!initialData?.id || !emailInvoiceTarget?.ikey) return;
         if (!emailRecipient) {
             message.warning('Vui lòng nhập Email Nhận Hóa Đơn');
@@ -330,6 +339,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleDeleteDraftInvoice = async (ikey: string) => {
+        if (!canManageVatInvoices) return;
         if (!initialData?.id || !ikey) return;
         setDeletingInvoiceIkey(ikey);
         try {
@@ -993,6 +1003,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleSave = async () => {
+        if (!(initialData?.id ? canUpdateSales : canCreateSales)) return;
         try {
             const values = form.getFieldsValue(true);
 
@@ -1044,6 +1055,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleCompleteOrder = async () => {
+        if (!canUpdateSales) return;
         if (!initialData?.id) return;
         try {
             await api.put(`/sales/${initialData.id}`, { status: 'COMPLETED' });
@@ -1052,6 +1064,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleApproveSamples = async () => {
+        if (!canCreateSales) return;
         if (!initialData?.id) return;
         try {
             await api.post(`/sales/${initialData.id}/approve-samples`);
@@ -1064,6 +1077,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleCancelOrder = async () => {
+        if (!canCreateSales) return;
         if (!initialData?.id || !cancelReason) return;
         try {
             await api.post(`/sales/${initialData.id}/cancel`, { reason: cancelReason });
@@ -1078,6 +1092,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleCreateRevision = async () => {
+        if (!canCreateSales) return;
         if (!initialData?.id) return;
         try {
             await api.post(`/sales/${initialData.id}/revision`, {}); // User info handled by interceptor/token
@@ -1091,6 +1106,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleCreateProject = async () => {
+        if (!canCreateProject) return;
         if (!initialData?.id) return;
         try {
             setLoading(true);
@@ -1105,6 +1121,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleBookItems = async () => {
+        if (!canCreateSales) return;
         if (!initialData?.id) return;
         try {
             setLoading(true);
@@ -1124,6 +1141,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
 
     const confirmDelete = (type: 'quote' | 'order', id: number) => {
+        if (!canDeleteSales) return;
         Modal.confirm({
             title: 'Xác nhận xóa',
             content: `Bạn có chắc chắn muốn xóa ${type === 'quote' ? 'báo giá' : 'đơn hàng'} này?`,
@@ -1132,6 +1150,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             okButtonProps: { danger: true },
             onOk: async () => {
                 try {
+                    if (!canDeleteSales) return;
                     await api.delete(`/sales/${type === 'quote' ? 'quote/' : ''}${id}`);
                     message.success('Đã xóa thành công');
                     onSuccess();
@@ -1181,18 +1200,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             footer={
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
                     <Button size={isMobile ? 'small' : 'middle'} onClick={onClose}>Đóng</Button>
-                    <Button size={isMobile ? 'small' : 'middle'} type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
+                    {(initialData?.id ? canUpdateSales : canCreateSales) && <Button size={isMobile ? 'small' : 'middle'} type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
                         {isMobile ? 'Lưu' : 'Lưu Thông Tin'}
-                    </Button>
+                    </Button>}
                     {isMobile ? (
                         initialData && (
                             <Dropdown
                                 menu={{
                                     items: [
                                         ...(isQuotation ? [
-                                            { key: 'rev', label: 'Tạo Version Mới', icon: <CopyOutlined />, onClick: handleCreateRevision },
+                                            ...(canCreateSales ? [                                            { key: 'rev', label: 'Tạo Version Mới', icon: <CopyOutlined />, onClick: handleCreateRevision }] : []),
                                             { key: 'hist', label: 'Lịch sử', icon: <HistoryOutlined />, onClick: () => setRevisionModalOpen(true) },
-                                            { key: 'del_q', label: <span style={{color: 'red'}}>Xóa Báo Giá</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('quote', initialData.id) }
+                                            ...(canDeleteSales ? [                                            { key: 'del_q', label: <span style={{color: 'red'}}>Xóa Báo Giá</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('quote', initialData.id) }] : [])
                                         ] : []),
                                         ...(!isQuotation && initialData.status !== 'CANCELLED' ? [
                                             canUpdateSales ? {
@@ -1208,19 +1227,19 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             }
                                         ] : []),
                                         { key: 'copy_q', label: 'Copy từ Báo giá / Đơn cũ', icon: <CopyOutlined style={{ color: '#0958d9' }} />, onClick: handleOpenCopyModal },
-                                        ...(!isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
+                                        ...(canCreateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
                                             { key: 'cancel', label: <span style={{color: 'red'}}>Hủy Đơn</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => setCancelModalOpen(true) }
                                         ] : []),
-                                        ...(!isQuotation && initialData.status !== 'CANCELLED' ? [
+                                        ...(canCreateProject && !isQuotation && initialData.status !== 'CANCELLED' ? [
                                             { key: 'proj', label: 'Tạo Dự án', icon: <AppstoreAddOutlined />, onClick: handleCreateProject }
                                         ] : []),
-                                        ...(!isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
+                                        ...(canCreateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
                                             { key: 'book', label: 'Giữ Kho (Book)', icon: <LockOutlined />, onClick: handleBookItems }
                                         ] : []),
-                                        ...(!isQuotation && initialData.status === 'SO_PENDING' ? [
+                                        ...(canDeleteSales && !isQuotation && initialData.status === 'SO_PENDING' ? [
                                             { key: 'del_o', label: <span style={{color: 'red'}}>Xóa đơn hàng</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('order', initialData.id) }
                                         ] : []),
-                                        ...(!isQuotation && initialData.status !== 'CANCELLED' ? [
+                                        ...(canUpdateSales && !isQuotation && initialData.status !== 'CANCELLED' ? [
                                             { key: 'comp', label: <span style={{color: '#52c41a'}}>Hoàn tất</span>, icon: <CheckCircleOutlined style={{color: '#52c41a'}}/>, onClick: handleCompleteOrder }
                                         ] : [])
                                     ]
@@ -1233,10 +1252,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         )
                     ) : (
                         <>
-                            {isQuotation && initialData && (
+                            {canCreateSales && isQuotation && initialData && (
                                 <Button size="middle" icon={<CopyOutlined />} onClick={handleCreateRevision}>Tạo Version Mới</Button>
                             )}
-                            {isQuotation && initialData && (
+                            {canDeleteSales && isQuotation && initialData && (
                                 <Button size="middle" danger icon={<DeleteOutlined />} onClick={() => confirmDelete('quote', initialData.id)}>Xóa Báo Giá</Button>
                             )}
                             {isQuotation && initialData && (
@@ -1277,19 +1296,19 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 )
                             )}
 
-                            {(!isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
+                            {(canCreateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
                                 <Button size="middle" danger icon={<DeleteOutlined />} onClick={() => setCancelModalOpen(true)}>Hủy Đơn</Button>
                             )}
-                            {(!isQuotation && initialData && initialData.status !== 'CANCELLED') && (
+                            {(canCreateProject && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
                                 <Button size="middle" icon={<AppstoreAddOutlined />} onClick={handleCreateProject}>Tạo Dự án</Button>
                             )}
-                            {(!isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
+                            {(canCreateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
                                 <Button size="middle" icon={<LockOutlined />} onClick={handleBookItems} style={{ borderColor: '#fa8c16', color: '#fa8c16' }}>Giữ Kho (Book)</Button>
                             )}
-                            {(!isQuotation && initialData && initialData.status === 'SO_PENDING') && (
+                            {(canDeleteSales && !isQuotation && initialData && initialData.status === 'SO_PENDING') && (
                                 <Button size="middle" danger type="dashed" icon={<DeleteOutlined />} onClick={() => confirmDelete('order', initialData.id)}>Xóa đơn hàng</Button>
                             )}
-                            {(!isQuotation && initialData && initialData.status !== 'CANCELLED') && (
+                            {(canUpdateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
                                 <Button size="middle" type="primary" danger icon={<CheckCircleOutlined />} onClick={handleCompleteOrder}>Hoàn tất đơn hàng</Button>
                             )}
                         </>
@@ -1740,14 +1759,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                 Đồng bộ tất cả trạng thái
                                             </Button>
                                         )}
-                                        <Button
+                                        {canManageVatInvoices && <Button
                                             type="primary"
                                             icon={<FileTextOutlined />}
                                             onClick={handleIssueInvoiceDraft}
                                             loading={issuingInvoice}
                                         >
                                             {vatDataList.length > 0 ? '+ Tạo Thêm Hóa Đơn Nháp' : 'Tạo Hóa Đơn Nháp'}
-                                        </Button>
+                                        </Button>}
                                     </Space>
                                 </div>
 
@@ -1860,11 +1879,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                             </Tooltip>
 
                                                             <Tooltip title="Gửi Email HĐ cho KH">
-                                                                <Button
+                                                                {canManageVatInvoices && <Button
                                                                     size="small"
                                                                     icon={<MailOutlined />}
                                                                     onClick={() => handleOpenSendEmailModal(r)}
-                                                                />
+                                                                />}
                                                             </Tooltip>
 
                                                             {r.items && r.items.length > 0 && (
@@ -1877,7 +1896,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 </Tooltip>
                                                             )}
 
-                                                            {r.invoiceStatus === 0 && (
+                                                            {canManageVatInvoices && r.invoiceStatus === 0 && (
                                                                 <Popconfirm
                                                                     title="Bạn có chắc chắn muốn xóa bản nháp hóa đơn này?"
                                                                     onConfirm={() => handleDeleteDraftInvoice(r.ikey)}
@@ -1973,7 +1992,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 orderId={initialData.id}
                                 initialImages={initialData.approved_sample_images || []}
                                 isApproved={initialData.is_production_sample_approved}
-                                onApprove={handleApproveSamples}
+                                onApprove={canCreateSales ? handleApproveSamples : undefined}
                                 onSave={(images) => { initialData.approved_sample_images = images; }}
                                 isQuotation={isQuotation}
                             />

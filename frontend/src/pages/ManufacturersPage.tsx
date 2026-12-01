@@ -16,7 +16,10 @@ const formatCurrencyValue = (raw: unknown): string => {
   return Number.isFinite(num) ? `${num.toLocaleString()} ₫` : String(raw);
 };
 
+const supplierModules = ['INVENTORY', 'PURCHASE'];
+
 const ManufacturersPage: React.FC = () => {
+  const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   
@@ -97,6 +100,7 @@ const ManufacturersPage: React.FC = () => {
 
   // 2. Save Manufacturer
   const handleSave = async (values: any) => {
+      if (!(editingItem ? canUpdate : canCreate)) return;
       try {
           const payload = { ...values };
           if(editingItem) await api.put(`/suppliers/${editingItem.id}`, payload);
@@ -106,6 +110,7 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
+      if (!canDelete) return;
       try { await api.delete(`/suppliers/${id}`); fetchData(); } catch(e) { message.error('Lỗi xóa'); }
   };
 
@@ -152,6 +157,7 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const handleAddPrice = async () => {
+      if (!canCreate) return;
       if(!selItemId) return message.warning('Chọn hạng mục');
       if(activePriceTab === 'PROCESS' && !selProductId) return message.warning('Chọn Sản phẩm áp dụng');
 
@@ -287,8 +293,8 @@ const ManufacturersPage: React.FC = () => {
           render: (_:any, r:any) => (
               <Space>
                   <Button icon={<DollarOutlined />} size="small" onClick={()=>openPriceList(r)} type="primary" ghost>Giá</Button>
-                  <Button icon={<EditOutlined />} size="small" onClick={()=>{setEditingItem(r); form.setFieldsValue(r); setIsModalOpen(true)}} />
-                  <Popconfirm title="Xóa?" onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>
+                  {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={()=>{setEditingItem(r); form.setFieldsValue(r); setIsModalOpen(true)}} />}
+                  {canDelete && <Popconfirm title="Xóa?" onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
               </Space>
           )
       }
@@ -296,12 +302,12 @@ const ManufacturersPage: React.FC = () => {
 
   return (
     <div>
-        <Card title="Quản Lý Nhà Gia Công & Xưởng Phụ" extra={<Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Xưởng</Button>}>
+        <Card title="Quản Lý Nhà Gia Công & Xưởng Phụ" extra={canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Xưởng</Button>}>
             <Table dataSource={data} columns={columns} rowKey="id" loading={loading} />
         </Card>
 
         {/* MODAL EDIT */}
-        <Modal title={editingItem ? "Sửa" : "Thêm"} open={isModalOpen} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()} width={700}>
+        <Modal title={editingItem ? "Sửa" : "Thêm"} open={isModalOpen && (editingItem ? canUpdate : canCreate)} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()} width={700}>
             <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ type: 'PROCESSING' }}>
                 <Row gutter={16}><Col span={8}><Form.Item name="code" label="Mã" rules={[{required:true}]}><Input /></Form.Item></Col><Col span={16}><Form.Item name="name" label="Tên" rules={[{required:true}]}><Input /></Form.Item></Col></Row>
                 <Form.Item name="type" label="Loại Hình"><Select><Option value="PROCESSING">Chuyên Gia Công</Option><Option value="MIX">Hỗn Hợp (Vừa bán NPL)</Option></Select></Form.Item>
@@ -323,7 +329,7 @@ const ManufacturersPage: React.FC = () => {
                                 <Select showSearch placeholder="1. Chọn công đoạn (May, Ủi...)" style={{width:'100%', marginBottom:8}} options={processes} value={selItemId} onChange={setSelItemId} />
                                 <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}><Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button></Col></Row>
+                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
                             </div>}
                             {renderPriceTable('PROCESS')}
                         </div>
@@ -336,7 +342,7 @@ const ManufacturersPage: React.FC = () => {
                             <div style={{background: '#e6f7ff', padding: 10, marginBottom: 15, borderRadius: 6}}>
                                 <Select showSearch placeholder="Chọn NPL..." style={{width:'100%', marginBottom:8}} options={materials} value={selItemId} onChange={setSelItemId} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} /></Col><Col span={12}><Button type="primary" block onClick={handleAddPrice}>Lưu</Button></Col></Row>
+                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
                             </div>
                             {renderPriceTable('MATERIAL')}
                         </div>
