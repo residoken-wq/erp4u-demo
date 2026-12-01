@@ -969,7 +969,8 @@ const PurchasingPage: React.FC = () => {
                                     <Button danger icon={<DeleteOutlined />}>Xóa PO ({selectedMainRows.length})</Button>
                                 </Popconfirm>
                             )}
-                            {activeTab === 'POOLED' && <Popconfirm title="Xóa tất cả PO Gộp?" onConfirm={async () => {
+                            {activeTab === 'POOLED' && canDelete && <Popconfirm title="Xóa tất cả PO Gộp?" onConfirm={async () => {
+                                if (!canDelete) return;
                                 await api.delete(`/purchasing/pooled/all`);
                                 message.success('Đã xóa dữ liệu gộp');
                                 fetchData();

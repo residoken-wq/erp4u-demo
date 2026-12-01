@@ -165,6 +165,7 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const handleRemovePrice = async (priceId: number) => {
+      if (!canDelete) return;
       await api.delete(`/suppliers/price/${priceId}`);
       loadPrices(currentManu.id);
   };
@@ -204,7 +205,7 @@ const ManufacturersPage: React.FC = () => {
                 }
 
                 return (
-                  <List.Item actions={[<Popconfirm title="Xóa?" onConfirm={()=>handleRemovePrice(item.id)}><a style={{color:'red'}}>Xóa</a></Popconfirm>]}>
+                  <List.Item actions={canDelete ? [<Popconfirm key="del" title="Xóa?" onConfirm={()=>handleRemovePrice(item.id)}><a style={{color:'red'}}>Xóa</a></Popconfirm>] : []}>
                     <List.Item.Meta
                       title={titleNode}
                       description={

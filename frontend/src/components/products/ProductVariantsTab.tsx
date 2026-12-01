@@ -77,7 +77,7 @@ const ProductVariantsTab: React.FC<ProductVariantsTabProps> = ({ editingItem, da
             title: 'Sao chép từ SP này →', 
             key: 'action', 
             width: 340, 
-            render: (v: any) => (
+            render: (v: any) => canWriteProduct && (
                 <Space size="small">
                     <Popconfirm
                         title={`Sao chép BOM từ ${v.sku} sang ${editingItem.sku}?`}

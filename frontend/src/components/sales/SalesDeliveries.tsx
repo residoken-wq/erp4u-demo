@@ -2446,9 +2446,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             <div style={{ flex: 1 }}>
                                 {r.attachments?.length > 0 ? <AttachmentUpload value={r.attachments} maxFiles={0} /> : <span style={{ color: '#999', fontSize: 12 }}>Chưa có</span>}
                             </div>
-                            <Tooltip title="Tải lên chứng từ (phiếu đã ký...)">
-                                <Button size="small" type="text" icon={<UploadOutlined style={{ color: '#272F72' }} />} onClick={() => openUploadModal(r)} />
-                            </Tooltip>
+                            {canUpdateSales && (
+                                <Tooltip title="Tải lên chứng từ (phiếu đã ký...)">
+                                    <Button size="small" type="text" icon={<UploadOutlined style={{ color: '#272F72' }} />} onClick={() => openUploadModal(r)} />
+                                </Tooltip>
+                            )}
                         </div>
                     )
                 },
@@ -3741,7 +3743,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             </Modal>
 
             {/* Quick Upload Modal */}
-            <Modal title="Cập nhật chứng từ giao hàng" open={uploadModalOpen} onCancel={() => setUploadModalOpen(false)} onOk={handleUploadSave} width={500}>
+            <Modal title="Cập nhật chứng từ giao hàng" open={uploadModalOpen && canUpdateSales} onCancel={() => setUploadModalOpen(false)} onOk={handleUploadSave} width={500}>
                 <div style={{ marginBottom: 15 }}>Tải lên hình ảnh chứng thực giao hàng (Phiếu xuất kho có ký nhận, hình ảnh hàng hóa tại công trình...)</div>
                 <AttachmentUpload value={uploadAttachments} onChange={setUploadAttachments} />
             </Modal>
