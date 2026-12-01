@@ -41,9 +41,11 @@ export class SuppliersService {
             .groupBy('po.supplier_id')
             .getRawMany();
 
+        const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
+        const debtBySupplier = new Map(debtData.map(row => [row.supplier_id, row]));
         return entities.map(e => {
-            const r = raw.find(row => row.s_id === e.id);
-            const d = debtData.find(row => row.supplier_id === e.id);
+            const r = paymentsBySupplier.get(e.id);
+            const d = debtBySupplier.get(e.id);
             return {
                 ...e,
                 debt: d ? Number(d.debt) : 0,

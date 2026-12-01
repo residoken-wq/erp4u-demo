@@ -620,6 +620,10 @@ export class SalesService {
             where: { reference_code: orderCode, type: 'INCOME', status: 'COMPLETED' },
             order: { date: 'ASC' }
         });
+        return this.summarizePayments(payments);
+    }
+
+    private summarizePayments(payments: Pick<Transaction, 'amount' | 'date'>[]) {
         const paid_amount = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
         return { paid_amount, deposit_date: payments.length > 0 ? payments[0].date : null };
     }
@@ -631,18 +635,31 @@ export class SalesService {
             relations: ['customer', 'assigned_to']
         });
 
-        // Map qua từng order để tính tiền đã trả từ bảng Transaction
-        const ordersWithPayment = await Promise.all(orders.map(async (order) => {
-            const info = await this.calculatePaymentInfo(order.order_code);
-            return {
-                ...order,
-                customer_name: order.customer?.name || order.customer_name || null,
-                paid_amount: info.paid_amount,
-                deposit_date: info.deposit_date
-            };
-        }));
+        const orderCodes = [...new Set(orders.map(order => order.order_code))];
+        const paymentInfoByCode = new Map<string, ReturnType<SalesService['summarizePayments']>>();
+        const batchSize = 1000;
+        for (let offset = 0; offset < orderCodes.length; offset += batchSize) {
+            const payments = await this.transRepo.find({
+                where: { reference_code: In(orderCodes.slice(offset, offset + batchSize)), type: 'INCOME', status: 'COMPLETED' },
+                select: ['reference_code', 'amount', 'date'],
+                order: { date: 'ASC' },
+            });
+            const paymentsByCode = new Map<string, Transaction[]>();
+            for (const payment of payments) {
+                const orderPayments = paymentsByCode.get(payment.reference_code);
+                if (orderPayments) orderPayments.push(payment);
+                else paymentsByCode.set(payment.reference_code, [payment]);
+            }
+            for (const [code, orderPayments] of paymentsByCode) {
+                paymentInfoByCode.set(code, this.summarizePayments(orderPayments));
+            }
+        }
 
-        return ordersWithPayment;
+        return orders.map(order => ({
+            ...order,
+            customer_name: order.customer?.name || order.customer_name || null,
+            ...(paymentInfoByCode.get(order.order_code) ?? { paid_amount: 0, deposit_date: null }),
+        }));
     }
 
     // --- ADVANCED FILTERING FOR AI ---
