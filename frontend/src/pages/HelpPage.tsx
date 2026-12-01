@@ -206,8 +206,10 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                                 {/* Role Filter Chips */}
                                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid #f1f5f9' }}>
                                     {ROLE_FILTERS.map(rf => (
-                                        <Tag
+                                        <button
                                             key={rf.key}
+                                            type="button"
+                                            aria-pressed={selectedCategory === rf.key}
                                             onClick={() => setSelectedCategory(rf.key as RoleCategory)}
                                             style={{
                                                 cursor: 'pointer',
@@ -215,13 +217,13 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                                                 borderRadius: 10,
                                                 fontSize: 11,
                                                 fontWeight: selectedCategory === rf.key ? 700 : 400,
-                                                background: selectedCategory === rf.key ? '#0284c7' : '#f8fafc',
+                                                background: selectedCategory === rf.key ? '#0369a1' : '#f8fafc',
                                                 color: selectedCategory === rf.key ? '#ffffff' : '#475569',
-                                                borderColor: selectedCategory === rf.key ? '#0284c7' : '#e2e8f0'
+                                                border: '1px solid ' + (selectedCategory === rf.key ? '#0369a1' : '#e2e8f0')
                                             }}
                                         >
                                             {rf.label}
-                                        </Tag>
+                                        </button>
                                     ))}
                                 </div>
 

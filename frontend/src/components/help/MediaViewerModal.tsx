@@ -1,9 +1,9 @@
 import React from 'react';
 import { Modal, Typography, Tag, Button, Space } from 'antd';
-import { YoutubeOutlined, ArrowRightOutlined, CloseOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 
-const { Title, Paragraph, Text } = Typography;
+const { Paragraph, Text } = Typography;
 
 interface MediaViewerModalProps {
     open: boolean;
@@ -47,6 +47,7 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
         <Modal
             open={open}
             onCancel={onClose}
+            title={title || 'Trình xem hướng dẫn ERP4U'}
             footer={null}
             width={880}
             destroyOnClose
@@ -77,7 +78,7 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                         <div style={{ textAlign: 'center', padding: 20 }}>
                             <img
                                 src={imageUrl}
-                                alt={title}
+                                alt={title || description || 'Ảnh minh họa hướng dẫn ERP4U'}
                                 style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 8 }}
                             />
                         </div>
@@ -97,9 +98,6 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                                 ERP4U Knowledge Center
                             </Text>
                         </div>
-                        <Title level={4} style={{ margin: '0 0 8px 0', color: '#0f172a' }}>
-                            {title}
-                        </Title>
                         {description && (
                             <Paragraph type="secondary" style={{ marginBottom: 16, lineHeight: 1.6 }}>
                                 {description}
@@ -107,12 +105,6 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                         )}
                     </div>
 
-                    <Button
-                        type="text"
-                        icon={<CloseOutlined />}
-                        onClick={onClose}
-                        style={{ color: '#64748b' }}
-                    />
                 </div>
 
                 {deepLink && (

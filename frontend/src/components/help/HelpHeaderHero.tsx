@@ -91,7 +91,7 @@ export const HelpHeaderHero: React.FC<HelpHeaderHeroProps> = ({
                         </span>
                     </div>
 
-                    <Title level={2} style={{ color: '#ffffff', margin: '0 0 10px 0', fontSize: '28px', fontWeight: 700, letterSpacing: '-0.5px' }}>
+                    <Title level={1} style={{ color: '#ffffff', margin: '0 0 10px 0', fontSize: '28px', fontWeight: 700, letterSpacing: '-0.5px' }}>
                         Bạn cần trợ giúp quy trình nào hôm nay?
                     </Title>
 
@@ -102,6 +102,7 @@ export const HelpHeaderHero: React.FC<HelpHeaderHeroProps> = ({
                     {/* Search Bar */}
                     <div style={{ maxWidth: 650, position: 'relative' }}>
                         <Input
+                            aria-label="Tìm bài hướng dẫn"
                             ref={inputRef}
                             size="large"
                             prefix={<SearchOutlined style={{ color: '#0284c7', fontSize: 20, marginRight: 8 }} />}
@@ -131,8 +132,9 @@ export const HelpHeaderHero: React.FC<HelpHeaderHeroProps> = ({
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 14 }}>
                         <span style={{ fontSize: 13, color: '#94a3b8', marginRight: 4 }}>Gợi ý nhanh:</span>
                         {POPULAR_SEARCH_KEYWORDS.map(kw => (
-                            <Tag
+                            <button
                                 key={kw}
+                                type="button"
                                 onClick={() => onSelectKeyword(kw)}
                                 style={{
                                     cursor: 'pointer',
@@ -146,7 +148,7 @@ export const HelpHeaderHero: React.FC<HelpHeaderHeroProps> = ({
                                 }}
                             >
                                 {kw}
-                            </Tag>
+                            </button>
                         ))}
                     </div>
                 </Col>
