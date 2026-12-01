@@ -107,11 +107,13 @@ const InventoryPage: React.FC = () => {
     const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
     const { canView: canViewPurchasing } = usePermission('PURCHASE');
     const { canView: canViewPlanning } = usePermission('PRODUCTION');
+    const [purchaseLookupError, setPurchaseLookupError] = useState('');
+    const [planningLookupError, setPlanningLookupError] = useState('');
 
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes, poRes, pfoRes] = await Promise.all([
+            const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes] = await Promise.all([
                 api.get('/products').catch(() => ({ data: [] })),
                 api.get('/materials').catch(() => ({ data: [] })),
                 api.get('/inventory/stocks'),
@@ -122,8 +124,6 @@ const InventoryPage: React.FC = () => {
                 api.get('/inventory/shipping-carriers').catch(() => ({ data: [] })),
                 api.get('/inventory/goods-issue').catch(() => ({ data: [] })),
                 api.get('/lookups/suppliers').catch(() => ({ data: [] })),
-                canViewPurchasing ? api.get('/purchasing').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-                canViewPlanning ? api.get('/planning').catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
             ]);
             setProducts(pRes.data);
             setMaterials(mRes.data);
@@ -135,8 +135,6 @@ const InventoryPage: React.FC = () => {
             setShippingCarriers(cRes.data || []);
             setGoodsIssues(giRes.data || []);
             setSuppliers(supRes.data || []);
-            setPurchaseOrders(poRes.data || []);
-            setProductionPlans(pfoRes.data || []);
         } catch (error) {
             message.error('Đã xảy ra lỗi khi tải dữ liệu');
         } finally {
@@ -147,6 +145,32 @@ const InventoryPage: React.FC = () => {
     useEffect(() => {
         fetchData();
     }, []);
+
+    useEffect(() => {
+        setPurchaseOrders([]);
+        setPurchaseLookupError('');
+        if (!canViewPurchasing) return;
+        let active = true;
+        api.get('/purchasing').then(({ data }) => {
+            if (active) setPurchaseOrders(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setPurchaseLookupError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải PO.');
+        });
+        return () => { active = false; };
+    }, [canViewPurchasing]);
+
+    useEffect(() => {
+        setProductionPlans([]);
+        setPlanningLookupError('');
+        if (!canViewPlanning) return;
+        let active = true;
+        api.get('/planning').then(({ data }) => {
+            if (active) setProductionPlans(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setPlanningLookupError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');
+        });
+        return () => { active = false; };
+    }, [canViewPlanning]);
 
     const handleAdjust = async (values: any) => {
         try {
@@ -681,7 +705,7 @@ const InventoryPage: React.FC = () => {
         },
         {
             title: '', key: 'action', align: 'center' as const, width: 180,
-            render: (_: any, r: any) => (
+            render: (_: any, r: any) => canCreate && (
                 <Space>
                     <Button size="small" icon={<SwapOutlined />} onClick={() => {
                         form.setFieldsValue({
@@ -804,7 +828,7 @@ const InventoryPage: React.FC = () => {
                                 <span style={{ color: showNegativeOnly ? 'red' : 'inherit' }}>Chỉ hiện tồn âm</span>
                             </Checkbox>
                             <Divider type="vertical" />
-                            <DocumentScanButton
+                            {canCreate && <DocumentScanButton
                                 kind="delivery_note"
                                 moduleCode="INVENTORY"
                                 buttonText="Quét Phiếu Giao Hàng"
@@ -812,10 +836,10 @@ const InventoryPage: React.FC = () => {
                                     setAiScanData(scanRes);
                                     setIsAiScanModalOpen(true);
                                 }}
-                            />
-                            <Button type="primary" icon={<SwapOutlined />} onClick={() => { form.resetFields(); setIsModalOpen(true) }}>Điều Chỉnh Kho</Button>
+                            />}
+                            {canCreate && <Button type="primary" icon={<SwapOutlined />} onClick={() => { form.resetFields(); setIsModalOpen(true) }}>Điều Chỉnh Kho</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
-                            <Button type="text" danger icon={<AlertOutlined />} onClick={() => setIsResetModalOpen(true)} title="Admin Reset System" />
+                            {canDelete && <Button type="text" danger icon={<AlertOutlined />} onClick={() => setIsResetModalOpen(true)} title="Admin Reset System" />}
                         </Space>
                     )
                 }
@@ -901,7 +925,7 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Ngày giao', dataIndex: 'delivery_date', render: (t: any) => dayjs(t).format('DD/MM/YYYY') },
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
-                                    title: 'Thao tác', render: (r: any) => (
+                                    title: 'Thao tác', render: (r: any) => canCreate && (
                                         <Popconfirm title="Xác nhận đủ hàng và xuất kho?" onConfirm={() => handleConfirmExport(r.id)}>
                                             <Button type="primary" danger size="small" icon={<CheckCircleOutlined />}>Xuất Kho</Button>
                                         </Popconfirm>
@@ -996,11 +1020,11 @@ const InventoryPage: React.FC = () => {
                                 {
                                     title: 'Thao tác', render: (r: any) => (
                                         <Space>
-                                            {r.status === 'DRAFT' && (
+                                            {canCreate && r.status === 'DRAFT' && (
                                                 <Button type="primary" size="small" icon={<CheckCircleOutlined />} onClick={() => openConfirmGiModal(r)}>Xác nhận xuất</Button>
                                             )}
-                                            {canUpdate && <Button size="small" icon={<EditOutlined />} onClick={() => openEditGiModal(r)}>Sửa</Button>}
-                                            {r.status === 'CONFIRMED' && (
+                                            {canCreate && <Button size="small" icon={<EditOutlined />} onClick={() => openEditGiModal(r)}>Sửa</Button>}
+                                            {canCreate && r.status === 'CONFIRMED' && (
                                                 <Popconfirm title="Đã giao đến NCC thành công?" onConfirm={async () => {
                                                     try {
                                                         await api.post(`/inventory/goods-issue/${r.id}/delivered`);
@@ -1377,10 +1401,10 @@ const InventoryPage: React.FC = () => {
                                     width: 170,
                                     render: (r: any) => (
                                         <Space>
-                                            <Button type="primary" size="small" icon={<CheckCircleOutlined />} onClick={() => openConfirmReceiptModal(r)}>Nhập Kho</Button>
-                                            <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
+                                            {canCreate && <Button type="primary" size="small" icon={<CheckCircleOutlined />} onClick={() => openConfirmReceiptModal(r)}>Nhập Kho</Button>}
+                                            {canDelete && <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
                                                 <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
-                                            </Popconfirm>
+                                            </Popconfirm>}
                                             <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
                                         </Space>
                                     )
@@ -1832,11 +1856,13 @@ const InventoryPage: React.FC = () => {
                 okText="Lưu thay đổi"
                 cancelText="Hủy"
             >
+                {(!canViewPurchasing || purchaseLookupError) && <p>{purchaseLookupError || 'Cần quyền PURCHASE:view để tra cứu PO.'}</p>}
+                {(!canViewPlanning || planningLookupError) && <p>{planningLookupError || 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.'}</p>}
                 <Form form={editGiForm} layout="vertical">
                     <Row gutter={16}>
                         <Col span={8}>
                             <Form.Item name="pfo_id" label="Lệnh SX (PFO)">
-                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn Lệnh SX">
+                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn Lệnh SX" disabled={!canViewPlanning || !!planningLookupError}>
                                     {productionPlans.map(p => {
                                         const custName = p.sales_order?.customer?.name || p.sales_order?.customer_name || '';
                                         return <Option key={p.id} value={p.id}>{p.code}{custName ? ` - ${custName}` : ''}</Option>;
@@ -1857,6 +1883,7 @@ const InventoryPage: React.FC = () => {
                                     allowClear 
                                     optionFilterProp="children" 
                                     placeholder="Chọn PO"
+                                    disabled={!canViewPurchasing || !!purchaseLookupError}
                                     onChange={(val) => {
                                         if (val) {
                                             const po = purchaseOrders.find(p => p.id === val);

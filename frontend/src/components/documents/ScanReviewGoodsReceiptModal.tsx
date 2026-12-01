@@ -17,6 +17,7 @@ import {
 import { InboxOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { ScanReviewLayout } from './ScanReviewLayout';
 import { DocumentScanResponse, linkScanDocument } from './documentScanApi';
 import {
@@ -44,6 +45,8 @@ export const ScanReviewGoodsReceiptModal: React.FC<ScanReviewGoodsReceiptModalPr
   const [form] = Form.useForm();
   const [loading, setLoading] = useState<boolean>(false);
   const [items, setItems] = useState<any[]>([]);
+  const canViewPO = usePermission('PURCHASE', 'view');
+  const [poError, setPOError] = useState('');
   const [poList, setPoList] = useState<any[]>([]);
 
   const transformed: TransformedGoodsReceipt = useMemo(() => {
@@ -51,15 +54,17 @@ export const ScanReviewGoodsReceiptModal: React.FC<ScanReviewGoodsReceiptModalPr
   }, [scan]);
 
   useEffect(() => {
-    if (open) {
-      // Tải danh sách PO mở để user có thể chọn nếu scan chưa khớp PO
-      api.get('/purchasing')
-        .then((res) => {
-          setPoList(Array.isArray(res.data) ? res.data : []);
-        })
-        .catch(() => {});
-    }
-  }, [open]);
+    setPoList([]);
+    setPOError('');
+    if (!open || !canViewPO) return;
+    let active = true;
+    api.get('/purchasing').then(({ data }) => {
+      if (active) setPoList(Array.isArray(data) ? data : []);
+    }).catch(error => {
+      if (active) setPOError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải đơn mua hàng.');
+    });
+    return () => { active = false; };
+  }, [open, canViewPO]);
 
   useEffect(() => {
     if (open && scan) {
@@ -251,12 +256,14 @@ export const ScanReviewGoodsReceiptModal: React.FC<ScanReviewGoodsReceiptModalPr
           <Form.Item
             label="Đơn mua hàng (PO) liên quan"
             name="po_id"
+            extra={!canViewPO ? "Cần quyền PURCHASE:view để tra cứu PO." : poError || undefined}
             rules={[{ required: true, message: 'Vui lòng chọn đơn mua hàng' }]}
             help={markedFields['po_id']?.message}
             validateStatus={markedFields['po_id'] ? (markedFields['po_id'].level === 'missing' ? 'error' : 'warning') : undefined}
           >
             <Select
               placeholder="Chọn đơn mua hàng (PO)"
+              disabled={!canViewPO || !!poError}
               showSearch
               optionFilterProp="label"
               style={getFieldStyle('po_id')}

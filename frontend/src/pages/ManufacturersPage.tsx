@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 import dayjs, { type Dayjs } from 'dayjs';
 
 const { Option } = Select;
@@ -22,6 +23,8 @@ const ManufacturersPage: React.FC = () => {
   // Data for Pricing
   const [priceList, setPriceList] = useState([]);
   const [materials, setMaterials] = useState<any[]>([]); 
+  const { canView: canViewProcesses, canCreate: canSeedProcesses } = usePermission('PRODUCTION');
+  const [processError, setProcessError] = useState('');
   const [processes, setProcesses] = useState<any[]>([]); 
   const [products, setProducts] = useState<any[]>([]); 
   
@@ -49,31 +52,40 @@ const ManufacturersPage: React.FC = () => {
             : [];
         setData(manufacturers);
 
-        // Load NPL
-        const resMat = await api.get(`/materials`);
-        if(Array.isArray(resMat.data)) setMaterials(resMat.data.map((m:any) => ({label: `${m.code} - ${m.name}`, value: m.id})));
-
-        // Load Products
-        const resProd = await api.get(`/products`);
-        if(Array.isArray(resProd.data)) setProducts(resProd.data.map((p:any) => ({label: `${p.sku} - ${p.name}`, value: p.id})));
-
-        // Load Processes
-        try {
-            const resProc = await api.get(`/processes`);
-            if (!resProc.data || resProc.data.length === 0) {
-                await api.post(`/processes/seed`);
-                const resProc2 = await api.get(`/processes`);
-                setProcesses(resProc2.data.map((p:any) => ({label: `${p.name} (${p.unit})`, value: p.id})));
-            } else {
-                setProcesses(resProc.data.map((p:any) => ({label: `${p.name} (${p.unit})`, value: p.id})));
-            }
-        } catch(e) {}
-
     } catch(e) { message.error('Lỗi tải dữ liệu'); }
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+      fetchData();
+      api.get('/lookups/materials').then(({ data }) => {
+          setMaterials(data.map((m: any) => ({ label: m.code + ' - ' + m.name, value: m.id })));
+      }).catch(() => message.error('Lỗi tải nguyên liệu'));
+      api.get('/lookups/products').then(({ data }) => {
+          setProducts(data.map((p: any) => ({ label: p.sku + ' - ' + p.name, value: p.id })));
+      }).catch(() => message.error('Lỗi tải sản phẩm'));
+  }, []);
+
+  useEffect(() => {
+      setProcesses([]);
+      setProcessError('');
+      if (!canViewProcesses) return;
+      let active = true;
+      const loadProcesses = async () => {
+          try {
+              let { data } = await api.get('/processes');
+              if (active && canSeedProcesses && !data?.length) {
+                  await api.post('/processes/seed');
+                  ({ data } = await api.get('/processes'));
+              }
+              if (active) setProcesses((data || []).map((p: any) => ({ label: p.name + ' (' + p.unit + ')', value: p.id })));
+          } catch (error: any) {
+              if (active) setProcessError(error.response?.status === 403 ? 'Cần quyền PRODUCTION để tải danh mục công đoạn.' : 'Lỗi tải công đoạn.');
+          }
+      };
+      loadProcesses();
+      return () => { active = false; };
+  }, [canViewProcesses, canSeedProcesses]);
 
   // 2. Save Manufacturer
   const handleSave = async (values: any) => {
@@ -252,12 +264,13 @@ const ManufacturersPage: React.FC = () => {
                     key: 'PROCESS', label: 'Giá Gia Công', icon: <ExperimentOutlined />,
                     children: (
                         <div>
-                            <div style={{background: '#f6ffed', padding: 10, marginBottom: 15, borderRadius: 6}}>
+                            {(!canViewProcesses || processError) && <p>{processError || 'Cần quyền PRODUCTION:view để chọn công đoạn.'}</p>}
+                            {canViewProcesses && !processError && <div style={{background: '#f6ffed', padding: 10, marginBottom: 15, borderRadius: 6}}>
                                 <Select showSearch placeholder="1. Chọn công đoạn (May, Ủi...)" style={{width:'100%', marginBottom:8}} options={processes} value={selItemId} onChange={setSelItemId} />
                                 <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
                                 <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}><Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button></Col></Row>
-                            </div>
+                            </div>}
                             {renderPriceTable('PROCESS')}
                         </div>
                     )

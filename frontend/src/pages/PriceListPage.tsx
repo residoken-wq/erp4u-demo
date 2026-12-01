@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography } from 'antd';
 import { PlusOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 import AiPricingModal from '../components/AiPricingModal';
 import dayjs from 'dayjs';
 // API_URL is handled by api client baseURL
@@ -13,6 +14,10 @@ const PriceListsPage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [priceLists, setPriceLists] = useState<any[]>([]);
     const [products, setProducts] = useState<any[]>([]);
+    const canViewGroups = usePermission('USERS', 'view');
+    const canCreate = usePermission('SALES', 'create');
+    const [groupError, setGroupError] = useState('');
+    const [groupsReady, setGroupsReady] = useState(false);
     const [groups, setGroups] = useState<any[]>([]);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -33,22 +38,40 @@ const PriceListsPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [resLists, resProds, resGroups] = await Promise.all([
-                api.get('/sales/price-lists'),
-                api.get('/products'),
-                api.get('/users/groups')
-            ]);
+            const resLists = await api.get('/sales/price-lists');
             setPriceLists(Array.isArray(resLists.data) ? resLists.data : []);
-            setProducts(Array.isArray(resProds.data) ? resProds.data.map((p: any) => ({ label: `${p.sku} - ${p.name}`, value: p.sku })) : []);
-            setGroups(Array.isArray(resGroups.data) ? resGroups.data : []);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
 
     useEffect(() => { fetchData(); }, []);
 
+    useEffect(() => {
+        if (!canCreate) return;
+        api.get('/lookups/products').then(({ data }) => {
+            setProducts(data.map((p: any) => ({ label: p.sku + ' - ' + p.name, value: p.sku })));
+        }).catch(() => message.error('Lỗi tải sản phẩm áp dụng'));
+    }, [canCreate]);
+
+    useEffect(() => {
+        setGroups([]);
+        setGroupsReady(false);
+        setGroupError('');
+        if (!canViewGroups) return;
+        let active = true;
+        api.get('/users/groups').then(({ data }) => {
+            if (!active) return;
+            setGroups(Array.isArray(data) ? data : []);
+            setGroupsReady(true);
+        }).catch(error => {
+            if (active) setGroupError(error.response?.status === 403 ? 'Cần quyền USERS:view để chọn nhóm.' : 'Lỗi tải danh sách nhóm.');
+        });
+        return () => { active = false; };
+    }, [canViewGroups]);
+
     // Handle Create
     const handleCreateList = async (values: any) => {
+        if (!canCreate || !canViewGroups || !groupsReady) return;
         try {
             // Chuẩn hóa dữ liệu trước khi gửi
             const payload = {
@@ -83,6 +106,7 @@ const PriceListsPage: React.FC = () => {
     };
 
     const handleAddRule = async (values: any) => {
+        if (!canCreate) return;
         try {
             await api.post(`/sales/price-lists/${currentPriceList.id}/rules`, values);
             message.success('Đã thêm quy tắc giá');
@@ -180,10 +204,11 @@ const PriceListsPage: React.FC = () => {
         <div style={{ paddingBottom: 20 }}>
             <Card
                 title={<Title level={4} style={{ margin: 0 }}>Quản Lý Bảng Giá Theo Nhóm (Price Lists)</Title>}
-                extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => { setIsModalOpen(true); formList.resetFields() }}>Tạo Bảng Giá Mới</Button>}
+                extra={canCreate && <Button disabled={!canViewGroups || !groupsReady} type="primary" icon={<PlusOutlined />} onClick={() => { setIsModalOpen(true); formList.resetFields() }}>Tạo Bảng Giá Mới</Button>}
                 bordered={false}
                 style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
             >
+                {(!canViewGroups || groupError) && <p>{groupError || 'Cần quyền USERS:view để xem danh sách nhóm.'}</p>}
                 <Table dataSource={priceLists} columns={listColumns} rowKey="id" loading={loading} pagination={{ pageSize: 10 }} />
             </Card>
 
@@ -207,7 +232,7 @@ const PriceListsPage: React.FC = () => {
 
             {/* DRAWER RULES */}
             <Drawer title={currentPriceList ? `Cấu hình chi tiết: ${currentPriceList.name}` : 'Chi tiết Bảng Giá'} width={800} open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} bodyStyle={{ paddingTop: 10, background: '#f0f2f5' }}>
-                <div style={{ background: '#fff', padding: 20, borderRadius: 8, marginBottom: 15, boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
+                {canCreate && <div style={{ background: '#fff', padding: 20, borderRadius: 8, marginBottom: 15, boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
                         <div style={{ fontWeight: 600, color: '#0050b3', textTransform: 'uppercase', fontSize: 13 }}>Thêm / Cập nhật Giá Sỉ</div>
                         <Button type="dashed" size="small" icon={<RobotOutlined style={{ color: '#272F72' }} />} onClick={openAiModal}>AI Trợ Giá</Button>
@@ -255,7 +280,7 @@ const PriceListsPage: React.FC = () => {
                             <Col span={6}><Form.Item name="min_margin" label="Margin Min (%)"><InputNumber style={{ width: '100%' }} placeholder="Lãi min" /></Form.Item></Col>
                         </Row>
                     </Form>
-                </div>
+                </div>}
                 <Table dataSource={currentRules} columns={ruleColumns} rowKey="id" loading={loadingRules} size="small" pagination={{ pageSize: 10 }} style={{ background: '#fff', borderRadius: 8 }} />
             </Drawer>
 

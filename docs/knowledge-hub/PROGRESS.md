@@ -42,4 +42,5 @@
 | KH-C9 (KH-031) | 11 bài mới ở trạng thái review, 2 bài CORE cập nhật cho 3 ứng viên, 9 unsupported và 7 cloud-only. Chờ QA, ảnh KH-014 và duyệt | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C9.md |
 | KH-C10 (KH-032) | 32 bài WEBSITE và AI ở trạng thái review. WEB-015 unsupported. Chờ QA trên tenant demo, ảnh KH-014 và duyệt. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C10.md |
 | KH-C14 (KH-034) | 10 quy trình BP-007…016 ở trạng thái review. Chờ QA theo vai trò, ảnh KH-014 và duyệt | frontend/src/data/help/articles/processes.ts, coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C14.md |
+| KH-C11 (KH-033) | 12 bài quản trị, 15 thuật ngữ và 7 FAQ mới ở trạng thái review. Dùng lại 8 mục quản trị. | coverage-matrix.csv, article-inventory.csv và .agent/reports/KH-C11.md. Chờ ảnh KH-014, xác nhận SHA và QA theo vai trò. |
 | KH-C21 · Phủ route | 41/54 → 54/54 route có bài. Thêm 11 bài review và gắn lại 2 bài hiện có. Chờ QA theo vai trò và ảnh KH-014. | .agent/reports/KH-C21.md, article-inventory.csv |

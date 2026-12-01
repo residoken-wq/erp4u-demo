@@ -15,7 +15,8 @@ import ExcelUploadModal from '../components/ExcelUploadModal';
 
 const { Title, Paragraph, Text } = Typography;
 
-type ImportType = 'materials' | 'products' | 'boms' | 'combos' | 'customers' | 'sales' | 'suppliers';
+import usePermission from '../hooks/usePermission';
+import { allowedImportTypes, type ImportType } from '../utils/importPermissions';
 
 interface ImportCardConfig {
   id: ImportType;
@@ -94,6 +95,11 @@ const IMPORT_MODULES: ImportCardConfig[] = [
 ];
 
 const UploadPage: React.FC = () => {
+  const { canCreate: product } = usePermission('PRODUCT');
+  const { canCreate: inventory } = usePermission('INVENTORY');
+  const { canCreate: sales } = usePermission('SALES');
+  const createPermissions: Record<string, boolean> = { PRODUCT: product, INVENTORY: inventory, SALES: sales };
+  const allowed = allowedImportTypes(module => createPermissions[module]);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ImportType>('materials');
   const [modalTitle, setModalTitle] = useState('');
@@ -119,8 +125,9 @@ const UploadPage: React.FC = () => {
         </Text>
       </div>
 
+      {allowed.length === 0 && <Text>Cần quyền tạo Nguyên liệu, Sản phẩm hoặc Bán hàng để nhập dữ liệu.</Text>}
       <Row gutter={[20, 20]}>
-        {IMPORT_MODULES.map((mod) => (
+        {IMPORT_MODULES.filter(mod => allowed.includes(mod.id)).map((mod) => (
           <Col xs={24} sm={12} lg={8} xl={6} key={mod.id}>
             <Card
               hoverable
@@ -215,7 +222,7 @@ const UploadPage: React.FC = () => {
       </Row>
 
       <ExcelUploadModal
-        open={modalOpen}
+        open={modalOpen && allowed.includes(modalType)}
         onClose={() => setModalOpen(false)}
         type={modalType}
         title={`Import Excel: ${modalTitle}`}

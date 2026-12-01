@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress } from 'antd';
 import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 
 interface OutsourcingMaterialIssueModalProps {
@@ -12,6 +13,8 @@ interface OutsourcingMaterialIssueModalProps {
 }
 
 const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps> = ({ open, onClose, currentPO, onRefresh }) => {
+    const canDeleteIssue = usePermission('INVENTORY', 'delete');
+    const canRequestMaterial = usePermission('PRODUCTION', 'create');
     const [materials, setMaterials] = useState<any[]>([]);
     const [issueHistory, setIssueHistory] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -287,6 +290,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleRequestMaterial = async () => {
+        if (!canRequestMaterial) return;
         if (!requestQty || requestQty <= 0) return message.warning('Vui lòng nhập số lượng hợp lệ');
         const pfoId = currentPO?.items?.[0]?.pfo_id || currentPO?.pfo_id;
         if (!pfoId) return message.error('Không tìm thấy thông tin Lệnh SX');
@@ -539,7 +543,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                 <span style={{ color: Number(v) < 0 ? '#cf1322' : '#389e0d', fontWeight: 600, fontSize: 14 }}>
                                     {Number(v || 0).toLocaleString('vi-VN')}
                                 </span>
-                                {Number(v || 0) < Number(r.quantity || 0) && (
+                                {canRequestMaterial && Number(v || 0) < Number(r.quantity || 0) && (
                                     <Button type="primary" danger size="small" style={{ padding: '0 8px', fontSize: 11, marginTop: 4, borderRadius: 4 }} onClick={() => {
                                         setRequestMaterial(r);
                                         setRequestQty(0);
@@ -679,9 +683,9 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                     {r.status === 'CONFIRMED' && (
                                         <Button size="small" icon={<SendOutlined />} onClick={() => handleMarkDelivered(r.id)}>Đã giao</Button>
                                     )}
-                                    <Popconfirm title="Xóa phiếu xuất kho này?" okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={() => handleDeleteIssue(r.id)}>
+                                    {canDeleteIssue && <Popconfirm title="Xóa phiếu xuất kho này?" okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={() => handleDeleteIssue(r.id)}>
                                         <Button size="small" danger icon={<DeleteOutlined />} />
-                                    </Popconfirm>
+                                    </Popconfirm>}
                                 </Space>
                             )
                         }
@@ -690,7 +694,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             )}
             <Modal
                 title="Yêu cầu bổ sung NPL"
-                open={requestModalVisible}
+                open={requestModalVisible && canRequestMaterial}
                 onOk={handleRequestMaterial}
                 onCancel={() => setRequestModalVisible(false)}
                 okText="Gửi yêu cầu"
