@@ -8,6 +8,7 @@ import {
     EyeOutlined, DollarOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 
 const { Title, Text } = Typography;
 
@@ -88,6 +89,7 @@ export default function WebsiteProductsPage() {
         return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
     };
 
+    const canUpdate = usePermission('PRODUCT', 'update');
     const [showOnlyWebsite, setShowOnlyWebsite] = useState(false);
 
     const filteredProducts = products.filter(p =>
@@ -144,13 +146,14 @@ export default function WebsiteProductsPage() {
                 <Space>
                     <InputNumber
                         value={record.website_price || record.base_price}
+                        disabled={!canUpdate}
                         formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                         parser={(v) => Number(v?.replace(/,/g, '') || 0)}
                         style={{ width: 110 }}
                         size="small"
                         onBlur={(e) => {
                             const value = Number(e.target.value.replace(/,/g, ''));
-                            if (value !== record.website_price) {
+                            if (canUpdate && value !== record.website_price) {
                                 handleUpdatePrice(record.id, value);
                             }
                         }}
@@ -166,6 +169,7 @@ export default function WebsiteProductsPage() {
             render: (order: number, record: Product) => (
                 <InputNumber
                     value={order}
+                    disabled={!canUpdate}
                     min={0}
                     size="small"
                     style={{ width: 60 }}
@@ -180,6 +184,7 @@ export default function WebsiteProductsPage() {
             render: (_: any, record: Product) => (
                 <Switch
                     checked={record.show_on_website}
+                    disabled={!canUpdate}
                     onChange={(checked) => handleToggleWebsite(record, checked)}
                     checkedChildren="ON"
                     unCheckedChildren="OFF"

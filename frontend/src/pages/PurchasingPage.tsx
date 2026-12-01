@@ -28,6 +28,7 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
+    const { canCreate: canCreateInventory, canView: canViewInventory } = usePermission('INVENTORY');
     // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
     const { canView: canViewDesign } = usePermission('PRODUCT');
 
@@ -569,6 +570,7 @@ const PurchasingPage: React.FC = () => {
     };
 
     const handleCreateMatrixReceipt = async () => {
+        if (!canCreateInventory) return;
         if (!currentPO) return;
         // Filter rows that have input
         const validRows = packingList.filter(r =>
@@ -654,7 +656,7 @@ const PurchasingPage: React.FC = () => {
             title: '', key: 'act', align: 'right' as const,
             render: (r: any) => (
                 <Space>
-                    {r.type === 'OUTSOURCING' && (<Tooltip title="Xuất Kho NPL"><Button size="small" style={{ color: '#fa8c16', borderColor: '#fa8c16' }} icon={<CarOutlined />} onClick={() => { setIssueModalPO(r); setIsIssueModalOpen(true); }} /></Tooltip>)}
+                    {canCreateInventory && canViewInventory && r.type === 'OUTSOURCING' && (<Tooltip title="Xuất Kho NPL"><Button size="small" style={{ color: '#fa8c16', borderColor: '#fa8c16' }} icon={<CarOutlined />} onClick={() => { setIssueModalPO(r); setIsIssueModalOpen(true); }} /></Tooltip>)}
                     <Tooltip title="Xem"><Button size="small" icon={<EyeOutlined />} onClick={() => viewDetail(r)} /></Tooltip>
                     {r.status === 'DRAFT' && canDelete && (<Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>)}
                 </Space>
@@ -798,6 +800,7 @@ const PurchasingPage: React.FC = () => {
     };
 
     const handleCreateReceipt = async () => {
+        if (!canCreateInventory) return;
         if (!currentPO) return;
         
         let receiptItems: any[] = [];
@@ -1149,7 +1152,7 @@ const PurchasingPage: React.FC = () => {
                     <Button key="portal" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/po/${currentPO?.uuid}`); message.success('Đã copy link Portal NCC!'); }}>🔗 Copy Link Portal</Button>,
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
                     <Button key="export" icon={<FileExcelOutlined />} onClick={() => exportPOToExcel(currentPO, editingItems, packingList)} style={{ backgroundColor: '#107c41', color: 'white' }}>Xuất Excel</Button>,
-                    <Button key="receipt" icon={<ImportOutlined />} type="dashed" onClick={handleCreateReceipt}>Tạo Phiếu Kho</Button>,
+                    canCreateInventory && <Button key="receipt" icon={<ImportOutlined />} type="dashed" onClick={handleCreateReceipt}>Tạo Phiếu Kho</Button>,
                     <Button key="save" type="primary" onClick={handleSavePOChanges}>Lưu Thay Đổi</Button>,
                     <Button key="close" onClick={() => setIsDetailOpen(false)}>Đóng</Button>
                 ]}
@@ -1662,7 +1665,7 @@ const PurchasingPage: React.FC = () => {
                                         Theo dõi tiến độ giao hàng và tạo phiếu nhập kho.
                                     </span>
                                     <Space>
-                                        <Button type="primary" ghost size="small" onClick={() => handleCreateMatrixReceipt()} loading={isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>
+                                        {canCreateInventory && <Button type="primary" ghost size="small" onClick={handleCreateMatrixReceipt} loading={isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>}
                                         {currentPO?.status !== 'DELIVERED' && (
                                             <Popconfirm title="Xác nhận đã giao đủ hàng?" onConfirm={() => handleStatusChange(currentPO.id, 'DELIVERED')}>
                                                 <Button type="primary" style={{ background: '#52c41a', borderColor: '#52c41a' }} size="small" icon={<CheckCircleOutlined />}>Đã giao đủ</Button>
@@ -2061,7 +2064,7 @@ const PurchasingPage: React.FC = () => {
 
             {/* MỚI: Modal Xuất Kho NPL Gia Công */}
             <OutsourcingMaterialIssueModal
-                open={isIssueModalOpen}
+                open={isIssueModalOpen && canViewInventory && canCreateInventory}
                 onClose={() => setIsIssueModalOpen(false)}
                 currentPO={issueModalPO}
                 onRefresh={fetchData}
