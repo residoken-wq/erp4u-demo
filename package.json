@@ -18,6 +18,7 @@
     "test:int": "jest --testRegex \".*\\.int-spec\\.ts$\" --runInBand --verbose",
     "rbac:inventory": "ts-node scripts/rbac-inventory.ts",
     "kh:manifest": "node scripts/kh-manifest.mjs",
+    "kh:validate": "node scripts/kh-validate.mjs",
     "seed": "ts-node src/database/seeds/seed-runner.ts",
     "seed:reset": "ts-node src/database/seeds/seed-runner.ts --reset",
     "migration:generate": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:generate",
