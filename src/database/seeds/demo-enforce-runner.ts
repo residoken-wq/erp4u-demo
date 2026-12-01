@@ -5,6 +5,7 @@ import { TenantContext } from '../../common/tenancy/tenant-context';
 import { buildDataSourceOptions } from '../data-source';
 import {
   createDemoEnforceRepositories,
+  formatDemoEnforceReport,
   parseDemoEnforceArgs,
   seedDemoEnforce,
   validateDemoEnforceSafety,
@@ -16,7 +17,7 @@ async function main() {
 
   console.log('====================================================');
   console.log(
-    `[demo:seed-enforce] Tenant=${config.tenantContext.tenantId}, Schema=${config.tenantContext.schema}, Mode=${config.dryRun ? 'DRY-RUN (no writes)' : 'APPLY'}`,
+    `[demo:seed-enforce] Tenant=${config.tenantContext.tenantId}, Schema=${config.tenantContext.schema}, Mode=${config.dryRun ? 'DRY-RUN (no writes)' : 'APPLY'}, GrantPackages=${config.grantPackages ? 'YES' : 'NO'}`,
   );
   console.log('====================================================');
 
@@ -46,16 +47,9 @@ async function main() {
       return seedDemoEnforce(repos, config);
     });
 
-    for (const item of result.plan) {
-      const prefix = result.dryRun ? '[DRY-RUN] ' : '';
-      const suffix = item.detail ? ` (${item.detail})` : '';
-      console.log(`${prefix}[${item.action}] ${item.entity}: ${item.identifier}${suffix}`);
+    for (const line of formatDemoEnforceReport(result)) {
+      console.log(line);
     }
-
-    console.log('----------------------------------------------------');
-    console.log(
-      `Tổng kết (${result.dryRun ? 'DRY-RUN' : 'APPLIED'}): CREATE=${result.counts.created}, UPDATE=${result.counts.updated}, SKIP=${result.counts.skipped}`,
-    );
     console.log('====================================================');
   } finally {
     await dataSource.destroy();

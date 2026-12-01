@@ -73,12 +73,14 @@ export interface DemoEnforceCliOptions {
   tenant?: string;
   yes: boolean;
   dryRun: boolean;
+  grantPackages: boolean;
   allowProduction: boolean;
 }
 
 export interface ValidatedDemoEnforceConfig {
   tenantContext: TenantContext;
   dryRun: boolean;
+  grantPackages: boolean;
   password: string;
 }
 
@@ -94,6 +96,11 @@ export interface DemoEnforcePlanItem {
 export interface DemoEnforceResult {
   tenant: TenantContext;
   dryRun: boolean;
+  grantPackages: boolean;
+  rbacMode: string;
+  warnings: string[];
+  missingPackages: PackageKey[];
+  packagesToGrant: PackageKey[];
   plan: DemoEnforcePlanItem[];
   counts: {
     created: number;
@@ -134,6 +141,7 @@ export function parseDemoEnforceArgs(argv: string[]): DemoEnforceCliOptions {
   const options: DemoEnforceCliOptions = {
     yes: false,
     dryRun: false,
+    grantPackages: false,
     allowProduction: false,
   };
 
@@ -167,6 +175,11 @@ export function parseDemoEnforceArgs(argv: string[]): DemoEnforceCliOptions {
 
     if (arg === '--dry-run') {
       options.dryRun = true;
+      continue;
+    }
+
+    if (arg === '--grant-packages') {
+      options.grantPackages = true;
       continue;
     }
 
@@ -211,6 +224,12 @@ export function validateDemoEnforceSafety(
 
   const tenantContext = resolveTenantContext(options.tenant);
 
+  if (options.grantPackages && !options.yes) {
+    throw new Error(
+      'Cờ --grant-packages thay đổi quyền truy cập gói của tenant nên bắt buộc phải đi kèm --yes.',
+    );
+  }
+
   if (!options.dryRun && !options.yes) {
     throw new Error(
       'Thiếu cờ xác nhận --yes. Chạy với --dry-run để xem kế hoạch trước hoặc thêm --yes để ghi dữ liệu.',
@@ -227,6 +246,7 @@ export function validateDemoEnforceSafety(
   return {
     tenantContext,
     dryRun: options.dryRun,
+    grantPackages: options.grantPackages,
     password,
   };
 }
@@ -271,8 +291,11 @@ export async function seedDemoEnforce(
   repos: DemoEnforceRepositories,
   config: ValidatedDemoEnforceConfig,
 ): Promise<DemoEnforceResult> {
-  const { tenantContext, dryRun, password } = config;
+  const { tenantContext, dryRun, grantPackages, password } = config;
   const plan: DemoEnforcePlanItem[] = [];
+  const warnings: string[] = [];
+  const missingPackages: PackageKey[] = [];
+  const packagesToGrant: PackageKey[] = [];
 
   const record = (
     entity: string,
@@ -327,20 +350,18 @@ export async function seedDemoEnforce(
     );
   }
 
-  // 2. System configs (RBAC_MODE=ENFORCE + missing default company configs)
-  await ensureOne(
-    'SystemConfig',
-    'RBAC_MODE',
-    repos.systemConfigs,
-    { key: 'RBAC_MODE' },
-    () => ({
-      key: 'RBAC_MODE',
-      value: 'ENFORCE',
-      description: 'Chế độ phân quyền RBAC: SHADOW | ENFORCE',
-    }),
-    (existing) => (existing.value !== 'ENFORCE' ? { value: 'ENFORCE' } : null),
-    'RBAC_MODE=ENFORCE',
-  );
+  // 2. System configs (read-only RBAC_MODE check + missing default company configs)
+  const rbacConfig = await repos.systemConfigs.findOne({ where: { key: 'RBAC_MODE' } });
+  const rawRbacMode = rbacConfig?.value?.trim();
+  const rbacMode = rawRbacMode ? rawRbacMode.toUpperCase() : 'UNSET (SHADOW)';
+
+  if (rbacMode !== 'ENFORCE') {
+    const warningMsg = `RBAC_MODE hiện tại là ${rbacMode} (chưa là ENFORCE). Bật ENFORCE là bước riêng, cần Owner duyệt.`;
+    warnings.push(warningMsg);
+    record('SystemConfig', 'RBAC_MODE', 'SKIP', warningMsg);
+  } else {
+    record('SystemConfig', 'RBAC_MODE', 'SKIP', 'đang là ENFORCE (chỉ đọc, không đổi)');
+  }
 
   for (const cfg of DEFAULT_SYSTEM_CONFIGS) {
     await ensureOne(
@@ -352,8 +373,42 @@ export async function seedDemoEnforce(
     );
   }
 
-  // 3. Package entitlements (DbEntitlementProvider reads tenant_id = 'default' in tenant schema)
+  // 3. Package entitlements (list missing by default; only write with explicit --grant-packages --yes)
   for (const pkgKey of DEMO_ENFORCE_PACKAGES) {
+    const existing = await repos.tenantEntitlements.findOne({
+      where: { tenant_id: 'default', package_key: pkgKey },
+    });
+    const isMissingOrDisabled = !existing || !existing.enabled;
+
+    if (isMissingOrDisabled) {
+      missingPackages.push(pkgKey);
+    }
+
+    if (!grantPackages) {
+      if (!existing) {
+        record(
+          'TenantEntitlement',
+          pkgKey,
+          'SKIP',
+          'còn thiếu — mặc định không cấp (chỉ cấp khi truyền --grant-packages --yes)',
+        );
+      } else if (!existing.enabled) {
+        record(
+          'TenantEntitlement',
+          pkgKey,
+          'SKIP',
+          'đang tắt (enabled=false) — mặc định không bật (chỉ bật khi truyền --grant-packages --yes)',
+        );
+      } else {
+        record('TenantEntitlement', pkgKey, 'SKIP', 'đã cấp (enabled=true)');
+      }
+      continue;
+    }
+
+    if (isMissingOrDisabled) {
+      packagesToGrant.push(pkgKey);
+    }
+
     await ensureOne(
       'TenantEntitlement',
       pkgKey,
@@ -366,8 +421,14 @@ export async function seedDemoEnforce(
         valid_until: null,
         limits: null,
       }),
-      (existing) => (!existing.enabled ? { enabled: true } : null),
-      `enabled=true`,
+      (ent) => (!ent.enabled ? { enabled: true } : null),
+      'enabled=true (--grant-packages)',
+    );
+  }
+
+  if (!grantPackages && missingPackages.length > 0) {
+    warnings.push(
+      `Các gói còn thiếu chưa được cấp (${missingPackages.join(', ')}). Cấp gói thay đổi quyền truy cập tenant, cần Owner duyệt và chạy riêng với --grant-packages --yes.`,
     );
   }
 
@@ -877,7 +938,54 @@ export async function seedDemoEnforce(
   return {
     tenant: tenantContext,
     dryRun,
+    grantPackages,
+    rbacMode,
+    warnings,
+    missingPackages,
+    packagesToGrant,
     plan,
     counts: summarizeCounts(plan),
   };
+}
+
+/**
+ * Format seed plan, RBAC_MODE warnings, and package entitlement summary for CLI output.
+ */
+export function formatDemoEnforceReport(result: DemoEnforceResult): string[] {
+  const lines: string[] = [];
+
+  lines.push(`RBAC_MODE hiện tại: ${result.rbacMode}`);
+
+  if (result.grantPackages) {
+    if (result.packagesToGrant.length > 0) {
+      lines.push(
+        `Danh sách gói ${result.dryRun ? 'dự kiến' : 'sẽ'} cấp (--grant-packages): ${result.packagesToGrant.join(', ')}`,
+      );
+    } else {
+      lines.push('Danh sách gói cần cấp (--grant-packages): không có (đã đủ gói).');
+    }
+  } else if (result.missingPackages.length > 0) {
+    lines.push(
+      `Gói còn thiếu (chỉ liệt kê, không tự cấp): ${result.missingPackages.join(', ')}`,
+    );
+  } else {
+    lines.push('Gói tính năng: đã có đủ các gói demo.');
+  }
+
+  for (const warning of result.warnings) {
+    lines.push(`[CẢNH BÁO] ${warning}`);
+  }
+
+  for (const item of result.plan) {
+    const prefix = result.dryRun ? '[DRY-RUN] ' : '';
+    const suffix = item.detail ? ` (${item.detail})` : '';
+    lines.push(`${prefix}[${item.action}] ${item.entity}: ${item.identifier}${suffix}`);
+  }
+
+  lines.push('----------------------------------------------------');
+  lines.push(
+    `Tổng kết (${result.dryRun ? 'DRY-RUN' : 'APPLIED'}): CREATE=${result.counts.created}, UPDATE=${result.counts.updated}, SKIP=${result.counts.skipped}`,
+  );
+
+  return lines;
 }

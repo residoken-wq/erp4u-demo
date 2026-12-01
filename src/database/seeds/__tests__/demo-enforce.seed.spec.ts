@@ -4,12 +4,14 @@ import {
   DEMO_ENFORCE_ACCOUNTS,
   DEMO_ENFORCE_PACKAGES,
   DemoEnforceRepositories,
+  formatDemoEnforceReport,
   parseDemoEnforceArgs,
   RepoLike,
   resolveTenantContext,
   seedDemoEnforce,
   validateDemoEnforceSafety,
 } from '../demo-enforce.seed';
+import { DEFAULT_SYSTEM_CONFIGS } from '../system.seed';
 
 function matchesWhere(item: Record<string, any>, where: Record<string, any>): boolean {
   for (const [key, expected] of Object.entries(where)) {
@@ -85,6 +87,7 @@ class InMemoryRepo<T extends Record<string, any>> implements RepoLike<T> {
 function createMockRepositories(options?: {
   omitGroupName?: string;
   initialConfigs?: any[];
+  initialEntitlements?: any[];
 }): DemoEnforceRepositories & {
   _stores: Record<string, InMemoryRepo<any>>;
 } {
@@ -100,7 +103,7 @@ function createMockRepositories(options?: {
     userGroups: new InMemoryRepo<any>(initialGroups),
     users: new InMemoryRepo<any>(),
     systemConfigs: new InMemoryRepo<any>(options?.initialConfigs ?? []),
-    tenantEntitlements: new InMemoryRepo<any>(),
+    tenantEntitlements: new InMemoryRepo<any>(options?.initialEntitlements ?? []),
     categories: new InMemoryRepo<any>(),
     customers: new InMemoryRepo<any>(),
     customerContacts: new InMemoryRepo<any>(),
@@ -126,26 +129,33 @@ function createMockRepositories(options?: {
   };
 }
 
-describe('demo-enforce.seed (DEMO-SEED1)', () => {
+describe('demo-enforce.seed (DEMO-SEED1 / DEMO-SEED1b)', () => {
   const TEST_PASSWORD = 'DemoTestPassword!2026';
 
   describe('CLI argument parsing & safety validation', () => {
-    it('parses --tenant, --yes, --dry-run, --allow-production flags', () => {
+    it('parses --tenant, --yes, --dry-run, --grant-packages, --allow-production flags', () => {
       expect(
         parseDemoEnforceArgs(['--tenant', 'demo_schema', '--yes']),
       ).toEqual({
         tenant: 'demo_schema',
         yes: true,
         dryRun: false,
+        grantPackages: false,
         allowProduction: false,
       });
 
       expect(
-        parseDemoEnforceArgs(['--tenant=public', '--dry-run', '--allow-production']),
+        parseDemoEnforceArgs([
+          '--tenant=public',
+          '--dry-run',
+          '--grant-packages',
+          '--allow-production',
+        ]),
       ).toEqual({
         tenant: 'public',
         yes: false,
         dryRun: true,
+        grantPackages: true,
         allowProduction: true,
       });
     });
@@ -153,7 +163,7 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
     it('rejects missing --tenant parameter', () => {
       expect(() =>
         validateDemoEnforceSafety(
-          { yes: true, dryRun: false, allowProduction: false },
+          { yes: true, dryRun: false, grantPackages: false, allowProduction: false },
           { NODE_ENV: 'development', DEMO_USER_PASSWORD: TEST_PASSWORD },
         ),
       ).toThrow(/--tenant/);
@@ -162,23 +172,81 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
     it('rejects missing --yes when not running in --dry-run mode', () => {
       expect(() =>
         validateDemoEnforceSafety(
-          { tenant: 'public', yes: false, dryRun: false, allowProduction: false },
+          {
+            tenant: 'public',
+            yes: false,
+            dryRun: false,
+            grantPackages: false,
+            allowProduction: false,
+          },
           { NODE_ENV: 'development', DEMO_USER_PASSWORD: TEST_PASSWORD },
         ),
       ).toThrow(/--yes/);
     });
 
+    it('rejects --grant-packages when --yes is missing (including in --dry-run mode)', () => {
+      expect(() =>
+        validateDemoEnforceSafety(
+          {
+            tenant: 'public',
+            yes: false,
+            dryRun: false,
+            grantPackages: true,
+            allowProduction: false,
+          },
+          { NODE_ENV: 'development', DEMO_USER_PASSWORD: TEST_PASSWORD },
+        ),
+      ).toThrow(/--yes/);
+
+      expect(() =>
+        validateDemoEnforceSafety(
+          {
+            tenant: 'public',
+            yes: false,
+            dryRun: true,
+            grantPackages: true,
+            allowProduction: false,
+          },
+          { NODE_ENV: 'development', DEMO_USER_PASSWORD: TEST_PASSWORD },
+        ),
+      ).toThrow(/--yes/);
+
+      const allowed = validateDemoEnforceSafety(
+        {
+          tenant: 'public',
+          yes: true,
+          dryRun: false,
+          grantPackages: true,
+          allowProduction: false,
+        },
+        { NODE_ENV: 'development', DEMO_USER_PASSWORD: TEST_PASSWORD },
+      );
+      expect(allowed.grantPackages).toBe(true);
+    });
+
     it('rejects missing or blank DEMO_USER_PASSWORD', () => {
       expect(() =>
         validateDemoEnforceSafety(
-          { tenant: 'public', yes: true, dryRun: false, allowProduction: false },
+          {
+            tenant: 'public',
+            yes: true,
+            dryRun: false,
+            grantPackages: false,
+            allowProduction: false,
+          },
           { NODE_ENV: 'development' },
         ),
       ).toThrow(/DEMO_USER_PASSWORD/);
 
       expect(() =>
         validateDemoEnforceSafety(
-          { tenant: 'public', yes: true, dryRun: false, allowProduction: false },
+          {
+            tenant: 'public',
+            yes: true,
+            dryRun: false,
+            grantPackages: false,
+            allowProduction: false,
+          },
           { NODE_ENV: 'development', DEMO_USER_PASSWORD: '   ' },
         ),
       ).toThrow(/DEMO_USER_PASSWORD/);
@@ -187,13 +255,25 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
     it('refuses NODE_ENV=production without --allow-production and allows with flag', () => {
       expect(() =>
         validateDemoEnforceSafety(
-          { tenant: 'public', yes: true, dryRun: false, allowProduction: false },
+          {
+            tenant: 'public',
+            yes: true,
+            dryRun: false,
+            grantPackages: false,
+            allowProduction: false,
+          },
           { NODE_ENV: 'production', DEMO_USER_PASSWORD: TEST_PASSWORD },
         ),
       ).toThrow(/production/i);
 
       const validated = validateDemoEnforceSafety(
-        { tenant: 'tenant_demo', yes: true, dryRun: false, allowProduction: true },
+        {
+          tenant: 'tenant_demo',
+          yes: true,
+          dryRun: false,
+          grantPackages: false,
+          allowProduction: true,
+        },
         { NODE_ENV: 'production', DEMO_USER_PASSWORD: TEST_PASSWORD },
       );
       expect(validated.tenantContext).toEqual({
@@ -212,27 +292,157 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
   });
 
   describe('seedDemoEnforce execution', () => {
-    it('dry-run prints plan and performs ZERO writes across all repositories', async () => {
+    it('dry-run prints plan and performs ZERO writes across all repositories (even with grantPackages=true)', async () => {
       const repos = createMockRepositories();
       const result = await seedDemoEnforce(repos, {
         tenantContext: { tenantId: 'demo_tenant', schema: 'demo_tenant' },
         dryRun: true,
+        grantPackages: false,
         password: TEST_PASSWORD,
       });
 
       expect(result.dryRun).toBe(true);
       expect(result.counts.created).toBeGreaterThan(0);
-      expect(result.counts.skipped).toBe(0);
+      expect(result.missingPackages).toEqual([...DEMO_ENFORCE_PACKAGES]);
 
       for (const store of Object.values(repos._stores)) {
         expect(store.saveSpy).not.toHaveBeenCalled();
       }
       expect(repos._stores.users.items).toHaveLength(0);
       expect(repos._stores.products.items).toHaveLength(0);
+      expect(repos._stores.systemConfigs.items).toHaveLength(0);
+      expect(repos._stores.tenantEntitlements.items).toHaveLength(0);
+
+      // Dry-run with --grant-packages --yes also performs ZERO writes
+      const dryRunGrant = await seedDemoEnforce(repos, {
+        tenantContext: { tenantId: 'demo_tenant', schema: 'demo_tenant' },
+        dryRun: true,
+        grantPackages: true,
+        password: TEST_PASSWORD,
+      });
+      expect(dryRunGrant.packagesToGrant).toEqual([...DEMO_ENFORCE_PACKAGES]);
+      for (const store of Object.values(repos._stores)) {
+        expect(store.saveSpy).not.toHaveBeenCalled();
+      }
+      expect(repos._stores.tenantEntitlements.items).toHaveLength(0);
 
       // Password must never appear anywhere in the plan output
       const serializedPlan = JSON.stringify(result.plan);
       expect(serializedPlan).not.toContain(TEST_PASSWORD);
+    });
+
+    it('without --grant-packages: never writes RBAC_MODE or TenantEntitlement, only seeds missing default company configs', async () => {
+      const repos = createMockRepositories({
+        initialConfigs: [
+          { key: 'COMPANY_NAME', value: 'Tên công ty đã tùy chỉnh' },
+        ],
+        initialEntitlements: [
+          { tenant_id: 'default', package_key: 'CORE', enabled: true },
+        ],
+      });
+
+      const result = await seedDemoEnforce(repos, {
+        tenantContext: { tenantId: 'demo_tenant', schema: 'demo_tenant' },
+        dryRun: false,
+        grantPackages: false,
+        password: TEST_PASSWORD,
+      });
+
+      // Must NOT create or update RBAC_MODE
+      expect(
+        repos._stores.systemConfigs.items.find((c) => c.key === 'RBAC_MODE'),
+      ).toBeUndefined();
+
+      // Keeps existing company config untouched and creates only missing defaults
+      expect(
+        repos._stores.systemConfigs.items.find((c) => c.key === 'COMPANY_NAME')?.value,
+      ).toBe('Tên công ty đã tùy chỉnh');
+      expect(repos._stores.systemConfigs.items).toHaveLength(DEFAULT_SYSTEM_CONFIGS.length);
+
+      // Must NOT write any TenantEntitlement
+      expect(repos._stores.tenantEntitlements.saveSpy).not.toHaveBeenCalled();
+      expect(repos._stores.tenantEntitlements.items).toHaveLength(1);
+
+      // Missing packages are listed in result and plan
+      const expectedMissing = DEMO_ENFORCE_PACKAGES.filter((p) => p !== 'CORE');
+      expect(result.missingPackages).toEqual(expectedMissing);
+      expect(result.packagesToGrant).toEqual([]);
+      for (const pkg of expectedMissing) {
+        const planEntry = result.plan.find(
+          (item) => item.entity === 'TenantEntitlement' && item.identifier === pkg,
+        );
+        expect(planEntry).toBeDefined();
+        expect(planEntry?.action).toBe('SKIP');
+      }
+    });
+
+    it('when RBAC_MODE is SHADOW: emits warning in result and report and never modifies RBAC_MODE', async () => {
+      const repos = createMockRepositories({
+        initialConfigs: [{ key: 'RBAC_MODE', value: 'SHADOW' }],
+      });
+
+      const result = await seedDemoEnforce(repos, {
+        tenantContext: { tenantId: 'demo_tenant', schema: 'demo_tenant' },
+        dryRun: false,
+        grantPackages: false,
+        password: TEST_PASSWORD,
+      });
+
+      expect(result.rbacMode).toBe('SHADOW');
+      expect(
+        repos._stores.systemConfigs.items.find((c) => c.key === 'RBAC_MODE')?.value,
+      ).toBe('SHADOW');
+
+      const rbacPlanItem = result.plan.find(
+        (p) => p.entity === 'SystemConfig' && p.identifier === 'RBAC_MODE',
+      );
+      expect(rbacPlanItem?.action).toBe('SKIP');
+      expect(rbacPlanItem?.detail).toContain('Bật ENFORCE là bước riêng, cần Owner duyệt');
+
+      expect(
+        result.warnings.some((w) =>
+          w.includes('Bật ENFORCE là bước riêng, cần Owner duyệt'),
+        ),
+      ).toBe(true);
+
+      const reportText = formatDemoEnforceReport(result).join('\n');
+      expect(reportText).toContain('SHADOW');
+      expect(reportText).toContain('Bật ENFORCE là bước riêng, cần Owner duyệt');
+    });
+
+    it('with --grant-packages --yes: grants only missing/disabled packages and prints package list, without touching RBAC_MODE', async () => {
+      const repos = createMockRepositories({
+        initialConfigs: [{ key: 'RBAC_MODE', value: 'SHADOW' }],
+        initialEntitlements: [
+          { id: 1, tenant_id: 'default', package_key: 'CORE', enabled: true },
+          { id: 2, tenant_id: 'default', package_key: 'SALES', enabled: false },
+        ],
+      });
+
+      const result = await seedDemoEnforce(repos, {
+        tenantContext: { tenantId: 'demo_tenant', schema: 'demo_tenant' },
+        dryRun: false,
+        grantPackages: true,
+        password: TEST_PASSWORD,
+      });
+
+      expect(result.packagesToGrant).toEqual(
+        DEMO_ENFORCE_PACKAGES.filter((p) => p !== 'CORE'),
+      );
+      expect(
+        repos._stores.tenantEntitlements.items
+          .filter((e) => e.enabled)
+          .map((e) => e.package_key),
+      ).toEqual(expect.arrayContaining([...DEMO_ENFORCE_PACKAGES]));
+
+      const reportText = formatDemoEnforceReport(result).join('\n');
+      expect(reportText).toContain('SALES');
+      expect(reportText).toContain('PRODUCTION');
+
+      // RBAC_MODE still remains SHADOW
+      expect(
+        repos._stores.systemConfigs.items.find((c) => c.key === 'RBAC_MODE')?.value,
+      ).toBe('SHADOW');
     });
 
     it('assigns all 7 demo users to existing default groups by template name and hashes password with bcrypt', async () => {
@@ -240,6 +450,7 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
       const result = await seedDemoEnforce(repos, {
         tenantContext: { tenantId: 'default', schema: 'public' },
         dryRun: false,
+        grantPackages: false,
         password: TEST_PASSWORD,
       });
 
@@ -276,6 +487,7 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
         seedDemoEnforce(repos, {
           tenantContext: { tenantId: 'default', schema: 'public' },
           dryRun: false,
+          grantPackages: false,
           password: TEST_PASSWORD,
         }),
       ).rejects.toThrow(/Sản xuất/);
@@ -286,20 +498,19 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
 
     it('is idempotent: running twice creates zero duplicates and performs zero writes on second run', async () => {
       const repos = createMockRepositories({
-        initialConfigs: [{ key: 'RBAC_MODE', value: 'SHADOW' }],
+        initialConfigs: [{ key: 'RBAC_MODE', value: 'ENFORCE' }],
       });
 
       const firstRun = await seedDemoEnforce(repos, {
         tenantContext: { tenantId: 'demo_tenant', schema: 'demo_tenant' },
         dryRun: false,
+        grantPackages: true,
         password: TEST_PASSWORD,
       });
 
       expect(firstRun.counts.created).toBeGreaterThan(0);
-      expect(firstRun.counts.updated).toBe(1); // RBAC_MODE SHADOW -> ENFORCE
-      expect(
-        repos._stores.systemConfigs.items.find((c) => c.key === 'RBAC_MODE')?.value,
-      ).toBe('ENFORCE');
+      expect(firstRun.counts.updated).toBe(0);
+      expect(firstRun.warnings).toEqual([]);
 
       // Snapshot item counts after first run
       const countsAfterFirst = Object.fromEntries(
@@ -314,6 +525,7 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
       const secondRun = await seedDemoEnforce(repos, {
         tenantContext: { tenantId: 'demo_tenant', schema: 'demo_tenant' },
         dryRun: false,
+        grantPackages: true,
         password: TEST_PASSWORD,
       });
 
@@ -332,14 +544,11 @@ describe('demo-enforce.seed (DEMO-SEED1)', () => {
       await seedDemoEnforce(repos, {
         tenantContext: { tenantId: 'default', schema: 'public' },
         dryRun: false,
+        grantPackages: false,
         password: TEST_PASSWORD,
       });
 
-      expect(
-        repos._stores.tenantEntitlements.items
-          .filter((e) => e.enabled)
-          .map((e) => e.package_key),
-      ).toEqual(expect.arrayContaining([...DEMO_ENFORCE_PACKAGES]));
+      expect(repos._stores.tenantEntitlements.items).toHaveLength(0);
 
       const customer = repos._stores.customers.items.find(
         (c) => c.code === 'KH-DEMO-01',

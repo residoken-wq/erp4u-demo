@@ -27,10 +27,10 @@
 
 Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc script seed demo) với tên giả hoàn toàn:
 
-1. **Cấu hình hệ thống & gói tính năng**:
-   - Bật `RBAC_MODE = ENFORCE` trong `system_configs`.
-   - Bật các gói: `SALES`, `PRODUCTION`, `INVENTORY`, `FINANCE`, `PROJECTS` (theo `App.tsx` / `useEntitlements`).
-   - Cấu hình thông tin doanh nghiệp + EasyInvoice test/sandbox (hoặc ghi chú trước nếu môi trường demo dùng mock/sandbox cho Bước 16).
+1. **Cấu hình hệ thống & gói tính năng *(bước thủ công riêng, cần Owner duyệt)***:
+   - **Bật `RBAC_MODE = ENFORCE`** là **bước thủ công riêng, bắt buộc phải được Owner duyệt** (thực hiện qua màn hình quản trị RBAC / `PUT /rbac/mode` bởi tài khoản có quyền `SYSTEM:update`). Script `demo:seed-enforce` **không bao giờ tự ghi** `RBAC_MODE`, chỉ đọc và in cảnh báo nếu chưa là `ENFORCE`.
+   - **Cấp/bật các gói tính năng** (`CORE`, `SALES`, `PRODUCTION`, `INVENTORY`, `FINANCE`, `PROJECTS`, `HR` trong `tenant_entitlements`): cấp gói làm thay đổi quyền truy cập của tenant nên **cần Owner duyệt riêng**; thực hiện thủ công trong quản trị gói hoặc chỉ chạy script với cờ riêng `--grant-packages --yes` sau khi đã được duyệt.
+   - Cấu hình thông tin doanh nghiệp mặc định (chỉ thêm các khóa công ty còn thiếu, không ghi đè khóa đã có) + EasyInvoice test/sandbox (hoặc ghi chú trước nếu môi trường demo dùng mock/sandbox cho Bước 16).
 2. **Danh mục đối tác giả**:
    - Khách hàng mẫu (hoặc để Kinh doanh tạo mới ở Bước 01): `Khách hàng Demo 01` (`khachhang.demo01@example.com`, SĐT `0900000001`, mã số thuế giả `0300000001`, có sẵn địa chỉ chi nhánh giao hàng).
    - Nhà cung cấp NPL mẫu: `NCC Demo NPL 01` (`ncc.npl01@example.com`, SĐT `0900000002`), kèm bảng giá NPL mặc định.
@@ -47,18 +47,27 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 
 ### 1.3. Chạy nhanh bằng script tự động (`demo:seed-enforce`)
 
-Có thể chuẩn bị toàn bộ 7 tài khoản (gán đúng nhóm mẫu sẵn có trong tenant, không sửa quyền nhóm) và dữ liệu mẫu tối thiểu ở Mục 1.1–1.2 bằng một lệnh idempotent (`src/database/seeds/demo-enforce-runner.ts`):
+Có thể chuẩn bị 7 tài khoản (gán đúng nhóm mẫu sẵn có trong tenant, không sửa quyền nhóm), các cấu hình công ty mặc định còn thiếu và dữ liệu mẫu tối thiểu ở Mục 1.1–1.2 bằng lệnh idempotent (`src/database/seeds/demo-enforce-runner.ts`). **Mặc định script không đổi `RBAC_MODE` và không cấp gói (`TenantEntitlement`)** — hai thao tác này là bước riêng cần Owner duyệt:
 
 1. **Xem trước kế hoạch (`--dry-run`, không ghi DB)**:
    ```bash
    DEMO_USER_PASSWORD="<mat-khau-demo>" npm run demo:seed-enforce -- --tenant <schema|id> --dry-run
    ```
-2. **Thực thi ghi vào tenant đã chỉ định (bắt buộc `--tenant` và `--yes`)**:
+   *(Kiểm tra xem `RBAC_MODE` hiện tại có đang là `SHADOW` hay chưa, và xem danh sách các gói còn thiếu.)*
+2. **Thực thi ghi tài khoản & dữ liệu mẫu vào tenant đã chỉ định (bắt buộc `--tenant` và `--yes`)**:
    ```bash
    DEMO_USER_PASSWORD="<mat-khau-demo>" npm run demo:seed-enforce -- --tenant <schema|id> --yes
    ```
-3. **Lưu ý an toàn**:
-   - Không ghi cứng mật khẩu; biến môi trường `DEMO_USER_PASSWORD` là bắt buộc và không được in ra log.
+   *(Lệnh mặc định **không** ghi `RBAC_MODE` và **không** ghi `TenantEntitlement`; chỉ in cảnh báo nếu `RBAC_MODE` chưa là `ENFORCE` và liệt kê gói còn thiếu.)*
+3. **Cấp gói còn thiếu *(tùy chọn, chỉ chạy sau khi Owner đã duyệt)***:
+   - Cờ `--grant-packages` **bắt buộc** phải đi kèm `--yes` (có thể thêm `--dry-run` để xem danh sách gói sẽ cấp trước khi ghi):
+   ```bash
+   DEMO_USER_PASSWORD="<mat-khau-demo>" npm run demo:seed-enforce -- --tenant <schema|id> --grant-packages --yes
+   ```
+4. **Bật `RBAC_MODE = ENFORCE` *(bước thủ công riêng, cần Owner duyệt)***:
+   - Thực hiện riêng sau khi Owner duyệt và đã xác nhận tenant sẵn sàng (qua màn hình quản trị hoặc API `PUT /rbac/mode`). Script seed không hỗ trợ tự bật `ENFORCE`.
+5. **Lưu ý an toàn**:
+   - Không ghi slug tenant thật hay mật khẩu vào tài liệu/lệnh mẫu; biến môi trường `DEMO_USER_PASSWORD` là bắt buộc và không được in ra log.
    - Script từ chối chạy khi `NODE_ENV=production` trừ khi truyền thêm `--allow-production`.
    - Có thể chạy lại nhiều lần mà không nhân bản dữ liệu (tra theo mã / email `@example.com`).
 
