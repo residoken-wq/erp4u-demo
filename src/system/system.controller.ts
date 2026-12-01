@@ -1,10 +1,11 @@
 import { Public } from '../auth/public.decorator';
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, NotFoundException } from '@nestjs/common';
 import { SystemService } from './system.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm, AnyPerm, AuthOnly } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
+import { isSecretConfigKey } from '../common/tenancy/tenant-config.service';
 
 @Controller('system')
 @CorePackage()
@@ -94,9 +95,13 @@ export class SystemController {
         return this.s.revokeApiToken(id);
     }
 
-    @Public()
+    @AuthOnly()
+    @UseGuards(JwtAuthGuard)
     @Get('config/:key')
     async getConfig(@Param('key') key: string) {
+        if (isSecretConfigKey(key)) {
+            throw new NotFoundException('Configuration not found');
+        }
         const val = await this.s.getValue(key);
         return { key, value: val };
     }

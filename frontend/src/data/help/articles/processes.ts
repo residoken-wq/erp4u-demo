@@ -441,4 +441,600 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             },
         ],
     },
+
+    {
+        id: 'BP-007',
+        type: 'process',
+        status: 'review',
+        title: 'Từ yêu cầu thiết kế đến duyệt mẫu và chuyển in',
+        category: 'DESIGN',
+        categoryName: 'Thiết Kế & In Thêu',
+        tags: ['Thiết Kế', 'Bán hàng', 'Quy trình'],
+        summary: 'Kinh doanh và thiết kế tiếp nhận đơn yêu cầu từ Khách hàng Test 01, tải tệp thiết kế, gửi link demo Portal cho khách duyệt và bàn giao bảng in cho xưởng.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.DESIGN, PackageKey.SALES],
+        permissions: [
+            { module: 'PRODUCT', action: 'view' },
+            { module: 'PRODUCT', action: 'create' },
+            { module: 'PRODUCT', action: 'update' },
+            { module: 'SALES', action: 'view' },
+        ],
+        audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh', 'Quản lý xưởng in'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:375',
+            'frontend/src/App.tsx:628',
+            'frontend/src/pages/DesignManagementPage.tsx:21',
+            'frontend/src/components/designs/DesignOrderList.tsx:106',
+            'frontend/src/components/designs/DesignOrderForm.tsx:41',
+            'frontend/src/components/designs/DesignOrderDetail.tsx:43',
+            'frontend/src/components/designs/DesignOrderDetail.tsx:72',
+            'frontend/src/components/designs/DesignOrderDetail.tsx:146',
+            'frontend/src/components/designs/DesignOrderDetail.tsx:151',
+            'frontend/src/components/designs/PrintSheetManager.tsx:37',
+            'erp4u-cloud/src/premium/designs/designs.controller.ts:9',
+            'erp4u-cloud/src/premium/designs/designs.controller.ts:103',
+            'erp4u-cloud/src/premium/designs/designs.controller.ts:110',
+            'erp4u-cloud/src/premium/designs/designs.controller.ts:131',
+        ],
+        related: ['DES-001', 'DES-003', 'DES-005', 'DES-007', 'DES-010', 'DES-011', 'DES-012', 'SAL-006'],
+        deepLink: { label: 'Mở màn hình', path: '/designs' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-007-step-01-vi.png — /designs, Nhân viên thiết kế
+            {
+                title: '1. Tạo đơn thiết kế liên kết đơn bán',
+                description: 'Trong “Thiết kế In ấn & Thêu” (/designs) → “Đơn Thiết Kế”, chọn “Tạo Đơn Thiết Kế”. Nhập tên Khách hàng Test 01, liên kết mã SO (ví dụ: SO-2026-0001), kích thước, màu in và hạn chốt theo DES-001.',
+                warning: 'Đơn bán hàng cần được tạo trước trên /orders. Kiểm tra chính xác mã SO để tránh nhầm lẫn liên kết sản phẩm.',
+            },
+            // TODO(KH-014 screenshot): BP-007-step-02-vi.png — /designs, Nhân viên thiết kế
+            {
+                title: '2. Tải tệp thiết kế và xếp sơ đồ đa mặt',
+                description: 'Mở chi tiết đơn thiết kế, tải tệp mẫu in/thêu (.AI hoặc .PNG) lên khung “Quản lý File Thiết kế (.AI, .PNG)” theo DES-003. Với sản phẩm in thêu phức tạp, mở tab “Xếp Sơ Đồ Đa Mặt” để bố trí logo Mẫu thêu Test 01 và tính tỷ lệ phủ theo DES-005.',
+            },
+            // TODO(KH-014 screenshot): BP-007-step-03-vi.png — /designs, Nhân viên kinh doanh
+            {
+                title: '3. Gửi link demo cho khách hàng duyệt',
+                description: 'Tại chi tiết đơn thiết kế, bấm “Gửi Demo cho Khách” để chuyển trạng thái sang DEMO_SENT. Sao chép link Portal gửi cho Khách hàng Test 01 xem trước và phản hồi trực tiếp theo DES-007.',
+                warning: 'Nếu khách yêu cầu sửa mẫu, cập nhật trạng thái DEMO_REVISE và tải bản thiết kế mới trước khi gửi lại link.',
+            },
+            // TODO(KH-014 screenshot): BP-007-step-04-vi.png — /designs, Quản lý xưởng in
+            {
+                title: '4. Chốt mẫu và bàn giao xưởng in',
+                description: 'Khi khách hàng đồng ý mẫu, bấm “Khách Đã Chốt Mẫu” để cập nhật trạng thái sang CUSTOMER_APPROVED theo DES-010. Tiếp tục bấm “Gửi Xưởng In” (SENT_TO_PRINT) và mở tab “Bảng Gửi Xưởng In” để xuất danh sách kỹ thuật (.xlsx) bàn giao cho xưởng sản xuất theo DES-011.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-008',
+        type: 'process',
+        status: 'review',
+        title: 'Gia công ngoài và quản lý cấp phát nguyên phụ liệu',
+        category: 'PRODUCTION',
+        categoryName: 'Sản xuất',
+        tags: ['Sản xuất', 'Gia công ngoài', 'Quy trình'],
+        summary: 'Kế hoạch phát hành PO gia công từ lệnh sản xuất PFO, kho xuất cấp nguyên phụ liệu cho xưởng gia công, QC kiểm tra lô hàng và kho nhập thành phẩm.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'update' },
+            { module: 'PURCHASE', action: 'create' },
+            { module: 'INVENTORY', action: 'create' },
+        ],
+        audience: ['Nhân viên kế hoạch', 'Nhân viên mua hàng', 'Nhân viên kho', 'Nhân viên QC'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:618',
+            'frontend/src/App.tsx:630',
+            'frontend/src/pages/PlanningPage.tsx:164',
+            'frontend/src/pages/PlanningPage.tsx:439',
+            'frontend/src/pages/PurchasingPage.tsx:725',
+            'frontend/src/pages/PurchasingPage.tsx:1120',
+            'frontend/src/pages/QCPage.tsx:81',
+            'frontend/src/pages/InventoryPage.tsx:290',
+            'src/planning/planning.controller.ts:162',
+            'src/planning/planning.service.ts:526',
+            'src/purchasing/purchasing.controller.ts:35',
+            'src/qc/qc.controller.ts:15',
+            'src/inventory/inventory.controller.ts:91',
+        ],
+        related: ['PRD-011', 'PRD-020', 'PRD-022', 'PRD-025', 'INV-010', 'INV-013', 'INV-019', 'BP-002', 'BP-003'],
+        deepLink: { label: 'Mở màn hình', path: '/planning' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-008-step-01-vi.png — /planning, Nhân viên kế hoạch
+            {
+                title: '1. Tính toán nhu cầu gia công từ PFO',
+                description: 'Trong “Lập Kế Hoạch SX” (/planning), mở PFO của SO và chọn “Tính BOM & Vật tư”. Xác định các công đoạn giao ngoài và khối lượng bán thành phẩm cần gia công theo PRD-011.',
+                warning: 'Nếu định mức BOM chưa cấu hình công đoạn gia công, kiểm tra lại BOM sản phẩm trước khi phát hành yêu cầu.',
+            },
+            // TODO(KH-014 screenshot): BP-008-step-02-vi.png — /planning, Nhân viên kế hoạch
+            {
+                title: '2. Phát hành đơn mua gia công (PO gia công)',
+                description: 'Tại chi tiết PFO, bấm “Phát Hành Các PO (Gate 4)” để hệ thống tự động sinh các đơn PO gia công ở /purchasing với loại đơn gia công theo PRD-020. Chọn đối tác gia công Nhà cung cấp Test 01 và ấn định ngày hoàn tất.',
+                warning: 'Đơn gia công và đơn mua nguyên phụ liệu thông thường không được gộp chung một PO theo quy tắc hệ thống.',
+            },
+            // TODO(KH-014 screenshot): BP-008-step-03-vi.png — /inventory, Nhân viên kho
+            {
+                title: '3. Xuất cấp nguyên phụ liệu cho xưởng gia công',
+                description: 'Nếu hợp đồng gia công yêu cầu cấp vải/vật tư, nhân viên kho tạo phiếu xuất kho nguyên phụ liệu cho mã PO gia công tại /inventory theo INV-019 và PRD-022. Đối chiếu số lượng thực xuất với định mức cấp phát.',
+            },
+            // TODO(KH-014 screenshot): BP-008-step-04-vi.png — /inventory, Nhân viên kho
+            {
+                title: '4. Kiểm tra chất lượng và nhập kho thành phẩm gia công',
+                description: 'Khi đối tác bàn giao lô hàng gia công, tạo phiếu kiểm tra QC tại /qc để đánh giá ngoại quan và kích thước theo PRD-025. Sau khi QC duyệt đạt hoặc có điều kiện, kho lập và xác nhận phiếu nhập kho theo INV-013 và BP-002.',
+                warning: 'Nếu lô hàng không đạt tiêu chuẩn QC, ghi nhận biên bản lỗi và từ chối nhập kho theo quy trình xử lý hàng lỗi.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-009',
+        type: 'process',
+        status: 'review',
+        title: 'Kiểm tra chất lượng sản phẩm và xử lý sau kiểm tra',
+        category: 'PRODUCTION',
+        categoryName: 'Sản xuất',
+        tags: ['Chất lượng', 'QC', 'Sản xuất', 'Quy trình'],
+        summary: 'Lập phiếu QC cho lô hàng sản xuất hoặc PO gia công của Sản phẩm Test 01, lấy mẫu ghi nhận lỗi và quyết định nghiệm thu Đạt, Có điều kiện hoặc Không đạt.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.PRODUCTION, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'create' },
+            { module: 'PRODUCTION', action: 'update' },
+            { module: 'INVENTORY', action: 'create' },
+        ],
+        audience: ['Nhân viên QC', 'Quản lý chất lượng', 'Nhân viên kho'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:633',
+            'frontend/src/pages/QCPage.tsx:81',
+            'frontend/src/pages/QCPage.tsx:110',
+            'frontend/src/pages/QCPage.tsx:156',
+            'frontend/src/pages/QCPage.tsx:206',
+            'frontend/src/pages/QCPage.tsx:330',
+            'frontend/src/pages/QCPage.tsx:426',
+            'frontend/src/pages/QCPage.tsx:566',
+            'src/qc/qc.controller.ts:15',
+            'src/qc/qc.controller.ts:62',
+            'src/qc/qc.controller.ts:63',
+            'src/qc/qc.controller.ts:69',
+            'src/qc/qc.service.ts:124',
+            'src/qc/qc.service.ts:134',
+            'frontend/src/pages/InventoryPage.tsx:290',
+        ],
+        related: ['PRD-025', 'PRD-020', 'PRD-022', 'INV-013', 'BP-003', 'BP-008', 'FAQ-024'],
+        deepLink: { label: 'Mở màn hình', path: '/qc' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-009-step-01-vi.png — /qc, Nhân viên QC
+            {
+                title: '1. Lập phiếu kiểm tra chất lượng',
+                description: 'Trong “Kiểm Tra Chất Lượng” (/qc), bấm “Tạo Phiếu QC”. Chọn nguồn kiểm tra là đơn PO gia công hoặc lệnh PFO nội bộ, nhập số lượng lô hàng kiểm tra của Sản phẩm Test 01 theo PRD-025.',
+                warning: 'Phiếu QC phải gắn với mã đơn PO hoặc PFO hợp lệ đang ở trạng thái chờ kiểm.',
+            },
+            // TODO(KH-014 screenshot): BP-009-step-02-vi.png — /qc, Nhân viên QC
+            {
+                title: '2. Thực hiện kiểm tra mẫu và ghi nhận lỗi',
+                description: 'Lấy số lượng mẫu theo quy chuẩn xưởng. Kiểm tra ngoại quan, đường may, độ bền màu, kích thước và ghi nhận các lỗi phát hiện vào danh sách lỗi của phiếu QC theo PRD-025.',
+            },
+            // TODO(KH-014 screenshot): BP-009-step-03-vi.png — /qc, Nhân viên QC
+            {
+                title: '3. Kết luận nghiệm thu lô hàng',
+                description: 'Dựa trên số lỗi tổng hợp, chọn kết luận kiểm tra: “Đạt” (PASSED), “Đạt có điều kiện” (CONDITIONAL) kèm lưu ý xử lý, hoặc “Không đạt” (REJECTED). Bấm “✅ Hoàn thành” để khóa kết quả phiếu QC theo PRD-025 và FAQ-024.',
+                warning: 'Phiếu QC sau khi đã hoàn thành không thể chỉnh sửa kết quả. Kiểm tra kỹ danh mục lỗi trước khi bấm hoàn thành.',
+            },
+            // TODO(KH-014 screenshot): BP-009-step-04-vi.png — /qc, Nhân viên kho
+            {
+                title: '4. Điều phối xử lý kết quả kiểm tra',
+                description: 'Với lô hàng đạt hoặc đạt có điều kiện, thông báo bộ phận kho tiến hành lập phiếu nhập kho tại /inventory theo INV-013. Với lô hàng không đạt, lập biên bản từ chối nhận hàng hoặc yêu cầu nhà xưởng gia công sửa chữa / tái chế theo quy định.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-010',
+        type: 'process',
+        status: 'review',
+        title: 'Từ khách hàng tiềm năng đến khách hàng chính thức và đơn đầu tiên',
+        category: 'SALES',
+        categoryName: 'Bán hàng',
+        tags: ['Bán hàng', 'Khách hàng', 'CRM', 'Quy trình'],
+        summary: 'Kinh doanh và tiếp thị tiếp nhận khách hàng tiềm năng Khách hàng Test 01, cập nhật nhu cầu, phát hành báo giá và chuyển đổi thành đơn bán hàng chính thức SO.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.CORE, PackageKey.SALES, PackageKey.MARKETING],
+        permissions: [
+            { module: 'SALES', action: 'view' },
+            { module: 'SALES', action: 'create' },
+            { module: 'SALES', action: 'update' },
+            { module: 'MARKETING', action: 'view' },
+        ],
+        audience: ['Nhân viên kinh doanh', 'Nhân viên marketing', 'Quản lý bán hàng'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:605',
+            'frontend/src/App.tsx:612',
+            'frontend/src/pages/CustomersPage.tsx:50',
+            'frontend/src/pages/CrmPage.tsx:381',
+            'frontend/src/pages/CrmPage.tsx:872',
+            'src/customers/customers.controller.ts:16',
+            'src/customers/customers.service.ts:30',
+            'src/sales/sales.controller.ts:301',
+            'src/sales/sales.service.ts:609',
+        ],
+        related: ['COR-003', 'COR-004', 'SAL-001', 'SAL-005', 'SAL-006', 'MKT-001', 'BP-001'],
+        deepLink: { label: 'Mở màn hình', path: '/customers' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-010-step-01-vi.png — /customers, Nhân viên kinh doanh
+            {
+                title: '1. Tiếp nhận và tạo hồ sơ khách hàng tiềm năng',
+                description: 'Trong “Khách Hàng” (/customers), chọn “Thêm Khách Hàng”. Nhập tên Khách hàng Test 01, số điện thoại, email và phân loại nguồn đến từ chiến dịch tiếp thị theo COR-003.',
+                warning: 'Kiểm tra trùng số điện thoại hoặc mã số thuế trước khi lưu để tránh tạo bản ghi trùng lặp.',
+            },
+            // TODO(KH-014 screenshot): BP-010-step-02-vi.png — /customers, Nhân viên kinh doanh
+            {
+                title: '2. Chăm sóc và cập nhật nhu cầu',
+                description: 'Mở chi tiết khách hàng trên /customers hoặc CRM (/sales), ghi nhận lịch sử trao đổi, nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001.',
+            },
+            // TODO(KH-014 screenshot): BP-010-step-03-vi.png — /sales, Nhân viên kinh doanh
+            {
+                title: '3. Lập và gửi báo giá',
+                description: 'Tại /sales, chọn “Tạo Báo Giá” cho Khách hàng Test 01. Chọn các sản phẩm, áp dụng bảng giá hoặc khuyến mãi và gửi báo giá cho khách xem qua Portal hoặc tệp xuất theo SAL-005.',
+            },
+            // TODO(KH-014 screenshot): BP-010-step-04-vi.png — /sales, Quản lý bán hàng
+            {
+                title: '4. Chốt đơn và chuyển thành khách hàng chính thức',
+                description: 'Khi khách hàng đồng ý báo giá, bấm “Chốt” tại /sales để chuyển đổi báo giá thành đơn hàng SO chính thức theo SAL-006. Hồ sơ khách hàng tự động cập nhật lịch sử mua hàng và chuyển sang quy trình xuất kho thu tiền theo BP-001.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-011',
+        type: 'process',
+        status: 'review',
+        title: 'Vòng đời nhân sự từ tuyển dụng đến thôi việc',
+        category: 'HR',
+        categoryName: 'Nhân sự',
+        tags: ['Nhân sự', 'Hồ sơ', 'Hợp đồng', 'Quy trình'],
+        summary: 'Bộ phận nhân sự quản lý xuyên suốt từ tạo hồ sơ cho Nhân viên Test 01, ký hợp đồng lao động, theo dõi biến động quá trình công tác đến thủ tục thôi việc.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.HR],
+        permissions: [
+            { module: 'HR', action: 'view' },
+            { module: 'HR', action: 'create' },
+            { module: 'HR', action: 'update' },
+        ],
+        audience: ['Nhân viên nhân sự', 'Trưởng bộ phận', 'Quản trị nhân sự'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:649',
+            'frontend/src/pages/HRPage.tsx:50',
+            'frontend/src/pages/HRPage.tsx:120',
+            'frontend/src/pages/HRPage.tsx:350',
+            'src/hr/hr.controller.ts:25',
+            'src/hr/hr.service.ts:45',
+            'src/hr/contracts.controller.ts:18',
+        ],
+        related: ['HR-001', 'HR-006', 'HR-007', 'HR-008', 'HR-016', 'HR-017', 'HR-023'],
+        deepLink: { label: 'Mở màn hình', path: '/hr' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-011-step-01-vi.png — /hr, Nhân viên nhân sự
+            {
+                title: '1. Tiếp nhận và tạo hồ sơ nhân viên mới',
+                description: 'Trong phân hệ “Nhân sự” (/hr), mở tab “Nhân viên” và chọn “Thêm Nhân Viên”. Nhập họ tên Nhân viên Test 01, mã nhân viên, phòng ban, chức vụ và thông tin liên hệ theo HR-001 và HR-006.',
+                warning: 'Mã nhân viên và số CCCD/CMND không được trùng với nhân viên hiện có trong hệ thống.',
+            },
+            // TODO(KH-014 screenshot): BP-011-step-02-vi.png — /hr, Nhân viên nhân sự
+            {
+                title: '2. Thiết lập hợp đồng lao động và chế độ lương',
+                description: 'Chuyển sang tab “Hợp đồng”, tạo hợp đồng lao động mới cho Nhân viên Test 01. Nhập loại hợp đồng (thử việc, xác định thời hạn, không xác định thời hạn), ngày hiệu lực, mức lương cơ bản và các khoản phụ cấp theo HR-007 và HR-008.',
+            },
+            // TODO(KH-014 screenshot): BP-011-step-03-vi.png — /hr, Trưởng bộ phận
+            {
+                title: '3. Theo dõi quá trình công tác và đánh giá',
+                description: 'Trong quá trình làm việc, cập nhật các biến động về bổ nhiệm, điều chuyển phòng ban, nâng lương hoặc khen thưởng kỷ luật trên hồ sơ nhân sự theo HR-016 và HR-017.',
+            },
+            // TODO(KH-014 screenshot): BP-011-step-04-vi.png — /hr, Quản trị nhân sự
+            {
+                title: '4. Xử lý thủ tục thôi việc và đóng hồ sơ',
+                description: 'Khi nhân viên nghỉ việc, mở hợp đồng lao động để ghi nhận ngày chấm dứt, lý do thôi việc và bàn giao công việc theo HR-007 và HR-023. Chuyển trạng thái hồ sơ nhân viên sang “Đã thôi việc” (TERMINATED) để ngừng chấm công và tính lương.',
+                warning: 'Cần hoàn tất chốt công, thanh toán lương cuối kỳ và bàn giao tài sản trước khi khóa tài khoản nhân viên.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-012',
+        type: 'process',
+        status: 'review',
+        title: 'Từ chấm công, xét duyệt nghỉ phép đến chốt lương và chi trả',
+        category: 'HR',
+        categoryName: 'Nhân sự',
+        tags: ['Nhân sự', 'Chấm công', 'Bảng lương', 'Quy trình'],
+        summary: 'Theo dõi chấm công của Nhân viên Test 01, duyệt đơn nghỉ phép, chốt công tháng, tính toán bảng lương và chuyển kế toán chi trả.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.HR, PackageKey.FINANCE],
+        permissions: [
+            { module: 'HR', action: 'view' },
+            { module: 'HR', action: 'create' },
+            { module: 'HR', action: 'update' },
+            { module: 'FINANCE', action: 'create' },
+        ],
+        audience: ['Nhân viên nhân sự', 'Kế toán tiền lương', 'Trưởng bộ phận'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:649',
+            'frontend/src/pages/HRPage.tsx:50',
+            'frontend/src/pages/HRPage.tsx:210',
+            'frontend/src/pages/HRPage.tsx:420',
+            'src/hr/timesheets.controller.ts:15',
+            'src/hr/leaves.controller.ts:18',
+            'src/hr/payroll.controller.ts:22',
+            'src/finance/finance.controller.ts:89',
+        ],
+        related: ['HR-009', 'HR-010', 'HR-011', 'HR-012', 'HR-019', 'HR-020', 'HR-021', 'FIN-008'],
+        deepLink: { label: 'Mở màn hình', path: '/hr' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-012-step-01-vi.png — /hr, Trưởng bộ phận
+            {
+                title: '1. Theo dõi chấm công và xét duyệt đơn nghỉ',
+                description: 'Ghi nhận dữ liệu vào/ra máy chấm công hoặc điểm danh hàng ngày của Nhân viên Test 01 theo HR-009 và HR-010. Trưởng bộ phận duyệt các đơn xin nghỉ phép, nghỉ ốm hoặc đăng ký làm thêm giờ (OT) theo HR-011 và HR-012.',
+            },
+            // TODO(KH-014 screenshot): BP-012-step-02-vi.png — /hr, Nhân viên nhân sự
+            {
+                title: '2. Tổng hợp và chốt bảng công tháng',
+                description: 'Cuối kỳ tính công, nhân sự đối chiếu số ngày công chuẩn, ngày công thực tế, giờ làm thêm và số ngày nghỉ có lương/không lương. Xác nhận khóa dữ liệu công tháng theo HR-019.',
+                warning: 'Sau khi khóa bảng công, các đơn nghỉ phép phát sinh trong kỳ cũ sẽ không được tự động tính bù trừ.',
+            },
+            // TODO(KH-014 screenshot): BP-012-step-03-vi.png — /hr, Kế toán tiền lương
+            {
+                title: '3. Tính toán và đối chiếu bảng lương',
+                description: 'Mở tab “Bảng lương” (/hr), chọn kỳ lương cần tính và bấm “Tính Lương”. Hệ thống tự động áp dụng công thức theo hợp đồng, công thực tế, phụ cấp, bảo hiểm và giảm trừ gia cảnh theo HR-020.',
+            },
+            // TODO(KH-014 screenshot): BP-012-step-04-vi.png — /hr, Kế toán tiền lương
+            {
+                title: '4. Duyệt bảng lương và bàn giao chi trả',
+                description: 'Quản lý nhân sự và ban giám đốc duyệt bảng lương chính thức theo HR-021. Phát hành phiếu lương cho nhân viên và chuyển số liệu chi lương sang phân hệ Tài chính (/finance) để kế toán lập phiếu chi trả theo FIN-008.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-013',
+        type: 'process',
+        status: 'review',
+        title: 'Quản lý dự án từ khởi tạo đến phân công, theo dõi và hoàn thành',
+        category: 'ALL',
+        categoryName: 'Dự án',
+        tags: ['Dự án', 'Công việc', 'Tiến độ', 'Quy trình'],
+        summary: 'Điều hành Dự án Test 01 từ khởi tạo dự án chung hoặc gắn với SO, phân quyền thành viên, lập nhiệm vụ, theo dõi trên Kanban đến nghiệm thu hoàn thành.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.CORE, PackageKey.PROJECTS],
+        permissions: [
+            { module: 'PROJECTS', action: 'view' },
+            { module: 'PROJECTS', action: 'create' },
+            { module: 'PROJECTS', action: 'update' },
+        ],
+        audience: ['Quản lý dự án', 'Thành viên dự án', 'Ban điều hành'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:397',
+            'frontend/src/App.tsx:645',
+            'frontend/src/App.tsx:646',
+            'frontend/src/pages/ProjectsPage.tsx:54',
+            'frontend/src/pages/ProjectsPage.tsx:289',
+            'frontend/src/pages/ProjectDetailPage.tsx:117',
+            'frontend/src/pages/ProjectDetailPage.tsx:137',
+            'src/projects/projects.controller.ts:25',
+            'src/projects/projects.controller.ts:36',
+            'src/projects/projects.controller.ts:50',
+            'src/projects/projects.service.ts:30',
+        ],
+        related: ['PJT-001', 'PJT-002', 'PJT-003', 'PJT-004', 'PJT-006', 'PJT-007', 'PJT-008', 'PJT-011', 'PJT-012'],
+        deepLink: { label: 'Mở màn hình', path: '/projects' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-013-step-01-vi.png — /projects, Quản lý dự án
+            {
+                title: '1. Khởi tạo dự án và thiết lập thành viên',
+                description: 'Trong “Quản lý Dự án” (/projects), bấm “New Project” để tạo Dự án Test 01 (dự án chung hoặc gắn với SO) theo PJT-001 hoặc PJT-004. Vào chi tiết dự án, chọn “Manage Members” để thêm các thành viên tham gia theo PJT-002 và kiểm tra quyền xem theo PJT-003.',
+            },
+            // TODO(KH-014 screenshot): BP-013-step-02-vi.png — /projects/:id, Quản lý dự án
+            {
+                title: '2. Lập kế hoạch công việc và phân công',
+                description: 'Trong tab “Tasks” của dự án, bấm “New Task” để thêm các đầu việc cụ thể. Nhập tiêu đề công việc, mô tả, hạn hoàn thành, độ ưu tiên và gán cho Nhân viên Test 01 phụ trách theo PJT-006 và PJT-007.',
+                warning: 'Chỉ những thành viên đã được thêm vào dự án mới có thể được gán phụ trách công việc.',
+            },
+            // TODO(KH-014 screenshot): BP-013-step-03-vi.png — /projects/:id, Thành viên dự án
+            {
+                title: '3. Theo dõi tiến độ thực hiện',
+                description: 'Thành viên cập nhật trạng thái công việc (To Do → In Progress → Review → Done) trên bảng Kanban hoặc danh sách theo PJT-008. Quản lý dự án theo dõi tỷ lệ hoàn thành, thời gian thực tế và thảo luận vướng mắc theo PJT-011.',
+            },
+            // TODO(KH-014 screenshot): BP-013-step-04-vi.png — /projects/:id, Ban điều hành
+            {
+                title: '4. Nghiệm thu và đóng dự án',
+                description: 'Khi tất cả công việc đã hoàn tất, người quản lý rà soát kết quả bàn giao, nghiệm thu các hạng mục và chuyển trạng thái dự án sang “Completed” theo PJT-012. Lưu trữ hồ sơ dự án để đối chiếu chi phí và hiệu quả.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-014',
+        type: 'process',
+        status: 'review',
+        title: 'Từ chiến dịch marketing đến chuyển đổi cơ hội và đơn hàng',
+        category: 'ALL',
+        categoryName: 'Marketing',
+        tags: ['Marketing', 'Chiến dịch', 'Bán hàng', 'Quy trình'],
+        summary: 'Tiếp thị và kinh doanh phối hợp từ phân khúc đối tượng, tạo Chiến dịch Test 01, tiếp nhận tương tác của Khách hàng Test 01 đến chuyển đổi thành đơn SO.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.MARKETING, PackageKey.SALES],
+        permissions: [
+            { module: 'MARKETING', action: 'view' },
+            { module: 'MARKETING', action: 'create' },
+            { module: 'SALES', action: 'view' },
+            { module: 'SALES', action: 'create' },
+        ],
+        audience: ['Nhân viên marketing', 'Nhân viên kinh doanh', 'Trưởng phòng kinh doanh'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:672',
+            'frontend/src/App.tsx:605',
+            'frontend/src/pages/MarketingPage.tsx:50',
+            'frontend/src/pages/MarketingPage.tsx:222',
+            'frontend/src/pages/MarketingPage.tsx:275',
+            'src/marketing/marketing.controller.ts:11',
+            'src/marketing/marketing.controller.ts:37',
+            'src/sales/sales.controller.ts:301',
+            'src/customers/customers.controller.ts:16',
+        ],
+        related: ['MKT-001', 'MKT-003', 'COR-003', 'SAL-001', 'SAL-005', 'SAL-006', 'BP-010'],
+        deepLink: { label: 'Mở màn hình', path: '/marketing' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-014-step-01-vi.png — /marketing, Nhân viên marketing
+            {
+                title: '1. Xác định phân khúc đối tượng mục tiêu',
+                description: 'Trong “Marketing” (/marketing), mở tab “Phân khúc” để xem danh sách khách hàng mục tiêu theo ngành nghề, khu vực hoặc hành vi mua hàng theo MKT-003.',
+            },
+            // TODO(KH-014 screenshot): BP-014-step-02-vi.png — /marketing, Nhân viên marketing
+            {
+                title: '2. Thiết lập và phát động chiến dịch',
+                description: 'Chọn tab “Chiến dịch”, bấm “Tạo Chiến dịch”. Điền tên Chiến dịch Test 01, chọn hình thức (Email, SMS hoặc Omnichannel), liên kết phân khúc mục tiêu và lưu bản nháp theo MKT-001.',
+                warning: 'Lưu ý kiểm tra kỹ nội dung mẫu thông điệp trước khi gửi hàng loạt để tuân thủ quy định tiếp thị.',
+            },
+            // TODO(KH-014 screenshot): BP-014-step-03-vi.png — /sales, Nhân viên kinh doanh
+            {
+                title: '3. Tiếp nhận tương tác và chuyển giao cơ hội',
+                description: 'Thu thập phản hồi từ khách hàng quan tâm. Tạo hoặc cập nhật thông tin khách hàng tiềm năng Khách hàng Test 01 trong CRM (/customers, /sales) và phân công nhân viên kinh doanh phụ trách theo COR-003 và SAL-001.',
+            },
+            // TODO(KH-014 screenshot): BP-014-step-04-vi.png — /sales, Trưởng phòng kinh doanh
+            {
+                title: '4. Chuyển đổi thành báo giá và đơn hàng',
+                description: 'Nhân viên kinh doanh tư vấn sản phẩm, lập báo giá chính thức trên /sales theo SAL-005. Khi khách hàng xác nhận, chuyển đổi báo giá thành đơn bán hàng SO theo SAL-006 và ghi nhận doanh thu chiến dịch theo BP-010.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-015',
+        type: 'process',
+        status: 'review',
+        title: 'Từ trải nghiệm website cửa hàng đến đồng bộ đơn và xử lý bán hàng',
+        category: 'ALL',
+        categoryName: 'Website',
+        tags: ['Website', 'Thương mại điện tử', 'Đơn hàng', 'Quy trình'],
+        summary: 'Cấu hình giao diện website, Khách hàng Test 01 đặt mua Sản phẩm Test 01 trực tuyến, đơn tự động đồng bộ về ERP và bàn giao bán hàng xử lý.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.WEBSITE, PackageKey.SALES],
+        permissions: [
+            { module: 'CMS', action: 'view' },
+            { module: 'CMS', action: 'create' },
+            { module: 'SALES', action: 'view' },
+            { module: 'SALES', action: 'create' },
+            { module: 'SALES', action: 'update' },
+        ],
+        audience: ['Quản trị website', 'Nhân viên bán hàng trực tuyến', 'Nhân viên xử lý đơn'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:610',
+            'frontend/src/pages/CrmPage.tsx:381',
+            'src/system/system.controller.ts:137',
+            'src/sales/sales.controller.ts:301',
+            'erp4u-cloud/src/premium/website/website-public.controller.ts:21',
+            'erp4u-cloud/src/premium/website/website-public.controller.ts:51',
+            'erp4u-cloud/src/premium/website/website-public.controller.ts:63',
+            'erp4u-cloud/src/premium/website/website-public.controller.ts:154',
+        ],
+        related: ['WEB-001', 'WEB-002', 'WEB-003', 'WEB-004', 'WEB-006', 'WEB-008', 'SAL-006', 'SAL-022', 'BP-001'],
+        deepLink: { label: 'Mở màn hình', path: '/orders' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-015-step-01-vi.png — /orders, Quản trị website
+            {
+                title: '1. Cấu hình sản phẩm và giao diện website',
+                description: 'Cấu hình trang chủ, banner giới thiệu và danh mục sản phẩm bày bán trên website bán hàng qua cấu hình hệ thống và API công khai theo WEB-001, WEB-002 và WEB-003.',
+            },
+            // TODO(KH-014 screenshot): BP-015-step-02-vi.png — /orders, Nhân viên bán hàng trực tuyến
+            {
+                title: '2. Khách hàng đặt hàng trực tuyến',
+                description: 'Khách hàng Khách hàng Test 01 truy cập cửa hàng trực tuyến, lựa chọn Sản phẩm Test 01, thêm vào giỏ hàng và hoàn tất biểu mẫu đặt hàng kèm địa chỉ giao hàng và phương thức thanh toán theo WEB-004 và WEB-006.',
+                warning: 'Khách hàng cần cung cấp đầy đủ số điện thoại và địa chỉ nhận hàng để đơn hàng đủ điều kiện phê duyệt tự động.',
+            },
+            // TODO(KH-014 screenshot): BP-015-step-03-vi.png — /orders, Nhân viên xử lý đơn
+            {
+                title: '3. Đồng bộ đơn hàng về ERP',
+                description: 'Hệ thống tiếp nhận thông tin đơn hàng từ website, tự động tạo đơn đặt hàng mới trên danh sách đơn /orders với nguồn gốc kênh bán website theo WEB-008 và SAL-006.',
+            },
+            // TODO(KH-014 screenshot): BP-015-step-04-vi.png — /orders, Nhân viên xử lý đơn
+            {
+                title: '4. Tiếp nhận, xác nhận và xử lý giao hàng',
+                description: 'Nhân viên bán hàng mở chi tiết đơn trên /orders, đối chiếu tồn kho khả dụng và gọi xác nhận với khách. Chuyển đơn sang quy trình xuất kho và giao hàng theo SAL-022 và BP-001.',
+            },
+        ],
+    },
+
+    {
+        id: 'BP-016',
+        type: 'process',
+        status: 'review',
+        title: 'Vận hành tác nghiệp với sự hỗ trợ của trợ lý Copilot',
+        category: 'ALL',
+        categoryName: 'AI',
+        tags: ['AI', 'Copilot', 'Vận hành', 'Quy trình'],
+        summary: 'Tác nghiệp cùng ERP4U Copilot: tra cứu vận hành, yêu cầu soạn nháp chứng từ đơn mua, soát dữ liệu và duyệt chính thức. AI chỉ mang tính gợi ý, người dùng luôn xác nhận và duyệt.',
+        estimatedReadTime: '4 phút',
+        updatedAt: '30/11/2026',
+        packages: [PackageKey.AI, PackageKey.CORE],
+        permissions: [
+            { module: 'SYSTEM', action: 'view' },
+            { module: 'PURCHASE', action: 'view' },
+            { module: 'PURCHASE', action: 'create' },
+        ],
+        audience: ['Người dùng ERP có bật gói AI', 'Nhân viên mua hàng', 'Quản trị viên hệ thống'],
+        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        evidence: [
+            'frontend/src/App.tsx:703',
+            'frontend/src/components/copilot/CopilotPanel.tsx:496',
+            'frontend/src/components/copilot/CopilotPanel.tsx:781',
+            'frontend/src/components/copilot/copilotApi.ts:429',
+            'erp4u-cloud/src/premium/ai-platform/controllers/ai-settings.controller.ts:31',
+            'erp4u-cloud/src/premium/ai-platform/controllers/ai-conversations.controller.ts:277',
+            'erp4u-cloud/src/premium/ai-platform/controllers/ai-conversations.controller.ts:412',
+        ],
+        related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017'],
+        deepLink: { label: 'Mở màn hình', path: '/' },
+        steps: [
+            // TODO(KH-014 screenshot): BP-016-step-01-vi.png — /, Người dùng ERP có bật gói AI
+            {
+                title: '1. Khởi động trợ lý Copilot và đặt câu hỏi vận hành',
+                description: 'Trên giao diện ERP (/), bấm biểu tượng “ERP4U Copilot” ở góc màn hình. Nhập câu hỏi tra cứu dữ liệu đơn hàng, sản phẩm hoặc phân tích cảnh báo hệ thống theo AI-001, AI-004 và AI-010.',
+                warning: 'AI chỉ đóng vai trò hỗ trợ và gợi ý thông tin, không đảm bảo tính chính xác tuyệt đối. Luôn đối chiếu với các liên kết nguồn tham chiếu đính kèm.',
+            },
+            // TODO(KH-014 screenshot): BP-016-step-02-vi.png — /, Nhân viên mua hàng
+            {
+                title: '2. Yêu cầu soạn nháp chứng từ hoặc đọc dữ liệu hóa đơn',
+                description: 'Người dùng có thể tải hóa đơn/báo giá dạng PDF/ảnh để Copilot bóc tách thông tin theo AI-011 và AI-012, hoặc nhập yêu cầu tự nhiên để Copilot tạo thẻ nháp đơn mua hàng (PO draft) theo AI-007.',
+                warning: 'Quá trình soạn nháp chỉ lưu ở trạng thái chờ duyệt trong phiên làm việc, chưa ghi nhận vào sổ sách chính thức của ERP.',
+            },
+            // TODO(KH-014 screenshot): BP-016-step-03-vi.png — /, Nhân viên mua hàng
+            {
+                title: '3. Kiểm tra, đối chiếu và rà soát dữ liệu',
+                description: 'Mở thẻ nháp do Copilot đề xuất, rà soát từng dòng vật tư, đơn giá, nhà cung cấp Nhà cung cấp Test 01 và số lượng. Nếu phát hiện thông tin chưa đúng hoặc thiếu sót, điều chỉnh trực tiếp hoặc yêu cầu bỏ nháp theo AI-009 và AI-017.',
+            },
+            // TODO(KH-014 screenshot): BP-016-step-04-vi.png — /, Nhân viên mua hàng
+            {
+                title: '4. Xác nhận duyệt và lưu chứng từ chính thức',
+                description: 'Sau khi người dùng kiểm tra kỹ lưỡng và xác nhận số liệu, bấm “Lưu đơn mua hàng” để chuyển đổi bản nháp thành chứng từ PO chính thức trong hệ thống theo AI-008. Tiếp tục chuyển giao đơn vào quy trình mua hàng chuẩn theo BP-002.',
+                warning: 'Mọi thao tác tạo và sửa đổi chứng từ trên hệ thống phải do người dùng chịu trách nhiệm và có quyền nghiệp vụ tương ứng (SEC3).',
+            },
+        ],
+    },
 ];

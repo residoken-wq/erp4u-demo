@@ -423,7 +423,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
         );
     };
 
-    return (
+    const tabsContent = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             {/* THÔNG TIN CHUNG */}
             <Card size="small" style={{ background: '#fafafa', borderRadius: 10, border: '1px solid #e8e8e8' }}>
