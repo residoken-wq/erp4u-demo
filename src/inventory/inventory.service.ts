@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ConflictException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, EntityManager } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
@@ -9,7 +9,7 @@ import { ShippingCarrier } from './entities/shipping-carrier.entity';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { Supplier } from '../suppliers/supplier.entity';
-import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { PurchaseOrder, POStatus, POType } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
@@ -868,10 +868,39 @@ export class InventoryService {
     });
   }
 
-  async linkGoodsIssueToPo(id: number, poId: number) {
-    const gi = await this.goodsIssueRepo.findOne({ where: { id } });
-    if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
-    gi.po_id = poId;
+  async linkGoodsIssueToPo(id: number, poId: number | string) {
+    const gi = Number.isSafeInteger(id) && id > 0
+      ? await this.goodsIssueRepo.findOne({ where: { id } })
+      : null;
+    if (!gi) throw new NotFoundException('Phiếu xuất kho không tồn tại');
+
+    const purchaseOrderId = typeof poId === 'number' || typeof poId === 'string' ? Number(poId) : NaN;
+    const po = Number.isSafeInteger(purchaseOrderId) && purchaseOrderId > 0
+      ? await this.poRepo.findOne({
+        where: { id: purchaseOrderId },
+        relations: ['items', 'child_pos', 'child_pos.items'],
+      })
+      : null;
+    if (!po) throw new NotFoundException('Đơn mua hàng không tồn tại');
+    if (po.status === POStatus.CANCELLED) {
+      throw new BadRequestException('Đơn mua hàng đã bị huỷ');
+    }
+    if (gi.supplier_id != null && gi.supplier_id !== po.supplier_id) {
+      throw new BadRequestException('Nhà cung cấp của đơn mua hàng không khớp phiếu xuất kho');
+    }
+
+    const orders = po.type === POType.POOLED ? po.child_pos : [po];
+    const matchesIssue = orders.some(order =>
+      order.status !== POStatus.CANCELLED
+      && (gi.type !== GoodsIssueType.OUTSOURCING || order.type === POType.OUTSOURCING)
+      && (gi.pfo_id == null || order.pfo_id === gi.pfo_id
+        || order.items?.some(item => item.pfo_id === gi.pfo_id))
+    );
+    if (!matchesIssue) {
+      throw new BadRequestException('Loại đơn mua hàng hoặc lệnh sản xuất không khớp phiếu xuất kho');
+    }
+
+    gi.po_id = po.id;
     return this.goodsIssueRepo.save(gi);
   }
 
