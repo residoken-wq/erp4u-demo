@@ -1,6 +1,6 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-01T01:21:55.356Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-01T16:48:11.845Z
 
 ## Tổng quan theo tầng
 
@@ -415,12 +415,12 @@
 | `POST` | `/sales/:id/book-items` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:360](../src/sales/sales.controller.ts:360) |
 | `POST` | `/sales/:id/cancel` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:330](../src/sales/sales.controller.ts:330) |
 | `GET` | `/sales/:id/checklist` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:371](../src/sales/sales.controller.ts:371) |
-| `DELETE` | `/sales/:id/checklist/:itemId` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:399](../src/sales/sales.controller.ts:399) |
-| `PUT` | `/sales/:id/checklist/:itemId/note` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:393](../src/sales/sales.controller.ts:393) |
-| `POST` | `/sales/:id/checklist/add` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:387](../src/sales/sales.controller.ts:387) |
-| `POST` | `/sales/:id/checklist/init` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:375](../src/sales/sales.controller.ts:375) |
-| `POST` | `/sales/:id/checklist/sync` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:405](../src/sales/sales.controller.ts:405) |
-| `POST` | `/sales/:id/checklist/toggle/:itemId` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:381](../src/sales/sales.controller.ts:381) |
+| `DELETE` | `/sales/:id/checklist/:itemId` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:402](../src/sales/sales.controller.ts:402) |
+| `PUT` | `/sales/:id/checklist/:itemId/note` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:396](../src/sales/sales.controller.ts:396) |
+| `POST` | `/sales/:id/checklist/add` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:389](../src/sales/sales.controller.ts:389) |
+| `POST` | `/sales/:id/checklist/init` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:375](../src/sales/sales.controller.ts:375) |
+| `POST` | `/sales/:id/checklist/sync` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:408](../src/sales/sales.controller.ts:408) |
+| `POST` | `/sales/:id/checklist/toggle/:itemId` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:382](../src/sales/sales.controller.ts:382) |
 | `POST` | `/sales/:id/comment` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:139](../src/sales/sales.controller.ts:139) |
 | `GET` | `/sales/:id/comments` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:135](../src/sales/sales.controller.ts:135) |
 | `POST` | `/sales/:id/complete` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:326](../src/sales/sales.controller.ts:326) |

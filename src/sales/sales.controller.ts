@@ -372,20 +372,23 @@ export class SalesController {
     @Get(':id/checklist')
     getChecklist(@Param('id') id: number) { return this.s.getChecklist(id); }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/init')
+    @RequirePermission('SALES', 'can_update')
     initChecklist(@Param('id') id: number, @Body() body: any) {
         return this.s.initChecklist(id, body.status || 'QUOTATION');
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/toggle/:itemId')
+    @RequirePermission('SALES', 'can_update')
     toggleChecklistItem(@Param('id') id: number, @Param('itemId') itemId: number, @Body() body: any) {
         return this.s.toggleChecklistItem(itemId, body.username);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/add')
+    @RequirePermission('SALES', 'can_update')
     addChecklistItem(@Param('id') id: number, @Body() body: any) {
         return this.s.addCustomChecklistItem(id, body.task_name, body.due_date);
     }
@@ -402,8 +405,9 @@ export class SalesController {
         return this.s.deleteChecklistItem(itemId);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/sync')
+    @RequirePermission('SALES', 'can_update')
     syncChecklist(@Param('id') id: number, @Body() body: any) {
         return this.s.syncChecklistWithStatus(id, body.status);
     }
