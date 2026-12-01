@@ -3,17 +3,19 @@ import { SALES_ARTICLES } from './articles/sales.ts';
 import { PackageKey } from '../../config/packages.ts';
 import { GETTING_STARTED_ARTICLES } from './articles/gettingStarted.ts';
 import { CORE_ARTICLES } from './articles/core.ts';
-
+import { PROJECTS_ARTICLES } from './articles/projects.ts';
 import { INVENTORY_ARTICLES } from './articles/inventory.ts';
 import { FINANCE_ARTICLES } from './articles/finance.ts';
 import { PRODUCTION_ARTICLES } from './articles/production.ts';
-
+import { MARKETING_ARTICLES } from './articles/marketing.ts';
 import { PROCESS_ARTICLES } from './articles/processes.ts';
 import { FAQ_ARTICLES } from './articles/faq.ts';
 import { ADMIN_ARTICLES } from './articles/admin.ts';
 import { GLOSSARY_ARTICLES } from './articles/glossary.ts';
 import { HR_ARTICLES } from './articles/hr.ts';
 import { DESIGN_ARTICLES } from './articles/design.ts';
+import { WEBSITE_ARTICLES } from './articles/website.ts';
+import { AI_ARTICLES } from './articles/ai.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
     ...PROCESS_ARTICLES,
@@ -1201,6 +1203,10 @@ export const HELP_TOPICS: HelpTopic[] = [
     ...FINANCE_ARTICLES,
     ...HR_ARTICLES,
     ...DESIGN_ARTICLES,
+    ...PROJECTS_ARTICLES,
+    ...MARKETING_ARTICLES,
+    ...WEBSITE_ARTICLES,
+    ...AI_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [

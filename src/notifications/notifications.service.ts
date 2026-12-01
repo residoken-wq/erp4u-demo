@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional, Inject, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, Optional, Inject, NotFoundException, OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Notification } from './notification.entity';
@@ -39,7 +39,7 @@ interface ActiveConnection {
 }
 
 @Injectable()
-export class NotificationsService {
+export class NotificationsService implements OnModuleDestroy {
     private readonly logger = new Logger(NotificationsService.name);
     private readonly notificationStream = new Subject<NotificationEvent>();
     private readonly activeConnections = new Map<string, ActiveConnection[]>();
@@ -310,5 +310,20 @@ export class NotificationsService {
         return this.repo.count({
             where: { user_id: userId, is_read: false }
         });
+    }
+
+    onModuleDestroy(): void {
+        for (const connections of this.activeConnections.values()) {
+            for (const conn of [...connections]) {
+                try {
+                    conn.cleanup();
+                    conn.res?.end?.();
+                } catch {
+                    // ignore
+                }
+            }
+        }
+        this.activeConnections.clear();
+        this.notificationStream.complete();
     }
 }

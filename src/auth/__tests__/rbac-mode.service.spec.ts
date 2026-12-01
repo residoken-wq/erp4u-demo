@@ -9,6 +9,7 @@ import { PermissionCacheService } from '../permission-cache.service';
 import { TenantContext } from '../../common/tenancy/tenant-context';
 
 describe('RbacModeService', () => {
+  let module: TestingModule;
   let service: RbacModeService;
   let configRepo: jest.Mocked<Repository<SystemConfig>>;
   let activityLogRepo: jest.Mocked<Repository<ActivityLog>>;
@@ -34,7 +35,7 @@ describe('RbacModeService', () => {
       hasAny: jest.fn().mockResolvedValue(false),
     } as any;
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         RbacModeService,
         {
@@ -55,7 +56,8 @@ describe('RbacModeService', () => {
     service = module.get<RbacModeService>(RbacModeService);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await module.close();
     if (originalEnv !== undefined) {
       process.env.RBAC_FORCE_MODE = originalEnv;
     } else {

@@ -177,7 +177,7 @@ const ProductsPage: React.FC = () => {
         fetchBookingStats(filterMonth);
     }, [filterMonth]);
 
-    const fetchBookingStats = async (monthStr: string) => {
+    const fetchBookingStats = async (monthStr: string | null) => {
         setStatsLoading(true);
         try {
             let url = `/planning/booking-stats`;

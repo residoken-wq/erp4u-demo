@@ -48,6 +48,10 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: npm run typecheck
+
       - name: Run Frontend Tests
         working-directory: frontend
         run: npm test

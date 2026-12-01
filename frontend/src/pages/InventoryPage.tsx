@@ -1621,10 +1621,10 @@ const InventoryPage: React.FC = () => {
                         </Col>
                         <Col span={12}>
                             <Form.Item name="shipping_fee" label="Phí vận chuyển (VND)">
-                                <InputNumber
+                                <InputNumber<number | string>
                                     style={{ width: '100%' }}
                                     formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                    parser={value => value?.replace(/\$\s?|(,*)/g, '') as unknown as number}
+                                    parser={value => (value ?? '').replace(/\$\s?|,/g, '')}
                                     min={0}
                                 />
                             </Form.Item>
