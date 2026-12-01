@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Row, Col, Card, Statistic, Table, Tag } from 'antd';
+import { Row, Col, Card, Statistic, Table, Tag, Alert } from 'antd';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { brandChartPalette } from '../../theme/brand';
 
 const DesignDashboard: React.FC = () => {
@@ -14,13 +15,20 @@ const DesignDashboard: React.FC = () => {
         recentOrders: []
     });
     const [loading, setLoading] = useState(false);
+    const [dashboardError, setDashboardError] = useState<string>('');
+    const canView = usePermission(['PRODUCT', 'PRODUCTION'], 'view');
 
     useEffect(() => {
-        fetchDashboardData();
-    }, []);
+        if (canView) {
+            fetchDashboardData();
+        } else {
+            setDashboardError('Cần quyền PRODUCT:view hoặc PRODUCTION:view để xem thống kê thiết kế.');
+        }
+    }, [canView]);
 
     const fetchDashboardData = async () => {
         setLoading(true);
+        setDashboardError('');
         try {
             // Lấy danh sách đơn để tính toán (trong thực tế nên có API dashboard riêng)
             const res = await api.get('/designs/orders');
@@ -49,8 +57,14 @@ const DesignDashboard: React.FC = () => {
                 statusData,
                 recentOrders: orders.slice(0, 5)
             });
-        } catch (error) {
-            console.error('Failed to fetch dashboard data', error);
+        } catch (error: any) {
+            if (error.response?.status === 403) {
+                setDashboardError('Bạn không có quyền truy cập dữ liệu thiết kế (yêu cầu PRODUCT:view hoặc PRODUCTION:view).');
+            } else if (error.response?.status === 402) {
+                setDashboardError('Tính năng Thiết kế yêu cầu kích hoạt gói DESIGN.');
+            } else {
+                console.error('Failed to fetch dashboard data', error);
+            }
         }
         setLoading(false);
     };
@@ -59,6 +73,14 @@ const DesignDashboard: React.FC = () => {
 
     return (
         <div>
+            {dashboardError && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    message={dashboardError}
+                    style={{ marginBottom: 16 }}
+                />
+            )}
             <Row gutter={16} style={{ marginBottom: 24 }}>
                 <Col span={6}>
                     <Card>

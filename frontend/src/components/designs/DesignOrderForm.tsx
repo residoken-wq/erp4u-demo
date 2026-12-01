@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import { Form, Input, InputNumber, Select, DatePicker, Row, Col, Button, message, Upload } from 'antd';
+import { Form, Input, InputNumber, Select, DatePicker, Row, Col, Button, message, Upload, Alert } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import moment from 'moment';
 
 const { Option } = Select;
@@ -14,6 +15,9 @@ interface DesignOrderFormProps {
 
 const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSuccess }) => {
     const [form] = Form.useForm();
+    const isEdit = Boolean(initialValues && initialValues.id);
+    const { canCreate, canUpdate } = usePermission(['PRODUCT', 'PRODUCTION']);
+    const hasPermissionToSave = isEdit ? canUpdate : canCreate;
 
     useEffect(() => {
         if (initialValues) {
@@ -27,6 +31,10 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
     }, [initialValues, form]);
 
     const handleFinish = async (values: any) => {
+        if (!hasPermissionToSave) {
+            message.error(isEdit ? 'Cần quyền sửa (PRODUCT:update hoặc PRODUCTION:update).' : 'Cần quyền tạo (PRODUCT:create hoặc PRODUCTION:create).');
+            return;
+        }
         try {
             const payload = {
                 ...values,
@@ -42,8 +50,14 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
                 message.success('Tạo đơn thiết kế thành công');
             }
             onSuccess();
-        } catch (error) {
-            message.error('Có lỗi xảy ra');
+        } catch (error: any) {
+            if (error.response?.status === 403) {
+                message.error('Bạn không có quyền thực hiện thao tác này.');
+            } else if (error.response?.status === 402) {
+                message.warning('Tính năng thuộc gói DESIGN chưa được kích hoạt.');
+            } else {
+                message.error('Có lỗi xảy ra');
+            }
         }
     };
 
@@ -141,8 +155,17 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
                 <TextArea rows={2} />
             </Form.Item>
 
+            {!hasPermissionToSave && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    message="Không có quyền lưu"
+                    description={`Bạn cần quyền ${isEdit ? 'PRODUCT:update hoặc PRODUCTION:update' : 'PRODUCT:create hoặc PRODUCTION:create'} để lưu đơn thiết kế.`}
+                    style={{ marginBottom: 16 }}
+                />
+            )}
             <Form.Item>
-                <Button type="primary" htmlType="submit" block>
+                <Button type="primary" htmlType="submit" block disabled={!hasPermissionToSave}>
                     Lưu Đơn Thiết Kế
                 </Button>
             </Form.Item>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, Row, Col, Statistic, Table, Typography, Space, Button, Alert, Tag } from 'antd';
 import { RobotOutlined, CheckCircleOutlined, MessageOutlined, SyncOutlined, UserOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 
 const { Title, Text } = Typography;
 
@@ -9,16 +10,35 @@ const AiDashboardPage: React.FC = () => {
     const [stats, setStats] = useState<any>(null);
     const [insights, setInsights] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+    const [analyticsDenied, setAnalyticsDenied] = useState(false);
+    const canViewUsers = usePermission('USERS', 'view');
 
     const fetchData = async () => {
         setLoading(true);
+        setAnalyticsDenied(false);
         try {
-            const [statsRes, insightsRes] = await Promise.all([
-                api.get('/ai/analytics'),
+            const results = await Promise.allSettled([
+                canViewUsers ? api.get('/ai/analytics') : Promise.reject({ response: { status: 403 } }),
                 api.get('/ai/proactive')
             ]);
-            setStats(statsRes.data);
-            setInsights(insightsRes.data);
+
+            const [statsResult, insightsResult] = results;
+
+            if (statsResult.status === 'fulfilled') {
+                setStats(statsResult.value.data);
+            } else {
+                const err: any = statsResult.reason;
+                if (err?.response?.status === 403) {
+                    setAnalyticsDenied(true);
+                }
+                setStats(null);
+            }
+
+            if (insightsResult.status === 'fulfilled') {
+                setInsights(Array.isArray(insightsResult.value.data) ? insightsResult.value.data : []);
+            } else {
+                setInsights([]);
+            }
         } catch (error) {
             console.error('Failed to load AI data', error);
         } finally {
@@ -28,7 +48,7 @@ const AiDashboardPage: React.FC = () => {
 
     useEffect(() => {
         fetchData();
-    }, []);
+    }, [canViewUsers]);
 
     const columns = [
         { title: 'Ngày tạo', dataIndex: 'created_at', render: (val: string) => new Date(val).toLocaleString() },
@@ -45,23 +65,35 @@ const AiDashboardPage: React.FC = () => {
                 <Button icon={<SyncOutlined />} onClick={fetchData} loading={loading}>Làm mới</Button>
             </div>
 
-            <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
-                <Col span={8}>
-                    <Card>
-                        <Statistic title="Tổng số tin nhắn" value={stats?.totalRequests || 0} prefix={<MessageOutlined />} />
-                    </Card>
-                </Col>
-                <Col span={8}>
-                    <Card>
-                        <Statistic title="Người dùng tương tác" value={stats?.activeUsers || 0} prefix={<UserOutlined />} />
-                    </Card>
-                </Col>
-                <Col span={8}>
-                    <Card>
-                        <Statistic title="Độ chính xác" value={stats?.accuracy || '100%'} prefix={<CheckCircleOutlined />} valueStyle={{ color: '#3f8600' }} />
-                    </Card>
-                </Col>
-            </Row>
+            {(!canViewUsers || analyticsDenied) && (
+                <Alert
+                    type="info"
+                    showIcon
+                    message="Khu vực thống kê phân tích AI"
+                    description="Thống kê tin nhắn và lịch sử phản hồi yêu cầu quyền USERS:view để truy cập. Các gợi ý AI bên dưới vẫn hoạt động bình thường."
+                    style={{ marginBottom: 24 }}
+                />
+            )}
+
+            {canViewUsers && !analyticsDenied && (
+                <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
+                    <Col span={8}>
+                        <Card>
+                            <Statistic title="Tổng số tin nhắn" value={stats?.totalRequests || 0} prefix={<MessageOutlined />} />
+                        </Card>
+                    </Col>
+                    <Col span={8}>
+                        <Card>
+                            <Statistic title="Người dùng tương tác" value={stats?.activeUsers || 0} prefix={<UserOutlined />} />
+                        </Card>
+                    </Col>
+                    <Col span={8}>
+                        <Card>
+                            <Statistic title="Độ chính xác" value={stats?.accuracy || '100%'} prefix={<CheckCircleOutlined />} valueStyle={{ color: '#3f8600' }} />
+                        </Card>
+                    </Col>
+                </Row>
+            )}
 
             <Title level={4}>💡 Gợi ý từ AI (Proactive)</Title>
             <div style={{ marginBottom: 24 }}>
@@ -82,13 +114,17 @@ const AiDashboardPage: React.FC = () => {
 
             <Title level={4}>📝 Lịch sử phản hồi (Feedback Loop)</Title>
             <Card>
-                <Table 
-                    dataSource={stats?.recentFeedbacks || []} 
-                    columns={columns} 
-                    rowKey="id" 
-                    loading={loading}
-                    pagination={{ pageSize: 5 }}
-                />
+                {canViewUsers && !analyticsDenied ? (
+                    <Table 
+                        dataSource={stats?.recentFeedbacks || []} 
+                        columns={columns} 
+                        rowKey="id" 
+                        loading={loading}
+                        pagination={{ pageSize: 5 }}
+                    />
+                ) : (
+                    <Text type="secondary">Cần quyền USERS:view để xem lịch sử phản hồi AI.</Text>
+                )}
             </Card>
         </div>
     );

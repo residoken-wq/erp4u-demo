@@ -98,6 +98,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [packageWeight, setPackageWeight] = useState<number>(500); // grams
     // Packing Specs & Dimensions state
     const { canView: canViewShippingConfig, canCreate: canSaveShippingConfig } = usePermission('SYSTEM');
+    const canUpdateSales = usePermission('SALES', 'update');
     const canViewPackingSpecs = usePermission('PRODUCT', 'view');
     const [packingError, setPackingError] = useState('');
     const [shippingConfigDenied, setShippingConfigDenied] = useState(false);
@@ -1404,6 +1405,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleConfirmSendDeliveryZns = async () => {
+        if (!canUpdateSales) {
+            message.error('Cần quyền SALES:update để gửi tin nhắn ZNS thông báo giao hàng.');
+            return;
+        }
         if (!selectedDeliveryForZns?.id) return;
         if (!znsDeliveryPhone) {
             message.error('Vui lòng nhập số điện thoại người nhận');
@@ -2600,14 +2605,27 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         onClick={() => openViewNoticeModal(r)} 
                                     />
                                 </Tooltip>
-                                <Tooltip title="Gửi Zalo ZNS Thông báo giao hàng">
-                                    <Button 
-                                        size="small" 
-                                        style={{ color: '#0068ff', borderColor: '#b5d5ff', background: '#eef5ff' }} 
-                                        icon={<SendOutlined />} 
-                                        onClick={() => openSendDeliveryZnsModal(r)} 
-                                    />
-                                </Tooltip>
+                                {canUpdateSales ? (
+                                    <Tooltip title="Gửi Zalo ZNS Thông báo giao hàng">
+                                        <Button 
+                                            size="small" 
+                                            style={{ color: '#0068ff', borderColor: '#b5d5ff', background: '#eef5ff' }} 
+                                            icon={<SendOutlined />} 
+                                            onClick={() => openSendDeliveryZnsModal(r)} 
+                                        />
+                                    </Tooltip>
+                                ) : (
+                                    <Tooltip title="Cần quyền SALES:update để gửi ZNS Thông báo giao hàng.">
+                                        <span>
+                                            <Button 
+                                                size="small" 
+                                                disabled
+                                                style={{ color: '#bfbfbf', borderColor: '#d9d9d9', background: '#f5f5f5' }} 
+                                                icon={<SendOutlined />} 
+                                            />
+                                        </span>
+                                    </Tooltip>
+                                )}
                                 {moreMenuItems.length > 0 && (
                                     <Dropdown menu={{ items: moreMenuItems }} trigger={['click']} placement="bottomRight">
                                         <Button size="small" icon={<MoreOutlined />} />
@@ -3985,8 +4003,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <Button
                         key="send"
                         type="primary"
-                        style={{ background: '#0068ff', borderColor: '#0068ff' }}
+                        style={canUpdateSales ? { background: '#0068ff', borderColor: '#0068ff' } : undefined}
                         loading={isSendingDeliveryZns}
+                        disabled={!canUpdateSales}
+                        title={!canUpdateSales ? 'Cần quyền SALES:update để gửi ZNS.' : undefined}
                         onClick={handleConfirmSendDeliveryZns}
                         icon={<SendOutlined />}
                     >
@@ -3995,6 +4015,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 ]}
                 width={620}
             >
+                {!canUpdateSales && (
+                    <Alert
+                        type="warning"
+                        showIcon
+                        style={{ marginBottom: 14 }}
+                        message="Chế độ chỉ xem"
+                        description="Cần quyền SALES:update để gửi tin nhắn ZNS thông báo giao hàng."
+                    />
+                )}
                 <Alert
                     type="info"
                     showIcon
