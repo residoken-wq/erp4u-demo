@@ -68,3 +68,70 @@ test('Knowledge Hub article metadata, related IDs and routes are valid', () => {
         }
     }
 });
+
+function readKnowledgeCsv(filename: string) {
+    const source = readFileSync(new URL('../../../../../docs/knowledge-hub/' + filename, import.meta.url), 'utf8');
+    // Quoted fields may contain commas and line breaks. A doubled quote encodes one quote.
+    const field = /(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r?\n|$)/y;
+    const records: { line: number; cells: string[] }[] = [];
+    let line = 1;
+    while (field.lastIndex < source.length) {
+        const record = { line, cells: [] as string[] };
+        let delimiter: string;
+        do {
+            const match = field.exec(source);
+            assert.ok(match, filename + ':' + line + ': malformed CSV field');
+            record.cells.push(match[1]?.replace(/""/g, '"') ?? match[2]);
+            delimiter = match[3];
+            line += (match[0].match(/\n/g) ?? []).length;
+        } while (delimiter === ',');
+        records.push(record);
+    }
+
+    const [header, ...rows] = records;
+    assert.ok(header, filename + ': missing header');
+    const seenIds = new Set<string>();
+    for (const { line, cells } of rows) {
+        const location = filename + ':' + line;
+        assert.equal(cells.length, header.cells.length, location + ': wrong number of columns');
+        const id = cells[0].trim();
+        assert.ok(id, location + ': empty ID');
+        assert.ok(!seenIds.has(id), location + ': duplicate ID ' + id);
+        seenIds.add(id);
+    }
+    return { header: header.cells, rows, seenIds };
+}
+
+test('Knowledge Hub inventory covers articles with editorial status', t => {
+    const { seenIds } = readKnowledgeCsv('article-inventory.csv');
+    const missing = HELP_TOPICS.filter(({ id, status }) => status && !seenIds.has(id));
+    for (const { id, status } of missing) {
+        if (status === 'draft') t.diagnostic('Inventory is missing draft article ' + id);
+    }
+    assert.deepEqual(
+        missing.filter(({ status }) => status === 'review' || status === 'approved').map(({ id }) => id),
+        [],
+        'Inventory is missing review or approved articles',
+    );
+});
+
+test('Knowledge Hub coverage matrix has valid gap statuses and article references', () => {
+    const { header, rows } = readKnowledgeCsv('coverage-matrix.csv');
+    const gapStatusColumn = header.indexOf('gap_status');
+    const articleIdsColumn = header.indexOf('article_ids');
+    assert.ok(gapStatusColumn >= 0 && articleIdsColumn >= 0, 'Coverage matrix is missing required columns');
+    const gapStatuses = new Set([
+        'existing-unverified', 'cloud-only', 'unsupported', 'review', 'missing', 'unsupported-or-unknown', 'deferred-p1', 'deferred-p2',
+    ]);
+    const articleIdentifiers = new Set(HELP_TOPICS.flatMap(({ id, legacyId }) => legacyId ? [id, legacyId] : [id]));
+    const errors: string[] = [];
+    for (const { cells } of rows) {
+        const gapStatus = cells[gapStatusColumn];
+        if (!gapStatuses.has(gapStatus)) errors.push(cells[0] + ': invalid gap_status ' + gapStatus);
+        if (!cells[articleIdsColumn].trim()) continue;
+        for (const articleId of cells[articleIdsColumn].split(';').map(id => id.trim())) {
+            if (!articleIdentifiers.has(articleId)) errors.push(cells[0] + ': unknown article ID ' + articleId);
+        }
+    }
+    assert.deepEqual(errors, []);
+});

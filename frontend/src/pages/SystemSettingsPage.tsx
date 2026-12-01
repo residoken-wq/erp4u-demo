@@ -14,7 +14,6 @@ import {
     SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
-import { SketchPicker } from 'react-color';
 import { getVietQRBankCode } from '../utils/vietqr';
 import ReactQuill from 'react-quill';
 import { API_URL } from '../config';
