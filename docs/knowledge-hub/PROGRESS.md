@@ -44,3 +44,9 @@
 | KH-C14 (KH-034) | 10 quy trình BP-007…016 ở trạng thái review. Chờ QA theo vai trò, ảnh KH-014 và duyệt | frontend/src/data/help/articles/processes.ts, coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C14.md |
 | KH-C11 (KH-033) | 12 bài quản trị, 15 thuật ngữ và 7 FAQ mới ở trạng thái review. Dùng lại 8 mục quản trị. | coverage-matrix.csv, article-inventory.csv và .agent/reports/KH-C11.md. Chờ ảnh KH-014, xác nhận SHA và QA theo vai trò. |
 | KH-C21 · Phủ route | 41/54 → 54/54 route có bài. Thêm 11 bài review và gắn lại 2 bài hiện có. Chờ QA theo vai trò và ảnh KH-014. | .agent/reports/KH-C21.md, article-inventory.csv |
+
+# Tiến độ Phase 4
+
+| Task | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| KH-040 (KH-C13) | 10 hướng dẫn theo vai trò ở trạng thái review. Chờ xác nhận SHA, QA theo vai trò và ảnh KH-014. | coverage-matrix.csv, article-inventory.csv, .agent/reports/KH-C13.md |
