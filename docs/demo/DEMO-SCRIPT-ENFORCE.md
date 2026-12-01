@@ -233,7 +233,7 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 - **Đối chiếu template**: **CÓ** — nhóm `Kế toán` có `FINANCE: can_update: true` ([default-group-templates.ts:84](../../src/auth/default-group-templates.ts#L84)) và `SALES: can_view: true` ([default-group-templates.ts:85](../../src/auth/default-group-templates.ts#L85)); UI gate `canManageVatInvoices` khớp tại [SalesOrderDetail.tsx:75-76](../../frontend/src/components/SalesOrderDetail.tsx#L75-L76).
 - **Lưu ý Q10 = A**: Khi mở drawer SO, `Kế toán Test 01` chỉ xem thông tin đơn và thao tác khối VAT / Thanh toán; các nút sửa đơn, hoàn tất đơn, tạo dự án, tạo giao hàng đều không khả dụng.
 
-#### Bước 17: ⚠ Ghi nhận Thu tiền (Thanh toán đơn bán) trên SO *(theo Q02 = A)*
+#### Bước 17: ⚠ Ghi nhận Thu tiền (Thanh toán đơn bán) trên SO *(Q02 chưa có quyết định Owner — kịch bản giả định giữ quyền hiện tại: Kế toán thu tiền)*
 - **Người diễn**: `Kế toán Test 01` (nhóm `Kế toán`)
 - **Màn hình (route)**: `/orders` ([App.tsx:617](../../frontend/src/App.tsx#L617)) → mở chi tiết SO → tab `3. Thanh toán` ([SalesOrderDetail.tsx:1942](../../frontend/src/components/SalesOrderDetail.tsx#L1942))
 - **Nút bấm**: Bấm `Thêm thanh toán` ([SalesPayments.tsx:327-334](../../frontend/src/components/sales/SalesPayments.tsx#L327-L334)) → nhập số tiền `≤ Còn lại`, chọn loại `Tất Toán` (hoặc `Đặt Cọc`) → bấm `Lưu Đã Thu Tiền` ([SalesPayments.tsx:498-500](../../frontend/src/components/sales/SalesPayments.tsx#L498-L500)) *(hoặc `Tạo Nháp (Lấy QR)` rồi bấm `Xác nhận đã thu` tại [SalesPayments.tsx:403-405](../../frontend/src/components/sales/SalesPayments.tsx#L403-L405))*
