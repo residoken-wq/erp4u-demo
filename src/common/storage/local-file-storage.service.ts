@@ -1,3 +1,4 @@
+import { resolveContainedFile } from './resolve-contained-file';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -105,23 +106,17 @@ export class LocalFileStorage implements FileStorage {
     const scopedKey = scopeKeyForTenant(key);
     const fullPath = this.resolveSafePath(scopedKey);
 
-    try {
-      const stat = await fs.promises.stat(fullPath);
-      if (!stat.isFile()) {
-        return null;
-      }
-      return {
-        stream: fs.createReadStream(fullPath),
-        size: stat.size,
-        contentType: guessContentType(fullPath),
-        mtime: stat.mtime,
-      };
-    } catch (err: any) {
-      if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') {
-        return null;
-      }
-      throw err;
-    }
+    const { tenantId } = TenantContext.current();
+    const tenantDir = tenantId === DEFAULT_TENANT_CONTEXT.tenantId ? undefined : tenantId;
+    const root = tenantDir ? path.join(this.baseDir, tenantDir) : this.baseDir;
+    const file = await resolveContainedFile(this.baseDir, path.relative(root, fullPath), tenantDir);
+    if (!file) return null;
+    return {
+      stream: fs.createReadStream(file.path),
+      size: file.stat.size,
+      contentType: guessContentType(fullPath),
+      mtime: file.stat.mtime,
+    };
   }
 
   async delete(key: string): Promise<boolean> {

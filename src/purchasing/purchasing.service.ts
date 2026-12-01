@@ -1,3 +1,4 @@
+import { SupplierAction } from './supplier-action.dto';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
@@ -658,116 +659,97 @@ export class PurchasingService {
         return po;
     }
 
-    async supplierAction(uuid: string, action: string, data?: any) {
-        const po = await this.poRepo.findOne({ where: { uuid }, relations: ['items'] });
-        if (!po) throw new NotFoundException('Đơn hàng không tồn tại');
+    async supplierAction(uuid: string, action: SupplierAction) {
+        const saved = await this.poRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(PurchaseOrder);
+            const po = await orders.findOne({ where: { uuid }, lock: { mode: 'pessimistic_write' } });
+            if (!po) throw new NotFoundException('Đơn hàng không tồn tại');
 
-        // Initialize outsourcing_delivery_info if null
-        if (!po.outsourcing_delivery_info) po.outsourcing_delivery_info = {};
-        if (!po.outsourcing_delivery_info.progress_updates) po.outsourcing_delivery_info.progress_updates = [];
+            const originalStatus = po.status;
+            const awaitingConfirmation = [POStatus.DRAFT, POStatus.SENT].includes(originalStatus);
+            const inProgress = [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED].includes(originalStatus);
+            const items = await manager.getRepository(PurchaseOrderItem).findBy({ purchase_order: { id: po.id } });
+            const info = po.outsourcing_delivery_info ?? {};
+            const timestamp = new Date().toISOString();
 
-        switch (action) {
-            case 'CONFIRM':
-                if (!['DRAFT', 'SENT'].includes(po.status)) {
-                    throw new BadRequestException('Đơn hàng đã được xác nhận trước đó');
-                }
-                po.status = POStatus.CONFIRMED;
-                po.outsourcing_delivery_info.confirmed_at = new Date().toISOString();
-                po.outsourcing_delivery_info.confirmed_note = data?.note || null;
-                break;
-
-            case 'UPDATE_PROGRESS':
-                // data: { items: {item_id, completed_qty}[], note, photos }
-                let totalCompletedThisTime = 0;
-                
-                if (data.items && Array.isArray(data.items)) {
-                    for (const progressItem of data.items) {
-                        const it = po.items?.find(i => Number(i.id) === Number(progressItem.item_id));
-                        if (it) {
-                            it.actual_quantity = (Number(it.actual_quantity) || 0) + Number(progressItem.completed_qty);
-                            it.actual_subtotal = Number(it.actual_quantity) * Number(it.unit_price || 0);
-                            totalCompletedThisTime += Number(progressItem.completed_qty);
-                        }
+            switch (action.action) {
+                case 'CONFIRM':
+                    if (!awaitingConfirmation) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    po.status = POStatus.CONFIRMED;
+                    info.confirmed_at = timestamp;
+                    info.confirmed_note = action.note || null;
+                    break;
+                case 'REJECT':
+                    if (!awaitingConfirmation) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    po.status = POStatus.CANCELLED;
+                    info.rejection = { reason: action.reason || 'Không có lý do', rejected_at: timestamp, note: action.note || '' };
+                    break;
+                case 'UPDATE_PROGRESS': {
+                    if (!inProgress) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    let completed = action.completed_qty ?? 0;
+                    const updatedItems = [];
+                    for (const progress of action.items ?? []) {
+                        const item = items.find(item => item.id === progress.item_id);
+                        if (!item) throw new BadRequestException('Mặt hàng không hợp lệ');
+                        item.actual_quantity = (Number(item.actual_quantity) || 0) + progress.completed_qty;
+                        item.actual_subtotal = item.actual_quantity * Number(item.unit_price || 0);
+                        completed += progress.completed_qty;
+                        updatedItems.push(item);
                     }
-                } else {
-                    // Backward compatibility if some frontend version still sends completed_qty directly
-                    totalCompletedThisTime = Number(data?.completed_qty || 0);
+                    if (updatedItems.length) await manager.getRepository(PurchaseOrderItem).save(updatedItems);
+                    info.progress_updates ??= [];
+                    info.progress_updates.push({
+                        completed_qty: completed, items: action.items ?? [],
+                        note: action.note || '', photos: action.photos ?? [], timestamp,
+                    });
+                    if (originalStatus === POStatus.CONFIRMED) po.status = POStatus.ORDERED;
+                    break;
                 }
+                case 'MARK_COMPLETED':
+                    if (!inProgress) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    po.status = POStatus.DELIVERED;
+                    info.completed_at = timestamp;
+                    info.completion_note = action.note || '';
+                    info.completion_photos = action.photos ?? [];
+                    break;
+                case 'SUBMIT_QC': {
+                    if (originalStatus === POStatus.DRAFT || originalStatus === POStatus.CANCELLED) {
+                        throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    }
+                    const selected = action.item_id === undefined ? items : items.filter(item => item.id === action.item_id);
+                    if (!selected.length) throw new BadRequestException('Mặt hàng không hợp lệ');
+                    const qcRepo = manager.getRepository('QualityInspection');
+                    await qcRepo.save(qcRepo.create({
+                        code: `QC-SUP-${timestamp.slice(2, 10).replace(/-/g, '')}-${Math.floor(Math.random() * 1000)}`,
+                        type: 'OUTSOURCING',
+                        status: 'PENDING',
+                        po_id: po.id,
+                        supplier_id: po.supplier_id,
+                        pfo_id: po.pfo_id,
+                        total_quantity: selected.reduce((sum, item) => sum + Number(item.quantity), 0),
+                        inspected_quantity: action.inspected_quantity,
+                        passed_quantity: action.passed_quantity,
+                        defect_quantity: action.defect_quantity,
+                        inspection_date: timestamp.slice(0, 10),
+                        note: action.note ? `[NGC tự kiểm] ${action.note}` : '[NGC tự kiểm]',
+                        inspector: po.supplier?.name || 'Nhà gia công',
+                        created_at: new Date(),
+                    }));
+                    break;
+                }
+            }
 
-                po.outsourcing_delivery_info.progress_updates.push({
-                    completed_qty: totalCompletedThisTime,
-                    items: data.items || [], // lưu chi tiết item update list { item_id, completed_qty }
-                    note: data?.note || '',
-                    photos: data?.photos || [],
-                    timestamp: new Date().toISOString()
+            if (action.action !== 'SUBMIT_QC') {
+                const update = await orders.update({ id: po.id, status: originalStatus }, {
+                    status: po.status, outsourcing_delivery_info: info,
                 });
-                // Auto-update status to ORDERED nếu chưa
-                if (['CONFIRMED', 'DRAFT', 'SENT'].includes(po.status)) {
-                    po.status = POStatus.ORDERED;
-                }
-                break;
-
-            case 'MARK_COMPLETED':
-                po.outsourcing_delivery_info.completed_at = new Date().toISOString();
-                po.outsourcing_delivery_info.completion_note = data?.note || '';
-                po.outsourcing_delivery_info.completion_photos = data?.photos || [];
-                // Chuyển sang DELIVERED (chờ nội bộ confirm nhập kho)
-                po.status = POStatus.DELIVERED;
-                break;
-
-            case 'SUBMIT_QC':
-                // Supplier submits self-QC, create a QualityInspection record
-                const qcCode = `QC-SUP-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.floor(Math.random() * 1000)}`;
-                const qcRepo = this.poRepo.manager.getRepository('QualityInspection');
-                
-                let total_qty = 0;
-                if (data?.item_id) {
-                    const item = po.items.find((i: any) => i.id === data.item_id);
-                    if (item) total_qty = Number(item.quantity);
-                } else {
-                    total_qty = po.items.reduce((sum: number, i: any) => sum + Number(i.quantity), 0);
-                }
-
-                const newQc = qcRepo.create({
-                    code: qcCode,
-                    type: 'OUTSOURCING',
-                    status: 'PENDING',
-                    po_id: po.id,
-                    supplier_id: po.supplier_id,
-                    pfo_id: po.pfo_id,
-                    total_quantity: total_qty,
-                    inspected_quantity: Number(data?.inspected_quantity || 0),
-                    passed_quantity: Number(data?.passed_quantity || 0),
-                    defect_quantity: Number(data?.defect_quantity || 0),
-                    inspection_date: new Date().toISOString().split('T')[0],
-                    note: data?.note ? `[NGC tự kiểm] ${data.note}` : '[NGC tự kiểm]',
-                    inspector: po.supplier?.name || 'Nhà gia công',
-                    created_at: new Date()
-                } as any);
-
-                await qcRepo.save(newQc);
-                break;
-
-            case 'REJECT':
-                po.outsourcing_delivery_info.rejection = {
-                    reason: data?.reason || 'Không có lý do',
-                    rejected_at: new Date().toISOString(),
-                    note: data?.note || ''
-                };
-                po.status = POStatus.CANCELLED;
-                break;
-
-            default:
-                throw new BadRequestException(`Action không hợp lệ: ${action}`);
-        }
-
-        const saved = await this.poRepo.save(po);
-
-        // Auto-check plan status
-        if (saved.pfo_id) {
-            await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
-        }
-
+                if (update.affected !== 1) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                po.outsourcing_delivery_info = info;
+            }
+            po.items = items;
+            return po;
+        });
+        if (saved.pfo_id) await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
         return saved;
     }
 

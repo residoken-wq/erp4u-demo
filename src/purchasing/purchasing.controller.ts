@@ -1,10 +1,13 @@
 import { Perm } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards } from '@nestjs/common';
 import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+
+import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
+import { parseSupplierAction } from './supplier-action.dto';
 
 @Controller('purchasing')
 @RequiresPackage(PackageKey.INVENTORY)
@@ -83,8 +86,10 @@ export class PurchasingController {
 
   @Public()
   @CostVisible({ keys: ['cost_price', 'profit_margin', 'total_cost'] })
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ prefix: 'purchasing:portal-action:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
   @Post('portal/:uuid/action')
-  portalAction(@Param('uuid') uuid: string, @Body() b: any) { return this.s.supplierAction(uuid, b.action, b); }
+  portalAction(@Param('uuid') uuid: string, @Body() body: unknown) { return this.s.supplierAction(uuid, parseSupplierAction(body)); }
 
   // --- SUPPLIER PORTAL ---
   @Public()

@@ -311,6 +311,7 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
                                                     type="text"
                                                     size="small"
                                                     icon={<CopyOutlined />}
+                                                    aria-label="Sao chép câu trả lời"
                                                     style={{ color: '#94a3b8', fontSize: 12, height: 22, padding: '0 4px' }}
                                                     onClick={() => handleCopy(item.text)}
                                                 />
@@ -364,6 +365,7 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
             <div style={{ padding: '14px 18px', background: '#ffffff', borderTop: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <Input.TextArea
+                        aria-label="Câu hỏi cho trợ lý hướng dẫn"
                         placeholder="Hỏi ERP4U Help Copilot về quy trình hoặc cách thao tác..."
                         value={input}
                         onChange={e => setInput(e.target.value)}
@@ -381,6 +383,8 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
                         type={isListening ? 'primary' : 'default'}
                         danger={isListening}
                         icon={<AudioOutlined />}
+                        aria-label="Nhập bằng giọng nói"
+                        aria-pressed={isListening}
                         onClick={toggleListen}
                         disabled={loading}
                         title="Nhập bằng giọng nói"

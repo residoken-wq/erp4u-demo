@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Modal, Input, Button, Spin, Empty, message } from 'antd';
 import { PictureOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { API_URL } from '../../config';
 import 'ckeditor5/ckeditor5.css';
 
@@ -103,6 +104,9 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     useEffect(() => {
         onChangeRef.current = onChange;
     }, [onChange]);
+
+    const canViewLibrary = usePermission('CMS', 'view');
+    const [libraryDenied, setLibraryDenied] = useState(false);
 
     // Library state
     const [libraryOpen, setLibraryOpen] = useState(false);
@@ -283,14 +287,21 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
     }, [value]);
 
     const openLibrary = async () => {
+        if (!canViewLibrary || libraryDenied) return;
         setLibraryOpen(true);
         setLibrarySearch('');
         try {
             setLibraryLoading(true);
             const res = await api.get('/upload/list?source=erp');
             setLibraryFiles(Array.isArray(res.data) ? res.data : []);
-        } catch {
-            message.error('Không thể tải thư viện hình ảnh');
+        } catch (error: any) {
+            setLibraryFiles([]);
+            if (error.response?.status === 403) {
+                setLibraryDenied(true);
+                setLibraryOpen(false);
+            } else {
+                message.error('Không thể tải thư viện hình ảnh');
+            }
         } finally {
             setLibraryLoading(false);
         }
@@ -322,6 +333,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 <Button
                     icon={<PictureOutlined />}
                     onClick={openLibrary}
+                    disabled={!canViewLibrary || libraryDenied}
+                    title={!canViewLibrary || libraryDenied ? "Cần quyền CMS:view để mở thư viện." : undefined}
                     type="primary"
                     size="small"
                     style={{ background: '#272F72', border: 'none' }}
@@ -333,7 +346,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
             <Modal
                 title="Thư viện hình ảnh"
-                open={libraryOpen}
+                open={libraryOpen && canViewLibrary && !libraryDenied}
                 onCancel={() => setLibraryOpen(false)}
                 footer={null}
                 width={800}

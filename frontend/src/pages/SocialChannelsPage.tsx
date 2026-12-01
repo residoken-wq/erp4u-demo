@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Tag, Modal, Form, Input, Select, message, Space, Tooltip, Popconfirm, Statistic, Row, Col, Badge, Switch } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SyncOutlined, LinkOutlined, DisconnectOutlined, FacebookOutlined, ShopOutlined, TikTokOutlined, SettingOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 
 const { Option } = Select;
 
@@ -24,19 +25,36 @@ const SocialChannelsPage: React.FC = () => {
     const [editingItem, setEditingItem] = useState<SocialChannel | null>(null);
     const [stats, setStats] = useState<Record<number, any>>({});
     const [form] = Form.useForm();
+    const { canCreate, canUpdate, canDelete } = usePermission('MARKETING');
 
     const fetchChannels = async () => {
         setLoading(true);
         try {
             const res = await api.get('/social/channels');
-            setChannels(res.data);
-            // Fetch stats for each channel
-            for (const channel of res.data) {
-                const statsRes = await api.get(`/social/channels/${channel.id}/stats`);
-                setStats(prev => ({ ...prev, [channel.id]: statsRes.data }));
+            const data = Array.isArray(res.data) ? res.data : [];
+            setChannels(data);
+            // Fetch stats for each channel concurrently with Promise.allSettled
+            const statsPromises = data.map(channel =>
+                api.get(`/social/channels/${channel.id}/stats`)
+                    .then(r => ({ id: channel.id, data: r.data }))
+                    .catch(() => ({ id: channel.id, data: null }))
+            );
+            const results = await Promise.allSettled(statsPromises);
+            const newStats: Record<number, any> = {};
+            results.forEach(r => {
+                if (r.status === 'fulfilled' && r.value.data) {
+                    newStats[r.value.id] = r.value.data;
+                }
+            });
+            setStats(newStats);
+        } catch (e: any) {
+            if (e.response?.status === 403) {
+                message.error('Bạn không có quyền xem kênh social (yêu cầu MARKETING:view).');
+            } else if (e.response?.status === 402) {
+                message.warning('Tính năng Kênh bán Social yêu cầu kích hoạt gói MARKETING.');
+            } else {
+                message.error('Lỗi tải danh sách kênh');
             }
-        } catch (e) {
-            message.error('Lỗi tải danh sách kênh');
         }
         setLoading(false);
     };
@@ -46,6 +64,10 @@ const SocialChannelsPage: React.FC = () => {
     }, []);
 
     const handleSave = async (values: any) => {
+        if (editingItem ? !canUpdate : !canCreate) {
+            message.error(editingItem ? 'Cần quyền MARKETING:update để cập nhật kênh.' : 'Cần quyền MARKETING:create để thêm kênh.');
+            return;
+        }
         try {
             if (editingItem) {
                 await api.put(`/social/channels/${editingItem.id}`, values);
@@ -62,6 +84,10 @@ const SocialChannelsPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) {
+            message.error('Cần quyền MARKETING:delete để xóa kênh.');
+            return;
+        }
         try {
             await api.delete(`/social/channels/${id}`);
             message.success('Đã xóa');
@@ -160,15 +186,21 @@ const SocialChannelsPage: React.FC = () => {
             width: 150,
             render: (_: any, record: SocialChannel) => (
                 <Space>
-                    <Tooltip title="Cài đặt">
-                        <Button icon={<SettingOutlined />} size="small" onClick={() => openEdit(record)} />
-                    </Tooltip>
-                    <Tooltip title="Đồng bộ ngay">
-                        <Button icon={<SyncOutlined />} size="small" type="primary" ghost />
-                    </Tooltip>
-                    <Popconfirm title="Xóa kênh này?" onConfirm={() => handleDelete(record.id)}>
-                        <Button icon={<DeleteOutlined />} size="small" danger />
-                    </Popconfirm>
+                    {canUpdate && (
+                        <Tooltip title="Cài đặt">
+                            <Button icon={<SettingOutlined />} size="small" onClick={() => openEdit(record)} />
+                        </Tooltip>
+                    )}
+                    {canCreate && (
+                        <Tooltip title="Đồng bộ ngay">
+                            <Button icon={<SyncOutlined />} size="small" type="primary" ghost />
+                        </Tooltip>
+                    )}
+                    {canDelete && (
+                        <Popconfirm title="Xóa kênh này?" onConfirm={() => handleDelete(record.id)}>
+                            <Button icon={<DeleteOutlined />} size="small" danger />
+                        </Popconfirm>
+                    )}
                 </Space>
             ),
         },
@@ -178,9 +210,11 @@ const SocialChannelsPage: React.FC = () => {
         <Card
             title={<span><LinkOutlined /> Kênh Bán Hàng Social</span>}
             extra={
-                <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-                    Thêm Kênh
-                </Button>
+                canCreate && (
+                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                        Thêm Kênh
+                    </Button>
+                )
             }
         >
             <Row gutter={16} style={{ marginBottom: 24 }}>

@@ -24,6 +24,7 @@ const DiscussionsPage: React.FC = () => {
     const [page, setPage] = useState(1);
     const [limit] = useState(20);
     const [searchQuery, setSearchQuery] = useState('');
+    const [groupsUnavailable, setGroupsUnavailable] = useState(false);
     const [groups, setGroups] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -33,6 +34,7 @@ const DiscussionsPage: React.FC = () => {
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
     const userGroupId = currentUser.groupId || currentUser.group_id;
+    const canViewGroups = hasPermission(currentUser, 'USERS', 'view');
     const isModerator = hasPermission(currentUser, 'SYSTEM', 'update');
 
     const visibleGroups = isModerator
@@ -42,7 +44,10 @@ const DiscussionsPage: React.FC = () => {
     const fetchLookups = async () => {
         try {
             const [resGroups, resUsers] = await Promise.all([
-                api.get('/users/groups').catch(() => ({ data: [] })),
+                canViewGroups ? api.get('/users/groups').catch(() => {
+                    setGroupsUnavailable(true);
+                    return { data: [] };
+                }) : Promise.resolve({ data: [] }),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
             ]);
             setGroups(Array.isArray(resGroups.data) ? resGroups.data : []);
@@ -265,8 +270,8 @@ const DiscussionsPage: React.FC = () => {
                         <RichTextEditor minHeight={250} placeholder="Nhập nội dung thảo luận..." />
                     </Form.Item>
 
-                    <Form.Item name="group_id" label="Nhóm (Tùy chọn)">
-                        <Select allowClear placeholder="Chọn nhóm hoặc để trống (Công khai)">
+                    <Form.Item name="group_id" label="Nhóm (Tùy chọn)" extra={!canViewGroups ? "Cần quyền USERS:view để chọn nhóm." : groupsUnavailable ? "Không tải được danh sách nhóm." : undefined}>
+                        <Select allowClear disabled={!canViewGroups || groupsUnavailable} placeholder="Chọn nhóm hoặc để trống (Công khai)">
                             {visibleGroups.map(g => (
                                 <Option key={g.id} value={g.id}>{g.name}</Option>
                             ))}

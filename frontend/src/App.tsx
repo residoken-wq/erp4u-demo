@@ -29,6 +29,7 @@ import CopilotPanel from './components/copilot/CopilotPanel';
 import AnnouncementBanner from './components/common/AnnouncementBanner'; // <--- Import Announcement Banner
 import { LanguageSwitcher } from './components/common/LanguageSwitcher';
 import { hasPermission } from './utils/permissions';
+import { allowedImportTypes } from './utils/importPermissions';
 
 ConfigProvider.config({
     holderRender: (children) => <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>,
@@ -237,6 +238,7 @@ const AppShell: React.FC<AppShellProps> = ({
         return hasPermission(currentUser, moduleCode, 'view');
     };
 
+    const canImport = allowedImportTypes(module => hasPermission(currentUser, module, 'create')).length > 0;
     const menuItems = useMemo(() => {
         const items: MenuItem[] = [];
 
@@ -320,7 +322,7 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 3. Nhập liệu
-        if (hasPerm('PRODUCT') || hasPerm('INVENTORY') || hasPerm('SALES')) {
+        if (canImport && isRouteEnabled('/upload')) {
             items.push(getItem(<Link to="/upload">Nhập liệu (Excel)</Link>, 'upload', <CloudUploadOutlined />));
         }
 
@@ -395,7 +397,7 @@ const AppShell: React.FC<AppShellProps> = ({
         // 8. Công việc & Hướng dẫn
         if (isAuthenticated) {
             items.push(getItem(<Link to="/workspace">Công việc chung</Link>, '/workspace', <CalendarOutlined />)); // <--- Unified Menu
-            if (isRouteEnabled('/projects')) {
+            if (hasPerm('PROJECTS') && isRouteEnabled('/projects')) {
                 items.push(getItem(<Link to="/projects">Quản lý Dự án</Link>, '/projects', <FolderOutlined />));
             }
             items.push(getItem(<Link to="/help">Hướng dẫn sử dụng</Link>, '/help', <QuestionCircleOutlined />));
@@ -582,7 +584,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     <Route path="/alerts" element={renderRoute('/alerts', <AlertsPage />)} />
                                                 )}
 
-                                                {(hasPerm('PRODUCT') || hasPerm('INVENTORY') || hasPerm('SALES')) && <Route path="/upload" element={renderRoute('/upload', <UploadPage />)} />}
+                                                {canImport && <Route path="/upload" element={renderRoute('/upload', <UploadPage />)} />}
 
                                                 {hasPerm('PRODUCT') && (
                                                     <>
@@ -647,8 +649,10 @@ const AppShell: React.FC<AppShellProps> = ({
                                                 <Route path="/workspace" element={renderRoute('/workspace', <WorkSpacePage />)} />
                                                 <Route path="/tasks" element={renderRoute('/tasks', <TasksPage />)} />
                                                 <Route path="/workspace/discussions/:id" element={renderRoute('/workspace/discussions/:id', <DiscussionDetailPage />)} />
-                                                <Route path="/projects" element={renderRoute('/projects', <ProjectsPage />)} />
-                                                <Route path="/projects/:id" element={renderRoute('/projects/:id', <ProjectDetailPage />)} />
+                                                {hasPerm('PROJECTS') && <>
+                                                    <Route path="/projects" element={renderRoute('/projects', <ProjectsPage />)} />
+                                                    <Route path="/projects/:id" element={renderRoute('/projects/:id', <ProjectDetailPage />)} />
+                                                </>}
                                                 <Route path="/help/:articleId?" element={renderRoute('/help', <HelpPage user={currentUser} />)} />
                                                 {import.meta.env.DEV && DocsPage && (
                                                     <Route path="/docs" element={renderRoute('/docs', <DocsPage />)} />

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, Statistic, Row, Col, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Alert, Tooltip, Popconfirm, Card } from 'antd';
 import { DollarOutlined, PlusOutlined, DeleteOutlined, InfoCircleOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 
@@ -11,6 +12,8 @@ interface Props {
 }
 
 const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
+    const { canView, canCreate, canDelete } = usePermission('FINANCE');
+    const [historyError, setHistoryError] = useState('');
     const [historyData, setHistoryData] = useState<any>(null);
     const [loading, setLoading] = useState<boolean>(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -25,11 +28,16 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     const fetchHistory = async () => {
         if (!po?.id) return;
         setLoading(true);
+        setHistoryData(null);
+        setHistoryError('');
         try {
             const res = await api.get(`/purchasing/${po.id}/payment-history`);
             setHistoryData(res.data);
         } catch (e) {
-            console.error('Error loading payment history:', e);
+            if (!canView) {
+                setHistoryError('Cần quyền FINANCE:view để xem lịch sử tài chính khi lịch sử PO không tải được.');
+                return;
+            }
             try {
                 const res = await api.get(`/finance/history/${po.po_code}`);
                 setHistoryData({
@@ -45,7 +53,8 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     }))
                 });
             } catch (err) {
-                console.error(err);
+                const status = (err as { response?: { status?: number } }).response?.status;
+                setHistoryError(status === 403 ? 'Cần quyền FINANCE:view để xem lịch sử tài chính.' : 'Lỗi tải lịch sử thanh toán.');
             }
         } finally {
             setLoading(false);
@@ -54,7 +63,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
 
     useEffect(() => {
         fetchHistory();
-    }, [po?.id, po?.po_code]);
+    }, [po?.id, po?.po_code, canView]);
 
     const totalAmount = useMemo(() => {
         return Number(historyData?.total_amount ?? po?.total_amount ?? 0);
@@ -87,6 +96,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     };
 
     const handlePayment = async () => {
+        if (!canCreate) return;
         if (amount <= 0) return message.warning('Vui lòng nhập số tiền hợp lệ (> 0)');
 
         setSubmitting(true);
@@ -118,6 +128,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     };
 
     const handleDeleteTransaction = async (transId: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/finance/transactions/${transId}`);
             message.success('Đã xóa giao dịch và hoàn lại công nợ');
@@ -217,6 +228,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
             key: 'action',
             width: 50,
             render: (_: any, r: any) => {
+                if (!canDelete) return null;
                 if (r.source === 'POOLED') {
                     return (
                         <Tooltip title="Giao dịch từ PO Gộp. Vui lòng vào PO Gộp để quản lý hoặc xóa nếu cần.">
@@ -317,16 +329,17 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     <DollarOutlined style={{ marginRight: 6, color: '#272F72' }} />
                     Lịch sử các lần chi tiền thanh toán ({historyList.length})
                 </div>
-                <Button
+{canCreate && <Button
                     type="primary"
                     icon={<PlusOutlined />}
                     onClick={openPaymentModal}
                     style={{ background: '#272F72' }}
                 >
                     Thêm thanh toán
-                </Button>
+                </Button>}
             </div>
 
+            {historyError && <Alert type="warning" message={historyError} />}
             {/* BẢNG LỊCH SỬ */}
             <Table
                 dataSource={historyList}
@@ -347,7 +360,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                         <span>Ghi nhận Thanh toán cho PO: <b>{po?.po_code}</b></span>
                     </div>
                 }
-                open={isModalOpen}
+                open={isModalOpen && canCreate}
                 onCancel={() => setIsModalOpen(false)}
                 onOk={handlePayment}
                 confirmLoading={submitting}

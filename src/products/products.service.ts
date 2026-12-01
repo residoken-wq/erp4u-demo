@@ -105,26 +105,38 @@ export class ProductsService implements OnModuleInit {
         });
 
         // For COMBO products, fetch and attach component info
-        // For COMBO products, fetch and attach component info
         await this.populateComboDescriptions(products);
         return products;
     }
 
     async populateComboDescriptions(products: any[]) {
-        const comboProducts = products.filter(p => p.product_type === 'COMBO' || (p.product && p.product.product_type === 'COMBO'));
+        // Callers pass either products or order items with a product relation.
+        const comboProducts = products
+            .filter(item => item.product_type === 'COMBO' || item.product?.product_type === 'COMBO')
+            .map(item => item.product || item)
+            .filter(product => product.id);
+        const productIds = [...new Set<number>(comboProducts.map(product => Number(product.id)))];
+        const componentsByProduct = new Map<number, ProductComponent[]>();
+        const batchSize = 1000;
 
-        for (const item of comboProducts) {
-            // Handle both structure: Product entity directly OR OrderItem with .product relation
-            const product = item.product || item;
-
-            if (!product.id) continue;
-
-            const components = await this.componentRepo.find({
-                where: { parent_product: { id: product.id } },
+        for (let offset = 0; offset < productIds.length; offset += batchSize) {
+            const batch = await this.componentRepo.find({
+                where: { parent_product: { id: In(productIds.slice(offset, offset + batchSize)) } },
                 relations: ['child_product'],
+                loadRelationIds: { relations: ['parent_product'] },
                 order: { sort_order: 'ASC' }
             });
+            for (const component of batch) {
+                // loadRelationIds populates parent_product with its scalar primary key.
+                const parentId = component.parent_product as unknown as number;
+                const components = componentsByProduct.get(parentId);
+                if (components) components.push(component);
+                else componentsByProduct.set(parentId, [component]);
+            }
+        }
 
+        for (const product of comboProducts) {
+            const components = componentsByProduct.get(Number(product.id)) ?? [];
             if (!product.customer_description && components.length > 0) {
                 product.customer_description = components
                     .map(c => c.child_product?.customer_description || c.child_product?.name || '')

@@ -151,8 +151,8 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                             {discountAmt > 0 && (
                                 <Table.Summary.Row>
                                     <Table.Summary.Cell index={0} colSpan={6} align="right">Chiết khấu:</Table.Summary.Cell>
-                                    <Table.Summary.Cell index={1} align="right" style={{ color: '#cf1322' }}>
-                                        -{discountAmt.toLocaleString()} ₫
+                                    <Table.Summary.Cell index={1} align="right">
+                                        <span style={{ color: '#cf1322' }}>-{discountAmt.toLocaleString()} ₫</span>
                                     </Table.Summary.Cell>
                                 </Table.Summary.Row>
                             )}

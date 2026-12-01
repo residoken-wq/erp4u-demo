@@ -49,15 +49,18 @@ export class AnalyticsService {
 
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 2000);
-            const res = await fetch(`http://ip-api.com/json/${cleanIp}`, { signal: controller.signal });
-            clearTimeout(timeoutId);
-            if (res.ok) {
-                const data = await res.json();
-                if (data.status === 'success') {
-                    if (data.country) visitor.country = data.country;
-                    if (data.city) visitor.city = data.city;
-                    await this.visitorRepo.save(visitor);
+            try {
+                const res = await fetch(`http://ip-api.com/json/${cleanIp}`, { signal: controller.signal });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.status === 'success') {
+                        if (data.country) visitor.country = data.country;
+                        if (data.city) visitor.city = data.city;
+                        await this.visitorRepo.save(visitor);
+                    }
                 }
+            } finally {
+                clearTimeout(timeoutId);
             }
         } catch (error) {
             // Silently fail on timeout or error

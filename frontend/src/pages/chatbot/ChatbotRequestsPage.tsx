@@ -31,6 +31,7 @@ import {
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -182,7 +183,13 @@ const ChatbotRequestsPage: React.FC = () => {
   }, [urlReqId, openDetail]);
 
   // Handle Save
+  const canUpdateChatbot = usePermission('CHATBOT', 'update');
+
   const handleSaveDetail = async () => {
+    if (!canUpdateChatbot) {
+      message.error('Cần quyền CHATBOT:update để cập nhật yêu cầu.');
+      return;
+    }
     if (!detail) return;
     try {
       const values = await form.validateFields();
@@ -408,7 +415,7 @@ const ChatbotRequestsPage: React.FC = () => {
         onClose={closeDrawer}
         loading={detailLoading}
         extra={
-          <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={handleSaveDetail}>
+          <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!canUpdateChatbot} title={!canUpdateChatbot ? 'Cần quyền CHATBOT:update để lưu.' : undefined} onClick={handleSaveDetail}>
             Lưu thay đổi
           </Button>
         }

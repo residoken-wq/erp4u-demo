@@ -46,12 +46,11 @@ test('useDemoMode unit tests (Task P7c6b)', async (t) => {
     };
 
     const isDemo = await loadDemoModeOnce(failingFetcher);
+    // Compute the UI state before the assertion narrows isDemo to false.
+    const demoBannerShown = isDemo === true;
     assert.strictEqual(isDemo, false);
     assert.strictEqual(getCachedDemoMode(), false);
     assert.strictEqual(fetchCalls, 1);
-
-    // UI simulation check
-    const demoBannerShown = isDemo === true;
     assert.strictEqual(demoBannerShown, false);
   });
 

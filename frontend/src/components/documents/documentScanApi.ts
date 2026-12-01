@@ -1,5 +1,5 @@
 import api from '../../utils/api';
-import { mapScanErrorCode } from './documentScanTransformers';
+import { mapScanErrorCode, type ScanWarningItem } from './documentScanTransformers';
 
 export interface DocumentScanResponse {
   id: string;
@@ -13,7 +13,7 @@ export interface DocumentScanResponse {
   sha256: string;
   extracted?: Record<string, any> | null;
   field_confidence?: Record<string, any> | null;
-  warnings?: Array<Record<string, any>> | null;
+  warnings?: ScanWarningItem[] | null;
   suggestions?: Record<string, any> | null;
   error_code?: string | null;
   result_type?: string | null;

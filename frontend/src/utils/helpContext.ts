@@ -12,12 +12,13 @@ function typeRank(type: HelpTopic['type']): number {
 export function getContextHelp(
     pathname: string,
     topics: readonly HelpTopic[],
-    ctx: HelpSearchContext
+    ctx: HelpSearchContext,
+    limit = 5
 ): HelpTopic[] {
     const path = pathname.split(/[?#]/, 1)[0];
     return topics.filter(topic => {
         const pattern = topic.deepLink?.path.split(/[?#]/, 1)[0];
         return Boolean(pattern && matchPath(pattern, path) && canViewHelpTopic(topic, ctx));
     }).sort((a, b) => typeRank(a.type) - typeRank(b.type) || a.id.localeCompare(b.id))
-        .slice(0, 5);
+        .slice(0, limit);
 }

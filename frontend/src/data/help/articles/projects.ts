@@ -80,7 +80,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         summary: "Cập nhật danh sách thành viên có thể xem dự án theo quyền nhóm.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
-        deepLink: { label: "Quản lý Dự án", path: '/projects' },
+        deepLink: { label: "Quản lý Dự án", path: '/projects/:id', fallbackPath: '/projects' },
         steps: [
             // TODO(KH-014 screenshot): PJT-002-step-01-vi.png — /projects/:id, Người quản lý dự án (PROJECTS:view, PROJECTS:update)
             {
@@ -258,7 +258,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         summary: "Đánh dấu mức độ ưu tiên từ màn hình công việc chung.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
-        deepLink: { label: "Công việc chung", path: '/workspace' },
+        deepLink: { label: "Công Việc", path: '/tasks' },
         steps: [
             // TODO(KH-014 screenshot): PJT-007-step-01-vi.png — /workspace, Người dùng tạo công việc
             {

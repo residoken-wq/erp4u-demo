@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, DollarOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 
 const { Option } = Select;
@@ -13,6 +14,7 @@ interface Props {
 }
 
 const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
+    const canPostFinance = usePermission('FINANCE', 'create');
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [viewPayslip, setViewPayslip] = useState<any>(null);
@@ -170,7 +172,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             render: (_: any, r: any) => (
                 <Space size="small">
                     <Button size="small" onClick={() => setViewPayslip(r)}>Xem</Button>
-                    {!r.is_paid && (
+                    {canPostFinance && !r.is_paid && (
                         <Popconfirm title={`Thanh toán ${r.net_salary?.toLocaleString()}đ cho ${r.employee?.full_name}?`} onConfirm={() => handlePay(r)}>
                             <Button size="small" type="primary" icon={<DollarOutlined />}>Thanh toán</Button>
                         </Popconfirm>
