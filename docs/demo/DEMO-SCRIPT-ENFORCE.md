@@ -4,6 +4,7 @@
 - **Nguồn đối chiếu**:
   - 7 nhóm mẫu: [default-group-templates.ts](../../src/auth/default-group-templates.ts)
   - Quyết định Owner đã chốt: [ENFORCE-DECIDE1.md](../../.agent/ref/ENFORCE-DECIDE1.md) (`Q01 = A`, `Q10 = A`, `Q11 = C`, `Q14 = A`)
+  - Quy tắc trạng thái chứng từ đã chốt 02/12/2026: **S1–S7, G1, G2** (kiểm tra trạng thái cha/con, quyền Kho xác nhận xuất kho, tự động cập nhật trạng thái đơn bán)
   - Ma trận rủi ro & trạng thái UI: [ENFORCE-READINESS.md](../ENFORCE-READINESS.md)
 - **Nguyên tắc demo**: Mỗi nhóm chuyên môn chỉ dùng đúng tài khoản thuộc nhóm mẫu tương ứng; không cấp quyền vượt mẫu, không dùng dữ liệu người/khách hàng thật, không ghi mật khẩu vào tài liệu.
 
@@ -16,12 +17,12 @@
 | Nhóm mẫu | Tên hiển thị giả | Email / Username mẫu | Quyền trong mẫu (`src/auth/default-group-templates.ts`) | Vai trò trong kịch bản |
 | --- | --- | --- | --- | --- |
 | `Quản trị` | `Quản trị Test 01` | `quantri.test01@example.com` | Toàn bộ catalog (`:31-42`), `view_cost_price: true` | Thiết lập dữ liệu chuẩn bị; thực hiện thao tác giao thoa ở **Bước 05** (lưu định tuyến nếu chưa có sẵn) và **Bước 09** (tạo phiếu nhập kho nháp từ PO nếu chưa chuẩn bị sẵn) |
-| `Kinh doanh` | `Kinh doanh Test 01` | `kinhdoanh.test01@example.com` | `DASHBOARD:view` (`:47`), `SALES:CRUD` (`:48`), `PROJECTS:CRUD` (`:49`) | Tạo Lead/Khách hàng, Báo giá, chốt Đơn bán (SO), tạo & hoàn tất Phiếu giao hàng |
+| `Kinh doanh` | `Kinh doanh Test 01` | `kinhdoanh.test01@example.com` | `DASHBOARD:view` (`:47`), `SALES:CRUD` (`:48`), `PROJECTS:CRUD` (`:49`) | Tạo Lead/Khách hàng, Báo giá, chốt Đơn bán (SO), tạo Phiếu giao hàng chờ xuất và kiểm tra trạng thái đơn tự cập nhật sau khi Kho xuất |
 | `Sản xuất` | `Sản xuất Test 01` | `sanxuat.test01@example.com` | `DASHBOARD:view` (`:73`), `PRODUCTION:CRUD` (`:74`), `PRODUCT:view` (`:75`), `INVENTORY:view` (`:76`) | Xem định tuyến, lập KHSX (PFO), tính BOM, phân công gia công, sinh PO nháp, tạo & hoàn tất QC, cập nhật tiến độ Kanban PFO |
 | `Mua hàng` | `Mua hàng Test 01` | `muahang.test01@example.com` | `DASHBOARD:view` (`:64`), `PURCHASE:CRUD` (`:65`), `PRODUCT:view` (`:66`) | Kiểm tra, gộp và xác nhận đặt Đơn mua hàng / Gia công (PO) |
 | `Kho` | `Kho Test 01` | `kho.test01@example.com` | `DASHBOARD:view` (`:56`), `INVENTORY:CRUD` (`:57`) | Xác nhận nhập kho NPL/BTP, xuất kho NPL đi gia công, xác nhận xuất kho thành phẩm giao khách |
 | `Kế toán` | `Kế toán Test 01` | `ketoan.test01@example.com` | `DASHBOARD:view` (`:83`), `FINANCE:CRUD` (`:84`), `SALES:view` (`:85`), `PURCHASE:view` (`:86`), `view_cost_price: true` | Xuất hoá đơn VAT nháp trên SO (`FINANCE:update`), ghi nhận thu tiền đơn bán, hạch toán sổ Thu/Chi |
-| `Nhân sự` *(ngoài luồng chính)* | `Nhân sự Test 01` | `nhansu.test01@example.com` | `DASHBOARD:view` (`:93`), `HR:CRUD` (`:94`) | Không tham gia luồng đơn hàng chính; tạo sẵn nếu cần demo bổ sung phân hệ HR |
+| `Nhân sự` *(ngoài luồng chính)* | `Nhân sự Test 01` | `nhansu.test01@example.com` | `DASHBOARD:view` (`:93`), `HR:CRUD` (`:94`) | Không tham gia luồng đơn hàng chính; nếu demo bổ sung HR lưu ý quy tắc **S7** (phiếu lương đã trả không sửa/xóa và khóa chấm công/đơn nghỉ cùng tháng; đơn nghỉ đã duyệt/từ chối không đảo ngược; bài đánh giá 360 chỉ nộp khi đợt `ACTIVE` và chưa nộp) |
 
 ### 1.2. Dữ liệu mẫu & cấu hình cần chuẩn bị sẵn
 
@@ -141,6 +142,7 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 - **API ghi**: `PUT /purchasing/:id` ([PurchasingPage.tsx:777](../../frontend/src/pages/PurchasingPage.tsx#L777))
 - **Quyền decorator controller**: `@Perm('PURCHASE', 'update')` ([purchasing.controller.ts:52-53](../../src/purchasing/purchasing.controller.ts#L52-L53))
 - **Đối chiếu template**: **CÓ** — nhóm `Mua hàng` có `PURCHASE: can_create: true, can_update: true` ([default-group-templates.ts:65](../../src/auth/default-group-templates.ts#L65)).
+- **Lưu ý S4**: Theo quy tắc trạng thái nhập kho (**S4**), PO bắt buộc phải được chuyển sang `CONFIRMED`, `ORDERED` hoặc `PARTIAL_DELIVERED` ở bước này thì Kho mới xác nhận nhập kho được ở Bước 10 (PO còn `DRAFT` hoặc `SENT` sẽ bị chặn xác nhận nhập).
 - **Lưu ý quan trọng**: Trên `/purchasing`, `Mua hàng Test 01` **không thấy** các nút `Tạo Phiếu Kho` ([PurchasingPage.tsx:1157](../../frontend/src/pages/PurchasingPage.tsx#L1157)), `+ Tạo Phiếu Kho (Theo Form)` ([PurchasingPage.tsx:1670](../../frontend/src/pages/PurchasingPage.tsx#L1670)) và `Xuất Kho NPL` ([PurchasingPage.tsx:659](../../frontend/src/pages/PurchasingPage.tsx#L659)) vì các nút này được gate theo `canCreateInventory` / `canViewInventory` (`INVENTORY:create/view` tại [PurchasingPage.tsx:31](../../frontend/src/pages/PurchasingPage.tsx#L31)).
 
 ---
@@ -166,6 +168,7 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 - **API ghi**: `POST /inventory/goods-receipt/:id/confirm` ([InventoryPage.tsx:314](../../frontend/src/pages/InventoryPage.tsx#L314))
 - **Quyền decorator controller**: `@Perm('INVENTORY', 'create')` ([inventory.controller.ts:91-92](../../src/inventory/inventory.controller.ts#L91-L92))
 - **Đối chiếu template**: **CÓ** — nhóm `Kho` có `INVENTORY: can_create: true` ([default-group-templates.ts:57](../../src/auth/default-group-templates.ts#L57)).
+- **Lưu ý S4**: Chỉ xác nhận nhập kho được khi PO gắn kèm ở `CONFIRMED`, `ORDERED` hoặc `PARTIAL_DELIVERED` (chặn `DRAFT`, `SENT`, `DELIVERED`, `COMPLETED`, `CANCELLED`). Riêng phiếu nhập nháp (`DRAFT`) vẫn xóa được kể cả khi PO đã đóng hoặc hủy.
 
 #### Bước 11: Xác nhận Xuất kho NPL đi sản xuất / gia công
 - **Người diễn**: `Kho Test 01` (nhóm `Kho`)
@@ -174,6 +177,7 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
   1. Trên PXK trạng thái `Nháp` (được sinh từ PFO ở Bước 07), bấm `Xác nhận xuất` ([InventoryPage.tsx:1024](../../frontend/src/pages/InventoryPage.tsx#L1024)) → chọn nhà gia công `Xưởng Gia Công Demo 01` → bấm `Xác nhận` ([InventoryPage.tsx:1750](../../frontend/src/pages/InventoryPage.tsx#L1750)) → API `POST /inventory/goods-issue/:id/confirm` ([InventoryPage.tsx:537](../../frontend/src/pages/InventoryPage.tsx#L537)) — quyền `@Perm('INVENTORY', 'create')` ([inventory.controller.ts:196-197](../../src/inventory/inventory.controller.ts#L196-L197)).
   2. Trên phiếu `Đã duyệt (Chờ giao)`, bấm `Đã giao NCC` ([InventoryPage.tsx:1037](../../frontend/src/pages/InventoryPage.tsx#L1037)) → API `POST /inventory/goods-issue/:id/delivered` ([InventoryPage.tsx:1030](../../frontend/src/pages/InventoryPage.tsx#L1030)) — quyền `@Perm('INVENTORY', 'create')` ([inventory.controller.ts:202-203](../../src/inventory/inventory.controller.ts#L202-L203)).
 - **Đối chiếu template**: **CÓ** — nhóm `Kho` có `INVENTORY: can_create: true` ([default-group-templates.ts:57](../../src/auth/default-group-templates.ts#L57)).
+- **Lưu ý S5**: Thao tác xác nhận xuất và đánh dấu đã giao chỉ hợp lệ khi PFO chưa qua giai đoạn sản xuất (chưa sang `READY_TO_SHIP`/`RECEIVING`/`RECONCILIATION`/`CLOSED`) và PO liên kết không ở `DRAFT`/`COMPLETED`/`CANCELLED`. Sau khi đã `CONFIRMED`/`DELIVERED`, không thể đổi PFO/PO/NCC hoặc xóa PXK NPL (nếu xuất sai phải lập phiếu nhập hoàn trả NPL; chỉ phiếu `DRAFT` mới xóa được).
 - **Ghi chú nhanh**: Nếu cần bổ sung nhanh tồn kho thành phẩm `SP-DEMO-01` để trình diễn xuất giao khách ở Bước 14, `Kho Test 01` bấm `Điều Chỉnh Kho` ([InventoryPage.tsx:840](../../frontend/src/pages/InventoryPage.tsx#L840)) gọi `POST /inventory/adjust` ([InventoryPage.tsx:177](../../frontend/src/pages/InventoryPage.tsx#L177), `@Perm('INVENTORY', 'create')` tại [inventory.controller.ts:29-31](../../src/inventory/inventory.controller.ts#L29-L31)).
 
 ---
@@ -188,6 +192,7 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
   2. Mở chi tiết phiếu QC → bấm `🔍 Bắt đầu Kiểm Tra` ([QCPage.tsx:437](../../frontend/src/pages/QCPage.tsx#L437)) → API `POST /qc/:id/start` ([QCPage.tsx:110](../../frontend/src/pages/QCPage.tsx#L110), `@Perm('PRODUCTION', 'create')` tại [qc.controller.ts:56-57](../../src/qc/qc.controller.ts#L56-L57)) → bấm `✅ Hoàn thành` ([QCPage.tsx:442](../../frontend/src/pages/QCPage.tsx#L442)) → API `POST /qc/:id/complete` ([QCPage.tsx:171](../../frontend/src/pages/QCPage.tsx#L171), `@Perm('PRODUCTION', 'create')` tại [qc.controller.ts:62-63](../../src/qc/qc.controller.ts#L62-L63)).
   3. Tại `/planning` tab `Kanban Theo Dõi (PFO)` ([PlanningPage.tsx:315-318](../../frontend/src/pages/PlanningPage.tsx#L315-L318)): kéo thẻ PFO sang cột `Hoàn thành` và xác nhận → API `PUT /planning/pfo/:id/status` ([PfoKanbanBoard.tsx:170](../../frontend/src/components/planning/PfoKanbanBoard.tsx#L170), `@Perm('PRODUCTION', 'update')` tại [planning.controller.ts:101-102](../../src/planning/planning.controller.ts#L101-L102)).
 - **Đối chiếu template**: **CÓ** — nhóm `Sản xuất` có `PRODUCTION: can_create: true, can_update: true` ([default-group-templates.ts:74](../../src/auth/default-group-templates.ts#L74)).
+- **Lưu ý S5**: Chỉ kéo thẻ PFO sang `Hoàn thành` (`CLOSED`) **sau khi** Kho đã hoàn tất xuất NPL ở Bước 11; khi PFO đã sang giai đoạn sau sản xuất (`READY_TO_SHIP`/`RECEIVING`/`RECONCILIATION`/`CLOSED`), mọi thao tác xác nhận xuất NPL còn lại trên PFO sẽ bị khóa.
 - **⚠ Lý do & cách diễn tại `/qc`**: Nhóm `Sản xuất` **không có** `PURCHASE:view` ([default-group-templates.ts:70-78](../../src/auth/default-group-templates.ts#L70-L78)), nên tab `🛒 Danh sách PO GC Cần QC` ẩn đi, ô `Liên kết Đơn Mua / Gia công (PO)` bị khóa (`disabled={!!selectedPO || poUnavailable}`, [QCPage.tsx:32, 91-92, 236-263, 376](../../frontend/src/pages/QCPage.tsx#L32)). Khi demo, dùng nút `Tạo Phiếu QC` và chọn NCC từ lookup (`/lookups/suppliers`) thay vì liên kết PO.
 
 ---
@@ -197,41 +202,47 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 #### Bước 13: Tạo Phiếu Giao Hàng (Phiếu xuất kho bán hàng) trên SO
 - **Người diễn**: `Kinh doanh Test 01` (nhóm `Kinh doanh`) — **đổi người diễn** từ `Sản xuất` sang `Kinh doanh` *(vì Sản xuất ở `/planning` không có `SALES:create`, theo Q09)*
 - **Màn hình (route)**: `/orders` ([App.tsx:617](../../frontend/src/App.tsx#L617)) → mở chi tiết SO → tab `4. Giao hàng` ([SalesOrderDetail.tsx:1954](../../frontend/src/components/SalesOrderDetail.tsx#L1954))
-- **Nút bấm**: Bấm `Tạo Phiếu Xuất Kho` ([SalesDeliveries.tsx:2240, 2254](../../frontend/src/components/sales/SalesDeliveries.tsx#L2240)) → chọn loại phiếu `Chính thức (Xuất kho)` ([SalesDeliveries.tsx:2714](../../frontend/src/components/sales/SalesDeliveries.tsx#L2714)), kiểm tra địa chỉ & số lượng giao → bấm `OK` ([SalesDeliveries.tsx:2667](../../frontend/src/components/sales/SalesDeliveries.tsx#L2667))
+- **Nút bấm**: Bấm `Tạo Phiếu Xuất Kho` ([SalesDeliveries.tsx:2240, 2254](../../frontend/src/components/sales/SalesDeliveries.tsx#L2240)) → chọn loại phiếu `Chính thức (Xuất kho)` (`PENDING_EXPORT`, [SalesDeliveries.tsx:2714](../../frontend/src/components/sales/SalesDeliveries.tsx#L2714)), kiểm tra địa chỉ & số lượng giao → bấm `OK` ([SalesDeliveries.tsx:2667](../../frontend/src/components/sales/SalesDeliveries.tsx#L2667))
 - **API ghi**: `POST /sales/:id/delivery` ([SalesDeliveries.tsx:1818](../../frontend/src/components/sales/SalesDeliveries.tsx#L1818))
 - **Quyền decorator controller**: `@Perm('SALES', 'create')` ([sales.controller.ts:173-174](../../src/sales/sales.controller.ts#L173-L174))
 - **Đối chiếu template**: **CÓ** — nhóm `Kinh doanh` có `SALES: can_create: true` ([default-group-templates.ts:48](../../src/auth/default-group-templates.ts#L48)).
+- **Lưu ý G1 & S1**: Kinh doanh chỉ tạo phiếu `DRAFT` hoặc `PENDING_EXPORT` (và duyệt phiếu `DRAFT` sang `PENDING_EXPORT` khi cần), không thể đặt trực tiếp sang `SHIPPED`. Sau khi Kho xuất ở Bước 14, phiếu giao không còn xóa hoặc sửa danh sách/số lượng hàng được.
 - **Lưu ý Q04 / Q05**: Khi tạo phiếu giao, ô chọn `Mẫu quy cách có sẵn` bị khóa nếu thiếu `PRODUCT:view` (`SalesDeliveries.tsx:107, 3085-3086`); có thể bỏ qua bước chọn mẫu hoặc nhập tay kích thước kiện nếu cần. Không cần bấm đẩy đơn GHTK/Lalamove thật nếu không có sandbox/token hãng vận chuyển.
 
-#### Bước 14: Xác nhận Xuất kho Thành phẩm theo Phiếu giao hàng
+#### Bước 14: Xác nhận Xuất kho Thành phẩm theo Phiếu giao hàng *(chuyển `SHIPPED` theo G1 & tự cập nhật SO theo G2)*
 - **Người diễn**: `Kho Test 01` (nhóm `Kho`) — **đổi người diễn** từ `Kinh doanh` sang `Kho`
 - **Màn hình (route)**: `/inventory` ([App.tsx:604](../../frontend/src/App.tsx#L604)) → tab `Yêu cầu Xuất kho` ([InventoryPage.tsx:872](../../frontend/src/pages/InventoryPage.tsx#L872))
 - **Nút bấm**: Bấm `Xuất Kho` ([InventoryPage.tsx:930](../../frontend/src/pages/InventoryPage.tsx#L930)) trên dòng PXK của SO → xác nhận `Xác nhận đủ hàng và xuất kho?` ([InventoryPage.tsx:929](../../frontend/src/pages/InventoryPage.tsx#L929))
 - **API ghi**: `POST /inventory/deliveries/:id/confirm` ([InventoryPage.tsx:336](../../frontend/src/pages/InventoryPage.tsx#L336))
 - **Quyền decorator controller**: `@Perm('INVENTORY', 'create')` ([inventory.controller.ts:116-117](../../src/inventory/inventory.controller.ts#L116-L117))
 - **Đối chiếu template**: **CÓ** — nhóm `Kho` có `INVENTORY: can_create: true` ([default-group-templates.ts:57](../../src/auth/default-group-templates.ts#L57)).
+- **Hiệu lực G1 & G2**: Đây là thao tác **duy nhất** chuyển phiếu giao từ `PENDING_EXPORT` sang `SHIPPED` (Đã xuất/Đã giao), đồng thời trừ tồn kho thành phẩm, giải phóng `booking_stock`/`approved_booking_stock`, ghi giao dịch giá vốn (`GOODS_ISSUE_PRODUCT`) và **tự động cập nhật trạng thái đơn bán (SO)** sang `PARTIAL_DELIVERY` (nếu xuất một phần) hoặc `DELIVERED` (nếu đã xuất đủ theo tổng số lượng đặt). Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang `SHIPPED`.
 
-#### Bước 15: Cập nhật trạng thái Đã giao hàng trên SO
+#### Bước 15: Kiểm tra trạng thái Đơn hàng & Phiếu giao tự cập nhật sau xuất kho *(theo G1, G2, S1)*
 - **Người diễn**: `Kinh doanh Test 01` (nhóm `Kinh doanh`) — **đổi người diễn** từ `Kho` sang `Kinh doanh`
-- **Màn hình (route)**: `/orders` ([App.tsx:617](../../frontend/src/App.tsx#L617)) → mở chi tiết SO → tab `4. Giao hàng` ([SalesOrderDetail.tsx:1954](../../frontend/src/components/SalesOrderDetail.tsx#L1954))
-- **Nút bấm**: Bấm icon `Sửa phiếu` ([SalesDeliveries.tsx:2624](../../frontend/src/components/sales/SalesDeliveries.tsx#L2624)) → đổi `Trạng thái phiếu` sang `Đã giao hàng / Đã báo khách` (`SHIPPED`, [SalesDeliveries.tsx:2805](../../frontend/src/components/sales/SalesDeliveries.tsx#L2805)) → bấm `OK` ([SalesDeliveries.tsx:2667](../../frontend/src/components/sales/SalesDeliveries.tsx#L2667))
-- **API ghi**: `PUT /sales/delivery/:deliveryId` ([SalesDeliveries.tsx:1815](../../frontend/src/components/sales/SalesDeliveries.tsx#L1815))
-- **Quyền decorator controller**: `@Perm('SALES', 'update')` ([sales.controller.ts:177-178](../../src/sales/sales.controller.ts#L177-L178))
-- **Đối chiếu template**: **CÓ** — nhóm `Kinh doanh` có `SALES: can_update: true` ([default-group-templates.ts:48](../../src/auth/default-group-templates.ts#L48)).
+- **Màn hình (route)**: `/orders` ([App.tsx:617](../../frontend/src/App.tsx#L617)) → mở chi tiết SO → xem trạng thái trên đầu drawer SO và tab `4. Giao hàng` ([SalesOrderDetail.tsx:1954](../../frontend/src/components/SalesOrderDetail.tsx#L1954))
+- **Thao tác trình diễn**:
+  1. Đối chiếu trạng thái SO trên đầu drawer đã tự động chuyển sang `Đã giao hàng` (`DELIVERED`, hoặc `Giao 1 phần` / `PARTIAL_DELIVERY` nếu mới xuất một phần) ngay sau Bước 14 của Kho (**G2**).
+  2. Mở tab `4. Giao hàng`: kiểm tra dòng phiếu giao đã ở trạng thái đã xuất (`SHIPPED`) do Kho xác nhận ở Bước 14 (**G1**).
+  3. *(Tùy chọn nếu cần bổ sung ghi chú/đính kèm giao nhận)*: Bấm icon `Sửa phiếu` ([SalesDeliveries.tsx:2624](../../frontend/src/components/sales/SalesDeliveries.tsx#L2624)) để thấy phần trạng thái phiếu và danh sách/số lượng hàng đã khóa sau khi xuất kho (**S1, G1**); chỉ cập nhật ghi chú/đính kèm hoặc thông tin giao nhận nếu đơn chưa `COMPLETED`/`CANCELLED` (`PUT /sales/delivery/:deliveryId`, `@Perm('SALES', 'update')` tại [sales.controller.ts:177-178](../../src/sales/sales.controller.ts#L177-L178)).
+- **API**: Chỉ đọc khi kiểm tra trạng thái; `PUT /sales/delivery/:deliveryId` chỉ dùng cho ghi chú/thông tin giao nhận (không còn hợp lệ để Kinh doanh tự đặt `SHIPPED`).
+- **Đối chiếu template**: **CÓ** — nhóm `Kinh doanh` có `SALES: can_view: true, can_update: true` ([default-group-templates.ts:48](../../src/auth/default-group-templates.ts#L48)).
+- **Lưu ý S1 & S3**: Sau khi phiếu đã xuất kho, nút `Xóa` phiếu giao bị vô hiệu hóa (nếu xuất sai phải lập phiếu trả hàng). Nếu có vận đơn GHTK/Lalamove, đơn ở `DELIVERED` (và cả sau khi `COMPLETED`) vẫn đồng bộ được vận đơn và lập/cập nhật phiếu chi cước `DRAFT`.
 
 ---
 
 ### Giai đoạn 7 — Hoá đơn VAT & Thu tiền (`Kế toán Test 01` · nhóm `Kế toán`)
 
-#### Bước 16: Phát hành Hoá đơn VAT nháp (và gửi email hoá đơn) trên SO *(theo Q11 = C)*
+#### Bước 16: Phát hành Hoá đơn VAT nháp (và đồng bộ trạng thái / gửi email hoá đơn) trên SO *(theo Q11 = C & S6)*
 - **Người diễn**: `Kế toán Test 01` (nhóm `Kế toán`) — **đổi người diễn** từ `Kinh doanh` sang `Kế toán`
-- **Màn hình (route)**: `/orders` ([App.tsx:617](../../frontend/src/App.tsx#L617)) → mở chi tiết SO → tab `1. Thông tin chung & Sản phẩm` mục `Tích Hợp EasyInvoice` ([SalesOrderDetail.tsx:1740](../../frontend/src/components/SalesOrderDetail.tsx#L1740))
+- **Màn hình (route)**: `/orders` ([App.tsx:617](../../frontend/src/App.tsx#L617)) → mở chi tiết SO → tab `2. Hợp đồng & Hóa đơn` (hoặc mục `Tích Hợp EasyInvoice` tại [SalesOrderDetail.tsx:1740](../../frontend/src/components/SalesOrderDetail.tsx#L1740))
 - **Nút bấm**:
-  1. Bấm `Tạo Hóa Đơn Nháp` ([SalesOrderDetail.tsx:1762-1769](../../frontend/src/components/SalesOrderDetail.tsx#L1762-L1769)) → kiểm tra thông tin người mua & danh sách hàng hoá → bấm `Xác nhận Tạo HĐ` ([SalesOrderDetail.tsx:2239-2241](../../frontend/src/components/SalesOrderDetail.tsx#L2239-L2241)) → API `POST /sales/:id/issue-vat-invoice` ([SalesOrderDetail.tsx:228](../../frontend/src/components/SalesOrderDetail.tsx#L228)).
-  2. *(Tùy chọn)* Bấm icon `Gửi Email HĐ cho KH` ([SalesOrderDetail.tsx:1882-1886](../../frontend/src/components/SalesOrderDetail.tsx#L1882-L1886)) → API `POST /sales/:id/vat-invoice-email` ([SalesOrderDetail.tsx:317](../../frontend/src/components/SalesOrderDetail.tsx#L317)).
+  1. Khi mở tab hóa đơn, hệ thống chỉ đọc dữ liệu đã lưu (`GET /sales/:id/vat-invoice-status`, không tự ghi đè DB theo **S6**).
+  2. Bấm `Tạo Hóa Đơn Nháp` ([SalesOrderDetail.tsx:1762-1769](../../frontend/src/components/SalesOrderDetail.tsx#L1762-L1769)) → kiểm tra thông tin người mua & danh sách hàng hoá → bấm `Xác nhận Tạo HĐ` ([SalesOrderDetail.tsx:2239-2241](../../frontend/src/components/SalesOrderDetail.tsx#L2239-L2241)) → API `POST /sales/:id/issue-vat-invoice` ([SalesOrderDetail.tsx:228](../../frontend/src/components/SalesOrderDetail.tsx#L228)).
+  3. *(Tùy chọn)* Bấm `Kiểm tra trạng thái HĐ này` / `Đồng bộ tất cả trạng thái` ([SalesOrderDetail.tsx:1754, 1872](../../frontend/src/components/SalesOrderDetail.tsx#L1754)) để gọi `POST /sales/:id/vat-invoice-status/sync` cập nhật và lưu trạng thái từ EasyInvoice (**S6**), hoặc bấm icon `Gửi Email HĐ cho KH` ([SalesOrderDetail.tsx:1882-1886](../../frontend/src/components/SalesOrderDetail.tsx#L1882-L1886)) → API `POST /sales/:id/vat-invoice-email` ([SalesOrderDetail.tsx:317](../../frontend/src/components/SalesOrderDetail.tsx#L317)).
 - **Quyền decorator controller**: `@AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])` & `@RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])` ([sales.controller.ts:190-192, 211-213](../../src/sales/sales.controller.ts#L190-L192))
 - **Đối chiếu template**: **CÓ** — nhóm `Kế toán` có `FINANCE: can_update: true` ([default-group-templates.ts:84](../../src/auth/default-group-templates.ts#L84)) và `SALES: can_view: true` ([default-group-templates.ts:85](../../src/auth/default-group-templates.ts#L85)); UI gate `canManageVatInvoices` khớp tại [SalesOrderDetail.tsx:75-76](../../frontend/src/components/SalesOrderDetail.tsx#L75-L76).
-- **Lưu ý Q10 = A**: Khi mở drawer SO, `Kế toán Test 01` chỉ xem thông tin đơn và thao tác khối VAT / Thanh toán; các nút sửa đơn, hoàn tất đơn, tạo dự án, tạo giao hàng đều không khả dụng.
+- **Lưu ý Q10 = A & S6**: Khi mở drawer SO, `Kế toán Test 01` chỉ xem thông tin đơn và thao tác khối VAT / Thanh toán; các nút sửa đơn, hoàn tất đơn, tạo dự án, tạo giao hàng đều không khả dụng. Thao tác đồng bộ trạng thái VAT chỉ chạy khi người có `SALES:update` hoặc `FINANCE:update` bấm nút kiểm tra/đồng bộ.
 
 #### Bước 17: ⚠ Ghi nhận Thu tiền (Thanh toán đơn bán) trên SO *(Q02 chưa có quyết định Owner — kịch bản giả định giữ quyền hiện tại: Kế toán thu tiền)*
 - **Người diễn**: `Kế toán Test 01` (nhóm `Kế toán`)
@@ -240,6 +251,7 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 - **API ghi**: `POST /finance/payment` ([SalesPayments.tsx:101](../../frontend/src/components/sales/SalesPayments.tsx#L101)) *(và `PUT /finance/transactions/:id` nếu xác nhận từ nháp tại [SalesPayments.tsx:161](../../frontend/src/components/sales/SalesPayments.tsx#L161))*
 - **Quyền decorator controller**: `@Perm('FINANCE', 'create')` ([finance.controller.ts:89-90](../../src/finance/finance.controller.ts#L89-L90)) và `@Perm('FINANCE', 'update')` & `@RequirePermission('FINANCE', 'can_update')` ([finance.controller.ts:34](../../src/finance/finance.controller.ts#L34))
 - **Đối chiếu template**: **CÓ** — nhóm `Kế toán` có `FINANCE: can_create: true, can_update: true` ([default-group-templates.ts:84](../../src/auth/default-group-templates.ts#L84)).
+- **Lưu ý S2**: Thu tiền khi SO đang ở `DELIVERED` (chưa `COMPLETED`) vẫn hợp lệ; nếu SO đã `COMPLETED` hoặc `CANCELLED`, hệ thống chặn duyệt/xóa hoặc sửa số tiền giao dịch gắn đơn.
 - **⚠ Lưu ý khi nhập số tiền thu**: Nếu nhập số tiền **vượt quá `Còn lại`** và chọn `Tạo Credit (cấn trừ đơn khác)`, nút `Lưu Đã Thu Tiền` sẽ bị vô hiệu hoá (`disabled`) vì `POST /customers/:id/credits` yêu cầu `SALES:create` ([SalesPayments.tsx:26, 79, 498, 528](../../frontend/src/components/sales/SalesPayments.tsx#L26); [customers.controller.ts:91-92](../../src/customers/customers.controller.ts#L91-L92)). Cách diễn an toàn: nhập đúng số tiền `≤ Còn lại` (hoặc chọn `Hoàn tiền mặt` dùng `POST /finance/transactions` nếu minh họa thu dư).
 
 #### Bước 18: Đối chiếu & Hạch toán Sổ Thu/Chi trên Tài chính
@@ -249,6 +261,7 @@ Tất cả dữ liệu tạo trước bằng `Quản trị Test 01` (hoặc scri
 - **API ghi**: `PUT /finance/transactions/:id` ([FinancePage.tsx:292](../../frontend/src/pages/FinancePage.tsx#L292))
 - **Quyền decorator controller**: `@Perm('FINANCE', 'update')` & `@RequirePermission('FINANCE', 'can_update')` ([finance.controller.ts:34](../../src/finance/finance.controller.ts#L34))
 - **Đối chiếu template**: **CÓ** — nhóm `Kế toán` có `FINANCE: can_update: true` ([default-group-templates.ts:84](../../src/auth/default-group-templates.ts#L84)).
+- **Lưu ý S2 & S3**: Sau khi giao dịch đã hạch toán (`is_accounting = true`), hoặc sau khi Kinh doanh chuyển SO sang `COMPLETED`, giao dịch không còn sửa được số tiền/loại/tham chiếu hay xóa được (chỉ sửa được ghi chú/diễn giải/đính kèm; nếu sai số liệu phải lập bút toán điều chỉnh mới). Riêng việc đồng bộ vận đơn GHTK/Lalamove và lập/cập nhật phiếu chi cước `DRAFT` vẫn thực hiện bình thường sau khi đơn `DELIVERED`/`COMPLETED` (**S3**).
 - *(Kết thúc luồng: nếu muốn chuyển trạng thái Đơn hàng sang `Hoàn thành` (`COMPLETED`), bàn giao lại cho `Kinh doanh Test 01` mở `/orders` bấm `Hoàn tất đơn hàng` tại [SalesOrderDetail.tsx:1312](../../frontend/src/components/SalesOrderDetail.tsx#L1312) → `PUT /sales/:id` với `SALES:update`.)*
 
 ---
