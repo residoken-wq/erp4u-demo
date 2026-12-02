@@ -93,13 +93,13 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '4. Xác nhận xuất hàng',
                 description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
-                warning: 'Phiếu phải ở trạng thái chờ xuất. Nếu phiếu đã xử lý, kiểm tra kết quả trước khi thử lại.',
+                warning: 'Kho chỉ xác nhận phiếu đang chờ xuất của SO còn đủ điều kiện. Khi xuất thành công, hệ thống tự cập nhật trạng thái giao của SO theo lượng đã xuất.',
             },
             // TODO(KH-014 screenshot): BP-001-step-05-vi.png — /orders, Kế toán
             {
                 title: '5. Ghi nhận tiền đã thu',
                 description: 'Trên SO, chọn “Thêm thanh toán” và “Lưu Đã Thu Tiền” khi đã nhận tiền. Đối chiếu lịch sử và số còn phải thu theo BP-005.',
-                warning: 'Khoản nháp chưa được tính là đã thu. Thu một phần để lại trạng thái PARTIAL_PAID.',
+                warning: 'Khoản nháp chưa được tính là đã thu. Khi duyệt phiếu, hệ thống tự cập nhật trạng thái thanh toán. SO đã hoàn thành còn nợ vẫn lập và duyệt được phiếu thu mới.',
             },
         ],
     },
@@ -174,7 +174,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-002-step-03-vi.png — /inventory, Nhân viên kho
             {
                 title: '3. Xác nhận nhập hàng',
-                description: 'Mở “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, kiểm tra lượng và chọn “Xác nhận Nhập Kho”. Kho đối chiếu tồn và nhật ký theo BP-004. Mua hàng kiểm tra PO được cập nhật theo lượng đã nhập.',
+                description: 'Mở “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, kiểm tra lượng và chọn “Xác nhận Nhập Kho”. Kho đối chiếu tồn và nhật ký theo BP-004. Mua hàng kiểm tra PO được cập nhật theo lượng đã nhập. Nếu PO bị hủy, phiếu nhập nháp và phiếu xuất NPL nháp đi kèm tự hủy.',
                 warning: 'Nếu nhận chưa đủ, PO có thể ở PARTIAL_DELIVERED. Nếu phát hiện sai trên phiếu còn nháp, kiểm tra trước khi xác nhận. Phiếu đã xử lý sẽ bị chặn khi xác nhận lại.',
             },
             // TODO(KH-014 screenshot): BP-002-step-04-vi.png — /purchasing, Kế toán
@@ -378,7 +378,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-005-step-02-vi.png — /orders, Kế toán ghi thu
             {
                 title: '2. Ghi đúng khoản đã nhận vào SO',
-                description: 'Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Lưu Đã Thu Tiền”. Xác nhận giao dịch mới xuất hiện trên đúng SO.',
+                description: 'Mở SO và đối chiếu “Lịch sử thanh toán” trước khi chọn “Thêm thanh toán”. Nhập số thực nhận và chọn “Lưu Đã Thu Tiền”. Kiểm tra phiếu xuất hiện trên đúng SO và trạng thái thanh toán đã cập nhật. Với SO đã hoàn thành còn nợ, Kế toán vẫn lập và duyệt được phiếu thu mới. Đơn đã hủy không thu được.',
                 warning: 'Nếu mới lập yêu cầu thu, dùng “Tạo Nháp (Lấy QR)”. Khoản nháp chưa được cộng vào số đã thu.',
             },
             // TODO(KH-014 screenshot): BP-005-step-03-vi.png — /finance, Kế toán đối chiếu

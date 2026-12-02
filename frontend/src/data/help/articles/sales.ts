@@ -270,7 +270,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Nhập lý do và xác nhận",
-                description: "Trong “Xác nhận hủy đơn hàng”, nhập lý do vào “Nhập lý do hủy đơn...” rồi chọn “Xác nhận Hủy”. Kiểm tra thông báo “Đã hủy đơn hàng” và trạng thái CANCELLED.",
+                description: "Trong “Xác nhận hủy đơn hàng”, nhập lý do vào “Nhập lý do hủy đơn...” rồi chọn “Xác nhận Hủy”. Kiểm tra thông báo “Đã hủy đơn hàng” và trạng thái CANCELLED. Hệ thống giải phóng hàng đang giữ cho đơn và tự xóa hóa đơn VAT nháp của đơn.",
                 warning: "Máy chủ từ chối hủy đơn đã hoàn thành hoặc đã giao hàng. Nếu gặp “Lỗi khi hủy đơn”, kiểm tra lại trạng thái và quyền.",
             },
         ],
@@ -327,7 +327,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "3. Kiểm tra nghiệp vụ liên quan",
-                description: "Mở “3. Thanh toán” để đối chiếu khoản đã thu và “4. Giao hàng” để kiểm tra phiếu xuất. Dùng lịch sử hoạt động để xem các thao tác đã ghi nhận.",
+                description: "Mở “3. Thanh toán” để đối chiếu khoản đã thu và “4. Giao hàng” để kiểm tra phiếu xuất. Dùng lịch sử hoạt động để xem các thao tác đã ghi nhận. “Giao 1 phần” và “Đã giao hàng” do hệ thống cập nhật khi Kho xác nhận xuất. Để hủy đơn còn đủ điều kiện, dùng “Hủy Đơn” theo SAL-009.",
             },
         ],
     },
@@ -710,7 +710,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "3. Kiểm tra khoản thu",
-                description: "Sau “Đã lưu thanh toán!”, kiểm tra dòng “Đã Thu” và tổng “Đã TT” trong lịch sử.",
+                description: "Sau “Đã lưu thanh toán!”, kiểm tra dòng “Đã Thu”, tổng “Đã TT” và trạng thái thanh toán do hệ thống cập nhật. Với khoản công nợ sau giao, xem FIN-006.",
             },
         ],
     },
@@ -822,7 +822,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "3. Lưu và kiểm tra",
-                description: "Xác nhận trong hộp thoại “Tạo Phiếu Xuất Kho” rồi kiểm tra phiếu trong danh sách giao hàng của đơn. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng.",
+                description: "Xác nhận trong hộp thoại “Tạo Phiếu Xuất Kho” rồi kiểm tra phiếu trong danh sách giao hàng của đơn. Bàn giao phiếu chính thức cho Kho xác nhận xuất theo INV-019. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng.",
             },
         ],
     },

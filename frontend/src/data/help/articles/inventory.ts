@@ -412,7 +412,11 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. So sánh thông tin đặt và giao',
-                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” hoặc “Đã giao đủ” cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
+                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” hoặc “Đã giao đủ” cho biết tình trạng PO, còn lượng nhập kho chỉ được ghi nhận qua phiếu nhập do Kho xác nhận.',
+            },
+            {
+                title: '3. Kiểm tra phiếu đi kèm khi hủy PO',
+                description: 'Nếu cần hủy một PO còn đủ điều kiện, dùng “Hủy PO” và xác nhận. Kiểm tra trạng thái PO và các phiếu liên kết. Phiếu nhập nháp và phiếu xuất nguyên phụ liệu (NPL) nháp đi kèm tự hủy.',
             },
         ],
     },
@@ -476,7 +480,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-013-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
                 title: '1. Tạo phiếu nhập nháp từ PO',
-                description: 'Mở mã PO NPL và bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương.',
+                description: 'Mở mã PO NPL và bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này.',
             },
             // TODO(KH-014 screenshot): INV-013-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
@@ -594,11 +598,11 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-019-step-01-vi.png — /inventory, Nhân viên kho
             {
                 title: '1. Mở phiếu chờ xuất',
-                description: 'Trong “Yêu cầu Xuất kho”, mở rộng phiếu của Khách hàng Test 01 và đối chiếu SKU, số lượng cùng số liệu tồn dùng để xuất.',
+                description: 'Trong “Yêu cầu Xuất kho”, mở rộng phiếu của Khách hàng Test 01 và đối chiếu SKU, số lượng cùng số liệu tồn dùng để xuất. Kiểm tra trạng thái SO trước khi thao tác. Kho không thể xác nhận xuất phiếu của đơn đã hủy hoặc đã hoàn thành.',
             },
             {
                 title: '2. Xác nhận xuất kho',
-                description: 'Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Hệ thống xuất từ kho thành phẩm và chuyển phiếu sang SHIPPED. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.',
+                description: 'Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Hệ thống xuất từ kho thành phẩm và chuyển phiếu sang SHIPPED. Kiểm tra phiếu ở “Phiếu Xuất kho”. Khi Kho xác nhận xuất, hệ thống tự cập nhật SO thành “Giao 1 phần” hoặc “Đã giao hàng” theo số lượng đã xuất. Nếu phiếu không còn chờ xuất, tải lại danh sách để kiểm tra.',
             },
         ],
     },

@@ -377,7 +377,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         category: 'SALES',
         categoryName: 'Bán hàng',
         tags: ['Bán hàng', 'Xử lý lỗi'],
-        summary: 'Hướng dẫn xử lý: không hủy được đơn đã hoàn thành hoặc đã giao.',
+        summary: 'Kiểm tra điều kiện hủy đơn và tìm hiểu vì sao không chọn được trạng thái giao.',
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         packages: [PackageKey.SALES],
@@ -400,7 +400,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-012-step-01-vi.png — /orders, Nhân viên bán hàng
             {
                 title: '1. Khi gặp “Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng”',
-                description: 'Nếu thao tác “Hủy Đơn” bị chặn, đối chiếu trạng thái của đơn và phiếu giao. Chuyển mã đơn cho bộ phận bán hàng và kho để xác định cách xử lý chứng từ đã giao.',
+                description: 'Nếu thao tác “Hủy Đơn” bị chặn, đối chiếu trạng thái của đơn và phiếu giao. Đơn đã giao hoặc đã hoàn thành không thể hủy. Với đơn còn đủ điều kiện, dùng “Hủy Đơn” theo SAL-009. Hệ thống giải phóng hàng giữ và tự xóa hóa đơn VAT nháp khi hủy thành công.',
+            },
+            {
+                title: '2. Khi không chọn được trạng thái giao',
+                description: 'Hệ thống tự cập nhật “Giao 1 phần” hoặc “Đã giao hàng” khi Kho xác nhận xuất. Mở “4. Giao hàng” để đối chiếu phiếu và nhờ Kho kiểm tra phiếu còn chờ xuất.',
             },
         ],
     },
@@ -852,7 +856,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-025-step-01-vi.png — /orders, Nhân viên kế toán
             {
                 title: '1. Khi gặp “Lỗi lưu thanh toán”',
-                description: 'Tại đơn bán, xem “Lịch sử thanh toán” để kiểm tra giao dịch đã tồn tại chưa. Nếu chưa lưu, kiểm tra dữ liệu và quyền tạo giao dịch trước khi chọn “Thêm thanh toán” để thử lại.',
+                description: 'Tại đơn bán, xem “Lịch sử thanh toán” để kiểm tra giao dịch đã tồn tại chưa. Nếu chưa lưu, kiểm tra dữ liệu, quyền và trạng thái SO. Đơn đã hủy không thu được. Đơn đã hoàn thành còn nợ vẫn có thể chọn “Thêm thanh toán” để lập phiếu mới và “Xác nhận đã thu” khi nhận tiền.',
             },
         ],
     },
@@ -891,7 +895,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-026-step-01-vi.png — /finance, Nhân viên kế toán
             {
                 title: '1. Khi không thấy SO trong “Công nợ phải thu”',
-                description: 'Mục “Dòng tiền” chỉ hiển thị tối đa năm khách hàng trong bảng tóm tắt. Nếu có nút “Xem tất cả”, dùng nút đó. Nếu vẫn thiếu, đối chiếu trạng thái thanh toán và mã SO. Đơn đã thanh toán đủ nằm ngoài tập UNPAID/PARTIAL_PAID.',
+                description: 'Mục “Dòng tiền” chỉ hiển thị tối đa năm khách hàng trong bảng tóm tắt. Nếu có nút “Xem tất cả”, dùng nút đó. Nếu vẫn thiếu, đối chiếu trạng thái thanh toán và mã SO. Đơn đã thanh toán đủ nằm ngoài tập UNPAID/PARTIAL_PAID. Đơn đã hoàn thành mà còn nợ vẫn có thể lập và duyệt phiếu thu mới theo FIN-006.',
             },
         ],
     },
@@ -1393,7 +1397,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
         tags: ['PFO', 'Kanban', 'Xử lý lỗi'],
-        summary: 'Tìm PFO theo mã lệnh hoặc mã SO và kiểm tra tiến độ trên Kanban.',
+        summary: 'Tìm PFO theo mã lệnh hoặc mã SO và xử lý khi không chuyển được trạng thái hoặc không đóng được lệnh trên Kanban.',
         estimatedReadTime: '2 phút',
         updatedAt: '01/12/2026',
         packages: [PackageKey.PRODUCTION],
@@ -1423,7 +1427,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Mở thẻ và xem tiến độ',
-                description: 'Đối chiếu cột trạng thái của thẻ, chẳng hạn “Đang Sản Xuất” hoặc “Chờ Nhập Kho”. Bấm thẻ để mở chi tiết PFO và xem “Gantt Chart”. Màn hình này tra cứu PFO. Nếu chỉ có ID Work Order, nhờ người phụ trách cung cấp mã PFO hoặc mã SO liên quan.',
+                description: 'Đối chiếu cột trạng thái của thẻ, chẳng hạn “Đang Sản Xuất” hoặc “Chờ Nhập Kho”. Bấm thẻ để mở chi tiết PFO và xem “Gantt Chart”. Nếu chỉ có ID Work Order, nhờ người phụ trách cung cấp mã PFO hoặc mã SO liên quan.',
+            },
+            {
+                title: '3. Không chuyển được trạng thái hoặc không đóng được lệnh',
+                description: 'Kiểm tra phiếu xuất NPL của lệnh. Khi còn phiếu nháp, lệnh không thể chuyển sang “Sẵn sàng giao”, “Đang nhận”, “Đối soát” hoặc “Hoàn thành”. Xác nhận phiếu nếu thực tế đã xuất, hoặc xóa phiếu nháp nếu không dùng, rồi thử lại. Kéo thẻ vào cột “Hoàn thành” trên Kanban sẽ chuyển lệnh sang trạng thái Đóng.',
             },
         ],
     },

@@ -440,7 +440,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Tạo phiếu xuất cho PO gia công",
-                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Nhập lượng cần xuất trên các dòng NPL rồi bấm “Tạo Phiếu Xuất Kho”. Kiểm tra phiếu “Nháp” trong danh sách.",
+                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Nhập lượng cần xuất trên các dòng NPL rồi bấm “Tạo Phiếu Xuất Kho”. Kiểm tra phiếu “Nháp” trong danh sách. Nếu PO bị hủy, phiếu xuất NPL còn nháp đi kèm cũng tự hủy.",
             },
             // TODO(KH-014 screenshot): PRD-018-step-02-vi.png — /purchasing, Nhân viên kho bàn giao gia công
             {
@@ -499,6 +499,10 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
                 title: "3. Đối chiếu PO gia công",
                 description: "Mở “PO_GC” trong chi tiết lệnh và kiểm tra nhà gia công, mã PO. Nếu gặp “Lỗi tạo PO”, kiểm tra cả cấu hình đã lưu và danh sách chứng từ trước khi thử lại.",
             },
+            {
+                title: "4. Kiểm tra trước khi chuyển trạng thái lệnh",
+                description: "Xác nhận hoặc xóa các phiếu xuất NPL còn nháp của lệnh trước khi chuyển sang “Sẵn sàng giao”, “Đang nhận”, “Đối soát” hoặc “Hoàn thành”. Kéo thẻ vào cột “Hoàn thành” trên Kanban sẽ chuyển lệnh sang trạng thái Đóng.",
+            },
         ],
     },
     {
@@ -547,7 +551,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-022-step-01-vi.png — /purchasing, Nhân viên mua hàng và nhân viên kho
             {
                 title: "1. Tạo phiếu nhập từ PO gia công",
-                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công”, kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Chờ “Đã tạo phiếu nhập kho nháp”. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
+                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công”, kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Chờ “Đã tạo phiếu nhập kho nháp”, sau đó bàn giao phiếu cho Kho xác nhận. Khi hủy PO, phiếu nhập nháp đi kèm tự hủy. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
             },
             // TODO(KH-014 screenshot): PRD-022-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
