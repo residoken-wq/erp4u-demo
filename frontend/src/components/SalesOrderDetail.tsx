@@ -1074,7 +1074,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             }
             onSuccess();
             onClose();
-        } catch (e) { message.error('Lỗi lưu đơn hàng'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu đơn hàng'); }
         finally { setLoading(false); }
     };
 
@@ -1084,7 +1084,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         try {
             await api.put(`/sales/${initialData.id}`, { status: 'COMPLETED' });
             message.success('Đã hoàn tất đơn hàng'); onSuccess(); onClose();
-        } catch (e) { message.error('Lỗi'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
     };
 
     const handleApproveSamples = async () => {
@@ -1110,8 +1110,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setCancelReason('');
             onSuccess();
             onClose();
-        } catch (e) {
-            message.error('Lỗi khi hủy đơn');
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi khi hủy đơn');
         }
     };
 
@@ -1251,7 +1251,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             }
                                         ] : []),
                                         { key: 'copy_q', label: 'Copy từ Báo giá / Đơn cũ', icon: <CopyOutlined style={{ color: '#0958d9' }} />, onClick: handleOpenCopyModal },
-                                        ...(canCreateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
+                                        ...(canCreateSales && !isQuotation && initialData.status !== 'CANCELLED' ? [
                                             { key: 'cancel', label: <span style={{color: 'red'}}>Hủy Đơn</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => setCancelModalOpen(true) }
                                         ] : []),
                                         ...(canCreateProject && !isQuotation && initialData.status !== 'CANCELLED' ? [
@@ -1263,7 +1263,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         ...(canDeleteSales && !isQuotation && initialData.status === 'SO_PENDING' ? [
                                             { key: 'del_o', label: <span style={{color: 'red'}}>Xóa đơn hàng</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('order', initialData.id) }
                                         ] : []),
-                                        ...(canUpdateSales && !isQuotation && initialData.status !== 'CANCELLED' ? [
+                                        ...(canUpdateSales && !isQuotation && initialData.status === 'DELIVERED' ? [
                                             { key: 'comp', label: <span style={{color: '#52c41a'}}>Hoàn tất</span>, icon: <CheckCircleOutlined style={{color: '#52c41a'}}/>, onClick: handleCompleteOrder }
                                         ] : [])
                                     ]
@@ -1320,7 +1320,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 )
                             )}
 
-                            {(canCreateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
+                            {(canCreateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
                                 <Button size="middle" danger icon={<DeleteOutlined />} onClick={() => setCancelModalOpen(true)}>Hủy Đơn</Button>
                             )}
                             {(canCreateProject && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
@@ -1332,7 +1332,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             {(canDeleteSales && !isQuotation && initialData && initialData.status === 'SO_PENDING') && (
                                 <Button size="middle" danger type="dashed" icon={<DeleteOutlined />} onClick={() => confirmDelete('order', initialData.id)}>Xóa đơn hàng</Button>
                             )}
-                            {(canUpdateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
+                            {(canUpdateSales && !isQuotation && initialData?.status === 'DELIVERED') && (
                                 <Button size="middle" type="primary" danger icon={<CheckCircleOutlined />} onClick={handleCompleteOrder}>Hoàn tất đơn hàng</Button>
                             )}
                         </>
@@ -1390,16 +1390,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             <Option value="QUOTATION">Báo Giá</Option>
                                         ) : (
                                             <>
-                                                <Option value="SO_PENDING">Xác nhận đơn hàng</Option>
-                                                <Option value="DEPOSITED">Đã đặt cọc</Option>
-                                                <Option value="SAMPLE_APPROVED">Đã duyệt mẫu SX</Option>
-                                                <Option value="IN_PRODUCTION">Đang sản xuất</Option>
-                                                <Option value="PARTIAL_DELIVERY">Giao 1 phần</Option>
-                                                <Option value="DELIVERED">Đã giao hàng</Option>
-                                                <Option value="COMPLETED">Hoàn tất</Option>
+                                                <Option value="SO_PENDING" disabled={!!initialData?.id}>Xác nhận đơn hàng</Option>
+                                                <Option value="DEPOSITED" disabled>Đã đặt cọc</Option>
+                                                <Option value="SAMPLE_APPROVED" disabled>Đã duyệt mẫu SX</Option>
+                                                <Option value="IN_PRODUCTION" disabled={!['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED'].includes(initialData?.status)}>Đang sản xuất</Option>
+                                                <Option value="PARTIAL_DELIVERY" disabled>Giao 1 phần</Option>
+                                                <Option value="DELIVERED" disabled>Đã giao hàng</Option>
+                                                <Option value="COMPLETED" disabled={initialData?.status !== 'DELIVERED'}>Hoàn tất</Option>
                                             </>
                                         )}
-                                        <Option value="CANCELLED">Đã Hủy</Option>
+                                        {initialData?.status === 'CANCELLED' && <Option value="CANCELLED" disabled>Đã Hủy</Option>}
                                     </Select>
                                 </Form.Item>
                             </Col>
