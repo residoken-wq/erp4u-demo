@@ -1,4 +1,4 @@
-import { KnowledgeVideoItem } from './types';
+import type { KnowledgeVideoItem } from './types';
 
 export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
     {

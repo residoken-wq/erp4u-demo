@@ -68,3 +68,19 @@ export function getRelatedHelpTopics(topic: HelpTopic, topics: readonly HelpTopi
 export function helpArticlePath(id: string): string {
     return `/help/${encodeURIComponent(id)}`;
 }
+
+export function getHelpArticleRequest(
+    topics: readonly HelpTopic[],
+    articleId: string | undefined,
+    search: string,
+    hash: string,
+    ctx: HelpSearchContext,
+) {
+    const requestedId = articleId ?? new URLSearchParams(search).get('article');
+    const topic = requestedId === null ? undefined : resolveHelpTopic(topics, requestedId, ctx);
+    return {
+        requestedId,
+        topic,
+        redirect: topic && topic.id !== articleId ? helpArticlePath(topic.id) + hash : undefined,
+    };
+}

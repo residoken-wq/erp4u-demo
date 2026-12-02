@@ -1,7 +1,7 @@
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { Button, Popover, Space, Tag } from 'antd';
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { HELP_TOPICS } from '../../data/help/helpTopicsData';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { getContextHelp } from '../../utils/helpContext';
@@ -18,7 +18,6 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
     const [open, setOpen] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
-    const navigate = useNavigate();
     const { isEnabled, loading } = useEntitlements();
     const allTopics = getContextHelp(pathname, HELP_TOPICS, {
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
@@ -56,13 +55,9 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
                             const status = topic.status ? statuses[topic.status] : undefined;
                             return (
                                 <div key={topic.id}>
-                                    <Button type="link" style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }}
-                                        onClick={() => {
-                                            setOpen(false);
-                                            navigate(helpArticlePath(topic.id));
-                                        }}>
+                                    <Link to={helpArticlePath(topic.id)} onClick={() => setOpen(false)}>
                                         {topic.title}
-                                    </Button>{' '}
+                                    </Link>{' '}
                                     <Tag color={status?.color}>{status?.text ?? 'Chưa gắn trạng thái'}</Tag>
                                 </div>
                             );
@@ -75,7 +70,14 @@ function ContextHelpPopover({ pathname, user }: { pathname: string; user?: UserW
                 </div>
             }
         >
-            <Button ref={triggerRef} type="text" icon={<QuestionCircleOutlined />} aria-label="Trợ giúp theo ngữ cảnh" aria-expanded={open} />
+            <Button ref={triggerRef} type="text" icon={<QuestionCircleOutlined />} aria-label="Trợ giúp theo ngữ cảnh" aria-expanded={open}
+                onKeyDown={event => {
+                    if (open && event.key === 'Escape') {
+                        event.stopPropagation();
+                        setOpen(false);
+                    }
+                }}
+            />
         </Popover>
     );
 }

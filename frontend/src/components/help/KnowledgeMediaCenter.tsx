@@ -32,6 +32,12 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
     const navigate = useNavigate();
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
     const [activeVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
+    const [isVideoOpen, setIsVideoOpen] = useState(false);
+
+    const openVideo = (item: KnowledgeVideoItem) => {
+        setActiveVideo(item);
+        setIsVideoOpen(true);
+    };
 
     // Filter by search term and role
     const searchWords = normalizeHelpSearch(searchTerm).split(' ');
@@ -56,7 +62,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                         </Text>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <Tag color="red" icon={<YoutubeOutlined />} style={{ padding: '4px 10px', fontSize: 13, borderRadius: 6 }}>
                             Nhúng YouTube Iframe
                         </Tag>
@@ -134,7 +140,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     <button
                                         type="button"
                                         aria-label={`Xem video: ${item.title}`}
-                                        onClick={() => setActiveVideo(item)}
+                                        onClick={() => openVideo(item)}
                                         style={{
                                             position: 'relative',
                                             height: 190,
@@ -269,11 +275,11 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                 </div>
 
                                 {/* Actions Footer */}
-                                <div style={{ marginTop: 'auto', display: 'flex', gap: 8, paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
+                                <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
                                     <Button
                                         type="primary"
                                         icon={<YoutubeOutlined />}
-                                        onClick={() => setActiveVideo(item)}
+                                        onClick={() => openVideo(item)}
                                         style={{
                                             flex: 1,
                                             borderRadius: 8,
@@ -305,6 +311,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     {item.deepLink && (
                                         <Button
                                             icon={<ArrowRightOutlined />}
+                                            aria-label={item.deepLink.label}
                                             onClick={() => navigate(item.deepLink!.path)}
                                             style={{
                                                 borderRadius: 8,
@@ -323,8 +330,8 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
             {/* Video Modal Player */}
             {activeVideo && (
                 <MediaViewerModal
-                    open={!!activeVideo}
-                    onClose={() => setActiveVideo(null)}
+                    open={isVideoOpen}
+                    onClose={() => setIsVideoOpen(false)}
                     title={activeVideo.title}
                     description={activeVideo.description}
                     youtubeId={activeVideo.youtubeId}
