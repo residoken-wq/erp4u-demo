@@ -11,10 +11,10 @@ describe('Carrier state guards', () => {
             id: 1, tracking_code: 'DEMO-01', sales_order: { status },
             status: 'COMPLETED', shipping_status_text: 'ASSIGNING_DRIVER',
         };
-        const deliveryRepo = { findOne: jest.fn().mockResolvedValue(delivery), save: jest.fn() };
+        const deliveryRepo = { findOne: jest.fn().mockResolvedValue(delivery), save: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 0 }) };
         const getConfig = jest.fn().mockResolvedValue({});
         const getHeaders = jest.fn().mockResolvedValue({ headers: {}, cfg: { token: 'mock', apiUrl: 'https://example.com' } });
-        const methods = { deliveryRepo, getConfig, getHeaders, demoModeService: { guard: jest.fn().mockReturnValue(true) } };
+        const methods = { deliveryRepo, getConfig, getHeaders, logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() }, demoModeService: { guard: jest.fn().mockReturnValue(true) } };
         const ghtk: GhtkService = Object.assign(Object.create(GhtkService.prototype), methods);
         const lalamove: LalamoveService = Object.assign(Object.create(LalamoveService.prototype), methods);
         return { delivery, deliveryRepo, getConfig, getHeaders, ghtk, lalamove };

@@ -1,7 +1,7 @@
 import { AnyPerm, Perm } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
 // Shipping Controller - Logistics & Deliveries Management
-import { Controller, Post, Get, Body, Param, Query, Res, UseGuards, HttpException, HttpCode } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query, Res, UseGuards, HttpException, HttpCode, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { GhtkService, GhtkFeeDto } from './carriers/ghtk.service';
@@ -481,7 +481,12 @@ export class ShippingController {
         @Param('deliveryId') deliveryId: string,
         @Param('orderId') orderId: string,
     ) {
-        return this.lalamoveService.getDeliveryOrderDetails(Number(deliveryId), orderId);
+        const delivery = await this.getDeliveryForLalamoveDetails(deliveryId);
+        const trackingCode = this.getLalamoveTrackingCode(delivery);
+        if (!trackingCode || trackingCode !== orderId) {
+            throw new NotFoundException('Không tìm thấy đơn Lalamove trên phiếu giao');
+        }
+        return this.lalamoveService.getOrderDetails(trackingCode);
     }
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
@@ -490,7 +495,36 @@ export class ShippingController {
         @Param('deliveryId') deliveryId: string,
         @Param('driverId') driverId: string,
     ) {
-        return this.lalamoveService.getDeliveryDriverDetails(Number(deliveryId), driverId);
+        const delivery = await this.getDeliveryForLalamoveDetails(deliveryId);
+        const trackingCode = this.getLalamoveTrackingCode(delivery);
+        if (!trackingCode) {
+            throw new BadRequestException('Phiếu giao chưa có mã vận đơn Lalamove');
+        }
+        return this.lalamoveService.getDriverDetails(trackingCode, driverId);
+    }
+
+    private async getDeliveryForLalamoveDetails(deliveryId: string) {
+        const id = Number(deliveryId);
+        const delivery = Number.isSafeInteger(id) && id > 0
+            ? await this.deliveryRepo.findOne({ where: { id } })
+            : null;
+        if (!delivery) {
+            throw new NotFoundException('Không tìm thấy phiếu giao');
+        }
+        const soStatus = delivery.sales_order?.status
+            ?? (delivery.order_id && this.deliveryRepo.manager
+                ? (await this.deliveryRepo.manager.findOne<any>('SalesOrder', { where: { id: delivery.order_id } }))?.status
+                : undefined);
+        if (soStatus === 'CANCELLED') {
+            throw new BadRequestException('Đơn bán đã hủy.');
+        }
+        return delivery;
+    }
+
+    private getLalamoveTrackingCode(delivery: SalesDelivery) {
+        const isLalamove = delivery.shipping_provider === 'LALAMOVE'
+            || (delivery.shipping_carrier || '').toUpperCase().includes('LALAMOVE');
+        return isLalamove ? delivery.tracking_code : undefined;
     }
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])

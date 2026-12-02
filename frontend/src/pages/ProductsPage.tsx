@@ -349,8 +349,11 @@ const ProductsPage: React.FC = () => {
 
     const handleCalculateCost = async (sku: string) => {
         try {
-            const res = await api.get(`/products/calculate-cost/${encodeURIComponent(sku)}`);
-            message.success(`Giá vốn mới: ${Number(res.data.new_cost_price).toLocaleString()} ₫`);
+            if (!canViewCost) return;
+            const url = `/products/calculate-cost/${encodeURIComponent(sku)}`;
+            const res = canUpdate ? await api.post(url) : await api.get(url);
+            message.success(`${canUpdate ? 'Giá vốn mới' : 'Giá vốn dự tính'}: ${Number(res.data.new_cost_price).toLocaleString()} ₫`);
+            if (!canUpdate) return;
             fetchData();
             if (editingItem) {
                 const updatedItem = await api.get(`/products/${editingItem.id}`);
@@ -795,6 +798,7 @@ const ProductsPage: React.FC = () => {
     };
 
     const handleCalculateAllCosts = () => {
+        if (!canUpdate || !canViewCost) return;
         Modal.confirm({
             title: 'Cập nhật giá toàn bộ sản phẩm?',
             content: 'Hệ thống sẽ tính toán lại giá vốn cho TẤT CẢ sản phẩm (bao gồm cả Combo). Quá trình này có thể mất vài phút.',
@@ -1015,7 +1019,7 @@ const ProductsPage: React.FC = () => {
                         <Input placeholder="Tìm kiếm SKU/Tên..." prefix={<SearchOutlined />} value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 250 }} allowClear />
                         {canViewCost && (
                             <>
-                                <Button icon={<SyncOutlined />} onClick={handleCalculateAllCosts}>Cập nhật tất cả giá</Button>
+                                {canUpdate && <Button icon={<SyncOutlined />} onClick={handleCalculateAllCosts}>Cập nhật tất cả giá</Button>}
                                 {canSyncBooking && <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>}
                             </>
                         )}

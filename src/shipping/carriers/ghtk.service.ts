@@ -1,3 +1,4 @@
+import { saveCarrierDelivery } from '../delivery-export-status';
 import { Injectable, Logger, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -238,6 +239,17 @@ export function extractAddressString(val: any, fallback = ''): string {
 @Injectable()
 export class GhtkService {
     private readonly logger = new Logger(GhtkService.name);
+
+    private getExportProgress(statusId?: number) {
+        switch (statusId) {
+            case 3: return 'SHIPPED';
+            case 4: return 'DELIVERING';
+            case 5:
+            case 6: return 'DELIVERED';
+            default: return undefined;
+        }
+    }
+
     constructor(
         @InjectRepository(SystemConfig)
         private readonly configRepo: Repository<SystemConfig>,
@@ -716,7 +728,7 @@ export class GhtkService {
             delivery.shipping_cost = 35000;
             delivery.shipping_status_id = 1;
             delivery.shipping_status_text = 'Chờ lấy hàng (Demo Mode)';
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
             return {
                 success: true,
                 message: 'Tạo đơn GHTK thành công (demo mode)',
@@ -1020,7 +1032,7 @@ export class GhtkService {
                 created_at: new Date().toISOString(),
                 payload,
             };
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
             return {
                 success: true,
                 tracking_code: mockTrackingCode,
@@ -1069,7 +1081,7 @@ export class GhtkService {
                     pushed_at: new Date().toISOString(),
                 };
 
-                await this.deliveryRepo.save(delivery);
+                await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
 
                 return {
                     success: true,
@@ -1103,7 +1115,7 @@ export class GhtkService {
         if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
             delivery.shipping_status_id = -1;
             delivery.shipping_status_text = 'Đã hủy đơn GHTK (Mô phỏng)';
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
             return { success: true, message: 'Đã hủy đơn GHTK mô phỏng' };
         }
 
@@ -1120,7 +1132,7 @@ export class GhtkService {
             if (res.data?.success) {
                 delivery.shipping_status_id = -1;
                 delivery.shipping_status_text = 'Đã hủy đơn GHTK';
-                await this.deliveryRepo.save(delivery);
+                await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
                 return { success: true, message: res.data?.message || 'Hủy vận đơn GHTK thành công' };
             }
             throw new BadRequestException(res.data?.message || 'Không thể hủy đơn GHTK');
@@ -1478,11 +1490,10 @@ export class GhtkService {
                 if (statusId !== undefined && !isNaN(statusId)) {
                     delivery.shipping_status_id = statusId;
                 }
-                if ((statusId === 5 || statusId === 6) && delivery.status === 'PENDING_EXPORT'
-                    && delivery.sales_order?.status !== SalesOrderStatus.CANCELLED) {
-                    delivery.status = 'SHIPPED';
-                }
-                await this.deliveryRepo.save(delivery);
+                const reportedStatus = delivery.sales_order?.status === SalesOrderStatus.CANCELLED
+                    ? undefined
+                    : this.getExportProgress(statusId);
+                await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, reportedStatus);
             }
 
             return data;
@@ -1545,12 +1556,7 @@ export class GhtkService {
             updated_at: new Date().toISOString(),
         };
 
-        // Nếu GHTK đã giao hàng thành công (status_id = 5 hoặc 6)
-        if (statusId === 5 || statusId === 6) {
-            delivery.status = 'SHIPPED';
-        }
-
-        await this.deliveryRepo.save(delivery);
+        await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, this.getExportProgress(statusId));
         return { success: true };
     }
 

@@ -32,7 +32,7 @@ export class SalesChecklistItem {
     completed_by: string;
 
     @Column({ type: 'date', nullable: true })
-    due_date: Date;
+    due_date: string;
 
     @Column('text', { nullable: true })
     note: string;

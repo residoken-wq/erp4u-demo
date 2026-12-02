@@ -289,7 +289,11 @@ const DeliveriesManagementPage: React.FC = () => {
             case 'PENDING_EXPORT':
                 return <Tag color="orange" icon={<ClockCircleOutlined />}>Chờ xuất kho</Tag>;
             case 'SHIPPED':
-                return <Tag color="blue" icon={<CarOutlined />}>Đã gửi hàng</Tag>;
+                return <Tag color="blue" icon={<CarOutlined />}>Đã xuất kho</Tag>;
+            case 'DELIVERING':
+                return <Tag color="blue" icon={<CarOutlined />}>Đang giao</Tag>;
+            case 'DELIVERED':
+                return <Tag color="green" icon={<CheckCircleOutlined />}>Đã giao hàng</Tag>;
             case 'COMPLETED':
                 return <Tag color="green" icon={<CheckCircleOutlined />}>Hoàn tất</Tag>;
             case 'DRAFT':
@@ -847,7 +851,9 @@ const DeliveriesManagementPage: React.FC = () => {
                             options={[
                                 { value: 'ALL', label: 'Tất cả trạng thái' },
                                 { value: 'PENDING_EXPORT', label: 'Chờ xuất kho' },
-                                { value: 'SHIPPED', label: 'Đã gửi hàng' },
+                                { value: 'SHIPPED', label: 'Đã xuất kho' },
+                                { value: 'DELIVERING', label: 'Đang giao' },
+                                { value: 'DELIVERED', label: 'Đã giao hàng' },
                                 { value: 'COMPLETED', label: 'Hoàn tất' },
                                 { value: 'DRAFT', label: 'Phiếu nháp' },
                             ]}
