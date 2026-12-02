@@ -19,6 +19,7 @@
     "rbac:inventory": "ts-node scripts/rbac-inventory.ts",
     "kh:manifest": "node scripts/kh-manifest.mjs",
     "kh:validate": "node scripts/kh-validate.mjs",
+    "kh:evidence": "node scripts/kh-evidence-check.mjs",
     "seed": "ts-node src/database/seeds/seed-runner.ts",
     "seed:reset": "ts-node src/database/seeds/seed-runner.ts --reset",
     "demo:seed-enforce": "ts-node src/database/seeds/demo-enforce-runner.ts",
