@@ -20,7 +20,18 @@ import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction, SupplierTransactionType } from './entities/supplier-transaction.entity';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
-import { PfoStatus } from '../planning/pfo.entity';
+// Giá trị trạng thái PFO (gói PRODUCTION) — dùng chuỗi để không import entity chéo gói (module-boundaries).
+const PfoStatus = {
+  DRAFT: 'DRAFT',
+  PENDING_APPROVAL: 'PENDING_APPROVAL',
+  WAITING_VENDOR: 'WAITING_VENDOR',
+  MATERIAL_PREP: 'MATERIAL_PREP',
+  IN_PRODUCTION: 'IN_PRODUCTION',
+  READY_TO_SHIP: 'READY_TO_SHIP',
+  RECEIVING: 'RECEIVING',
+  RECONCILIATION: 'RECONCILIATION',
+  CLOSED: 'CLOSED',
+} as const;
 import * as dayjs from 'dayjs';
 
 @Injectable()
