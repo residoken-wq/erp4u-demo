@@ -10,6 +10,7 @@ import { Funnel, Area, Pie } from '@ant-design/plots';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
+import usePermission from '../hooks/usePermission';
 import { brandChartPalette, brandColors } from '../theme/brand';
 import { formatFunnelLabel } from '../utils/chartHelpers';
 
@@ -19,6 +20,7 @@ const { RangePicker } = DatePicker;
 
 const SalesStrategyDashboard: React.FC = () => {
     const isMobile = useMobile();
+    const { canUpdate } = usePermission('SALES');
     const [loading, setLoading] = useState(true);
     const [data, setData] = useState<any>(null);
     const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs]>([
@@ -160,6 +162,7 @@ const SalesStrategyDashboard: React.FC = () => {
         const velocity = data?.velocityData || [];
 
         const handlePush = async (record: any) => {
+            if (!canUpdate) return;
             setPushingId(record.customerId);
             try {
                 await api.post('/sales/analytics/push-reminder', {
@@ -213,7 +216,7 @@ const SalesStrategyDashboard: React.FC = () => {
                 title: 'Phụ trách', dataIndex: 'assignedTo', key: 'assigned',
                 width: 100,
             },
-            {
+            ...(canUpdate ? [{
                 title: '', key: 'push', width: 80,
                 render: (_: any, r: any) => (
                     <Button
@@ -227,7 +230,7 @@ const SalesStrategyDashboard: React.FC = () => {
                         Push
                     </Button>
                 ),
-            },
+            }] : []),
         ];
 
         return (

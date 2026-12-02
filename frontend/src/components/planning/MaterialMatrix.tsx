@@ -6,6 +6,7 @@ import {
     ShoppingCartOutlined,
     CalculatorOutlined
 } from '@ant-design/icons';
+import usePermission from '../../hooks/usePermission';
 
 const { Text } = Typography;
 const { Option } = Select;
@@ -27,6 +28,7 @@ const MaterialMatrix: React.FC<MaterialMatrixProps> = ({
     onGeneratePo,
     onCalculateBom 
 }) => {
+    const canUpdateProduction = usePermission('PRODUCTION', 'update');
     const [editableData, setEditableData] = useState<any[]>(requirements || []);
 
     // Sync state if props change (only when data actually changes, preventing overwrite of local edits)
@@ -214,16 +216,20 @@ const MaterialMatrix: React.FC<MaterialMatrixProps> = ({
     ];
 
     if (!editableData || editableData.length === 0) {
+        const canTriggerCalculateBom = canUpdateProduction && !!onCalculateBom;
         return (
             <div style={{ padding: '24px 0', textAlign: 'center' }}>
                 <Alert 
                     message="Chưa có dữ liệu vật tư (BOM)" 
-                    description="Lệnh sản xuất này chưa được bóc tách nhu cầu Nguyên phụ liệu. Hãy nhấn nút tính toán BOM bên dưới để hệ thống tự nổ BOM từ đơn hàng gốc."
+                    description={canTriggerCalculateBom
+                        ? "Lệnh sản xuất này chưa được bóc tách nhu cầu Nguyên phụ liệu. Hãy nhấn nút tính toán BOM bên dưới để hệ thống tự nổ BOM từ đơn hàng gốc."
+                        : "Lệnh sản xuất này chưa có dữ liệu vật tư (BOM) đã lưu."
+                    }
                     type="info"
                     showIcon
                     style={{ marginBottom: 16, textAlign: 'left', borderRadius: 8 }}
                 />
-                {onCalculateBom && (
+                {canTriggerCalculateBom && (
                     <Button 
                         type="primary" 
                         size="large"

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Req, ForbiddenException } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -309,10 +309,21 @@ export class ProductsController {
     ['PRODUCT', 'view'],
     ['PRODUCTION', 'view'],
   )
-  @Get('calculate-cost/:sku') calculateCost(@Param('sku') sku: string) { return this.service.calculateCostPrice(sku); }
+  @Get('calculate-cost/:sku') calculateCost(@Param('sku') sku: string) { return this.service.calculateCostPrice(sku, false); }
 
-  @Perm('PRODUCT', 'view')
+  @Perm('PRODUCT', 'update')
+  @Post('calculate-cost/:sku')
+  @RequirePermission('PRODUCT', 'can_update')
+  async saveCalculatedCost(@Param('sku') sku: string, @Req() req: any) {
+    if (!await this.permCacheService.canViewCostPrice(req.user, ['PRODUCT', 'PRODUCTION', 'FINANCE'])) {
+      throw new ForbiddenException('Bạn không có quyền xem giá vốn');
+    }
+    return this.service.calculateCostPrice(sku);
+  }
+
+  @Perm('PRODUCT', 'update')
   @Post('calculate-all-costs')
+  @RequirePermission('PRODUCT', 'can_update')
   async calculateAllCosts() {
     return this.service.calculateAllCosts();
   }

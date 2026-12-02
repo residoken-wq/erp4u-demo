@@ -133,7 +133,7 @@ const PlanningPage: React.FC = () => {
     const [usePfoQtyForBom, setUsePfoQtyForBom] = useState(false);
 
     const handleCalculateBom = async (usePfoQty: boolean = false) => {
-        if (!selectedPfo) return;
+        if (!canUpdate || !selectedPfo) return;
         setUsePfoQtyForBom(usePfoQty);
         setLoading(true);
         try {
@@ -158,7 +158,7 @@ const PlanningPage: React.FC = () => {
     };
 
     const proceedCalculateBom = async (overrides: Record<string, number>, usePfoQty: boolean = usePfoQtyForBom) => {
-        if (!selectedPfo) return;
+        if (!canUpdate || !selectedPfo) return;
         setLoading(true);
         try {
             const res = await api.post(`/planning/pfo/${selectedPfo.id}/calculate-bom`, { btpOverrides: overrides, usePfoQty });
@@ -412,7 +412,7 @@ const PlanningPage: React.FC = () => {
                         handleSaveRouting={handleSaveRouting}
                         handleSaveReqs={handleSaveReqs}
                         handleGeneratePo={handleGeneratePo}
-                        handleCalculateBom={handleCalculateBom}
+                        handleCalculateBom={canUpdate ? () => handleCalculateBom(false) : undefined}
                         onRefreshDetails={async () => {
                             if (selectedPfo?.id) {
                                 const details = await fetchPfoDetails(selectedPfo.id);

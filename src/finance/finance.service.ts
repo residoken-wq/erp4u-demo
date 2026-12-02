@@ -1,6 +1,6 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, Not } from 'typeorm';
+import { Repository, Between, In, Not, EntityManager } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { PurchasingService } from '../purchasing/purchasing.service';
@@ -53,10 +53,9 @@ export class FinanceService {
     }
     // -------------------------------------------------------------
 
-    async createTransaction(data: any) {
-        // Ensure supplier_id is passed if available
-        const trans = this.transRepo.create(data);
-        return this.transRepo.save(trans);
+    async createTransaction(data: any, manager?: EntityManager) {
+        const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        return repo.save(repo.create(data));
     }
 
     // Payment Sales (Thu tiền)
@@ -160,9 +159,50 @@ export class FinanceService {
     }
     // ------------------------------------------
 
-    async deleteTransaction(id: number) { 
+    private async assertTransactionWritable(
+        trans: Transaction,
+        changes?: Partial<Transaction>,
+    ) {
+        const metadataOnly = changes && Object.keys(changes).every(
+            key => key === 'description' || key === 'attachments' || key === 'accounting_note',
+        );
+        const codes = new Set<string>();
+        const poIds = new Set<number>();
+        for (const snapshot of changes ? [trans, { ...trans, ...changes }] : [trans]) {
+            const references = [snapshot.reference_code];
+            for (const allocation of Array.isArray(snapshot.allocations) ? snapshot.allocations : []) {
+                if (!allocation) continue;
+                references.push(allocation.refCode, allocation.poCode);
+                if (allocation.po_id) poIds.add(Number(allocation.po_id));
+            }
+            for (const reference of references) {
+                for (const code of String(reference ?? '').split(',').map(value => value.trim()).filter(Boolean)) {
+                    codes.add(code);
+                }
+            }
+        }
+
+        const parents = await Promise.all([
+            ...Array.from(codes, code => this.orderRepo.findOne({ where: { order_code: code }, select: ['status'] })),
+            ...Array.from(codes, code => this.purchasingService.getPOByCode(code)),
+            ...Array.from(poIds, id => this.purchasingService.getPOById(id)),
+        ]);
+        if (parents.some(parent => parent?.status === 'CANCELLED')) {
+            throw new BadRequestException('Không thể thay đổi giao dịch của chứng từ đã hủy');
+        }
+        if (!metadataOnly && parents.some(parent => parent?.status === 'COMPLETED')) {
+            throw new BadRequestException('Chứng từ đã hoàn thành — lập bút toán điều chỉnh');
+        }
+        if (trans.is_accounting && !metadataOnly) {
+            throw new BadRequestException('Giao dịch đã hạch toán — lập bút toán điều chỉnh');
+        }
+        return metadataOnly;
+    }
+
+    async deleteTransaction(id: number) {
         const trans = await this.transRepo.findOne({ where: { id } });
         if (trans) {
+            await this.assertTransactionWritable(trans);
             // Rollback PO paid_amount
             if (trans.type === 'EXPENSE' && trans.allocations && Array.isArray(trans.allocations)) {
                 for (const alloc of trans.allocations) {
@@ -209,10 +249,13 @@ export class FinanceService {
     }
 
     async updateTransaction(id: number, data: any) {
+        const trans = await this.transRepo.findOne({ where: { id } });
+        if (!trans) return trans;
+        const metadataOnly = await this.assertTransactionWritable(trans, data);
         await this.transRepo.update(id, data);
         const updated = await this.transRepo.findOne({ where: { id } });
         // Sync SO Payment Status if status was updated
-        if (updated && updated.type === 'INCOME' && updated.reference_code && updated.reference_type === 'SALES') {
+        if (!metadataOnly && updated && updated.type === 'INCOME' && updated.reference_code && updated.reference_type === 'SALES') {
             await this.syncSOPaymentStatus(updated.reference_code);
         }
         return updated;
@@ -479,6 +522,10 @@ export class FinanceService {
             return { success: false, message: `Không tìm thấy phiếu xuất kho #${deliveryId}` };
         }
 
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy, không thể lập phiếu chi cước.');
+        }
+
         const shippingCost = Number(delivery.shipping_cost) || 0;
         if (shippingCost <= 0) {
             return { success: false, message: `Phiếu xuất kho ${delivery.code} chưa có chi phí vận chuyển (cước = 0đ)` };
@@ -487,15 +534,18 @@ export class FinanceService {
         const so = delivery.sales_order;
         const carrierName = delivery.shipping_carrier || delivery.shipping_provider || 'Đơn vị vận chuyển';
         const trackingCode = delivery.tracking_code || '';
-        const shippingCat = await this.ensureShippingCategory();
-
         // Kiểm tra xem đã tồn tại Transaction cho PXK này chưa
-        let trans = await this.transRepo.findOne({
+        const trans = await this.transRepo.findOne({
             where: [
                 { reference_code: delivery.code, type: 'EXPENSE' },
                 { reference_code: `SHIPPING-${delivery.code}`, type: 'EXPENSE' }
             ]
         });
+
+        if (trans && (trans.status !== 'DRAFT' || trans.is_accounting)) {
+            throw new BadRequestException(`Phiếu chi #${trans.id} đã được xử lý (${trans.status}).`);
+        }
+        const shippingCat = await this.ensureShippingCategory();
 
         const deliveryDateStr = delivery.delivery_date 
             ? new Date(delivery.delivery_date).toISOString().split('T')[0]
@@ -515,26 +565,21 @@ export class FinanceService {
         ];
 
         if (trans) {
-            // Nếu đã tồn tại và đang ở trạng thái DRAFT: Cho phép cập nhật lại số tiền cước mới nhất
-            if (trans.status === 'DRAFT') {
-                trans.amount = shippingCost;
-                trans.partner_name = carrierName;
-                trans.description = description;
-                trans.allocations = allocations;
-                if (!trans.category_id) trans.category_id = shippingCat.id;
-                await this.transRepo.save(trans);
-                return {
-                    success: true,
-                    message: `Đã cập nhật Phiếu chi nháp #${trans.id} theo cước mới (${shippingCost.toLocaleString()}đ)`,
-                    transaction: trans
-                };
-            } else {
-                return {
-                    success: true,
-                    message: `Phiếu chi #${trans.id} cho PXK này đã được xử lý (${trans.status})`,
-                    transaction: trans
-                };
-            }
+            const changes = {
+                amount: shippingCost,
+                partner_name: carrierName,
+                description,
+                allocations,
+                category_id: trans.category_id || shippingCat.id,
+            };
+            const result = await this.transRepo.update({ id: trans.id, status: 'DRAFT', is_accounting: false }, changes);
+            if (!result.affected) throw new BadRequestException('Phiếu chi đã được xử lý.');
+            Object.assign(trans, changes);
+            return {
+                success: true,
+                message: `Đã cập nhật Phiếu chi nháp #${trans.id} theo cước mới (${shippingCost.toLocaleString()}đ)`,
+                transaction: trans
+            };
         }
 
         // Tạo mới Phiếu chi với trạng thái mặc định: DRAFT (Nháp)
@@ -569,6 +614,7 @@ export class FinanceService {
             return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
         }
 
+        await this.assertTransactionWritable(trans);
         trans.status = 'COMPLETED';
         if (data.date) {
             trans.date = new Date(data.date).toISOString().split('T')[0];
@@ -608,6 +654,10 @@ export class FinanceService {
 
         if (deliveries.length === 0) {
             return { success: false, message: 'Không tìm thấy thông tin các vận đơn đã chọn' };
+        }
+
+        if (deliveries.some(delivery => delivery.sales_order?.status === SalesOrderStatus.CANCELLED)) {
+            throw new BadRequestException('Không thể lập phiếu chi cước cho đơn bán đã hủy.');
         }
 
         let totalAmount = 0;
