@@ -69,6 +69,15 @@ interface Props {
 
 const shippingModules = ['SALES', 'INVENTORY'];
 
+const deliveryStatusLabels: Record<string, string> = {
+    DRAFT: 'Phiếu nháp',
+    PENDING_EXPORT: 'Chờ xuất kho',
+    SHIPPED: 'Đã xuất kho',
+    DELIVERING: 'Đang giao',
+    DELIVERED: 'Đã giao hàng',
+    COMPLETED: 'Hoàn tất',
+};
+
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess }) => {
     const [history, setHistory] = useState<any[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1103,7 +1112,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             if (d.status === 'DRAFT') return; // Bỏ qua phiếu nháp
             const found = d.items?.find((di: any) => di.sku === item.sku);
             if (found) {
-                if (d.status === 'SHIPPED' || d.status === 'COMPLETED') {
+                if (isDeliveryItemsEditLocked(undefined, d.status)) {
                     delivered += Number(found.quantity);
                 } else { // PENDING_EXPORT or others
                     pending += Number(found.quantity);
@@ -1813,7 +1822,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 packing_spec_name: packingSpecName || null,
                 shipping_legs: shippingLegs,
                 delivery_notice: deliveryNotice,
-                status: isDraft ? 'DRAFT' : (editingDeliveryId ? shipStatus : 'PENDING_EXPORT')
+                status: editingDeliveryId ? undefined : (isDraft ? 'DRAFT' : 'PENDING_EXPORT')
             };
 
             if (editingDeliveryId) {
@@ -1910,7 +1919,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         });
                     }
                 } else {
-                    message.success('Đã xuất kho thành công');
+                    message.success('Đã tạo yêu cầu xuất kho');
                 }
             }
 
@@ -2268,7 +2277,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     title: 'Trạng thái', align: 'center', render: (r: any) => (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                             <Tag color={r.status === 'SHIPPED' ? 'green' : r.status === 'DRAFT' ? 'default' : 'orange'}>
-                                {r.status === 'SHIPPED' ? 'Đã báo khách' : r.status === 'DRAFT' ? 'Phiếu nháp' : 'Đang giao'}
+                                {deliveryStatusLabels[r.status] ?? r.status}
                             </Tag>
                             {r.email_sent && <span style={{ fontSize: 10, color: 'green' }}><CheckCircleOutlined /> Email: Sent</span>}
                         </div>
@@ -2809,18 +2818,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 {editingDeliveryId && (
                     <div style={{ marginBottom: 10 }}>
                         <div style={{ fontWeight: 500 }}>Trạng thái phiếu:</div>
-                        <Tooltip title={isDeliveryItemsEditLocked(order?.status, shipStatus) ? 'Không thể đổi trạng thái phiếu đã xuất kho' : ''}>
-                            <Select
-                                style={{ width: '100%' }}
-                                value={shipStatus}
-                                onChange={setShipStatus}
-                                disabled={isDeliveryItemsEditLocked(order?.status, shipStatus)}
-                                options={[
-                                    { value: 'PENDING_EXPORT', label: 'Chờ xuất / Đang giao' },
-                                    { value: 'SHIPPED', label: 'Đã giao hàng / Đã báo khách' },
-                                ]}
-                            />
-                        </Tooltip>
+                        <Tag>{deliveryStatusLabels[shipStatus] ?? shipStatus}</Tag>
                     </div>
                 )}
 

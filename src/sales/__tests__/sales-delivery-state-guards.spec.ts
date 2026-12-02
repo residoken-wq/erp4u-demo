@@ -24,6 +24,8 @@ describe('Sales Delivery State Guards (STATE-FIX-A S1)', () => {
       save: jest.fn(async (d) => d),
       delete: jest.fn(async () => ({ affected: 1 })),
       manager: {
+        getRepository: () => mockDeliveryRepo,
+        transaction: async callback => callback(mockDeliveryRepo.manager),
         save: jest.fn(async (_entity, item) => item),
         delete: jest.fn(async () => ({ affected: 1 })),
         update: jest.fn(async () => ({ affected: 1 })),
@@ -69,6 +71,23 @@ describe('Sales Delivery State Guards (STATE-FIX-A S1)', () => {
       { hasAny: jest.fn().mockResolvedValue(true) } as any,
     );
   });
+
+  it.each(['SHIPPED', 'DELIVERING', 'DELIVERED', 'COMPLETED'])('rejects creating a delivery as %s', async status => {
+    await expect(service.createDelivery(1, { status })).rejects.toThrow(BadRequestException);
+    expect(mockOrderRepo.findOne).not.toHaveBeenCalled();
+  });
+
+  it.each(['SHIPPED', 'DELIVERING', 'DELIVERED', 'COMPLETED', 'DRAFT'])(
+    'rejects changing a pending export to %s through Sales',
+    async status => {
+      mockDeliveryRepo.findOne.mockResolvedValue({
+        id: 10, status: 'PENDING_EXPORT', sales_order: { status: SalesOrderStatus.PLANNED },
+      });
+
+      await expect(service.updateDelivery(10, { status })).rejects.toThrow(BadRequestException);
+      expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+    },
+  );
 
   describe('deleteDelivery', () => {
     it('allows deleting PENDING_EXPORT delivery when SO is CANCELLED and releases approved bookings', async () => {
