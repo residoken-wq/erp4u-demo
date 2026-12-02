@@ -3,14 +3,16 @@ import { Table, Button, message, Card, Modal, Form, Input, Select, InputNumber, 
 import {
     ReloadOutlined, SwapOutlined, HistoryOutlined,
     AppstoreOutlined, ArrowUpOutlined, ArrowDownOutlined,
-    InboxOutlined, ShopOutlined, AlertOutlined, CheckCircleOutlined, CarOutlined, PlusOutlined, EditOutlined, DeleteOutlined, InfoCircleOutlined
+    InboxOutlined, ShopOutlined, AlertOutlined, CheckCircleOutlined, CarOutlined, PlusOutlined, EditOutlined, DeleteOutlined, InfoCircleOutlined, RollbackOutlined
 } from '@ant-design/icons';
+import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewGoodsReceiptModal from '../components/documents/ScanReviewGoodsReceiptModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
+import InventorySalesReturnsTab from '../components/inventory/InventorySalesReturnsTab';
 import useAiScan from '../hooks/useAiScan';
 import usePermission from '../hooks/usePermission';
 import {
@@ -62,7 +64,9 @@ const InventoryPage: React.FC = () => {
 
     const [searchText, setSearchText] = useState('');
 
-    const [activeTab, setActiveTab] = useState('ALL_STOCKS'); // Tab chính
+    const [searchParams] = useSearchParams();
+    const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'ALL_STOCKS'); // Tab chính
+    const [pendingSalesReturnsCount, setPendingSalesReturnsCount] = useState(0);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     // --- STATE ---
@@ -118,7 +122,7 @@ const InventoryPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes] = await Promise.all([
+            const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes, srRes] = await Promise.all([
                 api.get('/products').catch(() => ({ data: [] })),
                 api.get('/materials').catch(() => ({ data: [] })),
                 api.get('/inventory/stocks'),
@@ -129,6 +133,7 @@ const InventoryPage: React.FC = () => {
                 api.get('/inventory/shipping-carriers').catch(() => ({ data: [] })),
                 api.get('/inventory/goods-issue').catch(() => ({ data: [] })),
                 api.get('/lookups/suppliers').catch(() => ({ data: [] })),
+                api.get('/inventory/sales-returns?status=APPROVED').catch(() => ({ data: [] })),
             ]);
             setProducts(pRes.data);
             setMaterials(mRes.data);
@@ -140,6 +145,7 @@ const InventoryPage: React.FC = () => {
             setShippingCarriers(cRes.data || []);
             setGoodsIssues(giRes.data || []);
             setSuppliers(supRes.data || []);
+            setPendingSalesReturnsCount(Array.isArray(srRes.data) ? srRes.data.length : 0);
         } catch (error) {
             message.error('Đã xảy ra lỗi khi tải dữ liệu');
         } finally {
@@ -1477,6 +1483,11 @@ const InventoryPage: React.FC = () => {
                                 }
                             ]}
                         />
+                    </Tabs.TabPane>
+
+                    {/* TAB NHẬP LẠI HÀNG KHÁCH TRẢ */}
+                    <Tabs.TabPane tab={<span><RollbackOutlined /> Hàng Khách Trả <Badge count={pendingSalesReturnsCount} offset={[5, 0]} /></span>} key="SALES_RETURNS">
+                        <InventorySalesReturnsTab onSuccess={fetchData} onPendingCountChange={setPendingSalesReturnsCount} />
                     </Tabs.TabPane>
 
                     {/* TAB ĐƠN VỊ VẬN CHUYỂN */}

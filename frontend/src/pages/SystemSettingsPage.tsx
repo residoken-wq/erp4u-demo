@@ -2499,6 +2499,10 @@ const OperationsConfigTab: React.FC = () => {
                 <NumberConfigItem label="Ngưỡng cảnh báo quỹ thấp (VNĐ)" configKey="CASH_FLOW_THRESHOLD" defaultValue={50000000} />
             </Card>
 
+            <Card title="🔄 Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+                <NumberConfigItem label="Thời hạn cho phép khách trả hàng (ngày)" configKey="SALES_RETURN_WINDOW_DAYS" defaultValue={30} unit="ngày" />
+            </Card>
+
             <Card title="📁 Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
                 <LinkConfigItem label="Folder Ảnh Sản Phẩm (Google Drive)" configKey="SALES_SHARED_DRIVE_LINK" placeholder="https://drive.google.com/..." />
             </Card>
@@ -2845,7 +2849,7 @@ const LinkConfigItem = ({ label, configKey, placeholder }: { label: string, conf
     );
 };
 
-const NumberConfigItem = ({ label, configKey, defaultValue }: { label: string, configKey: string, defaultValue: number }) => {
+const NumberConfigItem = ({ label, configKey, defaultValue, unit = 'VNĐ' }: { label: string, configKey: string, defaultValue: number, unit?: string }) => {
     const [val, setVal] = useState<number>(defaultValue);
     const [loading, setLoading] = useState(false);
 
@@ -2879,7 +2883,7 @@ const NumberConfigItem = ({ label, configKey, defaultValue }: { label: string, c
                     parser={(v) => Number(v?.replace(/,/g, '') || defaultValue)}
                     min={0}
                 />
-                <span style={{ color: '#888' }}>VNĐ</span>
+                <span style={{ color: '#888' }}>{unit}</span>
                 <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Lưu</Button>
             </div>
         </Form.Item>

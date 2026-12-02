@@ -25,6 +25,8 @@ import { SalesOrderVersion } from '../sales/sales-order-version.entity';
 import { SalesTarget } from '../sales/sales-target.entity';
 import { SalesIssueAllocation } from '../sales/sales-issue-allocation.entity';
 import { SalesReturnStockLine } from '../sales/sales-return-stock-line.entity';
+import { SalesReturn } from '../sales/sales-return.entity';
+import { SalesReturnItem } from '../sales/sales-return-item.entity';
 
 import { StockHistory } from '../inventory/stock-history.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
@@ -154,7 +156,7 @@ export const CORE_ENTITIES = [
   SalesOrder, SalesOrderItem, ProductSample, SalesDelivery, SalesDeliveryItem, SalesComment,
   SalesChecklist, SalesChecklistItem,
   PriceList, PriceListRule, SalesOrderVersion, SalesTarget,
-  SalesIssueAllocation, SalesReturnStockLine,
+  SalesIssueAllocation, SalesReturnStockLine, SalesReturn, SalesReturnItem,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
   StockHistory, InventoryStock, ShippingCarrier, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, SupplierStock, SupplierTransaction,

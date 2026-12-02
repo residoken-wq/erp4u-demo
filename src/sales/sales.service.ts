@@ -42,7 +42,9 @@ import { assertPermission, assertAnyPermission } from '../auth/rbac-assert.helpe
 import {
     ExportComponentSnapshotInput,
     PosExportLineInput,
+    OrderReturnProgress,
     SalesReturnSourceService,
+    computeOrderReturnProgressStatus,
 } from './sales-return-source.service';
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
@@ -707,11 +709,31 @@ export class SalesService {
             }
         }
 
-        return orders.map(order => ({
-            ...order,
-            customer_name: order.customer?.name || order.customer_name || null,
-            ...(paymentInfoByCode.get(order.order_code) ?? { paid_amount: 0, deposit_date: null }),
-        }));
+        let returnProgressMap = new Map<number, OrderReturnProgress>();
+        const hasReturnService = Boolean(
+            this.salesReturnSourceService &&
+            typeof this.salesReturnSourceService.getOrderReturnProgressMap === 'function',
+        );
+        if (hasReturnService) {
+            returnProgressMap = await this.salesReturnSourceService!.getOrderReturnProgressMap(orders.map(o => o.id));
+        }
+
+        return orders.map(order => {
+            const retProg = returnProgressMap.get(order.id);
+            return {
+                ...order,
+                customer_name: order.customer?.name || order.customer_name || null,
+                ...(paymentInfoByCode.get(order.order_code) ?? { paid_amount: 0, deposit_date: null }),
+                ...(hasReturnService
+                    ? {
+                        return_progress_status: retProg?.return_progress_status ?? 'NONE',
+                        returned_quantity: retProg?.returned_quantity ?? 0,
+                        issued_quantity: retProg?.issued_quantity ?? 0,
+                        returnable_quantity: retProg?.returnable_quantity ?? 0,
+                    }
+                    : {}),
+            };
+        });
     }
 
     // --- ADVANCED FILTERING FOR AI ---
@@ -776,11 +798,41 @@ export class SalesService {
         // Tính toán số tiền đã trả
         const info = await this.calculatePaymentInfo(order.order_code);
 
+        let returnProgress: OrderReturnProgress = {
+            return_progress_status: 'NONE',
+            issued_quantity: 0,
+            returned_quantity: 0,
+            reserved_quantity: 0,
+            returnable_quantity: 0,
+        };
+        if (this.salesReturnSourceService && typeof this.salesReturnSourceService.getReturnableSummary === 'function') {
+            const summary = await this.salesReturnSourceService.getReturnableSummary(order.id);
+            const orderedQty = (order.items || []).reduce((s, it) => s + Number(it.quantity || 0), 0);
+            returnProgress = {
+                return_progress_status: computeOrderReturnProgressStatus({
+                    orderedQuantity: orderedQty,
+                    issuedQuantity: summary.total_issued_quantity,
+                    returnedQuantity: summary.total_returned_quantity,
+                    reservedQuantity: summary.total_reserved_quantity,
+                    returnableQuantity: summary.total_returnable_quantity,
+                }),
+                issued_quantity: summary.total_issued_quantity,
+                returned_quantity: summary.total_returned_quantity,
+                reserved_quantity: summary.total_reserved_quantity,
+                returnable_quantity: summary.total_returnable_quantity,
+            };
+        }
+
         return {
             ...order,
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
-            deposit_date: info.deposit_date
+            deposit_date: info.deposit_date,
+            return_progress_status: returnProgress.return_progress_status,
+            issued_quantity: returnProgress.issued_quantity,
+            returned_quantity: returnProgress.returned_quantity,
+            reserved_quantity: returnProgress.reserved_quantity,
+            returnable_quantity: returnProgress.returnable_quantity,
         }; // Trả về paid_amount realtime
     }
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Form, Input, Select, DatePicker, Button, Tabs, Row, Col, InputNumber, Divider, message, Tag, Popconfirm, Tooltip, Checkbox, Table, Switch, Dropdown, MenuProps, Alert, Card, Space, Spin, Image } from 'antd';
 import { Drawer } from 'antd';
-import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined } from '@ant-design/icons';
+import { PlusOutlined, SaveOutlined, CheckCircleOutlined, InfoCircleOutlined, MoreOutlined, HistoryOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PrinterOutlined, FileTextOutlined, AppstoreAddOutlined, LockOutlined, MenuOutlined, FileExcelOutlined, MailOutlined, FilePdfOutlined, SyncOutlined, EyeOutlined, MessageOutlined, SendOutlined, CloseCircleOutlined, SearchOutlined, ReloadOutlined, RobotOutlined, RollbackOutlined } from '@ant-design/icons';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import api from '../utils/api';
@@ -18,6 +18,9 @@ import SampleImagesTab from './sales/SampleImagesTab';
 import ContractBuilderModal from './sales/ContractBuilderModal';
 import SalesActivityLogsTab from './sales/SalesActivityLogsTab';
 import { SendZnsModal } from './sales/SendZnsModal';
+import CreateSalesReturnModal from './sales/CreateSalesReturnModal';
+import SalesReturnListPanel from './sales/SalesReturnListPanel';
+import { canOrderCreateReturn, getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { cleanComboDescription } from '../utils/productDescription';
@@ -78,6 +81,10 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canManageVatInvoices = canSyncVatInvoices && initialData?.status !== 'CANCELLED';
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
     const [latestZnsLog, setLatestZnsLog] = useState<any>(null);
+    const [returnModalOpen, setReturnModalOpen] = useState(false);
+    const [returnsRefreshKey, setReturnsRefreshKey] = useState(0);
+    const returnProgressTag = getOrderReturnProgressTag(initialData?.return_progress_status);
+    const canReturnThisOrder = Boolean(!isQuotation && initialData?.id && canCreateSales && canOrderCreateReturn(initialData?.status));
 
     // Contract State
     const [contractTemplates, setContractTemplates] = useState<any[]>([]);
@@ -1194,6 +1201,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         {isQuotation ? 'Báo Giá' : 'Đơn Hàng'} #{initialData?.order_code}
                         {initialData?.version > 1 && <Tag color="orange" style={{ marginLeft: 5 }}>v{initialData?.version}</Tag>}
                         {initialData?.status === 'COMPLETED' && <Tag color="green" style={{ marginLeft: 5 }}>Hoàn tất</Tag>}
+                        {returnProgressTag && <Tag color={returnProgressTag.color} style={{ marginLeft: 5 }}>{returnProgressTag.label}</Tag>}
                     </span>
                     {latestZnsLog && (
                         latestZnsLog.status === 'SUCCESS' ? (
@@ -1259,6 +1267,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         ] : []),
                                         ...(canCreateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
                                             { key: 'book', label: 'Giữ Kho (Book)', icon: <LockOutlined />, onClick: handleBookItems }
+                                        ] : []),
+                                        ...(canReturnThisOrder ? [
+                                            { key: 'return', label: 'Khách trả hàng', icon: <RollbackOutlined style={{ color: '#cf1322' }} />, onClick: () => setReturnModalOpen(true) }
                                         ] : []),
                                         ...(canDeleteSales && !isQuotation && initialData.status === 'SO_PENDING' ? [
                                             { key: 'del_o', label: <span style={{color: 'red'}}>Xóa đơn hàng</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('order', initialData.id) }
@@ -1328,6 +1339,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             )}
                             {(canCreateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
                                 <Button size="middle" icon={<LockOutlined />} onClick={handleBookItems} style={{ borderColor: '#fa8c16', color: '#fa8c16' }}>Giữ Kho (Book)</Button>
+                            )}
+                            {canReturnThisOrder && (
+                                <Button size="middle" icon={<RollbackOutlined />} onClick={() => setReturnModalOpen(true)} style={{ borderColor: '#cf1322', color: '#cf1322' }}>Khách trả hàng</Button>
                             )}
                             {(canDeleteSales && !isQuotation && initialData && initialData.status === 'SO_PENDING') && (
                                 <Button size="middle" danger type="dashed" icon={<DeleteOutlined />} onClick={() => confirmDelete('order', initialData.id)}>Xóa đơn hàng</Button>
@@ -2029,6 +2043,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         <Tabs.TabPane tab={isMobile ? '9. LS' : '9. Lịch sử hoạt động'} key="activity_logs">
                             <SalesActivityLogsTab orderId={initialData.id} />
                         </Tabs.TabPane>
+                        <Tabs.TabPane tab={isMobile ? '10. Trả' : '10. Trả hàng'} key="returns">
+                            <SalesReturnListPanel
+                                salesOrderId={initialData.id}
+                                onCreateReturn={canReturnThisOrder ? () => setReturnModalOpen(true) : undefined}
+                                onChanged={onSuccess}
+                                refreshTrigger={returnsRefreshKey}
+                            />
+                        </Tabs.TabPane>
                     </>
                 )}
             </Tabs>
@@ -2535,6 +2557,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                     />
                 </div>
             </Modal>
+
+            <CreateSalesReturnModal
+                open={returnModalOpen}
+                salesOrderId={initialData?.id || null}
+                orderCode={initialData?.order_code}
+                onClose={() => setReturnModalOpen(false)}
+                onSuccess={() => {
+                    setReturnsRefreshKey((k) => k + 1);
+                    setActiveTab('returns');
+                    onSuccess();
+                }}
+            />
 
         </Drawer>
     );
