@@ -159,6 +159,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
         const review = {
             id: 1, reviewer_id: 2, reviewee_id: 3,
             reviewee: { full_name: 'Employee Demo 01' }, status: ReviewStatus.PENDING,
+            campaign: { status: 'ACTIVE' },
         };
         const save = jest.fn(async data => data);
         Object.assign(service, { employeeReviewRepo: { findOne: jest.fn().mockResolvedValue(review), save } });
