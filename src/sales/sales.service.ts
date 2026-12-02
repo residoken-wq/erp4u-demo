@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThanOrEqual, In, DataSource, EntityManager, Like } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -3326,69 +3326,75 @@ export class SalesService {
         }
     }
 
-    async getVatInvoiceStatus(orderId: number, ikey?: string) {
+    private async loadVatInvoices(orderId: number, ikey?: string) {
         const order = await this.orderRepo.findOne({ where: { id: orderId } });
-        if (!order || !order.vat_invoice_data) {
-            throw new Error('Chưa có thông tin hóa đơn cho đơn hàng này');
-        }
+        if (!order) throw new NotFoundException('Không tìm thấy đơn hàng');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
-        if (invoices.length === 0) {
-            throw new Error('Chưa có thông tin hóa đơn cho đơn hàng này');
+        if (ikey && !invoices.some(invoice => invoice.ikey === ikey)) {
+            throw new NotFoundException(`Không tìm thấy hóa đơn với mã ikey: ${ikey}`);
         }
+        return { order, invoices };
+    }
 
-        let updated = false;
-
-        if (ikey) {
-            const invoice = invoices.find(i => i.ikey === ikey);
-            if (!invoice) throw new NotFoundException(`Không tìm thấy hóa đơn với mã ikey: ${ikey}`);
-
-            const invoiceInfo = await this.easyInvoiceService.getInvoiceInfo(ikey);
-            if (invoiceInfo) {
-                invoice.invoiceNo = invoiceInfo.No || invoice.invoiceNo;
-                invoice.lookupCode = invoiceInfo.LookupCode || invoice.lookupCode;
-                invoice.linkView = invoiceInfo.LinkView || invoice.linkView;
-                const rawDate = invoiceInfo.IssueDate || invoiceInfo.ArisingDate;
-                invoice.issueDate = this.formatVatDate(rawDate) || invoice.issueDate;
-                invoice.invoiceStatus = invoiceInfo.InvoiceStatus !== undefined ? parseInt(invoiceInfo.InvoiceStatus) : invoice.invoiceStatus;
-                invoice.pattern = invoiceInfo.Pattern || invoice.pattern;
-                invoice.serial = invoiceInfo.Serial || invoice.serial;
-                updated = true;
-            }
-        } else {
-            // Check all invoices at once using EasyInvoice batch API V.25
-            const allIkeys = invoices.map(i => i.ikey).filter(Boolean);
-            if (allIkeys.length > 0) {
-                const invoiceInfoList = await this.easyInvoiceService.getInvoicesInfo(allIkeys);
-                if (invoiceInfoList && invoiceInfoList.length > 0) {
-                    invoiceInfoList.forEach(info => {
-                        const target = invoices.find(i => i.ikey === info.Ikey);
-                        if (target) {
-                            target.invoiceNo = info.No || target.invoiceNo;
-                            target.lookupCode = info.LookupCode || target.lookupCode;
-                            target.linkView = info.LinkView || target.linkView;
-                            const rawDate = info.IssueDate || info.ArisingDate;
-                            target.issueDate = this.formatVatDate(rawDate) || target.issueDate;
-                            target.invoiceStatus = info.InvoiceStatus !== undefined ? parseInt(info.InvoiceStatus) : target.invoiceStatus;
-                            target.pattern = info.Pattern || target.pattern;
-                            target.serial = info.Serial || target.serial;
-                            updated = true;
-                        }
-                    });
-                }
-            }
-        }
-
-        if (updated) {
-            order.vat_invoice_data = invoices;
-            const latestWithLink = [...invoices].reverse().find(i => i.linkView);
-            if (latestWithLink?.linkView) {
-                order.vat_invoice_link = latestWithLink.linkView;
-            }
-            await this.orderRepo.save(order);
-        }
-
+    async getVatInvoiceStatus(orderId: number, ikey?: string) {
+        const { invoices } = await this.loadVatInvoices(orderId, ikey);
         return { success: true, data: invoices };
+    }
+
+    async syncVatInvoiceStatus(orderId: number, ikey?: string) {
+        const { order, invoices } = await this.loadVatInvoices(orderId, ikey);
+        const keys = invoices.map(invoice => invoice.ikey).filter(Boolean);
+        if (keys.length === 0) return { success: true, data: invoices };
+
+        const infoByKey = new Map<string, any>();
+        if (ikey) {
+            infoByKey.set(ikey, await this.easyInvoiceService.getInvoiceInfo(ikey));
+        } else {
+            const results = await this.easyInvoiceService.getInvoicesInfo(keys);
+            for (const info of results ?? []) infoByKey.set(info.Ikey, info);
+        }
+
+        const cancelled = order.status === SalesOrderStatus.CANCELLED;
+        const cancelledInvoiceStatus = 5; // EasyInvoice
+        const raw = order.vat_invoice_data;
+        const stored = Array.isArray(raw) ? raw : [raw];
+        const updated = stored.map(invoice => {
+            const info = infoByKey.get(invoice.ikey);
+            if (!info) return invoice;
+
+            const status = Number.parseInt(info.InvoiceStatus, 10);
+            if (cancelled) {
+                return status === cancelledInvoiceStatus && invoice.invoiceStatus !== cancelledInvoiceStatus
+                    ? { ...invoice, invoiceStatus: cancelledInvoiceStatus }
+                    : invoice;
+            }
+            return {
+                ...invoice,
+                invoiceNo: info.No || invoice.invoiceNo,
+                lookupCode: info.LookupCode || invoice.lookupCode,
+                linkView: info.LinkView || invoice.linkView,
+                issueDate: this.formatVatDate(info.IssueDate || info.ArisingDate) || invoice.issueDate,
+                invoiceStatus: Number.isNaN(status) ? invoice.invoiceStatus : status,
+                pattern: info.Pattern || invoice.pattern,
+                serial: info.Serial || invoice.serial,
+            };
+        });
+        const data = Array.isArray(raw) || !cancelled ? updated : updated[0];
+        if (JSON.stringify(data) !== JSON.stringify(raw)) {
+            const link = cancelled ? undefined : [...updated].reverse().find(invoice => invoice.linkView)?.linkView;
+            const result = await this.orderRepo.createQueryBuilder()
+                .update(SalesOrder)
+                .set({ vat_invoice_data: () => 'CAST(:next AS jsonb)', ...(link ? { vat_invoice_link: link } : {}) })
+                .setParameter('next', JSON.stringify(data))
+                .where('id = :orderId AND status = :status', { orderId, status: order.status })
+                .andWhere('vat_invoice_data = CAST(:previous AS jsonb)', { previous: JSON.stringify(raw) })
+                .execute();
+            if (!result.affected) {
+                throw new ConflictException('Đơn hàng hoặc hóa đơn đã thay đổi. Vui lòng đồng bộ lại.');
+            }
+        }
+        return { success: true, data: this.normalizeVatInvoices(data) };
     }
 
     async downloadEasyInvoicePdfRaw(ikey: string) {

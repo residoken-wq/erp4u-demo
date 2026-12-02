@@ -349,8 +349,11 @@ const ProductsPage: React.FC = () => {
 
     const handleCalculateCost = async (sku: string) => {
         try {
-            const res = await api.get(`/products/calculate-cost/${encodeURIComponent(sku)}`);
-            message.success(`Giá vốn mới: ${Number(res.data.new_cost_price).toLocaleString()} ₫`);
+            if (!canViewCost) return;
+            const url = `/products/calculate-cost/${encodeURIComponent(sku)}`;
+            const res = canUpdate ? await api.post(url) : await api.get(url);
+            message.success(`${canUpdate ? 'Giá vốn mới' : 'Giá vốn dự tính'}: ${Number(res.data.new_cost_price).toLocaleString()} ₫`);
+            if (!canUpdate) return;
             fetchData();
             if (editingItem) {
                 const updatedItem = await api.get(`/products/${editingItem.id}`);

@@ -201,6 +201,13 @@ export class SalesController {
         return this.s.getVatInvoiceStatus(Number(id), ikey);
     }
 
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
+    @Post(':id/vat-invoice-status/sync')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
+    syncVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
+        return this.s.syncVatInvoiceStatus(Number(id), ikey);
+    }
+
     @Perm('SALES', 'view')
     @Get(':id/vat-invoice-preview')
     @RequirePermission('SALES', 'can_view')
