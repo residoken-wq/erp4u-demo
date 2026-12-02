@@ -2,8 +2,8 @@ import { ConflictException } from '@nestjs/common';
 import { HrService } from '../hr.service';
 import { Assessment, AssessmentStatus } from '../entities/assessment.entity';
 import { Candidate, CandidateStatus } from '../entities/candidate.entity';
-import { Interview, InterviewStatus } from '../entities/interview.entity';
-import { ActivityLog } from '../../system/entities/activity-log.entity';
+import { ReviewStatus } from '../entities/employee-review.entity';
+import { InterviewStatus } from '../entities/interview.entity';
 
 describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)', () => {
     let service: HrService;
@@ -28,6 +28,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
         mockAssessmentRepo = {
             findOne: jest.fn(),
             save: jest.fn(data => Promise.resolve(data)),
+            update: jest.fn().mockResolvedValue({ affected: 1 }),
             create: jest.fn(data => data),
         };
 
@@ -83,95 +84,96 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
         );
     });
 
-    describe('AI Evaluation: evaluateAssessment', () => {
-        it('Score 9 (High): should update score and set status to ASSESSED without creating interview or sending email', async () => {
-            const mockAssessment: Partial<Assessment> = {
-                id: 1,
-                candidate_id: 10,
-                questions_json: [{ id: 1, question: 'React hooks?' }],
-                answers_json: [{ question_id: 1, answer_text: 'useState, useEffect' }],
-                candidate: {
-                    id: 10,
-                    name: 'Ứng viên Test 01',
-                    email: 'candidate1@example.com',
-                    portal_token: 'uuid-candidate-01',
-                    job_post: { title: 'Frontend Developer' },
-                } as any,
-            };
+    it.each([9, 2])('stores AI score %s only as feedback', async score => {
+        const assessment = {
+            id: 1,
+            candidate_id: 10,
+            status: AssessmentStatus.SUBMITTED,
+            candidate: { status: CandidateStatus.ASSESSMENT_SENT, overall_score: null, job_post: { title: 'Demo' } },
+        };
+        const feedback = { score, recommendation: score === 9 ? 'HIRE' : 'REJECT' };
+        mockAssessmentRepo.findOne.mockResolvedValue(assessment);
+        mockAiService.evaluateAssessment.mockResolvedValue(feedback);
 
-            mockAssessmentRepo.findOne.mockResolvedValue(mockAssessment);
-            mockAiService.evaluateAssessment.mockResolvedValue({
-                score: 9,
-                pros: ['Hiểu sâu về React lifecycle', 'Kinh nghiệm phong phú'],
-                cons: [],
-                recommendation: 'HIRE',
-                duplication_flag: false,
-            });
+        const result = await service.evaluateAssessment(1);
 
-            const result = await service.evaluateAssessment(1);
+        expect(result.status).toBe(AssessmentStatus.SUBMITTED);
+        expect(result.ai_feedback).toEqual(feedback);
+        expect(result.candidate).toMatchObject({ status: CandidateStatus.ASSESSMENT_SENT, overall_score: null });
+        expect(mockAssessmentRepo.update).toHaveBeenCalledWith(1, { ai_feedback: feedback });
+        expect(mockAssessmentRepo.save).not.toHaveBeenCalled();
+        expect(mockCandidateRepo.update).not.toHaveBeenCalled();
+        expect(mockInterviewRepo.create).not.toHaveBeenCalled();
+        expect(mockEmailService.sendMail).not.toHaveBeenCalled();
+    });
 
-            // 1. Assessment status should be EVALUATED and feedback saved
-            expect(result.status).toBe(AssessmentStatus.EVALUATED);
-            expect(result.ai_feedback.score).toBe(9);
-            expect(mockAssessmentRepo.save).toHaveBeenCalled();
+    it('lets HR confirm a manually entered score with both status changes in one transaction', async () => {
+        const assessment = { id: 1, candidate_id: 10, status: AssessmentStatus.SUBMITTED, ai_feedback: { score: 9 } };
+        const confirmed = { ...assessment, status: AssessmentStatus.EVALUATED, candidate: { status: CandidateStatus.ASSESSED, overall_score: 0 } };
+        mockAssessmentRepo.findOneBy = jest.fn().mockResolvedValue(assessment);
+        mockAssessmentRepo.findOne.mockResolvedValueOnce(assessment).mockResolvedValueOnce(confirmed);
+        const transaction = jest.fn(callback => callback({
+            getRepository: (entity: typeof Assessment | typeof Candidate) => entity === Assessment ? mockAssessmentRepo : mockCandidateRepo,
+        }));
+        mockAssessmentRepo.manager = { transaction };
 
-            // 2. Candidate status must be ASSESSED (waiting for HR review), not INTERVIEW_SCHEDULED
-            expect(mockCandidateRepo.update).toHaveBeenCalledWith(10, {
-                overall_score: 9,
-                status: CandidateStatus.ASSESSED,
-            });
+        await expect(service.confirmAssessment(1, 0)).resolves.toEqual(confirmed);
+        expect(transaction).toHaveBeenCalledTimes(1);
+        expect(mockAssessmentRepo.update).toHaveBeenCalledWith(
+            { id: 1, status: AssessmentStatus.SUBMITTED }, { status: AssessmentStatus.EVALUATED },
+        );
+        expect(mockCandidateRepo.update).toHaveBeenCalledWith(
+            { id: 10, status: CandidateStatus.ASSESSMENT_SENT }, { overall_score: 0, status: CandidateStatus.ASSESSED },
+        );
+        expect(mockAiService.evaluateAssessment).not.toHaveBeenCalled();
+    });
 
-            // 3. Must NOT create interview autonomously
-            expect(mockInterviewRepo.create).not.toHaveBeenCalled();
-            expect(mockInterviewRepo.save).not.toHaveBeenCalled();
+    it('keeps manual evaluation available without the AI package', async () => {
+        Object.assign(service, { aiService: undefined });
+        const assessment = { id: 1, status: AssessmentStatus.SUBMITTED };
+        mockAssessmentRepo.findOne.mockResolvedValue(assessment);
+        mockCandidateRepo.findOne.mockResolvedValue({ id: 10 });
 
-            // 4. Must NOT send email autonomously
-            expect(mockEmailService.sendMail).not.toHaveBeenCalled();
+        await expect(service.evaluateAssessment(1)).resolves.toEqual(assessment);
+        await expect(service.generateAIQuestions(10)).resolves.toEqual([]);
+        expect(mockAssessmentRepo.update).not.toHaveBeenCalled();
+        expect(mockCandidateRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('provides known candidate fields to the CV masking extension', async () => {
+        mockCandidateRepo.findOne.mockResolvedValue({
+            name: 'Candidate Demo 01', phone: '0900000001', email: 'candidate@example.com',
+            cv_url: '/uploads/demo.pdf', job_post: { description: 'Demo JD' },
+            extra_info: { address: 'Demo Street 01', cccd: '000000000001', date_of_birth: '2000-01-01' },
         });
 
-        it('Score 2 (Low / Reject): should update score and set status to ASSESSED without setting REJECTED or sending email', async () => {
-            const mockAssessment: Partial<Assessment> = {
-                id: 2,
-                candidate_id: 20,
-                questions_json: [{ id: 1, question: 'SQL Joins?' }],
-                answers_json: [{ question_id: 1, answer_text: 'Không biết' }],
-                candidate: {
-                    id: 20,
-                    name: 'Ứng viên Test 02',
-                    email: 'candidate2@example.com',
-                    portal_token: 'uuid-candidate-02',
-                    job_post: { title: 'Backend Developer' },
-                } as any,
-            };
+        await service.generateAIQuestions(10);
 
-            mockAssessmentRepo.findOne.mockResolvedValue(mockAssessment);
-            mockAiService.evaluateAssessment.mockResolvedValue({
-                score: 2,
-                pros: [],
-                cons: ['Chưa nắm kiến thức cơ bản SQL'],
-                recommendation: 'REJECT',
-                duplication_flag: false,
-            });
-
-            const result = await service.evaluateAssessment(2);
-
-            // 1. Assessment status should be EVALUATED
-            expect(result.status).toBe(AssessmentStatus.EVALUATED);
-            expect(result.ai_feedback.score).toBe(2);
-
-            // 2. Candidate status must be ASSESSED, NOT REJECTED
-            expect(mockCandidateRepo.update).toHaveBeenCalledWith(20, {
-                overall_score: 2,
-                status: CandidateStatus.ASSESSED,
-            });
-
-            // 3. Must NOT create interview
-            expect(mockInterviewRepo.create).not.toHaveBeenCalled();
-            expect(mockInterviewRepo.save).not.toHaveBeenCalled();
-
-            // 4. Must NOT send email autonomously
-            expect(mockEmailService.sendMail).not.toHaveBeenCalled();
+        expect(mockAiService.generateRecruitmentQuestions).toHaveBeenCalledWith('Demo JD', '/uploads/demo.pdf', {
+            name: 'Candidate Demo 01', phone: '0900000001', email: 'candidate@example.com',
+            address: 'Demo Street 01', cccd: '000000000001', dateOfBirth: '2000-01-01',
         });
+    });
+
+    it('uses 360 AI output only for optional feedback on a user submission', async () => {
+        const review = {
+            id: 1, reviewer_id: 2, reviewee_id: 3,
+            reviewee: { full_name: 'Employee Demo 01' }, status: ReviewStatus.PENDING,
+        };
+        const save = jest.fn(async data => data);
+        Object.assign(service, { employeeReviewRepo: { findOne: jest.fn().mockResolvedValue(review), save } });
+        mockAiService.evaluateAssessment.mockResolvedValue({
+            feedback_markdown: 'Gợi ý mẫu', status: 'EVALUATED', score: 9,
+        });
+        const answers = [{ question: 'Demo question', answer: 'Demo answer' }];
+
+        await service.submitEmployeeReview(1, answers);
+
+        expect(save).toHaveBeenCalledWith({
+            ...review, answers_json: answers, status: ReviewStatus.SUBMITTED,
+            submitted_at: expect.any(Date), ai_feedback: 'Gợi ý mẫu',
+        });
+        expect(save.mock.calls[0][0]).not.toHaveProperty('score');
     });
 
     describe('HR Manual Decision: approveInterview', () => {
