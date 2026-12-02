@@ -79,7 +79,7 @@ describe('Public portal contracts', () => {
         expect(submitAssessment).toHaveBeenCalledWith('demo', [{ question: 'Why?', answer_text: 'Demo' }]);
     });
 
-    it('evaluates only the submission that changes the pending assessment', async () => {
+    it('records the pending assessment submission without calling AI', async () => {
         const update = jest.fn().mockResolvedValueOnce({ affected: 1 }).mockResolvedValueOnce({ affected: 0 });
         const service = Object.assign(Object.create(HrService.prototype), { assessmentRepo: { update } }) as HrService;
         jest.spyOn(service, 'getCandidateByToken').mockResolvedValue({ id: 2 } as any);
@@ -88,11 +88,13 @@ describe('Public portal contracts', () => {
         } as any);
         const evaluate = jest.spyOn(service, 'evaluateAssessment').mockResolvedValue(undefined);
         const answers = [{ question: 'Why?', answer_text: 'Demo' }];
-        await service.submitAssessment('demo', answers);
+        await expect(service.submitAssessment('demo', answers)).resolves.toEqual({
+            success: true, status: AssessmentStatus.SUBMITTED,
+        });
         await expect(service.submitAssessment('demo', answers)).rejects.toMatchObject({ status: HttpStatus.CONFLICT });
         expect(update).toHaveBeenCalledWith({ id: 3, candidate_id: 2, status: AssessmentStatus.PENDING },
             expect.objectContaining({ status: AssessmentStatus.SUBMITTED, answers_json: answers }));
-        expect(evaluate).toHaveBeenCalledTimes(1);
+        expect(evaluate).not.toHaveBeenCalled();
     });
 
     it('sets the content type policy for all file variants', async () => {

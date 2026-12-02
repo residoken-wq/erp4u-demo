@@ -52,8 +52,6 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
     const [newTaskName, setNewTaskName] = useState('');
     const [addingTask, setAddingTask] = useState(false);
 
-    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-
     const fetchChecklist = async () => {
         setLoading(true);
         try {
@@ -75,9 +73,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
     const handleToggle = async (itemId: number) => {
         if (!canUpdate) return;
         try {
-            await api.post(`/sales/${orderId}/checklist/toggle/${itemId}`, {
-                username: currentUser?.username || 'User'
-            });
+            await api.post(`/sales/${orderId}/checklist/toggle/${itemId}`);
             fetchChecklist();
         } catch (err) {
             message.error('Không thể cập nhật');

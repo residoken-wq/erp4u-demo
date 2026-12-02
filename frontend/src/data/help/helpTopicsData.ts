@@ -305,21 +305,22 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ["Tạo và kiểm tra hóa đơn nháp EasyInvoice","Đơn Hàng (SO)"],
         summary: "Chuẩn bị SO có dữ liệu xuất hóa đơn và tích hợp EasyInvoice thử đã cấu hình.",
         estimatedReadTime: "3 phút",
-        updatedAt: "01/12/2026",
+        updatedAt: "02/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             // TODO(KH-014 screenshot): SAL-023-step-01-vi.png — /orders, Kế toán (SALES:view, FINANCE:update)
             {
                 title: "1. Mở vùng hóa đơn",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “2. Hợp đồng & Hóa đơn” rồi tìm “Tích Hợp EasyInvoice”. Nút tạo, gửi email và xóa hóa đơn nháp hiện với người có quyền SALES:update hoặc FINANCE:update (Kế toán), và không hiện với đơn đã hủy.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “2. Hợp đồng & Hóa đơn” rồi tìm “Tích Hợp EasyInvoice”. Khi mở tab, hệ thống chỉ đọc dữ liệu đã lưu để hiển thị (không tự ghi đè trạng thái). Nút tạo, gửi email, xóa hóa đơn nháp và nút đồng bộ trạng thái hiện với người có quyền SALES:update hoặc FINANCE:update (Kế toán); nút tạo/gửi/xóa không hiện với đơn đã hủy.",
             },
             {
                 title: "2. Kiểm tra dòng xuất",
                 description: "Chọn “Tạo Hóa Đơn Nháp” hoặc “+ Tạo Thêm Hóa Đơn Nháp”. Kiểm tra sản phẩm và số lượng trong hộp thoại rồi chọn “Xác nhận Tạo HĐ”.",
             },
             {
-                title: "3. Kiểm tra hóa đơn nháp",
-                description: "Khi thấy “Đã tạo hóa đơn nháp thành công!”, kiểm tra hóa đơn vừa tạo trong vùng tích hợp. Dùng “Kiểm tra trạng thái HĐ này” để tra lại trạng thái. Nếu có liên kết, dùng “Mở Portal EasyInvoice” để xem trên hệ thống hóa đơn. “Lỗi khi tạo hóa đơn nháp” có thể đi kèm thông báo trả về từ máy chủ.",
+                title: "3. Kiểm tra và đồng bộ trạng thái hóa đơn",
+                description: "Khi thấy “Đã tạo hóa đơn nháp thành công!”, kiểm tra hóa đơn vừa tạo trong vùng tích hợp. Dùng “Kiểm tra trạng thái HĐ này” hoặc “Đồng bộ tất cả trạng thái” (cần SALES:update hoặc FINANCE:update) để gọi EasyInvoice và lưu trạng thái mới nhất vào đơn hàng. Nếu có liên kết, dùng “Mở Portal EasyInvoice” để xem trên hệ thống hóa đơn. Với đơn đã hủy có hóa đơn trước đó, thao tác đồng bộ chỉ cập nhật trạng thái hủy hóa đơn nếu có.",
+                warning: "“Lỗi khi tạo hóa đơn nháp” có thể đi kèm thông báo trả về từ máy chủ. Nếu chỉ mở tab mà chưa bấm nút đồng bộ, trạng thái trên đơn chưa được cập nhật từ EasyInvoice.",
             },
         ],
     },
@@ -360,7 +361,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ["Sửa thông tin và dòng sản phẩm trên đơn hàng","Đơn Hàng (SO)"],
         summary: "Cập nhật một đơn đã lưu. Dùng đơn thử của Khách hàng Test 01.",
         estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "02/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             // TODO(KH-014 screenshot): SAL-007-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
@@ -375,7 +376,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             {
                 title: "3. Lưu và đối chiếu",
                 description: "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Cập nhật thành công”, mở lại đơn để kiểm tra. Khi thay SKU hoặc số lượng của mặt hàng đã giữ kho, đối chiếu lại thông tin giữ kho trong “4. Giao hàng”.",
-                warning: "Khi gặp “Lỗi lưu đơn hàng”, kiểm tra quyền SALES:update và dữ liệu biểu mẫu trước khi thử lại.",
+                warning: "Khi gặp “Lỗi lưu đơn hàng”, kiểm tra quyền SALES:update và dữ liệu biểu mẫu trước khi thử lại. Khi đơn đã hoàn thành hoặc đã hủy, hệ thống khóa chỉnh sửa/xóa phiếu giao hàng và giao dịch tài chính liên quan.",
             },
         ],
     },
@@ -722,7 +723,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ['Tài chính', 'Lập phiếu thu và phiếu chi'],
         summary: 'Ghi giao dịch trực tiếp trong Tài chính. Chuẩn bị danh mục Thu hoặc Chi và thông tin người nộp hoặc người nhận.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -739,9 +740,10 @@ export const HELP_TOPICS: HelpTopic[] = [
                 description: 'Chọn “Ngày giao dịch” (DD/MM/YYYY), nhập “Số tiền” bằng đồng và điền “Chọn Danh mục (Lọc theo Loại phiếu)”. Ba trường này bắt buộc. Có thể thêm “Diễn giải / Lý do” và “Mã tham chiếu (SO, PO, Hợp đồng...)”.',
             },
             {
-                title: '4. Lưu Phiếu',
+                title: '4. Lưu Phiếu và quy tắc sửa/xóa',
                 description: 'Bấm “Lưu Phiếu”. Khi thấy “Đã lưu giao dịch”, kiểm tra phiếu trong tab cùng loại và tháng giao dịch. Phiếu tạo theo luồng này mặc định là COMPLETED.',
                 tip: 'Nếu hiện “Lỗi lưu”, kiểm tra trường bắt buộc và danh mục cùng loại. Để cập nhật trạng thái thanh toán SO, dùng luồng thu trên đơn ở bài liên quan.',
+                warning: 'Giao dịch gắn với SO/PO đã hủy bị khóa sửa, duyệt và xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành chỉ sửa được ghi chú/diễn giải/đính kèm — nếu sai số liệu cần lập bút toán điều chỉnh mới.',
             },
         ],
     },
@@ -792,7 +794,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ['Tài chính', 'Ghi nhận thanh toán PO và đối chiếu lịch sử'],
         summary: 'Ghi nhận chi tiền cho một PO hoặc phân bổ một khoản chi cho nhiều PO cùng nhà cung cấp.',
         estimatedReadTime: '5 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             {
@@ -808,6 +810,7 @@ export const HELP_TOPICS: HelpTopic[] = [
                 title: '3. Ghi nhận chi cho một PO',
                 description: 'Chọn “Thêm thanh toán”. “Ngày thanh toán” mặc định hôm nay. “Số tiền chi (₫)” mặc định là số còn lại nếu dương và phải lớn hơn 0. Chọn “Phân loại”, có thể nhập hóa đơn, ghi chú và chứng từ. Bấm “Xác nhận chi tiền” rồi kiểm tra dòng mới trong lịch sử.',
                 tip: 'Nếu có “Lỗi khi ghi nhận thanh toán”, kiểm tra lịch sử và quyền trước khi thử lại.',
+                warning: 'Khi PO đã hủy (CANCELLED), không thể sửa, duyệt hay xóa giao dịch liên quan. Khi PO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, không sửa số tiền hay xóa giao dịch mà phải lập bút toán điều chỉnh.',
             },
             // TODO(KH-014 screenshot): FIN-013-step-04-vi.png — /suppliers, nhân viên PURCHASE:view, FINANCE:view, FINANCE:create
             {
@@ -952,7 +955,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Lập phiếu xuất nháp. Ghi nhận bàn giao.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): INV-015-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
@@ -963,11 +966,13 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-015-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
                 title: '2. Xác nhận lượng thực cấp',
-                description: 'Trong “Nhập xuất kho” → “Phiếu Xuất NPL (Gia Công)”, chọn “Xác nhận xuất”. Đối chiếu “SL Yêu cầu”, nhập “Thực cấp”, kiểm tra “Nhà gia công” rồi chọn “Xác nhận”. Phiếu chuyển “Đã duyệt (Chờ giao)”. Với dòng NPL có nhà gia công, hệ thống trừ kho NPL và cộng tồn tại nhà gia công khi xác nhận.',
+                description: 'Trong “Nhập xuất kho” → “Phiếu Xuất NPL (Gia Công)”, chọn “Xác nhận xuất”. Đối chiếu “SL Yêu cầu”, nhập “Thực cấp”, kiểm tra “Nhà gia công” rồi chọn “Xác nhận”. Phiếu chuyển “Đã duyệt (Chờ giao)” (CONFIRMED). Với dòng NPL có nhà gia công, hệ thống trừ kho NPL và cộng tồn tại nhà gia công khi xác nhận. Sau khi xác nhận, không thể đổi PFO, PO hoặc nhà gia công trên phiếu.',
+                warning: 'Hệ thống khóa sửa liên kết, xác nhận xuất và đánh dấu đã giao khi lệnh sản xuất (PFO) đã qua giai đoạn sản xuất (READY_TO_SHIP, RECEIVING, RECONCILIATION, CLOSED) hoặc PO liên kết đang ở DRAFT, COMPLETED hoặc CANCELLED.',
             },
             {
-                title: '3. Ghi nhận bàn giao',
+                title: '3. Ghi nhận bàn giao và lưu ý khóa xóa',
                 description: 'Sau khi giao hàng thực tế, bấm “Đã giao NCC” trên phiếu đã duyệt. Phiếu chuyển DELIVERED. Nếu báo “Phiếu đã xử lý” khi xác nhận xuất, tải lại để kiểm tra trạng thái.',
+                warning: 'Vì sao không xóa được phiếu xuất NPL? Phiếu đã xác nhận (CONFIRMED) hoặc đã giao (DELIVERED) đã trừ tồn kho và cộng tồn NCC nên bị khóa xóa; chỉ phiếu nháp (DRAFT) mới xóa được, nếu xuất sai phải lập phiếu nhập hoàn trả NPL.',
             },
             // TODO(KH-014 screenshot): INV-015-step-04-vi.png — /planning, nhân viên kế hoạch PRODUCTION:view/create
             {
@@ -1140,7 +1145,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ["Sản xuất","Lập Kế Hoạch SX"],
         summary: "Xem lịch PFO và đối chiếu dự tính theo BOM với chi phí ghi nhận trong chi tiết lệnh.",
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: "Mở Lập Kế Hoạch SX", path: '/planning' },
         steps: [
             {
@@ -1155,6 +1160,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             {
                 title: "3. Đối chiếu chi phí",
                 description: "So sánh “Dự Tính Chi Phí Theo BOM” với “Chi Phí Thực Tế (Từ PO)”, theo nhóm NPL, gia công và vận chuyển. Kiểm tra cả “CP NPL (Từ kho)” trong thẻ thực tế. Nếu thấy “—”, kiểm tra quyền xem giá vốn của nhóm.",
+                warning: "Khi lệnh PFO chuyển qua giai đoạn sản xuất (READY_TO_SHIP, RECEIVING, RECONCILIATION, CLOSED), các phiếu xuất NPL liên kết với lệnh sẽ bị khóa sửa liên kết, xác nhận xuất và đánh dấu đã giao; chỉ phiếu nháp mới xóa được.",
             },
         ],
     },

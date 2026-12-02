@@ -13,6 +13,11 @@ import ScanReviewGoodsReceiptModal from '../components/documents/ScanReviewGoods
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import usePermission from '../hooks/usePermission';
+import {
+    getGoodsReceiptConfirmBlockReason,
+    getGoodsIssueParentBlockReason,
+    getGoodsIssueDeleteBlockReason,
+} from '../utils/stateGuards';
 
 
 const { Option } = Select;
@@ -315,8 +320,8 @@ const InventoryPage: React.FC = () => {
             message.success('Đã nhập kho thành công');
             setIsConfirmReceiptModalOpen(false);
             fetchData();
-        } catch (e) {
-            message.error('Lỗi nhập kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi nhập kho');
         }
     };
 
@@ -325,8 +330,8 @@ const InventoryPage: React.FC = () => {
             await api.delete(`/inventory/goods-receipt/${id}`);
             message.success('Đã hủy phiếu nhập');
             fetchData();
-        } catch (e) {
-            message.error('Lỗi hủy phiếu nhập');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi hủy phiếu nhập');
         }
     };
 
@@ -515,6 +520,13 @@ const InventoryPage: React.FC = () => {
             hasMatrixData,
             poFormCode: matchedPacking?.po_form_code || (idx !== undefined ? idx + 1 : 1)
         };
+    };
+
+    const getGiParentBlockReason = (r: any): string | null => {
+        const po = r?.purchase_order || purchaseOrders.find((p: any) => p.id === r?.po_id);
+        const pfoId = r?.pfo_id || po?.pfo_id;
+        const pfo = (pfoId ? productionPlans.find((p: any) => p.id === pfoId) : null) || po?.pfo;
+        return getGoodsIssueParentBlockReason(pfo?.status, po?.status);
     };
 
     const openConfirmGiModal = (record: any) => {
@@ -1018,44 +1030,83 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: any) => dayjs(t).format('DD/MM/YY HH:mm') },
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
-                                    title: 'Thao tác', render: (r: any) => (
-                                        <Space>
-                                            {canCreate && r.status === 'DRAFT' && (
-                                                <Button type="primary" size="small" icon={<CheckCircleOutlined />} onClick={() => openConfirmGiModal(r)}>Xác nhận xuất</Button>
-                                            )}
-                                            {canCreate && <Button size="small" icon={<EditOutlined />} onClick={() => openEditGiModal(r)}>Sửa</Button>}
-                                            {canCreate && r.status === 'CONFIRMED' && (
-                                                <Popconfirm title="Đã giao đến NCC thành công?" onConfirm={async () => {
-                                                    try {
-                                                        await api.post(`/inventory/goods-issue/${r.id}/delivered`);
-                                                        message.success('Đã xác nhận giao hàng!');
-                                                        fetchData();
-                                                    } catch (e: any) {
-                                                        message.error(e.response?.data?.message || 'Lỗi xác nhận');
-                                                    }
-                                                }}>
-                                                    <Button style={{backgroundColor:'#52c41a', color:'#fff'}} size="small" icon={<CarOutlined />}>Đã giao NCC</Button>
-                                                </Popconfirm>
-                                            )}
-                                            {canDelete && <Popconfirm
-                                                title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
-                                                okText="Xóa"
-                                                cancelText="Hủy"
-                                                okButtonProps={{ danger: true }}
-                                                onConfirm={async () => {
-                                                    try {
-                                                        await api.delete(`/inventory/goods-issue/${r.id}`);
-                                                        message.success('Đã xóa phiếu xuất kho thành công');
-                                                        fetchData();
-                                                    } catch (e: any) {
-                                                        message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
-                                                    }
-                                                }}
-                                            >
-                                                <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
-                                            </Popconfirm>}
-                                        </Space>
-                                    )
+                                    title: 'Thao tác', render: (r: any) => {
+                                        const parentBlockReason = getGiParentBlockReason(r);
+                                        const deleteBlockReason = getGoodsIssueDeleteBlockReason(r.status);
+                                        return (
+                                            <Space>
+                                                {canCreate && r.status === 'DRAFT' && (
+                                                    <Tooltip title={parentBlockReason || ''}>
+                                                        <Button
+                                                            type="primary"
+                                                            size="small"
+                                                            icon={<CheckCircleOutlined />}
+                                                            disabled={Boolean(parentBlockReason)}
+                                                            onClick={() => openConfirmGiModal(r)}
+                                                        >
+                                                            Xác nhận xuất
+                                                        </Button>
+                                                    </Tooltip>
+                                                )}
+                                                {canCreate && (
+                                                    <Tooltip title={parentBlockReason || ''}>
+                                                        <Button
+                                                            size="small"
+                                                            icon={<EditOutlined />}
+                                                            disabled={Boolean(parentBlockReason)}
+                                                            onClick={() => openEditGiModal(r)}
+                                                        >
+                                                            Sửa
+                                                        </Button>
+                                                    </Tooltip>
+                                                )}
+                                                {canCreate && r.status === 'CONFIRMED' && (
+                                                    parentBlockReason ? (
+                                                        <Tooltip title={parentBlockReason}>
+                                                            <Button size="small" icon={<CarOutlined />} disabled>Đã giao NCC</Button>
+                                                        </Tooltip>
+                                                    ) : (
+                                                        <Popconfirm title="Đã giao đến NCC thành công?" onConfirm={async () => {
+                                                            try {
+                                                                await api.post(`/inventory/goods-issue/${r.id}/delivered`);
+                                                                message.success('Đã xác nhận giao hàng!');
+                                                                fetchData();
+                                                            } catch (e: any) {
+                                                                message.error(e.response?.data?.message || 'Lỗi xác nhận');
+                                                            }
+                                                        }}>
+                                                            <Button style={{backgroundColor:'#52c41a', color:'#fff'}} size="small" icon={<CarOutlined />}>Đã giao NCC</Button>
+                                                        </Popconfirm>
+                                                    )
+                                                )}
+                                                {canDelete && (
+                                                    deleteBlockReason ? (
+                                                        <Tooltip title={deleteBlockReason}>
+                                                            <Button size="small" danger icon={<DeleteOutlined />} disabled>Xóa</Button>
+                                                        </Tooltip>
+                                                    ) : (
+                                                        <Popconfirm
+                                                            title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
+                                                            okText="Xóa"
+                                                            cancelText="Hủy"
+                                                            okButtonProps={{ danger: true }}
+                                                            onConfirm={async () => {
+                                                                try {
+                                                                    await api.delete(`/inventory/goods-issue/${r.id}`);
+                                                                    message.success('Đã xóa phiếu xuất kho thành công');
+                                                                    fetchData();
+                                                                } catch (e: any) {
+                                                                    message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
+                                                                }
+                                                            }}
+                                                        >
+                                                            <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
+                                                        </Popconfirm>
+                                                    )
+                                                )}
+                                            </Space>
+                                        );
+                                    }
                                 }
                             ]}
                         />
@@ -1399,15 +1450,30 @@ const InventoryPage: React.FC = () => {
                                 {
                                     title: 'Thao tác', 
                                     width: 170,
-                                    render: (r: any) => (
-                                        <Space>
-                                            {canCreate && <Button type="primary" size="small" icon={<CheckCircleOutlined />} onClick={() => openConfirmReceiptModal(r)}>Nhập Kho</Button>}
-                                            {canDelete && <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
-                                                <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
-                                            </Popconfirm>}
-                                            <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
-                                        </Space>
-                                    )
+                                    render: (r: any) => {
+                                        const confirmBlockReason = getGoodsReceiptConfirmBlockReason(r.purchase_order?.status);
+                                        return (
+                                            <Space>
+                                                {canCreate && (
+                                                    <Tooltip title={confirmBlockReason || ''}>
+                                                        <Button
+                                                            type="primary"
+                                                            size="small"
+                                                            icon={<CheckCircleOutlined />}
+                                                            disabled={Boolean(confirmBlockReason)}
+                                                            onClick={() => openConfirmReceiptModal(r)}
+                                                        >
+                                                            Nhập Kho
+                                                        </Button>
+                                                    </Tooltip>
+                                                )}
+                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
+                                                    <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
+                                                </Popconfirm>}
+                                                <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
+                                            </Space>
+                                        );
+                                    }
                                 }
                             ]}
                         />
@@ -1862,7 +1928,7 @@ const InventoryPage: React.FC = () => {
                     <Row gutter={16}>
                         <Col span={8}>
                             <Form.Item name="pfo_id" label="Lệnh SX (PFO)">
-                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn Lệnh SX" disabled={!canViewPlanning || !!planningLookupError}>
+                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn Lệnh SX" disabled={!canViewPlanning || !!planningLookupError || selectedGiForEdit?.status !== 'DRAFT'}>
                                     {productionPlans.map(p => {
                                         const custName = p.sales_order?.customer?.name || p.sales_order?.customer_name || '';
                                         return <Option key={p.id} value={p.id}>{p.code}{custName ? ` - ${custName}` : ''}</Option>;
@@ -1883,7 +1949,7 @@ const InventoryPage: React.FC = () => {
                                     allowClear 
                                     optionFilterProp="children" 
                                     placeholder="Chọn PO"
-                                    disabled={!canViewPurchasing || !!purchaseLookupError}
+                                    disabled={!canViewPurchasing || !!purchaseLookupError || selectedGiForEdit?.status !== 'DRAFT'}
                                     onChange={(val) => {
                                         if (val) {
                                             const po = purchaseOrders.find(p => p.id === val);
@@ -1912,7 +1978,7 @@ const InventoryPage: React.FC = () => {
                         </Col>
                         <Col span={8}>
                             <Form.Item name="supplier_id" label="Nhà Gia công (Mặc định)">
-                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn NGC">
+                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn NGC" disabled={selectedGiForEdit?.status !== 'DRAFT'}>
                                     {suppliers.map(s => <Option key={s.id} value={s.id}>{s.name || s.supplier_name}</Option>)}
                                 </Select>
                             </Form.Item>
