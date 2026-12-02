@@ -21,6 +21,11 @@ import {
     formatDeliveryNotice,
     ShippingLeg
 } from '../../utils/deliveryNoticeHelper';
+import {
+    getDeliveryDeleteBlockReason,
+    getDeliveryEditBlockReason,
+    isDeliveryItemsEditLocked,
+} from '../../utils/stateGuards';
 
 const extractAddressString = (val: any, fallback = ''): string => {
     if (!val) return fallback;
@@ -1776,8 +1781,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             message.success('Đã cập nhật chứng từ');
             setUploadModalOpen(false);
             fetchHistory();
-        } catch (e) {
-            message.error('Lỗi cập nhật');
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi cập nhật');
         }
     };
 
@@ -2441,18 +2446,21 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 {
                     title: 'Chứng từ',
                     width: 170,
-                    render: (r) => (
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <div style={{ flex: 1 }}>
-                                {r.attachments?.length > 0 ? <AttachmentUpload value={r.attachments} maxFiles={0} /> : <span style={{ color: '#999', fontSize: 12 }}>Chưa có</span>}
+                    render: (r) => {
+                        const editBlockReason = getDeliveryEditBlockReason(order?.status);
+                        return (
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <div style={{ flex: 1 }}>
+                                    {r.attachments?.length > 0 ? <AttachmentUpload value={r.attachments} maxFiles={0} /> : <span style={{ color: '#999', fontSize: 12 }}>Chưa có</span>}
+                                </div>
+                                {canUpdateSales && (
+                                    <Tooltip title={editBlockReason || 'Tải lên chứng từ (phiếu đã ký...)'}>
+                                        <Button size="small" type="text" disabled={Boolean(editBlockReason)} icon={<UploadOutlined style={{ color: editBlockReason ? '#bfbfbf' : '#272F72' }} />} onClick={() => openUploadModal(r)} />
+                                    </Tooltip>
+                                )}
                             </div>
-                            {canUpdateSales && (
-                                <Tooltip title="Tải lên chứng từ (phiếu đã ký...)">
-                                    <Button size="small" type="text" icon={<UploadOutlined style={{ color: '#272F72' }} />} onClick={() => openUploadModal(r)} />
-                                </Tooltip>
-                            )}
-                        </div>
-                    )
+                        );
+                    }
                 },
                 {
                     title: 'Thao tác',
@@ -2461,14 +2469,17 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     fixed: 'right',
                     render: (_: any, r: any) => {
                         const moreMenuItems: any[] = [];
+                        const editBlockReason = getDeliveryEditBlockReason(order?.status);
+                        const deleteBlockReason = getDeliveryDeleteBlockReason(order?.status, r.status);
 
                         if (canUpdateSales && r.status === 'DRAFT') {
                             moreMenuItems.push({
                                 key: 'approve',
-                                icon: <CheckCircleOutlined style={{ color: '#52c41a' }} />,
-                                label: 'Duyệt phiếu chính thức',
+                                icon: <CheckCircleOutlined style={{ color: editBlockReason ? '#bfbfbf' : '#52c41a' }} />,
+                                label: editBlockReason ? <Tooltip title={editBlockReason}><span>Duyệt phiếu chính thức</span></Tooltip> : 'Duyệt phiếu chính thức',
+                                disabled: Boolean(editBlockReason),
                                 onClick: async () => {
-                                    if (!canUpdateSales) return;
+                                    if (!canUpdateSales || editBlockReason) return;
                                     try {
                                         await api.put(`/sales/delivery/${r.id}`, { status: 'PENDING_EXPORT' });
                                         message.success('Đã chuyển thành phiếu chính thức');
@@ -2577,8 +2588,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
                         if (canUpdateSales) moreMenuItems.push({
                             key: 'upload_doc',
-                            icon: <UploadOutlined style={{ color: '#272F72' }} />,
-                            label: 'Tải lên chứng từ giao hàng',
+                            icon: <UploadOutlined style={{ color: editBlockReason ? '#bfbfbf' : '#272F72' }} />,
+                            label: editBlockReason ? <Tooltip title={editBlockReason}><span>Tải lên chứng từ giao hàng</span></Tooltip> : 'Tải lên chứng từ giao hàng',
+                            disabled: Boolean(editBlockReason),
                             onClick: () => openUploadModal(r)
                         });
 
@@ -2603,14 +2615,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             }
                         });
 
-                        if (canDeleteSales && order.status !== 'COMPLETED' && order.status !== 'CANCELLED') {
+                        if (canDeleteSales) {
                             moreMenuItems.push({ type: 'divider' });
                             moreMenuItems.push({
                                 key: 'delete',
                                 icon: <DeleteOutlined />,
-                                label: 'Xóa phiếu xuất',
+                                label: deleteBlockReason ? <Tooltip title={deleteBlockReason}><span>Xóa phiếu xuất</span></Tooltip> : 'Xóa phiếu xuất',
                                 danger: true,
-                                onClick: () => handleDeleteDelivery(r.id)
+                                disabled: Boolean(deleteBlockReason),
+                                onClick: () => !deleteBlockReason && handleDeleteDelivery(r.id)
                             });
                         }
 
@@ -2619,9 +2632,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 <Tooltip title="In Phiếu Xuất Kho">
                                     <Button size="small" icon={<PrinterOutlined />} onClick={() => handlePrint(r)} />
                                 </Tooltip>
-                                {canUpdateSales && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
-                                    <Tooltip title="Sửa phiếu">
-                                        <Button size="small" icon={<EditOutlined />} onClick={() => openEditModal(r)} />
+                                {canUpdateSales && (
+                                    <Tooltip title={editBlockReason || 'Sửa phiếu'}>
+                                        <Button size="small" icon={<EditOutlined />} disabled={Boolean(editBlockReason)} onClick={() => openEditModal(r)} />
                                     </Tooltip>
                                 )}
                                 <Tooltip title="Thông báo giao hàng (Xem / Sửa / Copy)">
@@ -2796,15 +2809,18 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 {editingDeliveryId && (
                     <div style={{ marginBottom: 10 }}>
                         <div style={{ fontWeight: 500 }}>Trạng thái phiếu:</div>
-                        <Select
-                            style={{ width: '100%' }}
-                            value={shipStatus}
-                            onChange={setShipStatus}
-                            options={[
-                                { value: 'PENDING_EXPORT', label: 'Chờ xuất / Đang giao' },
-                                { value: 'SHIPPED', label: 'Đã giao hàng / Đã báo khách' },
-                            ]}
-                        />
+                        <Tooltip title={isDeliveryItemsEditLocked(order?.status, shipStatus) ? 'Không thể đổi trạng thái phiếu đã xuất kho' : ''}>
+                            <Select
+                                style={{ width: '100%' }}
+                                value={shipStatus}
+                                onChange={setShipStatus}
+                                disabled={isDeliveryItemsEditLocked(order?.status, shipStatus)}
+                                options={[
+                                    { value: 'PENDING_EXPORT', label: 'Chờ xuất / Đang giao' },
+                                    { value: 'SHIPPED', label: 'Đã giao hàng / Đã báo khách' },
+                                ]}
+                            />
+                        </Tooltip>
                     </div>
                 )}
 
@@ -3578,6 +3594,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <Button 
                             size="small" 
                             type="dashed"
+                            disabled={Boolean(editingDeliveryId) && isDeliveryItemsEditLocked(order?.status, shipStatus)}
                             onClick={() => {
                                 const filled = shipItems.map(item => ({
                                     ...item,
@@ -3591,6 +3608,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         </Button>
                         <Button 
                             size="small" 
+                            disabled={Boolean(editingDeliveryId) && isDeliveryItemsEditLocked(order?.status, shipStatus)}
                             onClick={() => {
                                 const cleared = shipItems.map(item => ({
                                     ...item,
@@ -3644,19 +3662,22 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             align: 'center',
                             render: (_: any, r: any, idx: number) => {
                                 const isRestricted = !isDraft && r.bookingStatus !== 'CONFIRMED' && (r.stock || 0) <= 0;
+                                const isItemsLocked = Boolean(editingDeliveryId) && isDeliveryItemsEditLocked(order?.status, shipStatus);
                                 return (
-                                    <InputNumber 
-                                        max={r.max} 
-                                        min={0} 
-                                        value={r.quantity} 
-                                        disabled={isRestricted}
-                                        style={{ width: '100%' }}
-                                        onChange={(v: any) => { 
-                                            const newItems = [...shipItems]; 
-                                            newItems[idx].quantity = v || 0; 
-                                            setShipItems(newItems); 
-                                        }} 
-                                    />
+                                    <Tooltip title={isItemsLocked ? 'Không thể sửa SL hàng khi phiếu đã xuất kho hoặc đơn đã giao đủ' : ''}>
+                                        <InputNumber 
+                                            max={r.max} 
+                                            min={0} 
+                                            value={r.quantity} 
+                                            disabled={isRestricted || isItemsLocked}
+                                            style={{ width: '100%' }}
+                                            onChange={(v: any) => { 
+                                                const newItems = [...shipItems]; 
+                                                newItems[idx].quantity = v || 0; 
+                                                setShipItems(newItems); 
+                                            }} 
+                                        />
+                                    </Tooltip>
                                 );
                             }
                         },
@@ -3954,14 +3975,18 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     >
                         Sao chép nội dung
                     </Button>,
-                    canUpdateSales && <Button
-                        key="save" 
-                        type="primary" 
-                        loading={isSavingNotice} 
-                        onClick={handleSaveDeliveryNoticeOnly}
-                    >
-                        Lưu thay đổi
-                    </Button>
+                    canUpdateSales && (
+                        <Tooltip key="save" title={getDeliveryEditBlockReason(order?.status) || ''}>
+                            <Button 
+                                type="primary" 
+                                loading={isSavingNotice} 
+                                disabled={Boolean(getDeliveryEditBlockReason(order?.status))}
+                                onClick={handleSaveDeliveryNoticeOnly}
+                            >
+                                Lưu thay đổi
+                            </Button>
+                        </Tooltip>
+                    )
                 ]}
             >
                 <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>

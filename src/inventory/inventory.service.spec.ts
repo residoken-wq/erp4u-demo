@@ -5,8 +5,8 @@ import { InventoryService } from './inventory.service';
 
 describe('InventoryService.linkGoodsIssueToPo', () => {
   const issue = { id: 12, type: GoodsIssueType.OUTSOURCING, supplier_id: 7, pfo_id: 8, po_id: null };
-  const po = { id: 34, type: POType.OUTSOURCING, supplier_id: 7, pfo_id: 8, status: POStatus.DRAFT };
-  const goodsIssueRepo = { findOne: jest.fn(), save: jest.fn() };
+  const po = { id: 34, type: POType.OUTSOURCING, supplier_id: 7, pfo_id: 8, status: POStatus.CONFIRMED };
+  const goodsIssueRepo = { findOne: jest.fn(), save: jest.fn(), manager: { findOne: jest.fn() } };
   const poRepo = { findOne: jest.fn() };
   const service: InventoryService = Object.assign(Object.create(InventoryService.prototype), {
     goodsIssueRepo,
@@ -17,6 +17,7 @@ describe('InventoryService.linkGoodsIssueToPo', () => {
     jest.resetAllMocks();
     goodsIssueRepo.findOne.mockResolvedValue({ ...issue });
     goodsIssueRepo.save.mockImplementation(async (record) => record);
+    goodsIssueRepo.manager.findOne.mockResolvedValue({ id: 8, status: 'IN_PRODUCTION' });
     poRepo.findOne.mockResolvedValue(po);
   });
 

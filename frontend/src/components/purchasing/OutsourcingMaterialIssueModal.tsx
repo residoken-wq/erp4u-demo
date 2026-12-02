@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress } from 'antd';
+import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress, Tooltip } from 'antd';
 import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
+import {
+    getGoodsIssueParentBlockReason,
+    getGoodsIssueDeleteBlockReason,
+} from '../../utils/stateGuards';
 
 interface OutsourcingMaterialIssueModalProps {
     open: boolean;
@@ -182,8 +186,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             setNote('');
             fetchIssueHistory();
             onRefresh?.();
-        } catch (e) {
-            message.error('Lỗi tạo phiếu xuất kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi tạo phiếu xuất kho');
         }
         setLoading(false);
     };
@@ -194,7 +198,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             message.success('Đã xác nhận xuất kho — Tồn kho đã cập nhật');
             fetchIssueHistory();
             onRefresh?.();
-        } catch (e) { message.error('Lỗi xác nhận'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi xác nhận'); }
     };
 
     const handleMarkDelivered = async (issueId: number) => {
@@ -202,7 +206,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             await api.post(`/inventory/goods-issue/${issueId}/delivered`);
             message.success('Đã đánh dấu giao xong');
             fetchIssueHistory();
-        } catch (e) { message.error('Lỗi cập nhật'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi cập nhật'); }
     };
 
     const handleDeleteIssue = async (issueId: number) => {
@@ -210,7 +214,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             await api.delete(`/inventory/goods-issue/${issueId}`);
             message.success('Đã xóa phiếu xuất kho');
             fetchIssueHistory();
-        } catch (e) { message.error('Lỗi xóa phiếu'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi xóa phiếu'); }
     };
 
     const handleLinkIssue = async () => {
@@ -223,8 +227,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             fetchIssueHistory();
             fetchUnlinkedIssues();
             onRefresh?.();
-        } catch (e) {
-            message.error('Lỗi liên kết phiếu xuất kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi liên kết phiếu xuất kho');
         }
         setLoading(false);
     };
@@ -356,6 +360,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
         return '';
     };
 
+    const parentBlockReason = getGoodsIssueParentBlockReason(currentPO?.pfo?.status, currentPO?.status);
+
     return (
         <Modal
             title={
@@ -389,9 +395,11 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                 </Select.Option>
                             ))}
                         </Select>
-                        <Button key="link-btn" onClick={handleLinkIssue} loading={loading} disabled={!selectedUnlinkedIssue}>
-                            Liên kết
-                        </Button>
+                        <Tooltip title={parentBlockReason || ''}>
+                            <Button key="link-btn" onClick={handleLinkIssue} loading={loading} disabled={!selectedUnlinkedIssue || Boolean(parentBlockReason)}>
+                                Liên kết
+                            </Button>
+                        </Tooltip>
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <Button key="close" onClick={onClose} size="large">Đóng</Button>
@@ -535,7 +543,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                             const issued = totalIssued.get(key) || 0;
                             const needed = Number(r.quantity || 0);
                             const percent = needed > 0 ? Math.round((issued / needed) * 100) : 0;
-                            
+
                             return (
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                                     <span style={{ color: issued > 0 ? (percent >= 100 ? '#52c41a' : '#fa8c16') : '#999', fontWeight: 'bold' }}>
@@ -683,21 +691,40 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         { title: 'Ghi chú', dataIndex: 'note', ellipsis: true },
                         {
                             title: '', key: 'act', width: 140, align: 'right' as const,
-                            render: (r: any) => (
-                                <Space size={4}>
-                                    {r.status === 'DRAFT' && (
-                                        <Popconfirm title="Xác nhận xuất kho? Tồn kho sẽ bị trừ." onConfirm={() => handleConfirmIssue(r.id)}>
-                                            <Button size="small" type="primary" icon={<CheckCircleOutlined />}>Xuất</Button>
-                                        </Popconfirm>
-                                    )}
-                                    {r.status === 'CONFIRMED' && (
-                                        <Button size="small" icon={<SendOutlined />} onClick={() => handleMarkDelivered(r.id)}>Đã giao</Button>
-                                    )}
-                                    {canDeleteIssue && <Popconfirm title="Xóa phiếu xuất kho này?" okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={() => handleDeleteIssue(r.id)}>
-                                        <Button size="small" danger icon={<DeleteOutlined />} />
-                                    </Popconfirm>}
-                                </Space>
-                            )
+                            render: (r: any) => {
+                                const deleteBlockReason = getGoodsIssueDeleteBlockReason(r.status);
+                                return (
+                                    <Space size={4}>
+                                        {r.status === 'DRAFT' && (
+                                            parentBlockReason ? (
+                                                <Tooltip title={parentBlockReason}>
+                                                    <Button size="small" type="primary" icon={<CheckCircleOutlined />} disabled>Xuất</Button>
+                                                </Tooltip>
+                                            ) : (
+                                                <Popconfirm title="Xác nhận xuất kho? Tồn kho sẽ bị trừ." onConfirm={() => handleConfirmIssue(r.id)}>
+                                                    <Button size="small" type="primary" icon={<CheckCircleOutlined />}>Xuất</Button>
+                                                </Popconfirm>
+                                            )
+                                        )}
+                                        {r.status === 'CONFIRMED' && (
+                                            <Tooltip title={parentBlockReason || ''}>
+                                                <Button size="small" icon={<SendOutlined />} disabled={Boolean(parentBlockReason)} onClick={() => handleMarkDelivered(r.id)}>Đã giao</Button>
+                                            </Tooltip>
+                                        )}
+                                        {canDeleteIssue && (
+                                            deleteBlockReason ? (
+                                                <Tooltip title={deleteBlockReason}>
+                                                    <Button size="small" danger icon={<DeleteOutlined />} disabled />
+                                                </Tooltip>
+                                            ) : (
+                                                <Popconfirm title="Xóa phiếu xuất kho này?" okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={() => handleDeleteIssue(r.id)}>
+                                                    <Button size="small" danger icon={<DeleteOutlined />} />
+                                                </Popconfirm>
+                                            )
+                                        )}
+                                    </Space>
+                                );
+                            }
                         }
                     ]}
                 />
