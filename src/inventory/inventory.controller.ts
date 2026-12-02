@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Param, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
 import { CreateInventoryDto } from './create-inventory.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -168,8 +168,23 @@ export class InventoryController {
 
   @Perm('INVENTORY', 'view')
   @Get('goods-issue/unlinked/:pfoId')
-  async getUnlinkedIssues(@Param('pfoId') pfoId: string) {
-    return this.inventoryService.getUnlinkedIssues(Number(pfoId));
+  async getUnlinkedIssues(
+    @Param('pfoId') pfoId: string,
+    @Query('supplierId') supplierId?: string,
+  ) {
+    let parsedSupplierId: number | undefined;
+    if (supplierId !== undefined) {
+      if (typeof supplierId !== 'string') {
+        throw new BadRequestException('supplierId phải là số nguyên dương');
+      }
+      const trimmed = supplierId.trim();
+      const parsed = Number(trimmed);
+      if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(parsed) || parsed <= 0) {
+        throw new BadRequestException('supplierId phải là số nguyên dương');
+      }
+      parsedSupplierId = parsed;
+    }
+    return this.inventoryService.getUnlinkedIssues(Number(pfoId), parsedSupplierId);
   }
 
   @Perm('INVENTORY', 'create')

@@ -1,4 +1,4 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not } from 'typeorm';
 import { Transaction } from './transaction.entity';
@@ -160,9 +160,50 @@ export class FinanceService {
     }
     // ------------------------------------------
 
-    async deleteTransaction(id: number) { 
+    private async assertTransactionWritable(
+        trans: Transaction,
+        changes?: Partial<Transaction>,
+    ) {
+        const metadataOnly = changes && Object.keys(changes).every(
+            key => key === 'description' || key === 'attachments' || key === 'accounting_note',
+        );
+        const codes = new Set<string>();
+        const poIds = new Set<number>();
+        for (const snapshot of changes ? [trans, { ...trans, ...changes }] : [trans]) {
+            const references = [snapshot.reference_code];
+            for (const allocation of Array.isArray(snapshot.allocations) ? snapshot.allocations : []) {
+                if (!allocation) continue;
+                references.push(allocation.refCode, allocation.poCode);
+                if (allocation.po_id) poIds.add(Number(allocation.po_id));
+            }
+            for (const reference of references) {
+                for (const code of String(reference ?? '').split(',').map(value => value.trim()).filter(Boolean)) {
+                    codes.add(code);
+                }
+            }
+        }
+
+        const parents = await Promise.all([
+            ...Array.from(codes, code => this.orderRepo.findOne({ where: { order_code: code }, select: ['status'] })),
+            ...Array.from(codes, code => this.purchasingService.getPOByCode(code)),
+            ...Array.from(poIds, id => this.purchasingService.getPOById(id)),
+        ]);
+        if (parents.some(parent => parent?.status === 'CANCELLED')) {
+            throw new BadRequestException('Không thể thay đổi giao dịch của chứng từ đã hủy');
+        }
+        if (!metadataOnly && parents.some(parent => parent?.status === 'COMPLETED')) {
+            throw new BadRequestException('Chứng từ đã hoàn thành — lập bút toán điều chỉnh');
+        }
+        if (trans.is_accounting && !metadataOnly) {
+            throw new BadRequestException('Giao dịch đã hạch toán — lập bút toán điều chỉnh');
+        }
+        return metadataOnly;
+    }
+
+    async deleteTransaction(id: number) {
         const trans = await this.transRepo.findOne({ where: { id } });
         if (trans) {
+            await this.assertTransactionWritable(trans);
             // Rollback PO paid_amount
             if (trans.type === 'EXPENSE' && trans.allocations && Array.isArray(trans.allocations)) {
                 for (const alloc of trans.allocations) {
@@ -209,10 +250,13 @@ export class FinanceService {
     }
 
     async updateTransaction(id: number, data: any) {
+        const trans = await this.transRepo.findOne({ where: { id } });
+        if (!trans) return trans;
+        const metadataOnly = await this.assertTransactionWritable(trans, data);
         await this.transRepo.update(id, data);
         const updated = await this.transRepo.findOne({ where: { id } });
         // Sync SO Payment Status if status was updated
-        if (updated && updated.type === 'INCOME' && updated.reference_code && updated.reference_type === 'SALES') {
+        if (!metadataOnly && updated && updated.type === 'INCOME' && updated.reference_code && updated.reference_type === 'SALES') {
             await this.syncSOPaymentStatus(updated.reference_code);
         }
         return updated;
@@ -569,6 +613,7 @@ export class FinanceService {
             return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
         }
 
+        await this.assertTransactionWritable(trans);
         trans.status = 'COMPLETED';
         if (data.date) {
             trans.date = new Date(data.date).toISOString().split('T')[0];

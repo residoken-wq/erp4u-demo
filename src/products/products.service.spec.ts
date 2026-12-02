@@ -1,3 +1,4 @@
+import { ProductsController } from './products.controller';
 import { In } from 'typeorm';
 import { ProductsService } from './products.service';
 
@@ -45,5 +46,36 @@ describe('ProductsService.populateComboDescriptions', () => {
             quantity_in_stock: 0, booking_stock: 0, approved_booking_stock: 0,
         });
         expect(single).toEqual({ id: 4, product_type: 'SINGLE' });
+    });
+});
+
+describe('calculate-cost routes', () => {
+    const sku = 'DEMO-COMBO';
+    let repo: any;
+    let controller: ProductsController;
+
+    beforeEach(() => {
+        repo = {
+            findOne: jest.fn().mockResolvedValue({ id: 1, sku, product_type: 'COMBO' }),
+            save: jest.fn(),
+        };
+        const components = {
+            find: jest.fn().mockResolvedValue([{ child_product: { cost_price: 5000 }, quantity: 2 }]),
+        };
+        const service = new ProductsService(repo, null, components as any, null, null, null, null, null, null, null);
+        controller = new ProductsController(service, { canViewCostPrice: jest.fn().mockResolvedValue(true) } as any);
+    });
+
+    it('GET calculates without saving the product', async () => {
+        await expect(controller.calculateCost(sku)).resolves.toMatchObject({ new_cost_price: 10000 });
+        expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('POST saves the computed values', async () => {
+        const result = await controller.saveCalculatedCost(sku, { user: {} });
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
+            cost_price: result.new_cost_price,
+            base_price: result.new_base_price,
+        }));
     });
 });

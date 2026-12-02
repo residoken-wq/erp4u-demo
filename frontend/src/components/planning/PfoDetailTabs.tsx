@@ -21,7 +21,7 @@ interface PfoDetailTabsProps {
     handleSaveRouting: (routing: any[]) => void;
     handleSaveReqs: (reqs: any[]) => void;
     handleGeneratePo: (reqs?: any[]) => void;
-    handleCalculateBom: () => void;
+    handleCalculateBom?: () => void;
     onRefreshDetails?: () => void;
 }
 
@@ -34,6 +34,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
 }) => {
     const canCreateDelivery = usePermission('SALES', 'create');
     const canDeleteIssue = usePermission('INVENTORY', 'delete');
+    const canUpdateProduction = usePermission('PRODUCTION', 'update');
     const { canViewCost } = usePermission(costModules);
     // --- PO GC BTP Modal State ---
     const [isBtpModalOpen, setIsBtpModalOpen] = React.useState(false);
@@ -573,7 +574,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 loading={loading}
                                 onSaveReqs={handleSaveReqs}
                                 onGeneratePo={handleGeneratePo}
-                                onCalculateBom={handleCalculateBom}
+                                onCalculateBom={canUpdateProduction ? handleCalculateBom : undefined}
                             />
                         )
                     },
@@ -587,7 +588,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 loading={loading}
                                 onSaveReqs={handleSaveReqs}
                                 onGeneratePo={handleGeneratePo}
-                                onCalculateBom={handleCalculateBom}
+                                onCalculateBom={canUpdateProduction ? handleCalculateBom : undefined}
                             />
                         )
                     },

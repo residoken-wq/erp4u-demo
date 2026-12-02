@@ -126,7 +126,10 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
         try {
             const pfoId = currentPO?.items?.[0]?.pfo_id || currentPO?.pfo_id;
             if (pfoId) {
-                const res = await api.get(`/inventory/goods-issue/unlinked/${pfoId}`);
+                const supplierId = currentPO?.supplier_id ?? currentPO?.supplier?.id;
+                const res = await api.get(`/inventory/goods-issue/unlinked/${pfoId}`, {
+                    params: supplierId ? { supplierId } : undefined,
+                });
                 setUnlinkedIssues(Array.isArray(res.data) ? res.data : []);
             }
         } catch (e) { console.error('Error fetching unlinked issues', e); }
@@ -381,14 +384,14 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         <Select
                             key="link-select"
                             placeholder="Hoặc chọn PXK cũ để liên kết..."
-                            style={{ width: 280, textAlign: 'left' }}
+                            style={{ width: 320, textAlign: 'left' }}
                             allowClear
                             value={selectedUnlinkedIssue}
                             onChange={setSelectedUnlinkedIssue}
                         >
                             {unlinkedIssues.map(gi => (
                                 <Select.Option key={gi.id} value={gi.id}>
-                                    {gi.code} ({gi.items?.length || 0} NPL)
+                                    {gi.code} ({gi.items?.length || 0} NPL){gi.supplier?.name ? ` — ${gi.supplier.name}` : ''}
                                 </Select.Option>
                             ))}
                         </Select>
