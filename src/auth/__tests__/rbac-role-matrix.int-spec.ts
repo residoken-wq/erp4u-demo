@@ -207,6 +207,16 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
+      `INSERT INTO "tenant_matrix"."sales_checklists" ("id", "order_id") VALUES
+       (602, 601)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."sales_checklist_items" ("id", "checklist_id", "task_code", "task_name", "stage") VALUES
+       (603, 602, 'MATRIX_CHECKLIST', 'Checklist Matrix', 'SO_PENDING')
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
       `INSERT INTO "tenant_matrix"."materials" ("id", "code", "name", "unit", "cost_per_unit", "cost_price") VALUES
        (901, 'NVL-MTRX-01', 'Vat lieu Matrix 01', 'm', 50000, 50000)
        ON CONFLICT DO NOTHING`,
@@ -298,6 +308,8 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       'employees',
       'projects',
       'sales_orders',
+      'sales_checklists',
+      'sales_checklist_items',
       'materials',
       'production_fulfillment_orders',
       'purchase_orders',
@@ -1230,6 +1242,18 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         },
         {
           method: 'post',
+          path: '/api/sales/601/checklist/toggle/603',
+          payload: { username: 'user_accounting' },
+          description: 'Kế toán không được đánh dấu mục checklist (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/601/checklist/add',
+          payload: { task_name: 'Checklist Matrix' },
+          description: 'Kế toán không được thêm mục checklist (SALES:update)',
+        },
+        {
+          method: 'post',
           path: '/api/purchasing',
           payload: { supplier_id: 301, po_code: 'PO-KT-DENIED' },
           description: 'Kế toán chỉ có PURCHASE:view, không được tạo đơn mua hàng (PURCHASE:create)',
@@ -1251,6 +1275,17 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           path: '/api/users/groups',
           payload: { name: 'Nhom do KT tao' },
           description: 'Kế toán không được phép tạo/sửa nhóm người dùng (USERS:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/customers/201/impersonate',
+          description: 'Kế toán chỉ có SALES:view, không được impersonate cổng khách hàng (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/analytics/push-reminder',
+          payload: { userId: 2, customerName: 'Khach hang Matrix 01', message: 'Test reminder' },
+          description: 'Kế toán chỉ có SALES:view, không được gửi push reminder (SALES:update)',
         },
       ],
       enforceRiskWrites: [

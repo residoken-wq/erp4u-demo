@@ -321,8 +321,9 @@ export class ProductsController {
     return this.service.calculateCostPrice(sku);
   }
 
-  @Perm('PRODUCT', 'view')
+  @Perm('PRODUCT', 'update')
   @Post('calculate-all-costs')
+  @RequirePermission('PRODUCT', 'can_update')
   async calculateAllCosts() {
     return this.service.calculateAllCosts();
   }
