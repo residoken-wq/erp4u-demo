@@ -571,6 +571,8 @@ export function mapScanErrorCode(errorCode?: string | null, fallbackMessage?: st
       return 'Đã hết hạn mức đọc chứng từ (OCR) của gói AI trong tháng';
     case 'PACKAGE_NOT_ENABLED':
       return 'Gói tính năng AI chưa được kích hoạt';
+    case 'OCR_DISABLED':
+      return 'Tính năng đọc ảnh/PDF bằng AI (OCR) đã bị tắt bởi quản trị viên. Bạn vẫn có thể tải file hoá đơn điện tử XML hoặc liên hệ quản trị viên bật OCR trong Cài đặt AI.';
     case 'FORBIDDEN':
       return 'Bạn không có quyền thực hiện hành động này';
     case 'EXTRACTION_FAILED':
@@ -580,4 +582,176 @@ export function mapScanErrorCode(errorCode?: string | null, fallbackMessage?: st
     default:
       return fallbackMessage || 'Lỗi khi đọc chứng từ';
   }
+}
+
+export const OCR_CONSENT_KEY = 'erp4u_ocr_consent_given';
+
+export function hasUserGivenOcrConsent(): boolean {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem(OCR_CONSENT_KEY) === 'true';
+    }
+  } catch {}
+  return false;
+}
+
+export function saveUserOcrConsent(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OCR_CONSENT_KEY, 'true');
+    }
+  } catch {}
+}
+
+export function isXmlDocumentFile(
+  file?: { name?: string | null; type?: string | null } | null,
+): boolean {
+  if (!file) return false;
+  const name = (file.name || '').toLowerCase().trim();
+  const mime = (file.type || '').toLowerCase().trim();
+  return name.endsWith('.xml') || mime === 'application/xml' || mime === 'text/xml';
+}
+
+export interface DocumentOcrConfigLike {
+  enabled: boolean;
+  xml_local_enabled?: boolean;
+  consent_notice?: string;
+  available?: boolean;
+}
+
+export interface DocumentScanUiState {
+  visible: boolean;
+  disabled: boolean;
+  ocrEnabled: boolean;
+  xmlLocalEnabled: boolean;
+  accept: string;
+  capture?: 'environment';
+  tooltip: string;
+  consentNotice?: string;
+}
+
+/**
+ * Pure helper resolving document scan button visibility, disabled state,
+ * accepted file types, and tooltip from backend OCR config.
+ */
+export function resolveDocumentScanState(
+  config: DocumentOcrConfigLike | null,
+  options: { loading?: boolean; isMobile?: boolean } = {},
+): DocumentScanUiState {
+  const { loading = false, isMobile = false } = options;
+
+  if (loading || !config || config.available === false) {
+    return {
+      visible: false,
+      disabled: true,
+      ocrEnabled: false,
+      xmlLocalEnabled: false,
+      accept: '',
+      tooltip: '',
+    };
+  }
+
+  const ocrEnabled = config.enabled === true;
+  const xmlLocalEnabled = config.xml_local_enabled !== false;
+  const consentNotice =
+    typeof config.consent_notice === 'string' && config.consent_notice.trim()
+      ? config.consent_notice.trim()
+      : undefined;
+
+  if (ocrEnabled) {
+    return {
+      visible: true,
+      disabled: false,
+      ocrEnabled: true,
+      xmlLocalEnabled,
+      accept: isMobile
+        ? 'image/*,application/pdf,.xml'
+        : 'image/jpeg,image/png,image/webp,image/heic,application/pdf,.xml,text/xml',
+      capture: isMobile ? 'environment' : undefined,
+      tooltip: 'Đính kèm chứng từ (Ảnh, PDF, XML)',
+      consentNotice,
+    };
+  }
+
+  if (xmlLocalEnabled) {
+    return {
+      visible: true,
+      disabled: false,
+      ocrEnabled: false,
+      xmlLocalEnabled: true,
+      accept: '.xml,text/xml,application/xml',
+      capture: undefined,
+      tooltip: 'OCR ảnh/PDF đang tắt bởi quản trị viên — chỉ hỗ trợ file hoá đơn điện tử XML',
+      consentNotice,
+    };
+  }
+
+  return {
+    visible: true,
+    disabled: true,
+    ocrEnabled: false,
+    xmlLocalEnabled: false,
+    accept: '',
+    capture: undefined,
+    tooltip: 'Tính năng đọc chứng từ đang tắt bởi quản trị viên',
+    consentNotice,
+  };
+}
+
+export interface ScanFileDecision {
+  action: 'upload' | 'require_consent' | 'block';
+  message?: string;
+  consentNotice?: string;
+}
+
+/**
+ * Pure helper deciding whether a chosen scan file should upload directly,
+ * prompt for OCR consent first, or be blocked when OCR is disabled.
+ */
+export function evaluateSelectedScanFile(
+  file: { name?: string | null; type?: string | null },
+  config: DocumentOcrConfigLike | null,
+  hasConsent: boolean,
+): ScanFileDecision {
+  if (!config || config.available === false) {
+    return {
+      action: 'block',
+      message: 'Tính năng đọc chứng từ chưa khả dụng trên hệ thống.',
+    };
+  }
+
+  const isXml = isXmlDocumentFile(file);
+  const ocrEnabled = config.enabled === true;
+  const xmlLocalEnabled = config.xml_local_enabled !== false;
+
+  if (isXml) {
+    if (!xmlLocalEnabled) {
+      return {
+        action: 'block',
+        message: 'Tính năng đọc chứng từ XML đang tắt bởi quản trị viên.',
+      };
+    }
+    return { action: 'upload' };
+  }
+
+  if (!ocrEnabled) {
+    return {
+      action: 'block',
+      message:
+        'Tính năng đọc ảnh/PDF bằng AI (OCR) đang tắt. Chỉ hỗ trợ file hoá đơn điện tử XML hoặc liên hệ quản trị viên bật OCR trong Cài đặt AI.',
+    };
+  }
+
+  if (!hasConsent) {
+    const consentNotice =
+      typeof config.consent_notice === 'string' && config.consent_notice.trim()
+        ? config.consent_notice.trim()
+        : undefined;
+    return {
+      action: 'require_consent',
+      consentNotice,
+    };
+  }
+
+  return { action: 'upload' };
 }
