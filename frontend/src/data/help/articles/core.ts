@@ -332,6 +332,10 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Leads & Báo giá', path: '/sales' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): COR-010-step-01-vi.png — /sales, Nhân viên bán hàng
             {
                 title: '1. Mở biểu mẫu lead',
@@ -374,6 +378,10 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Danh sách Khách hàng', path: '/customers' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:update. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): COR-011-step-01-vi.png — /customers, Nhân viên cập nhật hồ sơ khách hàng
             {
                 title: '1. Mở hồ sơ để cập nhật',
@@ -396,7 +404,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         status: 'review',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SALES', action: 'view' }],
-        audience: ['Nhân viên bán hàng'],
+        audience: ['Kinh doanh', 'Kế toán'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
             'frontend/src/App.tsx:611',
@@ -416,6 +424,10 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Danh sách Khách hàng', path: '/customers' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán tra cứu chân dung với SALES:view. Chuyển yêu cầu cập nhật ghi chú chân dung cho Kinh doanh có SALES:update.",
+            },
             // TODO(KH-014 screenshot): COR-012-step-01-vi.png — /customers, Nhân viên bán hàng
             {
                 title: '1. Mở chân dung',
@@ -866,6 +878,10 @@ export const CORE_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Nhập liệu (Excel)', path: '/upload' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): COR-024-step-01-vi.png — /upload, Nhân viên nhập dữ liệu danh mục
             {
                 title: '1. Chuẩn bị file mẫu',

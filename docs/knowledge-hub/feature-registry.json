@@ -15227,6 +15227,36 @@
     "verified_sha": null
   },
   {
+    "feature_id": "FEAT-AI-COPILOT",
+    "package": "AI",
+    "module": "copilot",
+    "feature_name": "Trợ lý ERP4U Copilot",
+    "route": "/",
+    "source_evidence": [
+      "frontend/src/App.tsx:712",
+      "frontend/src/components/copilot/CopilotPanel.tsx:496",
+      "frontend/src/components/copilot/CopilotPanel.tsx:781",
+      "frontend/src/components/copilot/copilotApi.ts:429",
+      "src/ai/copilot-api.contract.md:1"
+    ],
+    "api_evidence": [
+      "GET /ai/v2/conversations (client)",
+      "POST /ai/v2/conversations/messages (client)"
+    ],
+    "permissions": [],
+    "package_dependencies": [],
+    "edition": "cloud",
+    "availability": "unknown",
+    "states": [],
+    "ui_actions": [],
+    "article_ids": [
+      "BP-016"
+    ],
+    "priority": "P2",
+    "verification_status": "pending",
+    "verified_sha": null
+  },
+  {
     "feature_id": "FEAT-CORE-CLOUD-BILLING",
     "package": "CORE",
     "module": "billing",

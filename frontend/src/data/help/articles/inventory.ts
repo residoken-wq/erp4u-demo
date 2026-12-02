@@ -282,6 +282,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Mua hàng dùng PURCHASE:create để tạo PO gộp tại Đơn Mua Hàng & GC. Bước tạo PO vật tư từ lệnh sản xuất dùng quyền PRODUCTION của màn kế hoạch. Kế toán xem PO với PURCHASE:view và chuyển yêu cầu tạo hoặc sửa PO cho Mua hàng.",
+            },
             // TODO(KH-014 screenshot): INV-010-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
                 title: '1. Chọn PO nguồn',
@@ -365,7 +369,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         permissions: [
             { module: 'PURCHASE', action: 'view' },
         ],
-        audience: ['Nhân viên mua hàng'],
+        audience: ['Mua hàng', 'Kế toán'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
             'frontend/src/App.tsx:361',
@@ -397,6 +401,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kế toán tra cứu PO với PURCHASE:view và thực hiện thanh toán theo quyền FINANCE. Mua hàng tạo PO với PURCHASE:create và lưu thay đổi với PURCHASE:update. Nếu thiếu nút được phân công, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): INV-012-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
                 title: '1. Tìm PO và đọc trạng thái',

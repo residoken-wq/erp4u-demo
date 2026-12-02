@@ -338,6 +338,10 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Danh sách Khách hàng", path: '/customers' },
         steps: [
             {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
+            {
                 title: "1. Chọn “Thêm Mới”",
                 description: "Mở “Bán hàng (CRM)” → “Danh sách Khách hàng”, chọn “Thêm Mới” rồi dùng thẻ “Thông tin khách hàng”.",
             },

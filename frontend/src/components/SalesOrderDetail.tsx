@@ -72,6 +72,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canDeleteSales = usePermission('SALES', 'delete');
     const canCreateProject = usePermission('PROJECTS', 'create');
     const canUpdateSales = usePermission('SALES', 'update');
+    const canUpdateFinance = usePermission('FINANCE', 'update');
+    const canManageVatInvoices = (canUpdateSales || canUpdateFinance) && initialData?.status !== 'CANCELLED';
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
     const [latestZnsLog, setLatestZnsLog] = useState<any>(null);
 
@@ -148,7 +150,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleIssueInvoiceDraft = () => {
-        if (!canUpdateSales) return;
+        if (!canManageVatInvoices) return;
         const itemsToUse = (orderItems && orderItems.length > 0) 
             ? orderItems 
             : (initialData?.items || []);
@@ -213,7 +215,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const confirmIssueInvoiceDraft = async () => {
-        if (!canUpdateSales) return;
+        if (!canManageVatInvoices) return;
         if (!initialData?.id) return;
         const validItems = invoiceDraftItems.filter(i => (Number(i.quantity) || 0) > 0);
         if (validItems.length === 0) {
@@ -297,14 +299,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleOpenSendEmailModal = (invoice: any) => {
-        if (!canUpdateSales) return;
+        if (!canManageVatInvoices) return;
         setEmailInvoiceTarget(invoice);
         setEmailRecipient(form.getFieldValue('vat_email') || initialData?.customer?.einvoice_email || initialData?.customer?.email || '');
         setSendEmailModalOpen(true);
     };
 
     const confirmSendInvoiceEmail = async () => {
-        if (!canUpdateSales) return;
+        if (!canManageVatInvoices) return;
         if (!initialData?.id || !emailInvoiceTarget?.ikey) return;
         if (!emailRecipient) {
             message.warning('Vui lòng nhập Email Nhận Hóa Đơn');
@@ -337,7 +339,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleDeleteDraftInvoice = async (ikey: string) => {
-        if (!canUpdateSales) return;
+        if (!canManageVatInvoices) return;
         if (!initialData?.id || !ikey) return;
         setDeletingInvoiceIkey(ikey);
         try {
@@ -1757,7 +1759,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                 Đồng bộ tất cả trạng thái
                                             </Button>
                                         )}
-                                        {canUpdateSales && <Button
+                                        {canManageVatInvoices && <Button
                                             type="primary"
                                             icon={<FileTextOutlined />}
                                             onClick={handleIssueInvoiceDraft}
@@ -1877,7 +1879,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                             </Tooltip>
 
                                                             <Tooltip title="Gửi Email HĐ cho KH">
-                                                                {canUpdateSales && <Button
+                                                                {canManageVatInvoices && <Button
                                                                     size="small"
                                                                     icon={<MailOutlined />}
                                                                     onClick={() => handleOpenSendEmailModal(r)}
@@ -1894,7 +1896,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 </Tooltip>
                                                             )}
 
-                                                            {canUpdateSales && r.invoiceStatus === 0 && (
+                                                            {canManageVatInvoices && r.invoiceStatus === 0 && (
                                                                 <Popconfirm
                                                                     title="Bạn có chắc chắn muốn xóa bản nháp hóa đơn này?"
                                                                     onConfirm={() => handleDeleteDraftInvoice(r.ikey)}

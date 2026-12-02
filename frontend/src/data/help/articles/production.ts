@@ -244,6 +244,10 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         deepLink: { label: "Mở Sản phẩm (Lẻ)", path: '/products' },
         steps: [
             {
+                title: "Quyền thao tác",
+                description: "Ở Định nghĩa Quy trình, Sản xuất tra cứu định tuyến theo PRD-031. Người phụ trách dữ liệu sản phẩm cần PRODUCT:update để lưu công đoạn. Nếu thiếu nút lưu, liên hệ quản trị kiểm tra quyền.",
+            },
+            {
                 title: "1. Mở quy trình của sản phẩm",
                 description: "Trong “Sản phẩm (Lẻ)”, bấm biểu tượng bút chì trên dòng Sản phẩm Test 01 rồi chọn “Quy Trình Gia Công”. Chuẩn bị công đoạn trong “DM Công Đoạn” trước khi thêm.",
             },
@@ -656,7 +660,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         type: 'howto',
         status: 'review',
         packages: [PackageKey.PRODUCTION],
-        permissions: [{ module: 'PRODUCTION', action: 'view' }],
+        permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCT', action: 'view' }],
         audience: ["Nhân viên sản xuất"],
         verifiedAt: { sha: '8408b95', date: '2026-11-30' },
         evidence: [
@@ -666,14 +670,16 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/ProductionRoutePage.tsx:106',
             'frontend/src/pages/ProductionRoutePage.tsx:117',
             'src/products/products.controller.ts:62',
-            'src/products/products.controller.ts:174',
+            'src/products/products.controller.ts:178',
+            'src/products/products.controller.ts:180',
+            'frontend/src/pages/ProductionRoutePage.tsx:10',
         ],
         related: ['PRD-008', 'GLO-010'],
         title: "Xem công đoạn đã cấu hình cho sản phẩm",
         category: 'PRODUCTION',
         categoryName: "Sản xuất",
         tags: ["Định nghĩa Quy trình"],
-        summary: "Xem công đoạn đã cấu hình cho sản phẩm.",
+        summary: "Sản xuất xem định tuyến đã cấu hình cho sản phẩm. Người có PRODUCT:update thực hiện bước lưu.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         deepLink: { label: "Định nghĩa Quy trình", path: '/routes' },
@@ -681,12 +687,12 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-031-step-01-vi.webp — /routes, Nhân viên sản xuất
             {
                 title: "1. Mở cấu hình sản phẩm",
-                description: "Mở “Sản xuất (MRP)” → “Định nghĩa Quy trình”. Tìm Sản phẩm Demo 01 trong bảng rồi bấm “Cấu hình”.",
+                description: "Mở “Sản xuất (MRP)” → “Định nghĩa Quy trình”. Tìm Sản phẩm Demo 01 trong bảng rồi bấm “Xem”. Tài khoản có PRODUCT:update thấy nút “Cấu hình”.",
             },
             {
                 title: "2. Đối chiếu công đoạn",
                 description: "Đọc “Tên công đoạn”, dấu chọn bắt buộc và “Đơn vị gia công (Mặc định)”. “Đơn giá” chỉ hiện cho tài khoản có quyền xem giá. Đóng hộp thoại bằng nút đóng sau khi đối chiếu.",
-                tip: "Nếu thấy “Lỗi tải quy trình”, kiểm tra sản phẩm còn tồn tại và quyền xem sản xuất rồi mở lại.",
+                tip: "Nếu thấy “Lỗi tải quy trình”, kiểm tra sản phẩm và quyền PRODUCT:view. Nếu cần lưu nhưng thiếu quyền PRODUCT:update, liên hệ quản trị hoặc chuyển yêu cầu cho người phụ trách định tuyến.",
             },
         ],
     },
