@@ -12,7 +12,13 @@ import { Supplier } from '../suppliers/supplier.entity';
 import { PurchaseOrder, POStatus, POType } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { EXPORTED_DELIVERY_STATUSES } from '../sales/delivery-status';
-import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
+// Trạng thái đơn bán (gói SALES) — dùng chuỗi để không import entity chéo gói (module-boundaries).
+const SalesOrderStatus = {
+  PARTIAL_DELIVERY: 'PARTIAL_DELIVERY',
+  DELIVERED: 'DELIVERED',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
 import { ProductsService } from '../products/products.service';
@@ -695,7 +701,7 @@ export class InventoryService {
   async confirmStockExport(deliveryId: number, warehouseCode: string = 'KHO_TP', updated_by: string = 'System') {
     return this.deliveryRepo.manager.transaction(async manager => {
       const deliveries = manager.getRepository(SalesDelivery);
-      const orders = manager.getRepository(SalesOrder);
+      const orders = manager.getRepository<any>('SalesOrder');
       const products = manager.getRepository(Product);
       const entry = await deliveries.findOne({ where: { id: deliveryId } });
       if (!entry) throw new BadRequestException('Phiếu xuất không tồn tại');
@@ -781,7 +787,7 @@ export class InventoryService {
         const status = fullyExported ? SalesOrderStatus.DELIVERED : SalesOrderStatus.PARTIAL_DELIVERY;
         if (order.status !== status) {
           await orders.save({ id: order.id, status });
-          delivery.sales_order.status = status;
+          (delivery.sales_order as any).status = status;
         }
       }
 

@@ -39,7 +39,7 @@ describe('Warehouse delivery export', () => {
       createQueryBuilder: jest.fn().mockReturnValue(bookingUpdate),
     };
     const repositories = new Map<any, any>([
-      [SalesDelivery, deliveries], [SalesOrder, orders], [SalesOrderItem, items], [Product, products],
+      [SalesDelivery, deliveries], ['SalesOrder', orders], [SalesOrderItem, items], [Product, products],
     ]);
     const manager = { getRepository: entity => repositories.get(entity) };
     const repo = { ...deliveries, manager: { transaction: async callback => callback(manager) } };
