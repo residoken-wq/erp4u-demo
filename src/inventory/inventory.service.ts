@@ -11,6 +11,14 @@ import { Material } from '../materials/material.entity';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PurchaseOrder, POStatus, POType } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
+import { EXPORTED_DELIVERY_STATUSES } from '../sales/delivery-status';
+// Trạng thái đơn bán (gói SALES) — dùng chuỗi để không import entity chéo gói (module-boundaries).
+const SalesOrderStatus = {
+  PARTIAL_DELIVERY: 'PARTIAL_DELIVERY',
+  DELIVERED: 'DELIVERED',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
 import { ProductsService } from '../products/products.service';
@@ -684,109 +692,106 @@ export class InventoryService {
 
   async getCompletedDeliveries() {
     return this.deliveryRepo.find({
-      where: { status: In(['SHIPPED', 'DELIVERING', 'DELIVERED']) },
+      where: { status: In(EXPORTED_DELIVERY_STATUSES) },
       relations: ['sales_order', 'sales_order.customer', 'items'],
       order: { created_at: 'DESC' }
     });
   }
 
   async confirmStockExport(deliveryId: number, warehouseCode: string = 'KHO_TP', updated_by: string = 'System') {
-    const delivery = await this.deliveryRepo.findOne({
-      where: { id: deliveryId },
-      relations: ['items', 'sales_order']
-    });
+    return this.deliveryRepo.manager.transaction(async manager => {
+      const deliveries = manager.getRepository(SalesDelivery);
+      const orders = manager.getRepository<any>('SalesOrder');
+      const products = manager.getRepository(Product);
+      const entry = await deliveries.findOne({ where: { id: deliveryId } });
+      if (!entry) throw new BadRequestException('Phiếu xuất không tồn tại');
 
-    if (!delivery) throw new BadRequestException('Phiếu xuất không tồn tại');
-    if (delivery.status !== 'PENDING_EXPORT') throw new BadRequestException('Phiếu đã xử lý hoặc không ở trạng thái chờ xuất');
+      // Serialize exports for the same order, then lock the delivery before reading its items.
+      const order = await orders.findOne({
+        where: { id: entry.order_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
 
-    // Loop items and deduct stock
-    for (const item of delivery.items) {
-      if (!item.sku) continue;
-
-      const product = await this.productRepo.findOne({ where: { sku: item.sku } });
-      if (product) {
-        try {
-          // Check if Combo (has components)
-          const components = await this.productsService.getComboComponents(item.sku);
-
-          if (components && components.length > 0) {
-            // Is Combo -> Deduct Components
-            for (const comp of components) {
-              if (comp.child_product) {
-                const deductQty = Number(item.quantity) * Number(comp.quantity);
-                await this.adjustStock(
-                  'EXPORT',
-                  'PRODUCT',
-                  comp.child_product.id,
-                  deductQty,
-                  delivery.code,
-                  `Xuất Combo ${item.sku} (Đơn ${delivery.sales_order?.order_code})`,
-                  warehouseCode,
-                  updated_by
-                );
-
-                // MỚI: Trừ đi booking_stock (vì hàng đã thực xuất)
-                comp.child_product.booking_stock = Math.max(0, Number(comp.child_product.booking_stock || 0) - deductQty);
-                await this.productsService.update(comp.child_product.id, { booking_stock: comp.child_product.booking_stock });
-
-                // MỚI: Trừ đi approved_booking_stock
-                comp.child_product.approved_booking_stock = Math.max(0, Number(comp.child_product.approved_booking_stock || 0) - deductQty);
-                await this.productsService.update(comp.child_product.id, { approved_booking_stock: comp.child_product.approved_booking_stock } as any);
-              }
-            }
-          } else {
-            // Is Single Product -> Deduct Itself
-            await this.adjustStock(
-              'EXPORT',
-              'PRODUCT',
-              product.id,
-              Number(item.quantity),
-              delivery.code,
-              `Giao hàng đơn ${delivery.sales_order?.order_code}`,
-              warehouseCode,
-              updated_by
-            );
-
-            // MỚI: Trừ đi booking_stock (vì hàng đã thực xuất)
-            product.booking_stock = Math.max(0, Number(product.booking_stock || 0) - Number(item.quantity));
-            await this.productsService.update(product.id, { booking_stock: product.booking_stock });
-
-            // MỚI: Trừ đi approved_booking_stock
-            product.approved_booking_stock = Math.max(0, Number(product.approved_booking_stock || 0) - Number(item.quantity));
-            await this.productsService.update(product.id, { approved_booking_stock: product.approved_booking_stock } as any);
-          }
-
-        } catch (e) {
-          // Log error but generally we might want to stop? 
-          // For now continue best effort or throw?
-          // Let's throw to ensure data integrity
-          throw new BadRequestException(`Lỗi xuất kho ${item.sku}: ${e.message}`);
-        }
+      const lockedDelivery = await deliveries.findOne({
+        where: { id: deliveryId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (lockedDelivery?.status !== 'PENDING_EXPORT') {
+        throw new BadRequestException('Phiếu đã xử lý hoặc không ở trạng thái chờ xuất');
       }
-    }
 
-    // Update Status
-    delivery.status = 'SHIPPED'; // Or DELIVERING if you want another step? Plan said SHIPPED.
-    // NOTE: SHIPPED means Stock Deducted. Then SalesService can send email later?
-    // Current SalesService.sendDeliveryEmail sets status to SHIPPED too.
-    // If we set SHIPPED here, sendDeliveryEmail might process it again?
-    // SalesService.sendDeliveryEmail checks: delivery.email_sent = true.
-    // It is fine.
-
-    await this.deliveryRepo.save(delivery);
-
-    // --- MỚI: Cập nhật Finance / SO Profit ---
-    try {
+      const delivery = await deliveries.findOneOrFail({
+        where: { id: deliveryId },
+        relations: ['items', 'sales_order'],
+      });
       let totalCogs = 0;
       for (const item of delivery.items) {
         if (!item.sku) continue;
-        const product = await this.productRepo.findOne({ where: { sku: item.sku } });
-        if (product) {
-          totalCogs += Number(item.quantity) * Number(product.cost_price || 0);
+        const product = await products.findOne({
+          where: { sku: item.sku },
+          relations: ['components', 'components.child_product'],
+        });
+        if (!product) throw new BadRequestException(`Không tìm thấy sản phẩm ${item.sku}`);
+
+        try {
+          const components = product.components;
+          const quantity = Number(item.quantity);
+          const stockItems = components?.length
+            ? components.flatMap(component => component.child_product
+              ? [{ id: component.child_product.id, quantity: quantity * Number(component.quantity) }]
+              : [])
+            : [{ id: product.id, quantity }];
+
+          for (const stockItem of stockItems) {
+            await this.adjustStock(
+              'EXPORT', 'PRODUCT', stockItem.id, stockItem.quantity, delivery.code,
+              `Xuất ${item.sku} (Đơn ${order.order_code})`, warehouseCode, updated_by, manager,
+            );
+            await products.createQueryBuilder()
+              .update()
+              .set({
+                booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :quantity)',
+                approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :quantity)',
+              })
+              .where('id = :id', stockItem)
+              .execute();
+          }
+          totalCogs += quantity * Number(product.cost_price || 0);
+        } catch (e) {
+          throw new BadRequestException(`Lỗi xuất kho ${item.sku}: ${e.message}`);
         }
       }
 
-      if (totalCogs > 0 && delivery.sales_order) {
+      await deliveries.update(deliveryId, { status: 'SHIPPED' });
+      delivery.status = 'SHIPPED';
+      if (order.status !== SalesOrderStatus.COMPLETED && order.status !== SalesOrderStatus.CANCELLED) {
+        const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
+        const exported = await deliveries.find({
+          where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
+          relations: ['items'],
+        });
+        const orderedBySku = new Map<string, number>();
+        const exportedBySku = new Map<string, number>();
+        for (const item of orderItems) {
+          orderedBySku.set(item.sku, (orderedBySku.get(item.sku) ?? 0) + Number(item.quantity));
+        }
+        for (const shipped of exported) {
+          for (const item of shipped.items) {
+            exportedBySku.set(item.sku, (exportedBySku.get(item.sku) ?? 0) + Number(item.quantity));
+          }
+        }
+        const fullyExported = orderedBySku.size > 0 && [...orderedBySku].every(
+          ([sku, quantity]) => (exportedBySku.get(sku) ?? 0) >= quantity,
+        );
+        const status = fullyExported ? SalesOrderStatus.DELIVERED : SalesOrderStatus.PARTIAL_DELIVERY;
+        if (order.status !== status) {
+          await orders.save({ id: order.id, status });
+          (delivery.sales_order as any).status = status;
+        }
+      }
+
+      if (totalCogs > 0) {
         await this.financeService.createTransaction({
           date: new Date().toISOString().split('T')[0],
           type: 'EXPENSE',
@@ -794,16 +799,13 @@ export class InventoryService {
           reference_code: delivery.code,
           reference_type: 'GOODS_ISSUE_PRODUCT',
           description: `Giá vốn xuất kho sản phẩm (Phiếu ${delivery.code})`,
-          allocations: [{ refCode: delivery.sales_order.order_code, amount: totalCogs }],
-          partner_name: delivery.sales_order.customer?.name || delivery.sales_order.customer_name || 'Khách hàng'
-        });
+          allocations: [{ refCode: order.order_code, amount: totalCogs }],
+          partner_name: delivery.sales_order.customer?.name || order.customer_name || 'Khách hàng',
+        }, manager);
       }
-    } catch (e) {
-      console.error('Failed to create Finance Transaction for Stock Export:', e);
-    }
-    // ----------------------------------------
 
-    return { message: 'Đã xuất kho thành công', delivery };
+      return { message: 'Đã xuất kho thành công', delivery };
+    });
   }
 
   // ==========================================

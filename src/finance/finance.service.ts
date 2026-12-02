@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, Not } from 'typeorm';
+import { Repository, Between, In, Not, EntityManager } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { PurchasingService } from '../purchasing/purchasing.service';
@@ -53,10 +53,9 @@ export class FinanceService {
     }
     // -------------------------------------------------------------
 
-    async createTransaction(data: any) {
-        // Ensure supplier_id is passed if available
-        const trans = this.transRepo.create(data);
-        return this.transRepo.save(trans);
+    async createTransaction(data: any, manager?: EntityManager) {
+        const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        return repo.save(repo.create(data));
     }
 
     // Payment Sales (Thu tiền)

@@ -12,6 +12,7 @@ import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
 import { calculateOrderTotals } from './sales-calculation.util';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
 import { ProductSample } from './product-sample.entity';
+import { isExportedDeliveryStatus, UNEXPORTED_DELIVERY_STATUSES } from './delivery-status';
 import { SalesDelivery } from './sales-delivery.entity';
 import { SalesComment } from './sales-comment.entity';
 import { SalesChecklist } from './sales-checklist.entity';
@@ -1500,6 +1501,11 @@ export class SalesService {
     async getDeliveryHistory(orderId: number) { return this.deliveryRepo.find({ where: { order_id: orderId }, relations: ['items'], order: { created_at: 'DESC' } }); }
     async getPaymentHistory(orderCode: string) { return this.transRepo.find({ where: { reference_code: orderCode }, order: { created_at: 'DESC' } }); }
     async createDelivery(orderId: number, data: any) {
+        const status = data.status === undefined ? 'PENDING_EXPORT' : data.status;
+        if (!UNEXPORTED_DELIVERY_STATUSES.some(allowed => allowed === status)) {
+            throw new BadRequestException('Trạng thái tạo phiếu phải là DRAFT hoặc PENDING_EXPORT');
+        }
+
         const order = await this.orderRepo.findOne({ 
             where: { id: orderId }, 
             relations: ['items', 'items.product', 'items.product.components', 'items.product.components.child_product'] 
@@ -1516,7 +1522,7 @@ export class SalesService {
             }
         }
 
-        const isDraft = data.status === 'DRAFT';
+        const isDraft = status === 'DRAFT';
         // --- Ràng buộc: CONFIRMED booking HOẶC tồn kho khả dụng đủ ---
         const errors: string[] = [];
         for (const reqItem of data.items || []) {
@@ -1594,7 +1600,7 @@ export class SalesService {
                 contact_phone: data.contact_phone,
                 sales_order: order,
                 attachments: data.attachments || [],
-                status: data.status || 'PENDING_EXPORT',
+                status,
                 shipping_carrier: data.shipping_carrier || (isGhtk ? 'GHTK' : null),
                 tracking_code: data.tracking_code || null,
                 shipping_cost: data.shipping_cost !== undefined ? Number(data.shipping_cost) : 0,
@@ -1624,21 +1630,13 @@ export class SalesService {
                 });
             }
 
-            const savedDelivery = await this.deliveryRepo.save(delivery);
-
-            // NO AUTO DEDUCT STOCK HERE. 
-            // Stock will be deducted when Inventory User confirms (PENDING_EXPORT -> SHIPPED).
-
-            await this.orderRepo.save(order);
-            return savedDelivery;
+            // Inventory deducts stock when the warehouse confirms the delivery.
+            return await this.deliveryRepo.save(delivery);
         } catch (e) {
             this.logger.error('Lỗi khi tạo phiếu xuất kho:', e.stack);
             throw new BadRequestException('Lỗi hệ thống khi tạo phiếu xuất kho: ' + e.message);
         }
     }
-
-    private static readonly EXPORTED_DELIVERY_STATUSES = ['SHIPPED', 'COMPLETED', 'DELIVERING', 'DELIVERED'];
-    private static readonly UNEXPORTED_DELIVERY_STATUSES = ['DRAFT', 'PENDING_EXPORT'];
 
     private hasDeliveryItemsChanged(existingItems: any[], incomingItems: any[]): boolean {
         const normalize = (items: any[]) => {
@@ -1657,79 +1655,89 @@ export class SalesService {
     }
 
     async updateDelivery(deliveryId: number, data: any) {
-        const delivery = await this.deliveryRepo.findOne({
-            where: { id: deliveryId },
-            relations: ['items', 'sales_order']
+        return this.deliveryRepo.manager.transaction(async manager => {
+            const repo = manager.getRepository(SalesDelivery);
+            const locked = await repo.findOne({
+                where: { id: deliveryId },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!locked) throw new NotFoundException('Delivery not found');
+
+            const delivery = await repo.findOne({
+                where: { id: deliveryId },
+                relations: ['items', 'sales_order']
+            });
+            if (!delivery) throw new NotFoundException('Delivery not found');
+
+            const order = delivery.sales_order;
+            if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
+
+            if (order.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đã hủy');
+            }
+            if (order.status === SalesOrderStatus.COMPLETED) {
+                throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đã hoàn thành');
+            }
+            if (order.status === SalesOrderStatus.QUOTATION) {
+                throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đang ở trạng thái Báo giá');
+            }
+
+            const isExportedDelivery = isExportedDeliveryStatus(delivery.status);
+            const approveDraft = delivery.status === 'DRAFT' && data.status === 'PENDING_EXPORT';
+            if (data.status !== undefined && data.status !== delivery.status && !approveDraft) {
+                throw new BadRequestException('Chỉ được duyệt phiếu nháp sang trạng thái chờ xuất kho');
+            }
+            if (isExportedDelivery) {
+                if (data.items !== undefined && this.hasDeliveryItemsChanged(delivery.items || [], data.items)) {
+                    throw new BadRequestException('Không thể sửa danh sách sản phẩm khi phiếu giao hàng đã xuất kho');
+                }
+            }
+            if (order.status === SalesOrderStatus.DELIVERED && data.items !== undefined && this.hasDeliveryItemsChanged(delivery.items || [], data.items)) {
+                throw new BadRequestException('Không thể sửa danh sách sản phẩm khi đơn hàng đã giao đủ');
+            }
+
+            if (data.date !== undefined) delivery.delivery_date = data.date;
+            if (data.note !== undefined) delivery.note = data.note;
+            if (data.delivery_address !== undefined) delivery.delivery_address = data.delivery_address;
+            if (data.contact_name !== undefined) delivery.contact_name = data.contact_name;
+            if (data.contact_phone !== undefined) delivery.contact_phone = data.contact_phone;
+            if (data.attachments) delivery.attachments = data.attachments; // <--- Update Attachments
+            if (data.shipping_carrier !== undefined) delivery.shipping_carrier = data.shipping_carrier;
+            if (data.tracking_code !== undefined) delivery.tracking_code = data.tracking_code;
+            if (data.shipping_cost !== undefined) delivery.shipping_cost = Number(data.shipping_cost);
+            if (data.shipping_provider !== undefined) delivery.shipping_provider = data.shipping_provider;
+            if (data.pick_money !== undefined) delivery.pick_money = Number(data.pick_money);
+            if (data.is_freeship !== undefined) delivery.is_freeship = Number(data.is_freeship);
+            if (data.weight_gram !== undefined) delivery.weight_gram = Number(data.weight_gram);
+            if (data.package_length !== undefined) delivery.package_length = data.package_length !== null ? Number(data.package_length) : null;
+            if (data.package_width !== undefined) delivery.package_width = data.package_width !== null ? Number(data.package_width) : null;
+            if (data.package_height !== undefined) delivery.package_height = data.package_height !== null ? Number(data.package_height) : null;
+            if (data.package_count !== undefined) delivery.package_count = Number(data.package_count) || 1;
+            if (data.packing_spec_name !== undefined) delivery.packing_spec_name = data.packing_spec_name;
+            if (data.shipping_status_id !== undefined) delivery.shipping_status_id = data.shipping_status_id;
+            if (data.shipping_status_text !== undefined) delivery.shipping_status_text = data.shipping_status_text;
+            if (data.shipping_metadata !== undefined) delivery.shipping_metadata = data.shipping_metadata;
+            if (data.shipping_legs !== undefined) delivery.shipping_legs = data.shipping_legs;
+            if (data.delivery_notice !== undefined) delivery.delivery_notice = data.delivery_notice;
+
+            if (data.items && !isExportedDelivery && order.status !== SalesOrderStatus.DELIVERED) {
+                // Delete old items
+                await manager.delete('SalesDeliveryItem', { delivery: { id: deliveryId } });
+
+                // Create new items
+                // Note: Not adjusting inventory to avoid complex diff logic for now.
+                // Assuming user is fixing data, or will handle inventory manually if needed.
+                // Ideally, we should diff old vs new and adjustStock.
+                delivery.items = data.items.map((i: any) => ({
+                    sku: i.sku,
+                    quantity: Math.round(Number(i.quantity)),
+                    note: i.note
+                }));
+            }
+
+            if (approveDraft) delivery.status = 'PENDING_EXPORT';
+            return repo.save(delivery);
         });
-        if (!delivery) throw new NotFoundException('Delivery not found');
-
-        const order = delivery.sales_order;
-        if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
-
-        if (order.status === SalesOrderStatus.CANCELLED) {
-            throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đã hủy');
-        }
-        if (order.status === SalesOrderStatus.COMPLETED) {
-            throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đã hoàn thành');
-        }
-        if (order.status === SalesOrderStatus.QUOTATION) {
-            throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đang ở trạng thái Báo giá');
-        }
-
-        const isExportedDelivery = SalesService.EXPORTED_DELIVERY_STATUSES.includes(delivery.status);
-        if (isExportedDelivery) {
-            if (data.status !== undefined && data.status !== delivery.status) {
-                throw new BadRequestException('Không thể thay đổi trạng thái phiếu giao hàng đã xuất kho');
-            }
-            if (data.items !== undefined && this.hasDeliveryItemsChanged(delivery.items || [], data.items)) {
-                throw new BadRequestException('Không thể sửa danh sách sản phẩm khi phiếu giao hàng đã xuất kho');
-            }
-        }
-        if (order.status === SalesOrderStatus.DELIVERED && data.items !== undefined && this.hasDeliveryItemsChanged(delivery.items || [], data.items)) {
-            throw new BadRequestException('Không thể sửa danh sách sản phẩm khi đơn hàng đã giao đủ');
-        }
-
-        if (data.date !== undefined) delivery.delivery_date = data.date;
-        if (data.note !== undefined) delivery.note = data.note;
-        if (data.delivery_address !== undefined) delivery.delivery_address = data.delivery_address;
-        if (data.contact_name !== undefined) delivery.contact_name = data.contact_name;
-        if (data.contact_phone !== undefined) delivery.contact_phone = data.contact_phone;
-        if (data.attachments) delivery.attachments = data.attachments; // <--- Update Attachments
-        if (data.status !== undefined && !isExportedDelivery) delivery.status = data.status; // <--- Update Status
-        if (data.shipping_carrier !== undefined) delivery.shipping_carrier = data.shipping_carrier;
-        if (data.tracking_code !== undefined) delivery.tracking_code = data.tracking_code;
-        if (data.shipping_cost !== undefined) delivery.shipping_cost = Number(data.shipping_cost);
-        if (data.shipping_provider !== undefined) delivery.shipping_provider = data.shipping_provider;
-        if (data.pick_money !== undefined) delivery.pick_money = Number(data.pick_money);
-        if (data.is_freeship !== undefined) delivery.is_freeship = Number(data.is_freeship);
-        if (data.weight_gram !== undefined) delivery.weight_gram = Number(data.weight_gram);
-        if (data.package_length !== undefined) delivery.package_length = data.package_length !== null ? Number(data.package_length) : null;
-        if (data.package_width !== undefined) delivery.package_width = data.package_width !== null ? Number(data.package_width) : null;
-        if (data.package_height !== undefined) delivery.package_height = data.package_height !== null ? Number(data.package_height) : null;
-        if (data.package_count !== undefined) delivery.package_count = Number(data.package_count) || 1;
-        if (data.packing_spec_name !== undefined) delivery.packing_spec_name = data.packing_spec_name;
-        if (data.shipping_status_id !== undefined) delivery.shipping_status_id = data.shipping_status_id;
-        if (data.shipping_status_text !== undefined) delivery.shipping_status_text = data.shipping_status_text;
-        if (data.shipping_metadata !== undefined) delivery.shipping_metadata = data.shipping_metadata;
-        if (data.shipping_legs !== undefined) delivery.shipping_legs = data.shipping_legs;
-        if (data.delivery_notice !== undefined) delivery.delivery_notice = data.delivery_notice;
-
-        if (data.items && !isExportedDelivery && order.status !== SalesOrderStatus.DELIVERED) {
-            // Delete old items
-            await this.deliveryRepo.manager.delete('SalesDeliveryItem', { delivery: { id: deliveryId } });
-
-            // Create new items
-            // Note: Not adjusting inventory to avoid complex diff logic for now. 
-            // Assuming user is fixing data, or will handle inventory manually if needed.
-            // Ideally, we should diff old vs new and adjustStock.
-            delivery.items = data.items.map((i: any) => ({
-                sku: i.sku,
-                quantity: Math.round(Number(i.quantity)),
-                note: i.note
-            }));
-        }
-
-        return this.deliveryRepo.save(delivery);
     }
 
     // --- DELETE DELIVERY (S1 = A: block exported/completed deliveries; allow PENDING_EXPORT/DRAFT cleanup on CANCELLED SO) ---
@@ -1744,7 +1752,7 @@ export class SalesService {
         if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
 
         // Block deletion for any exported/completed delivery regardless of SO status
-        if (SalesService.EXPORTED_DELIVERY_STATUSES.includes(delivery.status)) {
+        if (isExportedDeliveryStatus(delivery.status)) {
             throw new BadRequestException('Phiếu đã xuất kho — lập phiếu trả hàng');
         }
 
@@ -1754,7 +1762,7 @@ export class SalesService {
         }
 
         // When SO is CANCELLED, only allow deleting unexported (PENDING_EXPORT / DRAFT) deliveries to clean up dangling bookings
-        if (order.status === SalesOrderStatus.CANCELLED && !SalesService.UNEXPORTED_DELIVERY_STATUSES.includes(delivery.status)) {
+        if (order.status === SalesOrderStatus.CANCELLED && !UNEXPORTED_DELIVERY_STATUSES.some(status => status === delivery.status)) {
             throw new BadRequestException('Chỉ được xóa phiếu ở trạng thái chờ xuất khi đơn hàng đã hủy');
         }
 
@@ -2041,9 +2049,8 @@ export class SalesService {
             html: html
         });
 
-        delivery.email_sent = true;
-        delivery.status = 'SHIPPED'; // Update status
-        return this.deliveryRepo.save(delivery);
+        await this.deliveryRepo.update(delivery.id, { email_sent: true });
+        return { ...delivery, email_sent: true };
     }
 
     // ========================================
