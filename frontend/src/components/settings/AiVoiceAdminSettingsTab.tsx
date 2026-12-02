@@ -15,40 +15,82 @@ import {
 } from 'antd';
 import {
   AudioOutlined,
+  FileSearchOutlined,
   SaveOutlined,
   ReloadOutlined,
   ExclamationCircleOutlined,
   SafetyCertificateOutlined,
-  InfoCircleOutlined,
 } from '@ant-design/icons';
 import { brandColors } from '../../theme/brand.ts';
 import {
-  getVoiceSettings,
-  updateVoiceSettings,
-  VoiceSettings,
+  getAiAdminSettings,
+  updateAiAdminSettings,
+  AiAdminSettings,
 } from '../copilot/voice/voiceApi.ts';
-import { VoiceProvider } from '../copilot/voice/voiceStateMachine.ts';
+import {
+  VoiceProvider,
+  canAccessAiAdminSettings,
+} from '../copilot/voice/voiceStateMachine.ts';
+import { usePermission } from '../../hooks/usePermission';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
 
-const { Title, Text, Paragraph } = Typography;
+const { Text, Paragraph } = Typography;
 
-export const AiVoiceAdminSettingsTab: React.FC = () => {
-  const [enabled, setEnabled] = useState<boolean>(true);
-  const [provider, setProvider] = useState<VoiceProvider>('gemini');
-  const [loading, setLoading] = useState<boolean>(true);
+interface AiVoiceAdminSettingsTabProps {
+  prefetchedSettings?: AiAdminSettings | null;
+}
+
+export const AiVoiceAdminSettingsTab: React.FC<AiVoiceAdminSettingsTabProps> = ({
+  prefetchedSettings,
+}) => {
+  const canUpdateSystem = usePermission('SYSTEM', 'update');
+  const { isEnabled } = useEntitlements();
+  const isAiPackageEnabled = isEnabled(PackageKey.AI);
+
+  const [available, setAvailable] = useState<boolean>(
+    prefetchedSettings ? prefetchedSettings.available : true,
+  );
+  const [ocrEnabled, setOcrEnabled] = useState<boolean>(
+    prefetchedSettings?.ocrEnabled === true,
+  );
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(
+    prefetchedSettings?.voiceEnabled === true,
+  );
+  const [provider, setProvider] = useState<VoiceProvider>(
+    prefetchedSettings?.voiceProvider === 'browser' ? 'browser' : 'gemini',
+  );
+  const [ocrConsentNotice, setOcrConsentNotice] = useState<string | undefined>(
+    prefetchedSettings?.ocrConsentNotice,
+  );
+  const [voiceConsentNotice, setVoiceConsentNotice] = useState<string | undefined>(
+    prefetchedSettings?.voiceConsentNotice,
+  );
+  const [loading, setLoading] = useState<boolean>(!prefetchedSettings);
   const [saving, setSaving] = useState<boolean>(false);
-  const [initialSettings, setInitialSettings] = useState<VoiceSettings | null>(null);
+
+  const applySettings = (data: AiAdminSettings) => {
+    setAvailable(data.available);
+    setOcrEnabled(data.ocrEnabled === true);
+    setVoiceEnabled(data.voiceEnabled === true);
+    setProvider(data.voiceProvider === 'browser' ? 'browser' : 'gemini');
+    setOcrConsentNotice(data.ocrConsentNotice);
+    setVoiceConsentNotice(data.voiceConsentNotice);
+  };
 
   const loadSettings = async () => {
+    if (!canUpdateSystem || !isAiPackageEnabled) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const data = await getVoiceSettings();
-      setEnabled(data.enabled !== false);
-      setProvider(data.provider === 'browser' ? 'browser' : 'gemini');
-      setInitialSettings(data);
+      const data = await getAiAdminSettings();
+      applySettings(data);
     } catch (err: any) {
-      console.warn('[VoiceSettings] Could not load settings, using defaults:', err?.message);
-      // Fallback defaults
-      setEnabled(true);
+      console.warn('[AiSettings] Could not load settings, using defaults:', err?.message);
+      setOcrEnabled(false);
+      setVoiceEnabled(false);
       setProvider('gemini');
     } finally {
       setLoading(false);
@@ -56,8 +98,17 @@ export const AiVoiceAdminSettingsTab: React.FC = () => {
   };
 
   useEffect(() => {
+    if (prefetchedSettings) {
+      applySettings(prefetchedSettings);
+      setLoading(false);
+      return;
+    }
     loadSettings();
-  }, []);
+  }, [prefetchedSettings, canUpdateSystem, isAiPackageEnabled]);
+
+  if (!canAccessAiAdminSettings({ canUpdateSystem, isAiPackageEnabled, available })) {
+    return null;
+  }
 
   const handleProviderChange = (newProvider: VoiceProvider) => {
     if (newProvider === 'browser' && provider !== 'browser') {
@@ -89,14 +140,15 @@ export const AiVoiceAdminSettingsTab: React.FC = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await updateVoiceSettings({
-        enabled,
-        provider,
+      const res = await updateAiAdminSettings({
+        ocrEnabled,
+        voiceEnabled,
+        voiceProvider: provider,
       });
-      message.success('Đã lưu cấu hình nhập liệu giọng nói thành công!');
-      setInitialSettings(res);
+      applySettings(res);
+      message.success('Đã lưu cấu hình AI (OCR & Giọng nói) thành công!');
     } catch (err: any) {
-      message.error(err.message || 'Lỗi khi lưu cấu hình giọng nói');
+      message.error(err.message || 'Lỗi khi lưu cấu hình AI');
     } finally {
       setSaving(false);
     }
@@ -107,10 +159,10 @@ export const AiVoiceAdminSettingsTab: React.FC = () => {
       <div style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: '#1a1a1a' }}>
           <AudioOutlined style={{ marginRight: 8, color: brandColors.navy }} />
-          Cấu Hình Giọng Nói (Copilot Voice STT)
+          Cấu Hình AI: OCR Chứng Từ & Giọng Nói
         </h3>
         <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
-          Quản lý tính năng nhập câu hỏi bằng giọng nói cho trợ lý Copilot, nguồn nhận diện âm thanh và chính sách bảo mật cho toàn doanh nghiệp.
+          Quản lý quyền bật/tắt tính năng trích xuất chứng từ bằng AI (OCR ảnh/PDF), nhập liệu giọng nói (STT) và chính sách dữ liệu bên thứ ba cho toàn doanh nghiệp.
         </p>
       </div>
 
@@ -121,7 +173,7 @@ export const AiVoiceAdminSettingsTab: React.FC = () => {
         loading={loading}
       >
         <Form layout="vertical">
-          {/* Bật/Tắt Micro */}
+          {/* Bật/Tắt OCR Chứng Từ */}
           <div
             style={{
               display: 'flex',
@@ -129,19 +181,52 @@ export const AiVoiceAdminSettingsTab: React.FC = () => {
               alignItems: 'center',
               paddingBottom: 20,
               borderBottom: '1px solid #f1f5f9',
+              gap: 16,
             }}
           >
             <div>
               <Text strong style={{ fontSize: 14, color: '#0f172a', display: 'block' }}>
-                Bật tính năng nhập giọng nói (Micro)
+                <FileSearchOutlined style={{ marginRight: 6, color: brandColors.navy }} />
+                Bật OCR chứng từ (Ảnh/PDF qua AI)
               </Text>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                Khi bật, người dùng sẽ thấy nút micro trong ô nhập câu hỏi Copilot để nói thay vì gõ văn bản.
+              <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
+                {ocrConsentNotice ||
+                  'Mặc định tắt. Khi bật, ảnh/PDF chứng từ sẽ được gửi tới dịch vụ AI bên thứ ba (Google Gemini) để trích xuất dữ liệu; khuyến cáo không tải lên giấy tờ tùy thân hoặc tài liệu nhạy cảm. File hoá đơn điện tử XML luôn xử lý cục bộ kể cả khi OCR tắt.'}
               </Text>
             </div>
             <Switch
-              checked={enabled}
-              onChange={(val) => setEnabled(val)}
+              checked={ocrEnabled}
+              onChange={(val) => setOcrEnabled(val)}
+              checkedChildren="BẬT"
+              unCheckedChildren="TẮT"
+            />
+          </div>
+
+          {/* Bật/Tắt Micro */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingTop: 20,
+              paddingBottom: 20,
+              borderBottom: '1px solid #f1f5f9',
+              gap: 16,
+            }}
+          >
+            <div>
+              <Text strong style={{ fontSize: 14, color: '#0f172a', display: 'block' }}>
+                <AudioOutlined style={{ marginRight: 6, color: brandColors.navy }} />
+                Bật tính năng nhập giọng nói (Micro)
+              </Text>
+              <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>
+                {voiceConsentNotice ||
+                  'Mặc định tắt. Khi bật, người dùng sẽ thấy nút micro trong Copilot và Trợ lý hướng dẫn; âm thanh được gửi tới nhà cung cấp AI (Google Gemini — không lưu âm thanh) hoặc trình duyệt để chuyển thành chữ.'}
+              </Text>
+            </div>
+            <Switch
+              checked={voiceEnabled}
+              onChange={(val) => setVoiceEnabled(val)}
               checkedChildren="BẬT"
               unCheckedChildren="TẮT"
             />
@@ -160,7 +245,7 @@ export const AiVoiceAdminSettingsTab: React.FC = () => {
               <Radio.Group
                 value={provider}
                 onChange={(e) => handleProviderChange(e.target.value)}
-                disabled={!enabled}
+                disabled={!voiceEnabled}
                 style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}
               >
                 <Radio
@@ -212,13 +297,13 @@ export const AiVoiceAdminSettingsTab: React.FC = () => {
 
           <Divider style={{ margin: '20px 0' }} />
 
-          {/* Chính sách PACE Info Box */}
+          {/* Chính sách bảo mật & dữ liệu bên thứ ba */}
           <Alert
             type="info"
             showIcon
             icon={<SafetyCertificateOutlined style={{ color: '#0284c7' }} />}
-            message="Chính sách bảo mật âm thanh (PACE)"
-            description="Âm thanh ghi âm chỉ được xử lý tạm thời trong bộ nhớ và không bao giờ được lưu trữ trên máy chủ hay cơ sở dữ liệu. Văn bản nhận dạng sẽ được điền vào ô nhập để người dùng tự kiểm tra và bấm Gửi, không tự động gửi."
+            message="Thông báo xử lý dữ liệu AI bên thứ ba"
+            description="Ảnh/PDF chứng từ (khi bật OCR) và âm thanh ghi âm (khi bật Giọng nói với Gemini hoặc trình duyệt) được chuyển qua dịch vụ nhận dạng bên thứ ba để trích xuất văn bản. Hệ thống không lưu lại file âm thanh; nội dung trích xuất luôn hiển thị để người dùng tự kiểm tra trước khi lưu hoặc gửi."
             style={{ borderRadius: 8, marginBottom: 20 }}
           />
 

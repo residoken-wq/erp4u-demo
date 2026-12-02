@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import {
@@ -59,6 +59,7 @@ const FinancePage: React.FC = () => {
 
     // UI State
     const [isTransModalOpen, setIsTransModalOpen] = useState(false);
+    const changedTransactionFields = useRef(new Set<string>());
     // isCatModalOpen không còn dùng vì Form nằm trên trang, ta dùng editingCategory để control
     const [editingCategory, setEditingCategory] = useState<any>(null); // <--- MỚI: Lưu danh mục đang sửa
     const [editingTransaction, setEditingTransaction] = useState<any>(null); // <--- State for editing transaction
@@ -195,7 +196,12 @@ const FinancePage: React.FC = () => {
             };
 
             if (editingTransaction) {
-                await api.put(`/finance/transactions/${editingTransaction.id}`, payload);
+                const changes = changedTransactionFields.current;
+                const descriptionOnly = changes.size === 1 && changes.has('description');
+                await api.put(
+                    `/finance/transactions/${editingTransaction.id}`,
+                    descriptionOnly ? { description: payload.description } : payload,
+                );
                 message.success('Cập nhật thành công');
             } else {
                 await api.post(`/finance/transactions`, payload);
@@ -210,6 +216,7 @@ const FinancePage: React.FC = () => {
     };
 
     const handleEditTransaction = (record: any) => {
+        changedTransactionFields.current.clear();
         setEditingTransaction(record);
 
         // Try to find customer by name if no ID (Entity lacks customer_id)
@@ -1401,7 +1408,11 @@ const FinancePage: React.FC = () => {
 
             {/* ... (Keep existing Modal) ... */}
             <Modal title={editingTransaction ? "Cập nhật Giao Dịch" : "Lập Phiếu Thu / Chi"} open={isTransModalOpen} onCancel={() => { setIsTransModalOpen(false); setEditingTransaction(null); formTrans.resetFields(); }} footer={null}>
-                <Form form={formTrans} layout="vertical" onFinish={handleSaveTrans} initialValues={{ date: dayjs(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
+                <Form
+                    form={formTrans}
+                    layout="vertical"
+                    onValuesChange={changes => Object.keys(changes).forEach(key => changedTransactionFields.current.add(key))}
+                    onFinish={handleSaveTrans} initialValues={{ date: dayjs(), type: activeTab === 'EXPENSE' ? 'EXPENSE' : 'INCOME' }}>
 
                     <Form.Item name="type" label="Loại phiếu" rules={[{ required: true }]}>
                         <Radio.Group

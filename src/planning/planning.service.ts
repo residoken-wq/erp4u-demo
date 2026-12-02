@@ -1,3 +1,4 @@
+import { isExportedDeliveryStatus } from '../sales/delivery-status';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull } from 'typeorm';
@@ -672,7 +673,7 @@ export class PlanningService {
         // Kiểm tra đã xuất kho chưa
         const deliveries = item.order?.deliveries || [];
         for (const delivery of deliveries) {
-            if (delivery.status === 'SHIPPED') {
+            if (isExportedDeliveryStatus(delivery.status)) {
                 const deliveredItem = delivery.items?.find((di: any) => di.sku === item.sku);
                 if (deliveredItem && Number(deliveredItem.quantity) > 0) {
                     throw new BadRequestException(`Sản phẩm ${item.sku} đã xuất kho, không thể revert booking`);

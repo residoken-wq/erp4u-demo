@@ -123,7 +123,7 @@ export class PlanningController {
     return this.bomSvc.previewBtpRequirements(Number(id), usePfoQty === 'true');
   }
 
-  @Perm('PRODUCTION', 'view')
+  @Perm('PRODUCTION', 'update')
   @Post('pfo/:id/calculate-bom')
   calculateBom(
     @Param('id') id: string, 

@@ -140,6 +140,7 @@ const CustomersPage: React.FC = () => {
     };
 
     const handleImpersonate = async (id: number) => {
+        if (!canUpdate) return;
         try {
             const res = await api.post(`/customers/${id}/impersonate`);
             const { token, slug } = res.data;
@@ -228,9 +229,11 @@ const CustomersPage: React.FC = () => {
                             }}
                         />
                     </Tooltip>
-                    <Tooltip title="View Portal (Impersonate)">
-                        <Button icon={<UserOutlined />} size="small" onClick={() => handleImpersonate(r.id)} />
-                    </Tooltip>
+                    {canUpdate && (
+                        <Tooltip title="View Portal (Impersonate)">
+                            <Button icon={<UserOutlined />} size="small" onClick={() => handleImpersonate(r.id)} />
+                        </Tooltip>
+                    )}
                     {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => {
                         setEditingItem(r);
                         form.setFieldsValue({

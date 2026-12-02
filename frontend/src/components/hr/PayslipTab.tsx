@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid } from 'antd';
+import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid, Tooltip } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, DollarOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
@@ -107,7 +107,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             form.resetFields();
             setEditing(null);
             onRefresh();
-        } catch (e) { message.error('Lỗi lưu phiếu'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu phiếu'); }
     };
 
     const handleEdit = (payslip: any) => {
@@ -124,7 +124,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             await api.delete(`/hr/payslips/${id}`);
             message.success('Đã xóa phiếu lương');
             onRefresh();
-        } catch (e) { message.error('Lỗi xóa'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi xóa'); }
     };
 
     const handlePay = async (payslip: any) => {
@@ -143,7 +143,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             await api.put(`/hr/payslips/${payslip.id}`, { is_paid: true, paid_date: new Date() });
             message.success('Đã thanh toán và tạo phiếu chi!');
             onRefresh();
-        } catch (e) { message.error('Lỗi thanh toán'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi thanh toán'); }
     };
 
     const columns = [
@@ -177,10 +177,18 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
                             <Button size="small" type="primary" icon={<DollarOutlined />}>Thanh toán</Button>
                         </Popconfirm>
                     )}
-                    <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(r)} />
-                    <Popconfirm title="Xóa phiếu lương này?" onConfirm={() => handleDelete(r.id)}>
-                        <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
+                    {r.is_paid ? (
+                        <Tooltip title="Phiếu lương đã được thanh toán.">
+                            <span><Button size="small" disabled icon={<EditOutlined />} /> <Button size="small" disabled icon={<DeleteOutlined />} /></span>
+                        </Tooltip>
+                    ) : (
+                        <>
+                            <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(r)} />
+                            <Popconfirm title="Xóa phiếu lương này?" onConfirm={() => handleDelete(r.id)}>
+                                <Button size="small" danger icon={<DeleteOutlined />} />
+                            </Popconfirm>
+                        </>
+                    )}
                 </Space>
             )
         }

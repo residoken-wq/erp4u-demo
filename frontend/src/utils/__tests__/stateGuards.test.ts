@@ -1,0 +1,63 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  getDeliveryDeleteBlockReason,
+  getDeliveryEditBlockReason,
+  isDeliveryItemsEditLocked,
+  getGoodsReceiptConfirmBlockReason,
+  getGoodsIssueParentBlockReason,
+  getGoodsIssueDeleteBlockReason,
+} from '../stateGuards.ts';
+
+describe('Frontend State Guard Helpers (STATE-FIX-A)', () => {
+  it('S1: allows deleting PENDING_EXPORT/DRAFT when SO is CANCELLED and blocks SHIPPED/COMPLETED', () => {
+    assert.equal(getDeliveryDeleteBlockReason('CANCELLED', 'PENDING_EXPORT'), null);
+    assert.equal(getDeliveryDeleteBlockReason('CANCELLED', 'DRAFT'), null);
+    assert.equal(getDeliveryDeleteBlockReason('CANCELLED', 'SHIPPED'), 'Phiếu đã xuất kho — lập phiếu trả hàng');
+    assert.equal(getDeliveryDeleteBlockReason('DELIVERED', 'SHIPPED'), 'Phiếu đã xuất kho — lập phiếu trả hàng');
+    assert.equal(getDeliveryDeleteBlockReason('COMPLETED', 'COMPLETED'), 'Phiếu đã xuất kho — lập phiếu trả hàng');
+    assert.notEqual(getDeliveryDeleteBlockReason('COMPLETED', 'PENDING_EXPORT'), null);
+  });
+
+  it('S1: blocks delivery edit when SO is CANCELLED, COMPLETED, or QUOTATION and locks items for SHIPPED/DELIVERED', () => {
+    assert.notEqual(getDeliveryEditBlockReason('CANCELLED'), null);
+    assert.notEqual(getDeliveryEditBlockReason('COMPLETED'), null);
+    assert.notEqual(getDeliveryEditBlockReason('QUOTATION'), null);
+    assert.equal(getDeliveryEditBlockReason('PARTIAL_DELIVERY'), null);
+    assert.equal(getDeliveryEditBlockReason('DELIVERED'), null);
+
+    assert.equal(isDeliveryItemsEditLocked('PARTIAL_DELIVERY', 'PENDING_EXPORT'), false);
+    assert.equal(isDeliveryItemsEditLocked('PARTIAL_DELIVERY', 'SHIPPED'), true);
+    assert.equal(isDeliveryItemsEditLocked('DELIVERED', 'PENDING_EXPORT'), true);
+  });
+
+  it('S4: allows GoodsReceipt confirm only for CONFIRMED/ORDERED/PARTIAL_DELIVERED or unlinked PO', () => {
+    assert.equal(getGoodsReceiptConfirmBlockReason(null), null);
+    assert.equal(getGoodsReceiptConfirmBlockReason('CONFIRMED'), null);
+    assert.equal(getGoodsReceiptConfirmBlockReason('ORDERED'), null);
+    assert.equal(getGoodsReceiptConfirmBlockReason('PARTIAL_DELIVERED'), null);
+
+    for (const blocked of ['DRAFT', 'SENT', 'DELIVERED', 'COMPLETED', 'CANCELLED']) {
+      assert.notEqual(getGoodsReceiptConfirmBlockReason(blocked), null);
+    }
+  });
+
+  it('S5: blocks GoodsIssue actions when PFO is post-production or PO is DRAFT/COMPLETED/CANCELLED', () => {
+    assert.equal(getGoodsIssueParentBlockReason('MATERIAL_PREP', 'CONFIRMED'), null);
+    assert.equal(getGoodsIssueParentBlockReason('IN_PRODUCTION', 'ORDERED'), null);
+    assert.equal(getGoodsIssueParentBlockReason('QC', 'PARTIAL_DELIVERED'), null);
+
+    for (const pfo of ['READY_TO_SHIP', 'RECEIVING', 'RECONCILIATION', 'CLOSED']) {
+      assert.notEqual(getGoodsIssueParentBlockReason(pfo, 'ORDERED'), null);
+    }
+    for (const po of ['DRAFT', 'COMPLETED', 'CANCELLED']) {
+      assert.notEqual(getGoodsIssueParentBlockReason('IN_PRODUCTION', po), null);
+    }
+  });
+
+  it('S5: blocks deleting CONFIRMED/DELIVERED GoodsIssue and allows DRAFT', () => {
+    assert.equal(getGoodsIssueDeleteBlockReason('DRAFT'), null);
+    assert.equal(getGoodsIssueDeleteBlockReason('CONFIRMED'), 'Phiếu đã xuất — lập phiếu nhập hoàn trả NPL');
+    assert.equal(getGoodsIssueDeleteBlockReason('DELIVERED'), 'Phiếu đã xuất — lập phiếu nhập hoàn trả NPL');
+  });
+});

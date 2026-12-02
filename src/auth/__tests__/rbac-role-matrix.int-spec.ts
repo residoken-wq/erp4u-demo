@@ -1276,6 +1276,17 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           payload: { name: 'Nhom do KT tao' },
           description: 'Kế toán không được phép tạo/sửa nhóm người dùng (USERS:create)',
         },
+        {
+          method: 'post',
+          path: '/api/customers/201/impersonate',
+          description: 'Kế toán chỉ có SALES:view, không được impersonate cổng khách hàng (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/analytics/push-reminder',
+          payload: { userId: 2, customerName: 'Khach hang Matrix 01', message: 'Test reminder' },
+          description: 'Kế toán chỉ có SALES:view, không được gửi push reminder (SALES:update)',
+        },
       ],
       enforceRiskWrites: [
         'POST /sales và PUT /sales/:id trên màn hình bán hàng (Kế toán chỉ có SALES:view, thiếu SALES:create/update)',

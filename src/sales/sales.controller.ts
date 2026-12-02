@@ -72,9 +72,9 @@ export class SalesController {
         });
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post('analytics/push-reminder')
-    @RequirePermission('SALES', 'can_view')
+    @RequirePermission('SALES', 'can_update')
     pushReminder(@Body() body: any) {
         return this.s.sendPushReminder(body);
     }
@@ -199,6 +199,13 @@ export class SalesController {
     @RequirePermission('SALES', 'can_view')
     getVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
         return this.s.getVatInvoiceStatus(Number(id), ikey);
+    }
+
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
+    @Post(':id/vat-invoice-status/sync')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
+    syncVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
+        return this.s.syncVatInvoiceStatus(Number(id), ikey);
     }
 
     @Perm('SALES', 'view')
