@@ -17,6 +17,7 @@
     "test": "jest",
     "test:int": "jest --testRegex \".*\\.int-spec\\.ts$\" --runInBand --verbose",
     "rbac:inventory": "ts-node scripts/rbac-inventory.ts",
+    "recon:delivery-stock": "ts-node src/inventory/reconciliation/delivery-stock-cli.ts",
     "kh:manifest": "node scripts/kh-manifest.mjs",
     "kh:validate": "node scripts/kh-validate.mjs",
     "seed": "ts-node src/database/seeds/seed-runner.ts",
