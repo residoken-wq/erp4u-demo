@@ -73,7 +73,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canCreateProject = usePermission('PROJECTS', 'create');
     const canUpdateSales = usePermission('SALES', 'update');
     const canUpdateFinance = usePermission('FINANCE', 'update');
-    const canManageVatInvoices = (canUpdateSales || canUpdateFinance) && initialData?.status !== 'CANCELLED';
+    const canViewSales = usePermission('SALES', 'view');
+    const canSyncVatInvoices = canUpdateSales || canUpdateFinance;
+    const canManageVatInvoices = canSyncVatInvoices && initialData?.status !== 'CANCELLED';
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
     const [latestZnsLog, setLatestZnsLog] = useState<any>(null);
 
@@ -90,6 +92,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [issuingInvoice, setIssuingInvoice] = useState(false);
     const [checkingInvoiceIkey, setCheckingInvoiceIkey] = useState<string | null>(null);
     const [checkingAllInvoices, setCheckingAllInvoices] = useState(false);
+    const [loadingVatStatus, setLoadingVatStatus] = useState(false);
     const [downloadingInvoiceIkey, setDownloadingInvoiceIkey] = useState<string | null>(null);
     const [sendingInvoiceEmail, setSendingInvoiceEmail] = useState(false);
     const [deletingInvoiceIkey, setDeletingInvoiceIkey] = useState<string | null>(null);
@@ -124,6 +127,27 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setVatDataList([]);
         }
     }, [initialData]);
+
+    const orderId = initialData?.id;
+    useEffect(() => {
+        if (!open || activeTab !== 'invoice' || !orderId || !canViewSales) {
+            setLoadingVatStatus(false);
+            return;
+        }
+        const request = new AbortController();
+        setLoadingVatStatus(true);
+        api.get(`/sales/${orderId}/vat-invoice-status`, { signal: request.signal })
+            .then(({ data }) => {
+                if (!request.signal.aborted && data.success) setVatDataList(normalizeInvoices(data.data));
+            })
+            .catch(() => {
+                if (!request.signal.aborted) message.error('Lỗi khi tải trạng thái hóa đơn');
+            })
+            .finally(() => {
+                if (!request.signal.aborted) setLoadingVatStatus(false);
+            });
+        return () => request.abort();
+    }, [open, activeTab, orderId, canViewSales]);
 
     const getAlreadyInvoicedQuantityMap = (invoices: any[], currentItems: any[]) => {
         const qtyMap: Record<string, number> = {};
@@ -248,7 +272,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleCheckInvoiceStatus = async (ikey?: string) => {
-        if (!initialData?.id) return;
+        if (!initialData?.id || !canSyncVatInvoices || loadingVatStatus || checkingAllInvoices || checkingInvoiceIkey) return;
         if (ikey) {
             setCheckingInvoiceIkey(ikey);
         } else {
@@ -257,7 +281,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
         try {
             const query = ikey ? `?ikey=${encodeURIComponent(ikey)}` : '';
-            const res = await api.get(`/sales/${initialData.id}/vat-invoice-status${query}`);
+            const res = await api.post(`/sales/${initialData.id}/vat-invoice-status/sync${query}`);
             if (res.data.success) {
                 message.success(ikey ? `Đã cập nhật trạng thái HĐ ${ikey}` : 'Đã cập nhật trạng thái tất cả hóa đơn');
                 const updatedList = normalizeInvoices(res.data.data);
@@ -1750,8 +1774,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             : 'Chưa tạo hóa đơn trên EasyInvoice cho đơn hàng này.'}
                                     </div>
                                     <Space size="small">
-                                        {vatDataList.length > 0 && (
+                                        {canSyncVatInvoices && vatDataList.length > 0 && (
                                             <Button
+                                                disabled={loadingVatStatus || !!checkingInvoiceIkey}
                                                 icon={<SyncOutlined />}
                                                 onClick={() => handleCheckInvoiceStatus()}
                                                 loading={checkingAllInvoices}
@@ -1869,14 +1894,15 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 />
                                                             </Tooltip>
 
-                                                            <Tooltip title="Kiểm tra trạng thái HĐ này">
+                                                            {canSyncVatInvoices && <Tooltip title="Kiểm tra trạng thái HĐ này">
                                                                 <Button
                                                                     size="small"
                                                                     icon={<HistoryOutlined />}
+                                                                    disabled={loadingVatStatus || checkingAllInvoices || !!checkingInvoiceIkey}
                                                                     onClick={() => handleCheckInvoiceStatus(r.ikey)}
                                                                     loading={checkingInvoiceIkey === r.ikey}
                                                                 />
-                                                            </Tooltip>
+                                                            </Tooltip>}
 
                                                             <Tooltip title="Gửi Email HĐ cho KH">
                                                                 {canManageVatInvoices && <Button

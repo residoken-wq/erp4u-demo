@@ -8,7 +8,7 @@ import { RbacGuard } from '../rbac.guard';
 
 describe('Sales VAT route permissions', () => {
   const groupId = 6;
-  const vatHandlers = ['issueVatInvoice', 'sendVatInvoiceEmail', 'deleteDraftVatInvoice'] as const;
+  const vatHandlers = ['issueVatInvoice', 'sendVatInvoiceEmail', 'deleteDraftVatInvoice', 'syncVatInvoiceStatus'] as const;
 
   function createGuards(updateModule?: string) {
     const reflector = new Reflector();

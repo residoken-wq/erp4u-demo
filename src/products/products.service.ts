@@ -703,7 +703,7 @@ export class ProductsService implements OnModuleInit {
         return Math.ceil(price / 1000) * 1000;
     }
 
-    async calculateCostPrice(sku: string): Promise<any> {
+    async calculateCostPrice(sku: string, persist = true): Promise<any> {
         const product = await this.productRepo.findOne({ where: { sku }, relations: ['category_link'] });
         if (!product) throw new NotFoundException('SP khong ton tai');
 
@@ -778,9 +778,11 @@ export class ProductsService implements OnModuleInit {
 
         const sellingPrice = this.calculateSellingPrice(totalCost, margin);
 
-        product.cost_price = totalCost;
-        product.base_price = sellingPrice;
-        await this.productRepo.save(product);
+        if (persist) {
+            product.cost_price = totalCost;
+            product.base_price = sellingPrice;
+            await this.productRepo.save(product);
+        }
 
         return {
             sku,
