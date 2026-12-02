@@ -72,9 +72,9 @@ export class SalesController {
         });
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post('analytics/push-reminder')
-    @RequirePermission('SALES', 'can_view')
+    @RequirePermission('SALES', 'can_update')
     pushReminder(@Body() body: any) {
         return this.s.sendPushReminder(body);
     }
