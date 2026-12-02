@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Table, Button, Modal, Form, Select, DatePicker, Row, Col, Tag, Space, message, Popconfirm, Input, Card, Statistic, InputNumber, Divider, Checkbox, Alert } from 'antd';
+import { Table, Button, Modal, Form, Select, DatePicker, Row, Col, Tag, Space, message, Popconfirm, Input, Card, Statistic, InputNumber, Divider, Checkbox, Alert, Tooltip } from 'antd';
 import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, CalendarOutlined, SettingOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
+import { isPayrollLocked } from './payrollLock';
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -10,10 +11,11 @@ const { TextArea } = Input;
 interface Props {
     employees: any[];
     leaves: any[];
+    payslips: any[];
     onRefresh: () => void;
 }
 
-const LeaveTab: React.FC<Props> = ({ employees, leaves, onRefresh }) => {
+const LeaveTab: React.FC<Props> = ({ employees, leaves, payslips, onRefresh }) => {
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [selectedEmpId, setSelectedEmpId] = useState<number | null>(null);
@@ -80,7 +82,7 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, onRefresh }) => {
             await api.put(`/hr/leaves/${id}/approve`, { approved });
             message.success(approved ? 'Đã duyệt' : 'Đã từ chối');
             onRefresh();
-        } catch (e) { message.error('Lỗi duyệt đơn'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi duyệt đơn'); }
     };
 
     const handleDelete = async (id: number) => {
@@ -88,7 +90,7 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, onRefresh }) => {
             await api.delete(`/hr/leaves/${id}`);
             message.success('Đã xóa đơn');
             onRefresh();
-        } catch (e) { message.error('Lỗi xóa đơn'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi xóa đơn'); }
     };
 
     const columns = [
@@ -117,17 +119,19 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, onRefresh }) => {
         {
             title: 'Thao tác',
             render: (_: any, r: any) => (
-                <Space>
-                    {r.status === 'PENDING' && (
-                        <>
-                            <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => handleApprove(r.id, true)}>Duyệt</Button>
-                            <Button size="small" danger icon={<CloseCircleOutlined />} onClick={() => handleApprove(r.id, false)}>Từ chối</Button>
-                        </>
-                    )}
-                    <Popconfirm title="Xóa đơn này?" onConfirm={() => handleDelete(r.id)}>
-                        <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                </Space>
+                r.status !== 'PENDING' || isPayrollLocked(payslips, r.employee_id, r.start_date, r.end_date) ? (
+                    <Tooltip title={r.status !== 'PENDING' ? 'Đơn nghỉ phép đã được xử lý.' : 'Kỳ lương đã được thanh toán.'}>
+                        <span><Button size="small" disabled>Thao tác</Button></span>
+                    </Tooltip>
+                ) : (
+                    <Space>
+                        <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => handleApprove(r.id, true)}>Duyệt</Button>
+                        <Button size="small" danger icon={<CloseCircleOutlined />} onClick={() => handleApprove(r.id, false)}>Từ chối</Button>
+                        <Popconfirm title="Xóa đơn này?" onConfirm={() => handleDelete(r.id)}>
+                            <Button size="small" danger icon={<DeleteOutlined />} />
+                        </Popconfirm>
+                    </Space>
+                )
             )
         }
     ];

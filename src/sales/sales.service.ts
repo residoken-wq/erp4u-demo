@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThanOrEqual, In, DataSource, EntityManager, Like } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -12,6 +12,7 @@ import { SalesOrderItem, BookingStatus } from './sales-order-item.entity';
 import { calculateOrderTotals } from './sales-calculation.util';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
 import { ProductSample } from './product-sample.entity';
+import { isExportedDeliveryStatus, UNEXPORTED_DELIVERY_STATUSES } from './delivery-status';
 import { SalesDelivery } from './sales-delivery.entity';
 import { SalesComment } from './sales-comment.entity';
 import { SalesChecklist } from './sales-checklist.entity';
@@ -1500,6 +1501,11 @@ export class SalesService {
     async getDeliveryHistory(orderId: number) { return this.deliveryRepo.find({ where: { order_id: orderId }, relations: ['items'], order: { created_at: 'DESC' } }); }
     async getPaymentHistory(orderCode: string) { return this.transRepo.find({ where: { reference_code: orderCode }, order: { created_at: 'DESC' } }); }
     async createDelivery(orderId: number, data: any) {
+        const status = data.status === undefined ? 'PENDING_EXPORT' : data.status;
+        if (!UNEXPORTED_DELIVERY_STATUSES.some(allowed => allowed === status)) {
+            throw new BadRequestException('Trạng thái tạo phiếu phải là DRAFT hoặc PENDING_EXPORT');
+        }
+
         const order = await this.orderRepo.findOne({ 
             where: { id: orderId }, 
             relations: ['items', 'items.product', 'items.product.components', 'items.product.components.child_product'] 
@@ -1516,7 +1522,7 @@ export class SalesService {
             }
         }
 
-        const isDraft = data.status === 'DRAFT';
+        const isDraft = status === 'DRAFT';
         // --- Ràng buộc: CONFIRMED booking HOẶC tồn kho khả dụng đủ ---
         const errors: string[] = [];
         for (const reqItem of data.items || []) {
@@ -1594,7 +1600,7 @@ export class SalesService {
                 contact_phone: data.contact_phone,
                 sales_order: order,
                 attachments: data.attachments || [],
-                status: data.status || 'PENDING_EXPORT',
+                status,
                 shipping_carrier: data.shipping_carrier || (isGhtk ? 'GHTK' : null),
                 tracking_code: data.tracking_code || null,
                 shipping_cost: data.shipping_cost !== undefined ? Number(data.shipping_cost) : 0,
@@ -1624,67 +1630,117 @@ export class SalesService {
                 });
             }
 
-            const savedDelivery = await this.deliveryRepo.save(delivery);
-
-            // NO AUTO DEDUCT STOCK HERE. 
-            // Stock will be deducted when Inventory User confirms (PENDING_EXPORT -> SHIPPED).
-
-            await this.orderRepo.save(order);
-            return savedDelivery;
+            // Inventory deducts stock when the warehouse confirms the delivery.
+            return await this.deliveryRepo.save(delivery);
         } catch (e) {
             this.logger.error('Lỗi khi tạo phiếu xuất kho:', e.stack);
             throw new BadRequestException('Lỗi hệ thống khi tạo phiếu xuất kho: ' + e.message);
         }
     }
 
-    async updateDelivery(deliveryId: number, data: any) {
-        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId }, relations: ['items'] });
-        if (!delivery) throw new NotFoundException('Delivery not found');
-
-        delivery.delivery_date = data.date;
-        delivery.note = data.note;
-        delivery.delivery_address = data.delivery_address;
-        delivery.contact_name = data.contact_name;
-        delivery.contact_phone = data.contact_phone;
-        if (data.attachments) delivery.attachments = data.attachments; // <--- Update Attachments
-        if (data.status) delivery.status = data.status; // <--- Update Status
-        if (data.shipping_carrier !== undefined) delivery.shipping_carrier = data.shipping_carrier;
-        if (data.tracking_code !== undefined) delivery.tracking_code = data.tracking_code;
-        if (data.shipping_cost !== undefined) delivery.shipping_cost = Number(data.shipping_cost);
-        if (data.shipping_provider !== undefined) delivery.shipping_provider = data.shipping_provider;
-        if (data.pick_money !== undefined) delivery.pick_money = Number(data.pick_money);
-        if (data.is_freeship !== undefined) delivery.is_freeship = Number(data.is_freeship);
-        if (data.weight_gram !== undefined) delivery.weight_gram = Number(data.weight_gram);
-        if (data.package_length !== undefined) delivery.package_length = data.package_length !== null ? Number(data.package_length) : null;
-        if (data.package_width !== undefined) delivery.package_width = data.package_width !== null ? Number(data.package_width) : null;
-        if (data.package_height !== undefined) delivery.package_height = data.package_height !== null ? Number(data.package_height) : null;
-        if (data.package_count !== undefined) delivery.package_count = Number(data.package_count) || 1;
-        if (data.packing_spec_name !== undefined) delivery.packing_spec_name = data.packing_spec_name;
-        if (data.shipping_status_id !== undefined) delivery.shipping_status_id = data.shipping_status_id;
-        if (data.shipping_status_text !== undefined) delivery.shipping_status_text = data.shipping_status_text;
-        if (data.shipping_metadata !== undefined) delivery.shipping_metadata = data.shipping_metadata;
-        if (data.shipping_legs !== undefined) delivery.shipping_legs = data.shipping_legs;
-        if (data.delivery_notice !== undefined) delivery.delivery_notice = data.delivery_notice;
-
-        if (data.items) {
-            // Delete old items
-            await this.deliveryRepo.manager.delete('SalesDeliveryItem', { delivery: { id: deliveryId } });
-
-            // Create new items
-            // Note: Not adjusting inventory to avoid complex diff logic for now. 
-            // Assuming user is fixing data, or will handle inventory manually if needed.
-            // Ideally, we should diff old vs new and adjustStock.
-            delivery.items = data.items.map((i: any) => ({
-                sku: i.sku,
-                quantity: Math.round(Number(i.quantity)),
-                note: i.note
-            }));
-        }
-
-        return this.deliveryRepo.save(delivery);
+    private hasDeliveryItemsChanged(existingItems: any[], incomingItems: any[]): boolean {
+        const normalize = (items: any[]) => {
+            const map = new Map<string, number>();
+            for (const item of items || []) {
+                const qty = Math.round(Number(item?.quantity || 0));
+                if (!item?.sku || qty <= 0) continue;
+                map.set(item.sku, (map.get(item.sku) || 0) + qty);
+            }
+            return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+        };
+        const current = normalize(existingItems);
+        const next = normalize(incomingItems);
+        if (current.length !== next.length) return true;
+        return current.some(([sku, qty], idx) => next[idx][0] !== sku || next[idx][1] !== qty);
     }
 
-    // --- DELETE DELIVERY (Only if SO is NOT COMPLETED) ---
+    async updateDelivery(deliveryId: number, data: any) {
+        return this.deliveryRepo.manager.transaction(async manager => {
+            const repo = manager.getRepository(SalesDelivery);
+            const locked = await repo.findOne({
+                where: { id: deliveryId },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!locked) throw new NotFoundException('Delivery not found');
+
+            const delivery = await repo.findOne({
+                where: { id: deliveryId },
+                relations: ['items', 'sales_order']
+            });
+            if (!delivery) throw new NotFoundException('Delivery not found');
+
+            const order = delivery.sales_order;
+            if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
+
+            if (order.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đã hủy');
+            }
+            if (order.status === SalesOrderStatus.COMPLETED) {
+                throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đã hoàn thành');
+            }
+            if (order.status === SalesOrderStatus.QUOTATION) {
+                throw new BadRequestException('Không thể sửa phiếu giao hàng khi đơn hàng đang ở trạng thái Báo giá');
+            }
+
+            const isExportedDelivery = isExportedDeliveryStatus(delivery.status);
+            const approveDraft = delivery.status === 'DRAFT' && data.status === 'PENDING_EXPORT';
+            if (data.status !== undefined && data.status !== delivery.status && !approveDraft) {
+                throw new BadRequestException('Chỉ được duyệt phiếu nháp sang trạng thái chờ xuất kho');
+            }
+            if (isExportedDelivery) {
+                if (data.items !== undefined && this.hasDeliveryItemsChanged(delivery.items || [], data.items)) {
+                    throw new BadRequestException('Không thể sửa danh sách sản phẩm khi phiếu giao hàng đã xuất kho');
+                }
+            }
+            if (order.status === SalesOrderStatus.DELIVERED && data.items !== undefined && this.hasDeliveryItemsChanged(delivery.items || [], data.items)) {
+                throw new BadRequestException('Không thể sửa danh sách sản phẩm khi đơn hàng đã giao đủ');
+            }
+
+            if (data.date !== undefined) delivery.delivery_date = data.date;
+            if (data.note !== undefined) delivery.note = data.note;
+            if (data.delivery_address !== undefined) delivery.delivery_address = data.delivery_address;
+            if (data.contact_name !== undefined) delivery.contact_name = data.contact_name;
+            if (data.contact_phone !== undefined) delivery.contact_phone = data.contact_phone;
+            if (data.attachments) delivery.attachments = data.attachments; // <--- Update Attachments
+            if (data.shipping_carrier !== undefined) delivery.shipping_carrier = data.shipping_carrier;
+            if (data.tracking_code !== undefined) delivery.tracking_code = data.tracking_code;
+            if (data.shipping_cost !== undefined) delivery.shipping_cost = Number(data.shipping_cost);
+            if (data.shipping_provider !== undefined) delivery.shipping_provider = data.shipping_provider;
+            if (data.pick_money !== undefined) delivery.pick_money = Number(data.pick_money);
+            if (data.is_freeship !== undefined) delivery.is_freeship = Number(data.is_freeship);
+            if (data.weight_gram !== undefined) delivery.weight_gram = Number(data.weight_gram);
+            if (data.package_length !== undefined) delivery.package_length = data.package_length !== null ? Number(data.package_length) : null;
+            if (data.package_width !== undefined) delivery.package_width = data.package_width !== null ? Number(data.package_width) : null;
+            if (data.package_height !== undefined) delivery.package_height = data.package_height !== null ? Number(data.package_height) : null;
+            if (data.package_count !== undefined) delivery.package_count = Number(data.package_count) || 1;
+            if (data.packing_spec_name !== undefined) delivery.packing_spec_name = data.packing_spec_name;
+            if (data.shipping_status_id !== undefined) delivery.shipping_status_id = data.shipping_status_id;
+            if (data.shipping_status_text !== undefined) delivery.shipping_status_text = data.shipping_status_text;
+            if (data.shipping_metadata !== undefined) delivery.shipping_metadata = data.shipping_metadata;
+            if (data.shipping_legs !== undefined) delivery.shipping_legs = data.shipping_legs;
+            if (data.delivery_notice !== undefined) delivery.delivery_notice = data.delivery_notice;
+
+            if (data.items && !isExportedDelivery && order.status !== SalesOrderStatus.DELIVERED) {
+                // Delete old items
+                await manager.delete('SalesDeliveryItem', { delivery: { id: deliveryId } });
+
+                // Create new items
+                // Note: Not adjusting inventory to avoid complex diff logic for now.
+                // Assuming user is fixing data, or will handle inventory manually if needed.
+                // Ideally, we should diff old vs new and adjustStock.
+                delivery.items = data.items.map((i: any) => ({
+                    sku: i.sku,
+                    quantity: Math.round(Number(i.quantity)),
+                    note: i.note
+                }));
+            }
+
+            if (approveDraft) delivery.status = 'PENDING_EXPORT';
+            return repo.save(delivery);
+        });
+    }
+
+    // --- DELETE DELIVERY (S1 = A: block exported/completed deliveries; allow PENDING_EXPORT/DRAFT cleanup on CANCELLED SO) ---
     async deleteDelivery(deliveryId: number) {
         const delivery = await this.deliveryRepo.findOne({
             where: { id: deliveryId },
@@ -1695,28 +1751,25 @@ export class SalesService {
         const order = delivery.sales_order;
         if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
 
+        // Block deletion for any exported/completed delivery regardless of SO status
+        if (isExportedDeliveryStatus(delivery.status)) {
+            throw new BadRequestException('Phiếu đã xuất kho — lập phiếu trả hàng');
+        }
+
         // Block deletion if order is COMPLETED
-        if (order.status === 'COMPLETED') {
-            throw new Error('Không thể xóa phiếu xuất kho khi đơn hàng đã Hoàn thành');
+        if (order.status === SalesOrderStatus.COMPLETED) {
+            throw new BadRequestException('Không thể xóa phiếu xuất kho khi đơn hàng đã Hoàn thành');
+        }
+
+        // When SO is CANCELLED, only allow deleting unexported (PENDING_EXPORT / DRAFT) deliveries to clean up dangling bookings
+        if (order.status === SalesOrderStatus.CANCELLED && !UNEXPORTED_DELIVERY_STATUSES.some(status => status === delivery.status)) {
+            throw new BadRequestException('Chỉ được xóa phiếu ở trạng thái chờ xuất khi đơn hàng đã hủy');
         }
 
         for (const item of delivery.items || []) {
             const product = await this.productsService.findOneBySku(item.sku);
             
-            // If delivery was already SHIPPED, restore inventory
-            if (delivery.status === 'SHIPPED') {
-                if (product) {
-                    await this.inventoryService.adjustStock(
-                        'IMPORT',           // type: restore = import
-                        'PRODUCT',          // itemType
-                        product.id,         // itemId
-                        Number(item.quantity), // quantity
-                        delivery.code || 'PXK-DELETE', // refCode
-                        `Hoàn kho từ xóa PXK ${delivery.code}`, // note
-                        'MAIN'              // warehouse (default)
-                    );
-                }
-            } else if (delivery.status === 'PENDING_EXPORT') {
+            if (delivery.status === 'PENDING_EXPORT') {
                 // MỚI: Trừ approved_booking_stock nếu chưa xuất kho
                 if (product) {
                     const revertQty = Number(item.quantity);
@@ -1996,9 +2049,8 @@ export class SalesService {
             html: html
         });
 
-        delivery.email_sent = true;
-        delivery.status = 'SHIPPED'; // Update status
-        return this.deliveryRepo.save(delivery);
+        await this.deliveryRepo.update(delivery.id, { email_sent: true });
+        return { ...delivery, email_sent: true };
     }
 
     // ========================================
@@ -3326,69 +3378,75 @@ export class SalesService {
         }
     }
 
-    async getVatInvoiceStatus(orderId: number, ikey?: string) {
+    private async loadVatInvoices(orderId: number, ikey?: string) {
         const order = await this.orderRepo.findOne({ where: { id: orderId } });
-        if (!order || !order.vat_invoice_data) {
-            throw new Error('Chưa có thông tin hóa đơn cho đơn hàng này');
-        }
+        if (!order) throw new NotFoundException('Không tìm thấy đơn hàng');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
-        if (invoices.length === 0) {
-            throw new Error('Chưa có thông tin hóa đơn cho đơn hàng này');
+        if (ikey && !invoices.some(invoice => invoice.ikey === ikey)) {
+            throw new NotFoundException(`Không tìm thấy hóa đơn với mã ikey: ${ikey}`);
         }
+        return { order, invoices };
+    }
 
-        let updated = false;
-
-        if (ikey) {
-            const invoice = invoices.find(i => i.ikey === ikey);
-            if (!invoice) throw new NotFoundException(`Không tìm thấy hóa đơn với mã ikey: ${ikey}`);
-
-            const invoiceInfo = await this.easyInvoiceService.getInvoiceInfo(ikey);
-            if (invoiceInfo) {
-                invoice.invoiceNo = invoiceInfo.No || invoice.invoiceNo;
-                invoice.lookupCode = invoiceInfo.LookupCode || invoice.lookupCode;
-                invoice.linkView = invoiceInfo.LinkView || invoice.linkView;
-                const rawDate = invoiceInfo.IssueDate || invoiceInfo.ArisingDate;
-                invoice.issueDate = this.formatVatDate(rawDate) || invoice.issueDate;
-                invoice.invoiceStatus = invoiceInfo.InvoiceStatus !== undefined ? parseInt(invoiceInfo.InvoiceStatus) : invoice.invoiceStatus;
-                invoice.pattern = invoiceInfo.Pattern || invoice.pattern;
-                invoice.serial = invoiceInfo.Serial || invoice.serial;
-                updated = true;
-            }
-        } else {
-            // Check all invoices at once using EasyInvoice batch API V.25
-            const allIkeys = invoices.map(i => i.ikey).filter(Boolean);
-            if (allIkeys.length > 0) {
-                const invoiceInfoList = await this.easyInvoiceService.getInvoicesInfo(allIkeys);
-                if (invoiceInfoList && invoiceInfoList.length > 0) {
-                    invoiceInfoList.forEach(info => {
-                        const target = invoices.find(i => i.ikey === info.Ikey);
-                        if (target) {
-                            target.invoiceNo = info.No || target.invoiceNo;
-                            target.lookupCode = info.LookupCode || target.lookupCode;
-                            target.linkView = info.LinkView || target.linkView;
-                            const rawDate = info.IssueDate || info.ArisingDate;
-                            target.issueDate = this.formatVatDate(rawDate) || target.issueDate;
-                            target.invoiceStatus = info.InvoiceStatus !== undefined ? parseInt(info.InvoiceStatus) : target.invoiceStatus;
-                            target.pattern = info.Pattern || target.pattern;
-                            target.serial = info.Serial || target.serial;
-                            updated = true;
-                        }
-                    });
-                }
-            }
-        }
-
-        if (updated) {
-            order.vat_invoice_data = invoices;
-            const latestWithLink = [...invoices].reverse().find(i => i.linkView);
-            if (latestWithLink?.linkView) {
-                order.vat_invoice_link = latestWithLink.linkView;
-            }
-            await this.orderRepo.save(order);
-        }
-
+    async getVatInvoiceStatus(orderId: number, ikey?: string) {
+        const { invoices } = await this.loadVatInvoices(orderId, ikey);
         return { success: true, data: invoices };
+    }
+
+    async syncVatInvoiceStatus(orderId: number, ikey?: string) {
+        const { order, invoices } = await this.loadVatInvoices(orderId, ikey);
+        const keys = invoices.map(invoice => invoice.ikey).filter(Boolean);
+        if (keys.length === 0) return { success: true, data: invoices };
+
+        const infoByKey = new Map<string, any>();
+        if (ikey) {
+            infoByKey.set(ikey, await this.easyInvoiceService.getInvoiceInfo(ikey));
+        } else {
+            const results = await this.easyInvoiceService.getInvoicesInfo(keys);
+            for (const info of results ?? []) infoByKey.set(info.Ikey, info);
+        }
+
+        const cancelled = order.status === SalesOrderStatus.CANCELLED;
+        const cancelledInvoiceStatus = 5; // EasyInvoice
+        const raw = order.vat_invoice_data;
+        const stored = Array.isArray(raw) ? raw : [raw];
+        const updated = stored.map(invoice => {
+            const info = infoByKey.get(invoice.ikey);
+            if (!info) return invoice;
+
+            const status = Number.parseInt(info.InvoiceStatus, 10);
+            if (cancelled) {
+                return status === cancelledInvoiceStatus && invoice.invoiceStatus !== cancelledInvoiceStatus
+                    ? { ...invoice, invoiceStatus: cancelledInvoiceStatus }
+                    : invoice;
+            }
+            return {
+                ...invoice,
+                invoiceNo: info.No || invoice.invoiceNo,
+                lookupCode: info.LookupCode || invoice.lookupCode,
+                linkView: info.LinkView || invoice.linkView,
+                issueDate: this.formatVatDate(info.IssueDate || info.ArisingDate) || invoice.issueDate,
+                invoiceStatus: Number.isNaN(status) ? invoice.invoiceStatus : status,
+                pattern: info.Pattern || invoice.pattern,
+                serial: info.Serial || invoice.serial,
+            };
+        });
+        const data = Array.isArray(raw) || !cancelled ? updated : updated[0];
+        if (JSON.stringify(data) !== JSON.stringify(raw)) {
+            const link = cancelled ? undefined : [...updated].reverse().find(invoice => invoice.linkView)?.linkView;
+            const result = await this.orderRepo.createQueryBuilder()
+                .update(SalesOrder)
+                .set({ vat_invoice_data: () => 'CAST(:next AS jsonb)', ...(link ? { vat_invoice_link: link } : {}) })
+                .setParameter('next', JSON.stringify(data))
+                .where('id = :orderId AND status = :status', { orderId, status: order.status })
+                .andWhere('vat_invoice_data = CAST(:previous AS jsonb)', { previous: JSON.stringify(raw) })
+                .execute();
+            if (!result.affected) {
+                throw new ConflictException('Đơn hàng hoặc hóa đơn đã thay đổi. Vui lòng đồng bộ lại.');
+            }
+        }
+        return { success: true, data: this.normalizeVatInvoices(data) };
     }
 
     async downloadEasyInvoicePdfRaw(ikey: string) {

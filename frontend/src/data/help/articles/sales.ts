@@ -256,7 +256,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Hủy đơn hàng bán","Đơn Hàng (SO)"],
         summary: "Hủy một SO còn đủ điều kiện và lưu lý do hủy.",
         estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "02/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
@@ -270,8 +270,8 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Nhập lý do và xác nhận",
-                description: "Trong “Xác nhận hủy đơn hàng”, nhập lý do vào “Nhập lý do hủy đơn...” rồi chọn “Xác nhận Hủy”. Kiểm tra thông báo “Đã hủy đơn hàng” và trạng thái CANCELLED.",
-                warning: "Máy chủ từ chối hủy đơn đã hoàn thành hoặc đã giao hàng. Nếu gặp “Lỗi khi hủy đơn”, kiểm tra lại trạng thái và quyền.",
+                description: "Trong “Xác nhận hủy đơn hàng”, nhập lý do vào “Nhập lý do hủy đơn...” rồi chọn “Xác nhận Hủy”. Kiểm tra thông báo “Đã hủy đơn hàng” và trạng thái CANCELLED. Khi đơn đã hủy còn phiếu giao nháp (DRAFT) hoặc chờ xuất (PENDING_EXPORT), vẫn có thể xóa các phiếu này để giải phóng giữ kho treo.",
+                warning: "Máy chủ từ chối hủy đơn đã hoàn thành hoặc đã giao hàng. Với đơn đã hủy, phiếu giao đã xuất kho không thể xóa; mọi giao dịch tài chính và vận đơn mới trên đơn hủy cũng bị khóa (chỉ hủy hoặc đồng bộ trạng thái hủy vận đơn).",
             },
         ],
     },
@@ -309,12 +309,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Đọc trạng thái đơn hàng bán","Đơn Hàng (SO)"],
         summary: "Theo dõi trạng thái của chứng từ và đối chiếu riêng số tiền thu và quá trình giao hàng.",
         estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "02/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kế toán dùng SALES:view để mở và đọc SO. Kinh doanh lưu thay đổi trạng thái đơn với SALES:update.",
+                description: "Kế toán dùng SALES:view để mở và đọc SO. Kinh doanh lưu thay đổi trạng thái đơn với SALES:update, riêng trạng thái giao hàng do Kho xác nhận xuất kho cập nhật tự động.",
             },
             // TODO(KH-014 screenshot): SAL-010-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view)
             {
@@ -323,11 +323,11 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Đối chiếu chi tiết",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở trường “Trạng thái”, mã SO_PENDING có nhãn “Xác nhận đơn hàng”. Các trạng thái tiếp theo có thể gồm “Đã đặt cọc”, “Đã duyệt mẫu SX”, “Đang sản xuất”, “Giao 1 phần”, “Đã giao hàng”, “Hoàn tất” hoặc “Đã Hủy”.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở trường “Trạng thái”, mã SO_PENDING có nhãn “Xác nhận đơn hàng”. Các trạng thái tiếp theo gồm “Đã đặt cọc”, “Đã duyệt mẫu SX”, “Đang sản xuất”, “Giao 1 phần” (PARTIAL_DELIVERY), “Đã giao hàng” (DELIVERED), “Hoàn tất” (COMPLETED) hoặc “Đã Hủy” (CANCELLED). Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất.",
             },
             {
                 title: "3. Kiểm tra nghiệp vụ liên quan",
-                description: "Mở “3. Thanh toán” để đối chiếu khoản đã thu và “4. Giao hàng” để kiểm tra phiếu xuất. Dùng lịch sử hoạt động để xem các thao tác đã ghi nhận.",
+                description: "Mở “3. Thanh toán” để đối chiếu khoản đã thu và “4. Giao hàng” để kiểm tra phiếu xuất. Khi đơn đã “Hoàn tất” hoặc “Đã Hủy”, các phiếu giao và giao dịch tài chính liên quan sẽ bị khóa chỉnh sửa số liệu/xóa theo quy tắc chứng từ. Dùng lịch sử hoạt động để xem các thao tác đã ghi nhận.",
             },
         ],
     },
@@ -691,7 +691,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Ghi nhận khoản đặt cọc đã thu","Đơn Hàng (SO)"],
         summary: "Ghi một đợt thanh toán vào SO khi đã nhận cọc thực tế. Dùng số tiền thử dương, không vượt số còn lại.",
         estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "02/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
@@ -706,7 +706,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Nhập số tiền và lưu",
                 description: "Nhập “Số tiền” đã nhận, kiểm tra thông tin đợt thu rồi chọn “Lưu Đã Thu Tiền”.",
-                warning: "Nếu thấy “Nhập số tiền hợp lệ”, nhập số lớn hơn 0. Khi thấy cảnh báo số tiền dư, kiểm tra số tiền và nghiệp vụ trước khi lưu.",
+                warning: "Nếu thấy “Nhập số tiền hợp lệ”, nhập số lớn hơn 0. Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED); nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm — sai số liệu cần lập bút toán điều chỉnh.",
             },
             {
                 title: "3. Kiểm tra khoản thu",
@@ -802,13 +802,13 @@ export const SALES_ARTICLES: HelpTopic[] = [
         categoryName: "Bán Hàng & CRM",
         tags: ["Tạo phiếu giao hàng từ đơn bán","Đơn Hàng (SO)"],
         summary: "Chuẩn bị SO đã lưu, thông tin người nhận và số lượng cần giao.",
-        estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        estimatedReadTime: "4 phút",
+        updatedAt: "02/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+                description: "Kinh doanh tạo phiếu giao (nháp hoặc chờ xuất), duyệt phiếu nháp thành chính thức và cập nhật thông tin giao nhận khi phiếu chưa xuất với SALES:create / SALES:update. Chỉ bộ phận Kho (tại /inventory) bấm xác nhận xuất kho mới chuyển phiếu sang đã xuất (SHIPPED), trừ tồn, giải phóng giữ kho và tự động cập nhật trạng thái đơn bán.",
             },
             // TODO(KH-014 screenshot): SAL-022-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
             {
@@ -817,12 +817,13 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Chọn loại phiếu và số lượng",
-                description: "Chọn “Chính thức (Xuất kho)” hoặc “Bản nháp (Chỉ in/gửi khách)”. Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao.",
-                warning: "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp không trừ tồn kho.",
+                description: "Chọn “Chính thức (Xuất kho)” (PENDING_EXPORT) hoặc “Bản nháp (Chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho.",
+                warning: "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp không trừ tồn kho. Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang đã giao; Kho phải xác nhận xuất tại /inventory.",
             },
             {
-                title: "3. Lưu và kiểm tra",
-                description: "Xác nhận trong hộp thoại “Tạo Phiếu Xuất Kho” rồi kiểm tra phiếu trong danh sách giao hàng của đơn. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng.",
+                title: "3. Lưu, bàn giao kho và lưu ý khóa phiếu",
+                description: "Xác nhận trong hộp thoại “Tạo Phiếu Xuất Kho” rồi kiểm tra phiếu trong danh sách giao hàng của đơn. Sau khi Kho xác nhận xuất, trạng thái đơn bán tự chuyển sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng.",
+                warning: "Vì sao không xóa hoặc sửa được phiếu giao? Phiếu đã xuất kho (SHIPPED/COMPLETED) không thể xóa, không đổi trạng thái hay sửa danh sách/số lượng hàng (sai thì lập phiếu trả hàng theo quy trình kho). Khi đơn đã hủy (CANCELLED), chỉ xóa được phiếu nháp hoặc chờ xuất để dọn phiếu treo.",
             },
         ],
     },

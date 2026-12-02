@@ -1,7 +1,7 @@
 import { AnyPerm, Perm } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
 // Shipping Controller - Logistics & Deliveries Management
-import { Controller, Post, Get, Body, Param, Query, Res, UseGuards, HttpCode } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query, Res, UseGuards, HttpException, HttpCode, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { GhtkService, GhtkFeeDto } from './carriers/ghtk.service';
@@ -126,14 +126,16 @@ export class ShippingController {
         if (deliveryCodes.length > 0) {
             const expenses = await this.transRepo.find({
                 where: {
-                    reference_code: In(deliveryCodes),
+                    reference_code: In(deliveryCodes.flatMap(code => [code, 'SHIPPING-' + code])),
                     type: 'EXPENSE'
                 }
             });
             for (const exp of expenses) {
-                expenseMap[exp.reference_code] = {
+                const code = deliveryCodes.includes(exp.reference_code) ? exp.reference_code : exp.reference_code.slice('SHIPPING-'.length);
+                if (expenseMap[code] && exp.status === 'DRAFT') continue;
+                expenseMap[code] = {
                     id: exp.id,
-                    status: exp.status,
+                    status: exp.is_accounting ? 'COMPLETED' : exp.status,
                     amount: Number(exp.amount) || 0
                 };
             }
@@ -351,7 +353,7 @@ export class ShippingController {
         } catch (err: any) {
             const msg = err.message || 'Không thể tải nhãn in từ hãng GHTK';
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            return res.status(200).send(this.ghtkService.renderErrorHtml(String(deliveryId), msg));
+            return res.status(err instanceof HttpException ? err.getStatus() : 200).send(this.ghtkService.renderErrorHtml(String(deliveryId), msg));
         }
     }
 
@@ -479,7 +481,12 @@ export class ShippingController {
         @Param('deliveryId') deliveryId: string,
         @Param('orderId') orderId: string,
     ) {
-        return this.lalamoveService.getOrderDetails(orderId);
+        const delivery = await this.getDeliveryForLalamoveDetails(deliveryId);
+        const trackingCode = this.getLalamoveTrackingCode(delivery);
+        if (!trackingCode || trackingCode !== orderId) {
+            throw new NotFoundException('Không tìm thấy đơn Lalamove trên phiếu giao');
+        }
+        return this.lalamoveService.getOrderDetails(trackingCode);
     }
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
@@ -488,7 +495,36 @@ export class ShippingController {
         @Param('deliveryId') deliveryId: string,
         @Param('driverId') driverId: string,
     ) {
-        return this.lalamoveService.getDriverDetails(deliveryId, driverId);
+        const delivery = await this.getDeliveryForLalamoveDetails(deliveryId);
+        const trackingCode = this.getLalamoveTrackingCode(delivery);
+        if (!trackingCode) {
+            throw new BadRequestException('Phiếu giao chưa có mã vận đơn Lalamove');
+        }
+        return this.lalamoveService.getDriverDetails(trackingCode, driverId);
+    }
+
+    private async getDeliveryForLalamoveDetails(deliveryId: string) {
+        const id = Number(deliveryId);
+        const delivery = Number.isSafeInteger(id) && id > 0
+            ? await this.deliveryRepo.findOne({ where: { id } })
+            : null;
+        if (!delivery) {
+            throw new NotFoundException('Không tìm thấy phiếu giao');
+        }
+        const soStatus = delivery.sales_order?.status
+            ?? (delivery.order_id && this.deliveryRepo.manager
+                ? (await this.deliveryRepo.manager.findOne<any>('SalesOrder', { where: { id: delivery.order_id } }))?.status
+                : undefined);
+        if (soStatus === 'CANCELLED') {
+            throw new BadRequestException('Đơn bán đã hủy.');
+        }
+        return delivery;
+    }
+
+    private getLalamoveTrackingCode(delivery: SalesDelivery) {
+        const isLalamove = delivery.shipping_provider === 'LALAMOVE'
+            || (delivery.shipping_carrier || '').toUpperCase().includes('LALAMOVE');
+        return isLalamove ? delivery.tracking_code : undefined;
     }
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])

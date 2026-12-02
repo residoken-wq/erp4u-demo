@@ -258,6 +258,7 @@ const DeliveriesManagementPage: React.FC = () => {
             }
         } catch (e: any) {
             setLalamoveOrderData(record.shipping_metadata);
+            message.error(e.response?.data?.message || 'Lỗi khi tải chi tiết Lalamove');
         } finally {
             setLalamoveLoading(false);
         }
@@ -288,7 +289,11 @@ const DeliveriesManagementPage: React.FC = () => {
             case 'PENDING_EXPORT':
                 return <Tag color="orange" icon={<ClockCircleOutlined />}>Chờ xuất kho</Tag>;
             case 'SHIPPED':
-                return <Tag color="blue" icon={<CarOutlined />}>Đã gửi hàng</Tag>;
+                return <Tag color="blue" icon={<CarOutlined />}>Đã xuất kho</Tag>;
+            case 'DELIVERING':
+                return <Tag color="blue" icon={<CarOutlined />}>Đang giao</Tag>;
+            case 'DELIVERED':
+                return <Tag color="green" icon={<CheckCircleOutlined />}>Đã giao hàng</Tag>;
             case 'COMPLETED':
                 return <Tag color="green" icon={<CheckCircleOutlined />}>Hoàn tất</Tag>;
             case 'DRAFT':
@@ -491,16 +496,19 @@ const DeliveriesManagementPage: React.FC = () => {
                                     </Tag>
                                 </Tooltip>
                             ) : canManageCarrier && r.expense_status === 'UNCREATED' ? (
-                                <Button 
-                                    size="small" 
-                                    type="dashed" 
+                                <Tooltip title={r.order_status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}>
+                                <span><Button
+                                    size="small"
+                                    type="dashed"
                                     icon={<DollarOutlined />}
+                                    disabled={r.order_status === 'CANCELLED'}
                                     loading={creatingExpenseId === r.id}
                                     onClick={() => handleCreateExpense(r)}
                                     style={{ fontSize: 11, height: 22, padding: '0 6px', color: '#fa8c16', borderColor: '#ffd591' }}
                                 >
                                     Lập phiếu chi
-                                </Button>
+                                </Button></span>
+                                </Tooltip>
                             ) : null}
                         </div>
                     )}
@@ -534,13 +542,16 @@ const DeliveriesManagementPage: React.FC = () => {
                                     />
                                 </Tooltip>
                                 {!r.tracking_code.startsWith('GHTK-DEMO') && (
-                                    <Tooltip title="In Vận Đơn GHTK (A6)">
-                                        <Button 
-                                            size="small" 
-                                            style={{ color: '#008444', borderColor: '#b7eb8f' }} 
-                                            icon={<FilePdfOutlined />} 
-                                            onClick={() => handlePrintGhtkLabel(r)} 
-                                        />
+                                    <Tooltip title={r.order_status === 'CANCELLED' ? 'Đơn bán đã hủy.' : 'In Vận Đơn GHTK (A6)'}>
+                                        <span>
+                                            <Button
+                                                size="small"
+                                                style={{ color: '#008444', borderColor: '#b7eb8f' }}
+                                                icon={<FilePdfOutlined />}
+                                                disabled={r.order_status === 'CANCELLED'}
+                                                onClick={() => handlePrintGhtkLabel(r)}
+                                            />
+                                        </span>
                                     </Tooltip>
                                 )}
                             </>
@@ -548,13 +559,16 @@ const DeliveriesManagementPage: React.FC = () => {
 
                         {/* Lalamove Tracking & POD */}
                         {isLalamove && (
-                            <Tooltip title="Xem chi tiết chuyến Lalamove & Ảnh POD">
-                                <Button 
-                                    size="small" 
-                                    style={{ color: '#eb6100', borderColor: '#ffd591' }} 
-                                    icon={<CarOutlined />} 
-                                    onClick={() => handleViewLalamoveDetails(r)} 
-                                />
+                            <Tooltip title={r.order_status === 'CANCELLED' ? 'Đơn bán đã hủy.' : 'Xem chi tiết chuyến Lalamove & Ảnh POD'}>
+                                <span>
+                                    <Button
+                                        size="small"
+                                        style={{ color: '#eb6100', borderColor: '#ffd591' }}
+                                        icon={<CarOutlined />}
+                                        disabled={r.order_status === 'CANCELLED'}
+                                        onClick={() => handleViewLalamoveDetails(r)}
+                                    />
+                                </span>
                             </Tooltip>
                         )}
 
@@ -837,7 +851,9 @@ const DeliveriesManagementPage: React.FC = () => {
                             options={[
                                 { value: 'ALL', label: 'Tất cả trạng thái' },
                                 { value: 'PENDING_EXPORT', label: 'Chờ xuất kho' },
-                                { value: 'SHIPPED', label: 'Đã gửi hàng' },
+                                { value: 'SHIPPED', label: 'Đã xuất kho' },
+                                { value: 'DELIVERING', label: 'Đang giao' },
+                                { value: 'DELIVERED', label: 'Đã giao hàng' },
                                 { value: 'COMPLETED', label: 'Hoàn tất' },
                                 { value: 'DRAFT', label: 'Phiếu nháp' },
                             ]}
@@ -903,7 +919,7 @@ const DeliveriesManagementPage: React.FC = () => {
                 open={ghtkTrackingOpen}
                 onCancel={() => setGhtkTrackingOpen(false)}
                 footer={[
-                    <Button key="print" type="dashed" icon={<FilePdfOutlined />} onClick={() => currentTrackingDelivery && handlePrintGhtkLabel(currentTrackingDelivery)}>
+                    <Button key="print" type="dashed" icon={<FilePdfOutlined />} disabled={currentTrackingDelivery?.order_status === 'CANCELLED'} title={currentTrackingDelivery?.order_status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined} onClick={() => currentTrackingDelivery && handlePrintGhtkLabel(currentTrackingDelivery)}>
                         In nhãn A6
                     </Button>,
                     <Button key="close" type="primary" onClick={() => setGhtkTrackingOpen(false)}>
