@@ -1,10 +1,12 @@
 import { SupplierAction } from './supplier-action.dto';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, EntityManager } from 'typeorm';
 import { PurchaseOrder, POType, POStatus } from './entities/purchase-order.entity';
 import { PurchaseOrderItem } from './entities/purchase-order-item.entity';
-import { GoodsReceipt } from '../inventory/entities/goods-receipt.entity';
+import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
+import { GoodsIssue, GoodsIssueStatus } from '../inventory/entities/goods-issue.entity';
+import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
 import { InventoryService } from '../inventory/inventory.service';
 import { ProductsService } from '../products/products.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
@@ -277,59 +279,174 @@ export class PurchasingService {
         };
     }
 
-    async updatePO(id: number, data: any) {
-        const po = await this.poRepo.findOne({ where: { id }, relations: ['items'] });
-        if (!po) throw new NotFoundException();
+    private static readonly ALLOWED_RECEIPT_PO_STATUSES = [
+        POStatus.CONFIRMED,
+        POStatus.ORDERED,
+        POStatus.PARTIAL_DELIVERED,
+    ];
 
-        if (data.outsourcing_delivery_info) po.outsourcing_delivery_info = data.outsourcing_delivery_info;
-        if (data.delivery_info) po.delivery_info = data.delivery_info;
-        if (data.packing_list_details) po.packing_list_details = data.packing_list_details;
-        if (data.semi_finished_products !== undefined) po.semi_finished_products = data.semi_finished_products;
-        if (data.excluded_outsourcing_materials !== undefined) po.excluded_outsourcing_materials = data.excluded_outsourcing_materials;
-        if (data.status) po.status = data.status;
-        if (data.note !== undefined) po.note = data.note; // Update General Note
-        if (data.supplier_id) po.supplier = { id: data.supplier_id } as any; // Update Supplier relation
-        if (data.vat_rate !== undefined) po.vat_rate = data.vat_rate;
-        
-        if (data.project_id !== undefined) po.project_id = data.project_id;
-        if (data.task_id !== undefined) po.task_id = data.task_id;
+    private async findApprovedExpenseTransactionsForPO(po: PurchaseOrder, manager: EntityManager): Promise<Transaction[]> {
+        const txRepo = manager.getRepository(Transaction);
+        let candidates: Transaction[] = [];
 
-        // --- MỚI: Update Items logic ---
-        if (data.items && Array.isArray(data.items)) {
-            for (const itemDTO of data.items) {
-                const poItem = po.items.find(i => i.id === itemDTO.id);
-                if (poItem) {
-                    // Update Item fields
-                    if (itemDTO.product_id !== undefined) {
-                        poItem.product = { id: itemDTO.product_id } as any;
-                        poItem.product_id = itemDTO.product_id; // Explicitly set ID
-                    }
-                    if (itemDTO.quantity !== undefined) poItem.quantity = Number(itemDTO.quantity);
-                    if (itemDTO.unit_price !== undefined) poItem.unit_price = Number(itemDTO.unit_price);
-                    if (itemDTO.note !== undefined) poItem.note = itemDTO.note; // Update Item Note
-                    if (itemDTO.internal_note !== undefined) poItem.internal_note = itemDTO.internal_note; // Update Internal Note
-                    if (itemDTO.front_color !== undefined) poItem.front_color = itemDTO.front_color;
-                    if (itemDTO.back_color !== undefined) poItem.back_color = itemDTO.back_color;
-                    if (itemDTO.print_design_id !== undefined) {
-                        poItem.print_design_id = itemDTO.print_design_id;
-                        poItem.print_design = { id: itemDTO.print_design_id } as any;
-                    }
-
-                    // Recalculate Subtotal
-                    poItem.subtotal = Number(poItem.quantity) * Number(poItem.unit_price);
-                }
-            }
-            // Save updated items
-            await this.poItemRepo.save(po.items);
-
-
-            // Recalculate PO Total
-            po.total_amount = po.items.reduce((sum, i) => sum + Number(i.subtotal), 0);
+        if (typeof txRepo?.createQueryBuilder === 'function') {
+            candidates = await txRepo
+                .createQueryBuilder('t')
+                .where('t.type = :type', { type: 'EXPENSE' })
+                .andWhere('t.status = :status', { status: 'COMPLETED' })
+                .andWhere(
+                    '(t.reference_code = :poCode OR t.reference_code LIKE :poCodePattern OR CAST(t.allocations AS TEXT) LIKE :poCodeLike OR CAST(t.allocations AS TEXT) LIKE :poIdLike)',
+                    {
+                        poCode: po.po_code,
+                        poCodePattern: `%${po.po_code}%`,
+                        poCodeLike: `%"${po.po_code}"%`,
+                        poIdLike: `%"po_id":${po.id}%`,
+                    },
+                )
+                .getMany();
+        } else if (typeof txRepo?.find === 'function') {
+            candidates = await txRepo.find({ where: { type: 'EXPENSE', status: 'COMPLETED' } as any });
         }
-        // -------------------------------
 
+        return (candidates || []).filter(t => {
+            if (t.type !== 'EXPENSE' || t.status !== 'COMPLETED') return false;
+            const refCodes = String(t.reference_code ?? '')
+                .split(',')
+                .map(s => s.trim())
+                .filter(Boolean);
+            if (refCodes.includes(po.po_code)) return true;
+            if (Array.isArray(t.allocations)) {
+                return t.allocations.some((a: any) =>
+                    a && (a.poCode === po.po_code || a.refCode === po.po_code || Number(a.po_id) === Number(po.id))
+                );
+            }
+            return false;
+        });
+    }
 
-        const savedPO = await this.poRepo.save(po);
+    private async validateAndCleanupCancelPO(po: PurchaseOrder, manager: EntityManager) {
+        const receiptRepo = manager.getRepository(GoodsReceipt);
+        const giRepo = manager.getRepository(GoodsIssue);
+        const giItemRepo = manager.getRepository(GoodsIssueItem);
+
+        const blockReasons: string[] = [];
+
+        const confirmedReceipts = typeof receiptRepo?.find === 'function'
+            ? await receiptRepo.find({ where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED } })
+            : [];
+        if (confirmedReceipts.length > 0) {
+            const codes = confirmedReceipts.map(r => r.code).filter(Boolean).join(', ');
+            blockReasons.push(
+                `còn phiếu nhập kho đã xác nhận${codes ? ` (${codes})` : ''} — cần lập phiếu trả NCC trước`,
+            );
+        }
+
+        const approvedExpenses = await this.findApprovedExpenseTransactionsForPO(po, manager);
+        if (approvedExpenses.length > 0 || Number(po.paid_amount || 0) > 0) {
+            blockReasons.push(
+                'còn phiếu chi đã duyệt — cần thực hiện hoàn tiền trước',
+            );
+        }
+
+        const issuedGIs = typeof giRepo?.find === 'function'
+            ? await giRepo.find({
+                where: { po_id: po.id, status: In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]) },
+            })
+            : [];
+        if (issuedGIs.length > 0) {
+            const codes = issuedGIs.map(g => g.code).filter(Boolean).join(', ');
+            blockReasons.push(
+                `còn phiếu xuất NPL đã xác nhận/đã giao${codes ? ` (${codes})` : ''} — cần lập phiếu nhập hoàn NPL trước`,
+            );
+        }
+
+        if (blockReasons.length > 0) {
+            throw new BadRequestException(
+                `Không thể hủy đơn mua hàng ${po.po_code} vì: ${blockReasons.join('; ')}.`,
+            );
+        }
+
+        // Hủy phiếu nhập nháp và xóa phiếu xuất NPL nháp gắn PO
+        if (typeof receiptRepo?.update === 'function') {
+            await receiptRepo.update(
+                { po_id: po.id, status: GoodsReceiptStatus.DRAFT },
+                { status: GoodsReceiptStatus.CANCELLED },
+            );
+        }
+
+        const draftGIs = typeof giRepo?.find === 'function'
+            ? await giRepo.find({ where: { po_id: po.id, status: GoodsIssueStatus.DRAFT } })
+            : [];
+        if (draftGIs.length > 0) {
+            const draftGiIds = draftGIs.map(g => g.id);
+            if (typeof giItemRepo?.delete === 'function') {
+                await giItemRepo.delete({ issue_id: In(draftGiIds) });
+            }
+            if (typeof giRepo?.delete === 'function') {
+                await giRepo.delete({ id: In(draftGiIds) });
+            }
+        }
+    }
+
+    async updatePO(id: number, data: any) {
+        const isCancelling = data.status === POStatus.CANCELLED;
+        const savedPO = isCancelling
+            ? await this.poRepo.manager.transaction(async manager => {
+                const poRepo = manager.getRepository(PurchaseOrder);
+                const poItemRepo = manager.getRepository(PurchaseOrderItem);
+                const locked = await poRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+                if (!locked) throw new NotFoundException();
+                const po = await poRepo.findOne({ where: { id }, relations: ['items'] });
+                if (!po) throw new NotFoundException();
+
+                if (po.status !== POStatus.CANCELLED) {
+                    await this.validateAndCleanupCancelPO(po, manager);
+                }
+
+                this.applyPoUpdateFields(po, data);
+                if (data.items && Array.isArray(data.items)) {
+                    this.applyPoItemsUpdate(po, data.items);
+                    await poItemRepo.save(po.items);
+                    po.total_amount = po.items.reduce((sum, i) => sum + Number(i.subtotal), 0);
+                }
+
+                const saved = await poRepo.save(po);
+                if (saved.parent_po_id) {
+                    const parentPo = await poRepo.findOne({
+                        where: { id: saved.parent_po_id },
+                        relations: ['child_pos'],
+                    });
+                    if (parentPo && parentPo.child_pos) {
+                        parentPo.total_amount = parentPo.child_pos.reduce((sum, child) => sum + Number(child.total_amount || 0), 0);
+                        await poRepo.save(parentPo);
+                    }
+                }
+                return saved;
+            })
+            : await (async () => {
+                const po = await this.poRepo.findOne({ where: { id }, relations: ['items'] });
+                if (!po) throw new NotFoundException();
+
+                this.applyPoUpdateFields(po, data);
+                if (data.items && Array.isArray(data.items)) {
+                    this.applyPoItemsUpdate(po, data.items);
+                    await this.poItemRepo.save(po.items);
+                    po.total_amount = po.items.reduce((sum, i) => sum + Number(i.subtotal), 0);
+                }
+
+                const saved = await this.poRepo.save(po);
+                if (saved.parent_po_id) {
+                    const parentPo = await this.poRepo.findOne({
+                        where: { id: saved.parent_po_id },
+                        relations: ['child_pos'],
+                    });
+                    if (parentPo && parentPo.child_pos) {
+                        parentPo.total_amount = parentPo.child_pos.reduce((sum, child) => sum + Number(child.total_amount || 0), 0);
+                        await this.poRepo.save(parentPo);
+                    }
+                }
+                return saved;
+            })();
 
         // --- Sync Price to Planning if Ordered ---
         if (data.status === 'ORDERED' && savedPO.pfo_id) {
@@ -341,19 +458,44 @@ export class PurchasingService {
             await this.planningService.checkAndUpdatePfoStatus(savedPO.pfo_id);
         }
 
-        // --- MỚI: Cập nhật lại tổng tiền của PO Gộp nếu PO này là PO con ---
-        if (savedPO.parent_po_id) {
-            const parentPo = await this.poRepo.findOne({ 
-                where: { id: savedPO.parent_po_id },
-                relations: ['child_pos'] 
-            });
-            if (parentPo && parentPo.child_pos) {
-                parentPo.total_amount = parentPo.child_pos.reduce((sum, child) => sum + Number(child.total_amount || 0), 0);
-                await this.poRepo.save(parentPo);
+        return savedPO;
+    }
+
+    private applyPoUpdateFields(po: PurchaseOrder, data: any) {
+        if (data.outsourcing_delivery_info) po.outsourcing_delivery_info = data.outsourcing_delivery_info;
+        if (data.delivery_info) po.delivery_info = data.delivery_info;
+        if (data.packing_list_details) po.packing_list_details = data.packing_list_details;
+        if (data.semi_finished_products !== undefined) po.semi_finished_products = data.semi_finished_products;
+        if (data.excluded_outsourcing_materials !== undefined) po.excluded_outsourcing_materials = data.excluded_outsourcing_materials;
+        if (data.status) po.status = data.status;
+        if (data.note !== undefined) po.note = data.note;
+        if (data.supplier_id) po.supplier = { id: data.supplier_id } as any;
+        if (data.vat_rate !== undefined) po.vat_rate = data.vat_rate;
+        if (data.project_id !== undefined) po.project_id = data.project_id;
+        if (data.task_id !== undefined) po.task_id = data.task_id;
+    }
+
+    private applyPoItemsUpdate(po: PurchaseOrder, items: any[]) {
+        for (const itemDTO of items) {
+            const poItem = po.items.find(i => i.id === itemDTO.id);
+            if (poItem) {
+                if (itemDTO.product_id !== undefined) {
+                    poItem.product = { id: itemDTO.product_id } as any;
+                    poItem.product_id = itemDTO.product_id;
+                }
+                if (itemDTO.quantity !== undefined) poItem.quantity = Number(itemDTO.quantity);
+                if (itemDTO.unit_price !== undefined) poItem.unit_price = Number(itemDTO.unit_price);
+                if (itemDTO.note !== undefined) poItem.note = itemDTO.note;
+                if (itemDTO.internal_note !== undefined) poItem.internal_note = itemDTO.internal_note;
+                if (itemDTO.front_color !== undefined) poItem.front_color = itemDTO.front_color;
+                if (itemDTO.back_color !== undefined) poItem.back_color = itemDTO.back_color;
+                if (itemDTO.print_design_id !== undefined) {
+                    poItem.print_design_id = itemDTO.print_design_id;
+                    poItem.print_design = { id: itemDTO.print_design_id } as any;
+                }
+                poItem.subtotal = Number(poItem.quantity) * Number(poItem.unit_price);
             }
         }
-
-        return savedPO;
     }
 
     async updatePayment(poCode: string, amount: number) {
@@ -636,22 +778,50 @@ export class PurchasingService {
         const po = await this.poRepo.findOne({ where: { id: poId }, relations: ['items'] });
         if (!po) throw new NotFoundException('PO not found');
 
-        const gr = this.grRepo.create({
-            code: data.code, purchase_order: po, delivery_date: data.date, note: data.note
-        });
-        await this.grRepo.save(gr);
-
-        for (const item of data.items) {
-            const poItem = po.items.find(pi => pi.id === item.po_item_id);
-            if (!poItem) continue;
-            if (poItem.material_id) {
-                await this.inventoryService.adjustStock('IMPORT', 'MATERIAL', poItem.material_id, Number(item.quantity), data.code, 'Nhập từ PO ' + po.po_code, 'KHO_NPL');
-            } else if (poItem.product_id) {
-                await this.inventoryService.adjustStock('IMPORT', 'PRODUCT', poItem.product_id, Number(item.quantity), data.code, 'Nhập từ PO ' + po.po_code, 'KHO_TP');
-            }
+        if (!PurchasingService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
+            throw new BadRequestException(
+                `Không thể xác nhận nhập kho: PO đang ở trạng thái ${po.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`,
+            );
         }
-        po.status = 'COMPLETED' as any;
-        return this.poRepo.save(po);
+
+        const rawItems = Array.isArray(data?.items) ? data.items : [];
+        const receiptItems = rawItems
+            .map((item: any) => {
+                const poItem = po.items?.find(pi => pi.id === item.po_item_id);
+                if (!poItem) return null;
+                const qty = Number(item.quantity);
+                if (!Number.isFinite(qty) || qty <= 0) return null;
+                return {
+                    po_item_id: poItem.id,
+                    material_id: poItem.material_id,
+                    product_id: poItem.product_id,
+                    quantity: qty,
+                };
+            })
+            .filter(Boolean);
+
+        if (receiptItems.length === 0) {
+            throw new BadRequestException('Danh sách hàng nhập kho không hợp lệ');
+        }
+
+        const draft = await this.inventoryService.createDraftReceipt({
+            po_id: po.id,
+            code: data.code,
+            items: receiptItems,
+            note: data.note || `Nhập từ PO ${po.po_code}`,
+        });
+
+        await this.inventoryService.confirmReceipt(
+            draft.id,
+            {
+                actual_receive_date: data.date,
+                shipping_fee: data.shipping_fee,
+                delivery_note_url: data.delivery_note_url,
+            },
+            'KHO_NPL',
+        );
+
+        return this.poRepo.findOne({ where: { id: poId }, relations: ['items'] });
     }
 
     async getByUuid(uuid: string) {
@@ -685,6 +855,7 @@ export class PurchasingService {
                     break;
                 case 'REJECT':
                     if (!awaitingConfirmation) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    await this.validateAndCleanupCancelPO(po, manager);
                     po.status = POStatus.CANCELLED;
                     info.rejection = { reason: action.reason || 'Không có lý do', rejected_at: timestamp, note: action.note || '' };
                     break;

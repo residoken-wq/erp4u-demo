@@ -20,6 +20,7 @@ import { SalesChecklistItem } from './sales-checklist-item.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
+import { Product } from '../products/product.entity';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
 import { PriceList } from './pricelist/price-list.entity';
@@ -433,7 +434,28 @@ export class SalesService {
                 customerId = null;
             }
 
-            // Deduct stock in KHO_TP and check stock availability (locked via manager)
+            // Deduct stock in KHO_TP and check available stock (physical - approved_booking_stock - non-expired TEMPORARY bookings)
+            const tempBookingsMap = allowNegative
+                ? new Map<number, number>()
+                : await this.getActiveTemporaryBookingsMap(manager);
+            const productRepo = manager.getRepository(Product);
+
+            const checkAvailableStockForPos = async (targetProd: Product, reqQty: number, label: string) => {
+                const stockQty = await this.inventoryService.getStockQuantity('PRODUCT', targetProd.id, 'KHO_TP', manager);
+                if (allowNegative) return;
+                const freshProd = typeof productRepo?.findOne === 'function'
+                    ? await productRepo.findOne({ where: { id: targetProd.id } })
+                    : null;
+                const approvedBooking = Number(freshProd?.approved_booking_stock ?? targetProd.approved_booking_stock ?? 0);
+                const tempBooking = tempBookingsMap.get(Number(targetProd.id)) || 0;
+                const availableQty = Math.max(0, stockQty - approvedBooking - tempBooking);
+                if (availableQty < reqQty) {
+                    throw new BadRequestException(
+                        `${label} không đủ tồn kho khả dụng KHO_TP (Tồn vật lý: ${stockQty}, Đã duyệt booking: ${approvedBooking}, Booking tạm còn hạn: ${tempBooking}, Khả dụng: ${availableQty}, Cần: ${reqQty})`,
+                    );
+                }
+            };
+
             for (const itemData of orderItemsData) {
                 const prod = itemData.product;
                 if (prod.product_type === 'COMBO') {
@@ -441,10 +463,11 @@ export class SalesService {
                     for (const comp of components) {
                         if (comp.child_product) {
                             const reqQty = itemData.quantity * Number(comp.quantity);
-                            const stockQty = await this.inventoryService.getStockQuantity('PRODUCT', comp.child_product.id, 'KHO_TP', manager);
-                            if (!allowNegative && stockQty < reqQty) {
-                                throw new BadRequestException(`Sản phẩm combo thành phần ${comp.child_product.name || comp.child_product.sku} không đủ tồn kho KHO_TP (Tồn: ${stockQty}, Cần: ${reqQty})`);
-                            }
+                            await checkAvailableStockForPos(
+                                comp.child_product,
+                                reqQty,
+                                `Sản phẩm combo thành phần ${comp.child_product.name || comp.child_product.sku}`,
+                            );
                             await this.inventoryService.adjustStock(
                                 'EXPORT', 'PRODUCT', comp.child_product.id, reqQty,
                                 'POS-CHECKOUT', `Bán lẻ POS Combo ${prod.sku}`, 'KHO_TP', actor?.username || 'POS', manager
@@ -452,10 +475,11 @@ export class SalesService {
                         }
                     }
                 } else {
-                    const stockQty = await this.inventoryService.getStockQuantity('PRODUCT', prod.id, 'KHO_TP', manager);
-                    if (!allowNegative && stockQty < itemData.quantity) {
-                        throw new BadRequestException(`Sản phẩm ${prod.name || prod.sku} không đủ tồn kho KHO_TP (Tồn: ${stockQty}, Cần: ${itemData.quantity})`);
-                    }
+                    await checkAvailableStockForPos(
+                        prod,
+                        itemData.quantity,
+                        `Sản phẩm ${prod.name || prod.sku}`,
+                    );
                     await this.inventoryService.adjustStock(
                         'EXPORT', 'PRODUCT', prod.id, itemData.quantity,
                         'POS-CHECKOUT', `Bán lẻ POS`, 'KHO_TP', actor?.username || 'POS', manager
@@ -555,6 +579,59 @@ export class SalesService {
         }
 
         return resultOrder;
+    }
+
+    private async getActiveTemporaryBookingsMap(manager: EntityManager): Promise<Map<number, number>> {
+        const map = new Map<number, number>();
+        const itemRepo = manager.getRepository(SalesOrderItem) || this.itemRepo;
+        const now = new Date();
+        let items: SalesOrderItem[] = [];
+
+        if (typeof itemRepo?.createQueryBuilder === 'function') {
+            items = await itemRepo
+                .createQueryBuilder('item')
+                .leftJoinAndSelect('item.product', 'product')
+                .leftJoin('item.order', 'ord')
+                .where('item.booking_status = :status', { status: BookingStatus.TEMPORARY })
+                .andWhere('item.booked_quantity > 0')
+                .andWhere('(item.booking_expires_at IS NULL OR item.booking_expires_at > :now)', { now })
+                .andWhere('(ord.id IS NULL OR ord.status != :cancelled)', { cancelled: SalesOrderStatus.CANCELLED })
+                .getMany();
+        } else if (typeof itemRepo?.find === 'function') {
+            const allTemp = await itemRepo.find({
+                where: { booking_status: BookingStatus.TEMPORARY },
+                relations: ['product', 'order'],
+            });
+            items = (allTemp || []).filter(
+                i =>
+                    Number(i.booked_quantity || 0) > 0 &&
+                    (!i.booking_expires_at || new Date(i.booking_expires_at) > now) &&
+                    i.order?.status !== SalesOrderStatus.CANCELLED,
+            );
+        } else {
+            return map;
+        }
+
+        for (const item of items) {
+            const bookedQty = Number(item.booked_quantity || 0);
+            if (bookedQty <= 0) continue;
+            const prod = item.product;
+            if (prod?.product_type === 'COMBO') {
+                const components = await this.productsService.getComboComponents(prod.sku);
+                for (const comp of components || []) {
+                    if (comp.child_product?.id) {
+                        const childId = Number(comp.child_product.id);
+                        map.set(childId, (map.get(childId) || 0) + bookedQty * Number(comp.quantity || 0));
+                    }
+                }
+            } else {
+                const prodId = Number(item.product_id || prod?.id || 0);
+                if (prodId > 0) {
+                    map.set(prodId, (map.get(prodId) || 0) + bookedQty);
+                }
+            }
+        }
+        return map;
     }
 
     // --- REVERT BOOKED INVENTORY ---

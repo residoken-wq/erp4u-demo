@@ -13,6 +13,7 @@ import { InventoryService } from '../inventory/inventory.service';
 // import { MrpCalculationService } from './mrp-calculation.service';
 import { GanttService } from './gantt.service';
 import { WorkOrder, WorkOrderStatus } from '../production/work-order.entity';
+import { GoodsIssue, GoodsIssueStatus } from '../inventory/entities/goods-issue.entity';
 
 import { PfoQcRecord } from './pfo-qc-record.entity';
 
@@ -409,15 +410,72 @@ export class PlanningService {
     // --- MỚI: PLAN LIFECYCLE MANAGEMENT ---
     // =============================================
 
+    private static readonly POST_PRODUCTION_PFO_STATUSES: PfoStatus[] = [
+        PfoStatus.READY_TO_SHIP,
+        PfoStatus.RECEIVING,
+        PfoStatus.RECONCILIATION,
+        PfoStatus.CLOSED,
+    ];
+
+    private static readonly PRE_READY_TO_SHIP_PFO_STATUSES: PfoStatus[] = [
+        PfoStatus.DRAFT,
+        PfoStatus.PENDING_APPROVAL,
+        PfoStatus.WAITING_VENDOR,
+        PfoStatus.MATERIAL_PREP,
+        PfoStatus.IN_PRODUCTION,
+        PfoStatus.QC,
+    ];
+
+    private async findDraftGoodsIssuesForPfo(planId: number): Promise<GoodsIssue[]> {
+        const giRepo = this.planRepo?.manager?.getRepository?.(GoodsIssue);
+        if (!giRepo || typeof giRepo.find !== 'function') return [];
+
+        const pos = await this.poRepo.find({ where: { pfo_id: planId } });
+        const poIds = new Set<number>();
+        for (const po of pos || []) {
+            if (po?.id) poIds.add(po.id);
+            if (po?.parent_po_id) poIds.add(po.parent_po_id);
+        }
+
+        const where: any[] = [{ pfo_id: planId, status: GoodsIssueStatus.DRAFT }];
+        if (poIds.size > 0) {
+            where.push({ po_id: In(Array.from(poIds)), status: GoodsIssueStatus.DRAFT });
+        }
+
+        const drafts = await giRepo.find({ where });
+        const seen = new Set<number>();
+        return (drafts || []).filter(gi => {
+            if (gi.id == null) return true;
+            if (seen.has(gi.id)) return false;
+            seen.add(gi.id);
+            return true;
+        });
+    }
+
     // Cập nhật status plan thủ công
     async updatePfoStatus(planId: number, status: string) {
+        if (!status || !Object.values(PfoStatus).includes(status as PfoStatus)) {
+            throw new BadRequestException(`Trạng thái Lệnh SX (PFO) không hợp lệ: ${status}`);
+        }
+
         const plan = await this.planRepo.findOne({ 
             where: { id: planId },
             relations: ['sales_order', 'sales_order.customer', 'milestones', 'material_requirements']
         });
         if (!plan) throw new NotFoundException('Kế hoạch không tồn tại');
 
-        plan.status = status as PfoStatus;
+        const targetStatus = status as PfoStatus;
+        if (PlanningService.POST_PRODUCTION_PFO_STATUSES.includes(targetStatus)) {
+            const draftIssues = await this.findDraftGoodsIssuesForPfo(planId);
+            if (draftIssues.length > 0) {
+                const codes = draftIssues.map(gi => gi.code).filter(Boolean).join(', ');
+                throw new BadRequestException(
+                    `Không thể chuyển Lệnh SX sang ${targetStatus}: còn phiếu xuất NPL nháp${codes ? ` (${codes})` : ''} gắn Lệnh SX — vui lòng xác nhận hoặc xóa phiếu nháp trước.`
+                );
+            }
+        }
+
+        plan.status = targetStatus;
         return this.planRepo.save(plan);
     }
 
@@ -447,23 +505,30 @@ export class PlanningService {
             const plan = await this.planRepo.findOne({ where: { id: planId } });
             if (!plan) return;
 
-            // Lấy tất cả PO thuộc plan này
+            // Không lùi trạng thái khi PFO đã ở READY_TO_SHIP / RECEIVING / RECONCILIATION / CLOSED
+            if (!PlanningService.PRE_READY_TO_SHIP_PFO_STATUSES.includes(plan.status)) {
+                return;
+            }
+
+            // Lấy tất cả PO thuộc plan này (bỏ qua PO đã hủy)
             const pos = await this.poRepo.find({ where: { pfo_id: planId } });
-            if (pos.length === 0) return;
+            const activePos = pos.filter(po => po.status !== POStatus.CANCELLED);
+            if (activePos.length === 0) return;
 
-            const allPosDelivered = pos.every(
-                po => ['DELIVERED', 'COMPLETED'].includes(po.status)
+            const allPosDelivered = activePos.every(
+                po => [POStatus.DELIVERED, POStatus.COMPLETED].includes(po.status)
             );
-            const anyPoOrdered = pos.some(
-                po => ['ORDERED', 'PARTIAL_DELIVERED', 'DELIVERED', 'COMPLETED', 'CONFIRMED'].includes(po.status)
+            const anyPoOrdered = activePos.some(
+                po => [POStatus.ORDERED, POStatus.PARTIAL_DELIVERED, POStatus.DELIVERED, POStatus.COMPLETED, POStatus.CONFIRMED].includes(po.status)
             );
 
-            // Auto-transition logic
-            if (allPosDelivered && plan.status !== PfoStatus.READY_TO_SHIP) {
-                // Tất cả PO đã giao đủ → Có thể chuyển Plan sang READY_TO_SHIP
-                // Nhưng cần kiểm tra thêm ProductionOrder nếu có
-                plan.status = PfoStatus.READY_TO_SHIP;
-                await this.planRepo.save(plan);
+            // Auto-transition logic: chỉ tiến khi hợp lệ, không lùi trạng thái
+            if (allPosDelivered) {
+                const draftIssues = await this.findDraftGoodsIssuesForPfo(planId);
+                if (draftIssues.length === 0) {
+                    plan.status = PfoStatus.READY_TO_SHIP;
+                    await this.planRepo.save(plan);
+                }
             } else if (anyPoOrdered && plan.status === PfoStatus.DRAFT) {
                 // Có ít nhất 1 PO đã order → Plan chuyển sang IN_PRODUCTION
                 plan.status = PfoStatus.IN_PRODUCTION;
