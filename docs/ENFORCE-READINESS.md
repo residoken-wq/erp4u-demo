@@ -180,6 +180,8 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 
 ### Kế toán
 
+**Q10 = A (ENFORCE-CHK1).** Checklist đơn bán vẫn xem được với `SALES:view`. Bốn API POST `init`, `sync`, `toggle` và `add` yêu cầu `SALES:update`, và panel khóa các thao tác tương ứng khi thiếu quyền.
+
 | Trang | API | Quyền thiếu | Mức | Khuyến nghị | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
 | `/sales` | `DELETE /customers/:id`<br>`DELETE /sales/quote/:id`<br>`DELETE /sales/:id`<br>`DELETE /sales/delivery/:deliveryId`<br>`DELETE /sales/:id/checklist/:itemId` | SALES:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q10 = A** — Kế toán xem chi tiết đơn, thao tác bán hàng theo quyền SALES tương ứng và thanh toán theo FINANCE. |
