@@ -522,6 +522,10 @@ export class FinanceService {
             return { success: false, message: `Không tìm thấy phiếu xuất kho #${deliveryId}` };
         }
 
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy, không thể lập phiếu chi cước.');
+        }
+
         const shippingCost = Number(delivery.shipping_cost) || 0;
         if (shippingCost <= 0) {
             return { success: false, message: `Phiếu xuất kho ${delivery.code} chưa có chi phí vận chuyển (cước = 0đ)` };
@@ -530,15 +534,18 @@ export class FinanceService {
         const so = delivery.sales_order;
         const carrierName = delivery.shipping_carrier || delivery.shipping_provider || 'Đơn vị vận chuyển';
         const trackingCode = delivery.tracking_code || '';
-        const shippingCat = await this.ensureShippingCategory();
-
         // Kiểm tra xem đã tồn tại Transaction cho PXK này chưa
-        let trans = await this.transRepo.findOne({
+        const trans = await this.transRepo.findOne({
             where: [
                 { reference_code: delivery.code, type: 'EXPENSE' },
                 { reference_code: `SHIPPING-${delivery.code}`, type: 'EXPENSE' }
             ]
         });
+
+        if (trans && (trans.status !== 'DRAFT' || trans.is_accounting)) {
+            throw new BadRequestException(`Phiếu chi #${trans.id} đã được xử lý (${trans.status}).`);
+        }
+        const shippingCat = await this.ensureShippingCategory();
 
         const deliveryDateStr = delivery.delivery_date 
             ? new Date(delivery.delivery_date).toISOString().split('T')[0]
@@ -558,26 +565,21 @@ export class FinanceService {
         ];
 
         if (trans) {
-            // Nếu đã tồn tại và đang ở trạng thái DRAFT: Cho phép cập nhật lại số tiền cước mới nhất
-            if (trans.status === 'DRAFT') {
-                trans.amount = shippingCost;
-                trans.partner_name = carrierName;
-                trans.description = description;
-                trans.allocations = allocations;
-                if (!trans.category_id) trans.category_id = shippingCat.id;
-                await this.transRepo.save(trans);
-                return {
-                    success: true,
-                    message: `Đã cập nhật Phiếu chi nháp #${trans.id} theo cước mới (${shippingCost.toLocaleString()}đ)`,
-                    transaction: trans
-                };
-            } else {
-                return {
-                    success: true,
-                    message: `Phiếu chi #${trans.id} cho PXK này đã được xử lý (${trans.status})`,
-                    transaction: trans
-                };
-            }
+            const changes = {
+                amount: shippingCost,
+                partner_name: carrierName,
+                description,
+                allocations,
+                category_id: trans.category_id || shippingCat.id,
+            };
+            const result = await this.transRepo.update({ id: trans.id, status: 'DRAFT', is_accounting: false }, changes);
+            if (!result.affected) throw new BadRequestException('Phiếu chi đã được xử lý.');
+            Object.assign(trans, changes);
+            return {
+                success: true,
+                message: `Đã cập nhật Phiếu chi nháp #${trans.id} theo cước mới (${shippingCost.toLocaleString()}đ)`,
+                transaction: trans
+            };
         }
 
         // Tạo mới Phiếu chi với trạng thái mặc định: DRAFT (Nháp)
@@ -652,6 +654,10 @@ export class FinanceService {
 
         if (deliveries.length === 0) {
             return { success: false, message: 'Không tìm thấy thông tin các vận đơn đã chọn' };
+        }
+
+        if (deliveries.some(delivery => delivery.sales_order?.status === SalesOrderStatus.CANCELLED)) {
+            throw new BadRequestException('Không thể lập phiếu chi cước cho đơn bán đã hủy.');
         }
 
         let totalAmount = 0;
