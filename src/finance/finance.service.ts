@@ -51,6 +51,15 @@ export class FinanceService {
             order: { date: 'DESC', created_at: 'DESC' }
         });
     }
+
+    async getTransactionsByRefCodes(refCodes: string[], manager?: EntityManager) {
+        if (!refCodes || refCodes.length === 0) return [];
+        const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        return repo.find({
+            where: { reference_code: In(refCodes) },
+            order: { date: 'DESC', created_at: 'DESC' },
+        });
+    }
     // -------------------------------------------------------------
 
     async createTransaction(data: any, manager?: EntityManager) {
