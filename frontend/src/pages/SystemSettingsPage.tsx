@@ -24,11 +24,56 @@ import { ZnsConfigTab } from '../components/settings/ZnsConfigTab';
 import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
+import { usePermission } from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import { getAiAdminSettings, AiAdminSettings } from '../components/copilot/voice/voiceApi';
+import { canAccessAiAdminSettings } from '../components/copilot/voice/voiceStateMachine';
 
 const { Title, Text, Paragraph } = Typography;
 
 const SystemSettingsPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState('company');
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const { isEnabled } = useEntitlements();
+    const isAiPackageEnabled = isEnabled(PackageKey.AI);
+    const [aiSettingsProbe, setAiSettingsProbe] = useState<AiAdminSettings | null>(null);
+    const [aiSettingsAvailable, setAiSettingsAvailable] = useState<boolean>(false);
+
+    useEffect(() => {
+        if (!canUpdateSystem || !isAiPackageEnabled) {
+            setAiSettingsProbe(null);
+            setAiSettingsAvailable(false);
+            return;
+        }
+        let active = true;
+        getAiAdminSettings()
+            .then((data) => {
+                if (!active) return;
+                setAiSettingsProbe(data);
+                setAiSettingsAvailable(data.available);
+            })
+            .catch(() => {
+                if (!active) return;
+                setAiSettingsProbe(null);
+                setAiSettingsAvailable(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [canUpdateSystem, isAiPackageEnabled]);
+
+    const showAiSettingsTab = canAccessAiAdminSettings({
+        canUpdateSystem,
+        isAiPackageEnabled,
+        available: aiSettingsAvailable,
+    });
+
+    useEffect(() => {
+        if (!showAiSettingsTab && activeTab === 'ai_voice') {
+            setActiveTab('company');
+        }
+    }, [showAiSettingsTab, activeTab]);
 
     return (
         <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 40 }}>
@@ -198,16 +243,24 @@ const SystemSettingsPage: React.FC = () => {
                             ),
                             children: <div style={{ padding: '24px 32px' }}><AlertAdminSettingsTab /></div>
                         },
-                        {
-                            key: 'ai_voice',
-                            label: (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                                    <AudioOutlined style={{ fontSize: 16 }} />
-                                    <span>Giọng Nói AI (Copilot Voice)</span>
-                                </div>
-                            ),
-                            children: <div style={{ padding: '24px 32px' }}><AiVoiceAdminSettingsTab /></div>
-                        },
+                        ...(showAiSettingsTab
+                            ? [
+                                {
+                                    key: 'ai_voice',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <AudioOutlined style={{ fontSize: 16 }} />
+                                            <span>Cài Đặt AI (Voice & OCR)</span>
+                                        </div>
+                                    ),
+                                    children: (
+                                        <div style={{ padding: '24px 32px' }}>
+                                            <AiVoiceAdminSettingsTab prefetchedSettings={aiSettingsProbe} />
+                                        </div>
+                                    ),
+                                },
+                            ]
+                            : []),
                         {
                             key: 'api_keys',
                             label: (
