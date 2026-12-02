@@ -42,9 +42,9 @@ export class CustomersController {
     return this.s.convertToCustomer(Number(id));
   }
 
-  @Perm('SALES', 'view')
+  @Perm('SALES', 'update')
   @Post(':id/impersonate')
-  @RequirePermission('SALES', 'can_view')
+  @RequirePermission('SALES', 'can_update')
   async impersonate(@Param('id') id: number) {
     return this.s.impersonate(id);
   }

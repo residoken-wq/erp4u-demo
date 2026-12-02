@@ -86,14 +86,14 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-001-step-03-vi.png — /orders, Nhân viên bán hàng
             {
                 title: '3. Lập phiếu xuất',
-                description: 'Mở chi tiết SO và dùng “Tạo Phiếu Xuất Kho”. Kiểm tra SKU và số lượng, lưu phiếu chính thức rồi bàn giao cho kho theo BP-004.',
+                description: 'Mở chi tiết SO và dùng “Tạo Phiếu Xuất Kho”. Kiểm tra SKU và số lượng, lưu phiếu chính thức chờ xuất (PENDING_EXPORT) rồi bàn giao cho kho theo BP-004. Kinh doanh chỉ duyệt phiếu nháp và sửa thông tin giao nhận khi chưa xuất, không tự đặt phiếu sang đã xuất.',
                 warning: 'Nếu gặp lỗi “Không thể xuất kho”, đối chiếu lượng khả dụng theo FAQ-013.',
             },
             // TODO(KH-014 screenshot): BP-001-step-04-vi.png — /inventory, Nhân viên kho
             {
                 title: '4. Xác nhận xuất hàng',
-                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
-                warning: 'Phiếu phải ở trạng thái chờ xuất. Nếu phiếu đã xử lý, kiểm tra kết quả trước khi thử lại.',
+                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng giữ kho và tự động cập nhật đơn bán sang “Giao 1 phần” hoặc “Đã giao hàng”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
+                warning: 'Phiếu phải ở trạng thái chờ xuất. Phiếu đã xuất kho không xóa hay sửa danh sách/số lượng được (sai thì lập phiếu trả hàng).',
             },
             // TODO(KH-014 screenshot): BP-001-step-05-vi.png — /orders, Kế toán
             {
@@ -175,7 +175,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Xác nhận nhập hàng',
                 description: 'Mở “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, kiểm tra lượng và chọn “Xác nhận Nhập Kho”. Kho đối chiếu tồn và nhật ký theo BP-004. Mua hàng kiểm tra PO được cập nhật theo lượng đã nhập.',
-                warning: 'Nếu nhận chưa đủ, PO có thể ở PARTIAL_DELIVERED. Nếu phát hiện sai trên phiếu còn nháp, kiểm tra trước khi xác nhận. Phiếu đã xử lý sẽ bị chặn khi xác nhận lại.',
+                warning: 'Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Nếu nhận chưa đủ, PO có thể ở PARTIAL_DELIVERED. Phiếu nhập nháp (DRAFT) vẫn xóa được khi PO đã đóng hoặc hủy.',
             },
             // TODO(KH-014 screenshot): BP-002-step-04-vi.png — /purchasing, Kế toán
             {
@@ -266,7 +266,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '4. Nhập lượng đã đối chiếu',
                 description: 'Sau khi mua hàng tạo phiếu nhập nháp cho PO theo BP-002, chọn “Nhập Kho” tại “Nhập Kho Chờ Duyệt”, kiểm tra thực nhận và xác nhận. Đối chiếu phiếu với PO và kho.',
-                warning: 'Nếu chỉ nhận một phần, dùng số thực nhận của đợt này và kiểm tra phần còn lại với mua hàng.',
+                warning: 'Kho chỉ xác nhận nhập được khi PO ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED; nếu chỉ nhận một phần, dùng số thực nhận của đợt này và kiểm tra phần còn lại với mua hàng.',
             },
         ],
     },
@@ -385,7 +385,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Kiểm tra số dư sau khi thu',
                 description: 'Mở lại “Dòng tiền” và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
-                warning: 'Nếu chưa thấy kết quả, đối chiếu trạng thái giao dịch trước khi ghi thêm khoản thu.',
+                warning: 'Nếu chưa thấy kết quả, đối chiếu trạng thái giao dịch trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
     },
@@ -454,6 +454,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Kiểm tra lịch sử và số còn lại',
                 description: 'Xem giao dịch vừa ghi, “Đã thanh toán” và “Còn lại cần thanh toán”. Khoản chi một phần để lại số phải trả cho đợt sau. Đối chiếu lại với bảng phải trả trên /finance.',
+                warning: 'Khi PO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi PO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
     },
@@ -575,7 +576,8 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-008-step-03-vi.png — /inventory, Nhân viên kho
             {
                 title: '3. Xuất cấp nguyên phụ liệu cho xưởng gia công',
-                description: 'Nếu hợp đồng gia công yêu cầu cấp vải/vật tư, nhân viên kho tạo phiếu xuất kho nguyên phụ liệu cho mã PO gia công tại /inventory theo INV-019 và PRD-022. Đối chiếu số lượng thực xuất với định mức cấp phát.',
+                description: 'Nếu hợp đồng gia công yêu cầu cấp vải/vật tư, nhân viên kho tạo phiếu xuất kho nguyên phụ liệu cho mã PO gia công tại /inventory theo INV-015 và PRD-018. Đối chiếu số lượng thực xuất với định mức cấp phát.',
+                warning: 'Chỉ xuất cấp khi PFO chưa qua giai đoạn sản xuất (trước READY_TO_SHIP) và PO không ở DRAFT/COMPLETED/CANCELLED. Phiếu xuất NPL đã xác nhận không xóa được — nếu cần thu hồi phải lập phiếu nhập hoàn trả NPL.',
             },
             // TODO(KH-014 screenshot): BP-008-step-04-vi.png — /inventory, Nhân viên kho
             {
@@ -810,8 +812,8 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-012-step-02-vi.png — /hr, Nhân viên nhân sự
             {
                 title: '2. Tổng hợp và chốt bảng công tháng',
-                description: 'Cuối kỳ tính công, nhân sự đối chiếu số ngày công chuẩn, ngày công thực tế, giờ làm thêm và số ngày nghỉ có lương/không lương. Xác nhận khóa dữ liệu công tháng theo HR-019.',
-                warning: 'Sau khi khóa bảng công, các đơn nghỉ phép phát sinh trong kỳ cũ sẽ không được tự động tính bù trừ.',
+                description: 'Cuối kỳ tính công, nhân sự đối chiếu số ngày công chuẩn, ngày công thực tế, giờ làm thêm và số ngày nghỉ có lương/không lương theo HR-019. Đơn nghỉ đã duyệt hoặc từ chối không thể đảo ngược hoặc xóa.',
+                warning: 'Khi tháng đó đã có phiếu lương được đánh dấu Đã trả cho nhân viên, toàn bộ thao tác chỉnh sửa/xóa chấm công và duyệt/từ chối/xóa đơn nghỉ của nhân viên trong tháng sẽ bị khóa.',
             },
             // TODO(KH-014 screenshot): BP-012-step-03-vi.png — /hr, Kế toán tiền lương
             {
@@ -822,6 +824,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '4. Duyệt bảng lương và bàn giao chi trả',
                 description: 'Quản lý nhân sự và ban giám đốc duyệt bảng lương chính thức theo HR-021. Phát hành phiếu lương cho nhân viên và chuyển số liệu chi lương sang phân hệ Tài chính (/finance) để kế toán lập phiếu chi trả theo FIN-008.',
+                warning: 'Phiếu lương sau khi đánh dấu Đã trả không thể sửa hoặc xóa.',
             },
         ],
     },

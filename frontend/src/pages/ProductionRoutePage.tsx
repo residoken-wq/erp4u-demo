@@ -79,10 +79,6 @@ const ProductionRoutePage: React.FC = () => {
           await api.post(`/products/${currentProduct.id}/routings`, routings);
           message.success('Đã lưu quy trình sản xuất');
           setIsModalOpen(false);
-          // Gọi API tính lại giá vốn để update cost_price nếu có quyền
-          if (canViewCost) {
-              void api.get(`/products/calculate-cost/${currentProduct.sku}`).catch(() => message.warning('Đã lưu quy trình. Chưa tính lại được giá vốn.'));
-          }
       } catch(e) { message.error('Lỗi lưu'); }
   };
 

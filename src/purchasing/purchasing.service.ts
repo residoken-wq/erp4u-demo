@@ -68,6 +68,10 @@ export class PurchasingService {
         return this.poRepo.findOne({ where: { po_code: code }, relations: ['supplier'] });
     }
 
+    async getPOById(id: number) {
+        return this.poRepo.findOne({ where: { id } });
+    }
+
     async getPODetail(id: number) {
         const po = await this.poRepo.findOne({ 
             where: { id }, 

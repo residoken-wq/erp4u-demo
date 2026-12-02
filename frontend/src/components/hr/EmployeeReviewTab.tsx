@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Table, Tag, Button, Modal, Form, Radio, Input, message, Space, Typography, Badge } from 'antd';
+import { Card, Table, Tag, Button, Modal, Form, Radio, Input, message, Space, Typography, Badge, Tooltip } from 'antd';
 import { FormOutlined, RobotOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
@@ -59,8 +59,8 @@ const EmployeeReviewTab: React.FC<Props> = ({ employee }) => {
             setDoModal(false);
             setCurrentReview(null);
             loadReviews();
-        } catch (e) {
-            message.error('Lỗi khi nộp bài');
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi khi nộp bài');
         }
         setSubmitting(false);
     };
@@ -106,9 +106,13 @@ const EmployeeReviewTab: React.FC<Props> = ({ employee }) => {
                         title: 'Thao tác',
                         render: (_: any, r: any) => (
                             r.status === 'PENDING' ? (
-                                <Button size="small" type="primary" icon={<FormOutlined />} onClick={() => handleDoReview(r)}>
-                                    Làm bài
-                                </Button>
+                                <Tooltip title={r.campaign?.status !== 'ACTIVE' ? 'Chiến dịch đánh giá chưa mở.' : undefined}>
+                                    <span>
+                                        <Button size="small" type="primary" icon={<FormOutlined />} disabled={r.campaign?.status !== 'ACTIVE'} onClick={() => handleDoReview(r)}>
+                                            Làm bài
+                                        </Button>
+                                    </span>
+                                </Tooltip>
                             ) : (
                                 <Button size="small" icon={<CheckCircleOutlined />} onClick={() => handleViewReview(r)}>
                                     Xem kết quả
@@ -126,6 +130,7 @@ const EmployeeReviewTab: React.FC<Props> = ({ employee }) => {
                 onCancel={() => setDoModal(false)}
                 onOk={() => form.submit()}
                 confirmLoading={submitting}
+                okButtonProps={{ disabled: currentReview?.campaign?.status !== 'ACTIVE' }}
                 width={700}
                 okText="Nộp bài"
             >

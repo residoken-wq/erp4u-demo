@@ -181,6 +181,7 @@ export class HrService {
             return { message: 'Already checked out today', attendance };
         }
 
+        await this.assertPayrollOpen(attendance.employee_id, attendance.date);
         attendance.check_out = new Date();
 
         // Calculate work hours
@@ -192,8 +193,24 @@ export class HrService {
         return this.attendanceRepo.save(attendance);
     }
 
+    private async assertPayrollOpen(employeeId: number, start: Date | string, end: Date | string = start) {
+        // TypeORM returns date columns as YYYY-MM-DD strings.
+        const monthKey = (date: Date | string) => {
+            if (date instanceof Date) return date.getFullYear() * 12 + date.getMonth() + 1;
+            const [year, month] = date.split('-').map(Number);
+            return year * 12 + month;
+        };
+        const first = monthKey(start);
+        const last = monthKey(end);
+        const paid = await this.payslipRepo.find({ where: { employee_id: employeeId, is_paid: true } });
+        if (paid.some(({ month, year }) => year * 12 + month >= first && year * 12 + month <= last)) {
+            throw new ConflictException('Kỳ lương đã được thanh toán.');
+        }
+    }
+
     async createAttendance(data: Partial<Attendance>) {
-        const attendance = this.attendanceRepo.create(data);
+        const { id, ...fields } = data;
+        const attendance = this.attendanceRepo.create(fields);
         return this.attendanceRepo.save(attendance);
     }
 
@@ -202,11 +219,21 @@ export class HrService {
     }
 
     async updateAttendance(id: number, data: Partial<Attendance>) {
+        const attendance = await this.attendanceRepo.findOne({ where: { id } });
+        if (!attendance) throw new NotFoundException('Không tìm thấy chấm công.');
+        await this.assertPayrollOpen(attendance.employee_id, attendance.date);
+        const employeeId = data.employee_id ?? attendance.employee_id;
+        const date = data.date ?? attendance.date;
+        if (employeeId !== attendance.employee_id || date !== attendance.date) {
+            await this.assertPayrollOpen(employeeId, date);
+        }
         await this.attendanceRepo.update(id, data);
         return this.attendanceRepo.findOne({ where: { id }, relations: ['employee'] });
     }
 
     async deleteAttendance(id: number) {
+        const attendance = await this.attendanceRepo.findOne({ where: { id } });
+        if (attendance) await this.assertPayrollOpen(attendance.employee_id, attendance.date);
         return this.attendanceRepo.delete(id);
     }
 
@@ -237,7 +264,8 @@ export class HrService {
             data.days = Number(data.days);
             if (data.days < 0.5) data.days = 0.5; // Minimum 0.5 day
         }
-        const leave = this.leaveRepo.create(data);
+        const { id, ...fields } = data;
+        const leave = this.leaveRepo.create({ ...fields, status: LeaveStatus.PENDING });
         return this.leaveRepo.save(leave);
     }
 
@@ -245,7 +273,13 @@ export class HrService {
         const leave = await this.leaveRepo.findOne({ where: { id } });
         if (!leave) throw new NotFoundException('Leave request not found');
 
-        leave.status = approved ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
+        await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date);
+        const status = approved ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
+        if (leave.status === status) return leave;
+        if (leave.status !== LeaveStatus.PENDING) {
+            throw new ConflictException('Đơn nghỉ phép đã được xử lý.');
+        }
+        leave.status = status;
         leave.approved_by_id = approverId;
         leave.approved_at = new Date();
         if (!approved && rejectReason) leave.reject_reason = rejectReason;
@@ -254,6 +288,13 @@ export class HrService {
     }
 
     async deleteLeave(id: number) {
+        const leave = await this.leaveRepo.findOne({ where: { id } });
+        if (leave) {
+            if (leave.status !== LeaveStatus.PENDING) {
+                throw new ConflictException('Đơn nghỉ phép đã được xử lý.');
+            }
+            await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date);
+        }
         return this.leaveRepo.delete(id);
     }
 
@@ -356,6 +397,7 @@ export class HrService {
     }
 
     async createPayslip(data: Partial<Payslip>) {
+        if (data.id != null) await this.assertPayslipEditable(data.id);
         // Fetch employee to check work shift type
         let calcType = AttendanceCalcType.DAILY;
         if (data.employee_id) {
@@ -428,10 +470,17 @@ export class HrService {
         return this.payslipRepo.save(payslip);
     }
 
+    private async assertPayslipEditable(id: number) {
+        const payslip = await this.payslipRepo.findOne({ where: { id } });
+        if (payslip?.is_paid) throw new ConflictException('Phiếu lương đã được thanh toán.');
+        return payslip;
+    }
+
     async updatePayslip(id: number, data: Partial<Payslip>) {
+        const existing = await this.assertPayslipEditable(id);
+        if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
         // Recalculate if salary data changed
         if (data.base_salary || data.actual_work_days) {
-            const existing = await this.payslipRepo.findOne({ where: { id } });
             const merged = { ...existing, ...data };
             return this.createPayslip({ ...merged, id });
         }
@@ -444,6 +493,7 @@ export class HrService {
     }
 
     async deletePayslip(id: number) {
+        await this.assertPayslipEditable(id);
         return this.payslipRepo.delete(id);
     }
 
@@ -995,8 +1045,11 @@ You MUST return ONLY a valid JSON object in this structure:
     }
 
     async submitEmployeeReview(id: number, answers: any) {
-        const review = await this.employeeReviewRepo.findOne({ where: { id }, relations: ['reviewee'] });
+        const review = await this.employeeReviewRepo.findOne({ where: { id }, relations: ['reviewee', 'campaign'] });
         if (!review) throw new NotFoundException('Review not found');
+        if (review.status === ReviewStatus.SUBMITTED || review.campaign?.status !== CampaignStatus.ACTIVE) {
+            throw new ConflictException('Bài đánh giá đã nộp hoặc chiến dịch chưa mở.');
+        }
 
         review.answers_json = answers;
         review.status = ReviewStatus.SUBMITTED;

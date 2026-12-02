@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, Req, UseGuards, Res } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -72,9 +72,9 @@ export class SalesController {
         });
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post('analytics/push-reminder')
-    @RequirePermission('SALES', 'can_view')
+    @RequirePermission('SALES', 'can_update')
     pushReminder(@Body() body: any) {
         return this.s.sendPushReminder(body);
     }
@@ -199,6 +199,13 @@ export class SalesController {
     @RequirePermission('SALES', 'can_view')
     getVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
         return this.s.getVatInvoiceStatus(Number(id), ikey);
+    }
+
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
+    @Post(':id/vat-invoice-status/sync')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
+    syncVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
+        return this.s.syncVatInvoiceStatus(Number(id), ikey);
     }
 
     @Perm('SALES', 'view')
@@ -372,39 +379,51 @@ export class SalesController {
     @Get(':id/checklist')
     getChecklist(@Param('id') id: number) { return this.s.getChecklist(id); }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/init')
-    initChecklist(@Param('id') id: number, @Body() body: any) {
-        return this.s.initChecklist(id, body.status || 'QUOTATION');
+    @RequirePermission('SALES', 'can_update')
+    initChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
+        return this.s.initChecklist(id, status);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/toggle/:itemId')
-    toggleChecklistItem(@Param('id') id: number, @Param('itemId') itemId: number, @Body() body: any) {
-        return this.s.toggleChecklistItem(itemId, body.username);
+    @RequirePermission('SALES', 'can_update')
+    toggleChecklistItem(
+        @Param('id', ParseIntPipe) id: number,
+        @Param('itemId', ParseIntPipe) itemId: number,
+        @Req() req: any,
+    ) {
+        return this.s.toggleChecklistItem(id, itemId, req.user.username);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/add')
-    addChecklistItem(@Param('id') id: number, @Body() body: any) {
-        return this.s.addCustomChecklistItem(id, body.task_name, body.due_date);
+    @RequirePermission('SALES', 'can_update')
+    addChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
+        return this.s.addCustomChecklistItem(id, body?.task_name, body?.due_date);
     }
 
     @Perm('SALES', 'update')
     @Put(':id/checklist/:itemId/note')
-    updateChecklistNote(@Param('itemId') itemId: number, @Body() body: any) {
-        return this.s.updateChecklistItemNote(itemId, body.note);
+    updateChecklistNote(
+        @Param('id', ParseIntPipe) id: number,
+        @Param('itemId', ParseIntPipe) itemId: number,
+        @Body() body: any,
+    ) {
+        return this.s.updateChecklistItemNote(id, itemId, body.note);
     }
 
     @Perm('SALES', 'delete')
     @Delete(':id/checklist/:itemId')
-    deleteChecklistItem(@Param('itemId') itemId: number) {
-        return this.s.deleteChecklistItem(itemId);
+    deleteChecklistItem(@Param('id', ParseIntPipe) id: number, @Param('itemId', ParseIntPipe) itemId: number) {
+        return this.s.deleteChecklistItem(id, itemId);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/sync')
-    syncChecklist(@Param('id') id: number, @Body() body: any) {
-        return this.s.syncChecklistWithStatus(id, body.status);
+    @RequirePermission('SALES', 'can_update')
+    syncChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
+        return this.s.syncChecklistWithStatus(id, status);
     }
 }
