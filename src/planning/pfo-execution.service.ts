@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
 import { PfoMilestone, PfoMilestoneType, MilestoneStatus } from './pfo-milestone.entity';
 import { PfoMaterialRequirement } from './pfo-material-requirement.entity';
@@ -51,6 +51,32 @@ export class PfoExecutionService {
         }
 
         return req;
+    }
+
+    /**
+     * Trừ giảm issued_quantity và cộng returned_quantity khi Kho xác nhận nhập hoàn NPL gia công
+     */
+    async adjustIssuedQuantityOnMaterialReturn(
+        pfoId: number,
+        materialId: number,
+        returnQty: number,
+        manager?: EntityManager,
+    ): Promise<{ updated: boolean; pfoClosed: boolean }> {
+        const pfoRepo = manager ? manager.getRepository(ProductionFulfillmentOrder) : this.pfoRepo;
+        const reqRepo = manager ? manager.getRepository(PfoMaterialRequirement) : this.reqRepo;
+
+        const pfo = await pfoRepo.findOne({ where: { id: pfoId } });
+        const req = await reqRepo.findOne({ where: { pfo_id: pfoId, material_id: materialId } });
+        if (!req) {
+            return { updated: false, pfoClosed: pfo?.status === PfoStatus.CLOSED };
+        }
+
+        const qty = Number(returnQty || 0);
+        req.issued_quantity = Math.max(0, Number(req.issued_quantity || 0) - qty);
+        req.returned_quantity = Number(req.returned_quantity || 0) + qty;
+        await reqRepo.save(req);
+
+        return { updated: true, pfoClosed: pfo?.status === PfoStatus.CLOSED };
     }
 
     /**

@@ -26,6 +26,7 @@ import { GoodsIssue, GoodsIssueStatus, GoodsIssueType } from './entities/goods-i
 import { GoodsIssueItem } from './entities/goods-issue-item.entity';
 import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction, SupplierTransactionType } from './entities/supplier-transaction.entity';
+import { PurchaseReturnItem } from './entities/purchase-return-item.entity';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
 import {
@@ -69,6 +70,7 @@ export class InventoryService {
     @Inject(forwardRef(() => FinanceService)) private financeService: FinanceService,
     @Inject(forwardRef(() => PlanningService)) private planningService: PlanningService,
     @Optional() @Inject(forwardRef(() => SalesReturnSourceService)) private salesReturnSourceService?: SalesReturnSourceService,
+    @Optional() @InjectRepository(PurchaseReturnItem) private purchaseReturnItemRepo?: Repository<PurchaseReturnItem>,
   ) { }
 
   // --- SHIPPING CARRIER MANAGEMENT ---
@@ -361,14 +363,23 @@ export class InventoryService {
     quantityChange: number,
     type: SupplierTransactionType,
     referenceCode: string,
-    note: string
+    note: string,
+    manager?: EntityManager,
   ) {
-    let stock = await this.supplierStockRepo.findOne({
-      where: { supplier_id: supplierId, material_id: materialId }
+    const supplierStockRepo = manager
+      ? manager.getRepository(SupplierStock)
+      : this.supplierStockRepo;
+    const supplierTxRepo = manager
+      ? manager.getRepository(SupplierTransaction)
+      : this.supplierTxRepo;
+
+    let stock = await supplierStockRepo.findOne({
+      where: { supplier_id: supplierId, material_id: materialId },
+      ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
     });
 
     if (!stock) {
-      stock = this.supplierStockRepo.create({
+      stock = supplierStockRepo.create({
         supplier_id: supplierId,
         material_id: materialId,
         quantity: 0
@@ -376,9 +387,9 @@ export class InventoryService {
     }
 
     stock.quantity = Number(stock.quantity) + Number(quantityChange);
-    await this.supplierStockRepo.save(stock);
+    await supplierStockRepo.save(stock);
 
-    const tx = this.supplierTxRepo.create({
+    const tx = supplierTxRepo.create({
       supplier_id: supplierId,
       material_id: materialId,
       type,
@@ -387,7 +398,7 @@ export class InventoryService {
       reference_code: referenceCode,
       note
     });
-    await this.supplierTxRepo.save(tx);
+    await supplierTxRepo.save(tx);
 
     return stock;
   }
@@ -635,15 +646,21 @@ export class InventoryService {
     return { message: 'Đã nhập kho thành công', receipt };
   }
 
-  // --- MỚI: Kiểm tra và cập nhật PO delivery status ---
-  private async updatePODeliveryStatus(poId: number) {
+  // --- MỚI: Kiểm tra và cập nhật PO delivery status (đã trừ hàng trả NCC) ---
+  async updatePODeliveryStatus(poId: number, manager?: EntityManager) {
     try {
-      const po = await this.poRepo.findOne({ where: { id: poId }, relations: ['items'] });
+      const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+      const receiptRepo = manager ? manager.getRepository(GoodsReceipt) : this.receiptRepo;
+      const returnItemRepo = manager
+        ? manager.getRepository(PurchaseReturnItem)
+        : this.purchaseReturnItemRepo;
+
+      const po = await poRepo.findOne({ where: { id: poId }, relations: ['items'] });
       if (!po || !po.items || po.items.length === 0) return;
       if ([POStatus.COMPLETED, POStatus.CANCELLED].includes(po.status)) return;
 
       // Lấy tất cả phiếu nhập đã confirmed cho PO này
-      const allReceipts = await this.receiptRepo.find({
+      const allReceipts = await receiptRepo.find({
         where: { po_id: poId, status: GoodsReceiptStatus.COMPLETED },
         relations: ['items']
       });
@@ -661,14 +678,40 @@ export class InventoryService {
         }
       }
 
-      // So sánh vs PO items
+      // Trừ phần đã xác nhận xuất trả NCC (STOCK_CONFIRMED / COMPLETED)
+      const totalReturned = new Map<number, number>();
+      const poItemIds = po.items.map((item) => item.id).filter(Boolean);
+      if (returnItemRepo && poItemIds.length > 0) {
+        const returnItems = await returnItemRepo.find({
+          where: { po_item_id: In(poItemIds) },
+          relations: ['purchase_return'],
+        });
+        for (const retItem of returnItems) {
+          const parent = retItem.purchase_return;
+          if (
+            retItem.po_item_id &&
+            parent &&
+            parent.return_type === 'VENDOR_RETURN' &&
+            ['STOCK_CONFIRMED', 'COMPLETED'].includes(parent.status)
+          ) {
+            totalReturned.set(
+              retItem.po_item_id,
+              (totalReturned.get(retItem.po_item_id) || 0) + Number(retItem.quantity || 0),
+            );
+          }
+        }
+      }
+
+      // So sánh net_received = total_received - total_returned vs PO items
       let allDelivered = true;
       let anyDelivered = false;
 
       for (const poItem of po.items) {
         const received = totalReceived.get(poItem.id) || 0;
-        if (received > 0) anyDelivered = true;
-        if (received < Number(poItem.quantity) * 0.95) allDelivered = false; // Tolerance 5%
+        const returned = totalReturned.get(poItem.id) || 0;
+        const netReceived = Math.max(0, received - returned);
+        if (netReceived > 0) anyDelivered = true;
+        if (netReceived < Number(poItem.quantity) * 0.95) allDelivered = false; // Tolerance 5%
       }
 
       // Update PO status
@@ -679,7 +722,7 @@ export class InventoryService {
       }
       // Nếu chưa giao gì thì giữ nguyên status
 
-      await this.poRepo.save(po);
+      await poRepo.save(po);
     } catch (e) {
       console.error('Auto-update PO delivery status failed:', e);
       // Không throw — không block nhập kho

@@ -1,11 +1,11 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-02T07:41:34.230Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-02T09:22:21.421Z
 
 ## Tổng quan theo tầng
 
-- **Tổng số route**: 579
-- **PERM** (Phân quyền chi tiết): 475
+- **Tổng số route**: 589
+- **PERM** (Phân quyền chi tiết): 485
 - **AUTH** (Chỉ cần đăng nhập): 64
 - **PUBLIC** (Công khai): 35
 - **APIKEY** (Xác thực qua API Key): 5
@@ -204,6 +204,16 @@
 | `GET` | `/inventory/goods-receipt/pending` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory.controller.ts:101](../src/inventory/inventory.controller.ts:101) |
 | `GET` | `/inventory/goods-receipt/po/:poId` | `PERM` | INVENTORY:view | PURCHASE:view | `INVENTORY` | [src/inventory/inventory.controller.ts:105](../src/inventory/inventory.controller.ts:105) |
 | `GET` | `/inventory/history` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory.controller.ts:37](../src/inventory/inventory.controller.ts:37) |
+| `GET` | `/inventory/purchase-returns` | `PERM` | INVENTORY:view | PURCHASE:view | PRODUCTION:view | FINANCE:view | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:54](../src/inventory/purchase-returns.controller.ts:54) |
+| `POST` | `/inventory/purchase-returns` | `PERM` | PURCHASE:create | INVENTORY:create | PRODUCTION:create | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:130](../src/inventory/purchase-returns.controller.ts:130) |
+| `DELETE` | `/inventory/purchase-returns/:id` | `PERM` | PURCHASE:delete | INVENTORY:delete | PRODUCTION:delete | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:220](../src/inventory/purchase-returns.controller.ts:220) |
+| `GET` | `/inventory/purchase-returns/:id` | `PERM` | INVENTORY:view | PURCHASE:view | PRODUCTION:view | FINANCE:view | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:113](../src/inventory/purchase-returns.controller.ts:113) |
+| `PUT` | `/inventory/purchase-returns/:id` | `PERM` | PURCHASE:update | INVENTORY:update | PRODUCTION:update | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:150](../src/inventory/purchase-returns.controller.ts:150) |
+| `POST` | `/inventory/purchase-returns/:id/cancel` | `PERM` | PURCHASE:update | INVENTORY:delete | PRODUCTION:update | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:201](../src/inventory/purchase-returns.controller.ts:201) |
+| `POST` | `/inventory/purchase-returns/:id/confirm-stock` | `PERM` | INVENTORY:create | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:183](../src/inventory/purchase-returns.controller.ts:183) |
+| `POST` | `/inventory/purchase-returns/:id/submit` | `PERM` | PURCHASE:update | INVENTORY:create | PRODUCTION:update | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:168](../src/inventory/purchase-returns.controller.ts:168) |
+| `GET` | `/inventory/purchase-returns/returnable/goods-issue/:issueId` | `PERM` | INVENTORY:view | PRODUCTION:view | PURCHASE:view | FINANCE:view | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:96](../src/inventory/purchase-returns.controller.ts:96) |
+| `GET` | `/inventory/purchase-returns/returnable/po/:poId` | `PERM` | INVENTORY:view | PURCHASE:view | FINANCE:view | `INVENTORY` | [src/inventory/purchase-returns.controller.ts:85](../src/inventory/purchase-returns.controller.ts:85) |
 | `POST` | `/inventory/reset` | `PERM` | INVENTORY:delete | `INVENTORY` | [src/inventory/inventory.controller.ts:66](../src/inventory/inventory.controller.ts:66) |
 | `GET` | `/inventory/sales-returns` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/inventory.controller.ts:273](../src/inventory/inventory.controller.ts:273) |
 | `POST` | `/inventory/sales-returns/:id/receive` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/inventory.controller.ts:285](../src/inventory/inventory.controller.ts:285) |

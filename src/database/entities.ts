@@ -44,6 +44,8 @@ import { GoodsIssue } from '../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
 import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
+import { PurchaseReturn } from '../inventory/entities/purchase-return.entity';
+import { PurchaseReturnItem } from '../inventory/entities/purchase-return-item.entity';
 
 import { ProductionOrder } from '../production/entities/production-order.entity';
 import { WorkOrder } from '../production/work-order.entity';
@@ -162,6 +164,7 @@ export const CORE_ENTITIES = [
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
   StockHistory, InventoryStock, ShippingCarrier, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, SupplierStock, SupplierTransaction,
+  PurchaseReturn, PurchaseReturnItem,
   ProductionOrder, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
   Transaction, TransactionCategory,

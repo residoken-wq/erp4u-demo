@@ -22,6 +22,11 @@ import { GoodsIssue } from './entities/goods-issue.entity';
 import { GoodsIssueItem } from './entities/goods-issue-item.entity';
 import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction } from './entities/supplier-transaction.entity';
+import { PurchaseReturn } from './entities/purchase-return.entity';
+import { PurchaseReturnItem } from './entities/purchase-return-item.entity';
+import { PurchaseReturnsService } from './purchase-returns.service';
+import { PurchaseReturnsController } from './purchase-returns.controller';
+import { SystemModule } from '../system/system.module';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
@@ -44,16 +49,19 @@ import { AuthModule } from '../auth/auth.module';
       GoodsIssue,          // <--- MỚI: Phiếu xuất kho
       GoodsIssueItem,      // <--- MỚI: Chi tiết xuất kho
       SupplierStock,
-      SupplierTransaction
+      SupplierTransaction,
+      PurchaseReturn,
+      PurchaseReturnItem,
     ]),
     ProductsModule, // <--- Register ProductsModule
     AuthModule,
+    SystemModule,
     forwardRef(() => import('../finance/finance.module').then(m => m.FinanceModule)),
     forwardRef(() => import('../planning/planning.module').then(m => m.PlanningModule)),
     forwardRef(() => import('../sales/sales.module').then(m => m.SalesModule))
   ],
-  controllers: [InventoryController, InventorySamplesController],
-  providers: [InventoryService, InventorySamplesService],
-  exports: [InventoryService, InventorySamplesService],
+  controllers: [InventoryController, InventorySamplesController, PurchaseReturnsController],
+  providers: [InventoryService, InventorySamplesService, PurchaseReturnsService],
+  exports: [InventoryService, InventorySamplesService, PurchaseReturnsService],
 })
 export class InventoryModule { }

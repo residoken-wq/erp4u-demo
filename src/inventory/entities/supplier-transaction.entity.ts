@@ -5,6 +5,7 @@ import { Material } from '../../materials/material.entity';
 export enum SupplierTransactionType {
   RECEIVE_NPL = 'RECEIVE_NPL', // Nhận NPL từ Cty (Cộng tồn)
   CONSUME_NPL = 'CONSUME_NPL', // Khấu trừ NPL do trả thành phẩm (Trừ tồn)
+  RETURN_NPL = 'RETURN_NPL',   // Hoàn trả NPL từ xưởng về kho
   ADJUSTMENT = 'ADJUSTMENT'    // Điều chỉnh
 }
 
