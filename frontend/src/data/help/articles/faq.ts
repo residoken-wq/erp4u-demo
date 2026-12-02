@@ -306,7 +306,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         packages: [PackageKey.SALES],
-        permissions: [{ module: 'SALES', action: 'update' }],
+        permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
         audience: ['Nhân viên bán hàng'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
@@ -323,6 +323,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['SAL-005', 'SAL-006', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/sales' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): FAQ-009-step-01-vi.png — /sales, Nhân viên bán hàng
             {
                 title: '1. Khi gặp “Chỉ có thể chuyển đổi khi ở trạng thái Báo giá (QUOTATION)”',
@@ -639,7 +643,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'PURCHASE', action: 'view' }],
-        audience: ['Nhân viên mua hàng'],
+        audience: ['Mua hàng', 'Kế toán'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
             'frontend/src/App.tsx:618',
@@ -651,6 +655,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['BP-002', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Mở chi tiết PO cần PURCHASE:view. Nếu thiếu quyền, liên hệ quản trị kiểm tra nhóm.",
+            },
             // TODO(KH-014 screenshot): FAQ-019-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
                 title: '1. Khi gặp “Lỗi tải chi tiết PO”',
@@ -672,7 +680,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         updatedAt: '30/11/2026',
         packages: [PackageKey.INVENTORY, PackageKey.FINANCE],
         permissions: [{ module: 'PURCHASE', action: 'view' }, { module: 'FINANCE', action: 'create' }],
-        audience: ['Nhân viên mua hàng'],
+        audience: ['Kế toán', 'Người có FINANCE:create'],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
             'frontend/src/App.tsx:618',
@@ -690,6 +698,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         related: ['FIN-013', 'GLO-007'],
         deepLink: { label: 'Mở màn hình', path: '/purchasing' },
         steps: [
+            {
+                title: "Quyền thao tác",
+                description: "Mở PO cần PURCHASE:view. Thêm thanh toán cần FINANCE:create. Nếu thiếu nút thanh toán, liên hệ quản trị kiểm tra quyền nhóm.",
+            },
             // TODO(KH-014 screenshot): FAQ-020-step-01-vi.png — /purchasing, Nhân viên mua hàng
             {
                 title: '1. Khi gặp “Vui lòng nhập số tiền hợp lệ (> 0)”',
@@ -1282,20 +1294,26 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         id: "FAQ-035",
         type: "troubleshooting",
         status: "review",
-        title: "EasyInvoice từ chối tạo hóa đơn nháp",
+        title: "Thiếu nút hóa đơn VAT hoặc EasyInvoice từ chối tạo nháp",
         category: "SALES",
         categoryName: "Bán hàng & CRM",
-        tags: ["EasyInvoice từ chối tạo hóa đơn nháp","Xử lý lỗi"],
-        summary: "Mở “Đơn Hàng (SO)”, vào “2.",
+        tags: ["EasyInvoice","Hóa đơn VAT","Xử lý lỗi"],
+        summary: "Kiểm tra quyền và dữ liệu khi thiếu nút hoặc EasyInvoice từ chối thao tác hóa đơn VAT trên SO.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.SALES],
-        permissions: [{ module: "SALES", action: "view" }, { module: "SALES", action: "update" }],
-        audience: ["Nhân viên bán hàng"],
+        permissions: [{ module: "SALES", action: "view" }],
+        audience: ["Kế toán", "Kinh doanh có SALES:update"],
         verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
         evidence: [
             "frontend/src/App.tsx:615",
             "src/sales/sales.controller.ts:190",
+            "src/sales/sales.controller.ts:211",
+            "src/sales/sales.controller.ts:218",
+            "frontend/src/components/SalesOrderDetail.tsx:76",
+            "frontend/src/components/SalesOrderDetail.tsx:1762",
+            "frontend/src/components/SalesOrderDetail.tsx:1882",
+            "frontend/src/components/SalesOrderDetail.tsx:1899",
             "src/sales/sales.service.ts:3196",
             "src/sales/sales.service.ts:3204",
             "src/sales/sales.service.ts:3245",
@@ -1310,12 +1328,16 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): FAQ-035-step-01-vi.png — /orders, Nhân viên bán hàng, che giá trị khoá
             {
-                title: "1. Đọc lỗi từ đơn bán",
-                description: "Mở “Đơn Hàng (SO)”, vào “2. Hợp đồng & Hóa đơn” trên đơn cần kiểm tra và tìm “Tích Hợp EasyInvoice”. Khi thấy “Lỗi khi tạo hóa đơn nháp”, đọc thông báo đi kèm nếu có. Với “Thiếu thông tin công ty xuất hóa đơn”, kiểm tra lại dữ liệu xuất hóa đơn của SO.",
+                title: "1. Kiểm tra quyền và trạng thái đơn",
+                description: "Mở SO với SALES:view và vào “2. Hợp đồng & Hóa đơn”. Kế toán dùng FINANCE:update để phát hành qua EasyInvoice, gửi email và xóa hóa đơn còn ở trạng thái nháp. Người có SALES:update cũng thực hiện được ba thao tác này. Nếu thiếu nút trên đơn chưa hủy, liên hệ quản trị kiểm tra quyền nhóm và kiểm tra trạng thái hóa đơn.",
+            },
+            {
+                title: "2. Đọc lỗi từ đơn bán",
+                description: "Mở “Đơn Hàng (SO)”, vào “2. Hợp đồng & Hóa đơn” trên đơn cần kiểm tra và tìm “Tích Hợp EasyInvoice”. Khi thấy “Lỗi khi tạo hóa đơn nháp”, đọc thông báo đi kèm nếu có. Với “Thiếu thông tin công ty xuất hóa đơn”, đối chiếu dữ liệu xuất hóa đơn và nhờ Kinh doanh có SALES:update chỉnh SO nếu cần.",
             },
             // TODO(KH-014 screenshot): FAQ-035-step-02-vi.png — /orders, Nhân viên bán hàng, che giá trị khoá
             {
-                title: "2. Kiểm tra nháp trước khi thử lại",
+                title: "3. Kiểm tra nháp trước khi thử lại",
                 description: "Đối chiếu danh sách nháp trong vùng tích hợp. Nếu chưa có nháp và thông báo cho thấy lỗi cấu hình, chuyển người phụ trách kiểm tra các trường trong ADM-021. Sau khi xử lý, dùng SAL-023 để kiểm tra lại trong môi trường thử.",
             },
         ],

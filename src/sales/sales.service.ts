@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, Logger, BadRequestException, Optional, I
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThanOrEqual, In, DataSource, EntityManager, Like } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
 import { PackageKey } from '../common/packages/package.registry';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
@@ -257,7 +258,7 @@ export class SalesService {
         const saved = await this.orderRepo.save(order);
 
         // AUTO-INIT CHECKLIST
-        await this.initChecklist(saved.id, saved.status);
+        await this.applyChecklistStage(saved.id, saved.status);
 
         await this.systemService.logAction('SALES', 'CREATE_ORDER', `Created Order/Quote ${saved.order_code}`, data.user_id, data.username, saved.order_code);
 
@@ -544,7 +545,7 @@ export class SalesService {
 
         if (!result.isExisting) {
             try {
-                await this.initChecklist(resultOrder.id, resultOrder.status);
+                await this.applyChecklistStage(resultOrder.id, resultOrder.status);
                 await this.systemService.logAction('SALES', 'POS_CHECKOUT', `POS Checkout ${resultOrder.order_code}`, actor?.id, actor?.username, resultOrder.order_code);
             } catch (postErr: any) {
                 this.logger.warn(`Lỗi post-action sau POS checkout: ${postErr.message}`);
@@ -874,7 +875,7 @@ export class SalesService {
 
         // SYNC CHECKLIST IF STATUS CHANGED
         if (data.status) {
-            await this.syncChecklistWithStatus(saved.id, saved.status);
+            await this.applyChecklistStage(saved.id, saved.status);
         }
 
         // --- CALCULATE DIFF ---
@@ -986,7 +987,7 @@ export class SalesService {
         if (!order) throw new NotFoundException();
         order.status = SalesOrderStatus.COMPLETED;
         const saved = await this.orderRepo.save(order);
-        await this.syncChecklistWithStatus(saved.id, saved.status);
+        await this.applyChecklistStage(saved.id, saved.status);
         return saved;
     }
     // --- CUSTOMER PORTAL COMMENTS (SECURED BY UUID & RATE LIMITED) ---
@@ -1252,7 +1253,7 @@ export class SalesService {
         order.status = accepted ? SalesOrderStatus.SO_PENDING : SalesOrderStatus.CANCELLED;
         const saved = await this.orderRepo.save(order);
         if (accepted) {
-            await this.syncChecklistWithStatus(saved.id, saved.status);
+            await this.applyChecklistStage(saved.id, saved.status);
             // Convert customer from LEAD to CUSTOMER if applicable
             if (saved.customer_id) {
                 try {
@@ -1284,7 +1285,7 @@ export class SalesService {
         for (const item of order.items) { item.is_sample_approved = true; await this.orderRepo.manager.save(item); }
         if (order.status === SalesOrderStatus.SO_PENDING) order.status = SalesOrderStatus.SAMPLE_APPROVED;
         const saved = await this.orderRepo.save(order);
-        await this.syncChecklistWithStatus(saved.id, saved.status);
+        await this.applyChecklistStage(saved.id, saved.status);
         return saved;
     }
     async deleteQuote(id: number, cascade: boolean = false) {
@@ -2005,21 +2006,10 @@ export class SalesService {
     // ========================================
 
     /**
-     * Initialize checklist for an order (called when creating order)
+     * Initialize checklist for an existing order
      */
-    async initChecklist(orderId: number, initialStatus: string = 'QUOTATION'): Promise<SalesChecklist> {
-        // Check if checklist already exists
-        let checklist = await this.checklistRepo.findOne({ where: { order_id: orderId } });
-
-        if (!checklist) {
-            checklist = this.checklistRepo.create({ order_id: orderId, items: [] });
-            checklist = await this.checklistRepo.save(checklist);
-        }
-
-        // Add items for initial stage
-        await this.addChecklistItemsForStage(checklist.id, initialStatus);
-
-        return this.getChecklist(orderId);
+    async initChecklist(orderId: number, initialStatus: unknown = SalesOrderStatus.QUOTATION): Promise<SalesChecklist> {
+        return this.syncChecklistWithStatus(orderId, initialStatus);
     }
 
     /**
@@ -2034,7 +2024,8 @@ export class SalesService {
         if (!checklist) {
             // Auto-create if not exists, respecting current Order Status
             const order = await this.orderRepo.findOne({ where: { id: orderId } });
-            return this.initChecklist(orderId, order?.status || 'QUOTATION');
+            if (!order) throw new NotFoundException('Sales order not found');
+            return this.applyChecklistStage(order.id, order.status);
         }
 
         // Sort items by sort_order
@@ -2053,13 +2044,12 @@ export class SalesService {
     /**
      * Toggle a checklist item (complete/uncomplete)
      */
-    async toggleChecklistItem(itemId: number, completedBy?: string): Promise<SalesChecklistItem> {
-        const item = await this.checklistItemRepo.findOne({ where: { id: itemId } });
-        if (!item) throw new NotFoundException('Checklist item not found');
+    async toggleChecklistItem(orderId: number, itemId: number, completedBy: string): Promise<SalesChecklistItem> {
+        const item = await this.findChecklistItem(orderId, itemId);
 
         item.is_completed = !item.is_completed;
         item.completed_at = item.is_completed ? new Date() : null;
-        item.completed_by = item.is_completed ? (completedBy || 'User') : null;
+        item.completed_by = item.is_completed ? completedBy : null;
 
         return this.checklistItemRepo.save(item);
     }
@@ -2067,7 +2057,21 @@ export class SalesService {
     /**
      * Add a custom task to the checklist
      */
-    async addCustomChecklistItem(orderId: number, taskName: string, dueDate?: Date): Promise<SalesChecklistItem> {
+    async addCustomChecklistItem(orderId: number, taskName: unknown, dueDate?: unknown): Promise<SalesChecklistItem> {
+        await this.requireChecklistOrder(orderId);
+        const name = typeof taskName === 'string' ? taskName.trim() : '';
+        if (!name || Array.from(name).length > 255 || name.includes('\u0000')) {
+            throw new BadRequestException('task_name must contain 1 to 255 characters');
+        }
+        let calendarDate: string | null = null;
+        if (dueDate != null) {
+            if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(dueDate) || dueDate.startsWith('0000-')
+                || !isISO8601(dueDate, { strict: true }) || !Number.isFinite(Date.parse(dueDate))) {
+                throw new BadRequestException('due_date must be a valid ISO 8601 date');
+            }
+            calendarDate = dueDate.slice(0, 10);
+        }
+
         const checklist = await this.checklistRepo.findOne({ where: { order_id: orderId } });
         if (!checklist) throw new NotFoundException('Checklist not found');
 
@@ -2081,10 +2085,10 @@ export class SalesService {
         const newItem = this.checklistItemRepo.create({
             checklist_id: checklist.id,
             task_code: 'CUSTOM_' + Date.now(),
-            task_name: taskName,
+            task_name: name,
             stage: 'CUSTOM',
             is_completed: false,
-            due_date: dueDate || null,
+            due_date: calendarDate,
             sort_order: (maxSort?.max || 0) + 1,
         });
 
@@ -2094,9 +2098,8 @@ export class SalesService {
     /**
      * Update checklist note for an item
      */
-    async updateChecklistItemNote(itemId: number, note: string): Promise<SalesChecklistItem> {
-        const item = await this.checklistItemRepo.findOne({ where: { id: itemId } });
-        if (!item) throw new NotFoundException('Checklist item not found');
+    async updateChecklistItemNote(orderId: number, itemId: number, note: string): Promise<SalesChecklistItem> {
+        const item = await this.findChecklistItem(orderId, itemId);
         item.note = note;
         return this.checklistItemRepo.save(item);
     }
@@ -2129,17 +2132,25 @@ export class SalesService {
     }
 
     /**
-     * Sync checklist when order status changes
-     * Call this after any status update to add new stage tasks
+     * Sync the checklist to a requested stage for an existing order
      */
-    async syncChecklistWithStatus(orderId: number, newStatus: string): Promise<any> {
-        const checklist = await this.checklistRepo.findOne({ where: { order_id: orderId } });
+    async syncChecklistWithStatus(orderId: number, newStatus: unknown): Promise<SalesChecklist> {
+        await this.requireChecklistOrder(orderId);
+        const stage = Object.values(SalesOrderStatus).find(status => status === newStatus);
+        if (!stage) {
+            throw new BadRequestException('Invalid sales order status');
+        }
+        return this.applyChecklistStage(orderId, stage);
+    }
+
+    private async applyChecklistStage(orderId: number, stage: SalesOrderStatus): Promise<SalesChecklist> {
+        let checklist = await this.checklistRepo.findOne({ where: { order_id: orderId } });
         if (!checklist) {
-            return this.initChecklist(orderId, newStatus);
+            checklist = await this.checklistRepo.save(this.checklistRepo.create({ order_id: orderId, items: [] }));
         }
 
         // Add items for new stage
-        await this.addChecklistItemsForStage(checklist.id, newStatus);
+        await this.addChecklistItemsForStage(checklist.id, stage);
 
         return this.getChecklist(orderId);
     }
@@ -2147,13 +2158,25 @@ export class SalesService {
     /**
      * Delete a custom checklist item
      */
-    async deleteChecklistItem(itemId: number): Promise<void> {
-        const item = await this.checklistItemRepo.findOne({ where: { id: itemId } });
-        if (!item) throw new NotFoundException('Checklist item not found');
+    async deleteChecklistItem(orderId: number, itemId: number): Promise<void> {
+        const item = await this.findChecklistItem(orderId, itemId);
         if (!item.task_code.startsWith('CUSTOM_')) {
             throw new Error('Cannot delete system-generated checklist items');
         }
-        await this.checklistItemRepo.delete(itemId);
+        await this.checklistItemRepo.delete({ id: item.id, checklist_id: item.checklist_id });
+    }
+
+    private async requireChecklistOrder(orderId: number): Promise<void> {
+        const order = await this.orderRepo.findOne({ where: { id: orderId }, select: { id: true } });
+        if (!order) throw new NotFoundException('Sales order not found');
+    }
+
+    private async findChecklistItem(orderId: number, itemId: number): Promise<SalesChecklistItem> {
+        const item = await this.checklistItemRepo.findOne({
+            where: { id: itemId, checklist: { order_id: orderId } },
+        });
+        if (!item) throw new NotFoundException('Checklist item not found');
+        return item;
     }
 
     // ===================== ANALYTICS DASHBOARD =====================
@@ -3217,6 +3240,7 @@ export class SalesService {
                 relations: ['items', 'items.product', 'customer']
             });
             if (!order) throw new NotFoundException('Order not found');
+            if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
             if (!order.vat_company_name && !order.customer?.legal_name && !order.customer?.name) {
                 throw new Error('Thiếu thông tin công ty xuất hóa đơn');
             }
@@ -3283,12 +3307,10 @@ export class SalesService {
             };
 
             const updatedInvoices = [...existingInvoices, newInvoiceRecord];
-            order.vat_invoice_data = updatedInvoices;
-            if (newInvoiceRecord.linkView) {
-                order.vat_invoice_link = newInvoiceRecord.linkView;
-            }
-
-            await this.orderRepo.save(order);
+            await this.orderRepo.update(order.id, {
+                vat_invoice_data: updatedInvoices,
+                ...(newInvoiceRecord.linkView ? { vat_invoice_link: newInvoiceRecord.linkView } : {}),
+            } as Partial<SalesOrder>);
             
             this.systemService.logAction('SALES', 'CREATE_VAT_INVOICE_DRAFT', `Tạo hóa đơn VAT nháp (${newIkey}) cho SO ${order.order_code}`, null, 'System', String(order.id));
 
@@ -3394,6 +3416,7 @@ export class SalesService {
         if (!order || !order.vat_invoice_data) {
             throw new Error('Chưa có thông tin hóa đơn');
         }
+        if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
         if (invoices.length === 0) {
@@ -3463,8 +3486,7 @@ export class SalesService {
         // 5. Ghi log hoạt động
         targetInvoice.lastEmailSentAt = new Date().toISOString();
         targetInvoice.lastEmailSentTo = email;
-        order.vat_invoice_data = invoices;
-        await this.orderRepo.save(order);
+        await this.orderRepo.update(order.id, { vat_invoice_data: invoices });
         this.systemService.logAction('SALES', 'SEND_VAT_INVOICE_EMAIL', `Gửi email hóa đơn PDF (${targetInvoice.ikey}) cho khách hàng: ${email}`, null, 'System', String(orderId));
 
         return { success: true, message: 'Đã gửi email thông báo phát hành hóa đơn kèm PDF' };
@@ -3475,6 +3497,7 @@ export class SalesService {
         if (!order || !order.vat_invoice_data) {
             throw new NotFoundException('Không tìm thấy thông tin hóa đơn');
         }
+        if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
         const invoiceIndex = invoices.findIndex(i => i.ikey === ikey);
@@ -3496,11 +3519,11 @@ export class SalesService {
 
         // Xóa khỏi danh sách hóa đơn của order
         invoices.splice(invoiceIndex, 1);
-        order.vat_invoice_data = invoices;
         const latestWithLink = [...invoices].reverse().find(i => i.linkView);
-        order.vat_invoice_link = latestWithLink?.linkView || '';
-
-        await this.orderRepo.save(order);
+        await this.orderRepo.update(order.id, {
+            vat_invoice_data: invoices,
+            vat_invoice_link: latestWithLink?.linkView || '',
+        } as Partial<SalesOrder>);
         this.systemService.logAction('SALES', 'DELETE_VAT_INVOICE_DRAFT', `Xóa hóa đơn VAT nháp (${ikey}) của SO ${order.order_code}`, null, 'System', String(order.id));
 
         return { success: true, message: 'Đã xóa hóa đơn nháp thành công', data: invoices };

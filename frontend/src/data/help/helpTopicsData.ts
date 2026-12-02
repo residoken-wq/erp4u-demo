@@ -273,8 +273,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         type: "howto",
         status: "review",
         packages: [PackageKey.SALES],
-        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"update"}],
-        audience: ["Nhân viên bán hàng"],
+        permissions: [{"module":"SALES","action":"view"}],
+        audience: ["Nhân viên bán hàng","Kế toán"],
         verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
         evidence: [
             "frontend/src/components/SalesOrderDetail.tsx:2184",
@@ -294,6 +294,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             "frontend/src/components/SalesOrderDetail.tsx:2177",
             "src/sales/sales.controller.ts:190",
             "src/sales/sales.controller.ts:191",
+            "src/sales/sales.controller.ts:192",
             "src/sales/sales.controller.ts:197",
             "src/sales/sales.controller.ts:198",
         ],
@@ -304,13 +305,13 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ["Tạo và kiểm tra hóa đơn nháp EasyInvoice","Đơn Hàng (SO)"],
         summary: "Chuẩn bị SO có dữ liệu xuất hóa đơn và tích hợp EasyInvoice thử đã cấu hình.",
         estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "01/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
-            // TODO(KH-014 screenshot): SAL-023-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
+            // TODO(KH-014 screenshot): SAL-023-step-01-vi.png — /orders, Kế toán (SALES:view, FINANCE:update)
             {
                 title: "1. Mở vùng hóa đơn",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “2. Hợp đồng & Hóa đơn” rồi tìm “Tích Hợp EasyInvoice”.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “2. Hợp đồng & Hóa đơn” rồi tìm “Tích Hợp EasyInvoice”. Nút tạo, gửi email và xóa hóa đơn nháp hiện với người có quyền SALES:update hoặc FINANCE:update (Kế toán), và không hiện với đơn đã hủy.",
             },
             {
                 title: "2. Kiểm tra dòng xuất",

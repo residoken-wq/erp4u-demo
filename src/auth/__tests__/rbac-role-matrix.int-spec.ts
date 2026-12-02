@@ -5,6 +5,7 @@ import * as request from 'supertest';
 import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
+import { SalesService } from '../../sales/sales.service';
 import { AppModule } from '../../app.module';
 import { buildDataSourceOptions } from '../../database/data-source';
 import {
@@ -206,6 +207,16 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
+      `INSERT INTO "tenant_matrix"."sales_checklists" ("id", "order_id") VALUES
+       (602, 601)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."sales_checklist_items" ("id", "checklist_id", "task_code", "task_name", "stage") VALUES
+       (603, 602, 'MATRIX_CHECKLIST', 'Checklist Matrix', 'SO_PENDING')
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
       `INSERT INTO "tenant_matrix"."materials" ("id", "code", "name", "unit", "cost_per_unit", "cost_price") VALUES
        (901, 'NVL-MTRX-01', 'Vat lieu Matrix 01', 'm', 50000, 50000)
        ON CONFLICT DO NOTHING`,
@@ -297,6 +308,8 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       'employees',
       'projects',
       'sales_orders',
+      'sales_checklists',
+      'sales_checklist_items',
       'materials',
       'production_fulfillment_orders',
       'purchase_orders',
@@ -328,6 +341,12 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       .useValue(testTenantRegistry)
       .compile();
 
+    // The role matrix exercises HTTP authorization without contacting EasyInvoice or SMTP.
+    const salesService = moduleRef.get(SalesService);
+    jest.spyOn(salesService, 'issueVatInvoice').mockResolvedValue({ success: true, message: 'Demo' });
+    jest.spyOn(salesService, 'sendVatInvoiceEmail').mockResolvedValue({ success: true, message: 'Demo' });
+    jest.spyOn(salesService, 'deleteDraftVatInvoice').mockResolvedValue({ success: true, message: 'Demo', data: [] });
+
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
@@ -338,6 +357,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
   });
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     if (app) {
       await app.close();
     }
@@ -1144,6 +1164,22 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       allowedWrites: [
         {
           method: 'post',
+          path: '/api/sales/601/issue-vat-invoice',
+          description: 'Kế toán tạo hóa đơn VAT qua FINANCE:update',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/601/vat-invoice-email',
+          payload: { email: 'accounting@example.com', ikey: 'SO-MTRX-01' },
+          description: 'Kế toán gửi email hóa đơn VAT qua FINANCE:update',
+        },
+        {
+          method: 'delete',
+          path: '/api/sales/601/vat-invoice/SO-MTRX-01',
+          description: 'Kế toán xóa nháp hóa đơn VAT qua FINANCE:update',
+        },
+        {
+          method: 'post',
           path: '/api/finance/categories',
           payload: { name: 'Chi phi van phong KT W01', type: 'EXPENSE' },
           description: 'Kế toán tạo danh mục thu chi tài chính mới',
@@ -1187,6 +1223,12 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       ],
       deniedWrites: [
         {
+          method: 'put',
+          path: '/api/customers/201',
+          payload: { name: 'Khách hàng Demo 01' },
+          description: 'Kế toán cần SALES:update để sửa khách hàng',
+        },
+        {
           method: 'post',
           path: '/api/sales',
           payload: { customer_id: 201, order_code: 'SO-KT-DENIED' },
@@ -1197,6 +1239,18 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           path: '/api/sales/601',
           payload: { note: 'KT sua don hang' },
           description: 'Kế toán chỉ có SALES:view, không được sửa đơn bán hàng (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/601/checklist/toggle/603',
+          payload: { username: 'user_accounting' },
+          description: 'Kế toán không được đánh dấu mục checklist (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/601/checklist/add',
+          payload: { task_name: 'Checklist Matrix' },
+          description: 'Kế toán không được thêm mục checklist (SALES:update)',
         },
         {
           method: 'post',
@@ -1238,7 +1292,6 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         'POST /sales và PUT /sales/:id trên màn hình bán hàng (Kế toán chỉ có SALES:view, thiếu SALES:create/update)',
         'POST /purchasing và PUT /purchasing/:id trên màn hình mua hàng (Kế toán chỉ có PURCHASE:view, thiếu PURCHASE:create/update)',
         'POST /inventory/goods-receipt/draft và POST /inventory/goods-issue trên /purchasing (thiếu INVENTORY:create)',
-        'POST /sales/:id/issue-vat-invoice trên /sales và /orders (xuất hóa đơn VAT thiếu SALES:update)',
         'POST /projects/from-so/:soId trên /sales (tạo dự án từ đơn hàng thiếu PROJECTS:create)',
       ],
     },
