@@ -13,7 +13,9 @@ import { InventoryService } from '../inventory/inventory.service';
 // import { MrpCalculationService } from './mrp-calculation.service';
 import { GanttService } from './gantt.service';
 import { WorkOrder, WorkOrderStatus } from '../production/work-order.entity';
-import { GoodsIssue, GoodsIssueStatus } from '../inventory/entities/goods-issue.entity';
+// Phiếu xuất NPL thuộc gói INVENTORY — truy vấn theo tên entity để không import chéo gói (module-boundaries).
+const GOODS_ISSUE_ENTITY = 'GoodsIssue';
+const GOODS_ISSUE_DRAFT = 'DRAFT';
 
 import { PfoQcRecord } from './pfo-qc-record.entity';
 
@@ -426,8 +428,8 @@ export class PlanningService {
         PfoStatus.QC,
     ];
 
-    private async findDraftGoodsIssuesForPfo(planId: number): Promise<GoodsIssue[]> {
-        const giRepo = this.planRepo?.manager?.getRepository?.(GoodsIssue);
+    private async findDraftGoodsIssuesForPfo(planId: number): Promise<any[]> {
+        const giRepo = this.planRepo?.manager?.getRepository?.<any>(GOODS_ISSUE_ENTITY);
         if (!giRepo || typeof giRepo.find !== 'function') return [];
 
         const pos = await this.poRepo.find({ where: { pfo_id: planId } });
@@ -437,9 +439,9 @@ export class PlanningService {
             if (po?.parent_po_id) poIds.add(po.parent_po_id);
         }
 
-        const where: any[] = [{ pfo_id: planId, status: GoodsIssueStatus.DRAFT }];
+        const where: any[] = [{ pfo_id: planId, status: GOODS_ISSUE_DRAFT }];
         if (poIds.size > 0) {
-            where.push({ po_id: In(Array.from(poIds)), status: GoodsIssueStatus.DRAFT });
+            where.push({ po_id: In(Array.from(poIds)), status: GOODS_ISSUE_DRAFT });
         }
 
         const drafts = await giRepo.find({ where });

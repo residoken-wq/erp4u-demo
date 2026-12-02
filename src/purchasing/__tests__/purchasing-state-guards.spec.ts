@@ -151,75 +151,24 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
     });
   });
 
-  describe('R2: Cancel PO guards & draft cleanup', () => {
-    it('blocks cancelling PO when a confirmed GoodsReceipt exists', async () => {
-      mockPoRepo.findOne.mockResolvedValue({ id: 10, po_code: 'PO-10', status: POStatus.PARTIAL_DELIVERED, paid_amount: 0, items: [] });
-      mockGrRepo.find.mockResolvedValue([{ id: 1, code: 'PNK-10', status: GoodsReceiptStatus.COMPLETED }]);
-
-      await expect(service.updatePO(10, { status: POStatus.CANCELLED })).rejects.toThrow(/phiếu trả NCC/);
-      expect(mockPoRepo.save).not.toHaveBeenCalled();
-    });
-
-    it('blocks cancelling PO when approved EXPENSE Transaction or paid_amount > 0 exists', async () => {
-      mockPoRepo.findOne.mockResolvedValue({ id: 11, po_code: 'PO-11', status: POStatus.ORDERED, paid_amount: 0, items: [] });
-      mockTxRepo.find.mockResolvedValue([
-        { id: 50, type: 'EXPENSE', status: 'COMPLETED', reference_code: 'PO-11', amount: 500000 },
-      ]);
-
-      await expect(service.updatePO(11, { status: POStatus.CANCELLED })).rejects.toThrow(/hoàn tiền/);
-      expect(mockPoRepo.save).not.toHaveBeenCalled();
-    });
-
-    it('blocks cancelling PO when approved Transaction references PO via allocations', async () => {
-      mockPoRepo.findOne.mockResolvedValue({ id: 12, po_code: 'PO-12', status: POStatus.ORDERED, paid_amount: 0, items: [] });
-      mockTxRepo.find.mockResolvedValue([
-        { id: 51, type: 'EXPENSE', status: 'COMPLETED', reference_code: 'BULK-1', allocations: [{ poCode: 'PO-12', amount: 200000 }] },
-      ]);
-
-      await expect(service.updatePO(12, { status: POStatus.CANCELLED })).rejects.toThrow(/hoàn tiền/);
-      expect(mockPoRepo.save).not.toHaveBeenCalled();
-    });
-
-    it.each([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED])(
-      'blocks cancelling PO when GoodsIssue is %s',
-      async (giStatus) => {
-        mockPoRepo.findOne.mockResolvedValue({ id: 13, po_code: 'PO-13', status: POStatus.ORDERED, paid_amount: 0, items: [] });
-        mockGiRepo.find.mockImplementation(async ({ where }: any) => {
-          if (where?.status && where.status !== GoodsIssueStatus.DRAFT) {
-            return [{ id: 80, code: 'PXK-80', status: giStatus }];
-          }
-          return [];
-        });
-
-        await expect(service.updatePO(13, { status: POStatus.CANCELLED })).rejects.toThrow(/nhập hoàn NPL/);
-        expect(mockPoRepo.save).not.toHaveBeenCalled();
-      },
-    );
-
-    it('reports all blockers together when receipt, payment, and goods issue all exist', async () => {
-      mockPoRepo.findOne.mockResolvedValue({ id: 14, po_code: 'PO-14', status: POStatus.PARTIAL_DELIVERED, paid_amount: 100000, items: [] });
-      mockGrRepo.find.mockResolvedValue([{ id: 2, code: 'PNK-14', status: GoodsReceiptStatus.COMPLETED }]);
-      mockGiRepo.find.mockResolvedValue([{ id: 81, code: 'PXK-81', status: GoodsIssueStatus.CONFIRMED }]);
-
-      let err: any;
-      try {
-        await service.updatePO(14, { status: POStatus.CANCELLED });
-      } catch (e) {
-        err = e;
-      }
-      expect(err).toBeInstanceOf(BadRequestException);
-      expect(err.message).toContain('phiếu trả NCC');
-      expect(err.message).toContain('hoàn tiền');
-      expect(err.message).toContain('nhập hoàn NPL');
-    });
-
-    it('auto-cancels draft GoodsReceipts and deletes draft GoodsIssues when cancelling PO succeeds', async () => {
-      const po = { id: 15, po_code: 'PO-15', status: POStatus.ORDERED, pfo_id: 77, paid_amount: 0, items: [] };
+  describe('PO cancellation and draft cleanup', () => {
+    it('cancels a PO with a confirmed receipt and clears only its drafts', async () => {
+      const po = { id: 15, po_code: 'PO-15', status: POStatus.PARTIAL_DELIVERED, pfo_id: 77, paid_amount: 50000, items: [] };
       mockPoRepo.findOne.mockResolvedValue(po);
-      mockGrRepo.find.mockResolvedValue([]);
-      mockGiRepo.find
-        .mockResolvedValueOnce([]) // CONFIRMED/DELIVERED check
-        .mockResolvedValueOnce([{ id: 91, code: 'PXK-DRAFT-91', status: GoodsIssueStatus.DRAFT }]); // DRAFT cleanup
+      const receipts = [
+        { id: 1, po_id: 15, status: GoodsReceiptStatus.COMPLETED },
+        { id: 2, po_id: 15, status: GoodsReceiptStatus.DRAFT },
+      ];
+      mockGrRepo.find.mockImplementation(async ({ where }) => receipts.filter(receipt => receipt.status === where.status));
+      mockGrRepo.update.mockImplementation(async (where, update) => {
+        for (const receipt of receipts) {
+          if (receipt.po_id === where.po_id && receipt.status === where.status) Object.assign(receipt, update);
+        }
+      });
+      mockGiRepo.find.mockImplementation(async ({ where }) => where.status === GoodsIssueStatus.DRAFT
+        ? [{ id: 91, status: GoodsIssueStatus.DRAFT }]
+        : [{ id: 92, status: GoodsIssueStatus.CONFIRMED }]);
+      mockTxRepo.find.mockResolvedValue([{ id: 50, reference_code: 'PO-15' }]);
 
       const saved = await service.updatePO(15, { status: POStatus.CANCELLED });
 
@@ -228,18 +177,23 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         { po_id: 15, status: GoodsReceiptStatus.DRAFT },
         { status: GoodsReceiptStatus.CANCELLED },
       );
+      expect(receipts.map(receipt => receipt.status)).toEqual([GoodsReceiptStatus.COMPLETED, GoodsReceiptStatus.CANCELLED]);
+      expect(mockGiRepo.find).toHaveBeenCalledWith({ where: { po_id: 15, status: GoodsIssueStatus.DRAFT } });
       expect(mockGiItemRepo.delete).toHaveBeenCalledWith({ issue_id: In([91]) });
       expect(mockGiRepo.delete).toHaveBeenCalledWith({ id: In([91]) });
       expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(77);
     });
 
-    it('also applies R2 guards on supplier portal REJECT action', async () => {
+    it('allows supplier portal REJECT on a paid PO and cancels its draft receipts', async () => {
       mockPoRepo.findOne.mockResolvedValue({ id: 16, po_code: 'PO-16', status: POStatus.SENT, paid_amount: 50000 });
 
       await expect(
         service.supplierAction('uuid-16', { action: 'REJECT', reason: 'Hết hàng' }),
-      ).rejects.toThrow(/hoàn tiền/);
-      expect(mockPoRepo.update).not.toHaveBeenCalled();
+      ).resolves.toMatchObject({ status: POStatus.CANCELLED });
+      expect(mockGrRepo.update).toHaveBeenCalledWith(
+        { po_id: 16, status: GoodsReceiptStatus.DRAFT },
+        { status: GoodsReceiptStatus.CANCELLED },
+      );
     });
   });
 });

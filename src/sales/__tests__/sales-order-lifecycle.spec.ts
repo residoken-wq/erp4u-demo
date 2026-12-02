@@ -26,9 +26,10 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         create: jest.fn((_, item) => ({ ...item })),
       },
       createQueryBuilder: jest.fn(() => ({
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
         orderBy: jest.fn().mockReturnThis(),
-        getOne: jest.fn().mockResolvedValue(null),
+        getOne: jest.fn(async () => (await mockOrderRepo.save.mock.results.at(-1)?.value) ?? null),
       })),
     };
     mockItemRepo = {
@@ -104,21 +105,18 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
   });
 
   describe('cancelOrder', () => {
-    it('routes generic cancellation through all guards before editing the order', async () => {
-      const order = {
-        id: 20, status: SalesOrderStatus.SO_PENDING, order_code: 'SO-DEMO',
-        vat_invoice_data: [{ ikey: 'draft', invoiceStatus: 0 }, { ikey: 'issued', invoiceStatus: 1 }],
-      };
-      mockOrderRepo.findOne.mockResolvedValue(order);
+    it('cancels a partially delivered order with an exported delivery, approved receipt and issued VAT', async () => {
+      const invoice = { ikey: 'issued', invoiceStatus: 1 };
+      mockOrderRepo.findOne.mockResolvedValue({
+        id: 20, status: SalesOrderStatus.PARTIAL_DELIVERY, order_code: 'SO-DEMO',
+        vat_invoice_data: [invoice],
+      });
       mockDeliveryRepo.findOne.mockResolvedValue({ status: 'SHIPPED' });
       mockTransRepo.findOne.mockResolvedValue({ id: 1 });
 
-      await expect(service.update(20, { status: 'CANCELLED', note: 'Demo' })).rejects.toMatchObject({
-        status: 400,
-        message: expect.stringMatching(/lập phiếu trả hàng.*hoàn tiền hoặc ghi có.*hủy hóa đơn VAT/),
+      await expect(service.update(20, { status: 'CANCELLED', cancel_reason: 'Demo' })).resolves.toMatchObject({
+        status: SalesOrderStatus.CANCELLED, cancel_reason: 'Demo', vat_invoice_data: [invoice],
       });
-      expect(order).not.toHaveProperty('note');
-      expect(mockOrderRepo.save).not.toHaveBeenCalled();
       expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
     });
 
@@ -135,11 +133,24 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       expect(mockInvoiceService.removeDraftInvoice).toHaveBeenCalledWith('draft', 'demo', 'demo');
     });
 
-    it.each(['BOGUS', 'DELIVERED', 'COMPLETED'])('rejects unguarded status %s on order update', async status => {
-      mockOrderRepo.findOne.mockResolvedValue({ id: 20, status: SalesOrderStatus.SO_PENDING });
-      await expect(service.update(20, { status })).rejects.toMatchObject({ status: 400 });
-      expect(mockOrderRepo.save).not.toHaveBeenCalled();
+    it('saves a quotation as SO_PENDING through the form update', async () => {
+      mockOrderRepo.findOne.mockResolvedValue({ id: 20, status: SalesOrderStatus.QUOTATION, items: [] });
+      await expect(service.update(20, { status: SalesOrderStatus.SO_PENDING, note: 'Demo' })).resolves.toMatchObject({
+        status: SalesOrderStatus.SO_PENDING, note: 'Demo',
+      });
     });
+
+    it.each([SalesOrderStatus.PARTIAL_DELIVERY, SalesOrderStatus.DELIVERED])(
+      'rejects setting %s manually but allows saving an order already at that status',
+      async status => {
+        mockOrderRepo.findOne.mockResolvedValue({ id: 20, status: SalesOrderStatus.SO_PENDING, items: [] });
+        await expect(service.update(20, { status })).rejects.toMatchObject({ status: 400 });
+        expect(mockOrderRepo.save).not.toHaveBeenCalled();
+
+        mockOrderRepo.findOne.mockResolvedValue({ id: 20, status, items: [] });
+        await expect(service.update(20, { status, note: 'Demo' })).resolves.toMatchObject({ status, note: 'Demo' });
+      },
+    );
 
     it('throws BadRequestException if order is COMPLETED or DELIVERED', async () => {
       mockOrderRepo.findOne.mockResolvedValueOnce({

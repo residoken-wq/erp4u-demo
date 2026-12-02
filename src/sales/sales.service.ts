@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, DataSource, EntityManager, Like, Raw } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, DataSource, EntityManager, Like } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -20,7 +20,6 @@ import { SalesChecklistItem } from './sales-checklist-item.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
-import { Product } from '../products/product.entity';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
 import { PriceList } from './pricelist/price-list.entity';
@@ -702,38 +701,10 @@ export class SalesService {
             });
             if (!order) throw new NotFoundException('Order not found');
             if (order.status === SalesOrderStatus.CANCELLED) return order;
-            const [exported, receipt] = await Promise.all([
-                (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).findOne({ where: { order_id: id, status: In([...EXPORTED_DELIVERY_STATUSES]) } }),
-                (manager?.getRepository(Transaction) ?? this.transRepo).findOne({
-                    where: [
-                        { reference_code: order.order_code, type: 'INCOME', status: 'COMPLETED' },
-                        {
-                            reference_code: Raw(column => `:orderCode = ANY(regexp_split_to_array(${column}, '\\s*,\\s*'))`, {
-                                orderCode: order.order_code,
-                            }),
-                            type: 'INCOME', status: 'COMPLETED',
-                        },
-                        {
-                            allocations: Raw(column => column + '::jsonb @> CAST(:allocation AS jsonb)', {
-                                allocation: JSON.stringify([{ refCode: order.order_code }]),
-                            }),
-                            type: 'INCOME', status: 'COMPLETED',
-                        },
-                    ],
-                }),
-            ]);
+            if (order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
+                throw new BadRequestException('Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng');
+            }
             const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
-            const actions: string[] = [];
-            if (exported || order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
-                actions.push('lập phiếu trả hàng');
-            }
-            if (receipt) actions.push('hoàn tiền hoặc ghi có');
-            if (invoices.some(invoice => invoice.invoiceStatus !== 0 && invoice.invoiceStatus !== 5)) {
-                actions.push('hủy hóa đơn VAT');
-            }
-            if (actions.length) {
-                throw new BadRequestException(`Trước khi hủy đơn hàng, cần ${actions.join('; ')}.`);
-            }
             for (const invoice of invoices.filter(invoice => invoice.invoiceStatus === 0)) {
                 await this.removeDraftVatInvoice(order, invoices, invoice.ikey, orders);
             }
@@ -872,16 +843,11 @@ export class SalesService {
         }
 
         const oldOrder = { ...order, items: order.items?.map(i => ({ sku: i.sku, qty: i.quantity })) };
-        if (data.status !== undefined && data.status !== order.status) {
-            if (data.status === SalesOrderStatus.COMPLETED && order.status === SalesOrderStatus.DELIVERED) {
-                order.status = SalesOrderStatus.COMPLETED;
-            } else if (data.status === SalesOrderStatus.IN_PRODUCTION
-                && [SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED].includes(order.status)
-                && (data.is_production_sample_approved ?? order.is_production_sample_approved) === true) {
-                order.status = SalesOrderStatus.IN_PRODUCTION;
-            } else {
-                throw new BadRequestException('Không thể chuyển sang trạng thái yêu cầu từ trạng thái hiện tại.');
+        if (data.status && data.status !== order.status) {
+            if (data.status === SalesOrderStatus.PARTIAL_DELIVERY || data.status === SalesOrderStatus.DELIVERED) {
+                throw new BadRequestException('Trạng thái giao hàng được cập nhật khi kho xác nhận xuất hàng.');
             }
+            order.status = data.status;
         }
 
         if (data.customer_id) {

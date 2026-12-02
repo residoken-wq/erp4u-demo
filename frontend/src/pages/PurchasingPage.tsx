@@ -129,12 +129,6 @@ const PurchasingPage: React.FC = () => {
             if (currentPO && currentPO.id === id) setCurrentPO({ ...currentPO, status });
         } catch (e: any) {
             const errMsg = e?.response?.data?.message || 'Lỗi cập nhật';
-            if (status === 'CANCELLED') {
-                Modal.error({
-                    title: 'Không thể hủy đơn mua hàng',
-                    content: errMsg,
-                });
-            }
             message.error(errMsg);
         }
     };
@@ -822,12 +816,6 @@ const PurchasingPage: React.FC = () => {
             setCurrentPO(updatedPO);
         } catch (e: any) {
             const errMsg = e?.response?.data?.message || 'Lỗi lưu PO';
-            if (currentPO?.status === 'CANCELLED') {
-                Modal.error({
-                    title: 'Không thể hủy đơn mua hàng',
-                    content: errMsg,
-                });
-            }
             message.error(errMsg);
         }
     };

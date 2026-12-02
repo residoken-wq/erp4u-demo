@@ -23,7 +23,7 @@ describe('Planning PFO State Guards (STATE-FIX-D2)', () => {
       save: jest.fn(async (p) => p),
       manager: {
         getRepository: jest.fn((entity: any) => {
-          if (entity === GoodsIssue) return mockGiRepo;
+          if (entity === GoodsIssue || entity === 'GoodsIssue') return mockGiRepo;
           return {};
         }),
       },

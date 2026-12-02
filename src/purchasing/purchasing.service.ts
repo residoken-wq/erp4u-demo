@@ -285,86 +285,10 @@ export class PurchasingService {
         POStatus.PARTIAL_DELIVERED,
     ];
 
-    private async findApprovedExpenseTransactionsForPO(po: PurchaseOrder, manager: EntityManager): Promise<Transaction[]> {
-        const txRepo = manager.getRepository(Transaction);
-        let candidates: Transaction[] = [];
-
-        if (typeof txRepo?.createQueryBuilder === 'function') {
-            candidates = await txRepo
-                .createQueryBuilder('t')
-                .where('t.type = :type', { type: 'EXPENSE' })
-                .andWhere('t.status = :status', { status: 'COMPLETED' })
-                .andWhere(
-                    '(t.reference_code = :poCode OR t.reference_code LIKE :poCodePattern OR CAST(t.allocations AS TEXT) LIKE :poCodeLike OR CAST(t.allocations AS TEXT) LIKE :poIdLike)',
-                    {
-                        poCode: po.po_code,
-                        poCodePattern: `%${po.po_code}%`,
-                        poCodeLike: `%"${po.po_code}"%`,
-                        poIdLike: `%"po_id":${po.id}%`,
-                    },
-                )
-                .getMany();
-        } else if (typeof txRepo?.find === 'function') {
-            candidates = await txRepo.find({ where: { type: 'EXPENSE', status: 'COMPLETED' } as any });
-        }
-
-        return (candidates || []).filter(t => {
-            if (t.type !== 'EXPENSE' || t.status !== 'COMPLETED') return false;
-            const refCodes = String(t.reference_code ?? '')
-                .split(',')
-                .map(s => s.trim())
-                .filter(Boolean);
-            if (refCodes.includes(po.po_code)) return true;
-            if (Array.isArray(t.allocations)) {
-                return t.allocations.some((a: any) =>
-                    a && (a.poCode === po.po_code || a.refCode === po.po_code || Number(a.po_id) === Number(po.id))
-                );
-            }
-            return false;
-        });
-    }
-
-    private async validateAndCleanupCancelPO(po: PurchaseOrder, manager: EntityManager) {
+    private async cleanupCancelledPODrafts(po: PurchaseOrder, manager: EntityManager) {
         const receiptRepo = manager.getRepository(GoodsReceipt);
         const giRepo = manager.getRepository(GoodsIssue);
         const giItemRepo = manager.getRepository(GoodsIssueItem);
-
-        const blockReasons: string[] = [];
-
-        const confirmedReceipts = typeof receiptRepo?.find === 'function'
-            ? await receiptRepo.find({ where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED } })
-            : [];
-        if (confirmedReceipts.length > 0) {
-            const codes = confirmedReceipts.map(r => r.code).filter(Boolean).join(', ');
-            blockReasons.push(
-                `còn phiếu nhập kho đã xác nhận${codes ? ` (${codes})` : ''} — cần lập phiếu trả NCC trước`,
-            );
-        }
-
-        const approvedExpenses = await this.findApprovedExpenseTransactionsForPO(po, manager);
-        if (approvedExpenses.length > 0 || Number(po.paid_amount || 0) > 0) {
-            blockReasons.push(
-                'còn phiếu chi đã duyệt — cần thực hiện hoàn tiền trước',
-            );
-        }
-
-        const issuedGIs = typeof giRepo?.find === 'function'
-            ? await giRepo.find({
-                where: { po_id: po.id, status: In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]) },
-            })
-            : [];
-        if (issuedGIs.length > 0) {
-            const codes = issuedGIs.map(g => g.code).filter(Boolean).join(', ');
-            blockReasons.push(
-                `còn phiếu xuất NPL đã xác nhận/đã giao${codes ? ` (${codes})` : ''} — cần lập phiếu nhập hoàn NPL trước`,
-            );
-        }
-
-        if (blockReasons.length > 0) {
-            throw new BadRequestException(
-                `Không thể hủy đơn mua hàng ${po.po_code} vì: ${blockReasons.join('; ')}.`,
-            );
-        }
 
         // Hủy phiếu nhập nháp và xóa phiếu xuất NPL nháp gắn PO
         if (typeof receiptRepo?.update === 'function') {
@@ -400,7 +324,7 @@ export class PurchasingService {
                 if (!po) throw new NotFoundException();
 
                 if (po.status !== POStatus.CANCELLED) {
-                    await this.validateAndCleanupCancelPO(po, manager);
+                    await this.cleanupCancelledPODrafts(po, manager);
                 }
 
                 this.applyPoUpdateFields(po, data);
@@ -855,7 +779,7 @@ export class PurchasingService {
                     break;
                 case 'REJECT':
                     if (!awaitingConfirmation) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
-                    await this.validateAndCleanupCancelPO(po, manager);
+                    await this.cleanupCancelledPODrafts(po, manager);
                     po.status = POStatus.CANCELLED;
                     info.rejection = { reason: action.reason || 'Không có lý do', rejected_at: timestamp, note: action.note || '' };
                     break;
