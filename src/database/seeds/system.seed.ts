@@ -4,23 +4,23 @@ import { GroupPermission } from '../../users/entities/group-permission.entity';
 import { SystemConfig } from '../../system/system-config.entity';
 import { DEFAULT_GROUP_TEMPLATES } from '../../auth/default-group-templates';
 
+export const DEFAULT_SYSTEM_CONFIGS = [
+  { key: 'COMPANY_NAME', value: 'ERP4U Manufacturing Solutions Co., Ltd.' },
+  { key: 'COMPANY_ADDRESS', value: 'Số 1 Đường Mẫu, Quận Mẫu, TP. Mẫu' },
+  { key: 'COMPANY_PHONE', value: '1900 0000' },
+  { key: 'COMPANY_EMAIL', value: 'contact@example.com' },
+  { key: 'COMPANY_TAX_CODE', value: '0000000000' },
+  { key: 'DEFAULT_CURRENCY', value: 'VND' },
+  { key: 'APP_VERSION', value: '1.0.0-demo' },
+];
+
 export async function seedSystem(dataSource: DataSource) {
   const groupRepo = dataSource.getRepository(UserGroup);
   const permRepo = dataSource.getRepository(GroupPermission);
   const configRepo = dataSource.getRepository(SystemConfig);
 
   console.log('  -> Seeding System Configs...');
-  const configs = [
-    { key: 'COMPANY_NAME', value: 'ERP4U Manufacturing Solutions Co., Ltd.' },
-    { key: 'COMPANY_ADDRESS', value: 'Số 1 Đường Mẫu, Quận Mẫu, TP. Mẫu' },
-    { key: 'COMPANY_PHONE', value: '1900 0000' },
-    { key: 'COMPANY_EMAIL', value: 'contact@example.com' },
-    { key: 'COMPANY_TAX_CODE', value: '0000000000' },
-    { key: 'DEFAULT_CURRENCY', value: 'VND' },
-    { key: 'APP_VERSION', value: '1.0.0-demo' },
-  ];
-
-  for (const c of configs) {
+  for (const c of DEFAULT_SYSTEM_CONFIGS) {
     let item = await configRepo.findOne({ where: { key: c.key } });
     if (!item) {
       item = configRepo.create(c);
