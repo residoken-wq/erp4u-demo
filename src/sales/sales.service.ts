@@ -46,6 +46,9 @@ import {
     SalesReturnSourceService,
     computeOrderReturnProgressStatus,
 } from './sales-return-source.service';
+import { SalesReturnService } from './sales-return.service';
+
+export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
@@ -124,6 +127,8 @@ export class SalesService {
         private readonly dataSource?: DataSource,
         @Optional()
         private readonly salesReturnSourceService?: SalesReturnSourceService,
+        @Optional()
+        private readonly salesReturnService?: SalesReturnService,
     ) { }
 
 
@@ -574,6 +579,25 @@ export class SalesService {
                 }
             }
 
+            // Record COGS transaction for POS checkout when cost_price is present
+            const posTotalCogs = Math.round(
+                (orderItemsData.reduce((sum, itemData) => sum + Number(itemData.quantity || 0) * Number(itemData.product?.cost_price || 0), 0) + Number.EPSILON) * 100,
+            ) / 100;
+            if (posTotalCogs > 0) {
+                const cogsTx = manager.getRepository(Transaction).create({
+                    date: nowStr,
+                    type: 'EXPENSE',
+                    status: 'COMPLETED',
+                    amount: posTotalCogs,
+                    reference_code: savedOrder.order_code,
+                    reference_type: 'GOODS_ISSUE_PRODUCT',
+                    description: `Giá vốn xuất kho bán lẻ POS (${savedOrder.order_code})`,
+                    allocations: [{ refCode: savedOrder.order_code, amount: posTotalCogs }],
+                    partner_name: savedOrder.customer_name || 'Khách lẻ',
+                });
+                await manager.getRepository(Transaction).save(cogsTx);
+            }
+
             return { order: savedOrder, isExisting: false };
         };
 
@@ -652,6 +676,27 @@ export class SalesService {
         }
     }
 
+    async isCancelReversalGuardEnabled(): Promise<boolean> {
+        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
+            return false;
+        }
+        try {
+            const raw = await this.systemService.getValue(SALES_CANCEL_REQUIRE_REVERSAL_KEY);
+            if (raw === null || raw === undefined) return false;
+            const normalized = String(raw).trim().toLowerCase();
+            return normalized === 'true' || normalized === '1';
+        } catch {
+            return false;
+        }
+    }
+
+    async getSalesReversalBalance(orderId: number) {
+        if (!this.salesReturnService || typeof this.salesReturnService.getSalesReversalBalance !== 'function') {
+            throw new BadRequestException('SalesReturnService chưa sẵn sàng để kiểm tra số dư đảo');
+        }
+        return this.salesReturnService.getSalesReversalBalance(orderId);
+    }
+
     // --- CANCEL ORDER ---
     async cancelOrder(id: number, reason: string) {
         const order = await this.orderRepo.findOne({
@@ -662,6 +707,14 @@ export class SalesService {
         if (order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
             throw new BadRequestException('Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng');
         }
+        if (await this.isCancelReversalGuardEnabled()) {
+            const balance = await this.getSalesReversalBalance(order.id);
+            if (!balance.can_cancel_after_reversal) {
+                throw new BadRequestException(
+                    `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
+                );
+            }
+        }
         await this.releaseOrderBookings(order);
         order.status = SalesOrderStatus.CANCELLED;
         order.cancel_reason = reason;
@@ -669,12 +722,33 @@ export class SalesService {
     }
 
     // --- LOGIC TÍNH TOÁN THANH TOÁN (Helper) ---
-    private async calculatePaymentInfo(orderCode: string): Promise<{ paid_amount: number, deposit_date: any | null }> {
+    private async calculatePaymentInfo(orderCode: string, orderId?: number): Promise<{
+        paid_amount: number;
+        deposit_date: any | null;
+        gross_paid_amount?: number;
+        returned_amount?: number;
+        refunded_amount?: number;
+        credited_amount?: number;
+    }> {
         const payments = await this.transRepo.find({ 
             where: { reference_code: orderCode, type: 'INCOME', status: 'COMPLETED' },
             order: { date: 'ASC' }
         });
-        return this.summarizePayments(payments);
+        const base = this.summarizePayments(payments);
+        if (this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummary === 'function') {
+            const summary = await this.salesReturnService.getOrderReturnFinancialSummary(orderId ?? orderCode);
+            const totalReversed = Number(summary.refunded_amount || 0) + Number(summary.credited_amount || 0);
+            const netPaid = Math.max(0, base.paid_amount - totalReversed);
+            return {
+                paid_amount: netPaid,
+                deposit_date: base.deposit_date,
+                gross_paid_amount: base.paid_amount,
+                returned_amount: Number(summary.returned_amount || 0),
+                refunded_amount: Number(summary.refunded_amount || 0),
+                credited_amount: Number(summary.credited_amount || 0),
+            };
+        }
+        return base;
     }
 
     private summarizePayments(payments: Pick<Transaction, 'amount' | 'date'>[]) {
@@ -718,12 +792,37 @@ export class SalesService {
             returnProgressMap = await this.salesReturnSourceService!.getOrderReturnProgressMap(orders.map(o => o.id));
         }
 
+        const hasReturnFinancialService = Boolean(
+            this.salesReturnService &&
+            typeof this.salesReturnService.getOrderReturnFinancialSummaryMap === 'function',
+        );
+        const returnFinancialMap = hasReturnFinancialService
+            ? await this.salesReturnService!.getOrderReturnFinancialSummaryMap(orders.map(o => o.id))
+            : new Map();
+
         return orders.map(order => {
             const retProg = returnProgressMap.get(order.id);
+            const payInfo = paymentInfoByCode.get(order.order_code) ?? { paid_amount: 0, deposit_date: null };
+            const retFin = returnFinancialMap.get(order.id);
+            const totalReversed = Number(retFin?.refunded_amount || 0) + Number(retFin?.credited_amount || 0);
+            const netPaid = hasReturnFinancialService
+                ? Math.max(0, payInfo.paid_amount - totalReversed)
+                : payInfo.paid_amount;
+
             return {
                 ...order,
                 customer_name: order.customer?.name || order.customer_name || null,
-                ...(paymentInfoByCode.get(order.order_code) ?? { paid_amount: 0, deposit_date: null }),
+                paid_amount: netPaid,
+                deposit_date: payInfo.deposit_date,
+                ...(hasReturnFinancialService
+                    ? {
+                        gross_paid_amount: payInfo.paid_amount,
+                        returned_amount: Number(retFin?.returned_amount || 0),
+                        refunded_amount: Number(retFin?.refunded_amount || 0),
+                        credited_amount: Number(retFin?.credited_amount || 0),
+                        net_order_amount: Math.max(0, Number(order.total_amount || 0) - Number(retFin?.returned_amount || 0)),
+                    }
+                    : {}),
                 ...(hasReturnService
                     ? {
                         return_progress_status: retProg?.return_progress_status ?? 'NONE',
@@ -796,7 +895,7 @@ export class SalesService {
         if (!order) throw new NotFoundException('Order not found');
 
         // Tính toán số tiền đã trả
-        const info = await this.calculatePaymentInfo(order.order_code);
+        const info = await this.calculatePaymentInfo(order.order_code, order.id);
 
         let returnProgress: OrderReturnProgress = {
             return_progress_status: 'NONE',
@@ -828,6 +927,15 @@ export class SalesService {
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
             deposit_date: info.deposit_date,
+            ...(info.gross_paid_amount !== undefined
+                ? {
+                    gross_paid_amount: info.gross_paid_amount,
+                    returned_amount: info.returned_amount ?? 0,
+                    refunded_amount: info.refunded_amount ?? 0,
+                    credited_amount: info.credited_amount ?? 0,
+                    net_order_amount: Math.max(0, Number(order.total_amount || 0) - Number(info.returned_amount || 0)),
+                }
+                : {}),
             return_progress_status: returnProgress.return_progress_status,
             issued_quantity: returnProgress.issued_quantity,
             returned_quantity: returnProgress.returned_quantity,

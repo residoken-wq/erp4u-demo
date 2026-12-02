@@ -84,7 +84,24 @@ export class SalesReturnController {
     return this.returnService.getDetail(id);
   }
 
+  @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'], ['FINANCE', 'view'])
+  @RequireAnyPermission(
+    ['SALES', 'can_view'],
+    ['INVENTORY', 'can_view'],
+    ['FINANCE', 'can_view'],
+  )
+  @Get('returns/:id/accounting')
+  getReturnAccountingSummary(@Param('id', ParseIntPipe) id: number) {
+    return this.returnService.getAccountingSummary(id);
+  }
+
   // Order-scoped return routes
+  @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
+  @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
+  @Get(':soId/reversal-balance')
+  getOrderReversalBalance(@Param('soId', ParseIntPipe) soId: number) {
+    return this.returnService.getSalesReversalBalance(soId);
+  }
   @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'], ['FINANCE', 'view'])
   @RequireAnyPermission(
     ['SALES', 'can_view'],

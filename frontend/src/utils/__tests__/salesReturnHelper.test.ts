@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  RETURN_SETTLEMENT_TYPE_META,
+  RETURN_VAT_STATUS_META,
   canOrderCreateReturn,
   getDefaultWarehouseForQuality,
   getOrderReturnProgressTag,
   validateReturnDraftSelection,
   validateReturnReceiveItems,
+  validateReturnSettlementInput,
 } from '../salesReturnHelper.ts';
 
 test('getDefaultWarehouseForQuality maps GOOD to KHO_TP and defective/quarantine to KHO_LOI', () => {
@@ -84,6 +87,70 @@ test('validateReturnReceiveItems enforces 0 <= received <= approved, combo integ
       { sku: 'SKU-1', is_combo: false, approved_quantity: 3, received_quantity: 2 },
       { sku: 'SKU-2', is_combo: false, approved_quantity: 2, received_quantity: 0 },
     ]),
+    null,
+  );
+});
+
+test('validateReturnSettlementInput enforces max refundable, customer identification, and agreement for credit', () => {
+  assert.equal(RETURN_SETTLEMENT_TYPE_META.REFUND.label, 'Hoàn tiền theo phương thức gốc');
+  assert.equal(RETURN_VAT_STATUS_META.NEEDS_ACTION.color, 'red');
+
+  // Cannot over-refund
+  assert.match(
+    validateReturnSettlementInput({
+      settlementType: 'REFUND',
+      amount: 500001,
+      maxRefundable: 500000,
+      canCreditCustomer: true,
+      customerAgreed: false,
+    }) || '',
+    /vượt quá giới hạn/,
+  );
+
+  // Walk-in POS cannot choose CREDIT
+  assert.match(
+    validateReturnSettlementInput({
+      settlementType: 'CREDIT',
+      amount: 100000,
+      maxRefundable: 100000,
+      canCreditCustomer: false,
+      customerAgreed: true,
+    }) || '',
+    /khách lẻ/,
+  );
+
+  // Identified customer CREDIT requires customer agreement
+  assert.match(
+    validateReturnSettlementInput({
+      settlementType: 'CREDIT',
+      amount: 100000,
+      maxRefundable: 100000,
+      canCreditCustomer: true,
+      customerAgreed: false,
+    }) || '',
+    /đồng ý/,
+  );
+
+  assert.equal(
+    validateReturnSettlementInput({
+      settlementType: 'CREDIT',
+      amount: 100000,
+      maxRefundable: 100000,
+      canCreditCustomer: true,
+      customerAgreed: true,
+    }),
+    null,
+  );
+
+  // Unpaid order (maxRefundable = 0) allows receivable offset with amount 0
+  assert.equal(
+    validateReturnSettlementInput({
+      settlementType: 'RECEIVABLE_OFFSET',
+      amount: 0,
+      maxRefundable: 0,
+      canCreditCustomer: false,
+      customerAgreed: false,
+    }),
     null,
   );
 });

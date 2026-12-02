@@ -1,11 +1,11 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-02T07:07:31.313Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-02T07:41:34.230Z
 
 ## Tổng quan theo tầng
 
-- **Tổng số route**: 573
-- **PERM** (Phân quyền chi tiết): 469
+- **Tổng số route**: 579
+- **PERM** (Phân quyền chi tiết): 475
 - **AUTH** (Chỉ cần đăng nhập): 64
 - **PUBLIC** (Công khai): 35
 - **APIKEY** (Xác thực qua API Key): 5
@@ -76,25 +76,29 @@
 | `GET` | `/finance/cash-flow/payables` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:51](../src/finance/cash-flow.controller.ts:51) |
 | `GET` | `/finance/cash-flow/receivables` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:41](../src/finance/cash-flow.controller.ts:41) |
 | `GET` | `/finance/cash-flow/summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:20](../src/finance/cash-flow.controller.ts:20) |
-| `GET` | `/finance/categories` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:18](../src/finance/finance.controller.ts:18) |
-| `POST` | `/finance/categories` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:19](../src/finance/finance.controller.ts:19) |
-| `DELETE` | `/finance/categories/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:21](../src/finance/finance.controller.ts:21) |
-| `PUT` | `/finance/categories/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:20](../src/finance/finance.controller.ts:20) |
-| `POST` | `/finance/delivery-expense/:deliveryId` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:47](../src/finance/finance.controller.ts:47) |
-| `POST` | `/finance/delivery-expense/batch` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:57](../src/finance/finance.controller.ts:57) |
-| `GET` | `/finance/history/:refCode` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:82](../src/finance/finance.controller.ts:82) |
-| `POST` | `/finance/payment` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:89](../src/finance/finance.controller.ts:89) |
-| `POST` | `/finance/payment/bulk-po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:99](../src/finance/finance.controller.ts:99) |
-| `POST` | `/finance/payment/fix-mapping` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:106](../src/finance/finance.controller.ts:106) |
-| `POST` | `/finance/payment/po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:92](../src/finance/finance.controller.ts:92) |
-| `GET` | `/finance/report` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:67](../src/finance/finance.controller.ts:67) |
-| `GET` | `/finance/so-profit` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:73](../src/finance/finance.controller.ts:73) |
-| `GET` | `/finance/summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:17](../src/finance/finance.controller.ts:17) |
-| `GET` | `/finance/transactions` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:23](../src/finance/finance.controller.ts:23) |
-| `POST` | `/finance/transactions` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:33](../src/finance/finance.controller.ts:33) |
-| `DELETE` | `/finance/transactions/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:35](../src/finance/finance.controller.ts:35) |
-| `PUT` | `/finance/transactions/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:34](../src/finance/finance.controller.ts:34) |
-| `PUT` | `/finance/transactions/:id/approve` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:37](../src/finance/finance.controller.ts:37) |
+| `GET` | `/finance/categories` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:28](../src/finance/finance.controller.ts:28) |
+| `POST` | `/finance/categories` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:29](../src/finance/finance.controller.ts:29) |
+| `DELETE` | `/finance/categories/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:31](../src/finance/finance.controller.ts:31) |
+| `PUT` | `/finance/categories/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:30](../src/finance/finance.controller.ts:30) |
+| `POST` | `/finance/delivery-expense/:deliveryId` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:57](../src/finance/finance.controller.ts:57) |
+| `POST` | `/finance/delivery-expense/batch` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:67](../src/finance/finance.controller.ts:67) |
+| `GET` | `/finance/history/:refCode` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:92](../src/finance/finance.controller.ts:92) |
+| `POST` | `/finance/payment` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:99](../src/finance/finance.controller.ts:99) |
+| `POST` | `/finance/payment/bulk-po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:109](../src/finance/finance.controller.ts:109) |
+| `POST` | `/finance/payment/fix-mapping` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:116](../src/finance/finance.controller.ts:116) |
+| `POST` | `/finance/payment/po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:102](../src/finance/finance.controller.ts:102) |
+| `GET` | `/finance/report` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:77](../src/finance/finance.controller.ts:77) |
+| `GET` | `/finance/sales-returns` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:123](../src/finance/finance.controller.ts:123) |
+| `POST` | `/finance/sales-returns/:id/settle` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:146](../src/finance/finance.controller.ts:146) |
+| `GET` | `/finance/sales-returns/:id/settlement-summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:136](../src/finance/finance.controller.ts:136) |
+| `POST` | `/finance/sales-returns/:id/vat` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:166](../src/finance/finance.controller.ts:166) |
+| `GET` | `/finance/so-profit` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:83](../src/finance/finance.controller.ts:83) |
+| `GET` | `/finance/summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:27](../src/finance/finance.controller.ts:27) |
+| `GET` | `/finance/transactions` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:33](../src/finance/finance.controller.ts:33) |
+| `POST` | `/finance/transactions` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:43](../src/finance/finance.controller.ts:43) |
+| `DELETE` | `/finance/transactions/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:45](../src/finance/finance.controller.ts:45) |
+| `PUT` | `/finance/transactions/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:44](../src/finance/finance.controller.ts:44) |
+| `PUT` | `/finance/transactions/:id/approve` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:47](../src/finance/finance.controller.ts:47) |
 | `GET` | `/health` | `PUBLIC` | - | `CORE` | [src/app.controller.ts:22](../src/app.controller.ts:22) |
 | `POST` | `/help/feedback` | `AUTH` | AUTH | `CORE` | [src/help/help.controller.ts:39](../src/help/help.controller.ts:39) |
 | `GET` | `/help/feedback/summary` | `PERM` | SYSTEM:view | `CORE` | [src/help/help.controller.ts:62](../src/help/help.controller.ts:62) |
@@ -440,16 +444,17 @@
 | `POST` | `/sales/:id/vat-invoice-status/sync` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:204](../src/sales/sales.controller.ts:204) |
 | `DELETE` | `/sales/:id/vat-invoice/:ikey` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:225](../src/sales/sales.controller.ts:225) |
 | `GET` | `/sales/:idOrCode` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:292](../src/sales/sales.controller.ts:292) |
-| `GET` | `/sales/:soId/returnable` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:88](../src/sales/sales-return.controller.ts:88) |
-| `GET` | `/sales/:soId/returns` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:99](../src/sales/sales-return.controller.ts:99) |
-| `POST` | `/sales/:soId/returns` | `PERM` | SALES:create | `SALES` | [src/sales/sales-return.controller.ts:124](../src/sales/sales-return.controller.ts:124) |
-| `DELETE` | `/sales/:soId/returns/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales-return.controller.ts:153](../src/sales/sales-return.controller.ts:153) |
-| `GET` | `/sales/:soId/returns/:id` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:110](../src/sales/sales-return.controller.ts:110) |
-| `PATCH` | `/sales/:soId/returns/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:141](../src/sales/sales-return.controller.ts:141) |
-| `POST` | `/sales/:soId/returns/:id/approve` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:175](../src/sales/sales-return.controller.ts:175) |
-| `POST` | `/sales/:soId/returns/:id/cancel` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:199](../src/sales/sales-return.controller.ts:199) |
-| `POST` | `/sales/:soId/returns/:id/reject` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:187](../src/sales/sales-return.controller.ts:187) |
-| `POST` | `/sales/:soId/returns/:id/submit` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:164](../src/sales/sales-return.controller.ts:164) |
+| `GET` | `/sales/:soId/returnable` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:105](../src/sales/sales-return.controller.ts:105) |
+| `GET` | `/sales/:soId/returns` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:116](../src/sales/sales-return.controller.ts:116) |
+| `POST` | `/sales/:soId/returns` | `PERM` | SALES:create | `SALES` | [src/sales/sales-return.controller.ts:141](../src/sales/sales-return.controller.ts:141) |
+| `DELETE` | `/sales/:soId/returns/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales-return.controller.ts:170](../src/sales/sales-return.controller.ts:170) |
+| `GET` | `/sales/:soId/returns/:id` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:127](../src/sales/sales-return.controller.ts:127) |
+| `PATCH` | `/sales/:soId/returns/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:158](../src/sales/sales-return.controller.ts:158) |
+| `POST` | `/sales/:soId/returns/:id/approve` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:192](../src/sales/sales-return.controller.ts:192) |
+| `POST` | `/sales/:soId/returns/:id/cancel` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:216](../src/sales/sales-return.controller.ts:216) |
+| `POST` | `/sales/:soId/returns/:id/reject` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:204](../src/sales/sales-return.controller.ts:204) |
+| `POST` | `/sales/:soId/returns/:id/submit` | `PERM` | SALES:update | `SALES` | [src/sales/sales-return.controller.ts:181](../src/sales/sales-return.controller.ts:181) |
+| `GET` | `/sales/:soId/reversal-balance` | `PERM` | SALES:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:99](../src/sales/sales-return.controller.ts:99) |
 | `GET` | `/sales/analytics` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:63](../src/sales/sales.controller.ts:63) |
 | `POST` | `/sales/analytics/push-reminder` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:75](../src/sales/sales.controller.ts:75) |
 | `DELETE` | `/sales/comment/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:157](../src/sales/sales.controller.ts:157) |
@@ -474,6 +479,7 @@
 | `PUT` | `/sales/quote/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:319](../src/sales/sales.controller.ts:319) |
 | `GET` | `/sales/returns` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:57](../src/sales/sales-return.controller.ts:57) |
 | `GET` | `/sales/returns/:id` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:76](../src/sales/sales-return.controller.ts:76) |
+| `GET` | `/sales/returns/:id/accounting` | `PERM` | SALES:view | INVENTORY:view | FINANCE:view | `SALES` | [src/sales/sales-return.controller.ts:87](../src/sales/sales-return.controller.ts:87) |
 | `GET` | `/sales/samples/all` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:58](../src/sales/sales.controller.ts:58) |
 | `GET` | `/sales/targets` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:83](../src/sales/sales.controller.ts:83) |
 | `POST` | `/sales/targets` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:90](../src/sales/sales.controller.ts:90) |

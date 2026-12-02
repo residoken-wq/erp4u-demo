@@ -150,3 +150,72 @@ export function validateReturnReceiveItems(
   }
   return null;
 }
+
+export type SalesReturnSettlementType =
+  | 'REFUND'
+  | 'CREDIT'
+  | 'RECEIVABLE_OFFSET';
+
+export type SalesReturnVatHandlingStatus =
+  | 'NEEDS_ACTION'
+  | 'DRAFT_NEEDS_UPDATE'
+  | 'WAITING_SYNC'
+  | 'RESOLVED'
+  | 'NOT_APPLICABLE';
+
+export const RETURN_SETTLEMENT_TYPE_META: Record<
+  SalesReturnSettlementType,
+  { label: string; color: string }
+> = {
+  REFUND: { label: 'Hoàn tiền theo phương thức gốc', color: 'volcano' },
+  CREDIT: { label: 'Ghi có số dư khách hàng', color: 'purple' },
+  RECEIVABLE_OFFSET: { label: 'Cấn trừ công nợ', color: 'blue' },
+};
+
+export const RETURN_VAT_STATUS_META: Record<
+  SalesReturnVatHandlingStatus,
+  { label: string; color: string }
+> = {
+  NEEDS_ACTION: { label: 'Cần lập HĐ điều chỉnh/thay thế', color: 'red' },
+  DRAFT_NEEDS_UPDATE: { label: 'HĐ nháp cần cập nhật/xóa', color: 'orange' },
+  WAITING_SYNC: { label: 'Chờ đồng bộ EasyInvoice', color: 'gold' },
+  RESOLVED: { label: 'Đã xử lý VAT', color: 'green' },
+  NOT_APPLICABLE: { label: 'Không áp dụng VAT', color: 'default' },
+};
+
+export function validateReturnSettlementInput(params: {
+  settlementType: SalesReturnSettlementType;
+  amount: number;
+  maxRefundable: number;
+  canCreditCustomer: boolean;
+  customerAgreed: boolean;
+}): string | null {
+  const maxRef = Number(params.maxRefundable || 0);
+  const amt = Number(params.amount || 0);
+
+  if (maxRef <= 1e-6) {
+    if (amt > 1e-6) {
+      return 'Đơn hàng không có số dư đủ điều kiện hoàn tiền/ghi có';
+    }
+    return null;
+  }
+
+  if (params.settlementType !== 'REFUND' && params.settlementType !== 'CREDIT') {
+    return 'Vui lòng chọn Hoàn tiền hoặc Ghi có';
+  }
+  if (!Number.isFinite(amt) || amt <= 1e-6) {
+    return 'Số tiền hoàn / ghi có phải lớn hơn 0';
+  }
+  if (amt > maxRef + 0.01) {
+    return `Số tiền hoàn / ghi có (${amt.toLocaleString()}đ) vượt quá giới hạn tối đa (${maxRef.toLocaleString()}đ)`;
+  }
+  if (params.settlementType === 'CREDIT') {
+    if (!params.canCreditCustomer) {
+      return 'Đơn khách lẻ chưa định danh — chỉ được hoàn tiền theo phương thức gốc';
+    }
+    if (!params.customerAgreed) {
+      return 'Vui lòng xác nhận khách hàng đồng ý nhận ghi có';
+    }
+  }
+  return null;
+}

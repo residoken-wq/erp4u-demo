@@ -59,3 +59,34 @@ export interface ReceiveSalesReturnDto {
   note?: string | null;
   items?: ReceiveSalesReturnItemDto[];
 }
+
+export interface SettlementReceiptAllocationInput {
+  original_transaction_id: number;
+  amount: number;
+}
+
+export interface SettleSalesReturnDto {
+  settlement_type: 'REFUND' | 'CREDIT' | 'RECEIVABLE_OFFSET';
+  amount?: number;
+  customer_agreed?: boolean;
+  note?: string | null;
+  request_key?: string | null;
+  allocations?: SettlementReceiptAllocationInput[];
+}
+
+export interface HandleSalesReturnVatDto {
+  vat_link_id?: number;
+  original_ikey?: string;
+  action_type:
+    | 'ADJUSTMENT'
+    | 'REPLACEMENT'
+    | 'DELETE_DRAFT'
+    | 'RECREATE_DRAFT'
+    | 'NOT_APPLICABLE';
+  adjustment_ikey?: string | null;
+  adjustment_invoice_no?: string | null;
+  adjustment_lookup_code?: string | null;
+  adjustment_link_view?: string | null;
+  sync_easyinvoice?: boolean;
+  note?: string | null;
+}

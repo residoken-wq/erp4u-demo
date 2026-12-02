@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { EntityManager, Repository, In } from 'typeorm';
 import { Customer, CustomerType } from './customer.entity';
 import { CustomerContact } from './customer-contact.entity';
 import { CustomerComment } from './customer-comment.entity';
@@ -548,29 +548,47 @@ export class CustomersService {
     }
 
     // --- CUSTOMER CREDIT LOGIC ---
-    async addCredit(customerId: number, amount: number, type: CreditTransactionType, note?: string, refCode?: string) {
-        const customer = await this.customerRepo.findOne({ where: { id: customerId } });
+    async addCredit(
+        customerId: number,
+        amount: number,
+        type: CreditTransactionType,
+        note?: string,
+        refCode?: string,
+        manager?: EntityManager,
+    ) {
+        const numericAmount = Math.round((Number(amount || 0) + Number.EPSILON) * 100) / 100;
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+            throw new BadRequestException('Số tiền credit phải lớn hơn 0');
+        }
+
+        const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
+        const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo;
+
+        const customer = await customerRepo.findOne({
+            where: { id: customerId },
+            ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+        });
         if (!customer) throw new NotFoundException('Customer not found');
 
-        const credit = this.creditRepo.create({
+        const credit = creditRepo.create({
             customer_id: customerId,
             type,
-            amount: Number(amount),
+            amount: numericAmount,
             note,
             reference_code: refCode
         });
 
-        await this.creditRepo.save(credit);
+        const savedCredit = await creditRepo.save(credit);
 
         // Update balance
         if (type === CreditTransactionType.ADD) {
-            customer.credit_balance = Number(customer.credit_balance || 0) + Number(amount);
+            customer.credit_balance = Math.round(((Number(customer.credit_balance || 0) + numericAmount) + Number.EPSILON) * 100) / 100;
         } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
-            customer.credit_balance = Number(customer.credit_balance || 0) - Number(amount);
+            customer.credit_balance = Math.round(((Number(customer.credit_balance || 0) - numericAmount) + Number.EPSILON) * 100) / 100;
         }
 
-        await this.customerRepo.save(customer);
-        return credit;
+        await customerRepo.save(customer);
+        return savedCredit;
     }
 
     async getCreditHistory(customerId: number) {

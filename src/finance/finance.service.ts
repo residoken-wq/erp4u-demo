@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Inject, forwardRef } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager } from 'typeorm';
 import { Transaction } from './transaction.entity';
@@ -8,6 +8,7 @@ import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales/sales-order.entity';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { ProductsService } from '../products/products.service';
+import { SalesReturnService } from '../sales/sales-return.service';
 
 @Injectable()
 export class FinanceService {
@@ -19,6 +20,7 @@ export class FinanceService {
         @Inject(forwardRef(() => PurchasingService)) private purchasingService: PurchasingService,
         @Inject(forwardRef(() => SuppliersService)) private suppliersService: SuppliersService,
         @Inject(forwardRef(() => ProductsService)) private productsService: ProductsService,
+        @Optional() @Inject(forwardRef(() => SalesReturnService)) private salesReturnService?: SalesReturnService,
     ) { }
 
     // ... (Giữ nguyên các hàm Category) ...
@@ -202,6 +204,9 @@ export class FinanceService {
         if (!metadataOnly && parents.some(parent => parent?.status === 'COMPLETED')) {
             throw new BadRequestException('Chứng từ đã hoàn thành — lập bút toán điều chỉnh');
         }
+        if (!metadataOnly && (trans.reference_type === 'SALES_RETURN_REFUND' || trans.reference_type === 'SALES_RETURN_COGS_REVERSAL')) {
+            throw new BadRequestException('Chứng từ hoàn tiền / đảo giá vốn trả hàng bất biến — lập bút toán điều chỉnh');
+        }
         if (trans.is_accounting && !metadataOnly) {
             throw new BadRequestException('Giao dịch đã hạch toán — lập bút toán điều chỉnh');
         }
@@ -235,25 +240,50 @@ export class FinanceService {
     }
 
     // --- Helper Đồng bộ Payment Status cho SO ---
-    async syncSOPaymentStatus(orderCode: string) {
-        const order = await this.orderRepo.findOne({ where: { order_code: orderCode } });
+    async syncSOPaymentStatus(orderCode: string, manager?: EntityManager) {
+        const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        const transRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        const order = await orderRepo.findOne({ where: { order_code: orderCode } });
         if (!order) return;
 
-        const payments = await this.transRepo.find({ 
-            where: { reference_code: orderCode, type: 'INCOME', status: 'COMPLETED' }
+        const allTxs = await transRepo.find({
+            where: { reference_code: orderCode, status: 'COMPLETED' }
         });
-        const paid_amount = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-        
+        const grossPaid = allTxs
+            .filter(p => p.type === 'INCOME' && p.reference_type !== 'SALES_RETURN_COGS_REVERSAL')
+            .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const directRefunds = allTxs
+            .filter(p => p.type === 'EXPENSE' && (p.reference_type === 'SALES_RETURN_REFUND' || p.reference_type === 'SALES_REFUND'))
+            .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+        let returnedAmount = 0;
+        let creditedAmount = 0;
+        let settledRefundAmount = 0;
+        if (this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummary === 'function') {
+            const summary = await this.salesReturnService.getOrderReturnFinancialSummary(order.id, manager);
+            returnedAmount = Number(summary.returned_amount || 0);
+            creditedAmount = Number(summary.credited_amount || 0);
+            settledRefundAmount = Number(summary.refunded_amount || 0);
+        }
+
+        const totalRefundedOrCredited = Math.max(directRefunds, settledRefundAmount) + creditedAmount;
+        const netPaid = Math.max(0, grossPaid - totalRefundedOrCredited);
+        const netOrderTotal = Math.max(0, Number(order.total_amount || 0) - returnedAmount);
+
         let payment_status = PaymentStatus.UNPAID;
-        if (paid_amount >= Number(order.total_amount) && Number(order.total_amount) > 0) {
+        if (netOrderTotal > 0) {
+            if (netPaid >= netOrderTotal) {
+                payment_status = PaymentStatus.PAID;
+            } else if (netPaid > 0) {
+                payment_status = PaymentStatus.PARTIAL_PAID;
+            }
+        } else if (grossPaid > 0) {
             payment_status = PaymentStatus.PAID;
-        } else if (paid_amount > 0) {
-            payment_status = PaymentStatus.PARTIAL_PAID;
         }
 
         if (order.payment_status !== payment_status) {
             order.payment_status = payment_status;
-            await this.orderRepo.save(order);
+            await orderRepo.save(order);
         }
     }
 
@@ -330,10 +360,16 @@ export class FinanceService {
             });
         });
         const costBreakdowns = await this.productsService.getCostBreakdowns(Array.from(productIds));
+        const returnFinancialMap =
+            this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummaryMap === 'function'
+                ? await this.salesReturnService.getOrderReturnFinancialSummaryMap(sos.map(s => s.id))
+                : new Map();
 
         const results = sos.map(so => {
-            let totalIncome = 0;
-            let totalExpense = 0;
+            let grossIncome = 0;
+            let grossExpense = 0;
+            let reversedCogsFromTx = 0;
+            let refundedFromTx = 0;
             const relatedTransactions: any[] = [];
 
             for (const t of transactions) {
@@ -356,13 +392,24 @@ export class FinanceService {
                 }
 
                 if (allocatedAmount > 0) {
-                    if (t.type === 'INCOME') totalIncome += allocatedAmount;
-                    if (t.type === 'EXPENSE') totalExpense += allocatedAmount;
+                    const isCogsReversal = t.reference_type === 'SALES_RETURN_COGS_REVERSAL';
+                    const isReturnRefund = t.reference_type === 'SALES_RETURN_REFUND' || t.reference_type === 'SALES_REFUND';
+
+                    if (isCogsReversal) {
+                        reversedCogsFromTx += allocatedAmount;
+                    } else if (isReturnRefund) {
+                        refundedFromTx += allocatedAmount;
+                    } else if (t.type === 'INCOME') {
+                        grossIncome += allocatedAmount;
+                    } else if (t.type === 'EXPENSE') {
+                        grossExpense += allocatedAmount;
+                    }
 
                     // Phân loại expense group
                     const catName = (t.category?.name || '').toLowerCase();
                     let expenseGroup = 'OTHER';
-                    if (catName.includes('npl') || catName.includes('nguyên') || catName.includes('vật liệu')) expenseGroup = 'NPL';
+                    if (isCogsReversal) expenseGroup = 'COGS_REVERSAL';
+                    else if (catName.includes('npl') || catName.includes('nguyên') || catName.includes('vật liệu')) expenseGroup = 'NPL';
                     else if (catName.includes('gia công')) expenseGroup = 'ROUTING';
                     else if (catName.includes('vận chuyển') || catName.includes('logistic')) expenseGroup = 'LOGISTIC';
 
@@ -370,12 +417,13 @@ export class FinanceService {
                     relatedTransactions.push({
                         id: t.id,
                         date: t.date,
-                        type: t.type,
+                        type: isCogsReversal ? 'EXPENSE' : isReturnRefund ? 'INCOME' : t.type,
                         amount: Number(t.amount),
-                        allocated_amount: allocatedAmount,
+                        allocated_amount: (isCogsReversal || isReturnRefund) ? -allocatedAmount : allocatedAmount,
                         description: t.description || '',
                         partner_name: t.partner_name || '',
                         reference_code: t.reference_code || '',
+                        reference_type: t.reference_type || '',
                         category_name: t.category?.name || '',
                         category_color: t.category?.color || '',
                         vat_invoice_code: t.vat_invoice_code || '',
@@ -383,7 +431,9 @@ export class FinanceService {
                         is_accounting: t.is_accounting || false,
                         accounting_note: t.accounting_note || '',
                         created_at: t.created_at,
-                        expense_group: expenseGroup, // NPL, ROUTING, LOGISTIC, OTHER
+                        expense_group: expenseGroup, // NPL, ROUTING, LOGISTIC, COGS_REVERSAL, OTHER
+                        is_reversal: isCogsReversal,
+                        is_refund: isReturnRefund,
                     });
                 }
             }
@@ -415,8 +465,18 @@ export class FinanceService {
                 });
             }
 
+            const retSummary = returnFinancialMap.get(so.id);
+            const returnedAmount = Number(retSummary?.returned_amount || 0);
+            const creditedAmount = Number(retSummary?.credited_amount || 0);
+            const reversedCogs = Math.max(reversedCogsFromTx, Number(retSummary?.reversed_cogs || 0));
+
+            const totalIncome = Math.max(0, grossIncome - refundedFromTx - creditedAmount);
+            const totalExpense = Math.max(0, grossExpense - reversedCogsFromTx);
+            const netOrderAmount = Math.max(0, Number(so.total_amount) - returnedAmount);
+
             const totalExpectedCost = expected_bom_cost + expected_routing_cost + expected_logistic_cost + expected_stock_cost;
-            const expectedProfit = Number(so.total_amount) - totalExpectedCost;
+            const netExpectedCost = Math.max(0, totalExpectedCost - reversedCogs);
+            const expectedProfit = netOrderAmount - netExpectedCost;
 
             // Fix customer_name: fallback sang customer relation nếu customer_name null
             const customerName = so.customer_name || (so.customer ? so.customer.name : '') || '';
@@ -429,6 +489,12 @@ export class FinanceService {
                 customer_name: customerName,
                 status: so.status,
                 total_amount: Number(so.total_amount),
+                net_order_amount: netOrderAmount,
+                returned_amount: returnedAmount,
+                gross_income: grossIncome,
+                refunded_amount: refundedFromTx,
+                credited_amount: creditedAmount,
+                reversed_cogs: reversedCogs,
                 real_income: totalIncome,
                 real_expense: totalExpense,
                 expected_bom_cost,

@@ -17,6 +17,7 @@ import {
   CheckOutlined,
   CloseOutlined,
   DeleteOutlined,
+  DollarOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -31,6 +32,7 @@ import {
   RETURN_STATUS_META,
   SalesReturnStatus,
 } from '../../utils/salesReturnHelper';
+import SalesReturnAccountingModal from './SalesReturnAccountingModal';
 
 interface Props {
   salesOrderId?: number;
@@ -52,6 +54,10 @@ const SalesReturnListPanel: React.FC<Props> = ({
 
   const { canCreate, canUpdate, canDelete } = usePermission('SALES');
   const { canUpdate: canApproveReturn } = usePermission('SALES_RETURN_APPROVE');
+  const { canUpdate: canFinanceUpdate } = usePermission('FINANCE');
+
+  // Accounting modal state
+  const [accountingReturnId, setAccountingReturnId] = useState<number | null>(null);
 
   // Approve modal state
   const [approveTarget, setApproveTarget] = useState<any>(null);
@@ -255,13 +261,31 @@ const SalesReturnListPanel: React.FC<Props> = ({
     {
       title: 'Trạng thái',
       dataIndex: 'status',
-      width: 170,
-      render: (status: SalesReturnStatus) => {
+      width: 190,
+      render: (status: SalesReturnStatus, r: any) => {
         const meta = RETURN_STATUS_META[status] || {
           label: status,
           color: 'default',
         };
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+        return (
+          <div>
+            <Tag color={meta.color}>{meta.label}</Tag>
+            {r.has_pending_vat && (
+              <div style={{ marginTop: 2 }}>
+                <Tag color="red" style={{ fontSize: 10 }}>
+                  Cần xử lý VAT
+                </Tag>
+              </div>
+            )}
+            {r.settlement_status === 'SETTLED' && (
+              <div style={{ marginTop: 2 }}>
+                <Tag color="green" style={{ fontSize: 10 }}>
+                  Đã quyết toán: {Number(r.settled_amount || 0).toLocaleString()} ₫
+                </Tag>
+              </div>
+            )}
+          </div>
+        );
       },
     },
     {
@@ -357,6 +381,17 @@ const SalesReturnListPanel: React.FC<Props> = ({
               </>
             )}
 
+            {r.status === 'RECEIVED' && canFinanceUpdate && (
+              <Button
+                size="small"
+                type="primary"
+                icon={<DollarOutlined />}
+                onClick={() => setAccountingReturnId(r.id)}
+              >
+                Xử lý Kế toán
+              </Button>
+            )}
+
             {canCancelThis && (
               <Button
                 size="small"
@@ -413,7 +448,8 @@ const SalesReturnListPanel: React.FC<Props> = ({
               { label: 'Nháp', value: 'DRAFT' },
               { label: 'Chờ duyệt', value: 'PENDING_APPROVAL' },
               { label: 'Đã duyệt (Chờ nhập kho)', value: 'APPROVED' },
-              { label: 'Đã nhập kho', value: 'RECEIVED' },
+              { label: 'Đã nhập kho (Chờ kế toán)', value: 'RECEIVED' },
+              { label: 'Hoàn tất', value: 'COMPLETED' },
               { label: 'Đã hủy', value: 'CANCELLED' },
             ]}
           />
@@ -613,6 +649,13 @@ const SalesReturnListPanel: React.FC<Props> = ({
           placeholder="Nhập lý do hủy phiếu trả hàng..."
         />
       </Modal>
+
+      <SalesReturnAccountingModal
+        open={Boolean(accountingReturnId)}
+        returnId={accountingReturnId}
+        onClose={() => setAccountingReturnId(null)}
+        onSuccess={handleActionDone}
+      />
     </div>
   );
 };

@@ -26,6 +26,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const canCreateCredit = usePermission('SALES', 'create');
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
     const [history, setHistory] = useState<any[]>([]);
+    const [refundHistory, setRefundHistory] = useState<any[]>([]);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingPayment, setEditingPayment] = useState<any>(null);
@@ -41,8 +42,9 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const fetchHistory = async () => {
         try {
             const res = await api.get(`/sales/${orderCode}/payment-history`);
-            // Chỉ hiển thị phiếu thu (INCOME), không hiển thị phiếu chi
-            setHistory(res.data.filter((item: any) => item.type === 'INCOME'));
+            const allRows = Array.isArray(res.data) ? res.data : [];
+            setHistory(allRows.filter((item: any) => item.type === 'INCOME' && item.reference_type !== 'SALES_RETURN_COGS_REVERSAL'));
+            setRefundHistory(allRows.filter((item: any) => item.type === 'EXPENSE' && (item.reference_type === 'SALES_RETURN_REFUND' || item.reference_type === 'SALES_REFUND')));
         } catch (e) {
             console.error(e);
         }
@@ -64,11 +66,21 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         fetchCompanyConfig();
     }, [orderCode]);
 
-    const realTimePaidAmount = useMemo(() => {
+    const grossPaidAmount = useMemo(() => {
         return Math.round(history.reduce((sum, item) => sum + (item.status === 'COMPLETED' ? (Number(item.amount) || 0) : 0), 0));
     }, [history]);
 
-    const remainingAmount = Math.round(totalAmount - realTimePaidAmount);
+    const refundedTxTotal = useMemo(() => {
+        return Math.round(refundHistory.reduce((sum, item) => sum + (item.status === 'COMPLETED' ? (Number(item.amount) || 0) : 0), 0));
+    }, [refundHistory]);
+
+    const returnedOrderAmount = Math.round(Number(order?.returned_amount || 0));
+    const creditedOrderAmount = Math.round(Number(order?.credited_amount || 0));
+    const totalRefundedAndCredited = Math.max(refundedTxTotal, Math.round(Number(order?.refunded_amount || 0))) + creditedOrderAmount;
+
+    const realTimePaidAmount = Math.max(0, grossPaidAmount - totalRefundedAndCredited);
+
+    const remainingAmount = Math.max(0, Math.round(totalAmount - returnedOrderAmount - realTimePaidAmount));
 
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
         if (!(editingPayment ? canUpdate : canCreate)) return;
@@ -318,6 +330,15 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         />
                     </Col>
                 </Row>
+                {(returnedOrderAmount > 0 || totalRefundedAndCredited > 0) && (
+                    <div style={{ marginTop: 8, padding: '6px 12px', background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 6, fontSize: 12, color: '#d46b08' }}>
+                        <span>Giá trị hàng trả: <b>{returnedOrderAmount.toLocaleString()} đ</b></span>
+                        {' | '}
+                        <span>Đã hoàn tiền/ghi có: <b>{totalRefundedAndCredited.toLocaleString()} đ</b></span>
+                        {' | '}
+                        <span>Đã thu gộp: <b>{grossPaidAmount.toLocaleString()} đ</b></span>
+                    </div>
+                )}
             </div>
 
             <Divider />

@@ -1,18 +1,28 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, forwardRef, BadRequestException } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
-import { CostVisible } from '../auth/cost-visibility';
+import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
+import { SalesReturnService } from '../sales/sales-return.service';
+import { HandleSalesReturnVatDto, SettleSalesReturnDto } from '../sales/dto/sales-return.dto';
 
 @Controller('finance')
 @RequiresPackage(PackageKey.FINANCE)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
-@CostVisible({ modules: ['FINANCE'] })
+@CostVisible({
+  modules: ['FINANCE'],
+  keys: [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'],
+})
 export class FinanceController {
-  constructor(private readonly s: FinanceService) { }
+  constructor(
+    private readonly s: FinanceService,
+    @Optional()
+    @Inject(forwardRef(() => SalesReturnService))
+    private readonly salesReturnService?: SalesReturnService,
+  ) { }
 
   @Perm('FINANCE', 'view') @Get('summary') @RequirePermission('FINANCE', 'can_view') getSummary() { return this.s.getSummary(); }
   @Perm('FINANCE', 'view') @Get('categories') @RequirePermission('FINANCE', 'can_view') getCategories() { return this.s.getCategories(); }
@@ -107,5 +117,63 @@ export class FinanceController {
   @Post('payment/fix-mapping')
   fixMapping() {
     return this.s.mapOldTransactions();
+  }
+
+  // --- SALES RETURN ACCOUNTING & VAT ---
+  @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
+  @Get('sales-returns')
+  listSalesReturnsForFinance(
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    if (!this.salesReturnService) {
+      throw new BadRequestException('SalesReturnService chưa sẵn sàng');
+    }
+    return this.salesReturnService.listForFinance({ status, search });
+  }
+
+  @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
+  @Get('sales-returns/:id/settlement-summary')
+  getSalesReturnSettlementSummary(@Param('id', ParseIntPipe) id: number) {
+    if (!this.salesReturnService) {
+      throw new BadRequestException('SalesReturnService chưa sẵn sàng');
+    }
+    return this.salesReturnService.getAccountingSummary(id);
+  }
+
+  @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
+  @Post('sales-returns/:id/settle')
+  settleSalesReturn(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SettleSalesReturnDto,
+    @Req() req: any,
+  ) {
+    if (!this.salesReturnService) {
+      throw new BadRequestException('SalesReturnService chưa sẵn sàng');
+    }
+    const requestKey =
+      (req?.headers?.['x-client-request-id'] as string) || body?.request_key;
+    return this.salesReturnService.settleReturn(
+      id,
+      { ...body, request_key: requestKey },
+      req?.user,
+    );
+  }
+
+  @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
+  @Post('sales-returns/:id/vat')
+  handleSalesReturnVat(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: HandleSalesReturnVatDto,
+    @Req() req: any,
+  ) {
+    if (!this.salesReturnService) {
+      throw new BadRequestException('SalesReturnService chưa sẵn sàng');
+    }
+    return this.salesReturnService.handleReturnVat(id, body, req?.user);
   }
 }
