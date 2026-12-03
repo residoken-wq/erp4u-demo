@@ -720,9 +720,9 @@ export class InventoryService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
-      if (order.status === SO_STATUS.CANCELLED || order.status === SO_STATUS.COMPLETED) {
+      if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
         throw new BadRequestException(
-          order.status === SO_STATUS.CANCELLED
+          order.status === SalesOrderStatus.CANCELLED
             ? 'Không thể xác nhận xuất kho: đơn hàng đã bị hủy (CANCELLED)'
             : 'Không thể xác nhận xuất kho: đơn hàng đã hoàn thành (COMPLETED)',
         );
