@@ -1,5 +1,8 @@
+import type { LedgerAccountSnapshot } from '../cash-account.utils';
 import {
   Entity,
+  Unique,
+  Check,
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
@@ -9,11 +12,14 @@ import {
 export type AccountingPeriodStatus = 'OPEN' | 'LOCKED';
 
 @Entity('accounting_periods')
+@Unique('UQ_accounting_periods_key', ['period_key'])
+@Check('CHK_accounting_periods_status', "\"status\" IN ('OPEN', 'LOCKED')")
+@Check('CHK_accounting_periods_month', '"month" >= 1 AND "month" <= 12')
 export class AccountingPeriod {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_accounting_periods_id' })
   id: number;
 
-  @Column({ type: 'varchar', length: 7, unique: true })
+  @Column({ type: 'varchar', length: 7 })
   period_key: string; // YYYY-MM
 
   @Column({ type: 'int' })
@@ -48,6 +54,9 @@ export class AccountingPeriod {
 
   @Column({ type: 'text', nullable: true })
   reopen_reason: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  ledger_snapshot: LedgerAccountSnapshot[] | null;
 
   @CreateDateColumn()
   created_at: Date;

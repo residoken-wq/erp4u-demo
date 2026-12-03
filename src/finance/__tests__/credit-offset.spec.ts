@@ -224,6 +224,9 @@ describe('FIN-010: Customer Credit Offset & Reversal (P0-PKG8)', () => {
       credits,
       periods,
       audits,
+      orderRepo,
+      customerRepo,
+      periodRepo,
     };
   }
 
@@ -286,6 +289,7 @@ describe('FIN-010: Customer Credit Offset & Reversal (P0-PKG8)', () => {
         customerId: 10,
         amount: 400000,
         date: '2026-12-03',
+        note: 'Cấn trừ từ đơn cũ',
         idempotencyKey: 'req-offset-1',
       },
       { id: 1, username: 'accountant1' },
@@ -293,6 +297,56 @@ describe('FIN-010: Customer Credit Offset & Reversal (P0-PKG8)', () => {
     expect(dup.idempotent).toBe(true);
     expect(customers[0].credit_balance).toBe(100000);
     expect(transactions).toHaveLength(1);
+  });
+
+  it('serializes both credit writers by period, then customer, then order', async () => {
+    const { financeService, orderRepo, customerRepo, periodRepo } = setupCreditEnv();
+    const locked = (mock: jest.Mock) => mock.mock.calls.findIndex(([options]) => options.lock);
+    const firstLock = (mock: jest.Mock) => mock.mock.invocationCallOrder[locked(mock)];
+    const expectOrder = () => {
+      expect(firstLock(periodRepo.findOne)).toBeLessThan(firstLock(customerRepo.findOne));
+      expect(firstLock(customerRepo.findOne)).toBeLessThan(firstLock(orderRepo.findOne));
+    };
+    const offset = await financeService.applyCreditOffset({ orderId: 101, amount: 10, date: '2026-12-03' });
+    expectOrder();
+    for (const repo of [orderRepo, customerRepo, periodRepo]) repo.findOne.mockClear();
+    await financeService.reverseCreditOffset(offset.credit.id, { date: '2027-01-03', reason: 'Demo' });
+    expectOrder();
+  });
+
+  it('accepts matching retries after lock and rejects reuse with a different SO, operation, or payload', async () => {
+    const { financeService, orders, periods, transactions } = setupCreditEnv();
+    orders[1].status = SalesOrderStatus.SO_PENDING;
+    const data = { orderId: 101, amount: 10, date: '2026-12-03', note: 'Demo', idempotencyKey: 'offset-1' };
+    const offset = await financeService.applyCreditOffset(data);
+    periods[1].status = 'LOCKED';
+    await expect(financeService.applyCreditOffset(data)).resolves.toMatchObject({ idempotent: true });
+    for (const change of [{ orderId: 102 }, { amount: 11 }, { note: 'Different' }, { date: undefined }]) {
+      await expect(financeService.applyCreditOffset({ ...data, ...change })).rejects.toThrow(/idempotency/);
+    }
+    await expect(financeService.reverseCreditOffset(offset.credit.id, {
+      date: '2027-01-02', reason: 'Demo', idempotencyKey: data.idempotencyKey,
+    })).rejects.toThrow(/idempotency/);
+    const reversal = { date: '2027-01-02', reason: 'Demo', idempotencyKey: 'reverse-1' };
+    await financeService.reverseCreditOffset(offset.credit.id, reversal);
+    periods.push({ id: 3, period_key: '2027-01', status: 'LOCKED' } as AccountingPeriod);
+    await expect(financeService.reverseCreditOffset(offset.credit.id, reversal)).resolves.toMatchObject({ idempotent: true });
+    await expect(financeService.reverseCreditOffset(offset.credit.id, {
+      ...reversal, reason: 'Different',
+    })).rejects.toThrow(/idempotency/);
+    expect(transactions).toHaveLength(2);
+  });
+
+  it('rejects fractional cents and an offset one cent over the remaining debt', async () => {
+    const { financeService, orders, transactions } = setupCreditEnv();
+    orders[0].total_amount = 100;
+    const data = { orderId: 101, date: '2026-12-03' };
+    await expect(financeService.applyCreditOffset({ ...data, amount: 99.999 })).rejects.toThrow(BadRequestException);
+    await expect(financeService.applyCreditOffset({ ...data, amount: 100.01 })).rejects.toThrow(BadRequestException);
+    expect(transactions).toHaveLength(0);
+    await expect(financeService.applyCreditOffset({ ...data, amount: 100 })).resolves.toMatchObject({
+      order: { paid_amount: 100, payment_status: PaymentStatus.PAID },
+    });
   });
 
   it('validates same customer, non-cancelled SO, sufficient balance, and debt cap', async () => {

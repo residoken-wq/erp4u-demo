@@ -87,6 +87,8 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     const purchasingService: any = {
       getPOByCode: jest.fn().mockResolvedValue({ supplier_id: 8, supplier: { name: 'NCC Demo' } }),
       getPOById: jest.fn().mockResolvedValue(null),
+      lockPaymentOrders: jest.fn().mockResolvedValue({ locked: new Map(), byRef: new Map() }),
+      updatePayments: jest.fn(),
       updatePayment: jest.fn(),
       updatePaymentById: jest.fn(),
     };

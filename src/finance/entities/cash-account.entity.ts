@@ -1,5 +1,7 @@
 import {
   Entity,
+  Unique,
+  Check,
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
@@ -8,11 +10,13 @@ import {
 import { CashAccountType } from '../cash-account.utils';
 
 @Entity('cash_accounts')
+@Unique('UQ_cash_accounts_code', ['code'])
+@Check('CHK_cash_accounts_type', "\"type\" IN ('CASH', 'BANK', 'UNCLASSIFIED')")
 export class CashAccount {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_cash_accounts_id' })
   id: number;
 
-  @Column({ type: 'varchar', length: 64, unique: true })
+  @Column({ type: 'varchar', length: 64 })
   code: string;
 
   @Column({ type: 'varchar', length: 200 })

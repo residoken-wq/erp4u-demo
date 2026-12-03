@@ -203,7 +203,10 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
     };
 
     const periodRepo: any = {
-      find: jest.fn(async () => [...periods]),
+      find: jest.fn(async (options?: any) => periods
+        .filter(period => !options?.where?.status || matchWhere(period, options.where))
+        .filter(period => !options?.where?.period_key?.value || period.period_key <= options.where.period_key.value)
+        .sort((a, b) => b.period_key.localeCompare(a.period_key))),
       findOne: jest.fn(async ({ where }: any) => periods.find((p) => matchWhere(p, where)) ?? null),
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (p) => {
@@ -406,9 +409,29 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
       purchasingService,
       transactions,
       periods,
+      accounts,
       audits,
     };
   }
+
+  it('keeps the locked ledger and next opening balance after a historical edit', async () => {
+    const { periodService, cashAccountsService, accounts, transactions } = setupPeriodEnv();
+    await cashAccountsService.allocateTransactions({ transactionIds: [3], targetAccountId: 2 });
+    await periodService.saveReconciliation('2026-11', {
+      items: [{ cash_account_id: 2, actual_closing_balance: 1400000 }],
+    });
+    await periodService.lockPeriod('2026-11', {});
+    accounts[1].initial_balance += 100000;
+    transactions.push({
+      id: 90, type: 'INCOME', status: 'COMPLETED', amount: 100000, date: '2026-10-01', cash_account_id: 2,
+    } as Transaction);
+    const frozen = await periodService.getPeriodDetail('2026-11');
+    expect(frozen.accounts.find(account => account.cash_account_id === 2)).toMatchObject({
+      book_opening_balance: 1000000, book_closing_balance: 1400000, difference_amount: 0,
+    });
+    expect(frozen.totals.closing_balance).toBe(1400000);
+    expect((await cashAccountsService.getLedger({ month: '2026-12' })).totals.opening_balance).toBe(1400000);
+  });
 
   it('blocks period lock when unclassified cash transactions, missing actuals, or balance discrepancies exist, then locks cleanly when reconciled and allows reopen with reason + audit', async () => {
     const { periodService, cashAccountsService, transactions, periods, audits } = setupPeriodEnv();
@@ -530,10 +553,9 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
     await expect(financeService.approveTransaction(2, { cash_account_id: 2 })).rejects.toThrow(/2026-11 đã khóa/i);
     await expect(financeService.approveTransaction(2, { date: '2026-11-29', cash_account_id: 2 })).rejects.toThrow(/2026-11 đã khóa/i);
 
-    // Approving DRAFT tx #2 into OPEN 2026-12 -> ALLOWED
-    const approved = await financeService.approveTransaction(2, { date: '2026-12-03', cash_account_id: 2 });
-    expect(approved.success).toBe(true);
-    expect(approved.transaction?.date).toBe('2026-12-03');
+    await expect(financeService.approveTransaction(2, { date: '2026-12-03', cash_account_id: 2 }))
+      .rejects.toThrow(/2026-11 đã khóa/i);
+    expect(transactions.find(t => t.id === 2)).toMatchObject({ status: 'DRAFT', date: '2026-11-20' });
 
     // 7. SO receipt (createPayment) in locked 2026-11 -> BLOCKED
     await expect(
