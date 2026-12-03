@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 // ERP4U Frontend Application
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Layout, Menu, theme, Button, Avatar, Dropdown, Modal, Form, Input, message, Alert, ConfigProvider } from 'antd';
 import { antdTheme, brandColors } from './theme/brand';
 import type { MenuProps } from 'antd';
@@ -63,6 +63,7 @@ const PriceListsPage = React.lazy(() => import('./pages/PriceListPage'));
 const UsersPage = React.lazy(() => import('./pages/UsersPage'));
 const UserGroupsPage = React.lazy(() => import('./pages/UserGroupsPage'));
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
+const PasswordResetPage = React.lazy(() => import('./pages/PasswordResetPage'));
 const ActivatePage = React.lazy(() => import('./pages/ActivatePage'));
 const InventoryPage = React.lazy(() => import('./pages/InventoryPage'));
 const WarehousesPage = React.lazy(() => import('./pages/inventory/WarehousesPage'));
@@ -193,9 +194,11 @@ const AppShell: React.FC<AppShellProps> = ({
     // Mobile Logic
     const isMobile = useMobile();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const mobileMenuTrigger = useRef<HTMLButtonElement>(null);
 
     // Check Token & Load Permissions
     useEffect(() => {
+        if (/^\/(?:forgot-password|reset-password)\/?$/i.test(window.location.pathname)) return;
         const token = localStorage.getItem('token');
         const userStr = localStorage.getItem('user');
 
@@ -511,6 +514,8 @@ const AppShell: React.FC<AppShellProps> = ({
             )}
             <Routes>
                 <Route path="/login" element={!isAuthenticated ? <LoginPage /> : <Navigate to="/" />} />
+                <Route path="/forgot-password" element={<PasswordResetPage key="forgot" mode="forgot" />} />
+                <Route path="/reset-password" element={<PasswordResetPage key="reset" mode="reset" />} />
                 <Route path="/activate" element={<ActivatePage />} />
                 <Route path="/portal/quote/:uuid" element={<PortalQuotePage />} />
                 <Route path="/portal/po/:uuid" element={<PortalPurchasePage />} />
@@ -541,6 +546,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                     title={<span style={{ fontWeight: 'bold', color: brandColors.navy }}>ERP4U</span>}
                                     placement="left"
                                     onClose={() => setMobileMenuOpen(false)}
+                                    afterOpenChange={open => {
+                                        if (!open) mobileMenuTrigger.current?.focus();
+                                    }}
                                     open={mobileMenuOpen}
                                     bodyStyle={{ padding: 0 }}
                                     width={260}
@@ -558,7 +566,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                 <Header style={{ padding: '0 24px', background: colorBgContainer, borderBottom: '1px solid rgba(39, 47, 114, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     {/* MOBILE BURGER TRIGGER */}
                                     {isMobile ? (
-                                        <Button type="text" icon={<MenuOutlined />} onClick={() => setMobileMenuOpen(true)} style={{ fontSize: '18px', width: 46, height: 46 }} />
+                                        <Button ref={mobileMenuTrigger} type="text" icon={<MenuOutlined />}
+                                            aria-label="Mở menu điều hướng" aria-expanded={mobileMenuOpen}
+                                            onClick={() => setMobileMenuOpen(true)} style={{ fontSize: '18px', width: 46, height: 46 }} />
                                     ) : (
                                         <div /> // Spacer if needed or just justify-end
                                     )}

@@ -9,8 +9,13 @@ import { DemoModeService } from '../common/services/demo-mode.service';
 import { UsageService } from '../common/packages/usage.service';
 import { UserQuotaService } from './user-quota.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
-import { TenantContext } from '../common/tenancy/tenant-context';
 import * as bcrypt from 'bcrypt';
+
+export function assertNewPassword(newPass: unknown): asserts newPass is string {
+  if (!newPass || typeof newPass !== 'string' || newPass.length < 8) {
+    throw new BadRequestException('Mật khẩu mới phải có ít nhất 8 ký tự');
+  }
+}
 
 @Injectable()
 export class UsersService {
@@ -32,40 +37,20 @@ export class UsersService {
     return this.userRepo.find({ relations: ['group'], order: { id: 'DESC' } });
   }
 
-  private readonly sessionUsers = new Map<string, {
-    expiresAt: number;
-    user: Promise<Pick<User, 'id' | 'username' | 'full_name' | 'group_id' | 'is_active'> | null>;
-  }>();
-
-  private sessionKey(id: number) {
-    return `${TenantContext.current().schema}:${id}`;
-  }
-
-  async resolveSessionUser(id: number) {
+  async resolveSessionUser(id: number, version = 0) {
     if (!Number.isSafeInteger(id) || id <= 0) throw new UnauthorizedException();
 
-    const key = this.sessionKey(id);
-    const now = Date.now();
-    let entry = this.sessionUsers.get(key);
-    if (!entry || entry.expiresAt <= now) {
-      if (this.sessionUsers.size >= 10_000) {
-        this.sessionUsers.delete(this.sessionUsers.keys().next().value!);
-      }
-      entry = {
-        expiresAt: now + 30_000,
-        user: this.userRepo.findOne({
-          where: { id },
-          select: { id: true, username: true, full_name: true, group_id: true, is_active: true },
-        }),
-      };
-      this.sessionUsers.set(key, entry);
-    }
-
-    const user = await entry.user.catch((error) => {
-      if (this.sessionUsers.get(key) === entry) this.sessionUsers.delete(key);
-      throw error;
+    // Read the current version on every JWT validation, including across app instances.
+    const user = await this.userRepo.findOne({
+      where: { id },
+      select: {
+        id: true, username: true, full_name: true, group_id: true,
+        is_active: true, session_version: true,
+      },
     });
-    if (!user || user.is_active === false) throw new UnauthorizedException();
+    if (!user || user.is_active === false || (user.session_version ?? 0) !== version) {
+      throw new UnauthorizedException();
+    }
     return { id, userId: id, username: user.username, full_name: user.full_name, groupId: user.group_id };
   }
 
@@ -178,19 +163,20 @@ export class UsersService {
       if (!user.is_active && fields.is_active === true) await this.quotaService?.assertQuota(manager);
 
       const changes = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+      if ((fields.email !== undefined && fields.email !== user.email) || fields.is_active === false) {
+        changes.password_reset_hash = null;
+        changes.password_reset_expires_at = null;
+      }
       if (Object.keys(changes).length) await repo.update(id, changes);
       return repo.findOne({ where: { id }, relations: ['group'] });
     };
 
-    const updated = await (this.dataSource?.transaction ? this.dataSource.transaction(execute) : execute());
-    this.sessionUsers.delete(this.sessionKey(id));
-    return updated;
+    return this.dataSource?.transaction ? this.dataSource.transaction(execute) : execute();
   }
 
   async deleteUser(id: number, actor?: any) {
     const user = await this.userRepo.findOne({ where: { id } });
     if (!user) {
-      this.sessionUsers.delete(this.sessionKey(id));
       return;
     }
     if (this.demoModeService.isDemoMode() && this.demoModeService.isDemoUser(user.username)) {
@@ -199,9 +185,7 @@ export class UsersService {
     if (user.username === 'admin') {
       throw new ForbiddenException('Không thể xóa tài khoản admin');
     }
-    const deleted = await this.userRepo.delete(id);
-    this.sessionUsers.delete(this.sessionKey(id));
-    return deleted;
+    return this.userRepo.delete(id);
   }
 
   async changePassword(id: number, data: any, actor?: any) {
@@ -224,9 +208,7 @@ export class UsersService {
     const newPass = typeof data === 'string' ? data : data?.password;
     const currentPass = typeof data === 'object' ? data?.current_password : undefined;
 
-    if (!newPass || typeof newPass !== 'string' || newPass.length < 8) {
-      throw new BadRequestException('Mật khẩu mới phải có ít nhất 8 ký tự');
-    }
+    assertNewPassword(newPass);
 
     if (actor) {
       const isSelf = Number(id) === Number(actor.id);
@@ -389,7 +371,7 @@ export class UsersService {
     }
     const normalized = username.trim().toLowerCase();
     return this.userRepo.createQueryBuilder('user')
-      .addSelect('user.password')
+      .addSelect(['user.password', 'user.session_version'])
       .leftJoinAndSelect('user.group', 'group')
       .leftJoinAndSelect('group.permissions', 'permissions') // Lấy danh sách quyền
       .where('LOWER(user.username) = LOWER(:u)', { u: normalized })
@@ -401,7 +383,11 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id }, relations: ['group', 'group.permissions'] });
   }
 
-  async updatePasswordHash(userId: number, passwordHash: string): Promise<void> {
-    await this.userRepo.update(userId, { password: passwordHash });
+  async updatePasswordHash(userId: number, passwordHash: string, previousPassword?: string): Promise<void> {
+    await this.userRepo.update(previousPassword === undefined ? userId : { id: userId, password: previousPassword }, {
+      password: passwordHash,
+      password_reset_hash: null,
+      password_reset_expires_at: null,
+    });
   }
 }

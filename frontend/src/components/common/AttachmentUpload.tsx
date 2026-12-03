@@ -8,6 +8,7 @@ import api from '../../utils/api';
 interface Props {
     value?: string[]; // Array of file URLs
     onChange?: (urls: string[]) => void;
+    onUploadingChange?: (uploading: boolean) => void;
     maxFiles?: number;
     title?: string;
     allowDelete?: boolean; // Allow removing the attachment from the document
@@ -17,6 +18,7 @@ interface Props {
 const AttachmentUpload: React.FC<Props> = ({
     value = [],
     onChange,
+    onUploadingChange,
     maxFiles = 5,
     title = "Đính kèm chứng từ",
     allowDelete = true, // Default: allow delete
@@ -50,6 +52,7 @@ const AttachmentUpload: React.FC<Props> = ({
         formData.append('source', 'erp'); // Prevent CMS from showing ERP attachments
 
         setUploading(true);
+        onUploadingChange?.(true);
         try {
             const res = await api.post('/upload/file', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
@@ -64,6 +67,7 @@ const AttachmentUpload: React.FC<Props> = ({
             onError(err);
         } finally {
             setUploading(false);
+            onUploadingChange?.(false);
         }
     };
 
@@ -103,6 +107,9 @@ const AttachmentUpload: React.FC<Props> = ({
         // NestJS useStaticAssets serves files at /uploads/ WITHOUT the /api prefix
         // API_URL = 'https://localhost:3000/api' -> Base URL = 'https://localhost:3000'
         const baseUrl = API_URL.replace('/api', '');
+        if (path.startsWith('/uploads/')) {
+            return `${baseUrl}${path.split('/').map(encodeURIComponent).join('/')}`;
+        }
         return `${baseUrl}/uploads/${encodeURIComponent(filename)}`;
     };
 

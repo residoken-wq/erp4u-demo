@@ -303,6 +303,13 @@ export class SalesController {
     update(@Param('id') id: number, @Body() b: any) {
         return this.s.update(Number(id), b);
     }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/confirm')
+    confirmOrder(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+        return this.s.confirmOrder(id, req.user);
+    }
     // ------------------------------------------
 
     @Perm('SALES', 'create')

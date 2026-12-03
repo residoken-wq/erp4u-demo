@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, forwardRef, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, EntityManager } from 'typeorm';
+import { Repository, In, IsNull, Between, EntityManager } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from './entities/goods-receipt.entity';
@@ -41,6 +41,11 @@ import {
 } from './inventory-lock.helper';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
+import {
+  DeliveryExportLineInput,
+  ExportComponentSnapshotInput,
+  SalesReturnSourceService,
+} from '../sales/sales-return-source.service';
 // Giá trị trạng thái PFO (gói PRODUCTION) — dùng chuỗi để không import entity chéo gói (module-boundaries).
 const PfoStatus = {
   DRAFT: 'DRAFT',
@@ -79,6 +84,7 @@ export class InventoryService {
     @Inject(forwardRef(() => FinanceService)) private financeService: FinanceService,
     @Inject(forwardRef(() => PlanningService)) private planningService: PlanningService,
     @Optional() private warehousesService?: WarehousesService,
+    @Optional() @Inject(forwardRef(() => SalesReturnSourceService)) private salesReturnSourceService?: SalesReturnSourceService,
   ) { }
 
   // --- SHIPPING CARRIER MANAGEMENT ---
@@ -1032,12 +1038,33 @@ export class InventoryService {
       const effectiveWarehouse = typeof requestedWarehouse === 'string' ? requestedWarehouse.trim() : '';
       await this.assertWarehouseInTx(effectiveWarehouse, 'PRODUCT', manager);
 
+      const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
+      const hasReleasedApproval = (line: SalesOrderItem) =>
+        line.booking_status === BookingStatus.TEMPORARY || line.booking_status === BookingStatus.EXPIRED;
+      const exportedBefore = orderItems.some(hasReleasedApproval) ? await deliveries.find({
+        where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
+        relations: ['items'],
+      }) : [];
+      const exportedBySkuBefore = new Map<string, number>();
+      for (const { items } of exportedBefore) {
+        for (const item of items) {
+          exportedBySkuBefore.set(item.sku, (exportedBySkuBefore.get(item.sku) ?? 0) + Number(item.quantity));
+        }
+      }
+
       // C6: Resolve toàn bộ SKU / thành phần combo trước và khoá Master + InventoryStock theo thứ tự chuẩn
       const resolvedLines: Array<{
         item: any;
         product: Product;
         quantity: number;
-        stockItems: Array<{ id: number; quantity: number }>;
+        stockItemMeta: Array<{
+          id: number;
+          quantity: number;
+          sku: string;
+          isComboComponent: boolean;
+          comboRatio: number;
+          costPrice: number;
+        }>;
       }> = [];
       for (const item of delivery.items || []) {
         if (!item.sku) continue;
@@ -1048,21 +1075,33 @@ export class InventoryService {
         if (!product) throw new BadRequestException(`Không tìm thấy sản phẩm ${item.sku}`);
         const components = product.components;
         const quantity = Number(item.quantity);
-        const stockItems = components?.length
-          ? components.flatMap((component) =>
-              component.child_product
-                ? [{ id: component.child_product.id, quantity: quantity * Number(component.quantity) }]
-                : [],
-            )
-          : [{ id: product.id, quantity }];
-        resolvedLines.push({ item, product, quantity, stockItems });
+        const stockItemMeta = components?.length
+          ? components.flatMap(component => component.child_product
+            ? [{
+                id: component.child_product.id,
+                quantity: quantity * Number(component.quantity),
+                sku: component.child_product.sku || item.sku,
+                isComboComponent: true,
+                comboRatio: Number(component.quantity),
+                costPrice: Number(component.child_product.cost_price || 0),
+              }]
+            : [])
+          : [{
+              id: product.id,
+              quantity,
+              sku: product.sku || item.sku,
+              isComboComponent: false,
+              comboRatio: 1,
+              costPrice: Number(product.cost_price || 0),
+            }];
+        resolvedLines.push({ item, product, quantity, stockItemMeta });
       }
 
       const allMasterTargets: MasterLockTarget[] = resolvedLines.flatMap((r) =>
-        r.stockItems.map((si) => ({ itemType: 'PRODUCT' as const, itemId: Number(si.id) })),
+        r.stockItemMeta.map((si) => ({ itemType: 'PRODUCT' as const, itemId: Number(si.id) })),
       );
       const allStockTargets: StockLockTarget[] = resolvedLines.flatMap((r) =>
-        r.stockItems.map((si) => ({
+        r.stockItemMeta.map((si) => ({
           warehouseCode: effectiveWarehouse,
           itemType: 'PRODUCT' as const,
           itemId: Number(si.id),
@@ -1074,11 +1113,24 @@ export class InventoryService {
       }
 
       let totalCogs = 0;
+      const exportLines: DeliveryExportLineInput[] = [];
       for (const resolved of resolvedLines) {
-        const { item, product, quantity, stockItems } = resolved;
+        const { item, product, quantity, stockItemMeta } = resolved;
         try {
-          for (const stockItem of stockItems) {
-            await this.adjustStock(
+          const bookingLines = orderItems.filter(line => line.sku === item.sku);
+          let approvedQuantity = quantity;
+          if (bookingLines.some(hasReleasedApproval)) {
+            // A reverted line already released its approved stock. Only consume the
+            // remaining approved quantity from other confirmed lines for this SKU.
+            const confirmed = bookingLines.filter(line => line.booking_status === BookingStatus.CONFIRMED)
+              .reduce((sum, line) => sum + Number(line.booked_quantity || 0), 0);
+            const exported = exportedBySkuBefore.get(item.sku) ?? 0;
+            approvedQuantity = Math.min(quantity, Math.max(0, confirmed - exported));
+            exportedBySkuBefore.set(item.sku, exported + quantity);
+          }
+          const recordedComponents: ExportComponentSnapshotInput[] = [];
+          for (const stockItem of stockItemMeta) {
+            const history = await this.adjustStock(
               'EXPORT', 'PRODUCT', stockItem.id, stockItem.quantity, delivery.code,
               `Xuất ${item.sku} (Đơn ${order.order_code})`, effectiveWarehouse, updated_by, manager,
             );
@@ -1086,21 +1138,51 @@ export class InventoryService {
               .update()
               .set({
                 booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :quantity)',
-                approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :quantity)',
+                ...(approvedQuantity > 0 && {
+                  approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :approvedQuantity)',
+                }),
               })
-              .where('id = :id', stockItem)
+              .where('id = :id', { id: stockItem.id, quantity: stockItem.quantity })
+              .setParameter('approvedQuantity', approvedQuantity * stockItem.comboRatio)
               .execute();
+
+            recordedComponents.push({
+              componentProductId: stockItem.id,
+              componentSku: stockItem.sku,
+              isComboComponent: stockItem.isComboComponent,
+              comboRatio: stockItem.comboRatio,
+              componentQuantity: stockItem.quantity,
+              componentUnitCostHint: stockItem.costPrice,
+              stockHistoryId: history?.id ?? null,
+            });
           }
           totalCogs += quantity * Number(product.cost_price || 0);
+          exportLines.push({
+            deliveryItemId: (item as any).id ?? null,
+            sku: item.sku,
+            soldQuantity: quantity,
+            productId: product.id,
+            soldUnitCost: Number(product.cost_price || 0),
+            components: recordedComponents,
+          });
         } catch (e) {
           throw new BadRequestException(`Lỗi xuất kho ${item.sku}: ${e.message}`);
         }
       }
 
+      if (this.salesReturnSourceService && exportLines.length > 0) {
+        await this.salesReturnSourceService.recordDeliveryExport(manager, {
+          orderId: order.id,
+          deliveryId: delivery.id,
+          deliveryCode: delivery.code,
+          warehouseCode: effectiveWarehouse,
+          lines: exportLines,
+        });
+      }
+
       await deliveries.update(deliveryId, { status: 'SHIPPED' });
       delivery.status = 'SHIPPED';
       if (order.status !== SalesOrderStatus.COMPLETED && order.status !== SalesOrderStatus.CANCELLED) {
-        const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
         const exported = await deliveries.find({
           where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
           relations: ['items'],
@@ -1758,7 +1840,8 @@ export class InventoryService {
     return { success: true, message: 'Đã xóa phiếu xuất kho' };
   }
 
-  // ==========================================================
+  // ===================================================  }
+
   // --- PRODUCTION ORDER INTEGRATION HELPERS (PRD-019/028) ---
   // ==========================================================
 
@@ -2718,5 +2801,39 @@ export class InventoryService {
       result[Number(r.item_id)] = Number(r.quantity || 0);
     }
     return result;
+  }
+
+  async getExportStockHistoryByReferenceCodes(
+    referenceCodes: string[],
+    manager?: EntityManager,
+  ): Promise<StockHistory[]> {
+    if (!referenceCodes || referenceCodes.length === 0) return [];
+    const repo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+    return repo.find({
+      where: {
+        type: 'EXPORT',
+        item_type: 'PRODUCT',
+        reference_code: In(referenceCodes),
+      },
+      order: { id: 'ASC' },
+    });
+  }
+
+  async getPosCheckoutStockHistories(
+    fromDate: Date,
+    toDate: Date,
+    manager?: EntityManager,
+  ): Promise<StockHistory[]> {
+    const repo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+    return repo.find({
+      where: {
+        type: 'EXPORT',
+        item_type: 'PRODUCT',
+        reference_code: 'POS-CHECKOUT',
+        warehouse: 'KHO_TP',
+        created_at: Between(fromDate, toDate),
+      },
+      order: { id: 'ASC' },
+    });
   }
 }

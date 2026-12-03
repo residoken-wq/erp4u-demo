@@ -40,6 +40,11 @@ import { buildPortalQuoteUrl } from '../common/utils/url.util';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission, assertAnyPermission } from '../auth/rbac-assert.helper';
+import {
+    ExportComponentSnapshotInput,
+    PosExportLineInput,
+    SalesReturnSourceService,
+} from './sales-return-source.service';
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
@@ -116,6 +121,8 @@ export class SalesService {
         private readonly permCache?: PermissionCacheService,
         @Optional()
         private readonly dataSource?: DataSource,
+        @Optional()
+        private readonly salesReturnSourceService?: SalesReturnSourceService,
     ) { }
 
 
@@ -433,6 +440,7 @@ export class SalesService {
                 customerId = null;
             }
 
+            const posExportComponentsByIdx: ExportComponentSnapshotInput[][] = [];
             // Deduct stock in KHO_TP and check available stock (physical - approved_booking_stock - non-expired TEMPORARY bookings)
             const tempBookingsMap = allowNegative
                 ? new Map<number, number>()
@@ -457,6 +465,7 @@ export class SalesService {
 
             for (const itemData of orderItemsData) {
                 const prod = itemData.product;
+                const capturedComponents: ExportComponentSnapshotInput[] = [];
                 if (prod.product_type === 'COMBO') {
                     const components = await this.productsService.getComboComponents(prod.sku);
                     for (const comp of components) {
@@ -467,10 +476,19 @@ export class SalesService {
                                 reqQty,
                                 `Sản phẩm combo thành phần ${comp.child_product.name || comp.child_product.sku}`,
                             );
-                            await this.inventoryService.adjustStock(
+                            const history = await this.inventoryService.adjustStock(
                                 'EXPORT', 'PRODUCT', comp.child_product.id, reqQty,
                                 'POS-CHECKOUT', `Bán lẻ POS Combo ${prod.sku}`, 'KHO_TP', actor?.username || 'POS', manager
                             );
+                            capturedComponents.push({
+                                componentProductId: comp.child_product.id,
+                                componentSku: comp.child_product.sku || prod.sku,
+                                isComboComponent: true,
+                                comboRatio: Number(comp.quantity),
+                                componentQuantity: reqQty,
+                                componentUnitCostHint: Number(comp.child_product.cost_price || 0),
+                                stockHistoryId: (history as any)?.id ?? null,
+                            });
                         }
                     }
                 } else {
@@ -479,11 +497,21 @@ export class SalesService {
                         itemData.quantity,
                         `Sản phẩm ${prod.name || prod.sku}`,
                     );
-                    await this.inventoryService.adjustStock(
+                    const history = await this.inventoryService.adjustStock(
                         'EXPORT', 'PRODUCT', prod.id, itemData.quantity,
                         'POS-CHECKOUT', `Bán lẻ POS`, 'KHO_TP', actor?.username || 'POS', manager
                     );
+                    capturedComponents.push({
+                        componentProductId: prod.id,
+                        componentSku: prod.sku,
+                        isComboComponent: false,
+                        comboRatio: 1,
+                        componentQuantity: itemData.quantity,
+                        componentUnitCostHint: Number(prod.cost_price || 0),
+                        stockHistoryId: (history as any)?.id ?? null,
+                    });
                 }
+                posExportComponentsByIdx.push(capturedComponents);
             }
 
             const orderCode = await this.generateOrderCode('SO');
@@ -520,8 +548,30 @@ export class SalesService {
                 subtotal: item.subtotal,
                 position: item.position,
             }));
-            await manager.getRepository(SalesOrderItem).save(orderItems);
-            savedOrder.items = orderItems;
+            const savedOrderItems = await manager.getRepository(SalesOrderItem).save(orderItems);
+            savedOrder.items = savedOrderItems;
+
+            if (this.salesReturnSourceService) {
+                const posExportLines: PosExportLineInput[] = orderItemsData
+                    .map((itemData, idx) => ({
+                        salesOrderItemId: savedOrderItems?.[idx]?.id ?? orderItems[idx]?.id,
+                        sku: itemData.sku,
+                        soldQuantity: Number(itemData.quantity),
+                        productId: itemData.product?.id,
+                        soldUnitCost: Number(itemData.product?.cost_price || 0),
+                        warehouseCode: 'KHO_TP',
+                        components: posExportComponentsByIdx[idx] || [],
+                    }))
+                    .filter((l) => l.components.length > 0 && l.productId);
+
+                if (posExportLines.length > 0) {
+                    await this.salesReturnSourceService.recordPosExport(manager, {
+                        orderId: savedOrder.id,
+                        orderCode: savedOrder.order_code,
+                        lines: posExportLines,
+                    });
+                }
+            }
 
             // Transactions
             const nowStr = new Date().toISOString().split('T')[0];
@@ -1055,6 +1105,41 @@ export class SalesService {
         }
         // Return fresh data with payment info
         return this.findOne(saved.id);
+    }
+
+    async confirmOrder(id: number, actor: { id: number; username: string; full_name?: string }) {
+        if (!Number.isSafeInteger(actor?.id) || actor.id <= 0) {
+            throw new ForbiddenException('Không xác định được người xác nhận');
+        }
+
+        return this.orderRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(SalesOrder);
+            const order = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
+            if (order.status === SalesOrderStatus.QUOTATION || order.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Trạng thái đơn hàng không cho phép xác nhận');
+            }
+            if (!order.confirmed_at) {
+                if (order.status !== SalesOrderStatus.SO_PENDING) {
+                    throw new BadRequestException('Chỉ có thể xác nhận đơn hàng đang chờ xác nhận');
+                }
+                order.confirmed_at = new Date();
+                order.confirmed_by_id = actor.id;
+                order.confirmed_by_name = actor.full_name || actor.username || String(actor.id);
+                await orders.save(order);
+                await this.systemService.logAction(
+                    'SALES_ORDERS', 'CONFIRM_ORDER', 'Xác nhận đơn hàng ' + order.order_code,
+                    actor.id, actor.username, String(order.id),
+                    { old: { confirmed_at: null }, new: { confirmed_at: order.confirmed_at } },
+                    undefined, order.confirmed_by_name, manager,
+                );
+            }
+            return {
+                confirmed_at: order.confirmed_at,
+                confirmed_by_id: order.confirmed_by_id,
+                confirmed_by_name: order.confirmed_by_name,
+            };
+        });
     }
 
     // --- REVISIONS ---
@@ -2718,7 +2803,7 @@ export class SalesService {
         // Pre-fetch all targets for the first month of the range
         const year = start.getFullYear();
         const month = start.getMonth() + 1;
-        const targets = await this.targetRepo.find({ where: { year, month } });
+        const targets = await this.targetRepo.find({ where: { year, month }, order: { id: 'ASC' } });
         const targetMap = new Map(targets.map(t => [t.user_id, t]));
 
         // Aggregate actual revenue by user
@@ -2794,6 +2879,7 @@ export class SalesService {
             salesUsers.push({
                 userId: user.id,
                 userName: (user as any).full_name || (user as any).username,
+                hasTarget: Boolean(target),
                 targetRevenue: Number(target?.target_revenue || 0),
                 targetLeads: target?.target_leads || 0,
                 targetActivities: target?.target_activities || 0,
@@ -3271,18 +3357,38 @@ export class SalesService {
 
     // === SALES TARGETS CRUD ===
     async getTargets(year: number) {
-        return this.targetRepo.find({ where: { year }, relations: ['user'] });
+        return this.targetRepo.find({ where: { year }, relations: ['user'], order: { id: 'DESC' } });
     }
 
     async upsertTarget(data: { user_id: number; year: number; month: number; target_revenue: number; target_leads?: number; target_activities?: number }) {
-        const existing = await this.targetRepo.findOne({
-            where: { user_id: data.user_id, year: data.year, month: data.month }
-        });
-        if (existing) {
-            Object.assign(existing, data);
-            return this.targetRepo.save(existing);
+        const { user_id, year, month, target_revenue, target_leads, target_activities } = data ?? {};
+        if (!Number.isSafeInteger(user_id) || user_id < 1 ||
+            !Number.isInteger(year) || year < 1000 || year > 9999 ||
+            !Number.isInteger(month) || month < 0 || month > 12) {
+            throw new BadRequestException('Nhân viên hoặc kỳ chỉ tiêu không hợp lệ');
         }
-        return this.targetRepo.save(this.targetRepo.create(data));
+        if (!Number.isFinite(target_revenue) || target_revenue < 0 || target_revenue > 9999999999999.99 ||
+            [target_leads, target_activities].some(value => value !== undefined &&
+                (!Number.isInteger(value) || value < 0 || value > 2147483647))) {
+            throw new BadRequestException('Chỉ tiêu phải là số không âm và trong giới hạn cho phép');
+        }
+
+        return this.targetRepo.manager.transaction(async manager => {
+            // The user row serializes writes even when this period has no target row yet.
+            const user = await manager.getRepository(User).findOne({
+                where: { id: user_id }, lock: { mode: 'pessimistic_write' },
+            });
+            if (!user) throw new BadRequestException('Nhân viên không tồn tại');
+
+            const targets = manager.getRepository(SalesTarget);
+            const key = { user_id, year, month };
+            const existing = await targets.findOne({ where: key, order: { id: 'DESC' } });
+            const target = existing ?? targets.create(key);
+            target.target_revenue = target_revenue;
+            if (target_leads !== undefined) target.target_leads = target_leads;
+            if (target_activities !== undefined) target.target_activities = target_activities;
+            return targets.save(target);
+        });
     }
 
     // ============================================================

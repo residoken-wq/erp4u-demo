@@ -7,6 +7,7 @@ import { usePermission } from '../../hooks/usePermission';
 import { getGoodsIssueDeleteBlockReason } from '../../utils/stateGuards';
 import MaterialMatrix from './MaterialMatrix';
 import PfoProcessRouting from './PfoProcessRouting';
+import PfoQcPanel from './PfoQcPanel';
 import PfoGanttChart from './PfoGanttChart';
 import PfoSummaryDashboard from './PfoSummaryDashboard';
 import ProductionStatusTab from './ProductionStatusTab';
@@ -36,6 +37,8 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
     const canCreateDelivery = usePermission('SALES', 'create');
     const canDeleteIssue = usePermission('INVENTORY', 'delete');
     const canUpdateProduction = usePermission('PRODUCTION', 'update');
+    const canViewProduction = usePermission('PRODUCTION', 'view');
+    const canCreateProduction = usePermission('PRODUCTION', 'create');
     const { canViewCost } = usePermission(costModules);
     // --- PO GC BTP Modal State ---
     const [isBtpModalOpen, setIsBtpModalOpen] = React.useState(false);
@@ -695,7 +698,12 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 expandable={{ expandedRowRender: expandedRowRenderItems }}
                             />
                         )
-                    }
+                    },
+                    ...(canViewProduction || canCreateProduction ? [{
+                        key: 'QC',
+                        label: 'Kiểm tra chất lượng',
+                        children: <PfoQcPanel key={selectedPfo.id} pfo={pfoDetails?.id === selectedPfo.id ? pfoDetails : selectedPfo} />,
+                    }] : []),
                 ]} />
             </Card>
 
