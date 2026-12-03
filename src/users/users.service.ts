@@ -251,21 +251,28 @@ export class UsersService {
     }
 
     const isSelf = actor ? Number(id) === Number(actor.id) : false;
-    await this.updatePasswordHash(id, await bcrypt.hash(newPass, 10), undefined, { incrementSessionVersion: true });
+    const passwordHash = await bcrypt.hash(newPass, 10);
+    const result = await this.userRepo.createQueryBuilder().update()
+      .set({
+        password: passwordHash,
+        password_reset_hash: null,
+        password_reset_expires_at: null,
+        session_version: () => '"session_version" + 1',
+      })
+      .where(isSelf ? { id, password: user.password, session_version: user.session_version } : { id })
+      .returning(['session_version'])
+      .execute();
+    const written = result.raw[0];
+    if (!written) throw new BadRequestException('Thông tin tài khoản đã thay đổi. Vui lòng thử lại.');
     const { password, session_version: _sv, ...profile } = user;
     if (isSelf && this.jwtService) {
-      const refreshed = await this.userRepo.findOne({
-        where: { id },
-        select: { id: true, session_version: true },
-      });
-      const nextSessionVersion = refreshed?.session_version ?? ((user.session_version ?? 0) + 1);
       const access_token = this.jwtService.sign({
         username: user.username,
         sub: user.id,
         group_id: user.group?.id ?? user.group_id,
         full_name: user.full_name,
         tid: TenantContext.current().tenantId,
-        sv: nextSessionVersion,
+        sv: written.session_version,
       });
       return { ...profile, access_token };
     }
@@ -411,7 +418,6 @@ export class UsersService {
     userId: number,
     passwordHash: string,
     previousPassword?: string,
-    options?: { incrementSessionVersion?: boolean },
   ): Promise<void> {
     const criteria = previousPassword === undefined ? userId : { id: userId, password: previousPassword };
     const values: Record<string, any> = {
@@ -419,9 +425,6 @@ export class UsersService {
       password_reset_hash: null,
       password_reset_expires_at: null,
     };
-    if (options?.incrementSessionVersion) {
-      values.session_version = () => '"session_version" + 1';
-    }
     await this.userRepo.update(criteria, values);
   }
 }

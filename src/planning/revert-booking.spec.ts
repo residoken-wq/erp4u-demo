@@ -3,6 +3,9 @@ import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { BookingStatus, SalesOrderItem } from '../sales/sales-order-item.entity';
 import { SalesOrder } from '../sales/sales-order.entity';
+import { InventoryStock } from '../inventory/inventory-stock.entity';
+import { InventoryService } from '../inventory/inventory.service';
+import { In } from 'typeorm';
 import { Product } from '../products/product.entity';
 import { ProductionFulfillmentOrder } from './pfo.entity';
 import { PlanningController } from './planning.controller';
@@ -54,6 +57,7 @@ describe('Confirm bookings transaction and partial booking consistency (F-02)', 
         orderItems: any[];
         productsMap: Map<number, any>;
         stocks: Array<{ item_type: string; warehouse_code: string; item_id: number; quantity: number }>;
+        exports?: { items: { sku: string; quantity: number }[] }[];
     }) {
         const callOrder: string[] = [];
         const pfoRepo = {
@@ -114,16 +118,19 @@ describe('Confirm bookings transaction and partial booking consistency (F-02)', 
                 return qb;
             }),
         };
+        const stockRepo = { find: jest.fn().mockResolvedValue(opts.stocks) };
         const repos = new Map<unknown, unknown>([
             [ProductionFulfillmentOrder, pfoRepo],
             [SalesOrder, ordersRepo],
             [SalesOrderItem, itemsRepo],
             [Product, productRepo],
+            [InventoryStock, stockRepo],
+            ['SalesDelivery', { find: jest.fn().mockResolvedValue(opts.exports ?? []) }],
         ]);
         const manager = { getRepository: (entity: unknown) => repos.get(entity) };
         const service = {
             orderItemRepo: { manager: { transaction: (cb: any) => cb(manager) } },
-            inventoryService: { getAllStocks: jest.fn().mockResolvedValue(opts.stocks) },
+            inventoryService: { getProductStocks: InventoryService.prototype.getProductStocks },
             productsService: { update: jest.fn(), getComboComponents: jest.fn().mockResolvedValue([]) },
             invalidateAnalysisCache: jest.fn(),
             applyAtomicBookingApproval: (PlanningService.prototype as any).applyAtomicBookingApproval,
@@ -135,8 +142,33 @@ describe('Confirm bookings transaction and partial booking consistency (F-02)', 
             productRepo,
             itemsRepo,
             service,
+            stockRepo,
         };
     }
+
+    it('queries stock through the transaction manager for only the locked products', async () => {
+        const product = { id: 5, sku: 'A', booking_stock: 4, approved_booking_stock: 0 };
+        const { run, stockRepo } = setupConfirm({
+            orderItems: [{ id: 1, sku: 'A', product, quantity: 8, booked_quantity: 4, booking_status: BookingStatus.TEMPORARY }],
+            productsMap: new Map([[5, product]]),
+            stocks: [],
+        });
+        await run();
+        expect(stockRepo.find).toHaveBeenCalledWith({ where: { item_type: 'PRODUCT', item_id: In([5]) } });
+    });
+
+    it('caps approval at the quantity still to ship after an earlier export', async () => {
+        const product = { id: 5, sku: 'A', booking_stock: 4, approved_booking_stock: 0 };
+        const { run, itemsRepo } = setupConfirm({
+            orderItems: [{ id: 1, sku: 'A', product, quantity: 8, booked_quantity: 4, booking_status: BookingStatus.TEMPORARY }],
+            productsMap: new Map([[5, product]]),
+            stocks: [{ item_type: 'PRODUCT', warehouse_code: 'KHO_TP', item_id: 5, quantity: 10 }],
+            exports: [{ items: [{ sku: 'A', quantity: 6 }] }],
+        });
+        await run();
+        expect(itemsRepo.update).toHaveBeenCalledWith(1, expect.objectContaining({ booked_quantity: 2 }));
+        expect(product).toMatchObject({ booking_stock: 2, approved_booking_stock: 2 });
+    });
 
     it('locks SalesOrder then Products in ascending ID order and updates approved_booking_stock atomically', async () => {
         const productsMap = new Map<number, any>([

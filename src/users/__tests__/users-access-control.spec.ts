@@ -230,6 +230,23 @@ describe('UsersAccessControl (Unit Test)', () => {
   });
 
   describe('UsersService.changePassword security rules', () => {
+    let writePassword: jest.Mock;
+
+    beforeEach(() => {
+      writePassword = jest.fn().mockResolvedValue({ raw: [{ session_version: 1 }] });
+      const readBuilder = mockUserRepo.createQueryBuilder;
+      mockUserRepo.createQueryBuilder = jest.fn(alias => {
+        if (alias) return readBuilder();
+        return {
+          update: jest.fn().mockReturnThis(),
+          set: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          returning: jest.fn().mockReturnThis(),
+          execute: writePassword,
+        };
+      });
+      mockUserRepo.createQueryBuilder.mockReturnValue = value => readBuilder.mockReturnValue(value);
+    });
     const actorStaff = { id: 2, username: 'staff1', groupId: 2 };
     const actorAdmin = { id: 1, username: 'admin', groupId: 1 };
     const actorManager = { id: 10, username: 'manager1', groupId: 3 };
@@ -317,7 +334,7 @@ describe('UsersAccessControl (Unit Test)', () => {
         actorStaff,
       );
       expect(res).toBeDefined();
-      expect(mockUserRepo.update).toHaveBeenCalled();
+      expect(writePassword).toHaveBeenCalled();
     });
 
     it('other user: non-admin without USERS:update gets 403', async () => {
@@ -400,7 +417,7 @@ describe('UsersAccessControl (Unit Test)', () => {
 
       const res = await service.changePassword(4, { password: 'newPassword123' }, actorManager);
       expect(res).toBeDefined();
-      expect(mockUserRepo.update).toHaveBeenCalled();
+      expect(writePassword).toHaveBeenCalled();
     });
 
     it('other user: SYSTEM:update can change password of regular staff and other users (200)', async () => {
@@ -419,7 +436,7 @@ describe('UsersAccessControl (Unit Test)', () => {
 
       const res = await service.changePassword(4, { password: 'newPassword123' }, actorAdmin);
       expect(res).toBeDefined();
-      expect(mockUserRepo.update).toHaveBeenCalled();
+      expect(writePassword).toHaveBeenCalled();
     });
   });
 

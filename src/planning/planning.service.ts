@@ -1,4 +1,5 @@
-import { isExportedDeliveryStatus } from '../sales/delivery-status';
+import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus } from '../sales/delivery-status';
+import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull } from 'typeorm';
@@ -563,7 +564,7 @@ export class PlanningService {
             const orderItems = await itemsRepo.find({
                 where: { order_id: orderId },
                 relations: ['product', 'product.components', 'product.components.child_product'],
-                order: { id: 'ASC' },
+                order: { position: 'ASC', id: 'ASC' },
             });
 
             const targets = orderItems.filter(
@@ -571,18 +572,20 @@ export class PlanningService {
             );
             if (targets.length === 0) return 0;
 
+            const deliveries = manager.getRepository<SalesOrder['deliveries'][number]>('SalesDelivery');
+            const exports = await deliveries.find({
+                where: { order_id: orderId, status: In(EXPORTED_DELIVERY_STATUSES) },
+                relations: ['items'],
+            });
+            const openByLine = getOpenDeliveryQuantities(orderItems, exports);
+
             // Collect and lock affected Product rows in ascending ID order to avoid deadlocks and lost updates.
             const productIds = new Set<number>();
-            const comboComponentsBySku = new Map<string, any[]>();
             for (const item of targets) {
                 const product = item.product;
                 if (!product) continue;
                 if (product.product_type === 'COMBO') {
-                    const components = product.components?.length
-                        ? product.components
-                        : await this.productsService.getComboComponents(product.sku);
-                    comboComponentsBySku.set(product.sku, components);
-                    for (const comp of components) {
+                    for (const comp of product.components ?? []) {
                         if (comp.child_product) productIds.add(comp.child_product.id);
                     }
                 } else {
@@ -601,7 +604,7 @@ export class PlanningService {
             }
 
             // Fetch real stock inside the transaction after acquiring locks.
-            const allStocks = await this.inventoryService.getAllStocks();
+            const allStocks = await this.inventoryService.getProductStocks([...lockedProducts.keys()], manager);
             const stockMap = new Map<number, number>();
             for (const s of allStocks) {
                 if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
@@ -615,12 +618,13 @@ export class PlanningService {
                 const product = item.product;
                 const previousBookedQty = Number(item.booked_quantity || 0);
                 // Re-confirming a reverted line uses the booked_quantity already held in booking_stock.
-                const requestedQty = previousBookedQty > 0 ? previousBookedQty : Number(item.quantity || 0);
+                const openQty = openByLine.get(item) ?? 0;
+                const requestedQty = previousBookedQty > 0 ? Math.min(previousBookedQty, openQty) : openQty;
                 let actualBookedQty = 0;
 
                 if (product) {
                     if (product.product_type === 'COMBO') {
-                        const components = comboComponentsBySku.get(product.sku) ?? [];
+                        const components = product.components ?? [];
                         let minAvailable = Infinity;
                         for (const c of components) {
                             if (c.child_product) {

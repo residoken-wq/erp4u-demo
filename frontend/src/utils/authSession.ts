@@ -4,6 +4,13 @@ export function isPublicAppRoute(pathname: string): boolean {
   return pathname.startsWith('/portal/') || PUBLIC_AUTH_PATH_RE.test(pathname);
 }
 
+export function readAppSession(pathname: string, storage: Pick<Storage, 'getItem'>) {
+  if (isPublicAppRoute(pathname)) return null;
+  const token = storage.getItem('token');
+  const user = storage.getItem('user');
+  return token && user ? { user } : null;
+}
+
 export function clearStoredSession(): void {
   if (typeof localStorage !== 'undefined') {
     try {

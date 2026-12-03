@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Between, EntityManager } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
+import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import { GoodsReceipt, GoodsReceiptStatus } from './entities/goods-receipt.entity';
 import { GoodsReceiptItem } from './entities/goods-receipt-item.entity';
 import { ShippingCarrier } from './entities/shipping-carrier.entity';
@@ -122,6 +123,13 @@ export class InventoryService {
     return stocks;
   }
 
+  async getProductStocks(productIds: number[], manager: EntityManager) {
+    if (productIds.length === 0) return [];
+    return manager.getRepository(InventoryStock).find({
+      where: { item_type: 'PRODUCT', item_id: In(productIds) },
+    });
+  }
+
   async getHistory() {
     return this.historyRepo.find({ order: { created_at: 'DESC' }, take: 100 });
   }
@@ -129,6 +137,12 @@ export class InventoryService {
   async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     if (manager) {
+      if (itemType === 'PRODUCT') {
+        await manager.getRepository(Product).findOne({
+          where: { id: itemId },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
       let stock = await stockRepo.findOne({
         where: { item_type: itemType, item_id: itemId, warehouse_code: warehouseCode },
         lock: { mode: 'pessimistic_write' },
@@ -180,7 +194,10 @@ export class InventoryService {
 
     // 1. Kiểm tra Item Master
     if (itemType === 'PRODUCT') {
-      masterItem = await productRepo.findOne({ where: { id: itemId } });
+      masterItem = await productRepo.findOne({
+        where: { id: itemId },
+        ...(manager && { lock: { mode: 'pessimistic_write' } }),
+      });
       if (!masterItem) throw new BadRequestException('SP không tồn tại');
       itemCode = masterItem.sku;
     } else {
@@ -746,37 +763,61 @@ export class InventoryService {
         where: { id: deliveryId },
         relations: ['items', 'sales_order'],
       });
-      const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
-      const exportedBefore = await deliveries.find({
+      const itemsRepo = manager.getRepository(SalesOrderItem);
+      const orderItems = await itemsRepo.find({ where: { order_id: order.id }, order: { position: 'ASC', id: 'ASC' } });
+      const priorExports = await deliveries.find({
         where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
         relations: ['items'],
       });
-      const exportedBySkuBefore = new Map<string, number>();
-      for (const { items } of exportedBefore) {
-        for (const item of items) {
-          exportedBySkuBefore.set(item.sku, (exportedBySkuBefore.get(item.sku) ?? 0) + Number(item.quantity));
-        }
-      }
-      let totalCogs = 0;
-      const exportLines: DeliveryExportLineInput[] = [];
+      const openByLine = getOpenDeliveryQuantities(orderItems, priorExports);
+      const productsBySku = new Map<string, Product>();
+      const productIds = new Set<number>();
       for (const item of delivery.items) {
-        if (!item.sku) continue;
+        if (!item.sku || productsBySku.has(item.sku)) continue;
         const product = await products.findOne({
           where: { sku: item.sku },
           relations: ['components', 'components.child_product'],
         });
         if (!product) throw new BadRequestException(`Không tìm thấy sản phẩm ${item.sku}`);
+        productsBySku.set(item.sku, product);
+        if (product.components?.length) {
+          for (const component of product.components) {
+            if (component.child_product) productIds.add(component.child_product.id);
+          }
+        } else {
+          productIds.add(product.id);
+        }
+      }
+      for (const id of [...productIds].sort((a, b) => a - b)) {
+        await products.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      }
 
+      let totalCogs = 0;
+      const exportLines: DeliveryExportLineInput[] = [];
+      for (const item of delivery.items) {
+        const product = productsBySku.get(item.sku);
+        if (!product) continue;
         try {
           const components = product.components;
           const quantity = Number(item.quantity);
-          const bookingLines = orderItems.filter(line => line.sku === item.sku);
-          // Only consume the remaining CONFIRMED booked_quantity for this SKU (never over-deduct NONE or partial bookings).
-          const confirmed = bookingLines.filter(line => line.booking_status === BookingStatus.CONFIRMED)
-            .reduce((sum, line) => sum + Number(line.booked_quantity || 0), 0);
-          const exported = exportedBySkuBefore.get(item.sku) ?? 0;
-          const approvedQuantity = Math.min(quantity, Math.max(0, confirmed - exported));
-          exportedBySkuBefore.set(item.sku, exported + quantity);
+          let approvedQuantity = 0;
+          let remaining = quantity;
+          for (const line of orderItems) {
+            if (remaining <= 0) break;
+            if (line.sku !== item.sku) continue;
+            const open = openByLine.get(line) ?? 0;
+            const shipped = Math.min(open, remaining);
+            openByLine.set(line, open - shipped);
+            remaining -= shipped;
+            if (line.booking_status !== BookingStatus.CONFIRMED) continue;
+            const booked = Number(line.booked_quantity || 0);
+            const released = Math.min(shipped, booked);
+            if (released <= 0) continue;
+            const bookedQuantity = booked - released;
+            await itemsRepo.update(line.id, { booked_quantity: bookedQuantity });
+            line.booked_quantity = bookedQuantity;
+            approvedQuantity += released;
+          }
           const stockItemMeta = components?.length
             ? components.flatMap(component => component.child_product
               ? [{
@@ -804,17 +845,17 @@ export class InventoryService {
               'EXPORT', 'PRODUCT', stockItem.id, stockItem.quantity, delivery.code,
               `Xuất ${item.sku} (Đơn ${order.order_code})`, warehouseCode, updated_by, manager,
             );
-            await products.createQueryBuilder()
-              .update()
-              .set({
-                booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :quantity)',
-                ...(approvedQuantity > 0 && {
+            if (approvedQuantity > 0) {
+              await products.createQueryBuilder()
+                .update()
+                .set({
+                  booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :approvedQuantity)',
                   approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :approvedQuantity)',
-                }),
-              })
-              .where('id = :id', stockItem)
-              .setParameter('approvedQuantity', approvedQuantity * meta.comboRatio)
-              .execute();
+                })
+                .where('id = :id', { id: meta.id })
+                .setParameter('approvedQuantity', approvedQuantity * meta.comboRatio)
+                .execute();
+            }
 
             recordedComponents.push({
               componentProductId: meta.id,

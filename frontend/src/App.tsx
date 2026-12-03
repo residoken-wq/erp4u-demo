@@ -16,7 +16,7 @@ import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
-import { PUBLIC_AUTH_PATH_RE, isPublicAppRoute } from './utils/authSession';
+import { isPublicAppRoute, readAppSession } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
 import PackageLockedPage from './pages/PackageLockedPage';
@@ -199,13 +199,10 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Check Token & Load Permissions
     useEffect(() => {
-        if (PUBLIC_AUTH_PATH_RE.test(window.location.pathname)) return;
-        const token = localStorage.getItem('token');
-        const userStr = localStorage.getItem('user');
-
-        if (token && userStr) {
+        const session = readAppSession(window.location.pathname, localStorage);
+        if (session) {
             try {
-                const user = JSON.parse(userStr);
+                const user = JSON.parse(session.user);
                 setIsAuthenticated(true);
                 setCurrentUser(user);
                 const perms = user.permissions || [];

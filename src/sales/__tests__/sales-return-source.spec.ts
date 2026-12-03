@@ -202,7 +202,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         findOne: jest.fn(async () => deliveryRecord),
         findOneOrFail: jest.fn(async () => deliveryRecord),
         update: jest.fn(async (_id, changes) => Object.assign(deliveryRecord, changes)),
-        find: jest.fn(async () => [deliveryRecord]),
+        find: jest.fn(async () => deliveryRecord.status === 'SHIPPED' ? [deliveryRecord] : []),
       };
       const ordersMock = {
         findOne: jest.fn(async () => order),
