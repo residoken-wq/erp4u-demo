@@ -1,0 +1,236 @@
+export interface ParsedStocktakeCsvRow {
+  lineNumber: number;
+  item_type: 'PRODUCT' | 'MATERIAL' | null;
+  code: string;
+  counted_quantity: number | null;
+  note: string;
+  error?: string;
+}
+
+function splitCsvLine(line: string, delimiter: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function round2(v: number): number {
+  return Math.round((v + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Parse stocktake CSV text.
+ * Supports either 4-col (item_type, code, counted_quantity, note)
+ * or exported 7-col sheet (item_type, code, item_name, unit, book_quantity, counted_quantity, note).
+ * Blank counted_quantity => null (not yet counted), "0" => 0 (counted zero).
+ */
+export function parseStocktakeCsv(csvText: string): ParsedStocktakeCsvRow[] {
+  const normalizedText = String(csvText || '').replace(/^\uFEFF/, '');
+  const rawLines = normalizedText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  if (rawLines.length === 0) return [];
+
+  const firstLine = rawLines[0];
+  const delimiter =
+    (firstLine.match(/;/g)?.length || 0) > (firstLine.match(/,/g)?.length || 0)
+      ? ';'
+      : ',';
+
+  const firstCells = splitCsvLine(firstLine, delimiter).map((c) => c.toLowerCase());
+  const looksLikeHeader = firstCells.some((c) =>
+    [
+      'item_type',
+      'type',
+      'loai',
+      'code',
+      'sku',
+      'ma',
+      'counted_quantity',
+      'so_dem',
+      'book_quantity',
+    ].includes(c),
+  );
+
+  let countedColIdx = 2;
+  let noteColIdx = 3;
+  if (looksLikeHeader) {
+    const idxCount = firstCells.findIndex((c) =>
+      ['counted_quantity', 'counted', 'so_dem', 'thuc_te', 'sl_dem'].includes(c),
+    );
+    const idxNote = firstCells.findIndex((c) => ['note', 'ghi_chu'].includes(c));
+    if (idxCount >= 0) countedColIdx = idxCount;
+    else if (firstCells.length >= 6) countedColIdx = 5;
+    if (idxNote >= 0) noteColIdx = idxNote;
+    else if (firstCells.length >= 7) noteColIdx = 6;
+  }
+
+  const startIndex = looksLikeHeader ? 1 : 0;
+  const rows: ParsedStocktakeCsvRow[] = [];
+
+  for (let i = startIndex; i < rawLines.length; i++) {
+    const cells = splitCsvLine(rawLines[i], delimiter);
+    const rawType = (cells[0] || '').trim().toUpperCase();
+    const code = (cells[1] || '').trim();
+    const effectiveCountIdx =
+      !looksLikeHeader && cells.length >= 6 ? 5 : countedColIdx;
+    const effectiveNoteIdx =
+      !looksLikeHeader && cells.length >= 7 ? 6 : noteColIdx;
+
+    const rawCountCell = (cells[effectiveCountIdx] ?? '').trim();
+    const note = (cells[effectiveNoteIdx] ?? '').trim();
+
+    let itemType: 'PRODUCT' | 'MATERIAL' | null = null;
+    if (rawType === 'PRODUCT' || rawType === 'SP') {
+      itemType = 'PRODUCT';
+    } else if (rawType === 'MATERIAL' || rawType === 'NPL') {
+      itemType = 'MATERIAL';
+    }
+
+    let countedQty: number | null = null;
+    let error: string | undefined;
+
+    if (!itemType) {
+      error = `Loại hàng không hợp lệ "${cells[0] || ''}" (dùng PRODUCT/SP hoặc MATERIAL/NPL)`;
+    } else if (!code) {
+      error = 'Thiếu mã SKU / NPL';
+    } else if (rawCountCell !== '') {
+      const parsed = Number(rawCountCell.replace(/,/g, ''));
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        error = `Số đếm không hợp lệ "${rawCountCell}" (phải >= 0)`;
+      } else {
+        countedQty = round2(parsed);
+      }
+    }
+
+    rows.push({
+      lineNumber: i + 1,
+      item_type: itemType,
+      code,
+      counted_quantity: countedQty,
+      note,
+      error,
+    });
+  }
+
+  return rows;
+}
+
+export interface StocktakeClientSummary {
+  totalLines: number;
+  countedLines: number;
+  uncountedLines: number;
+  surplusLines: number;
+  shortageLines: number;
+  matchedLines: number;
+  totalBookQty: number;
+  totalCountedQty: number;
+  totalVarianceQty: number;
+}
+
+export function computeStocktakeClientSummary(
+  lines: Array<{
+    book_quantity?: number | null;
+    counted_quantity?: number | null;
+  }>,
+): StocktakeClientSummary {
+  const list = Array.isArray(lines) ? lines : [];
+  let countedLines = 0;
+  let uncountedLines = 0;
+  let surplusLines = 0;
+  let shortageLines = 0;
+  let matchedLines = 0;
+  let totalBookQty = 0;
+  let totalCountedQty = 0;
+  let totalVarianceQty = 0;
+
+  for (const line of list) {
+    const book = round2(Number(line?.book_quantity ?? 0));
+    totalBookQty += book;
+    const rawCount = line?.counted_quantity;
+    if (rawCount === null || rawCount === undefined || rawCount === ('' as any)) {
+      uncountedLines++;
+    } else {
+      const counted = round2(Number(rawCount));
+      if (Number.isFinite(counted)) {
+        countedLines++;
+        totalCountedQty += counted;
+        const variance = round2(counted - book);
+        totalVarianceQty += variance;
+        if (variance > 0) surplusLines++;
+        else if (variance < 0) shortageLines++;
+        else matchedLines++;
+      } else {
+        uncountedLines++;
+      }
+    }
+  }
+
+  return {
+    totalLines: list.length,
+    countedLines,
+    uncountedLines,
+    surplusLines,
+    shortageLines,
+    matchedLines,
+    totalBookQty: round2(totalBookQty),
+    totalCountedQty: round2(totalCountedQty),
+    totalVarianceQty: round2(totalVarianceQty),
+  };
+}
+
+function escapeCsvCell(val: unknown): string {
+  const text = String(val ?? '');
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+export function buildStocktakeCsvSheet(
+  lines: Array<{
+    item_type: string;
+    item_code?: string | null;
+    item_name?: string | null;
+    unit?: string | null;
+    book_quantity?: number | null;
+    counted_quantity?: number | null;
+    note?: string | null;
+  }>,
+): string {
+  const header = 'item_type,code,item_name,unit,book_quantity,counted_quantity,note';
+  const rows = (lines || []).map((l) =>
+    [
+      l.item_type,
+      l.item_code || '',
+      l.item_name || '',
+      l.unit || '',
+      l.book_quantity ?? 0,
+      l.counted_quantity === null || l.counted_quantity === undefined ? '' : l.counted_quantity,
+      l.note || '',
+    ]
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  return [header, ...rows].join('\n');
+}

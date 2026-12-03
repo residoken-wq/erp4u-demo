@@ -1,0 +1,1174 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Col,
+  DatePicker,
+  Divider,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Row,
+  Select,
+  Space,
+  Statistic,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+} from 'antd';
+import {
+  ArrowLeftOutlined,
+  CheckCircleOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  EyeOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SaveOutlined,
+  SyncOutlined,
+  UploadOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
+import { Link } from 'react-router-dom';
+import dayjs from 'dayjs';
+import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
+import {
+  buildStocktakeCsvSheet,
+  computeStocktakeClientSummary,
+  parseStocktakeCsv,
+} from '../../utils/stocktakeHelpers';
+
+const { Title, Text } = Typography;
+
+interface CountSheetLine {
+  id?: number;
+  warehouse_code: string;
+  item_type: 'PRODUCT' | 'MATERIAL';
+  item_id: number;
+  item_code: string;
+  item_name: string;
+  unit: string;
+  book_quantity: number;
+  counted_quantity: number | null;
+  unit_cost: number;
+  note?: string | null;
+  has_moved_after_snapshot?: boolean;
+  current_live_warehouse_qty?: number;
+  conflict_reason?: string | null;
+}
+
+const SCOPE_OPTIONS = [
+  { value: 'ALL', label: 'Toàn bộ hàng hóa hợp lệ của kho' },
+  { value: 'PRODUCT', label: 'Chỉ Sản phẩm (SKU)' },
+  { value: 'MATERIAL', label: 'Chỉ Nguyên phụ liệu (NPL)' },
+  { value: 'CATEGORY', label: 'Theo nhóm hàng / danh mục' },
+  { value: 'CUSTOM', label: 'Chọn thủ công từng mã' },
+];
+
+const StocktakePage: React.FC = () => {
+  const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
+  const [loading, setLoading] = useState(false);
+  const [vouchers, setVouchers] = useState<any[]>([]);
+  const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [products, setProducts] = useState<any[]>([]);
+  const [materials, setMaterials] = useState<any[]>([]);
+
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [warehouseFilter, setWarehouseFilter] = useState<string>('ALL');
+
+  // Create modal state
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createForm] = Form.useForm();
+  const watchScopeType = Form.useWatch('scope_type', createForm);
+  const watchCreateWh = Form.useWatch('warehouse_code', createForm);
+
+  // Sheet / Count & Reconciliation modal state
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetLoading, setSheetLoading] = useState(false);
+  const [activeVoucher, setActiveVoucher] = useState<any>(null);
+  const [sheetLines, setSheetLines] = useState<CountSheetLine[]>([]);
+  const [reconciliation, setReconciliation] = useState<any>(null);
+  const [lineFilter, setLineFilter] = useState<'ALL' | 'UNCOUNTED' | 'VARIANCE' | 'MOVED'>('ALL');
+  const [savingCounts, setSavingCounts] = useState(false);
+  const [resnapshotting, setResnapshotting] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [csvErrors, setCsvErrors] = useState<string[]>([]);
+  const [dirtyCounts, setDirtyCounts] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const fetchAll = async () => {
+    setLoading(true);
+    try {
+      const [vRes, wRes, pRes, mRes] = await Promise.all([
+        api.get('/inventory/vouchers?type=COUNT'),
+        api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
+        api.get('/lookups/products').catch(() => ({ data: [] })),
+        api.get('/lookups/materials').catch(() => ({ data: [] })),
+      ]);
+      setVouchers(Array.isArray(vRes.data) ? vRes.data : []);
+      setWarehouses(Array.isArray(wRes.data) ? wRes.data : []);
+      setProducts(Array.isArray(pRes.data) ? pRes.data : []);
+      setMaterials(Array.isArray(mRes.data) ? mRes.data : []);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Lỗi tải dữ liệu phiếu kiểm kê');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAll();
+  }, []);
+
+  const activeWarehouses = useMemo(
+    () => warehouses.filter((w) => w.is_active !== false),
+    [warehouses],
+  );
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.category) set.add(String(p.category).trim());
+    });
+    materials.forEach((m) => {
+      if (m.category) set.add(String(m.category).trim());
+    });
+    return Array.from(set)
+      .filter(Boolean)
+      .sort()
+      .map((c) => ({ label: c, value: c }));
+  }, [products, materials]);
+
+  const customItemOptions = useMemo(() => {
+    const wh = warehouses.find((w) => w.code === watchCreateWh);
+    const allowed: string[] = Array.isArray(wh?.allowedTypes)
+      ? wh.allowedTypes
+      : Array.isArray(wh?.allowed_types)
+        ? wh.allowed_types
+        : ['PRODUCT', 'MATERIAL'];
+
+    const opts: Array<{ label: string; value: string }> = [];
+    if (allowed.includes('PRODUCT')) {
+      products.forEach((p) => {
+        opts.push({
+          label: `[SP] ${p.sku} — ${p.name}`,
+          value: `PRODUCT:${p.id}`,
+        });
+      });
+    }
+    if (allowed.includes('MATERIAL')) {
+      materials.forEach((m) => {
+        opts.push({
+          label: `[NPL] ${m.code} — ${m.name}`,
+          value: `MATERIAL:${m.id}`,
+        });
+      });
+    }
+    return opts;
+  }, [warehouses, watchCreateWh, products, materials]);
+
+  const filteredVouchers = useMemo(() => {
+    return vouchers.filter((v) => {
+      if (statusFilter !== 'ALL' && v.status !== statusFilter) return false;
+      if (warehouseFilter !== 'ALL' && v.warehouse_code !== warehouseFilter) return false;
+      return true;
+    });
+  }, [vouchers, statusFilter, warehouseFilter]);
+
+  const clientSummary = useMemo(
+    () => computeStocktakeClientSummary(sheetLines),
+    [sheetLines],
+  );
+
+  const openCreateModal = () => {
+    createForm.resetFields();
+    createForm.setFieldsValue({
+      warehouse_code: activeWarehouses[0]?.code || 'KHO_TP',
+      effective_date: dayjs(),
+      scope_type: 'ALL',
+      only_in_stock: false,
+      code: '',
+      note: '',
+    });
+    setCreateOpen(true);
+  };
+
+  const openVoucherSheet = async (voucherId: number) => {
+    setSheetOpen(true);
+    setSheetLoading(true);
+    setCsvErrors([]);
+    setDirtyCounts(false);
+    setLineFilter('ALL');
+    try {
+      const res = await api.get(`/inventory/vouchers/${voucherId}/preview`);
+      const v = res.data?.voucher;
+      const rec = res.data?.reconciliation;
+      setActiveVoucher(v);
+      setReconciliation(rec);
+      const recLines: any[] = Array.isArray(rec?.lines) ? rec.lines : [];
+      setSheetLines(
+        recLines.map((l) => ({
+          id: l.id,
+          warehouse_code: l.warehouse_code,
+          item_type: l.item_type,
+          item_id: l.item_id,
+          item_code: l.item_code,
+          item_name: l.item_name,
+          unit: l.unit,
+          book_quantity: Number(l.book_quantity ?? 0),
+          counted_quantity:
+            l.counted_quantity === null || l.counted_quantity === undefined
+              ? null
+              : Number(l.counted_quantity),
+          unit_cost: Number(l.unit_cost ?? 0),
+          note: l.note ?? '',
+          has_moved_after_snapshot: Boolean(l.has_moved_after_snapshot),
+          current_live_warehouse_qty: Number(l.current_live_warehouse_qty ?? 0),
+          conflict_reason: l.conflict_reason ?? null,
+        })),
+      );
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Lỗi tải chi tiết phiếu kiểm kê');
+      setSheetOpen(false);
+    } finally {
+      setSheetLoading(false);
+    }
+  };
+
+  const handleCreateStocktake = async () => {
+    try {
+      const values = await createForm.validateFields();
+      setCreating(true);
+      const payload: any = {
+        voucher_type: 'COUNT',
+        warehouse_code: values.warehouse_code,
+        effective_date: values.effective_date
+          ? values.effective_date.format('YYYY-MM-DD')
+          : dayjs().format('YYYY-MM-DD'),
+        code: values.code ? values.code.trim() : undefined,
+        scope_type: values.scope_type || 'ALL',
+        scope_category: values.scope_type === 'CATEGORY' ? values.scope_category : undefined,
+        only_in_stock: Boolean(values.only_in_stock),
+        note: values.note ? values.note.trim() : undefined,
+      };
+      if (values.scope_type === 'CUSTOM') {
+        const selectedKeys: string[] = values.custom_items || [];
+        payload.items = selectedKeys.map((key) => {
+          const [item_type, idStr] = key.split(':');
+          return {
+            warehouse_code: values.warehouse_code,
+            item_type,
+            item_id: Number(idStr),
+            counted_quantity: null,
+          };
+        });
+      }
+
+      const res = await api.post('/inventory/vouchers', payload);
+      message.success(
+        `Đã lập phiếu ${res.data?.code} và chụp số sổ tại thời điểm ${dayjs(res.data?.snapshot_at).format('HH:mm:ss DD/MM/YYYY')}`,
+      );
+      setCreateOpen(false);
+      await fetchAll();
+      if (res.data?.id) {
+        await openVoucherSheet(res.data.id);
+      }
+    } catch (err: any) {
+      if (err?.errorFields) return;
+      message.error(err?.response?.data?.message || 'Lỗi lập phiếu kiểm kê');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const updateLineCount = (
+    itemType: 'PRODUCT' | 'MATERIAL',
+    itemId: number,
+    val: number | null,
+  ) => {
+    setDirtyCounts(true);
+    setSheetLines((prev) =>
+      prev.map((l) =>
+        l.item_type === itemType && l.item_id === itemId
+          ? {
+              ...l,
+              counted_quantity: val === null || val === undefined ? null : Number(val),
+            }
+          : l,
+      ),
+    );
+  };
+
+  const updateLineNote = (
+    itemType: 'PRODUCT' | 'MATERIAL',
+    itemId: number,
+    note: string,
+  ) => {
+    setDirtyCounts(true);
+    setSheetLines((prev) =>
+      prev.map((l) =>
+        l.item_type === itemType && l.item_id === itemId ? { ...l, note } : l,
+      ),
+    );
+  };
+
+  const handleSaveCounts = async (): Promise<boolean> => {
+    if (!activeVoucher?.id) return false;
+    setSavingCounts(true);
+    try {
+      await api.patch(`/inventory/vouchers/${activeVoucher.id}/counts`, {
+        items: sheetLines.map((l) => ({
+          id: l.id,
+          warehouse_code: l.warehouse_code,
+          item_type: l.item_type,
+          item_id: l.item_id,
+          counted_quantity: l.counted_quantity,
+          note: l.note || null,
+        })),
+      });
+      message.success('Đã lưu số đếm thực tế');
+      setDirtyCounts(false);
+      await openVoucherSheet(activeVoucher.id);
+      await fetchAll();
+      return true;
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Lỗi lưu số đếm');
+      return false;
+    } finally {
+      setSavingCounts(false);
+    }
+  };
+
+  const handleResnapshot = async (onlyChanged = true) => {
+    if (!activeVoucher?.id) return;
+    setResnapshotting(true);
+    try {
+      const res = await api.post(`/inventory/vouchers/${activeVoucher.id}/resnapshot`, {
+        only_changed: onlyChanged,
+      });
+      message.success(res.data?.message || 'Đã chụp lại số sổ');
+      await openVoucherSheet(activeVoucher.id);
+      await fetchAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Lỗi chụp lại số sổ');
+    } finally {
+      setResnapshotting(false);
+    }
+  };
+
+  const handlePostStocktake = async () => {
+    if (!activeVoucher?.id) return;
+    if (dirtyCounts) {
+      const saved = await handleSaveCounts();
+      if (!saved) return;
+    }
+    setPosting(true);
+    try {
+      const res = await api.post(`/inventory/vouchers/${activeVoucher.id}/post`);
+      message.success(res.data?.message || 'Đã chốt phiếu kiểm kê thành công');
+      await openVoucherSheet(activeVoucher.id);
+      await fetchAll();
+    } catch (err: any) {
+      message.error(
+        err?.response?.data?.message || 'Chốt phiếu kiểm kê thất bại — kiểm tra dòng biến động',
+      );
+      await openVoucherSheet(activeVoucher.id);
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const handleDeleteDraft = async (voucherId: number) => {
+    try {
+      const res = await api.delete(`/inventory/vouchers/${voucherId}`);
+      message.success(res.data?.message || 'Đã xóa phiếu nháp');
+      fetchAll();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Lỗi xóa phiếu');
+    }
+  };
+
+  const handleDownloadCsvSheet = () => {
+    if (!activeVoucher) return;
+    const csv = buildStocktakeCsvSheet(sheetLines);
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${activeVoucher.code || 'kiem-ke'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCsvUpload = async (file: File) => {
+    const text = await file.text();
+    const parsed = parseStocktakeCsv(text);
+    if (parsed.length === 0) {
+      setCsvErrors(['File CSV trống hoặc không có dòng dữ liệu hợp lệ']);
+      return;
+    }
+
+    const errors: string[] = [];
+    const patchMap = new Map<string, { counted_quantity: number | null; note: string }>();
+
+    parsed.forEach((row) => {
+      if (row.error) {
+        errors.push(`Dòng ${row.lineNumber}: ${row.error}`);
+        return;
+      }
+      if (!row.item_type) return;
+      const key = `${row.item_type}::${row.code.toUpperCase()}`;
+      patchMap.set(key, {
+        counted_quantity: row.counted_quantity,
+        note: row.note,
+      });
+    });
+
+    let matched = 0;
+    const unmatchedCodes: string[] = [];
+    const currentKeys = new Set(
+      sheetLines.map((l) => `${l.item_type}::${(l.item_code || '').toUpperCase()}`),
+    );
+    patchMap.forEach((_val, k) => {
+      if (!currentKeys.has(k)) {
+        unmatchedCodes.push(k);
+      }
+    });
+    if (unmatchedCodes.length > 0) {
+      errors.push(`Mã không thuộc phiếu kiểm kê: ${unmatchedCodes.join(', ')}`);
+    }
+
+    setSheetLines((prev) =>
+      prev.map((line) => {
+        const key = `${line.item_type}::${(line.item_code || '').toUpperCase()}`;
+        const found = patchMap.get(key);
+        if (!found) return line;
+        matched++;
+        return {
+          ...line,
+          counted_quantity: found.counted_quantity,
+          note: found.note || line.note,
+        };
+      }),
+    );
+    setCsvErrors(errors);
+    if (matched > 0) {
+      setDirtyCounts(true);
+      message.success(`Đã nạp số đếm từ CSV cho ${matched} dòng`);
+    } else if (errors.length === 0) {
+      message.warning('Không khớp được dòng nào từ file CSV');
+    }
+  };
+
+  const visibleSheetLines = useMemo(() => {
+    return sheetLines.filter((l) => {
+      if (lineFilter === 'UNCOUNTED') {
+        return l.counted_quantity === null || l.counted_quantity === undefined;
+      }
+      if (lineFilter === 'VARIANCE') {
+        return (
+          l.counted_quantity !== null &&
+          l.counted_quantity !== undefined &&
+          Number(l.counted_quantity) !== Number(l.book_quantity)
+        );
+      }
+      if (lineFilter === 'MOVED') {
+        return Boolean(l.has_moved_after_snapshot);
+      }
+      return true;
+    });
+  }, [sheetLines, lineFilter]);
+
+  const isDraft = activeVoucher?.status === 'DRAFT';
+  const changedCount = Number(reconciliation?.summary?.changed_after_snapshot_lines || 0);
+  const canPost =
+    isDraft &&
+    !dirtyCounts &&
+    Boolean(reconciliation?.summary?.can_post) &&
+    changedCount === 0 &&
+    clientSummary.uncountedLines === 0;
+
+  const postDisabledReason = !isDraft
+    ? 'Phiếu đã chốt'
+    : dirtyCounts
+      ? 'Vui lòng bấm "Lưu số đếm" trước khi chốt'
+      : changedCount > 0
+        ? `Có ${changedCount} dòng biến động sau mốc chụp số sổ — yêu cầu chụp lại và đếm lại`
+        : clientSummary.uncountedLines > 0
+          ? `Còn ${clientSummary.uncountedLines} dòng chưa nhập số đếm (nhập 0 nếu thực tế bằng 0)`
+          : '';
+
+  const voucherColumns = [
+    {
+      title: 'Mã phiếu',
+      dataIndex: 'code',
+      render: (t: string) => <b style={{ color: '#1d39c4' }}>{t}</b>,
+    },
+    {
+      title: 'Kho kiểm kê',
+      dataIndex: 'warehouse_code',
+      render: (code: string) => {
+        const wh = warehouses.find((w) => w.code === code);
+        return <Tag color={wh?.color || 'blue'}>{wh?.name || code}</Tag>;
+      },
+    },
+    {
+      title: 'Phạm vi',
+      dataIndex: 'scope_type',
+      render: (s: string, r: any) => {
+        const label =
+          s === 'PRODUCT'
+            ? 'Chỉ SP'
+            : s === 'MATERIAL'
+              ? 'Chỉ NPL'
+              : s === 'CATEGORY'
+                ? `Nhóm: ${r.scope_category || ''}`
+                : s === 'CUSTOM'
+                  ? 'Chọn tay'
+                  : 'Toàn bộ kho';
+        return <Tag>{label}</Tag>;
+      },
+    },
+    {
+      title: 'Ngày kiểm kê',
+      dataIndex: 'effective_date',
+      render: (d: string) => (d ? dayjs(d).format('DD/MM/YYYY') : '—'),
+    },
+    {
+      title: 'Mốc chụp số sổ',
+      dataIndex: 'snapshot_at',
+      render: (t: string) => (t ? dayjs(t).format('DD/MM/YY HH:mm:ss') : '—'),
+    },
+    {
+      title: 'Số dòng',
+      key: 'count',
+      align: 'center' as const,
+      render: (_: any, r: any) => {
+        const items: any[] = r.items || [];
+        const counted = items.filter(
+          (i) => i.counted_quantity !== null && i.counted_quantity !== undefined,
+        ).length;
+        return (
+          <Tag color={counted === items.length && items.length > 0 ? 'green' : 'orange'}>
+            {counted}/{items.length} đã đếm
+          </Tag>
+        );
+      },
+    },
+    {
+      title: 'Audit Đếm / Chốt',
+      key: 'audit',
+      render: (_: any, r: any) => (
+        <div style={{ fontSize: 12 }}>
+          <div>Đếm: <b>{r.counted_by || '—'}</b></div>
+          <div>Chốt: <b>{r.posted_by || '—'}</b></div>
+        </div>
+      ),
+    },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      render: (s: string) =>
+        s === 'POSTED' ? (
+          <Tag color="green" icon={<CheckCircleOutlined />}>Đã chốt</Tag>
+        ) : s === 'CANCELLED' ? (
+          <Tag color="default">Đã hủy</Tag>
+        ) : (
+          <Tag color="gold">Đang kiểm kê (Nháp)</Tag>
+        ),
+    },
+    {
+      title: 'Thao tác',
+      key: 'actions',
+      render: (_: any, r: any) => (
+        <Space>
+          <Button
+            size="small"
+            type={r.status === 'DRAFT' ? 'primary' : 'default'}
+            icon={<EyeOutlined />}
+            onClick={() => openVoucherSheet(r.id)}
+          >
+            {r.status === 'DRAFT' ? 'Nhập đếm & Chốt' : 'Xem phiếu'}
+          </Button>
+          {r.status === 'DRAFT' && canDelete && (
+            <Popconfirm
+              title={`Xóa phiếu kiểm kê nháp ${r.code}?`}
+              onConfirm={() => handleDeleteDraft(r.id)}
+            >
+              <Button size="small" danger icon={<DeleteOutlined />} />
+            </Popconfirm>
+          )}
+        </Space>
+      ),
+    },
+  ];
+
+  const sheetColumns = [
+    {
+      title: 'Loại',
+      dataIndex: 'item_type',
+      width: 80,
+      render: (t: string) =>
+        t === 'PRODUCT' ? <Tag color="blue">SP</Tag> : <Tag color="cyan">NPL</Tag>,
+    },
+    {
+      title: 'Mã hàng',
+      dataIndex: 'item_code',
+      width: 130,
+      render: (t: string) => <b>{t}</b>,
+    },
+    {
+      title: 'Tên hàng hóa',
+      dataIndex: 'item_name',
+      ellipsis: true,
+    },
+    {
+      title: 'ĐVT',
+      dataIndex: 'unit',
+      width: 75,
+      align: 'center' as const,
+    },
+    {
+      title: 'Số sổ (Snapshot)',
+      dataIndex: 'book_quantity',
+      width: 120,
+      align: 'right' as const,
+      render: (v: number) => <b>{Number(v || 0).toLocaleString()}</b>,
+    },
+    {
+      title: 'Số đếm thực tế',
+      key: 'counted_quantity',
+      width: 150,
+      render: (_: any, r: CountSheetLine) => {
+        if (!isDraft || !canUpdate) {
+          return r.counted_quantity === null || r.counted_quantity === undefined ? (
+            <Tag color="default">Chưa đếm</Tag>
+          ) : (
+            <b>{Number(r.counted_quantity).toLocaleString()}</b>
+          );
+        }
+        return (
+          <InputNumber
+            size="small"
+            min={0}
+            placeholder="Chưa đếm"
+            value={r.counted_quantity}
+            onChange={(val) =>
+              updateLineCount(
+                r.item_type,
+                r.item_id,
+                val === null || val === undefined ? null : Number(val),
+              )
+            }
+            style={{
+              width: '100%',
+              borderColor:
+                r.counted_quantity === null || r.counted_quantity === undefined
+                  ? '#faad14'
+                  : undefined,
+            }}
+          />
+        );
+      },
+    },
+    {
+      title: 'Chênh lệch',
+      key: 'variance',
+      width: 110,
+      align: 'right' as const,
+      render: (_: any, r: CountSheetLine) => {
+        if (r.counted_quantity === null || r.counted_quantity === undefined) {
+          return <Text type="secondary">Chưa đếm</Text>;
+        }
+        const diff =
+          Math.round((Number(r.counted_quantity) - Number(r.book_quantity) + Number.EPSILON) * 100) /
+          100;
+        if (diff === 0) return <Tag color="default">0 (Khớp)</Tag>;
+        return (
+          <Tag color={diff > 0 ? 'green' : 'red'}>
+            {diff > 0 ? `+${diff.toLocaleString()}` : diff.toLocaleString()}
+          </Tag>
+        );
+      },
+    },
+    ...(canViewCost
+      ? [
+          {
+            title: 'Giá trị lệch',
+            key: 'variance_value',
+            width: 125,
+            align: 'right' as const,
+            render: (_: any, r: CountSheetLine) => {
+              if (r.counted_quantity === null || r.counted_quantity === undefined) return '—';
+              const diff = Number(r.counted_quantity) - Number(r.book_quantity);
+              const val = Math.round(diff * Number(r.unit_cost || 0));
+              return (
+                <Text type={val > 0 ? 'success' : val < 0 ? 'danger' : 'secondary'}>
+                  {val > 0 ? '+' : ''}
+                  {val.toLocaleString()} ₫
+                </Text>
+              );
+            },
+          },
+        ]
+      : []),
+    {
+      title: 'Kiểm soát Q5',
+      key: 'q5',
+      width: 185,
+      render: (_: any, r: CountSheetLine) => {
+        if (!isDraft) return <Tag color="green">Đã khóa</Tag>;
+        if (r.has_moved_after_snapshot) {
+          return (
+            <Tooltip title={r.conflict_reason}>
+              <Tag color="red" icon={<WarningOutlined />}>
+                Biến động (Live: {r.current_live_warehouse_qty})
+              </Tag>
+            </Tooltip>
+          );
+        }
+        if (r.counted_quantity === null || r.counted_quantity === undefined) {
+          return <Tag color="gold">Chờ nhập số đếm</Tag>;
+        }
+        return <Tag color="green">Hợp lệ</Tag>;
+      },
+    },
+    {
+      title: 'Ghi chú',
+      key: 'note',
+      width: 160,
+      render: (_: any, r: CountSheetLine) =>
+        isDraft && canUpdate ? (
+          <Input
+            size="small"
+            value={r.note || ''}
+            placeholder="Ghi chú kiểm kê..."
+            onChange={(e) => updateLineNote(r.item_type, r.item_id, e.target.value)}
+          />
+        ) : (
+          r.note || '—'
+        ),
+    },
+  ];
+
+  return (
+    <div style={{ maxWidth: '96%', margin: '0 auto', padding: '16px 0' }}>
+      <Card
+        title={
+          <Space>
+            <Link to="/inventory">
+              <Button icon={<ArrowLeftOutlined />} size="small">
+                Kho hàng
+              </Button>
+            </Link>
+            <Title level={4} style={{ margin: 0 }}>
+              Kiểm kê kho (INV-021)
+            </Title>
+          </Space>
+        }
+        extra={
+          <Space wrap>
+            <Select
+              value={warehouseFilter}
+              onChange={setWarehouseFilter}
+              style={{ width: 190 }}
+              options={[
+                { value: 'ALL', label: 'Tất cả kho' },
+                ...warehouses.map((w) => ({
+                  value: w.code,
+                  label: `${w.name} (${w.code})`,
+                })),
+              ]}
+            />
+            <Select
+              value={statusFilter}
+              onChange={setStatusFilter}
+              style={{ width: 170 }}
+              options={[
+                { value: 'ALL', label: 'Mọi trạng thái' },
+                { value: 'DRAFT', label: 'Đang kiểm kê (Nháp)' },
+                { value: 'POSTED', label: 'Đã chốt' },
+              ]}
+            />
+            <Button icon={<ReloadOutlined />} onClick={fetchAll} loading={loading}>
+              Làm mới
+            </Button>
+            {canCreate && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+                Lập phiếu kiểm kê
+              </Button>
+            )}
+          </Space>
+        }
+      >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Quy trình kiểm kê chuẩn (Q5)"
+          description="Khi lập phiếu, hệ thống chụp tồn sổ (snapshot) và mốc thời gian/lịch sử của từng mặt hàng trong phạm vi chọn. Nếu tồn kho phát sinh giao dịch sau lúc chụp, hệ thống từ chối chốt dòng biến động và yêu cầu chụp lại số sổ để đếm lại."
+        />
+
+        <Table
+          loading={loading}
+          dataSource={filteredVouchers}
+          columns={voucherColumns}
+          rowKey="id"
+          size="small"
+          pagination={{ pageSize: 12 }}
+        />
+      </Card>
+
+      {/* Modal Lập phiếu kiểm kê + Chụp số sổ */}
+      <Modal
+        title="Lập phiếu kiểm kê kho & Chụp số sổ"
+        open={createOpen}
+        onCancel={() => setCreateOpen(false)}
+        onOk={handleCreateStocktake}
+        confirmLoading={creating}
+        okText="Tạo phiếu & Chụp số sổ"
+        cancelText="Hủy"
+        width={620}
+        destroyOnClose
+      >
+        <Form form={createForm} layout="vertical">
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item
+                name="warehouse_code"
+                label="Kho kiểm kê"
+                rules={[{ required: true, message: 'Vui lòng chọn kho' }]}
+              >
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  options={activeWarehouses.map((w) => ({
+                    value: w.code,
+                    label: `${w.name} (${w.code})`,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="effective_date"
+                label="Ngày kiểm kê"
+                rules={[{ required: true, message: 'Chọn ngày' }]}
+              >
+                <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item
+                name="scope_type"
+                label="Phạm vi kiểm kê"
+                rules={[{ required: true }]}
+              >
+                <Select options={SCOPE_OPTIONS} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="code" label="Mã phiếu (để trống để tự sinh)">
+                <Input placeholder="VD: KK-20261203-01" />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          {watchScopeType === 'CATEGORY' && (
+            <Form.Item
+              name="scope_category"
+              label="Nhóm hàng / Danh mục"
+              rules={[{ required: true, message: 'Vui lòng chọn hoặc nhập tên nhóm hàng' }]}
+            >
+              <Select
+                showSearch
+                allowClear
+                placeholder="Chọn nhóm hàng..."
+                options={categoryOptions}
+              />
+            </Form.Item>
+          )}
+
+          {watchScopeType === 'CUSTOM' && (
+            <Form.Item
+              name="custom_items"
+              label="Chọn danh sách SKU / NPL cần kiểm kê"
+              rules={[{ required: true, message: 'Chọn ít nhất 1 mặt hàng' }]}
+            >
+              <Select
+                mode="multiple"
+                showSearch
+                optionFilterProp="label"
+                placeholder="Tìm và chọn SKU / NPL..."
+                options={customItemOptions}
+              />
+            </Form.Item>
+          )}
+
+          {watchScopeType !== 'CUSTOM' && (
+            <Form.Item name="only_in_stock" valuePropName="checked">
+              <Checkbox>Chỉ lấy các mặt hàng hiện có tồn kho khác 0 tại kho này</Checkbox>
+            </Form.Item>
+          )}
+
+          <Form.Item name="note" label="Ghi chú kiểm kê">
+            <Input.TextArea rows={2} placeholder="Ghi chú đợt kiểm kê..." />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Modal Chi tiết phiếu kiểm kê: Nhập số đếm, Import CSV, Kiểm tra Q5 & Chốt */}
+      <Modal
+        title={
+          <Space>
+            <span>Phiếu kiểm kê: <b>{activeVoucher?.code}</b></span>
+            {activeVoucher?.status === 'POSTED' ? (
+              <Tag color="green">Đã chốt</Tag>
+            ) : (
+              <Tag color="gold">Đang kiểm kê</Tag>
+            )}
+          </Space>
+        }
+        open={sheetOpen}
+        onCancel={() => setSheetOpen(false)}
+        width={1180}
+        footer={null}
+        destroyOnClose
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          style={{ display: 'none' }}
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) await handleCsvUpload(f);
+          }}
+        />
+
+        {activeVoucher && (
+          <div style={{ marginBottom: 12 }}>
+            <Row gutter={12} style={{ marginBottom: 12 }}>
+              <Col span={4}>
+                <Statistic title="Tổng dòng" value={clientSummary.totalLines} />
+              </Col>
+              <Col span={4}>
+                <Statistic
+                  title="Đã đếm / Chưa đếm"
+                  value={`${clientSummary.countedLines} / ${clientSummary.uncountedLines}`}
+                />
+              </Col>
+              <Col span={4}>
+                <Statistic title="Tổng số sổ" value={clientSummary.totalBookQty} />
+              </Col>
+              <Col span={4}>
+                <Statistic title="Tổng số đếm" value={clientSummary.totalCountedQty} />
+              </Col>
+              <Col span={4}>
+                <Statistic
+                  title="Tổng chênh lệch"
+                  value={clientSummary.totalVarianceQty}
+                  valueStyle={{
+                    color:
+                      clientSummary.totalVarianceQty > 0
+                        ? '#389e0d'
+                        : clientSummary.totalVarianceQty < 0
+                          ? '#cf1322'
+                          : undefined,
+                  }}
+                />
+              </Col>
+              <Col span={4}>
+                <Statistic
+                  title="Biến động sau chụp"
+                  value={changedCount}
+                  valueStyle={{ color: changedCount > 0 ? '#cf1322' : '#389e0d' }}
+                />
+              </Col>
+            </Row>
+
+            <div
+              style={{
+                background: '#fafafa',
+                padding: '8px 12px',
+                borderRadius: 6,
+                border: '1px solid #f0f0f0',
+                marginBottom: 12,
+                fontSize: 12,
+              }}
+            >
+              <Space split={<Divider type="vertical" />} wrap>
+                <span>
+                  Kho: <b>{activeVoucher.warehouse_code}</b>
+                </span>
+                <span>
+                  Mốc chụp sổ:{' '}
+                  <b>
+                    {activeVoucher.snapshot_at
+                      ? dayjs(activeVoucher.snapshot_at).format('DD/MM/YYYY HH:mm:ss')
+                      : '—'}
+                  </b>
+                </span>
+                <span>
+                  Người lập: <b>{activeVoucher.created_by || '—'}</b>
+                </span>
+                <span>
+                  Người đếm: <b>{activeVoucher.counted_by || '—'}</b>
+                  {activeVoucher.counted_at
+                    ? ` (${dayjs(activeVoucher.counted_at).format('DD/MM HH:mm')})`
+                    : ''}
+                </span>
+                <span>
+                  Người chốt: <b>{activeVoucher.posted_by || '—'}</b>
+                  {activeVoucher.posted_at
+                    ? ` (${dayjs(activeVoucher.posted_at).format('DD/MM HH:mm')})`
+                    : ''}
+                </span>
+              </Space>
+            </div>
+
+            {changedCount > 0 && isDraft && (
+              <Alert
+                type="error"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message={`Phát hiện ${changedCount} dòng có biến động tồn kho sau mốc chụp số sổ (Q5)`}
+                description="Hệ thống từ chối chốt cho đến khi bạn chụp lại số sổ và đếm lại các dòng đã thay đổi."
+                action={
+                  canUpdate && (
+                    <Button
+                      size="small"
+                      danger
+                      type="primary"
+                      icon={<SyncOutlined />}
+                      loading={resnapshotting}
+                      onClick={() => handleResnapshot(true)}
+                    >
+                      Chụp lại số sổ dòng biến động
+                    </Button>
+                  )
+                }
+              />
+            )}
+
+            {csvErrors.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                closable
+                onClose={() => setCsvErrors([])}
+                style={{ marginBottom: 12 }}
+                message="Lưu ý khi nhập CSV"
+                description={csvErrors.map((e, i) => (
+                  <div key={i}>{e}</div>
+                ))}
+              />
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                marginBottom: 12,
+              }}
+            >
+              <Space wrap>
+                <Select
+                  value={lineFilter}
+                  onChange={setLineFilter}
+                  style={{ width: 210 }}
+                  options={[
+                    { value: 'ALL', label: `Tất cả (${sheetLines.length})` },
+                    { value: 'UNCOUNTED', label: `Chưa đếm (${clientSummary.uncountedLines})` },
+                    {
+                      value: 'VARIANCE',
+                      label: `Có chênh lệch (${clientSummary.surplusLines + clientSummary.shortageLines})`,
+                    },
+                    { value: 'MOVED', label: `Biến động sau chụp (${changedCount})` },
+                  ]}
+                />
+                <Button icon={<DownloadOutlined />} onClick={handleDownloadCsvSheet}>
+                  Tải sheet CSV
+                </Button>
+                {isDraft && canUpdate && (
+                  <Button
+                    icon={<UploadOutlined />}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Nhập số đếm CSV
+                  </Button>
+                )}
+                <Button
+                  icon={<ReloadOutlined />}
+                  loading={sheetLoading}
+                  onClick={() => openVoucherSheet(activeVoucher.id)}
+                >
+                  Kiểm tra biến động
+                </Button>
+              </Space>
+
+              {isDraft && canUpdate && (
+                <Space wrap>
+                  <Button
+                    icon={<SaveOutlined />}
+                    loading={savingCounts}
+                    type={dirtyCounts ? 'primary' : 'default'}
+                    onClick={handleSaveCounts}
+                  >
+                    Lưu số đếm
+                  </Button>
+                  <Tooltip title={postDisabledReason}>
+                    <Popconfirm
+                      title={`Chốt phiếu kiểm kê ${activeVoucher.code}?`}
+                      description="Hệ thống sẽ điều chỉnh tồn kho và ghi StockHistory cho các dòng có chênh lệch trong 1 giao dịch nguyên tử."
+                      okText="Chốt kiểm kê"
+                      cancelText="Hủy"
+                      disabled={!canPost}
+                      onConfirm={handlePostStocktake}
+                    >
+                      <Button
+                        type="primary"
+                        icon={<CheckCircleOutlined />}
+                        disabled={!canPost}
+                        loading={posting}
+                      >
+                        Chốt kiểm kê
+                      </Button>
+                    </Popconfirm>
+                  </Tooltip>
+                </Space>
+              )}
+            </div>
+          </div>
+        )}
+
+        <Table
+          loading={sheetLoading}
+          dataSource={visibleSheetLines}
+          columns={sheetColumns}
+          rowKey={(r) => `${r.item_type}_${r.item_id}`}
+          size="small"
+          scroll={{ y: 420 }}
+          pagination={false}
+        />
+      </Modal>
+    </div>
+  );
+};
+
+export default StocktakePage;

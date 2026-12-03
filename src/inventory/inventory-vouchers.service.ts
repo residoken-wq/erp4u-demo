@@ -21,11 +21,14 @@ import { Material } from '../materials/material.entity';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
 
+export type StocktakeScopeType = 'ALL' | 'PRODUCT' | 'MATERIAL' | 'CATEGORY' | 'CUSTOM';
+
 export interface VoucherItemInput {
   warehouse_code?: string;
   item_type: 'PRODUCT' | 'MATERIAL';
   item_id: number;
-  quantity: number;
+  quantity?: number;
+  counted_quantity?: number | null;
   unit_cost?: number;
   note?: string | null;
 }
@@ -36,8 +39,11 @@ export interface CreateInventoryVoucherDto {
   warehouse_code: string;
   effective_date?: string;
   import_batch_key?: string | null;
+  scope_type?: StocktakeScopeType | string | null;
+  scope_category?: string | null;
+  only_in_stock?: boolean;
   note?: string | null;
-  items: VoucherItemInput[];
+  items?: VoucherItemInput[];
 }
 
 export interface UpdateInventoryVoucherDto {
@@ -46,6 +52,83 @@ export interface UpdateInventoryVoucherDto {
   import_batch_key?: string | null;
   note?: string | null;
   items?: VoucherItemInput[];
+}
+
+export interface UpdateVoucherCountsDto {
+  note?: string | null;
+  items: Array<{
+    id?: number;
+    warehouse_code?: string;
+    item_type: 'PRODUCT' | 'MATERIAL';
+    item_id: number;
+    counted_quantity: number | null;
+    note?: string | null;
+  }>;
+}
+
+export interface StocktakeLineInput {
+  id?: number;
+  warehouse_code: string;
+  item_type: 'PRODUCT' | 'MATERIAL';
+  item_id: number;
+  item_code?: string | null;
+  item_name?: string | null;
+  unit?: string | null;
+  book_quantity: number | null;
+  counted_quantity: number | null;
+  unit_cost?: number;
+  snapshot_at?: Date | string | null;
+  snapshot_history_id?: number | null;
+  note?: string | null;
+}
+
+export interface StocktakeLineResult {
+  id?: number;
+  line_no: number;
+  warehouse_code: string;
+  warehouse_name: string;
+  item_type: 'PRODUCT' | 'MATERIAL';
+  item_id: number;
+  item_code: string;
+  item_name: string;
+  unit: string;
+  book_quantity: number;
+  counted_quantity: number | null;
+  is_counted: boolean;
+  variance_qty: number | null;
+  unit_cost: number;
+  variance_value: number;
+  current_live_warehouse_qty: number;
+  snapshot_at: Date | string | null;
+  snapshot_history_id: number | null;
+  latest_history_id: number;
+  latest_history_at: Date | string | null;
+  has_moved_after_snapshot: boolean;
+  eligible: boolean;
+  conflict_reason: string | null;
+  note: string | null;
+}
+
+export interface StocktakeReconciliationResult {
+  voucher_type: 'COUNT';
+  status: string;
+  snapshot_at: Date | string | null;
+  lines: StocktakeLineResult[];
+  summary: {
+    total_lines: number;
+    counted_lines: number;
+    uncounted_lines: number;
+    changed_after_snapshot_lines: number;
+    eligible_lines: number;
+    conflict_lines: number;
+    total_book_qty: number;
+    total_counted_qty: number;
+    total_variance_qty: number;
+    surplus_lines: number;
+    shortage_lines: number;
+    matched_lines: number;
+    can_post: boolean;
+  };
 }
 
 export interface VoucherActor {
@@ -260,6 +343,162 @@ export function computeOpeningReconciliation(params: {
   };
 }
 
+/**
+ * Pure helper computing stocktake variance & Q5 movement-after-snapshot conflict detection for COUNT vouchers.
+ */
+export function computeStocktakeReconciliation(params: {
+  status: string;
+  voucherSnapshotAt?: Date | string | null;
+  lines: StocktakeLineInput[];
+  warehouseStockMap: Map<string, number>;
+  masterStockMap: Map<string, { code: string; name: string; unit: string; quantity_in_stock: number }>;
+  latestHistoryMap: Map<string, { max_id: number; latest_at: Date | string | null }>;
+  warehouseMap: Map<string, { name: string; is_active: boolean }>;
+}): StocktakeReconciliationResult {
+  const {
+    status,
+    voucherSnapshotAt = null,
+    lines,
+    warehouseStockMap,
+    masterStockMap,
+    latestHistoryMap,
+    warehouseMap,
+  } = params;
+  const isPosted = status === InventoryVoucherStatus.POSTED;
+
+  const seenKeys = new Set<string>();
+  const duplicateKeys = new Set<string>();
+  for (const line of lines) {
+    const key = buildStockKey(line.warehouse_code, line.item_type, line.item_id);
+    if (seenKeys.has(key)) {
+      duplicateKeys.add(key);
+    }
+    seenKeys.add(key);
+  }
+
+  const resultLines: StocktakeLineResult[] = lines.map((line, index) => {
+    const stockKey = buildStockKey(line.warehouse_code, line.item_type, line.item_id);
+    const masterKey = buildMasterKey(line.item_type, line.item_id);
+    const master = masterStockMap.get(masterKey);
+    const wh = warehouseMap.get(line.warehouse_code);
+
+    const bookQty = round2(Number(line.book_quantity ?? 0));
+    const hasCounted = line.counted_quantity !== null && line.counted_quantity !== undefined;
+    const countedQty = hasCounted ? round2(Number(line.counted_quantity)) : null;
+    const varianceQty = countedQty !== null ? round2(countedQty - bookQty) : null;
+    const unitCost = round2(Number(line.unit_cost || 0));
+    const varianceValue = varianceQty !== null ? round2(varianceQty * unitCost) : 0;
+    const liveWhQty = round2(warehouseStockMap.get(stockKey) ?? 0);
+    const lineSnapAt = line.snapshot_at || voucherSnapshotAt || null;
+    const lineSnapHistId =
+      line.snapshot_history_id !== null && line.snapshot_history_id !== undefined
+        ? Number(line.snapshot_history_id)
+        : null;
+    const latestHist = latestHistoryMap.get(stockKey);
+    const latestHistId = latestHist?.max_id ?? 0;
+    const latestHistAt = latestHist?.latest_at ?? null;
+
+    let hasMoved = false;
+    if (!isPosted && status === InventoryVoucherStatus.DRAFT) {
+      const qtyMoved = liveWhQty !== bookQty;
+      const histIdMoved = lineSnapHistId !== null && latestHistId > lineSnapHistId;
+      const snapMs = lineSnapAt ? new Date(lineSnapAt).getTime() : NaN;
+      const latestMs = latestHistAt ? new Date(latestHistAt).getTime() : NaN;
+      const histTimeMoved =
+        Number.isFinite(snapMs) && Number.isFinite(latestMs) && latestMs > snapMs;
+      hasMoved = qtyMoved || histIdMoved || histTimeMoved;
+    }
+
+    let conflictReason: string | null = null;
+    if (!isPosted) {
+      if (!master) {
+        conflictReason = 'Mã hàng không tồn tại';
+      } else if (!wh) {
+        conflictReason = `Kho ${line.warehouse_code} không tồn tại`;
+      } else if (!wh.is_active) {
+        conflictReason = `Kho ${wh.name} (${line.warehouse_code}) đã ngừng hoạt động`;
+      } else if (duplicateKeys.has(stockKey)) {
+        conflictReason = 'Dòng bị trùng kho và mã hàng trong cùng phiếu';
+      } else if (hasMoved) {
+        conflictReason = `Kho đã biến động sau lúc chụp số sổ (Sổ chụp: ${bookQty}, Hiện tại: ${liveWhQty}) — cần chụp lại và đếm lại`;
+      } else if (countedQty !== null && (!Number.isFinite(countedQty) || countedQty < 0)) {
+        conflictReason = 'Số đếm thực tế không được âm';
+      } else if (countedQty === null) {
+        conflictReason = 'Chưa nhập số đếm thực tế (nhập 0 nếu thực tế bằng 0)';
+      }
+    }
+
+    return {
+      id: line.id,
+      line_no: index + 1,
+      warehouse_code: line.warehouse_code,
+      warehouse_name: wh?.name || line.warehouse_code,
+      item_type: line.item_type,
+      item_id: Number(line.item_id),
+      item_code: line.item_code || master?.code || `#${line.item_id}`,
+      item_name: line.item_name || master?.name || '',
+      unit: line.unit || master?.unit || '',
+      book_quantity: bookQty,
+      counted_quantity: countedQty,
+      is_counted: countedQty !== null,
+      variance_qty: varianceQty,
+      unit_cost: unitCost,
+      variance_value: varianceValue,
+      current_live_warehouse_qty: liveWhQty,
+      snapshot_at: lineSnapAt,
+      snapshot_history_id: lineSnapHistId,
+      latest_history_id: latestHistId,
+      latest_history_at: latestHistAt,
+      has_moved_after_snapshot: hasMoved,
+      eligible: conflictReason === null,
+      conflict_reason: conflictReason,
+      note: line.note ?? null,
+    };
+  });
+
+  const countedLines = resultLines.filter((l) => l.is_counted).length;
+  const uncountedLines = resultLines.length - countedLines;
+  const changedAfterSnapshotLines = resultLines.filter((l) => l.has_moved_after_snapshot).length;
+  const eligibleLines = resultLines.filter((l) => l.eligible).length;
+  const conflictLines = resultLines.length - eligibleLines;
+  const totalBookQty = round2(resultLines.reduce((sum, l) => sum + l.book_quantity, 0));
+  const totalCountedQty = round2(
+    resultLines.reduce((sum, l) => sum + (l.counted_quantity ?? 0), 0),
+  );
+  const totalVarianceQty = round2(
+    resultLines.reduce((sum, l) => sum + (l.variance_qty ?? 0), 0),
+  );
+  const surplusLines = resultLines.filter((l) => (l.variance_qty ?? 0) > 0).length;
+  const shortageLines = resultLines.filter((l) => (l.variance_qty ?? 0) < 0).length;
+  const matchedLines = resultLines.filter((l) => l.is_counted && l.variance_qty === 0).length;
+
+  return {
+    voucher_type: 'COUNT',
+    status,
+    snapshot_at: voucherSnapshotAt,
+    lines: resultLines,
+    summary: {
+      total_lines: resultLines.length,
+      counted_lines: countedLines,
+      uncounted_lines: uncountedLines,
+      changed_after_snapshot_lines: changedAfterSnapshotLines,
+      eligible_lines: eligibleLines,
+      conflict_lines: conflictLines,
+      total_book_qty: totalBookQty,
+      total_counted_qty: totalCountedQty,
+      total_variance_qty: totalVarianceQty,
+      surplus_lines: surplusLines,
+      shortage_lines: shortageLines,
+      matched_lines: matchedLines,
+      can_post:
+        status === InventoryVoucherStatus.DRAFT &&
+        resultLines.length > 0 &&
+        uncountedLines === 0 &&
+        conflictLines === 0,
+    },
+  };
+}
+
 @Injectable()
 export class InventoryVouchersService {
   constructor(
@@ -300,7 +539,9 @@ export class InventoryVouchersService {
     headerWarehouseCode: string,
     items: VoucherItemInput[],
     manager?: EntityManager,
+    options?: { isCount?: boolean },
   ): Promise<Partial<InventoryVoucherItem>[]> {
+    const isCount = Boolean(options?.isCount);
     if (!Array.isArray(items) || items.length === 0) {
       throw new BadRequestException('Phiếu phải có ít nhất 1 dòng hàng hóa');
     }
@@ -351,16 +592,24 @@ export class InventoryVouchersService {
       }
       seenLineKeys.add(lineKey);
 
-      const qty = Number(raw.quantity);
-      if (!Number.isFinite(qty) || qty < 0) {
-        throw new BadRequestException(`Dòng ${i + 1}: số lượng phải >= 0`);
+      let countedQty: number | null = null;
+      let qty = 0;
+      if (isCount) {
+        if (raw.counted_quantity !== undefined && raw.counted_quantity !== null && raw.counted_quantity !== ('' as any)) {
+          const parsedCount = Number(raw.counted_quantity);
+          if (!Number.isFinite(parsedCount) || parsedCount < 0) {
+            throw new BadRequestException(`Dòng ${i + 1}: số đếm thực tế phải >= 0`);
+          }
+          countedQty = round2(parsedCount);
+        }
+      } else {
+        qty = Number(raw.quantity);
+        if (!Number.isFinite(qty) || qty < 0) {
+          throw new BadRequestException(`Dòng ${i + 1}: số lượng phải >= 0`);
+        }
       }
 
-      const unitCost = raw.unit_cost !== undefined ? Number(raw.unit_cost) : 0;
-      if (!Number.isFinite(unitCost) || unitCost < 0) {
-        throw new BadRequestException(`Dòng ${i + 1}: đơn giá vốn phải >= 0`);
-      }
-
+      let defaultCost = 0;
       let itemCode = '';
       let itemName = '';
       let unit = '';
@@ -372,6 +621,7 @@ export class InventoryVouchersService {
         itemCode = prod.sku;
         itemName = prod.name;
         unit = prod.unit || '';
+        defaultCost = Number(prod.cost_price || 0);
       } else {
         const mat = materialMap.get(itemId);
         if (!mat) {
@@ -380,6 +630,12 @@ export class InventoryVouchersService {
         itemCode = mat.code;
         itemName = mat.name;
         unit = mat.unit || '';
+        defaultCost = Number(mat.cost_price || mat.cost_per_unit || 0);
+      }
+
+      const unitCost = raw.unit_cost !== undefined ? Number(raw.unit_cost) : (isCount ? defaultCost : 0);
+      if (!Number.isFinite(unitCost) || unitCost < 0) {
+        throw new BadRequestException(`Dòng ${i + 1}: đơn giá vốn phải >= 0`);
       }
 
       const roundedQty = round2(qty);
@@ -392,6 +648,7 @@ export class InventoryVouchersService {
         item_name: itemName,
         unit,
         quantity: roundedQty,
+        counted_quantity: isCount ? countedQty : null,
         unit_cost: roundedCost,
         total_value: round2(roundedQty * roundedCost),
         note: raw.note ? String(raw.note).trim() : null,
@@ -400,6 +657,126 @@ export class InventoryVouchersService {
     }
 
     return normalized;
+  }
+
+  private async resolveScopeItemsForCount(
+    warehouse: Warehouse,
+    scopeType: StocktakeScopeType,
+    scopeCategory: string | null,
+    onlyInStock: boolean,
+    manager: EntityManager,
+  ): Promise<VoucherItemInput[]> {
+    const allowedTypes = Array.isArray(warehouse.allowed_types) && warehouse.allowed_types.length > 0
+      ? warehouse.allowed_types
+      : ['PRODUCT', 'MATERIAL'];
+
+    const productRepo = manager.getRepository(Product);
+    const materialRepo = manager.getRepository(Material);
+    const stockRepo = manager.getRepository(InventoryStock);
+
+    const stockMap = new Map<string, number>();
+    const stocks = await stockRepo.find({ where: { warehouse_code: warehouse.code } });
+    for (const s of stocks) {
+      stockMap.set(buildStockKey(s.warehouse_code, s.item_type, s.item_id), Number(s.quantity || 0));
+    }
+
+    const wantProducts =
+      allowedTypes.includes('PRODUCT') &&
+      (scopeType === 'ALL' || scopeType === 'PRODUCT' || scopeType === 'CATEGORY');
+    const wantMaterials =
+      allowedTypes.includes('MATERIAL') &&
+      (scopeType === 'ALL' || scopeType === 'MATERIAL' || scopeType === 'CATEGORY');
+
+    const normalizedCategory = scopeCategory ? scopeCategory.trim().toLowerCase() : null;
+    const collected: VoucherItemInput[] = [];
+
+    if (wantProducts) {
+      const products = await productRepo.find({ order: { sku: 'ASC' } });
+      for (const p of products) {
+        if (p.is_active === false) continue;
+        if (scopeType === 'CATEGORY' && normalizedCategory) {
+          const catText = (p.category || '').trim().toLowerCase();
+          const catIdText = p.category_id ? String(p.category_id) : '';
+          if (catText !== normalizedCategory && catIdText !== normalizedCategory) continue;
+        }
+        const qty = stockMap.get(buildStockKey(warehouse.code, 'PRODUCT', p.id)) ?? 0;
+        if (onlyInStock && qty === 0) continue;
+        collected.push({
+          warehouse_code: warehouse.code,
+          item_type: 'PRODUCT',
+          item_id: p.id,
+          unit_cost: Number(p.cost_price || 0),
+          counted_quantity: null,
+        });
+      }
+    }
+
+    if (wantMaterials) {
+      const materials = await materialRepo.find({ order: { code: 'ASC' } });
+      for (const m of materials) {
+        if (scopeType === 'CATEGORY' && normalizedCategory) {
+          const catText = (m.category || '').trim().toLowerCase();
+          const matType = (m.material_type || '').trim().toLowerCase();
+          if (catText !== normalizedCategory && matType !== normalizedCategory) continue;
+        }
+        const qty = stockMap.get(buildStockKey(warehouse.code, 'MATERIAL', m.id)) ?? 0;
+        if (onlyInStock && qty === 0) continue;
+        collected.push({
+          warehouse_code: warehouse.code,
+          item_type: 'MATERIAL',
+          item_id: m.id,
+          unit_cost: Number(m.cost_price || m.cost_per_unit || 0),
+          counted_quantity: null,
+        });
+      }
+    }
+
+    if (collected.length === 0) {
+      throw new BadRequestException(
+        `Không tìm thấy mặt hàng nào thuộc phạm vi kiểm kê tại kho ${warehouse.code}`,
+      );
+    }
+
+    return collected;
+  }
+
+  private async getSnapshotContextMap(
+    whCodes: string[],
+    manager: EntityManager,
+  ): Promise<{
+    stockMap: Map<string, number>;
+    latestHistoryMap: Map<string, { max_id: number; latest_at: Date | null }>;
+  }> {
+    const stockRepo = manager.getRepository(InventoryStock);
+    const historyRepo = manager.getRepository(StockHistory);
+
+    const [stocks, historyRows] = await Promise.all([
+      whCodes.length > 0 ? stockRepo.find({ where: { warehouse_code: In(whCodes) } }) : Promise.resolve([]),
+      whCodes.length > 0 ? historyRepo.find({ where: { warehouse: In(whCodes) } }) : Promise.resolve([]),
+    ]);
+
+    const stockMap = new Map<string, number>();
+    for (const s of stocks) {
+      stockMap.set(buildStockKey(s.warehouse_code, s.item_type, s.item_id), round2(Number(s.quantity || 0)));
+    }
+
+    const latestHistoryMap = new Map<string, { max_id: number; latest_at: Date | null }>();
+    for (const h of historyRows) {
+      const key = buildStockKey(h.warehouse, h.item_type, h.item_id);
+      const prev = latestHistoryMap.get(key);
+      const hId = Number(h.id || 0);
+      const hAt = h.created_at ? new Date(h.created_at) : null;
+      if (!prev) {
+        latestHistoryMap.set(key, { max_id: hId, latest_at: hAt });
+      } else {
+        const nextMaxId = Math.max(prev.max_id, hId);
+        const nextLatestAt =
+          hAt && (!prev.latest_at || hAt.getTime() > prev.latest_at.getTime()) ? hAt : prev.latest_at;
+        latestHistoryMap.set(key, { max_id: nextMaxId, latest_at: nextLatestAt });
+      }
+    }
+
+    return { stockMap, latestHistoryMap };
   }
 
   async list(query?: {
@@ -445,11 +822,15 @@ export class InventoryVouchersService {
     actor: VoucherActor = {},
   ): Promise<InventoryVoucher> {
     const voucherType = (dto.voucher_type || InventoryVoucherType.OPENING).trim().toUpperCase();
-    if (voucherType !== InventoryVoucherType.OPENING) {
+    if (
+      voucherType !== InventoryVoucherType.OPENING &&
+      voucherType !== InventoryVoucherType.COUNT
+    ) {
       throw new BadRequestException(
-        'Hiện chỉ hỗ trợ lập phiếu tồn đầu kỳ (OPENING)',
+        'Loại phiếu kho không hợp lệ (chỉ hỗ trợ OPENING hoặc COUNT)',
       );
     }
+    const isCount = voucherType === InventoryVoucherType.COUNT;
 
     const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse_code);
     const effectiveDate = this.normalizeDate(dto.effective_date);
@@ -470,14 +851,84 @@ export class InventoryVouchersService {
       throw new ConflictException(`Mã phiếu "${code}" đã tồn tại`);
     }
 
+    let scopeType: StocktakeScopeType | null = null;
+    let scopeCategory: string | null = null;
+    if (isCount) {
+      const rawScope = (dto.scope_type || (dto.items && dto.items.length > 0 ? 'CUSTOM' : 'ALL'))
+        .trim()
+        .toUpperCase();
+      if (!['ALL', 'PRODUCT', 'MATERIAL', 'CATEGORY', 'CUSTOM'].includes(rawScope)) {
+        throw new BadRequestException(
+          'Phạm vi kiểm kê không hợp lệ (ALL, PRODUCT, MATERIAL, CATEGORY, CUSTOM)',
+        );
+      }
+      scopeType = rawScope as StocktakeScopeType;
+      scopeCategory = dto.scope_category ? dto.scope_category.trim() : null;
+      if (scopeType === 'CATEGORY' && (!dto.items || dto.items.length === 0) && !scopeCategory) {
+        throw new BadRequestException('Vui lòng chọn nhóm hàng cần kiểm kê');
+      }
+    }
+
     const actorName = actor.name || 'System';
 
     return this.voucherRepo.manager.transaction(async (manager) => {
+      let rawItems = Array.isArray(dto.items) ? dto.items : [];
+      if (isCount && rawItems.length === 0) {
+        if (scopeType === 'CUSTOM') {
+          throw new BadRequestException('Vui lòng chọn ít nhất 1 mặt hàng cần kiểm kê');
+        }
+        rawItems = await this.resolveScopeItemsForCount(
+          wh,
+          scopeType || 'ALL',
+          scopeCategory,
+          Boolean(dto.only_in_stock),
+          manager,
+        );
+      }
+
       const normalizedItems = await this.normalizeAndValidateItems(
         wh.code,
-        dto.items,
+        rawItems,
         manager,
+        { isCount },
       );
+
+      let snapshotAt: Date | null = null;
+      let anyCounted = false;
+
+      if (isCount) {
+        snapshotAt = new Date();
+        const whCodes = Array.from(
+          new Set(normalizedItems.map((i) => i.warehouse_code || wh.code)),
+        );
+        const { stockMap, latestHistoryMap } = await this.getSnapshotContextMap(whCodes, manager);
+
+        for (const item of normalizedItems) {
+          const stockKey = buildStockKey(
+            item.warehouse_code || wh.code,
+            item.item_type as 'PRODUCT' | 'MATERIAL',
+            Number(item.item_id),
+          );
+          const bookQty = round2(stockMap.get(stockKey) ?? 0);
+          const latestHist = latestHistoryMap.get(stockKey);
+          const countedQty =
+            item.counted_quantity !== null && item.counted_quantity !== undefined
+              ? round2(Number(item.counted_quantity))
+              : null;
+
+          if (countedQty !== null) {
+            anyCounted = true;
+          }
+
+          const varianceQty = countedQty !== null ? round2(countedQty - bookQty) : 0;
+          item.book_quantity = bookQty;
+          item.counted_quantity = countedQty;
+          item.quantity = varianceQty;
+          item.total_value = round2(varianceQty * Number(item.unit_cost || 0));
+          item.snapshot_at = snapshotAt;
+          item.snapshot_history_id = latestHist?.max_id ?? 0;
+        }
+      }
 
       const vRepo = manager.getRepository(InventoryVoucher);
       const itemRepo = manager.getRepository(InventoryVoucherItem);
@@ -489,10 +940,16 @@ export class InventoryVouchersService {
         warehouse_code: wh.code,
         effective_date: effectiveDate,
         import_batch_key: batchKey,
+        scope_type: scopeType,
+        scope_category: scopeCategory,
+        snapshot_at: snapshotAt,
         note: dto.note ? dto.note.trim() : null,
         created_by: actorName,
         created_by_id: actor.id ?? null,
         updated_by: actorName,
+        counted_by: anyCounted ? actorName : null,
+        counted_by_id: anyCounted ? (actor.id ?? null) : null,
+        counted_at: anyCounted ? snapshotAt : null,
       });
 
       const savedVoucher = await vRepo.save(voucher);
@@ -534,7 +991,14 @@ export class InventoryVouchersService {
         throw new BadRequestException('Chỉ được sửa phiếu ở trạng thái Nháp (DRAFT)');
       }
 
+      const isCount = voucher.voucher_type === InventoryVoucherType.COUNT;
+
       if (dto.warehouse_code !== undefined) {
+        if (isCount && dto.warehouse_code.trim() !== voucher.warehouse_code) {
+          throw new BadRequestException(
+            'Không thể đổi kho của phiếu kiểm kê đã chụp số sổ — vui lòng tạo phiếu mới',
+          );
+        }
         const wh = await this.warehousesService.assertActiveWarehouse(
           dto.warehouse_code,
           manager,
@@ -564,14 +1028,83 @@ export class InventoryVouchersService {
       }
       voucher.updated_by = actorName;
 
-      await vRepo.save(voucher);
-
       if (dto.items !== undefined) {
+        const existingItems = isCount
+          ? await itemRepo.find({ where: { voucher_id: voucher.id } })
+          : [];
+        const existingMap = new Map<string, InventoryVoucherItem>(
+          existingItems.map((ei) => [
+            buildStockKey(ei.warehouse_code || voucher.warehouse_code, ei.item_type, ei.item_id),
+            ei,
+          ]),
+        );
+
         const normalizedItems = await this.normalizeAndValidateItems(
           voucher.warehouse_code,
           dto.items,
           manager,
+          { isCount },
         );
+
+        if (isCount) {
+          const newLineKeys = normalizedItems.filter(
+            (item) =>
+              !existingMap.has(
+                buildStockKey(
+                  item.warehouse_code || voucher.warehouse_code,
+                  item.item_type as 'PRODUCT' | 'MATERIAL',
+                  Number(item.item_id),
+                ),
+              ),
+          );
+          let snapshotCtx: {
+            stockMap: Map<string, number>;
+            latestHistoryMap: Map<string, { max_id: number; latest_at: Date | null }>;
+          } | null = null;
+          if (newLineKeys.length > 0) {
+            const whCodes = Array.from(
+              new Set(newLineKeys.map((i) => i.warehouse_code || voucher.warehouse_code)),
+            );
+            snapshotCtx = await this.getSnapshotContextMap(whCodes, manager);
+          }
+
+          const now = new Date();
+          let anyCounted = false;
+          for (const item of normalizedItems) {
+            const stockKey = buildStockKey(
+              item.warehouse_code || voucher.warehouse_code,
+              item.item_type as 'PRODUCT' | 'MATERIAL',
+              Number(item.item_id),
+            );
+            const prev = existingMap.get(stockKey);
+            const bookQty = prev
+              ? round2(Number(prev.book_quantity ?? 0))
+              : round2(snapshotCtx?.stockMap.get(stockKey) ?? 0);
+            const countedQty =
+              item.counted_quantity !== null && item.counted_quantity !== undefined
+                ? round2(Number(item.counted_quantity))
+                : null;
+            if (countedQty !== null) anyCounted = true;
+            const varianceQty = countedQty !== null ? round2(countedQty - bookQty) : 0;
+
+            item.book_quantity = bookQty;
+            item.counted_quantity = countedQty;
+            item.quantity = varianceQty;
+            item.total_value = round2(varianceQty * Number(item.unit_cost || 0));
+            item.snapshot_at = prev?.snapshot_at ?? voucher.snapshot_at ?? now;
+            item.snapshot_history_id =
+              prev?.snapshot_history_id ??
+              (snapshotCtx?.latestHistoryMap.get(stockKey)?.max_id ?? 0);
+          }
+
+          if (anyCounted) {
+            voucher.counted_by = actorName;
+            voucher.counted_by_id = actor.id ?? null;
+            voucher.counted_at = now;
+          }
+        }
+
+        await vRepo.save(voucher);
         await itemRepo.delete({ voucher_id: voucher.id });
         const itemEntities = normalizedItems.map((item) =>
           itemRepo.create({
@@ -580,6 +1113,8 @@ export class InventoryVouchersService {
           }),
         );
         await itemRepo.save(itemEntities);
+      } else {
+        await vRepo.save(voucher);
       }
 
       return vRepo.findOneOrFail({
@@ -588,6 +1123,220 @@ export class InventoryVouchersService {
         order: { items: { line_no: 'ASC' } },
       });
     });
+  }
+
+  /**
+   * Cập nhật số đếm thực tế cho phiếu kiểm kê (COUNT) mà vẫn giữ nguyên snapshot số sổ.
+   */
+  async updateCounts(
+    id: number,
+    dto: UpdateVoucherCountsDto,
+    actor: VoucherActor = {},
+  ): Promise<InventoryVoucher> {
+    const actorName = actor.name || 'System';
+    if (!dto || !Array.isArray(dto.items) || dto.items.length === 0) {
+      throw new BadRequestException('Cần cung cấp danh sách dòng số đếm');
+    }
+
+    return this.voucherRepo.manager.transaction(async (manager) => {
+      const vRepo = manager.getRepository(InventoryVoucher);
+      const itemRepo = manager.getRepository(InventoryVoucherItem);
+
+      const voucher = await vRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!voucher) {
+        throw new NotFoundException('Phiếu kho không tồn tại');
+      }
+      if (voucher.voucher_type !== InventoryVoucherType.COUNT) {
+        throw new BadRequestException('Chỉ áp dụng cập nhật số đếm cho phiếu kiểm kê (COUNT)');
+      }
+      if (voucher.status !== InventoryVoucherStatus.DRAFT) {
+        throw new BadRequestException('Chỉ được nhập số đếm cho phiếu ở trạng thái Nháp (DRAFT)');
+      }
+
+      const items = await itemRepo.find({
+        where: { voucher_id: voucher.id },
+        order: { line_no: 'ASC' },
+      });
+      const byId = new Map<number, InventoryVoucherItem>(items.map((i) => [i.id, i]));
+      const byKey = new Map<string, InventoryVoucherItem>(
+        items.map((i) => [
+          buildStockKey(i.warehouse_code || voucher.warehouse_code, i.item_type, i.item_id),
+          i,
+        ]),
+      );
+
+      let anyCounted = false;
+      for (const patch of dto.items) {
+        const target =
+          (patch.id ? byId.get(Number(patch.id)) : undefined) ||
+          byKey.get(
+            buildStockKey(
+              (patch.warehouse_code || voucher.warehouse_code).trim(),
+              patch.item_type,
+              Number(patch.item_id),
+            ),
+          );
+        if (!target) {
+          throw new BadRequestException(
+            `Không tìm thấy dòng kiểm kê (${patch.item_type} #${patch.item_id}) trong phiếu ${voucher.code}`,
+          );
+        }
+
+        if (patch.counted_quantity === null || patch.counted_quantity === undefined || patch.counted_quantity === ('' as any)) {
+          target.counted_quantity = null;
+          target.quantity = 0;
+          target.total_value = 0;
+        } else {
+          const val = Number(patch.counted_quantity);
+          if (!Number.isFinite(val) || val < 0) {
+            throw new BadRequestException(
+              `Số đếm tại ${target.item_code || target.item_id} phải >= 0`,
+            );
+          }
+          const counted = round2(val);
+          const bookQty = round2(Number(target.book_quantity ?? 0));
+          const variance = round2(counted - bookQty);
+          target.counted_quantity = counted;
+          target.quantity = variance;
+          target.total_value = round2(variance * Number(target.unit_cost || 0));
+          anyCounted = true;
+        }
+
+        if (patch.note !== undefined) {
+          target.note = patch.note ? String(patch.note).trim() : null;
+        }
+      }
+
+      await itemRepo.save(items);
+
+      if (dto.note !== undefined) {
+        voucher.note = dto.note ? dto.note.trim() : null;
+      }
+      voucher.updated_by = actorName;
+      if (anyCounted) {
+        voucher.counted_by = actorName;
+        voucher.counted_by_id = actor.id ?? null;
+        voucher.counted_at = new Date();
+      }
+      await vRepo.save(voucher);
+
+      return vRepo.findOneOrFail({
+        where: { id: voucher.id },
+        relations: ['items'],
+        order: { items: { line_no: 'ASC' } },
+      });
+    });
+  }
+
+  /**
+   * Chụp lại số sổ cho các dòng đã biến động (hoặc toàn bộ phiếu) và xóa số đếm cũ để yêu cầu đếm lại (Q5).
+   */
+  async resnapshot(
+    id: number,
+    options: { only_changed?: boolean } = {},
+    actor: VoucherActor = {},
+  ): Promise<{
+    message: string;
+    refreshed_count: number;
+    voucher: InventoryVoucher;
+    reconciliation: StocktakeReconciliationResult;
+  }> {
+    const onlyChanged = options.only_changed !== false;
+    const actorName = actor.name || 'System';
+
+    const result = await this.voucherRepo.manager.transaction(async (manager) => {
+      const vRepo = manager.getRepository(InventoryVoucher);
+      const itemRepo = manager.getRepository(InventoryVoucherItem);
+
+      const voucher = await vRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!voucher) {
+        throw new NotFoundException('Phiếu kho không tồn tại');
+      }
+      if (voucher.voucher_type !== InventoryVoucherType.COUNT) {
+        throw new BadRequestException('Chỉ áp dụng chụp lại số sổ cho phiếu kiểm kê (COUNT)');
+      }
+      if (voucher.status !== InventoryVoucherStatus.DRAFT) {
+        throw new BadRequestException('Chỉ chụp lại số sổ khi phiếu đang ở trạng thái Nháp (DRAFT)');
+      }
+
+      const items = await itemRepo.find({
+        where: { voucher_id: voucher.id },
+        order: { line_no: 'ASC' },
+      });
+      if (items.length === 0) {
+        throw new BadRequestException('Phiếu kiểm kê chưa có dòng hàng hóa');
+      }
+
+      const whCodes = Array.from(
+        new Set(items.map((i) => i.warehouse_code || voucher.warehouse_code)),
+      );
+      const { stockMap, latestHistoryMap } = await this.getSnapshotContextMap(whCodes, manager);
+
+      const now = new Date();
+      let refreshedCount = 0;
+
+      for (const item of items) {
+        const lineWh = item.warehouse_code || voucher.warehouse_code;
+        const stockKey = buildStockKey(lineWh, item.item_type, item.item_id);
+        const liveQty = round2(stockMap.get(stockKey) ?? 0);
+        const bookQty = round2(Number(item.book_quantity ?? 0));
+        const latestHist = latestHistoryMap.get(stockKey);
+        const latestHistId = latestHist?.max_id ?? 0;
+        const latestHistAt = latestHist?.latest_at ?? null;
+
+        const snapAt = item.snapshot_at || voucher.snapshot_at || null;
+        const snapHistId =
+          item.snapshot_history_id !== null && item.snapshot_history_id !== undefined
+            ? Number(item.snapshot_history_id)
+            : null;
+        const hasMoved =
+          liveQty !== bookQty ||
+          (snapHistId !== null && latestHistId > snapHistId) ||
+          (snapAt && latestHistAt && latestHistAt.getTime() > new Date(snapAt).getTime());
+
+        if (!onlyChanged || hasMoved) {
+          item.book_quantity = liveQty;
+          item.snapshot_at = now;
+          item.snapshot_history_id = latestHistId;
+          item.counted_quantity = null;
+          item.quantity = 0;
+          item.total_value = 0;
+          refreshedCount++;
+        }
+      }
+
+      if (refreshedCount > 0) {
+        await itemRepo.save(items);
+        voucher.snapshot_at = now;
+        voucher.updated_by = actorName;
+        await vRepo.save(voucher);
+      }
+
+      const saved = await vRepo.findOneOrFail({
+        where: { id: voucher.id },
+        relations: ['items'],
+        order: { items: { line_no: 'ASC' } },
+      });
+
+      return { saved, refreshedCount };
+    });
+
+    const preview = await this.previewSavedVoucher(result.saved.id);
+    return {
+      message:
+        result.refreshedCount > 0
+          ? `Đã chụp lại số sổ cho ${result.refreshedCount} dòng và đặt lại trạng thái chờ đếm lại`
+          : 'Không có dòng nào biến động cần chụp lại',
+      refreshed_count: result.refreshedCount,
+      voucher: result.saved,
+      reconciliation: preview.reconciliation as StocktakeReconciliationResult,
+    };
   }
 
   async deleteDraft(id: number): Promise<{ success: boolean; message: string }> {
@@ -695,11 +1444,142 @@ export class InventoryVouchersService {
     });
   }
 
+  private async buildStocktakeReconciliationForLines(
+    status: string,
+    voucherSnapshotAt: Date | string | null,
+    lines: StocktakeLineInput[],
+    manager?: EntityManager,
+  ): Promise<StocktakeReconciliationResult> {
+    if (lines.length === 0) {
+      return computeStocktakeReconciliation({
+        status,
+        voucherSnapshotAt,
+        lines: [],
+        warehouseStockMap: new Map(),
+        masterStockMap: new Map(),
+        latestHistoryMap: new Map(),
+        warehouseMap: new Map(),
+      });
+    }
+
+    const whRepo = manager ? manager.getRepository(Warehouse) : this.warehouseRepo;
+    const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+    const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+    const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
+    const materialRepo = manager ? manager.getRepository(Material) : this.materialRepo;
+
+    const whCodes = Array.from(new Set(lines.map((l) => l.warehouse_code)));
+    const productIds = Array.from(
+      new Set(lines.filter((l) => l.item_type === 'PRODUCT').map((l) => Number(l.item_id))),
+    );
+    const materialIds = Array.from(
+      new Set(lines.filter((l) => l.item_type === 'MATERIAL').map((l) => Number(l.item_id))),
+    );
+
+    const [warehouses, stocks, products, materials, historyRows] = await Promise.all([
+      whCodes.length > 0 ? whRepo.find({ where: { code: In(whCodes) } }) : Promise.resolve([]),
+      whCodes.length > 0 ? stockRepo.find({ where: { warehouse_code: In(whCodes) } }) : Promise.resolve([]),
+      productIds.length > 0 ? productRepo.find({ where: { id: In(productIds) } }) : Promise.resolve([]),
+      materialIds.length > 0 ? materialRepo.find({ where: { id: In(materialIds) } }) : Promise.resolve([]),
+      whCodes.length > 0 ? historyRepo.find({ where: { warehouse: In(whCodes) } }) : Promise.resolve([]),
+    ]);
+
+    const warehouseMap = new Map<string, { name: string; is_active: boolean }>(
+      warehouses.map((w) => [w.code, { name: w.name, is_active: w.is_active }]),
+    );
+
+    const warehouseStockMap = new Map<string, number>();
+    for (const s of stocks) {
+      warehouseStockMap.set(
+        buildStockKey(s.warehouse_code, s.item_type, s.item_id),
+        Number(s.quantity || 0),
+      );
+    }
+
+    const masterStockMap = new Map<
+      string,
+      { code: string; name: string; unit: string; quantity_in_stock: number }
+    >();
+    for (const p of products) {
+      masterStockMap.set(buildMasterKey('PRODUCT', p.id), {
+        code: p.sku,
+        name: p.name,
+        unit: p.unit || '',
+        quantity_in_stock: Number(p.quantity_in_stock || 0),
+      });
+    }
+    for (const m of materials) {
+      masterStockMap.set(buildMasterKey('MATERIAL', m.id), {
+        code: m.code,
+        name: m.name,
+        unit: m.unit || '',
+        quantity_in_stock: Number(m.quantity_in_stock || 0),
+      });
+    }
+
+    const latestHistoryMap = new Map<string, { max_id: number; latest_at: Date | string | null }>();
+    for (const h of historyRows) {
+      const key = buildStockKey(h.warehouse, h.item_type, h.item_id);
+      const prev = latestHistoryMap.get(key);
+      const hId = Number(h.id || 0);
+      const hAt = h.created_at ? new Date(h.created_at) : null;
+      if (!prev) {
+        latestHistoryMap.set(key, { max_id: hId, latest_at: hAt });
+      } else {
+        const nextMaxId = Math.max(prev.max_id, hId);
+        const prevTime = prev.latest_at ? new Date(prev.latest_at).getTime() : 0;
+        const nextLatestAt = hAt && hAt.getTime() > prevTime ? hAt : prev.latest_at;
+        latestHistoryMap.set(key, { max_id: nextMaxId, latest_at: nextLatestAt });
+      }
+    }
+
+    return computeStocktakeReconciliation({
+      status,
+      voucherSnapshotAt,
+      lines,
+      warehouseStockMap,
+      masterStockMap,
+      latestHistoryMap,
+      warehouseMap,
+    });
+  }
+
   async previewSavedVoucher(id: number): Promise<{
     voucher: InventoryVoucher;
-    reconciliation: OpeningReconciliationResult;
+    reconciliation: OpeningReconciliationResult | StocktakeReconciliationResult;
   }> {
     const voucher = await this.getById(id);
+    if (voucher.voucher_type === InventoryVoucherType.COUNT) {
+      const stocktakeLines: StocktakeLineInput[] = (voucher.items || []).map((item) => ({
+        id: item.id,
+        warehouse_code: item.warehouse_code || voucher.warehouse_code,
+        item_type: item.item_type,
+        item_id: item.item_id,
+        item_code: item.item_code,
+        item_name: item.item_name,
+        unit: item.unit,
+        book_quantity:
+          item.book_quantity !== null && item.book_quantity !== undefined
+            ? Number(item.book_quantity)
+            : 0,
+        counted_quantity:
+          item.counted_quantity !== null && item.counted_quantity !== undefined
+            ? Number(item.counted_quantity)
+            : null,
+        unit_cost: Number(item.unit_cost || 0),
+        snapshot_at: item.snapshot_at || voucher.snapshot_at,
+        snapshot_history_id: item.snapshot_history_id ?? null,
+        note: item.note,
+      }));
+
+      const reconciliation = await this.buildStocktakeReconciliationForLines(
+        voucher.status,
+        voucher.snapshot_at,
+        stocktakeLines,
+      );
+      return { voucher, reconciliation };
+    }
+
     const lines: ReconciliationLineInput[] = (voucher.items || []).map((item) => ({
       warehouse_code: item.warehouse_code || voucher.warehouse_code,
       item_type: item.item_type,
@@ -739,11 +1619,11 @@ export class InventoryVouchersService {
   }
 
   /**
-   * Chốt nguyên tử phiếu tồn đầu kỳ (INV-004):
+   * Chốt nguyên tử phiếu kho (INV-004 tồn đầu kỳ & INV-021 kiểm kê kho):
    * - Khoá dòng phiếu ở trạng thái DRAFT (chặn chốt hai lần)
-   * - Khoá master item & kiểm tra StockHistory + InventoryStock cho từng (kho, SKU/NPL)
-   * - Nếu có bất kỳ dòng nào đã phát sinh giao dịch hoặc trùng, rollback toàn bộ
-   * - Ghi StockHistory loại 'OPENING' + reference_code = mã phiếu
+   * - Khoá master item & kiểm tra điều kiện từng (kho, SKU/NPL)
+   * - Nếu có bất kỳ dòng nào vi phạm (Q4 có StockHistory / Q5 biến động sau mốc chụp), rollback toàn bộ
+   * - Ghi StockHistory với reference_code = mã phiếu
    */
   async post(
     id: number,
@@ -751,7 +1631,7 @@ export class InventoryVouchersService {
   ): Promise<{
     message: string;
     voucher: InventoryVoucher;
-    reconciliation: OpeningReconciliationResult;
+    reconciliation: OpeningReconciliationResult | StocktakeReconciliationResult;
   }> {
     const actorName = actor.name || 'System';
 
@@ -771,8 +1651,11 @@ export class InventoryVouchersService {
       if (!voucher) {
         throw new NotFoundException('Phiếu kho không tồn tại');
       }
-      if (voucher.voucher_type !== InventoryVoucherType.OPENING) {
-        throw new BadRequestException('Phiếu này không phải phiếu tồn đầu kỳ');
+      if (
+        voucher.voucher_type !== InventoryVoucherType.OPENING &&
+        voucher.voucher_type !== InventoryVoucherType.COUNT
+      ) {
+        throw new BadRequestException('Loại phiếu kho không hỗ trợ chốt');
       }
       if (voucher.status === InventoryVoucherStatus.POSTED) {
         throw new ConflictException(
@@ -797,11 +1680,163 @@ export class InventoryVouchersService {
         },
       });
       if (!items || items.length === 0) {
-        throw new BadRequestException('Phiếu tồn đầu kỳ chưa có dòng hàng hóa nào');
+        throw new BadRequestException('Phiếu chưa có dòng hàng hóa nào');
       }
 
       const seenLineKeys = new Set<string>();
       const checkedWh = new Set<string>([voucher.warehouse_code]);
+
+      if (voucher.voucher_type === InventoryVoucherType.COUNT) {
+        const changedLines: string[] = [];
+        const adjustments: Array<{
+          item: InventoryVoucherItem;
+          lineWh: string;
+          variance: number;
+          bookQty: number;
+          countedQty: number;
+        }> = [];
+
+        for (const item of items) {
+          const lineWh = (item.warehouse_code || voucher.warehouse_code).trim();
+          if (!checkedWh.has(lineWh)) {
+            await this.warehousesService.assertActiveWarehouse(lineWh, manager);
+            checkedWh.add(lineWh);
+          }
+
+          const key = buildStockKey(lineWh, item.item_type, item.item_id);
+          if (seenLineKeys.has(key)) {
+            throw new BadRequestException(
+              `Phiếu có dòng trùng tại kho ${lineWh} (${item.item_type} #${item.item_id})`,
+            );
+          }
+          seenLineKeys.add(key);
+
+          if (item.counted_quantity === null || item.counted_quantity === undefined) {
+            throw new BadRequestException(
+              `Dòng ${item.item_code || item.item_id} chưa nhập số đếm thực tế (nhập 0 nếu thực tế bằng 0)`,
+            );
+          }
+          const countedQty = round2(Number(item.counted_quantity));
+          const unitCost = Number(item.unit_cost || 0);
+          if (!Number.isFinite(countedQty) || countedQty < 0) {
+            throw new BadRequestException(
+              `Số đếm thực tế không hợp lệ tại dòng ${item.item_code || item.item_id}`,
+            );
+          }
+          if (!Number.isFinite(unitCost) || unitCost < 0) {
+            throw new BadRequestException(
+              `Đơn giá vốn không hợp lệ tại dòng ${item.item_code || item.item_id}`,
+            );
+          }
+
+          let masterCode = item.item_code || `#${item.item_id}`;
+          if (item.item_type === 'PRODUCT') {
+            const prod = await productRepo.findOne({
+              where: { id: item.item_id },
+              lock: { mode: 'pessimistic_write' },
+            });
+            if (!prod) {
+              throw new BadRequestException(`Sản phẩm #${item.item_id} không tồn tại`);
+            }
+            masterCode = prod.sku;
+          } else {
+            const mat = await materialRepo.findOne({
+              where: { id: item.item_id },
+              lock: { mode: 'pessimistic_write' },
+            });
+            if (!mat) {
+              throw new BadRequestException(`Nguyên phụ liệu #${item.item_id} không tồn tại`);
+            }
+            masterCode = mat.code;
+          }
+
+          const existingStock = await stockRepo.findOne({
+            where: {
+              item_type: item.item_type,
+              item_id: item.item_id,
+              warehouse_code: lineWh,
+            },
+            lock: { mode: 'pessimistic_write' },
+          });
+          const liveQty = round2(existingStock ? Number(existingStock.quantity) : 0);
+          const bookQty = round2(Number(item.book_quantity ?? 0));
+
+          const latestHist = await historyRepo.findOne({
+            where: {
+              warehouse: lineWh,
+              item_type: item.item_type,
+              item_id: item.item_id,
+            },
+            order: { id: 'DESC' },
+          });
+          const latestHistId = Number(latestHist?.id || 0);
+          const latestHistAt = latestHist?.created_at ? new Date(latestHist.created_at) : null;
+          const snapAt = item.snapshot_at || voucher.snapshot_at || null;
+          const snapHistId =
+            item.snapshot_history_id !== null && item.snapshot_history_id !== undefined
+              ? Number(item.snapshot_history_id)
+              : null;
+
+          const hasMoved =
+            liveQty !== bookQty ||
+            (snapHistId !== null && latestHistId > snapHistId) ||
+            (snapAt && latestHistAt && latestHistAt.getTime() > new Date(snapAt).getTime());
+
+          if (hasMoved) {
+            changedLines.push(`${masterCode} (Sổ chụp: ${bookQty}, Hiện tại: ${liveQty})`);
+          } else {
+            const variance = round2(countedQty - bookQty);
+            adjustments.push({ item, lineWh, variance, bookQty, countedQty });
+          }
+        }
+
+        if (changedLines.length > 0) {
+          throw new ConflictException(
+            `Từ chối chốt kiểm kê: có ${changedLines.length} dòng biến động sau lúc chụp số sổ [${changedLines.join('; ')}]. Vui lòng chụp lại số sổ và đếm lại các dòng đã thay đổi.`,
+          );
+        }
+
+        for (const adj of adjustments) {
+          const { item, lineWh, variance, bookQty, countedQty } = adj;
+          item.quantity = variance;
+          item.total_value = round2(variance * Number(item.unit_cost || 0));
+
+          if (variance !== 0) {
+            const adjustType = variance > 0 ? 'IMPORT' : 'EXPORT';
+            const adjustQty = Math.abs(variance);
+            const countedInfo = voucher.counted_by ? `, Người đếm: ${voucher.counted_by}` : '';
+            const baseNote = `Kiểm kê kho (${voucher.effective_date}) — Sổ: ${bookQty}, Đếm: ${countedQty}, Lệch: ${variance > 0 ? '+' : ''}${variance}${countedInfo}`;
+            const noteText = item.note ? `${baseNote} — ${item.note}` : baseNote;
+
+            await this.inventoryService.adjustStock(
+              adjustType,
+              item.item_type,
+              item.item_id,
+              adjustQty,
+              voucher.code,
+              noteText,
+              lineWh,
+              actorName,
+              manager,
+            );
+          }
+        }
+
+        await itemRepo.save(items);
+
+        voucher.status = InventoryVoucherStatus.POSTED;
+        voucher.posted_by = actorName;
+        voucher.posted_by_id = actor.id ?? null;
+        voucher.posted_at = new Date();
+        voucher.updated_by = actorName;
+        await vRepo.save(voucher);
+
+        return vRepo.findOneOrFail({
+          where: { id: voucher.id },
+          relations: ['items'],
+          order: { items: { line_no: 'ASC' } },
+        });
+      }
 
       for (const item of items) {
         const lineWh = (item.warehouse_code || voucher.warehouse_code).trim();
@@ -918,8 +1953,12 @@ export class InventoryVouchersService {
     });
 
     const preview = await this.previewSavedVoucher(postedVoucher.id);
+    const label =
+      postedVoucher.voucher_type === InventoryVoucherType.COUNT
+        ? 'kiểm kê kho'
+        : 'tồn đầu kỳ';
     return {
-      message: `Đã chốt phiếu tồn đầu kỳ ${postedVoucher.code} thành công`,
+      message: `Đã chốt phiếu ${label} ${postedVoucher.code} thành công`,
       voucher: postedVoucher,
       reconciliation: preview.reconciliation,
     };

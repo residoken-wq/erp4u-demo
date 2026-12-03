@@ -22,6 +22,7 @@ import {
   CreateInventoryVoucherDto,
   InventoryVouchersService,
   UpdateInventoryVoucherDto,
+  UpdateVoucherCountsDto,
   VoucherItemInput,
 } from './inventory-vouchers.service';
 
@@ -106,6 +107,38 @@ export class InventoryVouchersController {
       id: req.user?.userId || req.user?.id || null,
       name: req.user?.full_name || req.user?.username || 'System',
     });
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Patch(':id/counts')
+  @RequirePermission('INVENTORY', 'can_update')
+  async updateCounts(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateVoucherCountsDto,
+    @Req() req: any,
+  ) {
+    return this.vouchersService.updateCounts(id, dto, {
+      id: req.user?.userId || req.user?.id || null,
+      name: req.user?.full_name || req.user?.username || 'System',
+    });
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Post(':id/resnapshot')
+  @RequirePermission('INVENTORY', 'can_update')
+  async resnapshot(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { only_changed?: boolean },
+    @Req() req: any,
+  ) {
+    return this.vouchersService.resnapshot(
+      id,
+      { only_changed: body?.only_changed },
+      {
+        id: req.user?.userId || req.user?.id || null,
+        name: req.user?.full_name || req.user?.username || 'System',
+      },
+    );
   }
 
   @Perm('INVENTORY', 'update')

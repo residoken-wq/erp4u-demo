@@ -1,13 +1,28 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ProductionOrder } from './entities/production-order.entity';
 import { WorkOrder, WorkOrderStatus } from './work-order.entity';
 import { WorkOrderStep } from './work-order-step.entity';
 import { OutsourcingAssignment, AssignmentStatus } from './entities/outsourcing-assignment.entity';
+import { Product } from '../products/product.entity';
+import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { InventoryService } from '../inventory/inventory.service';
 import { ProductsService } from '../products/products.service';
 import * as dayjs from 'dayjs';
+
+export const VALID_PRODUCTION_ORDER_STATUSES = [
+  'PLANNED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+] as const;
+
+export const VALID_WORK_ORDER_STEP_STATUSES = [
+  'PENDING',
+  'IN_PROGRESS',
+  'COMPLETED',
+] as const;
 
 @Injectable()
 export class ProductionService {
@@ -20,56 +35,173 @@ export class ProductionService {
     private productsService: ProductsService,
   ) {}
 
+  private normalizeDateOnly(raw?: string | Date | null, fallback?: string): string {
+    if (raw === undefined || raw === null || raw === '') {
+      return fallback || dayjs().format('YYYY-MM-DD');
+    }
+    const parsed = dayjs(raw);
+    if (!parsed.isValid()) {
+      throw new BadRequestException(`Ngày không hợp lệ: ${raw}`);
+    }
+    return parsed.format('YYYY-MM-DD');
+  }
+
+  private generateOrderCode(): string {
+    const stamp = dayjs().format('YYMMDD');
+    const rand = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+    return `LSX-${stamp}-${rand}`;
+  }
+
   async createOrder(data: any) {
-      const order = this.prodRepo.create({
-          code: data.code,
-          product_id: data.product_id,
-          pfo_id: data.pfo_id || null,
-          sales_order_code: data.so_code || null,
-          assigned_supplier_id: data.assigned_supplier_id || null,
-          quantity: data.quantity,
-          start_date: data.start_date,
-          due_date: data.due_date,
-          status: 'PLANNED'
-      });
-      const saved = await this.prodRepo.save(order);
+    if (!data || typeof data !== 'object') {
+      throw new BadRequestException('Dữ liệu tạo lệnh sản xuất không hợp lệ');
+    }
 
-      // --- MỚI: Auto-create WorkOrder + Steps từ Product Routing ---
-      try {
-          const routings = await this.productsService.getRoutings(data.product_id);
-          const product = await this.productsService.findOne(data.product_id);
+    const productId = Number(data.product_id);
+    if (!Number.isSafeInteger(productId) || productId <= 0) {
+      throw new BadRequestException('Vui lòng chọn sản phẩm cần sản xuất (product_id hợp lệ)');
+    }
 
-          if (routings && routings.length > 0 && product) {
-              const wo = this.woRepo.create({
-                  code: `WO-${saved.code}`,
-                  product_sku: product.sku,
-                  quantity: Number(data.quantity),
-                  production_order_id: saved.id,
-                  pfo_id: data.pfo_id || null,
-                  status: WorkOrderStatus.PENDING,
-                  steps: routings.map((r: any, idx: number) => ({
-                      step_name: r.step_name || r.process?.name || `Step ${idx + 1}`,
-                      order_index: idx + 1,
-                      assigned_to: r.supplier?.name || null,
-                      supplier_id: r.supplier_id || null,
-                      status: 'PENDING'
-                  }))
-              });
-              await this.woRepo.save(wo);
-          }
-      } catch (e) {
-          console.error('Auto-create WorkOrder failed:', e);
-          // Không block việc tạo ProductionOrder nếu WO fail
+    const quantity = Number(data.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new BadRequestException('Số lượng sản xuất phải lớn hơn 0');
+    }
+
+    const startDate = this.normalizeDateOnly(data.start_date);
+    const dueDate = this.normalizeDateOnly(data.due_date, startDate);
+    if (dayjs(dueDate).isBefore(dayjs(startDate), 'day')) {
+      throw new BadRequestException('Hạn hoàn thành (due_date) phải lớn hơn hoặc bằng ngày bắt đầu');
+    }
+
+    let pfoId: number | null = null;
+    if (data.pfo_id !== undefined && data.pfo_id !== null && data.pfo_id !== '') {
+      const parsedPfo = Number(data.pfo_id);
+      if (!Number.isSafeInteger(parsedPfo) || parsedPfo <= 0) {
+        throw new BadRequestException('pfo_id không hợp lệ');
+      }
+      pfoId = parsedPfo;
+    }
+
+    let assignedSupplierId: number | null = null;
+    if (
+      data.assigned_supplier_id !== undefined &&
+      data.assigned_supplier_id !== null &&
+      data.assigned_supplier_id !== ''
+    ) {
+      const parsedSupp = Number(data.assigned_supplier_id);
+      if (!Number.isSafeInteger(parsedSupp) || parsedSupp <= 0) {
+        throw new BadRequestException('assigned_supplier_id không hợp lệ');
+      }
+      assignedSupplierId = parsedSupp;
+    }
+
+    const rawCode = data.code !== undefined && data.code !== null ? String(data.code).trim() : '';
+    const code = (rawCode || this.generateOrderCode()).toUpperCase();
+    const soCodeRaw = data.so_code ?? data.sales_order_code ?? null;
+    const initialSoCode = soCodeRaw ? String(soCodeRaw).trim() : null;
+
+    return this.prodRepo.manager.transaction(async (manager) => {
+      const prodRepo = manager.getRepository(ProductionOrder);
+      const woRepo = manager.getRepository(WorkOrder);
+      const productRepo = manager.getRepository(Product);
+      const pfoRepo = manager.getRepository(ProductionFulfillmentOrder);
+
+      const existingOrder = await prodRepo.findOne({ where: { code } });
+      if (existingOrder) {
+        throw new ConflictException(`Mã lệnh sản xuất "${code}" đã tồn tại`);
       }
 
-      return saved;
+      const product = await productRepo.findOne({ where: { id: productId } });
+      if (!product) {
+        throw new BadRequestException(`Sản phẩm #${productId} không tồn tại`);
+      }
+
+      let resolvedSoCode = initialSoCode;
+      if (pfoId !== null) {
+        const pfo = await pfoRepo.findOne({
+          where: { id: pfoId },
+          relations: ['sales_order'],
+        });
+        if (!pfo) {
+          throw new NotFoundException(`Kế hoạch sản xuất (PFO #${pfoId}) không tồn tại`);
+        }
+        if ((pfo.status as string) === 'CANCELLED' || pfo.status === 'CLOSED') {
+          throw new BadRequestException(
+            `Không thể tạo lệnh sản xuất gắn PFO ${pfo.code} đang ở trạng thái ${pfo.status}`,
+          );
+        }
+        if (!resolvedSoCode && pfo.sales_order?.order_code) {
+          resolvedSoCode = pfo.sales_order.order_code;
+        }
+      }
+
+      const order = prodRepo.create({
+        code,
+        product_id: productId,
+        pfo_id: pfoId,
+        sales_order_code: resolvedSoCode,
+        assigned_supplier_id: assignedSupplierId,
+        quantity: Math.round((quantity + Number.EPSILON) * 100) / 100,
+        start_date: startDate,
+        due_date: dueDate,
+        status: 'PLANNED',
+      });
+      const saved = await prodRepo.save(order);
+
+      // Atomic WorkOrder + Steps creation from Product Routing (rolls back ProductionOrder if routing save fails)
+      const routings = await this.productsService.getRoutings(productId);
+      if (Array.isArray(routings) && routings.length > 0) {
+        const woCode = `WO-${saved.code}`;
+        const existingWo = await woRepo.findOne({ where: { code: woCode } });
+        if (existingWo) {
+          throw new ConflictException(`Mã WorkOrder "${woCode}" đã tồn tại`);
+        }
+
+        const sortedRoutings = [...routings].sort(
+          (a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0),
+        );
+        const wo = woRepo.create({
+          code: woCode,
+          product_sku: product.sku,
+          quantity: Math.max(1, Math.round(quantity)),
+          production_order_id: saved.id,
+          pfo_id: pfoId,
+          status: WorkOrderStatus.PENDING,
+          steps: sortedRoutings.map((r: any, idx: number) => ({
+            step_name: r.step_name || r.process?.name || `Công đoạn ${idx + 1}`,
+            order_index: idx + 1,
+            assigned_to: r.supplier?.name || null,
+            supplier_id: r.supplier_id || null,
+            status: 'PENDING',
+          })),
+        });
+        await woRepo.save(wo);
+      }
+
+      const full = await prodRepo.findOne({
+        where: { id: saved.id },
+        relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
+      });
+      return full || saved;
+    });
   }
 
   async getAllOrders() {
-      return this.prodRepo.find({ 
-          order: { created_at: 'DESC' },
-          relations: ['product', 'plan', 'work_orders', 'work_orders.steps'] 
-      });
+    return this.prodRepo.find({
+      order: { created_at: 'DESC' },
+      relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
+    });
+  }
+
+  async getOrderById(id: number) {
+    const order = await this.prodRepo.findOne({
+      where: { id },
+      relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
+    });
+    if (!order) {
+      throw new NotFoundException('Lệnh sản xuất không tồn tại');
+    }
+    return order;
   }
 
   // --- MỚI: Lấy WorkOrders theo Plan ---
@@ -93,8 +225,16 @@ export class ProductionService {
 
   // --- MỚI: Cập nhật trạng thái step ---
   async updateStepStatus(stepId: number, status: string, data?: any) {
+      if (!VALID_WORK_ORDER_STEP_STATUSES.includes(status as any)) {
+          throw new BadRequestException(
+              `Trạng thái công đoạn không hợp lệ (${VALID_WORK_ORDER_STEP_STATUSES.join(', ')})`,
+          );
+      }
       const step = await this.stepRepo.findOne({ where: { id: stepId }, relations: ['work_order'] });
       if (!step) throw new NotFoundException('Step not found');
+      if (step.work_order?.status === WorkOrderStatus.CANCELLED) {
+          throw new BadRequestException('Không thể cập nhật công đoạn của WorkOrder đã hủy');
+      }
 
       step.status = status;
       if (status === 'IN_PROGRESS' && !step.actual_start) {

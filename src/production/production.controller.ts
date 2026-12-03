@@ -26,6 +26,12 @@ export class ProductionController {
     return this.productionService.getAllOrders();
   }
 
+  @Perm('PRODUCTION', 'view')
+  @Get('orders/:id')
+  getOrderDetail(@Param('id') id: number) {
+    return this.productionService.getOrderById(Number(id));
+  }
+
   @Perm('PRODUCTION', 'create')
   @Post('orders/:id/start')
   startWorkOrder(@Param('id') id: number) {

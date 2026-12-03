@@ -9,6 +9,7 @@ import MaterialMatrix from './MaterialMatrix';
 import PfoProcessRouting from './PfoProcessRouting';
 import PfoGanttChart from './PfoGanttChart';
 import PfoSummaryDashboard from './PfoSummaryDashboard';
+import ProductionStatusTab from './ProductionStatusTab';
 
 const { Title, Text } = Typography;
 
@@ -546,6 +547,13 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 selectedPfo={selectedPfo}
                                 pfoDetails={pfoDetails}
                             />
+                        )
+                    },
+                    {
+                        key: 'PRODUCTION_STATUS',
+                        label: 'Tiến độ công đoạn (WO)',
+                        children: (
+                            <ProductionStatusTab planId={selectedPfo.id} />
                         )
                     },
                     {

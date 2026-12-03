@@ -45,6 +45,15 @@ export class InventoryVoucher {
   @Column({ type: 'varchar', length: 100, nullable: true, unique: true })
   import_batch_key: string | null;
 
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  scope_type: string | null;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  scope_category: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  snapshot_at: Date | null;
+
   @Column({ type: 'text', nullable: true })
   note: string | null;
 
@@ -56,6 +65,15 @@ export class InventoryVoucher {
 
   @Column({ type: 'varchar', nullable: true })
   updated_by: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  counted_by: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  counted_by_id: number | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  counted_at: Date | null;
 
   @Column({ type: 'varchar', nullable: true })
   posted_by: string | null;

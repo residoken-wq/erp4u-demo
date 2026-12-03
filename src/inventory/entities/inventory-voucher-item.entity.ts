@@ -59,6 +59,9 @@ export class InventoryVoucherItem {
   @Column({ type: 'timestamp', nullable: true })
   snapshot_at: Date | null;
 
+  @Column({ type: 'integer', nullable: true })
+  snapshot_history_id: number | null;
+
   @Column({ type: 'text', nullable: true })
   note: string | null;
 

@@ -888,6 +888,7 @@ const InventoryPage: React.FC = () => {
                             />}
                             <Link to="/inventory/warehouses"><Button>Danh mục kho</Button></Link>
                             <Link to="/inventory/opening-stock"><Button>Tồn đầu kỳ</Button></Link>
+                            <Link to="/inventory/stocktake"><Button>Kiểm kê kho</Button></Link>
                             {canCreate && <Button type="primary" icon={<SwapOutlined />} onClick={() => { form.resetFields(); setIsModalOpen(true) }}>Điều Chỉnh Kho</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
                             {canDelete && <Button type="text" danger icon={<AlertOutlined />} onClick={() => setIsResetModalOpen(true)} title="Admin Reset System" />}
