@@ -431,6 +431,34 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
       expect(committed.get(1).paid_amount).toBe(directPayment);
       expect(transRepo.delete).toHaveBeenCalledWith(700);
     });
+    it('reverses a legacy pooled voucher split with rounded ratios by child totals', async () => {
+      // Legacy split of 100.001 by child totals 200k/100k/100k: round(50000.5)=50001, round(25000.25)=25000, last=25000
+      const children = [[200000, 50001], [100000, 25000], [100000, 25000]].map(([total_amount, paid_amount], index) => ({
+        id: index + 2,
+        po_code: `PO-DEMO-${index + 2}`,
+        type: POType.MATERIAL,
+        status: POStatus.ORDERED,
+        total_amount,
+        paid_amount,
+      }));
+      const { finance, transRepo, committed } = setupBulkPoFinance([
+        {
+          id: 1, po_code: 'PO-DEMO-1', type: POType.POOLED, status: POStatus.ORDERED,
+          total_amount: 400000, paid_amount: 100001, child_pos: children,
+        },
+        ...children,
+      ]);
+      transRepo.findOne = jest.fn().mockResolvedValue({
+        id: 701, type: 'EXPENSE', status: 'COMPLETED', reference_type: 'BULK_PURCHASE',
+        amount: 100001, allocations: [{ po_id: 1, amount: 100001 }],
+      });
+      transRepo.delete = jest.fn().mockResolvedValue({ affected: 1 });
+
+      await finance.deleteTransaction(701);
+
+      expect(children.map(({ id }) => committed.get(id).paid_amount)).toEqual([0, 0, 0]);
+      expect(committed.get(1).paid_amount).toBe(0);
+    });
   });
 
   describe('Issues E & F: Unified SO paid/refund & multi-line allocation calculation', () => {

@@ -22,19 +22,24 @@ function legacyDistributePooledPayment(
     children: PurchaseOrder[],
     parentTotal: number,
 ) {
-    const totalCents = BigInt(Math.abs(amountCents));
-    const parentTotalCents = BigInt(Math.round(parentTotal * 100));
-    let remainingCents = Math.abs(amountCents);
-
-    // Legacy vouchers allocated whole đồng to each child before assigning the remainder to the last child.
+    // Mirrors the split used before child_allocations were stored: whole đồng when the amount is whole
+    // (otherwise cents), ratio by child totals (fallback parent total), rounded, last child takes the remainder.
+    const amount = Math.abs(amountCents) / 100;
+    const scale = Number.isInteger(amount) ? 1 : 100;
+    const totalUnits = Math.round(amount * scale);
+    const sumChildTotals = children.reduce((sum, child) => sum + Math.max(0, Number(child.total_amount || 0)), 0);
+    const baseTotal = sumChildTotals > 0 ? sumChildTotals : parentTotal;
+    let remainingUnits = totalUnits;
     return children.map((child, index) => {
-        const childTotalCents = BigInt(Math.round(Number(child.total_amount || 0) * 100));
-        const wholeDong = parentTotalCents > 0n
-            ? totalCents * childTotalCents / (parentTotalCents * 100n)
-            : totalCents / (BigInt(children.length) * 100n);
-        const cents = index === children.length - 1 ? remainingCents : Number(wholeDong) * 100;
-        remainingCents -= cents;
-        return { po_id: child.id, cents: -cents };
+        let shareUnits: number;
+        if (index === children.length - 1) {
+            shareUnits = remainingUnits;
+        } else {
+            const ratio = baseTotal > 0 ? Math.max(0, Number(child.total_amount || 0)) / baseTotal : 1 / children.length;
+            shareUnits = Math.min(remainingUnits, Math.round(totalUnits * ratio));
+            remainingUnits -= shareUnits;
+        }
+        return { po_id: child.id, cents: -Math.round(shareUnits * (100 / scale)) };
     });
 }
 
