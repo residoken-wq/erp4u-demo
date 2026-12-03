@@ -56,6 +56,15 @@ export class PfoQcRecord {
   @Column({ nullable: true })
   inspector_id: number;
 
+  @Column('integer', { nullable: true })
+  milestone_id: number | null;
+
+  @Column('text', { nullable: true })
+  milestone_name: string | null;
+
+  @Column('text', { nullable: true })
+  attachment_url: string | null;
+
   @Column('simple-json', { nullable: true })
   defects: any; // e.g. [{ defect_code: 'SEWING_01', severity: 'MAJOR', quantity: 5, photo_url: '...' }]
 

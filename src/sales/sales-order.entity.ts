@@ -67,6 +67,15 @@ export class SalesOrder {
   @Column({ unique: true })
   order_code: string;
 
+  @Column('timestamptz', { nullable: true })
+  confirmed_at: Date | null;
+
+  @Column('integer', { nullable: true })
+  confirmed_by_id: number | null;
+
+  @Column('text', { nullable: true })
+  confirmed_by_name: string | null;
+
   @Column('int', { default: 1 })
   version: number;
 
