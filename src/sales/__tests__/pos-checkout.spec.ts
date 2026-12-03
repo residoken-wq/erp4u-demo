@@ -2,6 +2,7 @@ import { SalesService } from '../sales.service';
 import { SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
 import { BadRequestException } from '@nestjs/common';
 import { Customer } from '../../customers/customer.entity';
+import { InventoryService } from '../../inventory/inventory.service';
 import { InventoryStock } from '../../inventory/inventory-stock.entity';
 import { SalesOrder } from '../sales-order.entity';
 import { SalesOrderItem, BookingStatus } from '../sales-order-item.entity';
@@ -165,6 +166,32 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   });
 
   describe('POS Checkout Success Flow', () => {
+    it('locks all product masters and stock by ascending id before deducting cart items', async () => {
+      const events: string[] = [];
+      const originalGetRepository = mockManager.getRepository.getMockImplementation();
+      mockManager.getRepository.mockImplementation(entity => entity === Product ? {
+        findOne: jest.fn(async ({ where: { id }, lock }) => {
+          if (lock) events.push(`product:${id}`);
+          return { id };
+        }),
+      } : originalGetRepository(entity));
+      mockStockRepo.findOne.mockImplementation(async ({ where, lock }) => {
+        if (lock) events.push(`stock:${where.item_id}`);
+        return { quantity: 100 };
+      });
+      mockInventoryService.lockStocksInOrder = InventoryService.prototype.lockStocksInOrder;
+      mockInventoryService.adjustStock.mockImplementation(async (_kind, _type, id) => {
+        events.push(`deduct:${id}`);
+      });
+
+      await service.posCheckout({
+        items: [{ product_id: 20, quantity: 1 }, { product_id: 10, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 100000 }],
+      });
+
+      expect(events).toEqual(['product:10', 'product:20', 'stock:10', 'stock:20', 'deduct:20', 'deduct:10']);
+    });
+
     it('creates 1 order (COMPLETED, PAID) + receipts + inventory deducted', async () => {
       const dto = {
         customer_name: 'Khách lẻ Test',
