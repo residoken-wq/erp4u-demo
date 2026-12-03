@@ -441,7 +441,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Tạo phiếu xuất cho PO gia công",
-                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Nhập lượng cần xuất trên các dòng NPL rồi bấm “Tạo Phiếu Xuất Kho”. Kiểm tra phiếu “Nháp” trong danh sách.",
+                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Nhập lượng cần xuất trên các dòng NPL rồi bấm “Tạo Phiếu Xuất Kho”. Kiểm tra phiếu “Nháp” trong danh sách. Khi hủy PO, hệ thống xóa phiếu xuất NPL nháp đi kèm.",
             },
             // TODO(KH-014 screenshot): PRD-018-step-02-vi.png — /purchasing, Nhân viên kho bàn giao gia công
             {
@@ -478,6 +478,9 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'src/planning/planning.controller.ts:162',
             'src/planning/planning.controller.ts:168',
             'src/planning/pfo-sourcing.service.ts:83',
+            'src/planning/planning.service.ts:431',
+            'src/planning/planning.service.ts:471',
+            'src/planning/planning.service.ts:529',
         ],
         related: ['PRD-016', 'PRD-018', 'PRD-022', 'GLO-007', 'GLO-015'],
         title: "Phát hành PO gia công từ PFO",
@@ -501,6 +504,10 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             {
                 title: "3. Đối chiếu PO gia công",
                 description: "Mở “PO_GC” trong chi tiết lệnh và kiểm tra nhà gia công, mã PO. Nếu gặp “Lỗi tạo PO”, kiểm tra cả cấu hình đã lưu và danh sách chứng từ trước khi thử lại.",
+            },
+            {
+                title: "4. Kiểm tra trước khi chuyển trạng thái lệnh",
+                description: "Xác nhận hoặc xóa các phiếu xuất NPL còn nháp của lệnh trước khi chuyển sang “Sẵn sàng giao”, “Đang nhận”, “Đối soát” hoặc “Hoàn thành”. Kéo thẻ vào cột “Hoàn thành” trên Kanban sẽ chuyển lệnh sang trạng thái Đóng.",
             },
         ],
     },
@@ -536,6 +543,21 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.service.ts:840',
             'src/inventory/inventory.service.ts:852',
             'src/inventory/inventory.service.ts:893',
+            'src/inventory/inventory.controller.ts:76',
+            'src/inventory/inventory.controller.ts:82',
+            'src/inventory/inventory.controller.ts:91',
+            'src/inventory/inventory.service.ts:550',
+            'src/inventory/inventory.service.ts:562',
+            'src/inventory/inventory.service.ts:598',
+            'frontend/src/App.tsx:618',
+            'frontend/src/App.tsx:597',
+            'src/purchasing/purchasing.controller.ts:22',
+            'src/purchasing/purchasing.controller.ts:41',
+            'frontend/src/pages/PurchasingPage.tsx:1186',
+            'frontend/src/pages/PurchasingPage.tsx:1194',
+            'src/inventory/inventory.service.ts:512',
+            'src/inventory/inventory.service.ts:525',
+            'src/purchasing/purchasing.service.ts:288',
         ],
         related: ['PRD-018', 'PRD-025', 'PRD-028', 'GLO-007', 'GLO-008'],
         title: "Nhận hàng gia công và xác nhận nhập kho",
@@ -550,7 +572,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-022-step-01-vi.png — /purchasing, Nhân viên mua hàng và nhân viên kho
             {
                 title: "1. Tạo phiếu nhập từ PO gia công",
-                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công” (đang ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED), kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Chờ “Đã tạo phiếu nhập kho nháp”. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
+                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công” (đang ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED), kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Chờ “Đã tạo phiếu nhập kho nháp”, sau đó bàn giao phiếu cho Kho xác nhận. Khi hủy PO, hệ thống chuyển phiếu nhập nháp đi kèm sang Đã hủy. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
             },
             // TODO(KH-014 screenshot): PRD-022-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {

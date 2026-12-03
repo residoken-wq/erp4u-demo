@@ -468,7 +468,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "Bản đồ quy trình",
-                description: "Chọn hàng, kiểm tra tổng tiền và thanh toán theo SAL-016. Khi có chênh lệch tồn, đối chiếu và điều chỉnh theo BP-004.",
+                description: "Chọn hàng, kiểm tra tổng tiền và thanh toán. POS chỉ bán lượng tồn chưa được giữ cho đơn khác. Khi có thông báo thiếu hàng, kiểm tra tồn khả dụng và giảm số lượng trên giỏ theo lượng còn bán được. Khi có chênh lệch tồn, đối chiếu theo BP-004.",
             },
             {
                 title: "Báo cáo và bảng tra cứu",
