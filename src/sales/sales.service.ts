@@ -1107,6 +1107,41 @@ export class SalesService {
         return this.findOne(saved.id);
     }
 
+    async confirmOrder(id: number, actor: { id: number; username: string; full_name?: string }) {
+        if (!Number.isSafeInteger(actor?.id) || actor.id <= 0) {
+            throw new ForbiddenException('Không xác định được người xác nhận');
+        }
+
+        return this.orderRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(SalesOrder);
+            const order = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
+            if (order.status === SalesOrderStatus.QUOTATION || order.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Trạng thái đơn hàng không cho phép xác nhận');
+            }
+            if (!order.confirmed_at) {
+                if (order.status !== SalesOrderStatus.SO_PENDING) {
+                    throw new BadRequestException('Chỉ có thể xác nhận đơn hàng đang chờ xác nhận');
+                }
+                order.confirmed_at = new Date();
+                order.confirmed_by_id = actor.id;
+                order.confirmed_by_name = actor.full_name || actor.username || String(actor.id);
+                await orders.save(order);
+                await this.systemService.logAction(
+                    'SALES_ORDERS', 'CONFIRM_ORDER', 'Xác nhận đơn hàng ' + order.order_code,
+                    actor.id, actor.username, String(order.id),
+                    { old: { confirmed_at: null }, new: { confirmed_at: order.confirmed_at } },
+                    undefined, order.confirmed_by_name, manager,
+                );
+            }
+            return {
+                confirmed_at: order.confirmed_at,
+                confirmed_by_id: order.confirmed_by_id,
+                confirmed_by_name: order.confirmed_by_name,
+            };
+        });
+    }
+
     // --- REVISIONS ---
     async createRevision(orderId: number, userId?: number, username?: string) {
         const order = await this.orderRepo.findOne({ where: { id: orderId }, relations: ['items', 'items.product'] });
@@ -2701,7 +2736,7 @@ export class SalesService {
         // Pre-fetch all targets for the first month of the range
         const year = start.getFullYear();
         const month = start.getMonth() + 1;
-        const targets = await this.targetRepo.find({ where: { year, month } });
+        const targets = await this.targetRepo.find({ where: { year, month }, order: { id: 'ASC' } });
         const targetMap = new Map(targets.map(t => [t.user_id, t]));
 
         // Aggregate actual revenue by user
@@ -2777,6 +2812,7 @@ export class SalesService {
             salesUsers.push({
                 userId: user.id,
                 userName: (user as any).full_name || (user as any).username,
+                hasTarget: Boolean(target),
                 targetRevenue: Number(target?.target_revenue || 0),
                 targetLeads: target?.target_leads || 0,
                 targetActivities: target?.target_activities || 0,
@@ -3254,18 +3290,38 @@ export class SalesService {
 
     // === SALES TARGETS CRUD ===
     async getTargets(year: number) {
-        return this.targetRepo.find({ where: { year }, relations: ['user'] });
+        return this.targetRepo.find({ where: { year }, relations: ['user'], order: { id: 'DESC' } });
     }
 
     async upsertTarget(data: { user_id: number; year: number; month: number; target_revenue: number; target_leads?: number; target_activities?: number }) {
-        const existing = await this.targetRepo.findOne({
-            where: { user_id: data.user_id, year: data.year, month: data.month }
-        });
-        if (existing) {
-            Object.assign(existing, data);
-            return this.targetRepo.save(existing);
+        const { user_id, year, month, target_revenue, target_leads, target_activities } = data ?? {};
+        if (!Number.isSafeInteger(user_id) || user_id < 1 ||
+            !Number.isInteger(year) || year < 1000 || year > 9999 ||
+            !Number.isInteger(month) || month < 0 || month > 12) {
+            throw new BadRequestException('Nhân viên hoặc kỳ chỉ tiêu không hợp lệ');
         }
-        return this.targetRepo.save(this.targetRepo.create(data));
+        if (!Number.isFinite(target_revenue) || target_revenue < 0 || target_revenue > 9999999999999.99 ||
+            [target_leads, target_activities].some(value => value !== undefined &&
+                (!Number.isInteger(value) || value < 0 || value > 2147483647))) {
+            throw new BadRequestException('Chỉ tiêu phải là số không âm và trong giới hạn cho phép');
+        }
+
+        return this.targetRepo.manager.transaction(async manager => {
+            // The user row serializes writes even when this period has no target row yet.
+            const user = await manager.getRepository(User).findOne({
+                where: { id: user_id }, lock: { mode: 'pessimistic_write' },
+            });
+            if (!user) throw new BadRequestException('Nhân viên không tồn tại');
+
+            const targets = manager.getRepository(SalesTarget);
+            const key = { user_id, year, month };
+            const existing = await targets.findOne({ where: key, order: { id: 'DESC' } });
+            const target = existing ?? targets.create(key);
+            target.target_revenue = target_revenue;
+            if (target_leads !== undefined) target.target_leads = target_leads;
+            if (target_activities !== undefined) target.target_activities = target_activities;
+            return targets.save(target);
+        });
     }
 
     // ============================================================

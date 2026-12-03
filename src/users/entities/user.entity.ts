@@ -1,8 +1,9 @@
 import { EncryptionTransformer } from '../../common/encryption/encryption.transformer';
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Index, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { UserGroup } from './user-group.entity';
 
 @Entity('users')
+@Index('IDX_users_password_reset_hash', ['password_reset_hash'], { unique: true, where: 'password_reset_hash IS NOT NULL' })
 export class User {
   @PrimaryGeneratedColumn()
   id: number;
@@ -38,4 +39,13 @@ export class User {
 
   @CreateDateColumn() created_at: Date;
   @UpdateDateColumn() updated_at: Date;
+
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  password_reset_hash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  password_reset_expires_at: Date | null;
+
+  @Column({ type: 'integer', default: 0, select: false })
+  session_version: number;
 }
