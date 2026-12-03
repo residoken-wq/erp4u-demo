@@ -209,7 +209,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Mở NPL cần cấp cho PO gia công. Gửi số lượng và lý do.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): INV-009-step-01-vi.png — /purchasing, Nhân viên mua hàng và kế hoạch
@@ -220,6 +220,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Gửi số lượng và lý do',
                 description: 'Nhập “Số lượng cần bổ sung” từ 1 trở lên và điền “Ghi chú/Lý do” nếu cần. Chọn “Gửi yêu cầu” và kiểm tra thông báo “Đã gửi yêu cầu bổ sung NPL thành công”. Nếu báo lỗi, kiểm tra liên kết lệnh SX và dòng NPL.',
+                warning: 'Nếu lệnh SX (PFO) đã qua giai đoạn sản xuất hoặc PO đã hoàn thành/hủy, các thao tác xác nhận xuất hoặc giao NPL trên cùng màn hình sẽ bị khóa.',
             },
         ],
     },
@@ -398,7 +399,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Tìm PO và đọc trạng thái. So sánh thông tin đặt và giao.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             {
@@ -412,7 +413,8 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. So sánh thông tin đặt và giao',
-                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” hoặc “Đã giao đủ” cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
+                description: 'Đối chiếu “NCC”, “Ngày giao hàng” và “Chi tiết Đơn hàng”. Mở “Quản lý Giao hàng” để theo dõi các đợt giao. Trạng thái “Giao 1 phần” (PARTIAL_DELIVERED) hoặc “Đã giao đủ” (DELIVERED) cho biết tình trạng PO, còn việc xác nhận nhập kho thực hiện trên phiếu kho.',
+                warning: 'Kho chỉ xác nhận nhập kho được khi PO đang ở trạng thái Đã xác nhận (CONFIRMED), Đã đặt hàng (ORDERED) hoặc Giao 1 phần (PARTIAL_DELIVERED). PO Nháp, Đã gửi, Đã giao đủ, Hoàn thành hoặc Đã hủy sẽ bị khóa xác nhận nhập kho.',
             },
         ],
     },
@@ -470,13 +472,13 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Tạo phiếu nhập nháp từ PO. Xác nhận nhập kho và theo dõi phần còn lại.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): INV-013-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
                 title: '1. Tạo phiếu nhập nháp từ PO',
-                description: 'Mở mã PO NPL và bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương.',
+                description: 'Mở mã PO NPL (đã được xác nhận/đặt hàng) và bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương.',
             },
             // TODO(KH-014 screenshot): INV-013-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
@@ -486,6 +488,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Xác nhận nhập kho và theo dõi phần còn lại',
                 description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. Backend tính ngưỡng giao đủ từ 95% trên từng dòng PO. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác.',
+                warning: 'Vì sao nút Nhập Kho bị khóa hoặc báo lỗi? Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Riêng phiếu nhập nháp (DRAFT) chưa cộng tồn kho nên vẫn xóa/hủy được kể cả khi PO đã đóng hoặc hủy để dọn phiếu treo.',
             },
         ],
     },
@@ -534,18 +537,19 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Tạo phiếu cho sản phẩm trên PO gia công. Xác nhận nhận thành phẩm.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): INV-018-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
                 title: '1. Tạo phiếu cho sản phẩm trên PO gia công',
-                description: 'Mở PO gia công có dòng thành phẩm Sản phẩm Test 01 và chọn “Tạo Phiếu Kho”. Kiểm tra phiếu nháp đúng chứng từ và đúng dòng sản phẩm.',
+                description: 'Mở PO gia công (trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED) có dòng thành phẩm Sản phẩm Test 01 và chọn “Tạo Phiếu Kho”. Kiểm tra phiếu nháp đúng chứng từ và đúng dòng sản phẩm.',
             },
             // TODO(KH-014 screenshot): INV-018-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
                 title: '2. Xác nhận nhận thành phẩm',
                 description: 'Trong “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, đối chiếu lượng thực nhận và chọn “Xác nhận Nhập Kho”. Kiểm tra phiếu COMPLETED và tồn thành phẩm. Với dòng sản phẩm thuộc PO gia công thiếu liên kết dòng PO, backend chuyển vào kho BTP. Khi PO có nhà cung cấp và sản phẩm có BOM, xác nhận còn trừ tồn NPL tại nhà cung cấp theo định mức nhân lượng nhận.',
+                warning: 'Thao tác xác nhận nhập kho bị chặn nếu PO gia công còn DRAFT/SENT hoặc đã DELIVERED/COMPLETED/CANCELLED. Phiếu nhập nháp (DRAFT) vẫn xóa được nếu PO đã hoàn thành hoặc hủy.',
             },
         ],
     },
@@ -587,18 +591,19 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         categoryName: 'Kho Vận & Nhà Cung Cấp',
         tags: ['Kho', 'Nhập xuất kho'],
         summary: 'Mở phiếu chờ xuất. Xác nhận xuất kho.',
-        estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        estimatedReadTime: '3 phút',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
             // TODO(KH-014 screenshot): INV-019-step-01-vi.png — /inventory, Nhân viên kho
             {
                 title: '1. Mở phiếu chờ xuất',
-                description: 'Trong “Yêu cầu Xuất kho”, mở rộng phiếu của Khách hàng Test 01 và đối chiếu SKU, số lượng cùng số liệu tồn dùng để xuất.',
+                description: 'Trong “Yêu cầu Xuất kho”, mở rộng phiếu chờ xuất (PENDING_EXPORT) của Khách hàng Test 01 và đối chiếu SKU, số lượng cùng số liệu tồn dùng để xuất.',
             },
             {
                 title: '2. Xác nhận xuất kho',
-                description: 'Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Hệ thống xuất từ kho thành phẩm và chuyển phiếu sang SHIPPED. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.',
+                description: 'Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, đồng thời trừ tồn kho thành phẩm, giải phóng giữ kho (booking) và ghi nhận chi phí giá vốn. Sau khi xuất, trạng thái đơn bán (SO) tự động cập nhật sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.',
+                warning: 'Vì sao không xóa được phiếu đã xuất kho? Phiếu đã chuyển SHIPPED hoặc COMPLETED đã trừ tồn kho và ghi giá vốn nên hệ thống khóa xóa và khóa sửa dòng hàng/trạng thái; nếu xuất sai cần lập phiếu trả hàng theo quy trình kho.',
             },
         ],
     },
@@ -741,7 +746,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Giao nhận'],
         summary: 'Tìm phiếu giao nhận. Đối chiếu trạng thái và mã vận đơn.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Giao nhận', path: '/inventory/deliveries' },
         steps: [
             // TODO(KH-014 screenshot): INV-025-step-01-vi.png — /inventory/deliveries, Nhân viên giao nhận
@@ -751,7 +756,8 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Đối chiếu trạng thái và mã vận đơn',
-                description: 'Xác định đúng đơn của Khách hàng Test 01, kiểm tra trạng thái phiếu và mã vận đơn nếu đã có. Dùng phiếu xuất liên quan để đối chiếu các đơn đang “Chờ xuất kho”.',
+                description: 'Xác định đúng đơn của Khách hàng Test 01, kiểm tra trạng thái phiếu và mã vận đơn nếu đã có. Dùng phiếu xuất liên quan để đối chiếu các đơn đang “Chờ xuất kho”. Việc chuyển phiếu sang đã xuất kho (SHIPPED) chỉ thực hiện khi Kho xác nhận xuất tại /inventory.',
+                warning: 'Với đơn bán đã giao hoặc hoàn thành, vẫn có thể tra cứu, đồng bộ trạng thái/cước vận đơn và lập phiếu chi cước nháp. Với đơn đã hủy (CANCELLED), chỉ cho phép hủy vận đơn hoặc đồng bộ trạng thái hủy từ hãng vận chuyển.',
             },
         ],
     },
@@ -791,7 +797,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Hàng (SO)'],
         summary: 'Mở phiếu giao trong đơn bán. Kiểm tra phương thức gửi và xác nhận.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): INV-026-step-01-vi.png — /orders, Nhân viên bán hàng phụ trách giao nhận
@@ -802,7 +808,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Kiểm tra phương thức gửi và xác nhận',
                 description: 'Xem thông tin giao tại bưu cục hoặc lấy tại kho, rồi chọn “Đẩy đơn GHTK”. Kiểm tra mã vận đơn trả về trên phiếu. Mã bắt đầu bằng GHTK-DEMO dùng cho luồng demo. Nếu báo lỗi, kiểm tra dữ liệu phiếu trước khi thử lại.',
-                warning: 'Dùng môi trường thử và dữ liệu giả khi thực hành. Bước xác nhận có thể tạo vận đơn thật khi tích hợp dùng cấu hình thật.',
+                warning: 'Dùng môi trường thử và dữ liệu giả khi thực hành. Đẩy/đồng bộ GHTK không thay thế bước Kho xác nhận xuất kho tại /inventory. Với đơn đã giao/hoàn thành vẫn đồng bộ được vận đơn; với đơn đã hủy (CANCELLED) chỉ được hủy hoặc đồng bộ trạng thái hủy (bị chặn đẩy đơn mới và in nhãn A6).',
             },
         ],
     },
@@ -849,7 +855,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Hàng (SO)'],
         summary: 'Mở biểu mẫu đặt xe. Xác nhận đặt xe.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): INV-027-step-01-vi.png — /orders, Nhân viên bán hàng phụ trách giao nhận
@@ -864,7 +870,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Xác nhận đặt xe',
                 description: 'Chọn “🚀 Xác nhận Đặt Xe Lalamove” và kiểm tra mã đơn hiển thị. Khi có lỗi, kiểm tra dữ liệu giao nhận và báo giá trước khi thử lại.',
-                warning: 'Dùng Sandbox Test hoặc chế độ Demo để thực hành với dữ liệu giả. Production Live có thể đặt xe thật.',
+                warning: 'Dùng Sandbox Test hoặc chế độ Demo để thực hành với dữ liệu giả. Đồng bộ Lalamove không thay thế bước Kho xác nhận xuất kho tại /inventory. Với đơn đã giao/hoàn thành vẫn đồng bộ được trạng thái và cước cuối; với đơn đã hủy (CANCELLED) chỉ được hủy hoặc đồng bộ trạng thái hủy (bị chặn đặt xe mới, tăng phí ưu tiên và xem chi tiết chuyến).',
             },
         ],
     },

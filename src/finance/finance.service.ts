@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, Not, EntityManager } from 'typeorm';
+import { Repository, Between, In, Not, EntityManager, Raw } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { PurchasingService } from '../purchasing/purchasing.service';
@@ -64,31 +64,67 @@ export class FinanceService {
 
     async createTransaction(data: any, manager?: EntityManager) {
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
-        return repo.save(repo.create(data));
+        if (data.type === 'INCOME' || data.reference_type === 'SALES') {
+            if (!manager) return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx));
+            await this.assertSalesReceiptParent(data, manager);
+        }
+        const saved = await repo.save(repo.create(data as Partial<Transaction>));
+        if (manager && saved.type === 'INCOME' && saved.status === 'COMPLETED') {
+            await this.syncReceiptOrders(saved, manager);
+        }
+        return saved;
     }
 
     // Payment Sales (Thu tiền)
     async createPayment(data: any) {
-        const trans = this.transRepo.create({
-            date: data.date ? new Date(data.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-            type: data.type || 'INCOME',
-            amount: Number(data.amount),
-            reference_code: data.refCode,
-            reference_type: 'SALES',
-            description: data.note,
-            partner_name: data.customerName || data.partnerName, // Support both keys
-            attachments: data.attachments || [], // <--- Save Attachments
-            allocations: data.allocations || null, // Lưu JSON phân bổ
-            status: data.status || 'COMPLETED',
-        });
-        const savedTrans = await this.transRepo.save(trans);
-        
-        // Sync SO Payment Status
-        if (data.refCode) {
-            await this.syncSOPaymentStatus(data.refCode);
-        }
+        return this.transRepo.manager.transaction(async manager => {
+            const repo = manager.getRepository(Transaction);
+            const trans = repo.create({
+                date: data.date ? new Date(data.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                type: data.type || 'INCOME',
+                amount: Number(data.amount),
+                reference_code: data.refCode,
+                reference_type: 'SALES',
+                description: data.note,
+                partner_name: data.customerName || data.partnerName, // Support both keys
+                attachments: data.attachments || [], // <--- Save Attachments
+                allocations: data.allocations || null, // Lưu JSON phân bổ
+                status: data.status || 'COMPLETED',
+            });
+            await this.assertSalesReceiptParent(trans, manager);
+            const savedTrans = await repo.save(trans);
 
-        return savedTrans;
+            // Sync SO Payment Status
+            if (savedTrans.type === 'INCOME' && savedTrans.status === 'COMPLETED') {
+                await this.syncReceiptOrders(savedTrans, manager);
+            }
+
+            return savedTrans;
+        });
+    }
+
+    private referenceCodes(trans: Partial<Transaction>) {
+        const references = [trans.reference_code];
+        for (const allocation of Array.isArray(trans.allocations) ? trans.allocations : []) {
+            if (allocation) references.push(allocation.refCode, allocation.poCode);
+        }
+        return references.flatMap(reference => String(reference ?? '').split(',').map(code => code.trim()).filter(Boolean));
+    }
+
+    private async assertSalesReceiptParent(trans: Partial<Transaction>, manager: EntityManager) {
+        const orders = manager.getRepository(SalesOrder);
+        for (const code of [...new Set(this.referenceCodes(trans))].sort()) {
+            const order = await orders.findOne({ where: { order_code: code }, lock: { mode: 'pessimistic_write' } });
+            if (order?.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Không thể tạo phiếu thu cho đơn hàng đã hủy');
+            }
+        }
+    }
+
+    private async syncReceiptOrders(receipt: Transaction, manager?: EntityManager) {
+        for (const code of [...new Set(this.referenceCodes(receipt))].sort()) {
+            await this.syncSOPaymentStatus(code, manager);
+        }
     }
 
     // --- CẬP NHẬT: THANH TOÁN PO (CHI TIỀN) ---
@@ -171,6 +207,8 @@ export class FinanceService {
     private async assertTransactionWritable(
         trans: Transaction,
         changes?: Partial<Transaction>,
+        manager?: EntityManager,
+        approving = false,
     ) {
         const metadataOnly = changes && Object.keys(changes).every(
             key => key === 'description' || key === 'attachments' || key === 'accounting_note',
@@ -178,40 +216,53 @@ export class FinanceService {
         const codes = new Set<string>();
         const poIds = new Set<number>();
         for (const snapshot of changes ? [trans, { ...trans, ...changes }] : [trans]) {
-            const references = [snapshot.reference_code];
+            for (const code of this.referenceCodes(snapshot)) codes.add(code);
             for (const allocation of Array.isArray(snapshot.allocations) ? snapshot.allocations : []) {
                 if (!allocation) continue;
-                references.push(allocation.refCode, allocation.poCode);
                 if (allocation.po_id) poIds.add(Number(allocation.po_id));
-            }
-            for (const reference of references) {
-                for (const code of String(reference ?? '').split(',').map(value => value.trim()).filter(Boolean)) {
-                    codes.add(code);
-                }
             }
         }
 
-        const parents = await Promise.all([
-            ...Array.from(codes, code => this.orderRepo.findOne({ where: { order_code: code }, select: ['status'] })),
+        const salesOrders: SalesOrder[] = [];
+        const orderRepo = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+        for (const code of [...codes].sort()) {
+            const order = await orderRepo.findOne({
+                where: { order_code: code }, select: ['status'],
+                ...(manager && { lock: { mode: 'pessimistic_write' as const } }),
+            });
+            if (order) salesOrders.push(order);
+        }
+        const purchaseOrders = await Promise.all([
             ...Array.from(codes, code => this.purchasingService.getPOByCode(code)),
             ...Array.from(poIds, id => this.purchasingService.getPOById(id)),
         ]);
-        if (parents.some(parent => parent?.status === 'CANCELLED')) {
+        if ([...salesOrders, ...purchaseOrders].some(parent => parent?.status === 'CANCELLED')) {
             throw new BadRequestException('Không thể thay đổi giao dịch của chứng từ đã hủy');
         }
-        if (!metadataOnly && parents.some(parent => parent?.status === 'COMPLETED')) {
+        const salesReceipt = trans.type === 'INCOME' && (trans.reference_type === 'SALES' || salesOrders.length > 0);
+        const approvingSalesDraft = approving && salesReceipt && trans.status === 'DRAFT';
+        if (!metadataOnly && (purchaseOrders.some(parent => parent?.status === 'COMPLETED')
+            || (!approvingSalesDraft && salesOrders.some(order => order.status === SalesOrderStatus.COMPLETED)))) {
             throw new BadRequestException('Chứng từ đã hoàn thành — lập bút toán điều chỉnh');
         }
         if (trans.is_accounting && !metadataOnly) {
             throw new BadRequestException('Giao dịch đã hạch toán — lập bút toán điều chỉnh');
         }
+        if (salesReceipt && trans.status === 'COMPLETED') {
+            throw new BadRequestException('Phiếu thu đã duyệt — lập bút toán điều chỉnh');
+        }
         return metadataOnly;
     }
 
     async deleteTransaction(id: number) {
-        const trans = await this.transRepo.findOne({ where: { id } });
+        return this.transRepo.manager.transaction(manager => this.removeTransaction(id, manager));
+    }
+
+    private async removeTransaction(id: number, manager: EntityManager) {
+        const transactions = manager.getRepository(Transaction);
+        const trans = await transactions.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
         if (trans) {
-            await this.assertTransactionWritable(trans);
+            await this.assertTransactionWritable(trans, undefined, manager);
             // Rollback PO paid_amount
             if (trans.type === 'EXPENSE' && trans.allocations && Array.isArray(trans.allocations)) {
                 for (const alloc of trans.allocations) {
@@ -224,25 +275,41 @@ export class FinanceService {
             }
             
             // Delete
-            await this.transRepo.delete(id);
+            await transactions.delete(id);
 
             // Rollback SO payment_status nếu là Thu của SO
-            if (trans.type === 'INCOME' && trans.reference_code) {
-                await this.syncSOPaymentStatus(trans.reference_code);
+            if (trans.type === 'INCOME') {
+                await this.syncReceiptOrders(trans, manager);
             }
         }
         return { deleted: true };
     }
 
     // --- Helper Đồng bộ Payment Status cho SO ---
-    async syncSOPaymentStatus(orderCode: string) {
-        const order = await this.orderRepo.findOne({ where: { order_code: orderCode } });
+    async syncSOPaymentStatus(orderCode: string, manager?: EntityManager) {
+        const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+        const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
+        const order = await orders.findOne({ where: { order_code: orderCode } });
         if (!order) return;
 
-        const payments = await this.transRepo.find({ 
-            where: { reference_code: orderCode, type: 'INCOME', status: 'COMPLETED' }
+        const payments = await transactions.find({
+            where: [
+                { reference_code: orderCode, type: 'INCOME', status: 'COMPLETED' },
+                {
+                    allocations: Raw(column => `${column} @> CAST(:allocation AS jsonb)`, {
+                        allocation: JSON.stringify([{ refCode: orderCode }]),
+                    }),
+                    type: 'INCOME', status: 'COMPLETED',
+                },
+            ],
         });
-        const paid_amount = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const paid_amount = payments.reduce((sum, payment) => {
+            const splits = Array.isArray(payment.allocations) ? payment.allocations.filter(split => split?.refCode === orderCode) : [];
+            const amount = splits.length
+                ? splits.reduce((total, split) => total + Number(split.amount || 0), 0)
+                : payment.reference_code === orderCode ? Number(payment.amount || 0) : 0;
+            return sum + amount;
+        }, 0);
         
         let payment_status = PaymentStatus.UNPAID;
         if (paid_amount >= Number(order.total_amount) && Number(order.total_amount) > 0) {
@@ -253,19 +320,27 @@ export class FinanceService {
 
         if (order.payment_status !== payment_status) {
             order.payment_status = payment_status;
-            await this.orderRepo.save(order);
+            await orders.save(order);
         }
     }
 
     async updateTransaction(id: number, data: any) {
-        const trans = await this.transRepo.findOne({ where: { id } });
+        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager));
+    }
+
+    private async updateTransactionFields(id: number, data: any, manager: EntityManager) {
+        const transactions = manager.getRepository(Transaction);
+        const trans = await transactions.findOne({
+            where: { id }, lock: { mode: 'pessimistic_write' },
+        });
         if (!trans) return trans;
-        const metadataOnly = await this.assertTransactionWritable(trans, data);
-        await this.transRepo.update(id, data);
-        const updated = await this.transRepo.findOne({ where: { id } });
+        // The generic update endpoint still uses the edit rules, even when it posts a draft payment.
+        const metadataOnly = await this.assertTransactionWritable(trans, data, manager);
+        await transactions.update(id, data);
+        const updated = await transactions.findOne({ where: { id } });
         // Sync SO Payment Status if status was updated
-        if (!metadataOnly && updated && updated.type === 'INCOME' && updated.reference_code && updated.reference_type === 'SALES') {
-            await this.syncSOPaymentStatus(updated.reference_code);
+        if (!metadataOnly && updated?.type === 'INCOME') {
+            await this.syncReceiptOrders(updated, manager);
         }
         return updated;
     }
@@ -531,6 +606,10 @@ export class FinanceService {
             return { success: false, message: `Không tìm thấy phiếu xuất kho #${deliveryId}` };
         }
 
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy, không thể lập phiếu chi cước.');
+        }
+
         const shippingCost = Number(delivery.shipping_cost) || 0;
         if (shippingCost <= 0) {
             return { success: false, message: `Phiếu xuất kho ${delivery.code} chưa có chi phí vận chuyển (cước = 0đ)` };
@@ -539,15 +618,18 @@ export class FinanceService {
         const so = delivery.sales_order;
         const carrierName = delivery.shipping_carrier || delivery.shipping_provider || 'Đơn vị vận chuyển';
         const trackingCode = delivery.tracking_code || '';
-        const shippingCat = await this.ensureShippingCategory();
-
         // Kiểm tra xem đã tồn tại Transaction cho PXK này chưa
-        let trans = await this.transRepo.findOne({
+        const trans = await this.transRepo.findOne({
             where: [
                 { reference_code: delivery.code, type: 'EXPENSE' },
                 { reference_code: `SHIPPING-${delivery.code}`, type: 'EXPENSE' }
             ]
         });
+
+        if (trans && (trans.status !== 'DRAFT' || trans.is_accounting)) {
+            throw new BadRequestException(`Phiếu chi #${trans.id} đã được xử lý (${trans.status}).`);
+        }
+        const shippingCat = await this.ensureShippingCategory();
 
         const deliveryDateStr = delivery.delivery_date 
             ? new Date(delivery.delivery_date).toISOString().split('T')[0]
@@ -567,26 +649,21 @@ export class FinanceService {
         ];
 
         if (trans) {
-            // Nếu đã tồn tại và đang ở trạng thái DRAFT: Cho phép cập nhật lại số tiền cước mới nhất
-            if (trans.status === 'DRAFT') {
-                trans.amount = shippingCost;
-                trans.partner_name = carrierName;
-                trans.description = description;
-                trans.allocations = allocations;
-                if (!trans.category_id) trans.category_id = shippingCat.id;
-                await this.transRepo.save(trans);
-                return {
-                    success: true,
-                    message: `Đã cập nhật Phiếu chi nháp #${trans.id} theo cước mới (${shippingCost.toLocaleString()}đ)`,
-                    transaction: trans
-                };
-            } else {
-                return {
-                    success: true,
-                    message: `Phiếu chi #${trans.id} cho PXK này đã được xử lý (${trans.status})`,
-                    transaction: trans
-                };
-            }
+            const changes = {
+                amount: shippingCost,
+                partner_name: carrierName,
+                description,
+                allocations,
+                category_id: trans.category_id || shippingCat.id,
+            };
+            const result = await this.transRepo.update({ id: trans.id, status: 'DRAFT', is_accounting: false }, changes);
+            if (!result.affected) throw new BadRequestException('Phiếu chi đã được xử lý.');
+            Object.assign(trans, changes);
+            return {
+                success: true,
+                message: `Đã cập nhật Phiếu chi nháp #${trans.id} theo cước mới (${shippingCost.toLocaleString()}đ)`,
+                transaction: trans
+            };
         }
 
         // Tạo mới Phiếu chi với trạng thái mặc định: DRAFT (Nháp)
@@ -616,34 +693,41 @@ export class FinanceService {
      * Duyệt phiếu chi (Chuyển trạng thái từ DRAFT sang COMPLETED)
      */
     async approveTransaction(id: number, data: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string }) {
-        const trans = await this.transRepo.findOne({ where: { id }, relations: ['category'] });
-        if (!trans) {
-            return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
-        }
+        return this.transRepo.manager.transaction(async manager => {
+            const repo = manager.getRepository(Transaction);
+            const trans = await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!trans) {
+                return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
+            }
 
-        await this.assertTransactionWritable(trans);
-        trans.status = 'COMPLETED';
-        if (data.date) {
-            trans.date = new Date(data.date).toISOString().split('T')[0];
-        }
-        if (data.paymentMethod) {
-            const methodNote = `[Hình thức: ${data.paymentMethod}]`;
-            trans.description = trans.description ? `${trans.description} ${methodNote}` : methodNote;
-        }
-        if (data.note) {
-            trans.description = trans.description ? `${trans.description} | ${data.note}` : data.note;
-        }
-        if (data.accountingInvoiceCode) {
-            trans.accounting_invoice_code = data.accountingInvoiceCode;
-            trans.is_accounting = true;
-        }
+            await this.assertTransactionWritable(trans, undefined, manager, true);
+            if (trans.status !== 'DRAFT') throw new BadRequestException('Chỉ được duyệt phiếu giao dịch nháp');
+            trans.status = 'COMPLETED';
+            if (data.date) {
+                trans.date = new Date(data.date).toISOString().split('T')[0];
+            }
+            if (data.paymentMethod) {
+                const methodNote = `[Hình thức: ${data.paymentMethod}]`;
+                trans.description = trans.description ? `${trans.description} ${methodNote}` : methodNote;
+            }
+            if (data.note) {
+                trans.description = trans.description ? `${trans.description} | ${data.note}` : data.note;
+            }
+            if (data.accountingInvoiceCode) {
+                trans.accounting_invoice_code = data.accountingInvoiceCode;
+                trans.is_accounting = true;
+            }
 
-        const saved = await this.transRepo.save(trans);
-        return {
-            success: true,
-            message: `Đã duyệt thành công Phiếu chi #${saved.id} (Trạng thái: Hoàn tất)`,
-            transaction: saved
-        };
+            const saved = await repo.save(trans);
+            if (saved.type === 'INCOME') {
+                await this.syncReceiptOrders(saved, manager);
+            }
+            return {
+                success: true,
+                message: `Đã duyệt thành công phiếu giao dịch #${saved.id} (Trạng thái: Hoàn tất)`,
+                transaction: saved.category_id ? await repo.findOne({ where: { id }, relations: ['category'] }) : saved
+            };
+        });
     }
 
     /**
@@ -661,6 +745,10 @@ export class FinanceService {
 
         if (deliveries.length === 0) {
             return { success: false, message: 'Không tìm thấy thông tin các vận đơn đã chọn' };
+        }
+
+        if (deliveries.some(delivery => delivery.sales_order?.status === SalesOrderStatus.CANCELLED)) {
+            throw new BadRequestException('Không thể lập phiếu chi cước cho đơn bán đã hủy.');
         }
 
         let totalAmount = 0;

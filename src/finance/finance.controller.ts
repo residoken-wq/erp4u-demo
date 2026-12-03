@@ -45,6 +45,15 @@ export class FinanceController {
   }
 
   @Perm('FINANCE', 'create')
+  @Post('delivery-expense/batch')
+  @RequirePermission('FINANCE', 'can_create')
+  createBatchDeliveryExpense(
+    @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string },
+  ) {
+    return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body);
+  }
+
+  @Perm('FINANCE', 'create')
   @Post('delivery-expense/:deliveryId')
   @RequirePermission('FINANCE', 'can_create')
   createDeliveryExpense(
@@ -52,15 +61,6 @@ export class FinanceController {
     @Body() body?: any,
   ) {
     return this.s.createOrUpdateDeliveryShippingExpense(Number(deliveryId), body);
-  }
-
-  @Perm('FINANCE', 'create')
-  @Post('delivery-expense/batch')
-  @RequirePermission('FINANCE', 'can_create')
-  createBatchDeliveryExpense(
-    @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string },
-  ) {
-    return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body);
   }
 
   // --- MỚI: BÁO CÁO TÀI CHÍNH ---

@@ -90,7 +90,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Ghi nhận đặt cọc và các đợt thu theo đơn'],
         summary: 'Ghi từng khoản khách đã trả trên SO hoặc lưu nháp để xác nhận sau.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
@@ -114,6 +114,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
                 title: '4. Kiểm tra số còn lại',
                 description: 'Trong “Lịch sử thanh toán”, giao dịch COMPLETED hiển thị “Đã Thu” và được cộng vào “Đã TT”. Dòng “Nháp (Chờ TT)” chưa được cộng. Nếu đây là khoản thu đầu tiên trên đơn 1.000.000 ₫, sau khi xác nhận 300.000 ₫ thì “Còn lại” là 700.000 ₫.',
                 tip: 'Nếu hiện “Lỗi lưu thanh toán” hoặc “Lỗi khi xác nhận thanh toán!”, kiểm tra lịch sử trước khi thử lại.',
+                warning: 'Không thể sửa số tiền, duyệt hoặc xóa giao dịch khi SO đã hủy (CANCELLED). Nếu SO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm; sai số liệu cần lập bút toán điều chỉnh mới.',
             },
         ],
     },
@@ -259,7 +260,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Ghi nhận hoàn tiền khi khách trả dư'],
         summary: 'Ghi phiếu chi phần dư với một khoản thu mới trên đơn bán đã lưu.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
@@ -274,7 +275,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Lưu khoản thu mới',
                 description: 'Bấm “Lưu Đã Thu Tiền”. Khi cả hai lần ghi thành công, ứng dụng báo “Đã ghi nhận hoàn tiền 100.000đ!” và lưu phiếu chi SALES_REFUND theo mã SO. Lịch sử của SO hiển thị khoản thu vì bảng lọc phiếu Thu.',
-                warning: 'Nếu hiện “Lỗi lưu thanh toán”, kiểm tra khoản thu và phiếu chi với người có FINANCE:view trước khi thử lại. Phiếu thu được gửi trước phiếu chi.',
+                warning: 'Nếu hiện “Lỗi lưu thanh toán”, kiểm tra khoản thu và phiếu chi với người có FINANCE:view trước khi thử lại. Phiếu thu được gửi trước phiếu chi. Nếu SO đã hủy không thể sửa/xóa giao dịch; nếu SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm.',
             },
         ],
     },
@@ -312,7 +313,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Cập nhật thông tin và hạch toán giao dịch'],
         summary: 'Sửa chứng từ đã lưu hoặc đánh dấu giao dịch để đưa vào Báo Cáo & Thống Kê.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -323,6 +324,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Lưu điều chỉnh',
                 description: 'Kiểm tra thông tin cần sửa, gồm ngày, số tiền, loại, đối tác và danh mục. Bấm “Lưu Phiếu” và kiểm tra dòng sau thông báo “Cập nhật thành công”. Nếu hiện “Lỗi lưu”, đối chiếu lại các trường và quyền cập nhật.',
+                warning: 'Vì sao không sửa được số tiền, tham chiếu hoặc xóa giao dịch? Nếu chứng từ cha (SO/PO) đã hủy (CANCELLED), hệ thống chặn mọi thao tác sửa, duyệt và xóa. Nếu chứng từ cha đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, bạn chỉ sửa được diễn giải/ghi chú hoặc đính kèm; khi sai số liệu phải lập bút toán điều chỉnh mới.',
             },
             {
                 title: '3. Đánh dấu hạch toán',
@@ -363,7 +365,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Xóa phiếu nháp và kiểm tra số đã thanh toán'],
         summary: 'Xóa khoản thu nháp thử nghiệm trên SO và nhận biết tác động của lệnh xóa giao dịch.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
@@ -374,7 +376,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Xóa khoản thu nháp thử nghiệm',
                 description: 'Tại dòng “Nháp (Chờ TT)”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.',
-                warning: 'Xác nhận đúng giao dịch trước khi xóa. API xóa bản ghi và tính lại trạng thái thanh toán SO từ phiếu thu COMPLETED. Khi xóa phiếu chi có phân bổ, cùng API trừ các khoản đã ghi cho PO.',
+                warning: 'Vì sao không xóa được giao dịch? Giao dịch đã hạch toán hoặc gắn với đơn bán/đơn mua đã hoàn thành (COMPLETED) hoặc đã hủy (CANCELLED) sẽ bị khóa xóa. Với chứng từ đã hoàn thành hoặc đã hạch toán, cần lập bút toán điều chỉnh mới thay vì xóa giao dịch cũ.',
             },
             {
                 title: '3. Kiểm tra kết quả',
@@ -468,7 +470,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Lập phiếu chi cước vận chuyển theo đơn'],
         summary: 'Tạo phiếu chi nháp từ vận đơn có cước và kiểm tra trong Tài chính.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: 'Giao nhận', path: '/inventory/deliveries' },
         steps: [
             {
@@ -478,7 +480,8 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FIN-018-step-02-vi.png — /inventory/deliveries, nhân viên INVENTORY:view, INVENTORY:create, FINANCE:view
             {
                 title: '2. Lập phiếu chi',
-                description: 'Bấm “Lập phiếu chi”. Khi ghi thành công, dòng vận đơn hiện “Chi: Nháp”. Nếu hệ thống báo cước bằng 0 hoặc không tìm thấy phiếu xuất kho, kiểm tra lại vận đơn trước khi thử lại.',
+                description: 'Bấm “Lập phiếu chi”. Khi ghi thành công, dòng vận đơn hiện “Chi: Nháp”. Với đơn bán đã giao một phần, đã giao hoặc đã hoàn thành (COMPLETED), vẫn cho phép đồng bộ vận đơn và lập/cập nhật phiếu chi cước nháp (DRAFT) để đối soát sau giao miễn là phiếu chi chưa duyệt/hạch toán.',
+                warning: 'Nếu đơn bán đã hủy (CANCELLED) hoặc phiếu chi đã được duyệt/hạch toán, hệ thống chặn lập hoặc cập nhật phiếu chi cước. Nếu hệ thống báo cước bằng 0 hoặc không tìm thấy phiếu xuất kho, kiểm tra lại vận đơn trước khi thử lại.',
             },
             {
                 title: '3. Kiểm tra phiếu trong Tài chính',

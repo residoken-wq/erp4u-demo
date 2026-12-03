@@ -77,7 +77,7 @@ const PlanningPage: React.FC = () => {
             setStats({
                 alerts: loadedPfos.filter(p => p.status === 'WAITING_VENDOR' || !p.vendor_id).length,
                 activePfos: loadedPfos.filter(p => ['MATERIAL_PREP', 'IN_PRODUCTION', 'RECEIVING'].includes(p.status)).length,
-                qcPassed: loadedPfos.filter(p => p.status === 'COMPLETED').length,
+                qcPassed: loadedPfos.filter(p => p.status === 'CLOSED' || p.status === 'COMPLETED').length,
                 otif: 95
             });
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
