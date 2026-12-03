@@ -90,7 +90,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:610',
             'frontend/src/App.tsx:615',
         ],
-        related: ['COR-012', 'SAL-001', 'SAL-012', 'SAL-025', 'SAL-004', 'BP-001', 'GLO-005', 'GLO-006'],
+        related: ['COR-012', 'SAL-001', 'SAL-008', 'SAL-012', 'SAL-025', 'SAL-004', 'BP-001', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/sales' },
         steps: [
             {
@@ -100,6 +100,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Kinh doanh”. Quyền cần bổ sung (FINANCE:view nếu tự xem bảng công nợ.) Quyền mẫu ngoài phạm vi bài (DASHBOARD:view và toàn bộ quyền PROJECTS.)" },
             { title: "Hằng ngày", description: "Tạo, cập nhật hoặc xóa báo giá, SO và hồ sơ khách hàng/CRM theo quyền SALES của từng thao tác. Lập phiếu giao chờ xuất (hoặc duyệt phiếu nháp thành chính thức) và bàn giao Kho xác nhận xuất; Kinh doanh không tự đặt phiếu sang đã xuất (SHIPPED), trạng thái đơn tự chuyển “Giao 1 phần” hoặc “Đã giao hàng” sau khi Kho xuất. Phiếu giao đã xuất kho không xóa được. Bàn giao mã đơn cho Kế toán để đối chiếu, thu tiền và xử lý hóa đơn VAT. (COR-012, SAL-001, SAL-022, FAQ-035)" },
             { title: "Hằng tuần", description: "Rà lịch sử các SO đang chờ giao và bàn giao mã đơn cho kho. (SAL-012)" },
+            { title: "Xác nhận SO đang chờ", description: "Dùng SALES:update để xác nhận SO ở SO_PENDING. Đối chiếu tên người xác nhận và thời điểm trên chi tiết đơn. Gửi ZNS qua thao tác riêng nếu quy trình yêu cầu. (SAL-008)" },
             { title: "Hằng tháng", description: "Đối chiếu báo cáo bán hàng và nhận số công nợ từ kế toán khi thiếu quyền xem. (SAL-025, FIN-008)" },
             { title: "Bài tập · Chuẩn bị", description: "Chuẩn bị Khách hàng Test 01, Sản phẩm Test 01 và đơn giá mẫu. Thực hiện trên tenant thử nghiệm. Kiểm tra gói và quyền trước khi bắt đầu." },
             { title: "Bài tập · Bước 1", description: "Lập báo giá và để người mua thử nghiệm thực hiện bước Portal. (SAL-001, SAL-004)" },
@@ -218,7 +219,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:639',
             'src/planning/planning.controller.ts:196',
         ],
-        related: ['PRD-031', 'PRD-002', 'PRD-020', 'PRD-026', 'PRD-030', 'BP-003', 'PRD-022', 'GLO-009', 'GLO-010', 'GLO-015'],
+        related: ['PRD-031', 'PRD-002', 'PRD-020', 'PRD-023', 'PRD-024', 'PRD-026', 'PRD-030', 'BP-003', 'PRD-022', 'FAQ-044', 'GLO-009', 'GLO-010', 'GLO-015'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/planning' },
         steps: [
             {
@@ -227,6 +228,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             },
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Sản xuất”. Quyền cần bổ sung (PRODUCT:update để sửa BOM, PURCHASE:view để theo dõi PO gia công, INVENTORY:create nếu tự ghi nhận nhập/xuất.) Quyền mẫu ngoài phạm vi bài (PRODUCTION:delete và DASHBOARD:view.)" },
             { title: "Hằng ngày", description: "Xem công đoạn đã cấu hình, bóc nhu cầu vật tư và chuyển phần thiếu cho Mua hàng. (PRD-031, PRD-002)" },
+            { title: "Kiểm tra chất lượng trên PFO", description: "Dùng PRODUCTION:view để xem lịch sử và PRODUCTION:create để ghi QC ở trạng thái phù hợp. Khi kiểm giữa công đoạn, chọn công đoạn đã lưu trên chính PFO. (PRD-023, PRD-024, FAQ-044)" },
             { title: "Hằng tuần", description: "Rà PO gia công và kết quả QC trước khi bàn giao kho. Lưu ý khi PFO đã chuyển sang giai đoạn sau sản xuất (từ READY_TO_SHIP đến CLOSED), các phiếu xuất NPL gắn với lệnh bị khóa xác nhận xuất và sửa liên kết. (PRD-017, PRD-020, PRD-026)" },
             { title: "Hằng tháng", description: "So sánh tiến độ, QC và phân bổ gia công trên báo cáo sản xuất. (PRD-030)" },
             { title: "Bài tập · Chuẩn bị", description: "Chuẩn bị Sản phẩm Test 01, BOM mẫu và lệnh thử 10 đơn vị. Thực hiện trên tenant thử nghiệm. Kiểm tra gói và quyền trước khi bắt đầu." },

@@ -1475,4 +1475,43 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             { title: "Thông tin được che", description: "Trước khi gửi dữ liệu cho dịch vụ AI bên ngoài, hệ thống che số điện thoại, email, số tài khoản và CCCD. Khi tóm tắt khách hàng 360, hệ thống che thêm tên, địa chỉ và mã số thuế." },
         ],
     },
+    {
+        id: 'FAQ-044',
+        type: 'troubleshooting',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+        ],
+        audience: ["Nhân viên kiểm tra chất lượng"],
+        verifiedAt: { sha: 'cc4a088', date: '2026-12-03' },
+        evidence: [
+            'frontend/src/components/planning/PfoDetailTabs.tsx:696',
+            'frontend/src/components/planning/PfoQcPanel.tsx:46',
+            'frontend/src/components/planning/PfoQcPanel.tsx:77',
+            'frontend/src/components/planning/PfoQcPanel.tsx:102',
+            'frontend/src/components/planning/PfoQcPanel.tsx:108',
+            'src/planning/pfo-execution.service.ts:103',
+            'src/planning/pfo-execution.service.ts:119',
+        ],
+        related: ['PRD-023', 'PRD-024', 'ROLE-005'],
+        title: "Vì sao không ghi được QC trên PFO?",
+        category: 'PRODUCTION',
+        categoryName: 'Sản Xuất & MRP',
+        tags: ["Không lưu được QC","QC đầu mẫu","QC giữa công đoạn"],
+        summary: "Kiểm tra trạng thái PFO, quyền ghi và công đoạn khi không thể lưu QC.",
+        estimatedReadTime: '2 phút',
+        updatedAt: '03/12/2026',
+        deepLink: { label: 'Mở Lập Kế Hoạch SX', path: '/planning' },
+        steps: [
+            {
+                title: "Kiểm tra trạng thái và quyền",
+                description: "QC đầu mẫu chỉ ghi ở MATERIAL_PREP hoặc IN_PRODUCTION. QC giữa công đoạn chỉ ghi ở IN_PRODUCTION hoặc QC. Nếu chỉ thấy lịch sử, kiểm tra PRODUCTION:create với quản trị viên. PRODUCTION:view cho phép xem lịch sử.",
+            },
+            {
+                title: "Kiểm tra công đoạn và số lượng",
+                description: "Nếu danh sách báo “Chưa có công đoạn trên PFO”, kiểm tra công đoạn đã được lưu trên chính lệnh rồi mở lại chi tiết để chọn. Nếu công đoạn đã chọn mà vẫn không lưu được, kiểm tra SL kiểm lớn hơn 0 và bằng tổng SL đạt và SL loại, đồng thời đối chiếu kết quả với số bị loại.",
+            },
+        ],
+    },
 ];
