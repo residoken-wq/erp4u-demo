@@ -1,0 +1,127 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { Perm, RequirePermission } from '../auth/permissions.decorator';
+import { RequiresPackage } from '../common/packages/requires-package.decorator';
+import { PackageKey } from '../common/packages/package.registry';
+import { CostVisible } from '../auth/cost-visibility';
+import {
+  CreateInventoryVoucherDto,
+  InventoryVouchersService,
+  UpdateInventoryVoucherDto,
+  VoucherItemInput,
+} from './inventory-vouchers.service';
+
+@Controller('inventory/vouchers')
+@RequiresPackage(PackageKey.INVENTORY)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@CostVisible({ modules: ['INVENTORY', 'FINANCE'] })
+export class InventoryVouchersController {
+  constructor(private readonly vouchersService: InventoryVouchersService) {}
+
+  @Perm('INVENTORY', 'view')
+  @Get()
+  @RequirePermission('INVENTORY', 'can_view')
+  async list(
+    @Query('type') type?: string,
+    @Query('status') status?: string,
+    @Query('warehouse_code') warehouseCode?: string,
+  ) {
+    return this.vouchersService.list({
+      type,
+      status,
+      warehouse_code: warehouseCode,
+    });
+  }
+
+  @Perm('INVENTORY', 'create')
+  @Post('preview')
+  @RequirePermission('INVENTORY', 'can_create')
+  async previewDraft(
+    @Body() body: { warehouse_code: string; items: VoucherItemInput[] },
+  ) {
+    return this.vouchersService.previewDraftPayload(body);
+  }
+
+  @Perm('INVENTORY', 'view')
+  @Get(':id')
+  @RequirePermission('INVENTORY', 'can_view')
+  async findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.vouchersService.getById(id);
+  }
+
+  @Perm('INVENTORY', 'view')
+  @Get(':id/preview')
+  @RequirePermission('INVENTORY', 'can_view')
+  async previewSaved(@Param('id', ParseIntPipe) id: number) {
+    return this.vouchersService.previewSavedVoucher(id);
+  }
+
+  @Perm('INVENTORY', 'create')
+  @Post()
+  @RequirePermission('INVENTORY', 'can_create')
+  async create(@Body() dto: CreateInventoryVoucherDto, @Req() req: any) {
+    return this.vouchersService.create(dto, {
+      id: req.user?.userId || req.user?.id || null,
+      name: req.user?.full_name || req.user?.username || 'System',
+    });
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Put(':id')
+  @RequirePermission('INVENTORY', 'can_update')
+  async updatePut(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateInventoryVoucherDto,
+    @Req() req: any,
+  ) {
+    return this.vouchersService.update(id, dto, {
+      id: req.user?.userId || req.user?.id || null,
+      name: req.user?.full_name || req.user?.username || 'System',
+    });
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Patch(':id')
+  @RequirePermission('INVENTORY', 'can_update')
+  async updatePatch(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateInventoryVoucherDto,
+    @Req() req: any,
+  ) {
+    return this.vouchersService.update(id, dto, {
+      id: req.user?.userId || req.user?.id || null,
+      name: req.user?.full_name || req.user?.username || 'System',
+    });
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Post(':id/post')
+  @RequirePermission('INVENTORY', 'can_update')
+  async post(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.vouchersService.post(id, {
+      id: req.user?.userId || req.user?.id || null,
+      name: req.user?.full_name || req.user?.username || 'System',
+    });
+  }
+
+  @Perm('INVENTORY', 'delete')
+  @Delete(':id')
+  @RequirePermission('INVENTORY', 'can_delete')
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    return this.vouchersService.deleteDraft(id);
+  }
+}

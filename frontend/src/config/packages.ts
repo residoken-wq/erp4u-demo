@@ -71,6 +71,8 @@ export const ROUTE_PACKAGES: Record<string, PackageKey> = {
   '/materials': PackageKey.INVENTORY,
   '/manufacturers': PackageKey.INVENTORY,
   '/inventory': PackageKey.INVENTORY,
+  '/inventory/warehouses': PackageKey.INVENTORY,
+  '/inventory/opening-stock': PackageKey.INVENTORY,
   '/inventory/samples': PackageKey.INVENTORY,
   '/inventory/deliveries': PackageKey.INVENTORY,
   '/purchasing': PackageKey.INVENTORY,

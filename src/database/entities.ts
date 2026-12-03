@@ -27,6 +27,9 @@ import { SalesTarget } from '../sales/sales-target.entity';
 import { StockHistory } from '../inventory/stock-history.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { ShippingCarrier } from '../inventory/entities/shipping-carrier.entity';
+import { Warehouse } from '../inventory/entities/warehouse.entity';
+import { InventoryVoucher } from '../inventory/entities/inventory-voucher.entity';
+import { InventoryVoucherItem } from '../inventory/entities/inventory-voucher-item.entity';
 
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
@@ -153,7 +156,7 @@ export const CORE_ENTITIES = [
   SalesChecklist, SalesChecklistItem,
   PriceList, PriceListRule, SalesOrderVersion, SalesTarget,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
-  StockHistory, InventoryStock, ShippingCarrier, SampleTransaction, SampleTransactionItem,
+  StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, SupplierStock, SupplierTransaction,
   ProductionOrder, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,

@@ -1,5 +1,6 @@
-import { Controller, Post, Get, Body, Param, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
+import { WarehousesService } from './warehouses.service';
 import { CreateInventoryDto } from './create-inventory.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -13,7 +14,10 @@ import { CostVisible } from '../auth/cost-visibility';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({ modules: ['INVENTORY', 'FINANCE'] })
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) { }
+  constructor(
+    private readonly inventoryService: InventoryService,
+    @Optional() private readonly warehousesService?: WarehousesService,
+  ) { }
 
   @Perm('INVENTORY', 'view')
   @Get('history')
@@ -31,6 +35,9 @@ export class InventoryController {
   @RequirePermission('INVENTORY', 'can_create')
   @UsePipes(new ValidationPipe())
   async adjust(@Body() dto: CreateInventoryDto, @Req() req: any) {
+    if (this.warehousesService) {
+      await this.warehousesService.assertActiveWarehouse(dto.warehouse);
+    }
     return this.inventoryService.adjustStock(
       dto.type,
       dto.itemType,
@@ -55,6 +62,10 @@ export class InventoryController {
   @Perm('INVENTORY', 'create')
   @Post('transfer')
   async transfer(@Body() body: any, @Req() req: any) {
+    if (this.warehousesService) {
+      await this.warehousesService.assertActiveWarehouse(body.fromWh);
+      await this.warehousesService.assertActiveWarehouse(body.toWh);
+    }
     return this.inventoryService.transferStock(
       body.itemType, body.itemId, body.quantity,
       body.fromWh, body.toWh, body.note,

@@ -152,7 +152,7 @@ export class InventoryService {
   }
 
   async adjustStock(
-    type: 'IMPORT' | 'EXPORT',
+    type: 'IMPORT' | 'EXPORT' | 'OPENING',
     itemType: 'PRODUCT' | 'MATERIAL',
     itemId: number,
     quantity: number,
@@ -224,7 +224,7 @@ export class InventoryService {
     }
 
     // 3. Tính toán
-    const change = type === 'IMPORT' ? Number(quantity) : -Number(quantity);
+    const change = type === 'EXPORT' ? -Number(quantity) : Number(quantity);
     stockRecord.quantity = Number(stockRecord.quantity) + change;
 
     // Nếu xuất quá tồn kho (tùy nghiệp vụ, ở đây cho phép âm hoặc chặn)
