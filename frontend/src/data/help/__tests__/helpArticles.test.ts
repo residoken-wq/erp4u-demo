@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ACTION_COLUMN, PERMISSION_MODULES } from '../../../../../src/auth/permission-catalog.ts';
 import { PackageKey } from '../../../config/packages.ts';
+import { searchHelpTopics } from '../../../utils/helpSearch.ts';
 import { HELP_TOPICS } from '../helpTopicsData.ts';
 
 const ids = new Set(HELP_TOPICS.map(topic => topic.id));
@@ -12,6 +13,26 @@ const permissionActions = new Set(Object.keys(ACTION_COLUMN));
 const types = new Set(['howto', 'tutorial', 'reference', 'explanation', 'process', 'troubleshooting']);
 const statuses = new Set(['draft', 'review', 'approved']);
 const appSource = readFileSync(new URL('../../../App.tsx', import.meta.url), 'utf8');
+
+test('Knowledge Hub search finds stocktake and production order instructions', () => {
+    const context = {
+        isPackageEnabled: () => true,
+        user: {
+            permissions: ['INVENTORY', 'PRODUCTION'].map(module_code => ({
+                module_code, can_view: true, can_create: true, can_update: true,
+            })),
+        },
+    };
+    for (const [query, articleId] of [
+        ['kiểm kê', 'INV-021'],
+        ['kiem ke', 'INV-021'],
+        ['tạo lệnh sản xuất', 'PRD-015'],
+    ]) {
+        const results = searchHelpTopics(HELP_TOPICS, query, context);
+        assert.ok(results.some(({ id }) => id === articleId), query);
+    }
+});
+
 const routes = new Set(Array.from(appSource.matchAll(/\bpath="([^"]+)"/g), match => match[1]).flatMap(route => {
     // Route có tham số tuỳ chọn ở cuối (vd "/help/:articleId?") cũng khớp đường dẫn không có tham số đó
     const optional = route.match(/^(.*)\/:[^/]+\?$/);

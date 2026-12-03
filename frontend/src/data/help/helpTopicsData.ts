@@ -1086,7 +1086,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'src/planning/planning.controller.ts:68',
             'src/planning/planning.controller.ts:70',
         ],
-        related: ['PRD-002', 'PRD-016', 'PRD-017'],
+        related: ['PRD-002', 'PRD-015', 'PRD-016', 'PRD-017'],
         title: "Phát hành kế hoạch sản xuất từ một đơn bán",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
@@ -1108,6 +1108,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             {
                 title: "3. Kiểm tra PFO vừa phát hành",
                 description: "Khi có thông báo “Đã phát hành Lệnh SX (PFO)”, tìm lệnh ở “Kanban Theo Dõi (PFO)”. API cũng chạy tính nhu cầu vật tư khi tạo. Nếu có “Lỗi phát hành PFO”, đối chiếu danh sách trước khi gửi lại.",
+                tip: "Để tạo lệnh sản xuất gắn với kế hoạch vừa phát hành, mở chi tiết PFO và chọn “Tạo Lệnh SX”. Xem hướng dẫn PRD-015.",
             },
         ],
     },

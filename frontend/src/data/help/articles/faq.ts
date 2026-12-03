@@ -1475,4 +1475,42 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             { title: "Thông tin được che", description: "Trước khi gửi dữ liệu cho dịch vụ AI bên ngoài, hệ thống che số điện thoại, email, số tài khoản và CCCD. Khi tóm tắt khách hàng 360, hệ thống che thêm tên, địa chỉ và mã số thuế." },
         ],
     },
+    {
+        id: 'FAQ-045',
+        type: 'troubleshooting',
+        status: 'review',
+        packages: [PackageKey.INVENTORY],
+        permissions: [
+            { module: 'INVENTORY', action: 'view' },
+            { module: 'INVENTORY', action: 'update' },
+        ],
+        audience: ['Nhân viên kho'],
+        verifiedAt: { sha: '07c39a5', date: '2026-12-03' },
+        evidence: [
+            'frontend/src/pages/inventory/StocktakePage.tsx:502',
+            'frontend/src/pages/inventory/StocktakePage.tsx:1059',
+            'frontend/src/pages/inventory/StocktakePage.tsx:1097',
+            'src/inventory/inventory-vouchers.service.ts:1235',
+            'src/inventory/inventory-vouchers.service.ts:1795',
+        ],
+        related: ['INV-021'],
+        title: 'Vì sao không chốt được dòng kiểm kê?',
+        category: 'INVENTORY',
+        categoryName: 'Kho Vận & Nhà Cung Cấp',
+        tags: ['Kiểm kê', 'Chưa đếm', 'Biến động sau chụp'],
+        summary: 'Kiểm tra số đếm chưa lưu, dòng chưa đếm và giao dịch kho phát sinh sau khi chụp số sổ.',
+        estimatedReadTime: '2 phút',
+        updatedAt: '03/12/2026',
+        deepLink: { label: 'Kiểm kê kho', path: '/inventory/stocktake' },
+        steps: [
+            {
+                title: 'Kiểm tra số đếm đã lưu',
+                description: 'Lọc “Chưa đếm”, kiểm thực tế và điền số đếm cho từng dòng. Nhập 0 nếu đã xác nhận hết hàng. Bấm “Lưu số đếm” sau khi nhập trên lưới hoặc từ CSV.',
+            },
+            {
+                title: 'Chụp lại và đếm lại dòng biến động',
+                description: 'Nếu có giao dịch kho mới sau khi chụp, cả phiếu bị chặn chốt dù số tồn hiện tại có thể đã trở về số cũ. Lọc “Biến động sau chụp” để xem các dòng bị ảnh hưởng. Chọn “Chụp lại số sổ dòng biến động” để cập nhật số sổ và xóa số đếm cũ của các dòng đó. Đếm lại, lưu và thử chốt cả phiếu.',
+            },
+        ],
+    },
 ];
