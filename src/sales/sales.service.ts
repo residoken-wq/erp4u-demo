@@ -1,7 +1,7 @@
-import { findOrderPayments, summarizeOrderPayments, receiptCodes, paymentStatus } from '../finance/order-payment';
+import { findOrderPayments, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus } from '../finance/order-payment';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, DataSource, EntityManager, Like } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, Like } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -1705,15 +1705,47 @@ export class SalesService {
     async getDeliveryHistory(orderId: number) { return this.deliveryRepo.find({ where: { order_id: orderId }, relations: ['items'], order: { created_at: 'DESC' } }); }
     async getPaymentHistory(orderCode: string) {
         const rows = await this.transRepo.find({
-            where: { reference_code: orderCode },
+            where: [
+                { reference_code: orderCode },
+                {
+                    allocations: Raw(
+                        (column) =>
+                            "jsonb_path_query_array(" + column + ", '$[*].refCode') ?| CAST(:orderCodes AS text[])",
+                        { orderCodes: [orderCode] },
+                    ),
+                },
+            ],
             relations: ['cash_account'],
             order: { created_at: 'DESC' },
         });
-        return rows.map((row) =>
-            row.cash_account
-                ? { ...row, cash_account: toSafeCashAccountDto(row.cash_account) as any }
-                : row,
-        );
+        return rows.map((row) => {
+            const splits = Array.isArray(row.allocations)
+                ? row.allocations.filter((split: any) => split?.refCode === orderCode)
+                : [];
+            const allocatedAmount = splits.length
+                ? splits.reduce((sum: number, split: any) => sum + Math.round(Number(split.amount || 0) * 100), 0) / 100
+                : Number(row.amount || 0);
+            return {
+                ...row,
+                allocated_amount: allocatedAmount,
+                ...(row.cash_account ? { cash_account: toSafeCashAccountDto(row.cash_account) as any } : {}),
+            };
+        });
+    }
+
+    async getPaymentSummary(orderCode: string) {
+        const order = await this.orderRepo.findOne({ where: { order_code: orderCode } });
+        if (!order) throw new NotFoundException('Order not found');
+        const info = await this.calculatePaymentInfo(order.order_code);
+        const totalAmount = Number(order.total_amount || 0);
+        return {
+            order_code: order.order_code,
+            total_amount: totalAmount,
+            paid_amount: info.paid_amount,
+            remaining_amount: Math.max(0, totalAmount - info.paid_amount),
+            payment_status: paymentStatus(info.paid_amount, totalAmount),
+            deposit_date: info.deposit_date,
+        };
     }
     async createDelivery(orderId: number, data: any) {
         const status = data.status === undefined ? 'PENDING_EXPORT' : data.status;
@@ -2561,17 +2593,8 @@ export class SalesService {
         if (assignedToId) actualQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         const actualRevenue = Number((await actualQuery.getRawOne())?.total || 0);
 
-        // Paid Revenue (Sum of all payments)
-        const paidQuery = this.transRepo.createQueryBuilder('t')
-            .select('COALESCE(SUM(t.amount), 0)', 'total')
-            .where('t.reference_type = :type', { type: 'SALES' })
-            .andWhere('t.status = :status', { status: 'COMPLETED' })
-            .andWhere('t.date BETWEEN :start AND :end', { start, end });
-        if (assignedToId) {
-            paidQuery.innerJoin(SalesOrder, 'o', 't.reference_code = o.order_code')
-                .andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-        }
-        const paidRevenue = Number((await paidQuery.getRawOne())?.total || 0);
+        // Paid Revenue (Sum of all completed SO receipts + credit offsets/reversals)
+        const paidRevenue = await this.sumOrderPaidRevenueInRange(start, end, assignedToId);
 
         // Previous period for trends
         const prevLeadsQuery = this.customerRepo.createQueryBuilder('c')
@@ -2602,16 +2625,7 @@ export class SalesService {
         if (assignedToId) prevExpectedQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         const prevExpected = Number((await prevExpectedQuery.getRawOne())?.total || 0);
 
-        const prevPaidQuery = this.transRepo.createQueryBuilder('t')
-            .select('COALESCE(SUM(t.amount), 0)', 'total')
-            .where('t.reference_type = :type', { type: 'SALES' })
-            .andWhere('t.status = :status', { status: 'COMPLETED' })
-            .andWhere('t.date BETWEEN :start AND :end', { start: prevStart, end: prevEnd });
-        if (assignedToId) {
-            prevPaidQuery.innerJoin(SalesOrder, 'o', 't.reference_code = o.order_code')
-                .andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-        }
-        const prevPaid = Number((await prevPaidQuery.getRawOne())?.total || 0);
+        const prevPaid = await this.sumOrderPaidRevenueInRange(prevStart, prevEnd, assignedToId);
 
         const trendPercent = (current: number, prev: number) =>
             prev > 0 ? Math.round(((current - prev) / prev) * 100) : (current > 0 ? 100 : 0);
@@ -2651,6 +2665,41 @@ export class SalesService {
                 pipelineTrend: trendPercent(pipelineValue, prevPipelineValue),
             }
         };
+    }
+
+    private async sumOrderPaidRevenueInRange(start: Date, end: Date, assignedToId?: number): Promise<number> {
+        const startStr = start.toISOString().split('T')[0];
+        const endStr = end.toISOString().split('T')[0];
+
+        if (assignedToId) {
+            const assignedOrders = await this.orderRepo.find({
+                where: { assigned_to_id: assignedToId },
+                select: ['order_code', 'status'],
+            });
+            const orderCodes = assignedOrders
+                .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED)
+                .map(o => o.order_code);
+            if (orderCodes.length === 0) return 0;
+            const receipts = await findOrderPayments(this.transRepo, orderCodes);
+            const inRange = receipts.filter(t => {
+                const d = String(t.date || '').slice(0, 10);
+                return d >= startStr && d <= endStr;
+            });
+            let totalCents = 0;
+            for (const code of orderCodes) {
+                totalCents += Math.round(summarizeOrderPayments(inRange, code).paid_amount * 100);
+            }
+            return totalCents / 100;
+        }
+
+        const raw = await this.transRepo.createQueryBuilder('t')
+            .select('COALESCE(SUM(t.amount), 0)', 'total')
+            .where('t.type = :txType', { txType: 'INCOME' })
+            .andWhere('t.status = :status', { status: 'COMPLETED' })
+            .andWhere('t.reference_type IN (:...types)', { types: ['SALES', 'CUSTOMER_CREDIT_OFFSET', 'CUSTOMER_CREDIT_OFFSET_REVERSAL'] })
+            .andWhere('t.date BETWEEN :start AND :end', { start: startStr, end: endStr })
+            .getRawOne();
+        return Number(raw?.total || 0);
     }
 
     private async calculateFunnelData(start: Date, end: Date, assignedToId?: number) {
@@ -3078,22 +3127,13 @@ export class SalesService {
             }
 
             const orderCodes = orders.map(o => o.order_code);
-            const payments = await this.transRepo.createQueryBuilder('t')
-                .select('t.reference_code', 'code')
-                .addSelect('SUM(t.amount)', 'total')
-                .where('t.reference_type = :type', { type: 'SALES' })
-                .andWhere('t.status = :status', { status: 'COMPLETED' })
-                .andWhere('t.reference_code IN (:...codes)', { codes: orderCodes })
-                .groupBy('t.reference_code')
-                .getRawMany();
-            
-            const paidMap = new Map(payments.map(p => [p.code, Number(p.total)]));
+            const summaryMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
 
             const now = new Date();
             const arData = [];
 
             for (const order of orders) {
-                const paidAmount = paidMap.get(order.order_code) || 0;
+                const paidAmount = summaryMap.get(order.order_code)?.paid_amount || 0;
                 const remaining = Number(order.total_amount) - paidAmount;
                 if (remaining <= 0) continue;
 
@@ -3154,7 +3194,8 @@ export class SalesService {
             const trans = await this.transRepo.createQueryBuilder('t')
                 .select('t.date', 'date')
                 .addSelect('t.amount', 'amount')
-                .where('t.reference_type = :type', { type: 'SALES' })
+                .where('t.type = :txType', { txType: 'INCOME' })
+                .andWhere('t.reference_type IN (:...types)', { types: ['SALES', 'CUSTOMER_CREDIT_OFFSET', 'CUSTOMER_CREDIT_OFFSET_REVERSAL'] })
                 .andWhere('t.status = :status', { status: 'COMPLETED' })
                 .andWhere('t.date BETWEEN :start AND :end', { start: startDate, end: endDate })
                 .getRawMany();
@@ -3229,17 +3270,24 @@ export class SalesService {
             if (results.length === 0) return [];
 
             const customerIds = results.map(r => r.customerId);
-            const paidQuery = this.transRepo.createQueryBuilder('t')
-                .select('o.customer_id', 'customerId')
-                .addSelect('COALESCE(SUM(t.amount), 0)', 'total')
-                .innerJoin(SalesOrder, 'o', 't.reference_code = o.order_code')
-                .where('t.reference_type = :type', { type: 'SALES' })
-                .andWhere('t.status = :status', { status: 'COMPLETED' })
-                .andWhere('o.customer_id IN (:...cids)', { cids: customerIds })
-                .andWhere('t.date BETWEEN :start AND :end', { start, end })
-                .groupBy('o.customer_id');
-            const paidResults = await paidQuery.getRawMany();
-            const paidMap = new Map(paidResults.map(p => [p.customerId, Number(p.total)]));
+            const customerOrders = await this.orderRepo.find({
+                where: { customer_id: In(customerIds) },
+                select: ['order_code', 'customer_id', 'status'],
+            });
+            const relevantOrders = customerOrders.filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED);
+            const orderCodes = relevantOrders.map(o => o.order_code);
+            const startStr = start.toISOString().split('T')[0];
+            const endStr = end.toISOString().split('T')[0];
+            const receipts = orderCodes.length > 0 ? await findOrderPayments(this.transRepo, orderCodes) : [];
+            const receiptsInRange = receipts.filter(t => {
+                const d = String(t.date || '').slice(0, 10);
+                return d >= startStr && d <= endStr;
+            });
+            const paidMap = new Map<number, number>();
+            for (const order of relevantOrders) {
+                const paid = summarizeOrderPayments(receiptsInRange, order.order_code).paid_amount;
+                paidMap.set(order.customer_id, (paidMap.get(order.customer_id) || 0) + paid);
+            }
 
             return results.map(r => ({
                 customerId: r.customerId,

@@ -336,6 +336,19 @@ export class FinanceService {
                 /^\d+$/.test(single) ? { po_id: Number(single), amount: data.amount }
                     : { poCode: String(single), amount: data.amount },
             ];
+            if (splits.length === 0 && Array.isArray(data.po_ids) && data.po_ids.length > 0 && this.purchasingService.lockPaymentOrders) {
+                const refs = data.po_ids.map((idOrCode: any) =>
+                    /^\d+$/.test(String(idOrCode)) ? { id: Number(idOrCode) } : { code: String(idOrCode) },
+                );
+                const checked = await this.purchasingService.lockPaymentOrders(refs, manager);
+                for (const po of checked.locked.values()) {
+                    if (po.status === 'CANCELLED' || po.status === 'DRAFT') {
+                        throw new BadRequestException(
+                            `Không thể ghi nhận thanh toán cho đơn mua ${po.po_code || po.id} ở trạng thái ${po.status}`,
+                        );
+                    }
+                }
+            }
             await this.updatePurchasePayments(splits, 1, manager);
 
             // 1. Create Transaction
@@ -505,6 +518,31 @@ export class FinanceService {
         if (!trans) return trans;
         const metadataOnly = this.isMetadataOnly(data);
 
+        const isPurchaseExpense =
+            trans.type === 'EXPENSE' &&
+            (normalizeReferenceType(trans.reference_type) === 'PURCHASE' ||
+                normalizeReferenceType(trans.reference_type) === 'BULK_PURCHASE' ||
+                (Array.isArray(trans.allocations) && trans.allocations.some((a: any) => a?.po_id || a?.poCode)));
+        if (isPurchaseExpense && !metadataOnly) {
+            const amountChanged = data.amount !== undefined && Number(data.amount) !== Number(trans.amount);
+            const allocationsChanged =
+                data.allocations !== undefined &&
+                JSON.stringify(data.allocations ?? null) !== JSON.stringify(trans.allocations ?? null);
+            const typeChanged = data.type !== undefined && data.type !== trans.type;
+            const refTypeChanged =
+                data.reference_type !== undefined &&
+                normalizeReferenceType(data.reference_type) !== normalizeReferenceType(trans.reference_type);
+            const refCodeChanged =
+                data.reference_code !== undefined &&
+                String(data.reference_code ?? '') !== String(trans.reference_code ?? '');
+            const statusChanged = data.status !== undefined && data.status !== trans.status;
+            if (amountChanged || allocationsChanged || typeChanged || refTypeChanged || refCodeChanged || statusChanged) {
+                throw new BadRequestException(
+                    'Phiếu chi đơn mua đã ghi nhận công nợ PO — không thể sửa số tiền, trạng thái hoặc phân bổ; hãy xóa và lập phiếu chi mới',
+                );
+            }
+        }
+
         const nextReferenceType = data.reference_type !== undefined ? data.reference_type : trans.reference_type;
         const isCashFlow = isCashFlowReferenceType(nextReferenceType);
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
@@ -560,9 +598,10 @@ export class FinanceService {
     }
 
     async getSummary() {
-        const all = await this.transRepo.find();
-        const income = all.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
-        const expense = all.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
+        const all = await this.transRepo.find({ where: { status: 'COMPLETED' } });
+        const cashFlowTxs = all.filter(t => isCashFlowTransaction(t));
+        const income = cashFlowTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
+        const expense = cashFlowTxs.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
         return { income, expense, balance: income - expense };
     }
 
@@ -583,8 +622,8 @@ export class FinanceService {
             order: { order_date: 'DESC' }
         });
 
-        // Lấy tất cả transaction kèm category
-        const transactions = await this.transRepo.find({ relations: ['category'] });
+        // Lấy tất cả transaction COMPLETED kèm category
+        const transactions = await this.transRepo.find({ where: { status: 'COMPLETED' }, relations: ['category'] });
 
         // Lấy Cost Breakdowns cho tất cả productIds
         const productIds = new Set<number>();
@@ -619,7 +658,7 @@ export class FinanceService {
                     }
                 }
 
-                if (allocatedAmount > 0) {
+                if (allocatedAmount !== 0) {
                     if (t.type === 'INCOME') totalIncome += allocatedAmount;
                     if (t.type === 'EXPENSE') totalExpense += allocatedAmount;
 

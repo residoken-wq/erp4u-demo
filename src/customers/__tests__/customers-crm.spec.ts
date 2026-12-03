@@ -39,6 +39,7 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
       find: jest.fn().mockResolvedValue([]),
     };
     mockTransRepo = {
+      find: jest.fn().mockResolvedValue([]),
       createQueryBuilder: jest.fn(() => ({
         where: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
@@ -182,15 +183,16 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
       };
       mockCustomerRepo.findOne.mockResolvedValueOnce(mockCustomer);
 
-      const qb = {
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        getMany: jest.fn().mockResolvedValueOnce([
-          { type: 'INCOME', reference_code: 'SO-001', amount: 400000 },
-          { type: 'EXPENSE', reference_type: 'SALES', reference_code: 'SO-001', amount: 100000 }, // Refund or sales fee, must NOT count as customer payment
-        ]),
-      };
-      mockTransRepo.createQueryBuilder.mockReturnValueOnce(qb);
+      const txRows = [
+        { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-001', amount: 400000 },
+        { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-001', amount: 100000 }, // Refund or sales fee, must NOT count as customer payment
+      ];
+      mockTransRepo.find.mockImplementationOnce(async ({ where }: any) => {
+        const clauses = Array.isArray(where) ? where : [where];
+        return txRows.filter((tx) =>
+          clauses.some((clause) => (!clause?.type || clause.type === tx.type) && (!clause?.status || clause.status === tx.status)),
+        );
+      });
 
       const res = await service.getPortrait360Data(50);
       expect(res.summary.total_revenue).toBe(1000000);

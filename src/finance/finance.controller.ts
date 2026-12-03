@@ -66,6 +66,7 @@ export class FinanceController {
 
   // --- MỚI: BÁO CÁO TÀI CHÍNH ---
   @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
   @Get('report')
   getReport(@Query('month') month: string, @Query('year') year: string) {
     return this.s.getFinancialReport(month, year);
@@ -81,6 +82,7 @@ export class FinanceController {
 
   // --- MỚI: API LỊCH SỬ THANH TOÁN CỦA 1 ĐƠN HÀNG ---
   @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
   @Get('history/:refCode')
   getHistory(@Param('refCode') refCode: string) {
     return this.s.getTransactionsByRef(refCode);
@@ -88,9 +90,11 @@ export class FinanceController {
   // --------------------------------------------------
 
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post('payment') createPayment(@Body() b: any) { return this.s.createPayment(b); }
 
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post('payment/po')
   createPOPayment(@Body() b: any) {
     // b includes: amount, poCode, note, date, vatCode, vatUrl
@@ -98,6 +102,7 @@ export class FinanceController {
   }
 
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post('payment/bulk-po')
   createBulkPOPayment(@Body() b: any) {
     return this.s.createBulkPoPayment(b);
@@ -105,6 +110,7 @@ export class FinanceController {
 
   // --- FIX DATA ENDPOINT ---
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post('payment/fix-mapping')
   fixMapping() {
     return this.s.mapOldTransactions();

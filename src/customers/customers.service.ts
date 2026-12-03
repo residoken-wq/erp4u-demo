@@ -13,6 +13,7 @@ import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
+import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
 import * as crypto from 'crypto';
 
 export function normalizeCustomerPhone(phone?: string | null): string | null {
@@ -188,21 +189,7 @@ export class CustomersService {
             }
         }
 
-        const paymentsMap = new Map<string, number>();
-        if (orderCodes.length > 0) {
-            const payments = await this.transRepo.find({
-                where: {
-                    reference_code: In(orderCodes),
-                    reference_type: 'SALES',
-                    status: 'COMPLETED'
-                },
-                select: ['reference_code', 'amount']
-            });
-            for (const p of payments) {
-                const current = paymentsMap.get(p.reference_code) || 0;
-                paymentsMap.set(p.reference_code, current + Number(p.amount || 0));
-            }
-        }
+        const paymentsMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
 
         // Fast in-memory calculation
         return customers.map((c) => {
@@ -213,7 +200,7 @@ export class CustomersService {
                 for (const order of c.orders) {
                     if (order.status !== 'CANCELLED' && order.status !== 'QUOTATION') {
                         revenue += Number(order.total_amount || 0);
-                        paid += paymentsMap.get(order.order_code) || 0;
+                        paid += paymentsMap.get(order.order_code)?.paid_amount || 0;
                     }
                 }
             }
@@ -304,26 +291,18 @@ export class CustomersService {
         if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
 
         const orderList = customer.orders || [];
+        const orderCodes = orderList.map((o: any) => o.order_code).filter(Boolean);
+        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
+        try {
+            paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+        } catch (e) {
+            paymentMap = new Map();
+        }
 
-        // Tính tiền đã thanh toán từ bảng Transaction cho từng đơn
-        const ordersWithPayment = await Promise.all(orderList.map(async (order: any) => {
-            let paid = 0;
-            try {
-                const payments = await this.transRepo.find({
-                    where: [
-                        { reference_code: order.order_code, type: 'INCOME', status: 'COMPLETED' },
-                        { reference_code: order.order_code, reference_type: 'SALES', status: 'COMPLETED' }
-                    ]
-                });
-                paid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-            } catch (e) {
-                paid = 0;
-            }
-            return {
-                ...order,
-                total_amount: Number(order.total_amount || 0),
-                paid_amount: paid
-            };
+        const ordersWithPayment = orderList.map((order: any) => ({
+            ...order,
+            total_amount: Number(order.total_amount || 0),
+            paid_amount: paymentMap.get(order.order_code)?.paid_amount || 0,
         }));
 
         // Sắp xếp đơn mới nhất lên đầu
@@ -655,32 +634,21 @@ export class CustomersService {
         const orderIds = allOrders.map(o => o.id);
         const orderCodes = allOrders.map(o => o.order_code).filter(Boolean);
 
-        let payments: Transaction[] = [];
+        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
         if (orderCodes.length > 0) {
             try {
-                payments = await this.transRepo.createQueryBuilder('t')
-                    .where('t.reference_code IN (:...orderCodes)', { orderCodes })
-                    .andWhere('t.status = :status', { status: 'COMPLETED' })
-                    .getMany();
+                paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
             } catch (e) {
-                payments = [];
+                paymentMap = new Map();
             }
         }
-
-        const paymentMap = new Map<string, number>();
-        payments.forEach(p => {
-            if (p.type === 'INCOME') {
-                const current = paymentMap.get(p.reference_code) || 0;
-                paymentMap.set(p.reference_code, current + Number(p.amount || 0));
-            }
-        });
 
         // Tally products purchased
         const productStatsMap = new Map<string, { product_id: number; name: string; sku: string; quantity: number; subtotal: number }>();
 
         allOrders.forEach(o => {
             const totalAmount = Number(o.total_amount || 0);
-            const paidAmount = paymentMap.get(o.order_code) || 0;
+            const paidAmount = paymentMap.get(o.order_code)?.paid_amount || 0;
             const remainingDebt = Math.max(0, totalAmount - paidAmount);
 
             const enrichedOrder = {

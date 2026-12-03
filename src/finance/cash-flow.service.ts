@@ -5,6 +5,7 @@ import { Transaction } from './transaction.entity';
 import { SalesOrder, PaymentStatus, SalesOrderStatus } from '../sales/sales-order.entity';
 import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { SystemService } from '../system/system.service';
+import { buildCashFlowSqlCondition, isCashFlowTransaction } from './cash-account.utils';
 
 export interface CashFlowSummary {
     currentBalance: number;
@@ -74,22 +75,24 @@ export class CashFlowService {
     async getCashFlowSummary(): Promise<CashFlowSummary> {
         const today = new Date().toISOString().split('T')[0];
 
-        // 1. Tổng Thu/Chi tất cả thời gian
+        // 1. Tổng Thu/Chi tất cả thời gian (chỉ giao dịch dòng tiền COMPLETED)
         const totalRaw = await this.transRepo.createQueryBuilder('t')
             .select("SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE 0 END)", 'totalIncome')
             .addSelect("SUM(CASE WHEN t.type = 'EXPENSE' THEN t.amount ELSE 0 END)", 'totalExpense')
             .where('t.status = :status', { status: 'COMPLETED' })
+            .andWhere(buildCashFlowSqlCondition('t.reference_type'))
             .getRawOne();
         const totalIncome = Number(totalRaw?.totalIncome || 0);
         const totalExpense = Number(totalRaw?.totalExpense || 0);
         const currentBalance = totalIncome - totalExpense;
 
-        // 2. Thu/Chi hôm nay
+        // 2. Thu/Chi hôm nay (chỉ giao dịch dòng tiền COMPLETED)
         const todayRaw = await this.transRepo.createQueryBuilder('t')
             .select("SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE 0 END)", 'todayIncome')
             .addSelect("SUM(CASE WHEN t.type = 'EXPENSE' THEN t.amount ELSE 0 END)", 'todayExpense')
             .where('t.date = :today', { today })
             .andWhere('t.status = :status', { status: 'COMPLETED' })
+            .andWhere(buildCashFlowSqlCondition('t.reference_type'))
             .getRawOne();
         const todayIncome = Number(todayRaw?.todayIncome || 0);
         const todayExpense = Number(todayRaw?.todayExpense || 0);
@@ -161,8 +164,8 @@ export class CashFlowService {
             dataMap.set(d.toISOString().split('T')[0], { income: 0, expense: 0 });
         }
 
-        // Aggregate transactions
-        transactions.forEach(t => {
+        // Aggregate cash-flow transactions only
+        transactions.filter(t => isCashFlowTransaction(t)).forEach(t => {
             const dateKey = t.date;
             const existing = dataMap.get(dateKey) || { income: 0, expense: 0 };
             if (t.type === 'INCOME') existing.income += Number(t.amount);
@@ -174,11 +177,12 @@ export class CashFlowService {
         let runningBalance = 0;
         const result: CashFlowChartPoint[] = [];
 
-        // Get initial balance (before start date)
+        // Get initial balance (before start date, cash-flow transactions only)
         const beforeTransRaw = await this.transRepo.createQueryBuilder('t')
             .select("SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END)", 'balance')
             .where('t.date < :startDate', { startDate: startStr })
             .andWhere('t.status = :status', { status: 'COMPLETED' })
+            .andWhere(buildCashFlowSqlCondition('t.reference_type'))
             .getRawOne();
         runningBalance = Number(beforeTransRaw?.balance || 0);
 

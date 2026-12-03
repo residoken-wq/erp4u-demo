@@ -40,3 +40,26 @@ export function findOrderPayments(repo: Repository<Transaction>, codes: string[]
         order: { date: 'ASC', id: 'ASC' },
     });
 }
+
+export async function loadOrderPaymentSummaryMap(
+    repo: Repository<Transaction>,
+    codes: string[],
+): Promise<Map<string, { paid_amount: number; deposit_date: string | null }>> {
+    const cleanCodes = [...new Set(codes.filter(Boolean))];
+    const map = new Map<string, { paid_amount: number; deposit_date: string | null }>();
+    if (cleanCodes.length === 0) return map;
+
+    const receipts = await findOrderPayments(repo, cleanCodes);
+    const byCode = new Map<string, Transaction[]>();
+    for (const receipt of receipts) {
+        for (const code of receiptCodes(receipt)) {
+            const list = byCode.get(code) ?? [];
+            list.push(receipt);
+            byCode.set(code, list);
+        }
+    }
+    for (const code of cleanCodes) {
+        map.set(code, summarizeOrderPayments(byCode.get(code) ?? [], code));
+    }
+    return map;
+}

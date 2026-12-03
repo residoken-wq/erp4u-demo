@@ -25,8 +25,8 @@ interface Props {
 }
 
 const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, onSuccess }) => {
-    const canCreateCredit = usePermission('SALES', 'create');
     const financePermissions = usePermission('FINANCE');
+    const canCreateCredit = financePermissions.canCreate;
     const isCancelled = orderStatus === 'CANCELLED';
     const isCompleted = orderStatus === 'COMPLETED';
     const canCreate = financePermissions.canCreate && !isCancelled;
@@ -76,6 +76,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     const fetchHistory = async () => {
+        if (!financePermissions.canView) {
+            setHistory([]);
+            return;
+        }
         try {
             const res = await api.get(`/sales/${orderCode}/payment-history`);
             // Chỉ hiển thị phiếu thu / bút toán công nợ (INCOME), không hiển thị phiếu chi
@@ -100,14 +104,19 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         fetchHistory();
         fetchCompanyConfig();
         fetchCreditSummary();
+        if (!financePermissions.canView) {
+            setCashAccounts([]);
+            return;
+        }
         api.get('/lookups/cash-accounts')
             .then((res) => setCashAccounts(Array.isArray(res.data) ? res.data : []))
             .catch(() => setCashAccounts([]));
-    }, [orderCode, customerId]);
+    }, [orderCode, customerId, financePermissions.canView]);
 
     const realTimePaidAmount = useMemo(() => {
-        return Math.round(history.reduce((sum, item) => sum + (item.status === 'COMPLETED' ? (Number(item.amount) || 0) : 0), 0));
-    }, [history]);
+        if (!financePermissions.canView) return Math.round(Number(paidAmount) || 0);
+        return Math.round(history.reduce((sum, item) => sum + (item.status === 'COMPLETED' ? (Number(item.allocated_amount ?? item.amount) || 0) : 0), 0));
+    }, [history, financePermissions.canView, paidAmount]);
 
     const remainingAmount = Math.round(totalAmount - realTimePaidAmount);
 
@@ -132,7 +141,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 // 1. Cập nhật thanh toán nháp hiện có
                 await api.put(`/finance/transactions/${editingPayment.id}`, {
                     amount,
-                    date: date ? date.toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                    date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
                     description: finalNote,
                     attachments: attachments,
                     status: targetStatus,
@@ -147,7 +156,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     refCode: orderCode,
                     note: finalNote,
                     customerName: customerName,
-                    date: date,
+                    date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
                     attachments: attachments,
                     status: targetStatus,
                     cash_account_id: cashAccountId,
@@ -499,11 +508,22 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         title: 'Số tiền', 
                         dataIndex: 'amount', 
                         align: 'right' as const, 
-                        render: (v: any, r: any) => (
-                            <b style={{ color: Number(v) < 0 ? '#cf1322' : r.status === 'COMPLETED' ? 'green' : '#faad14' }}>
-                                {Number(v).toLocaleString()}
-                            </b>
-                        ), 
+                        render: (v: any, r: any) => {
+                            const displayAmt = Number(r.allocated_amount ?? v ?? 0);
+                            const isSplit = r.allocated_amount != null && Number(r.allocated_amount) !== Number(v);
+                            return (
+                                <div>
+                                    <b style={{ color: displayAmt < 0 ? '#cf1322' : r.status === 'COMPLETED' ? 'green' : '#faad14' }}>
+                                        {displayAmt.toLocaleString()}
+                                    </b>
+                                    {isSplit && (
+                                        <div style={{ fontSize: 11, color: '#888' }}>
+                                            (Tổng phiếu: {Number(v).toLocaleString()}đ)
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        }, 
                         width: 120 
                     },
                     { title: 'Nội dung', dataIndex: 'description' },

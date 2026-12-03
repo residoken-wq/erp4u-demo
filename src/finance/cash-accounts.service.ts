@@ -11,10 +11,12 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { CashAccount } from './entities/cash-account.entity';
+import { AccountingPeriodReconciliation } from './entities/accounting-period-reconciliation.entity';
 import { Transaction } from './transaction.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { SystemService } from '../system/system.service';
 import { AccountingPeriodService } from './accounting-periods.service';
+import { lockFinanceRow } from './finance-locks';
 import {
   CashAccountType,
   FINANCE_DEFAULT_ACCOUNT_CONFIG_KEYS,
@@ -58,6 +60,9 @@ export class CashAccountsService {
     @Optional()
     @Inject(forwardRef(() => AccountingPeriodService))
     private readonly accountingPeriodService?: AccountingPeriodService,
+    @Optional()
+    @InjectRepository(AccountingPeriodReconciliation)
+    private readonly reconRepo?: Repository<AccountingPeriodReconciliation>,
   ) {}
 
   private async recordAudit(
@@ -434,29 +439,51 @@ export class CashAccountsService {
   }
 
   async remove(id: number, actor?: CashAccountActor) {
-    const account = await this.accountRepo.findOne({ where: { id } });
-    if (!account) {
-      throw new NotFoundException(`Không tìm thấy quỹ/tài khoản #${id}`);
-    }
-    if (account.is_system || account.type === 'UNCLASSIFIED') {
-      throw new BadRequestException('Không thể xóa tài khoản hệ thống');
-    }
-    const txCount = await this.transRepo.count({ where: { cash_account_id: id } });
-    if (txCount > 0) {
-      throw new BadRequestException(
-        `Tài khoản đang có ${txCount} giao dịch liên quan. Vui lòng chuyển sang Ngừng sử dụng thay vì xóa.`,
-      );
-    }
+    const run = async (manager?: EntityManager) => {
+      const accountRepo = manager ? manager.getRepository(CashAccount) : this.accountRepo;
+      const transRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
+      const reconRepo = manager
+        ? manager.getRepository(AccountingPeriodReconciliation)
+        : this.reconRepo;
 
-    await this.accountRepo.delete(id);
-    await this.recordAudit(
-      'DELETE_CASH_ACCOUNT',
-      `Xóa quỹ/tài khoản ${account.code} - ${account.name}`,
-      actor,
-      String(id),
-      { code: account.code, name: account.name },
-    );
-    return { deleted: true };
+      const account = await lockFinanceRow(accountRepo, { id }, !!manager);
+      if (!account) {
+        throw new NotFoundException(`Không tìm thấy quỹ/tài khoản #${id}`);
+      }
+      if (account.is_system || account.type === 'UNCLASSIFIED') {
+        throw new BadRequestException('Không thể xóa tài khoản hệ thống');
+      }
+      const txCount = await transRepo.count({ where: { cash_account_id: id } });
+      if (txCount > 0) {
+        throw new BadRequestException(
+          `Tài khoản đang có ${txCount} giao dịch liên quan. Vui lòng chuyển sang Ngừng sử dụng thay vì xóa.`,
+        );
+      }
+      if (reconRepo) {
+        const reconCount = await reconRepo.count({ where: { cash_account_id: id } });
+        if (reconCount > 0) {
+          throw new BadRequestException(
+            `Tài khoản đã có ${reconCount} bản ghi đối chiếu kỳ kế toán. Vui lòng chuyển sang Ngừng sử dụng thay vì xóa.`,
+          );
+        }
+      }
+
+      await accountRepo.delete(id);
+      await this.recordAudit(
+        'DELETE_CASH_ACCOUNT',
+        `Xóa quỹ/tài khoản ${account.code} - ${account.name}`,
+        actor,
+        String(id),
+        { code: account.code, name: account.name },
+        manager,
+      );
+      return { deleted: true };
+    };
+
+    if (typeof this.accountRepo?.manager?.transaction === 'function') {
+      return this.accountRepo.manager.transaction((manager) => run(manager));
+    }
+    return run(undefined);
   }
 
   async getDefaults(): Promise<{

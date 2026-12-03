@@ -287,6 +287,21 @@ export class PurchasingService {
         };
     }
 
+    async getPOPaymentSummary(poId: number) {
+        const po = await this.poRepo.findOne({ where: { id: poId } });
+        if (!po) throw new NotFoundException('Không tìm thấy đơn hàng (PO)');
+        const totalAmount = Number(po.total_amount || 0);
+        const paidAmount = Number(po.paid_amount || 0);
+        return {
+            po_id: po.id,
+            po_code: po.po_code,
+            status: po.status,
+            total_amount: totalAmount,
+            paid_amount: paidAmount,
+            remaining_amount: Math.max(0, totalAmount - paidAmount),
+        };
+    }
+
     private static readonly ALLOWED_RECEIPT_PO_STATUSES = [
         POStatus.CONFIRMED,
         POStatus.ORDERED,
@@ -479,16 +494,37 @@ export class PurchasingService {
             if (!parent) continue;
             const order = locked.get(parent.id);
             if (!order) continue;
+            if (amount > 0 && (order.status === POStatus.CANCELLED || order.status === POStatus.DRAFT)) {
+                throw new BadRequestException(
+                    `Không thể ghi nhận thanh toán cho đơn mua ${order.po_code || order.id} ở trạng thái ${order.status}`,
+                );
+            }
             order.paid_amount = Math.max(0, Number(order.paid_amount || 0) + amount);
             await repo.save(order);
             const children = parent.child_pos ?? [];
-            if (order.type === POType.POOLED) {
-                for (const child of children) {
-                    const row = locked.get(child.id);
-                    if (!row) continue;
-                    const total = Number(order.total_amount || 0);
-                    const ratio = total > 0 ? Number(row.total_amount || 0) / total : 1 / children.length;
-                    row.paid_amount = Math.max(0, Number(row.paid_amount || 0) + Math.sign(amount) * Math.round(Math.abs(amount) * ratio));
+            const childRows = children
+                .map(child => locked.get(child.id))
+                .filter((row): row is PurchaseOrder => Boolean(row));
+            if (order.type === POType.POOLED && childRows.length > 0) {
+                const scale = Number.isInteger(amount) ? 1 : 100;
+                const totalUnits = Math.round(Math.abs(amount) * scale);
+                const sign = Math.sign(amount);
+                const sumChildTotals = childRows.reduce((s, r) => s + Math.max(0, Number(r.total_amount || 0)), 0);
+                const baseTotal = sumChildTotals > 0 ? sumChildTotals : Number(order.total_amount || 0);
+                let remainingUnits = totalUnits;
+                for (let i = 0; i < childRows.length; i += 1) {
+                    const row = childRows[i];
+                    const isLast = i === childRows.length - 1;
+                    let shareUnits: number;
+                    if (isLast) {
+                        shareUnits = remainingUnits;
+                    } else {
+                        const ratio = baseTotal > 0 ? Math.max(0, Number(row.total_amount || 0)) / baseTotal : 1 / childRows.length;
+                        shareUnits = Math.min(remainingUnits, Math.round(totalUnits * ratio));
+                        remainingUnits -= shareUnits;
+                    }
+                    const nextPaid = Number(row.paid_amount || 0) + sign * (shareUnits / scale);
+                    row.paid_amount = Math.max(0, scale === 1 ? Math.round(nextPaid) : Math.round(nextPaid * 100) / 100);
                     await repo.save(row);
                 }
             }

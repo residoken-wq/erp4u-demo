@@ -1,4 +1,5 @@
-import { Perm } from '../auth/permissions.decorator';
+import { Perm, RequirePermission } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { CashFlowService } from './cash-flow.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -8,7 +9,7 @@ import { CostVisible } from '../auth/cost-visibility';
 
 @Controller('finance/cash-flow')
 @RequiresPackage(PackageKey.FINANCE)
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({ modules: ['FINANCE'] })
 export class CashFlowController {
     constructor(private readonly cashFlowService: CashFlowService) { }
@@ -18,6 +19,7 @@ export class CashFlowController {
      * Lấy tổng quan dòng tiền: Quỹ hiện tại, Thu/Chi hôm nay, Dự báo 7 ngày
      */
     @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get('summary')
     async getSummary() {
         return this.cashFlowService.getCashFlowSummary();
@@ -28,6 +30,7 @@ export class CashFlowController {
      * Lấy dữ liệu biểu đồ dòng tiền theo ngày
      */
     @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get('chart')
     async getChart(@Query('days') days?: string) {
         const numDays = days ? parseInt(days, 10) : 30;
@@ -39,6 +42,7 @@ export class CashFlowController {
      * Lấy danh sách công nợ phải thu từ khách hàng
      */
     @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get('receivables')
     async getReceivables() {
         return this.cashFlowService.getReceivables();
@@ -49,6 +53,7 @@ export class CashFlowController {
      * Lấy danh sách công nợ phải trả cho NCC
      */
     @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get('payables')
     async getPayables() {
         return this.cashFlowService.getPayables();
@@ -59,6 +64,7 @@ export class CashFlowController {
      * Lấy danh sách cảnh báo tài chính
      */
     @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get('alerts')
     async getAlerts() {
         return this.cashFlowService.getAlerts();

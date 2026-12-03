@@ -165,8 +165,15 @@ export class AccountingPeriodService {
   }
 
   async lockPeriodForDate(date: string, manager?: EntityManager) {
-    const period = await this.findPeriodWithOptionalLock(date.slice(0, 7), manager);
-    return (options?: { contextLabel?: string }) => this.assertOpenPeriod(period, date, options);
+    const periodKey = date.slice(0, 7);
+    const repo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
+    const period = await this.findPeriodWithOptionalLock(periodKey, manager);
+    const lockedPeriods = await repo.find({ where: { status: 'LOCKED' } });
+    const laterLocked = lockedPeriods
+      .filter((p) => p.period_key > periodKey)
+      .sort((a, b) => a.period_key.localeCompare(b.period_key))[0];
+    return (options?: { contextLabel?: string }) =>
+      this.assertOpenPeriod(period, date, options, laterLocked);
   }
 
   async assertPeriodOpenForDate(
@@ -179,12 +186,23 @@ export class AccountingPeriodService {
     return assertOpen(options);
   }
 
-  private assertOpenPeriod(period: AccountingPeriod | null, dateStr: string, options?: { contextLabel?: string }) {
+  private assertOpenPeriod(
+    period: AccountingPeriod | null,
+    dateStr: string,
+    options?: { contextLabel?: string },
+    laterLocked?: AccountingPeriod | null,
+  ) {
     const periodKey = dateStr.slice(0, 7);
     if (period?.status === 'LOCKED') {
       const actionText = options?.contextLabel || 'ghi/sửa/xóa giao dịch';
       throw new BadRequestException(
         `Kỳ kế toán ${periodKey} đã khóa — không thể ${actionText} ngày ${dateStr}. Vui lòng lập bút toán điều chỉnh vào kỳ đang mở.`,
+      );
+    }
+    if (laterLocked) {
+      const actionText = options?.contextLabel || 'ghi/sửa/xóa giao dịch';
+      throw new BadRequestException(
+        `Kỳ kế toán ${periodKey} nằm trước kỳ ${laterLocked.period_key} đã khóa — không thể ${actionText} ngày ${dateStr}. Vui lòng lập bút toán điều chỉnh vào kỳ đang mở hoặc mở lại kỳ theo thứ tự.`,
       );
     }
 
@@ -215,11 +233,14 @@ export class AccountingPeriodService {
       };
     }
 
+    const repo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
+    const lockedPeriods = await repo.find({ where: { status: 'LOCKED' } });
     let candidate = desiredDate;
     for (let i = 0; i < 24; i += 1) {
       const periodKey = candidate.slice(0, 7);
       const period = await this.findPeriodWithOptionalLock(periodKey, manager);
-      if (!period || period.status !== 'LOCKED') {
+      const hasLaterLocked = lockedPeriods.some((p) => p.period_key > periodKey);
+      if ((!period || period.status !== 'LOCKED') && !hasLaterLocked) {
         const wasAdjusted = candidate !== desiredDate;
         return {
           date: candidate,
@@ -605,6 +626,33 @@ export class AccountingPeriodService {
         );
       }
 
+      const allPeriods = await periodRepo.find();
+      const openEarlierPeriods = allPeriods
+        .filter((p) => p.period_key < parsed.periodKey && p.status !== 'LOCKED')
+        .map((p) => p.period_key)
+        .sort();
+      if (openEarlierPeriods.length > 0) {
+        throw new BadRequestException(
+          `Không thể khóa kỳ ${parsed.periodKey}: kỳ trước đó (${openEarlierPeriods.join(', ')}) vẫn đang mở. Vui lòng khóa tuần tự từ kỳ cũ nhất.`,
+        );
+      }
+      const lockedKeys = new Set(
+        allPeriods.filter((p) => p.status === 'LOCKED').map((p) => p.period_key),
+      );
+      const allTxs = await manager.getRepository(Transaction).find({ select: ['id', 'date'] });
+      const openEarlierTxMonths = [
+        ...new Set(
+          allTxs
+            .map((tx) => String(tx.date || '').slice(0, 7))
+            .filter((monthKey) => /^\d{4}-\d{2}$/.test(monthKey) && monthKey < parsed.periodKey && !lockedKeys.has(monthKey)),
+        ),
+      ].sort();
+      if (openEarlierTxMonths.length > 0) {
+        throw new BadRequestException(
+          `Không thể khóa kỳ ${parsed.periodKey}: có giao dịch ở kỳ trước (${openEarlierTxMonths.join(', ')}) chưa được khóa. Vui lòng khóa tuần tự từ kỳ cũ nhất.`,
+        );
+      }
+
       const detail = await this.getPeriodDetail(parsed.periodKey, manager, accounts => {
         period.ledger_snapshot = accounts;
       });
@@ -703,6 +751,17 @@ export class AccountingPeriodService {
       if (!period || period.status !== 'LOCKED') {
         throw new BadRequestException(
           `Kỳ kế toán ${parsed.periodKey} hiện đang mở, không cần mở lại.`,
+        );
+      }
+
+      const lockedPeriods = await periodRepo.find({ where: { status: 'LOCKED' } });
+      const laterLockedKeys = lockedPeriods
+        .filter((p) => p.period_key > parsed.periodKey)
+        .map((p) => p.period_key)
+        .sort();
+      if (laterLockedKeys.length > 0) {
+        throw new BadRequestException(
+          `Không thể mở lại kỳ kế toán ${parsed.periodKey} khi kỳ sau (${laterLockedKeys.join(', ')}) vẫn đang khóa. Vui lòng mở lại từ kỳ khóa mới nhất trước.`,
         );
       }
 

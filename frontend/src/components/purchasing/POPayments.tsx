@@ -31,6 +31,11 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
 
     const fetchHistory = async () => {
         if (!po?.id) return;
+        if (!canView) {
+            setHistoryData(null);
+            setHistoryError('Cần quyền FINANCE:view để xem lịch sử tài chính.');
+            return;
+        }
         setLoading(true);
         setHistoryData(null);
         setHistoryError('');
@@ -38,10 +43,6 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
             const res = await api.get(`/purchasing/${po.id}/payment-history`);
             setHistoryData(res.data);
         } catch (e) {
-            if (!canView) {
-                setHistoryError('Cần quyền FINANCE:view để xem lịch sử tài chính khi lịch sử PO không tải được.');
-                return;
-            }
             try {
                 const res = await api.get(`/finance/history/${po.po_code}`);
                 setHistoryData({
@@ -67,6 +68,10 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
 
     useEffect(() => {
         fetchHistory();
+        if (!canView) {
+            setCashAccounts([]);
+            return;
+        }
         api.get('/lookups/cash-accounts')
             .then((res) => setCashAccounts(Array.isArray(res.data) ? res.data : []))
             .catch(() => setCashAccounts([]));

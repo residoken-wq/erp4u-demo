@@ -1,28 +1,47 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards, Optional } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { CustomerType } from './customer.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm } from '../auth/permissions.decorator';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 
 @Controller('customers')
 @CorePackage()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class CustomersController {
-  constructor(private readonly s: CustomersService) { }
+  constructor(
+    private readonly s: CustomersService,
+    @Optional() private readonly permCache?: PermissionCacheService,
+  ) { }
+
+  private async canViewFinance(req?: any): Promise<boolean> {
+    const groupId = req?.user?.groupId ?? req?.user?.group_id;
+    if (!groupId || !this.permCache) return false;
+    return this.permCache.hasAny(groupId, [{ module: 'FINANCE', action: 'view' }]);
+  }
+
+  private stripCreditBalance<T extends Record<string, any>>(customer: T | null | undefined, allowFinance: boolean): T | null | undefined {
+    if (!customer || allowFinance) return customer;
+    const { credit_balance: _stripped, ...rest } = customer;
+    return rest as T;
+  }
 
   @Perm('SALES', 'create') @Post() @RequirePermission('SALES', 'can_create') create(@Body() b: any) { return this.s.create(b); }
-  @Perm('SALES', 'view') @Get() @RequirePermission('SALES', 'can_view') findAll(
+  @Perm('SALES', 'view') @Get() @RequirePermission('SALES', 'can_view') async findAll(
     @Query('type') type?: CustomerType,
     @Query('limit') limit?: string,
     @Query('compact') compact?: string,
+    @Req() req?: any,
   ) {
-    return this.s.findAll({
+    const rows = await this.s.findAll({
       type,
       limit: limit ? parseInt(limit, 10) : undefined,
       compact: compact === 'true',
     });
+    const allowFinance = await this.canViewFinance(req);
+    return Array.isArray(rows) ? rows.map((row) => this.stripCreditBalance(row, allowFinance)) : rows;
   }
   @Perm('SALES', 'view')
   @Get('check-duplicate')
@@ -31,7 +50,11 @@ export class CustomersController {
     return this.s.checkDuplicate({ phone, email, excludeId: excludeId ? Number(excludeId) : undefined });
   }
 
-  @Perm('SALES', 'view') @Get(':id') @RequirePermission('SALES', 'can_view') findOne(@Param('id') id: number) { return this.s.findOne(id); }
+  @Perm('SALES', 'view') @Get(':id') @RequirePermission('SALES', 'can_view') async findOne(@Param('id') id: number, @Req() req?: any) {
+    const customer = await this.s.findOne(id);
+    const allowFinance = await this.canViewFinance(req);
+    return this.stripCreditBalance(customer as any, allowFinance);
+  }
   @Perm('SALES', 'update') @Put(':id') @RequirePermission('SALES', 'can_update') update(@Param('id') id: number, @Body() b: any) { return this.s.update(id, b); }
   @Perm('SALES', 'delete') @Delete(':id') @RequirePermission('SALES', 'can_delete') remove(@Param('id') id: number) { return this.s.remove(id); }
 
@@ -82,13 +105,15 @@ export class CustomersController {
   }
 
   // --- CUSTOMER CREDIT ---
-  @Perm('SALES', 'view')
+  @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
   @Get(':id/credits')
   getCredits(@Param('id') id: number) {
     return this.s.getCreditHistory(id);
   }
 
-  @Perm('SALES', 'create')
+  @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post(':id/credits')
   addCredit(@Param('id') id: number, @Body() body: any, @Req() req: any) {
     const idempotencyKey =
@@ -106,8 +131,16 @@ export class CustomersController {
   // --- CUSTOMER 360 PORTRAIT ---
   @Perm('SALES', 'view')
   @Get(':id/portrait-360')
-  getPortrait360(@Param('id') id: number) {
-    return this.s.getPortrait360Data(id);
+  async getPortrait360(@Param('id') id: number, @Req() req?: any) {
+    const data = await this.s.getPortrait360Data(id);
+    const allowFinance = await this.canViewFinance(req);
+    if (!allowFinance && data?.customer) {
+      return {
+        ...data,
+        customer: this.stripCreditBalance(data.customer, false),
+      };
+    }
+    return data;
   }
 
   @Perm('SALES', 'update')
