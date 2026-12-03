@@ -82,3 +82,37 @@ export function getGoodsIssueDeleteBlockReason(giStatus?: string | null): string
     }
     return null;
 }
+
+const POST_PRODUCTION_PFO_STATUSES = ['READY_TO_SHIP', 'RECEIVING', 'RECONCILIATION', 'CLOSED'];
+const VALID_PFO_STATUSES = [
+    'DRAFT',
+    'PENDING_APPROVAL',
+    'WAITING_VENDOR',
+    'MATERIAL_PREP',
+    'IN_PRODUCTION',
+    'QC',
+    ...POST_PRODUCTION_PFO_STATUSES,
+];
+
+/**
+ * R4: Lý do chặn chuyển trạng thái Lệnh SX (PFO) trên Kanban / API (null nếu cho phép).
+ */
+export function getPfoStatusTransitionBlockReason(
+    targetStatus?: string | null,
+    pxks: Array<{ status?: string | null; code?: string | null }> = [],
+): string | null {
+    if (!targetStatus || !VALID_PFO_STATUSES.includes(targetStatus)) {
+        if (targetStatus === 'CANCELLED') {
+            return 'Không thể kéo Lệnh SX vào cột Hủy (trạng thái hủy được đồng bộ từ Đơn hàng)';
+        }
+        return `Trạng thái Lệnh SX không hợp lệ: ${targetStatus || '(trống)'}`;
+    }
+    if (POST_PRODUCTION_PFO_STATUSES.includes(targetStatus)) {
+        const draftPxks = (pxks || []).filter(p => p?.status === 'DRAFT');
+        if (draftPxks.length > 0) {
+            const codes = draftPxks.map(p => p.code).filter(Boolean).join(', ');
+            return `Không thể chuyển Lệnh SX sang ${targetStatus}: còn phiếu xuất NPL nháp${codes ? ` (${codes})` : ''} — vui lòng xác nhận hoặc xóa trước.`;
+        }
+    }
+    return null;
+}

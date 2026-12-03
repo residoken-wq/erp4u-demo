@@ -412,11 +412,19 @@ export class InventoryService {
 
   // --- GOODS RECEIPT FLOW ---
 
-  async createDraftReceipt(data: { po_id: number; items: any[]; note?: string }) {
+  async createDraftReceipt(data: { po_id?: number | null; items: any[]; note?: string; code?: string }) {
+    if (data.po_id) {
+      const po = await this.poRepo.findOne({ where: { id: data.po_id } });
+      if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
+      if (po.status === POStatus.CANCELLED || po.status === POStatus.COMPLETED) {
+        throw new BadRequestException(`Không thể tạo phiếu nhập nháp: PO đang ở trạng thái ${po.status}`);
+      }
+    }
+
     // 1. Create Header
     const receipt = this.receiptRepo.create({
-      code: `PNK-${Date.now()}`,
-      po_id: data.po_id,
+      code: data.code || `PNK-${Date.now()}`,
+      po_id: data.po_id ?? null,
       status: GoodsReceiptStatus.DRAFT,
       note: data.note
     });
@@ -712,6 +720,13 @@ export class InventoryService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
+      if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
+        throw new BadRequestException(
+          order.status === SalesOrderStatus.CANCELLED
+            ? 'Không thể xác nhận xuất kho: đơn hàng đã bị hủy (CANCELLED)'
+            : 'Không thể xác nhận xuất kho: đơn hàng đã hoàn thành (COMPLETED)',
+        );
+      }
 
       const lockedDelivery = await deliveries.findOne({
         where: { id: deliveryId },

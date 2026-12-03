@@ -76,11 +76,18 @@ describe('Warehouse delivery export', () => {
     );
   });
 
-  it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])('preserves SO status %s', async orderStatus => {
-    const { service, orders } = setup(orderStatus);
-    await service.confirmStockExport(1);
-    expect(orders.save).not.toHaveBeenCalled();
-  });
+  it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])(
+    'blocks confirmStockExport when SO is %s before mutating stock, delivery, or finance',
+    async orderStatus => {
+      const { service, deliveries, orders, finance, adjustStock, bookingUpdate } = setup(orderStatus);
+      await expect(service.confirmStockExport(1)).rejects.toThrow('Không thể xác nhận xuất kho');
+      expect(adjustStock).not.toHaveBeenCalled();
+      expect(bookingUpdate.execute).not.toHaveBeenCalled();
+      expect(deliveries.update).not.toHaveBeenCalled();
+      expect(orders.save).not.toHaveBeenCalled();
+      expect(finance.createTransaction).not.toHaveBeenCalled();
+    },
+  );
 
   it('includes COMPLETED in the warehouse export list', async () => {
     const { service, records, deliveries } = setup();
