@@ -182,6 +182,28 @@ describe('Confirm bookings transaction and partial booking consistency (F-02)', 
         expect(product).toMatchObject({ booking_stock: 2, approved_booking_stock: 2 });
     });
 
+    it('approves reopened quantities using the same return-aware calculation as stock export', async () => {
+        const product = { id: 5, sku: 'A', booking_stock: 4, approved_booking_stock: 0 };
+        const line = { id: 1, sku: 'A', product, quantity: 8, booked_quantity: 4, booking_status: BookingStatus.TEMPORARY };
+        const exports = [{ items: [{ sku: 'A', quantity: 8 }] }];
+        const { run, itemsRepo, service } = setupConfirm({
+            orderItems: [line],
+            productsMap: new Map([[5, product]]),
+            stocks: [{ item_type: 'PRODUCT', warehouse_code: 'KHO_TP', item_id: 5, quantity: 10 }],
+            exports,
+        });
+        const source = { getOpenDeliveryQuantities: jest.fn().mockResolvedValue(new Map([[line, 2]])) };
+        Object.assign(service.inventoryService, {
+            getOpenDeliveryQuantities: InventoryService.prototype.getOpenDeliveryQuantities,
+            salesReturnSourceService: source,
+        });
+
+        await run();
+
+        expect(source.getOpenDeliveryQuantities).toHaveBeenCalledWith(expect.anything(), 4, [line], exports);
+        expect(itemsRepo.update).toHaveBeenCalledWith(1, expect.objectContaining({ booked_quantity: 2 }));
+    });
+
     it('locks SalesOrder then Products in ascending ID order and updates approved_booking_stock atomically', async () => {
         const productsMap = new Map<number, any>([
             [20, { id: 20, sku: 'P-20', product_type: 'STANDARD', booking_stock: 5, approved_booking_stock: 10 }],

@@ -1,7 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { In } from 'typeorm';
 import { PurchasingService } from '../purchasing.service';
-import { PurchaseOrder, POStatus } from '../entities/purchase-order.entity';
+import { PurchaseOrder, POStatus, POType } from '../entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../entities/purchase-order-item.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../../inventory/entities/goods-receipt.entity';
 import { GoodsIssue, GoodsIssueStatus } from '../../inventory/entities/goods-issue.entity';
@@ -149,6 +149,15 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       mockPoRepo.findOne.mockResolvedValue(null);
       await expect(service.createGoodsReceipt(999, { items: [] })).rejects.toThrow(NotFoundException);
     });
+  });
+
+  it('blocks changing an outsourcing PO supplier after materials have been issued', async () => {
+    mockPoRepo.findOne.mockResolvedValue({ id: 15, type: POType.OUTSOURCING, supplier_id: 5 });
+    mockGiRepo.find.mockResolvedValue([{ items: [{ material_id: 7, quantity: 2 }] }]);
+
+    await expect(service.updatePO(15, { supplier_id: 6 })).rejects.toThrow(/NPL đã được xuất/);
+    expect(mockPoRepo.findOne).toHaveBeenCalledWith({ where: { id: 15 }, lock: { mode: 'pessimistic_write' } });
+    expect(mockPoRepo.save).not.toHaveBeenCalled();
   });
 
   describe('PO cancellation and draft cleanup', () => {

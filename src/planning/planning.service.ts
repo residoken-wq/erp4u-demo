@@ -584,7 +584,9 @@ export class PlanningService {
                 where: { order_id: orderId, status: In(EXPORTED_DELIVERY_STATUSES) },
                 relations: ['items'],
             });
-            const openByLine = getOpenDeliveryQuantities(orderItems, exports);
+            const openByLine = this.inventoryService?.getOpenDeliveryQuantities
+                ? await this.inventoryService.getOpenDeliveryQuantities(manager, orderId, orderItems, exports)
+                : getOpenDeliveryQuantities(orderItems, exports);
 
             // Collect and lock affected Product rows in ascending ID order to avoid deadlocks and lost updates.
             const productIds = new Set<number>();

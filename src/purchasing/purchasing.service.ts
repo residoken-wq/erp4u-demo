@@ -2,7 +2,7 @@ import { lockFinanceRow } from '../finance/finance-locks';
 import { SupplierAction } from './supplier-action.dto';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, EntityManager } from 'typeorm';
+import { Repository, In, IsNull, EntityManager } from 'typeorm';
 import { PurchaseOrder, POType, POStatus } from './entities/purchase-order.entity';
 import { PurchaseOrderItem } from './entities/purchase-order-item.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
@@ -416,16 +416,45 @@ export class PurchasingService {
 
     async updatePO(id: number, data: any) {
         const isCancelling = data.status === POStatus.CANCELLED;
-        const savedPO = isCancelling
+        const updatesSupplier = Boolean(data.supplier_id);
+        const savedPO = isCancelling || updatesSupplier
             ? await this.poRepo.manager.transaction(async manager => {
                 const poRepo = manager.getRepository(PurchaseOrder);
                 const poItemRepo = manager.getRepository(PurchaseOrderItem);
+                if (updatesSupplier) {
+                    const ref = await poRepo.findOne({ where: { id }, select: ['id', 'pfo_id'] });
+                    if (ref?.pfo_id) {
+                        await manager.getRepository('ProductionFulfillmentOrder').findOne({
+                            where: { id: ref.pfo_id },
+                            lock: { mode: 'pessimistic_write' },
+                        });
+                    }
+                }
                 const locked = await poRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
                 if (!locked) throw new NotFoundException();
                 const po = await poRepo.findOne({ where: { id }, relations: ['items'] });
                 if (!po) throw new NotFoundException();
 
-                if (po.status !== POStatus.CANCELLED) {
+                if (updatesSupplier && po.type === POType.OUTSOURCING && Number(data.supplier_id) !== Number(po.supplier_id)) {
+                    const status = In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]);
+                    const issues = await manager.getRepository(GoodsIssue).find({
+                        where: [
+                            { po_id: po.id, status },
+                            ...(po.pfo_id != null && po.supplier_id != null ? [{
+                                pfo_id: po.pfo_id,
+                                po_id: IsNull(),
+                                supplier_id: po.supplier_id,
+                                status,
+                            }] : []),
+                        ],
+                        relations: ['items'],
+                    });
+                    if (issues.some(issue => issue.items?.some(item => item.material_id != null && Number(item.quantity) > 0))) {
+                        throw new BadRequestException('Không thể đổi nhà cung cấp gia công khi NPL đã được xuất. Vui lòng xử lý lượng NPL đã xuất trước khi đổi.');
+                    }
+                }
+
+                if (isCancelling && po.status !== POStatus.CANCELLED) {
                     await this.cleanupCancelledPODrafts(po, manager);
                 }
 

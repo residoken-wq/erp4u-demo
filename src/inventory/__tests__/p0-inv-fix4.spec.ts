@@ -610,6 +610,12 @@ describe('P0-INV-FIX4: F1 direct PXK confirmed before startProduction', () => {
     expect(pool2.itemsToIssue).toEqual([]);
     expect(h.state.allocations).toHaveLength(1);
 
+    h.state.orders[0].assigned_supplier_id = 15;
+    await expect(h.prodService.startProduction(1, { name: 'Planner' })).rejects.toThrow(/đã được cấp NPL/);
+    expect(h.state.issues).toHaveLength(1);
+    expect(h.state.stocks.find(s => s.item_id === 50).quantity).toBe(95);
+    h.state.orders[0].assigned_supplier_id = null;
+
     // First startProduction succeeds without issuing stock again
     const started = await h.prodService.startProduction(1, { name: 'Planner' });
     expect(started.status).toBe('IN_PROGRESS');
