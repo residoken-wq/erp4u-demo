@@ -7,6 +7,7 @@ import {
   getGoodsReceiptConfirmBlockReason,
   getGoodsIssueParentBlockReason,
   getGoodsIssueDeleteBlockReason,
+  getPfoStatusTransitionBlockReason,
 } from '../stateGuards.ts';
 
 describe('Frontend State Guard Helpers (STATE-FIX-A)', () => {
@@ -59,5 +60,20 @@ describe('Frontend State Guard Helpers (STATE-FIX-A)', () => {
     assert.equal(getGoodsIssueDeleteBlockReason('DRAFT'), null);
     assert.equal(getGoodsIssueDeleteBlockReason('CONFIRMED'), 'Phiếu đã xuất — lập phiếu nhập hoàn trả NPL');
     assert.equal(getGoodsIssueDeleteBlockReason('DELIVERED'), 'Phiếu đã xuất — lập phiếu nhập hoàn trả NPL');
+  });
+
+  it('R4 & Req 3: validates PFO status enum and blocks post-production transitions when draft PXK exists', () => {
+    assert.notEqual(getPfoStatusTransitionBlockReason('COMPLETED', []), null);
+    assert.notEqual(getPfoStatusTransitionBlockReason('CANCELLED', []), null);
+
+    const draftPxks = [{ code: 'PXK-01', status: 'DRAFT' }];
+    for (const target of ['READY_TO_SHIP', 'RECEIVING', 'RECONCILIATION', 'CLOSED']) {
+      const reason = getPfoStatusTransitionBlockReason(target, draftPxks);
+      assert.notEqual(reason, null);
+      assert.ok(reason!.includes('PXK-01'));
+    }
+
+    assert.equal(getPfoStatusTransitionBlockReason('IN_PRODUCTION', draftPxks), null);
+    assert.equal(getPfoStatusTransitionBlockReason('CLOSED', [{ code: 'PXK-02', status: 'CONFIRMED' }]), null);
   });
 });

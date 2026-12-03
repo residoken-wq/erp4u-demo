@@ -85,6 +85,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   AI_NOT_CONFIGURED: 'AI chưa được cấu hình, liên hệ quản trị viên',
   AI_KEY_MISSING: 'Chưa cấu hình API key AI, liên hệ quản trị viên',
   PACKAGE_NOT_ENABLED: 'Gói tính năng AI chưa được kích hoạt trên hệ thống',
+  OCR_DISABLED: 'Tính năng đọc ảnh/PDF bằng AI (OCR) đã bị tắt bởi quản trị viên',
+  VOICE_DISABLED: 'Tính năng nhập giọng nói đã bị tắt bởi quản trị viên',
   FORBIDDEN: 'Bạn không có quyền thực hiện yêu cầu này',
   INTERNAL: 'Lỗi xử lý từ hệ thống AI, vui lòng thử lại sau',
 };

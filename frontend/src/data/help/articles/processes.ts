@@ -721,7 +721,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Nhân sự', 'Hồ sơ', 'Quy trình'],
         summary: "Tạo hồ sơ Nhân viên Test 01, cập nhật thông tin công tác và ghi nhận việc kết thúc công tác.",
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.HR],
         permissions: [
             { module: 'HR', action: 'view' },
@@ -729,22 +729,26 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'HR', action: 'update' },
         ],
         audience: ['Nhân viên nhân sự', 'Trưởng bộ phận', 'Quản trị nhân sự'],
-        verifiedAt: { sha: 'd7ec2d4', date: '2026-12-02' },
+        verifiedAt: { sha: '8be9a43', date: '2026-12-02' },
         evidence: [
-            "frontend/src/pages/HRPage.tsx:122",
-            "frontend/src/pages/HRPage.tsx:134",
-            "frontend/src/components/hr/EmployeesTab.tsx:104",
-            "frontend/src/components/hr/EmployeesTab.tsx:116",
-            "frontend/src/components/hr/EmployeesTab.tsx:144",
-            "frontend/src/components/hr/EmployeesTab.tsx:162",
-            "src/hr/hr.controller.ts:70",
-            "src/hr/hr.controller.ts:77",
-            "src/hr/hr.service.ts:96",
-            "src/hr/entities/employee.entity.ts:61",
+            'frontend/src/components/hr/RecruitmentTab.tsx:578',
+            'frontend/src/components/hr/EmployeeReviewTab.tsx:175',
+            'frontend/src/App.tsx:669',
+            'frontend/src/pages/HRPage.tsx:50',
+            'frontend/src/pages/HRPage.tsx:120',
+            'frontend/src/pages/HRPage.tsx:151',
+            'frontend/src/components/hr/EmployeesTab.tsx:104',
+            'src/hr/hr.controller.ts:70',
+            'src/hr/hr.controller.ts:77',
+            'src/hr/hr.service.ts:45',
         ],
-        related: ['HR-001', 'HR-006', 'HR-023', 'BP-012'],
+        related: ['HR-001', 'HR-006', 'HR-007', 'HR-008', 'HR-016', 'HR-017', 'HR-023', 'HR-026', 'BP-012'],
         deepLink: { label: 'Mở màn hình', path: '/hr' },
         steps: [
+            {
+                title: 'Tuyển dụng và xác nhận kết quả',
+                description: 'Bài nộp qua cổng được ghi nhận là “Đã nộp”. HR xem bài, có thể yêu cầu gợi ý AI, rồi xác nhận điểm chính thức (0–10) và quyết định trạng thái theo HR-026. Email kết quả dùng điểm HR xác nhận. AI chỉ gợi ý, người dùng xác nhận.',
+            },
             // TODO(KH-014 screenshot): BP-011-step-01-vi.png — /hr, Nhân viên nhân sự
             {
                 title: '1. Tiếp nhận và tạo hồ sơ nhân viên mới',
@@ -758,7 +762,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-011-step-03-vi.png — /hr, Trưởng bộ phận
             {
                 title: '3. Cập nhật thông tin công tác',
-                description: "Từ tab “Nhân viên”, bấm biểu tượng bút chì ở dòng nhân viên. Cập nhật phòng ban, chức vụ, ca làm việc hoặc lương cơ bản khi có thay đổi, rồi lưu.",
+                description: "Từ tab “Nhân viên”, bấm biểu tượng bút chì ở dòng nhân viên. Cập nhật phòng ban, chức vụ, ca làm việc hoặc lương cơ bản khi có thay đổi, rồi lưu. Theo dõi các biến động công tác như bổ nhiệm, điều chuyển, nâng lương hoặc khen thưởng, kỷ luật theo HR-016 và HR-017. Khi dùng AI trong đánh giá 360 theo HR-023, người đánh giá kiểm tra gợi ý và xác nhận kết quả.",
             },
             // TODO(KH-014 screenshot): BP-011-step-04-vi.png — /hr, Quản trị nhân sự
             {
@@ -1008,9 +1012,9 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         category: 'ALL',
         categoryName: 'AI',
         tags: ['AI', 'Copilot', 'Vận hành', 'Quy trình'],
-        summary: 'Tác nghiệp cùng ERP4U Copilot: tra cứu vận hành, yêu cầu soạn nháp chứng từ đơn mua, soát dữ liệu và duyệt chính thức. AI chỉ mang tính gợi ý, người dùng luôn xác nhận và duyệt.',
+        summary: 'Trên Cloud với gói AI, dùng Copilot để hỏi dữ liệu nghiệp vụ theo quyền nhóm và soạn nháp đơn mua. Dùng Trung tâm trợ giúp để hỏi cách thao tác ERP. AI chỉ gợi ý, người dùng xác nhận.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.AI, PackageKey.CORE],
         permissions: [
             { module: 'SYSTEM', action: 'view' },
@@ -1026,13 +1030,13 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             "frontend/src/components/copilot/CopilotPanel.tsx:781",
             "frontend/src/components/copilot/copilotApi.ts:429",
         ],
-        related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017'],
+        related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017', 'AI-018'],
         deepLink: { label: 'Mở màn hình', path: '/' },
         steps: [
             // TODO(KH-014 screenshot): BP-016-step-01-vi.png — /, Người dùng ERP có bật gói AI
             {
                 title: '1. Khởi động trợ lý Copilot và đặt câu hỏi vận hành',
-                description: "Bấm “ERP4U Copilot” để hỏi dữ liệu nghiệp vụ như đơn hàng, sản phẩm hoặc cảnh báo trong phạm vi quyền nhóm. Để hỏi cách thao tác, dùng trợ lý trong Trung tâm trợ giúp. Trợ lý này chỉ đọc tài liệu hướng dẫn và quy trình.",
+                description: "Bấm “ERP4U Copilot” để hỏi dữ liệu nghiệp vụ như đơn hàng, sản phẩm hoặc cảnh báo trong phạm vi quyền nhóm. Để hỏi cách thao tác, dùng trợ lý trong Trung tâm trợ giúp. Trợ lý này chỉ đọc tài liệu hướng dẫn và quy trình, không tra dữ liệu ERP. Xem AI-001, AI-004 và AI-010.",
                 warning: 'AI chỉ đóng vai trò hỗ trợ và gợi ý thông tin, không đảm bảo tính chính xác tuyệt đối. Luôn đối chiếu với các liên kết nguồn tham chiếu đính kèm.',
             },
             // TODO(KH-014 screenshot): BP-016-step-02-vi.png — /, Nhân viên mua hàng

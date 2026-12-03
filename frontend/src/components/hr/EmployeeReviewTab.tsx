@@ -177,10 +177,11 @@ const EmployeeReviewTab: React.FC<Props> = ({ employee }) => {
                 {currentReview && (
                     <div>
                         <div style={{ background: '#f6ffed', padding: 16, borderRadius: 8, marginBottom: 16 }}>
-                            <Title level={5}><RobotOutlined /> AI Phân tích & Gợi ý</Title>
-                            {/* Ai feedback might be JSON or Markdown */}
+                            <Title level={5}><RobotOutlined /> Gợi ý của AI — cần người duyệt</Title>
                             <Paragraph style={{ whiteSpace: 'pre-wrap' }}>
-                                {currentReview.ai_feedback || 'Chưa có dữ liệu phản hồi từ AI.'}
+                                {currentReview.ai_feedback && currentReview.ai_feedback !== 'Đã ghi nhận kết quả đánh giá.'
+                                    ? currentReview.ai_feedback
+                                    : 'Chưa có gợi ý từ AI.'}
                             </Paragraph>
                         </div>
                         
