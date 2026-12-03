@@ -4,6 +4,7 @@ import test from 'node:test';
 import { ACTION_COLUMN, PERMISSION_MODULES } from '../../../../../src/auth/permission-catalog.ts';
 import { PackageKey } from '../../../config/packages.ts';
 import { HELP_TOPICS } from '../helpTopicsData.ts';
+import { searchHelpTopics } from '../../../utils/helpSearch.ts';
 
 const ids = new Set(HELP_TOPICS.map(topic => topic.id));
 const packages = new Set(Object.values(PackageKey));
@@ -11,6 +12,16 @@ const permissionModules = new Set(PERMISSION_MODULES.map(module => module.code))
 const permissionActions = new Set(Object.keys(ACTION_COLUMN));
 const types = new Set(['howto', 'tutorial', 'reference', 'explanation', 'process', 'troubleshooting']);
 const statuses = new Set(['draft', 'review', 'approved']);
+
+test('Knowledge Hub search finds the production consumption and completion guides', () => {
+    const context = {
+        isPackageEnabled: (key: PackageKey) => key === PackageKey.PRODUCTION,
+        user: { permissions: [{ module_code: 'PRODUCTION', can_view: true }] },
+    };
+    for (const [query, id] of [['tiêu hao', 'PRD-019'], ['hoàn tất lệnh', 'PRD-028']]) {
+        assert.ok(searchHelpTopics(HELP_TOPICS, query, context).some(topic => topic.id === id), query);
+    }
+});
 const appSource = readFileSync(new URL('../../../App.tsx', import.meta.url), 'utf8');
 const routes = new Set(Array.from(appSource.matchAll(/\bpath="([^"]+)"/g), match => match[1]).flatMap(route => {
     // Route có tham số tuỳ chọn ở cuối (vd "/help/:articleId?") cũng khớp đường dẫn không có tham số đó

@@ -174,7 +174,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:623',
             'src/planning/planning.controller.ts:196',
         ],
-        related: ['INV-006', 'INV-019', 'INV-013', 'INV-025', 'INV-005', 'BP-004', 'GLO-011', 'GLO-007', 'GLO-008'],
+        related: ['INV-006', 'INV-019', 'INV-013', 'INV-025', 'INV-005', 'BP-004', 'GLO-011', 'GLO-007', 'GLO-008', 'PRD-019', 'PRD-028'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/inventory' },
         steps: [
             {
@@ -184,6 +184,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             { title: "Đối chiếu nhóm mẫu", description: "Persona này gần nhất với mẫu “Kho”. Quyền cần bổ sung (PURCHASE:view nếu kho mở PO để nhận hàng.) Quyền mẫu ngoài phạm vi bài (INVENTORY:update, INVENTORY:delete và DASHBOARD:view.)" },
             { title: "Hằng ngày", description: "Kiểm tồn khả dụng và là bộ phận duy nhất xác nhận xuất kho chuyển phiếu giao từ chờ xuất sang đã xuất (SHIPPED), đồng thời tự động cập nhật trạng thái đơn bán. Khi xác nhận nhập kho theo PO, chỉ xác nhận khi PO ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (phiếu nháp vẫn xóa được khi PO đóng/hủy). Phiếu giao và phiếu xuất NPL đã xuất kho không xóa được. (INV-006, INV-013, INV-015, INV-019)" },
             { title: "Hằng tuần", description: "Rà các đợt thực nhận chưa đủ và trạng thái phiếu giao. (INV-013, INV-025)" },
+            { title: "Bàn giao chứng từ cho Sản xuất", description: "Đối chiếu phiếu xuất đã xác nhận theo mã lệnh. Xử lý NPL trả về bằng phiếu nhập hoàn và lượng thiếu bằng phiếu xuất bổ sung. Gửi mã phiếu nhập thành phẩm đã xác nhận cho Sản xuất để đối chiếu lúc hoàn tất, rồi kiểm tra nhật ký nhập kho. (PRD-019, PRD-028, INV-005)" },
             { title: "Hằng tháng", description: "Đối chiếu tồn hệ thống, nhật ký và số đếm theo kho. (INV-005, BP-004)" },
             { title: "Bài tập · Chuẩn bị", description: "Chuẩn bị Sản phẩm Test 01, tồn đầu bài 10 đơn vị và phiếu xuất đã bàn giao cho 3 đơn vị. Thực hiện trên tenant thử nghiệm. Kiểm tra gói và quyền trước khi bắt đầu." },
             { title: "Bài tập · Bước 1", description: "Kiểm tra lượng khả dụng rồi xác nhận xuất theo phiếu. (INV-006, INV-019)" },
@@ -218,7 +219,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:639',
             'src/planning/planning.controller.ts:196',
         ],
-        related: ['PRD-031', 'PRD-002', 'PRD-020', 'PRD-026', 'PRD-030', 'BP-003', 'PRD-022', 'GLO-009', 'GLO-010', 'GLO-015'],
+        related: ['PRD-031', 'PRD-002', 'PRD-020', 'PRD-026', 'PRD-030', 'BP-003', 'PRD-022', 'GLO-009', 'GLO-010', 'GLO-015', 'PRD-019', 'PRD-028', 'FAQ-047'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/planning' },
         steps: [
             {
@@ -229,6 +230,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             { title: "Hằng ngày", description: "Xem công đoạn đã cấu hình, bóc nhu cầu vật tư và chuyển phần thiếu cho Mua hàng. (PRD-031, PRD-002)" },
             { title: "Hằng tuần", description: "Rà PO gia công và kết quả QC trước khi bàn giao kho. Lưu ý khi PFO đã chuyển sang giai đoạn sau sản xuất (từ READY_TO_SHIP đến CLOSED), các phiếu xuất NPL gắn với lệnh bị khóa xác nhận xuất và sửa liên kết. (PRD-017, PRD-020, PRD-026)" },
             { title: "Hằng tháng", description: "So sánh tiến độ, QC và phân bổ gia công trên báo cáo sản xuất. (PRD-030)" },
+            { title: "Ghi tiêu hao và hoàn tất lệnh", description: "Dùng PRODUCTION:create để ghi lượng thực dùng theo dòng xuất của lệnh nội bộ đang sản xuất. Trước khi hoàn tất, rà công đoạn, phiếu nháp và QC cuối. Cùng Kho xác nhận số thực nhận hoặc chọn phiếu nhập đã xác nhận để đối chiếu. (PRD-019, PRD-028, FAQ-047)" },
             { title: "Bài tập · Chuẩn bị", description: "Chuẩn bị Sản phẩm Test 01, BOM mẫu và lệnh thử 10 đơn vị. Thực hiện trên tenant thử nghiệm. Kiểm tra gói và quyền trước khi bắt đầu." },
             { title: "Bài tập · Bước 1", description: "Kiểm tra BOM rồi bóc nhu cầu trên kế hoạch. Ghi lượng thiếu trước khi bàn giao mua hàng. (BP-003, PRD-002)" },
             { title: "Bài tập · Bước 2", description: "Phát hành PO gia công nếu lệnh cần gia công, rà kết quả QC và chuyển hàng đạt cho kho nhận. Đối chiếu lệnh, PO, QC và phiếu nhập theo cùng mã hàng. (PRD-020, PRD-026, PRD-022)" },
