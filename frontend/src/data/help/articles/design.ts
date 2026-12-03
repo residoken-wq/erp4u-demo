@@ -196,7 +196,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-007-step-02-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Sao chép link Portal gửi khách hàng",
-                description: "Hộp thoại “Tạo Link Gửi Khách Duyệt Mẫu” xuất hiện, hiển thị đường dẫn xem trước mẫu trên Portal (dạng /portal/quotes/...). Bấm biểu tượng sao chép để copy đường link và gửi cho khách hàng qua Email hoặc Zalo để khách xem và phản hồi trực tiếp.",
+                description: "Hộp “Tạo Link Gửi Khách Duyệt Mẫu” cho phép sao chép link Portal. Kiểm tra đơn có liên kết với đơn bán và mở thử link trước khi chia sẻ.",
             },
         ],
     },
@@ -206,7 +206,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
         tags: ["Chốt mẫu", "Duyệt mẫu", "CUSTOMER_APPROVED", "Thiết kế", "DESIGN"],
-        summary: "Khi khách hàng đồng ý với mẫu thiết kế gửi qua Portal, cập nhật trạng thái đơn thành “Khách Đã Chốt Mẫu” (CUSTOMER_APPROVED) để khóa mẫu và chuyển sang khâu sản xuất.",
+        summary: "Khi khách hàng đồng ý với mẫu thiết kế gửi qua Portal, cập nhật trạng thái đơn thành “Khách Đã Chốt Mẫu” (CUSTOMER_APPROVED) để ghi nhận mẫu đã được duyệt trước khi chuyển sang khâu sản xuất.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         type: 'howto',
@@ -236,7 +236,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-010-step-01-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Kiểm tra phản hồi của khách hàng",
-                description: "Khi khách hàng nhận link Portal và phản hồi, mở chi tiết đơn thiết kế. Nếu khách đang xem xét, có thể bấm “Khách đang phản hồi” (CUSTOMER_REVIEWING) để cập nhật tiến độ.",
+                description: "Khi đã nhận phản hồi của khách, mở “Chi tiết” và dùng nút “Khách đang phản hồi” để ghi nhận trạng thái CUSTOMER_REVIEWING khi phù hợp.",
             },
             // TODO(KH-014 screenshot): DES-010-step-02-vi.png — /designs, Nhân viên thiết kế
             {
@@ -247,11 +247,11 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
     },
     {
         id: "DES-011",
-        title: "Bàn giao đơn thiết kế cho xưởng in và xuất bảng in",
+        title: "Chuyển đơn thiết kế đã chốt sang xưởng in",
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
         tags: ["Bàn giao sản xuất", "Gửi xưởng in", "Bảng gửi xưởng", "Thiết kế", "DESIGN"],
-        summary: "Chuyển đơn thiết kế đã chốt sang xưởng in bằng nút “Gửi Xưởng In” và quản lý danh sách in tại tab “Bảng Gửi Xưởng In”, sẵn sàng xuất bảng kê chi tiết (.xlsx).",
+        summary: "Dùng “Gửi Xưởng In” để ghi nhận bước bàn giao và kiểm tra lại trạng thái trong chi tiết đơn.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         type: 'howto',
@@ -285,8 +285,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             },
             // TODO(KH-014 screenshot): DES-011-step-02-vi.png — /designs, Quản lý xưởng in
             {
-                title: "Theo dõi bảng in và xuất bảng gửi xưởng",
-                description: "Mở tab “Bảng Gửi Xưởng In” trên màn hình Quản lý Thiết Kế & In Ấn. Xem danh sách các đơn đã chốt và chuyển in gồm tên trường, loại sản phẩm, file chốt thiết kế, màu nền, màu chữ in, kích thước và số lượng. Bấm nút “Xuất Bảng Gửi Xưởng (.xlsx)” để xuất danh sách kỹ thuật gửi bộ phận gia công in ấn.",
+                title: "Kiểm tra trạng thái và tệp bàn giao",
+                description: "Mở lại chi tiết đơn để kiểm tra trạng thái “Gửi Xưởng” và tệp thiết kế đã chốt. Nút xuất Excel ở tab “Bảng Gửi Xưởng In” hiện chỉ báo tính năng đang được xây dựng.",
             },
         ],
     },

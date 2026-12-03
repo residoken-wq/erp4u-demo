@@ -100,7 +100,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.DESIGN],
         permissions: [{ module: 'PRODUCT', action: 'view' }],
         audience: ['Nhân viên phụ trách thiết kế'],
-        verifiedAt: { sha: 'aa10320', date: '2026-11-30' },
+        verifiedAt: { sha: 'd7ec2d4', date: '2026-12-02' },
         evidence: [
             'frontend/src/App.tsx:377',
             'frontend/src/App.tsx:630',
