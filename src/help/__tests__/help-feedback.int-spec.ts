@@ -254,9 +254,16 @@ describe('Help Article Feedback Daily Integration Tests (KH-T4)', () => {
     try {
       installTenantConnectionHook(tenantDs);
 
-      // Revert migration mới nhất
+      // Revert lần lượt từ migration mới nhất cho tới khi bảng help bị xoá
+      // (các PR sau có thể thêm migration mới hơn HelpArticleFeedbackDaily)
       await TenantContext.run({ tenantId: 'tenant_fb_a', schema: 'tenant_fb_a' }, async () => {
-        await tenantDs.undoLastMigration();
+        for (let i = 0; i < 30; i++) {
+          const exists = await adminDs.query(
+            `SELECT to_regclass('"tenant_fb_a"."help_article_feedback_daily"') AS tbl`,
+          );
+          if (!exists[0].tbl) break;
+          await tenantDs.undoLastMigration();
+        }
       });
 
       // Kiểm tra bảng help_article_feedback_daily không còn tồn tại

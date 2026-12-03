@@ -1,7 +1,7 @@
 import { In } from 'typeorm';
 import { InventoryService } from '../inventory.service';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { SalesOrderItem } from '../../sales/sales-order-item.entity';
+import { BookingStatus, SalesOrderItem } from '../../sales/sales-order-item.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { Product } from '../../products/product.entity';
 
@@ -32,6 +32,7 @@ describe('Warehouse delivery export', () => {
       update: jest.fn().mockReturnThis(),
       set: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(),
       execute: jest.fn(),
     };
     const products = {
@@ -51,7 +52,7 @@ describe('Warehouse delivery export', () => {
     );
     const adjustStock = jest.spyOn(service, 'adjustStock').mockResolvedValue(null);
 
-    return { service, records, deliveries, orders, finance, adjustStock, manager, bookingUpdate };
+    return { service, records, deliveries, orders, finance, adjustStock, manager, bookingUpdate, items };
   }
 
   it('sets PARTIAL_DELIVERY, then DELIVERED after the quantities for every SKU have been exported', async () => {
@@ -74,6 +75,27 @@ describe('Warehouse delivery export', () => {
       expect.objectContaining({ amount: 20, reference_type: 'GOODS_ISSUE_PRODUCT' }),
       manager,
     );
+  });
+
+  it('does not release approved stock again after the booking has been reverted', async () => {
+    const { service, items, bookingUpdate } = setup();
+    items.find.mockResolvedValue([{ sku: 'A', quantity: 2, booking_status: BookingStatus.TEMPORARY }]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.set).toHaveBeenCalledWith({ booking_stock: expect.any(Function) });
+  });
+
+  it('caps the approved release when a SKU has both confirmed and reverted lines', async () => {
+    const { service, items, bookingUpdate } = setup();
+    items.find.mockResolvedValue([
+      { sku: 'A', quantity: 1, booking_status: BookingStatus.TEMPORARY },
+      { sku: 'A', quantity: 1, booking_status: BookingStatus.CONFIRMED, booked_quantity: 1 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 1);
   });
 
   it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])(

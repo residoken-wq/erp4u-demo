@@ -5,6 +5,7 @@ import { Repository, In, IsNull } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
+import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
 import { MaterialsService } from '../materials/materials.service';
 import { PurchaseOrder, POType, POStatus } from '../purchasing/entities/purchase-order.entity';
@@ -728,56 +729,58 @@ export class PlanningService {
 
     // --- MỚI: Revert Booking (CONFIRMED → TEMPORARY) ---
     async revertBooking(itemId: number) {
-        const item = await this.orderItemRepo.findOne({
-            where: { id: itemId },
-            relations: ['product', 'order', 'order.deliveries', 'order.deliveries.items', 'order.production_plan']
+        const item = await this.orderItemRepo.manager.transaction(async manager => {
+            const items = manager.getRepository(SalesOrderItem);
+            const entry = await items.findOneBy({ id: itemId });
+            if (!entry) throw new NotFoundException('Booking không tồn tại');
+
+            // Share the order lock used by confirmStockExport before checking delivery status.
+            await manager.getRepository(SalesOrder).findOneOrFail({
+                where: { id: entry.order_id }, lock: { mode: 'pessimistic_write' },
+            });
+            const booking = await items.findOne({
+                where: { id: itemId },
+                relations: ['product', 'product.components', 'product.components.child_product',
+                    'order', 'order.deliveries', 'order.deliveries.items', 'order.production_plan'],
+            });
+            if (!booking) throw new NotFoundException('Booking không tồn tại');
+            if (booking.booking_status !== BookingStatus.CONFIRMED) {
+                throw new BadRequestException('Chỉ có thể hoàn tác booking đã duyệt');
+            }
+            const hasExport = booking.order?.deliveries?.some(delivery =>
+                isExportedDeliveryStatus(delivery.status) &&
+                delivery.items?.some(line => line.sku === booking.sku && Number(line.quantity) > 0));
+            if (hasExport) {
+                throw new BadRequestException(`Sản phẩm ${booking.sku} đã xuất kho, không thể hoàn tác booking`);
+            }
+
+            const product = booking.product;
+            const quantity = Number(booking.booked_quantity || 0);
+            const stockItems = product?.product_type === 'COMBO'
+                ? (product.components ?? []).flatMap(component => component.child_product
+                    ? [{ id: component.child_product.id, quantity: quantity * Number(component.quantity) }]
+                    : [])
+                : product ? [{ id: product.id, quantity }] : [];
+            stockItems.sort((a, b) => a.id - b.id);
+            for (const stockItem of stockItems) {
+                await manager.getRepository(Product).createQueryBuilder().update()
+                    .set({ approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :quantity)' })
+                    .where('id = :id', stockItem)
+                    .execute();
+            }
+
+            const expires = new Date();
+            expires.setDate(expires.getDate() + 5);
+            await items.update(itemId, {
+                booking_status: BookingStatus.TEMPORARY,
+                booking_expires_at: expires,
+            });
+            return booking;
         });
-        if (!item) throw new NotFoundException('Booking item không tồn tại');
-        if (item.booking_status !== BookingStatus.CONFIRMED) {
-            throw new BadRequestException('Chỉ có thể revert booking đã duyệt (CONFIRMED)');
-        }
 
-        // Kiểm tra đã xuất kho chưa
-        const deliveries = item.order?.deliveries || [];
-        for (const delivery of deliveries) {
-            if (isExportedDeliveryStatus(delivery.status)) {
-                const deliveredItem = delivery.items?.find((di: any) => di.sku === item.sku);
-                if (deliveredItem && Number(deliveredItem.quantity) > 0) {
-                    throw new BadRequestException(`Sản phẩm ${item.sku} đã xuất kho, không thể revert booking`);
-                }
-            }
-        }
-
-        // Trừ approved_booking_stock
-        const product = item.product;
-        if (product) {
-            const bookedQty = Number(item.booked_quantity || 0);
-            if (product.product_type === 'COMBO') {
-                const components = await this.productsService.getComboComponents(product.sku);
-                for (const comp of components) {
-                    if (comp.child_product) {
-                        const revertQty = bookedQty * Number(comp.quantity);
-                        comp.child_product.approved_booking_stock = Math.max(0, Number(comp.child_product.approved_booking_stock || 0) - revertQty);
-                        await this.productsService.update(comp.child_product.id, { approved_booking_stock: comp.child_product.approved_booking_stock } as any);
-                    }
-                }
-            } else {
-                product.approved_booking_stock = Math.max(0, Number(product.approved_booking_stock || 0) - bookedQty);
-                await this.productsService.update(product.id, { approved_booking_stock: product.approved_booking_stock } as any);
-            }
-        }
-
-        // Chuyển trạng thái về TEMPORARY với thời hạn 5 ngày mới
-        const expires = new Date();
-        expires.setDate(expires.getDate() + 5);
-        item.booking_status = BookingStatus.TEMPORARY;
-        item.booking_expires_at = expires;
-        await this.orderItemRepo.save(item);
-
-        if (item.order && item.order.production_plan) {
+        if (item.order?.production_plan) {
             await this.invalidateAnalysisCache(item.order.production_plan.id);
         }
-
         return { message: `Đã chuyển booking ${item.sku} về trạng thái chờ duyệt` };
     }
 
