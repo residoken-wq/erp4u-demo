@@ -1,16 +1,29 @@
 import { getApiBaseUrl, fetchWithAuth } from '../copilotApi.ts';
-import { VoiceProvider, getVoiceErrorMessage } from './voiceStateMachine.ts';
+import { type VoiceProvider, getVoiceErrorMessage } from './voiceStateMachine.ts';
 
 export interface VoiceConfig {
   enabled: boolean;
   provider: VoiceProvider;
   max_seconds: number;
+  consent_notice?: string;
+  available?: boolean;
 }
 
 export interface VoiceSettings {
   enabled: boolean;
   provider: VoiceProvider;
+  consent_notice?: string;
   updated_at?: string;
+}
+
+export interface AiAdminSettings {
+  available: boolean;
+  ocrEnabled: boolean;
+  voiceEnabled: boolean;
+  voiceProvider: VoiceProvider;
+  ocrConsentNotice?: string;
+  voiceConsentNotice?: string;
+  updatedAt?: string;
 }
 
 export interface SttResult {
@@ -37,20 +50,25 @@ export async function getVoiceConfig(baseUrl: string = getApiBaseUrl()): Promise
   try {
     const res = await fetchWithAuth(`${baseUrl}/ai/voice/config`);
     if (!res.ok) {
-      if (res.status === 403 || res.status === 404) {
-        return { enabled: false, provider: 'gemini', max_seconds: 60 };
+      if (res.status === 404 || res.status === 402) {
+        return { enabled: false, provider: 'gemini', max_seconds: 60, available: false };
+      }
+      if (res.status === 403) {
+        return { enabled: false, provider: 'gemini', max_seconds: 60, available: true };
       }
       throw new VoiceApiError(`Lỗi tải cấu hình giọng nói (${res.status})`, 'CONFIG_ERROR', res.status);
     }
     const data = await res.json();
     return {
-      enabled: Boolean(data?.enabled),
+      enabled: data?.enabled === true,
       provider: data?.provider === 'browser' ? 'browser' : 'gemini',
       max_seconds: typeof data?.max_seconds === 'number' ? data.max_seconds : 60,
+      consent_notice: typeof data?.consent_notice === 'string' ? data.consent_notice : undefined,
+      available: true,
     };
   } catch (err: any) {
     if (err instanceof VoiceApiError) throw err;
-    return { enabled: false, provider: 'gemini', max_seconds: 60 };
+    return { enabled: false, provider: 'gemini', max_seconds: 60, available: false };
   }
 }
 
@@ -137,4 +155,79 @@ export async function updateVoiceSettings(
     throw new VoiceApiError(getVoiceErrorMessage(errorCode, message), errorCode, res.status);
   }
   return res.json();
+}
+
+/**
+ * Lấy cấu hình AI của tenant (GET /api/ai/settings, yêu cầu SYSTEM:view)
+ * Trả available: false khi 404/402 (core demo chưa cài gói AI).
+ */
+export async function getAiAdminSettings(
+  baseUrl: string = getApiBaseUrl(),
+): Promise<AiAdminSettings> {
+  const res = await fetchWithAuth(`${baseUrl}/ai/settings`);
+  if (res.status === 404 || res.status === 402) {
+    return {
+      available: false,
+      ocrEnabled: false,
+      voiceEnabled: false,
+      voiceProvider: 'gemini',
+    };
+  }
+  if (!res.ok) {
+    let errorCode = 'FORBIDDEN';
+    let message = 'Không có quyền truy cập cấu hình AI';
+    try {
+      const errJson = await res.json();
+      if (errJson.code) errorCode = errJson.code;
+      if (errJson.message) message = errJson.message;
+    } catch {}
+    throw new VoiceApiError(getVoiceErrorMessage(errorCode, message), errorCode, res.status);
+  }
+  const data = await res.json();
+  return {
+    available: true,
+    ocrEnabled: data?.ocrEnabled === true,
+    voiceEnabled: data?.voiceEnabled === true,
+    voiceProvider: data?.voiceProvider === 'browser' ? 'browser' : 'gemini',
+    ocrConsentNotice: typeof data?.ocrConsentNotice === 'string' ? data.ocrConsentNotice : undefined,
+    voiceConsentNotice: typeof data?.voiceConsentNotice === 'string' ? data.voiceConsentNotice : undefined,
+    updatedAt: typeof data?.updatedAt === 'string' ? data.updatedAt : data?.updated_at,
+  };
+}
+
+/**
+ * Cập nhật cấu hình AI của tenant (PUT /api/ai/settings, yêu cầu SYSTEM:update)
+ */
+export async function updateAiAdminSettings(
+  settings: {
+    ocrEnabled?: boolean;
+    voiceEnabled?: boolean;
+    voiceProvider?: VoiceProvider;
+  },
+  baseUrl: string = getApiBaseUrl(),
+): Promise<AiAdminSettings> {
+  const res = await fetchWithAuth(`${baseUrl}/ai/settings`, {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+  if (!res.ok) {
+    let errorCode = 'FORBIDDEN';
+    let message = 'Lỗi cập nhật cấu hình AI';
+    try {
+      const errJson = await res.json();
+      if (errJson.code) errorCode = errJson.code;
+      if (errJson.message) message = errJson.message;
+    } catch {}
+    throw new VoiceApiError(getVoiceErrorMessage(errorCode, message), errorCode, res.status);
+  }
+  const data = await res.json();
+  return {
+    available: true,
+    ocrEnabled: data?.ocrEnabled === true,
+    voiceEnabled: data?.voiceEnabled === true,
+    voiceProvider: data?.voiceProvider === 'browser' ? 'browser' : 'gemini',
+    ocrConsentNotice: typeof data?.ocrConsentNotice === 'string' ? data.ocrConsentNotice : undefined,
+    voiceConsentNotice: typeof data?.voiceConsentNotice === 'string' ? data.voiceConsentNotice : undefined,
+    updatedAt: typeof data?.updatedAt === 'string' ? data.updatedAt : data?.updated_at,
+  };
 }

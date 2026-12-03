@@ -10,6 +10,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
+## [0.26.0] - 2026-12-XX
+
+### Added
+- Thêm công cụ chuẩn bị tài khoản và dữ liệu giả lập cho tenant demo RBAC ENFORCE, có chế độ xem trước và có thể chạy lại. (#102)
+- Thêm công cụ đối soát chỉ đọc để tìm phiếu giao đã xuất nhưng thiếu bút toán trừ tồn, kể cả xuất thiếu một phần và sản phẩm combo. (#110)
+- Quản trị viên có thể bật hoặc tắt giọng nói và OCR cho doanh nghiệp. Khi tính năng được bật, người dùng được hỏi ý kiến trước lần sử dụng đầu tiên. Khi tắt OCR, người dùng vẫn có thể tải tệp XML để đọc cục bộ. (#113)
+
+### Changed
+- Khi bật RBAC ENFORCE, Kế toán có quyền xem dữ liệu bán hàng và checklist. Chỉ người có quyền sửa đơn bán mới được tạo, đồng bộ, thêm hoặc đánh dấu mục checklist. Người có quyền cập nhật tài chính có thể đồng bộ trạng thái hóa đơn VAT. Giao diện chỉ cung cấp các thao tác ghi nghiệp vụ khi người dùng có quyền tương ứng. (#99) (#101) (#105)
+- Chỉ bộ phận Kho có thể chuyển phiếu giao sang đã xuất bằng thao tác xác nhận xuất kho. Sau khi xác nhận, hệ thống tự cập nhật đơn bán thành giao một phần hoặc đã giao theo tổng số lượng đã xuất. Hãng vận chuyển cập nhật các bước giao tiếp theo sau khi Kho xác nhận. (#106) (#108)
+- Giao dịch tài chính gắn với đơn bán hoặc đơn mua đã hủy bị chặn khi sửa, xóa hoặc duyệt. Với giao dịch đã hạch toán hoặc gắn với đơn đã hoàn thành, người dùng chỉ có thể cập nhật ghi chú và tệp đính kèm. Thay đổi số liệu cần bút toán điều chỉnh. (#105)
+- Kho chỉ xác nhận phiếu nhập gắn với đơn mua đã xác nhận, đã đặt hàng hoặc đã giao một phần. Thao tác trên phiếu xuất nguyên phụ liệu phụ thuộc trạng thái lệnh sản xuất và đơn mua. Nếu cần hoàn trả nguyên phụ liệu sau khi phiếu xuất đã xác nhận, lập phiếu nhập hoàn trả. (#106)
+- Với đơn bán đã hủy, thao tác vận chuyển giới hạn ở hủy vận đơn và đồng bộ trạng thái. Với đơn đã giao một phần, đã giao hoặc hoàn thành, người dùng vẫn có thể tra cứu vận đơn và lập hoặc cập nhật phiếu chi cước nháp. (#107)
+- Nhân sự khóa phiếu lương đã trả và các thao tác sửa, xóa hoặc duyệt chấm công và đơn nghỉ của nhân viên trong kỳ lương tương ứng. Đơn nghỉ đã duyệt hoặc từ chối được giữ nguyên trạng thái. Hệ thống chỉ nhận đánh giá nhân viên trong đợt đang hoạt động và mỗi đánh giá chỉ được nộp một lần. (#107)
+- Trong tuyển dụng và đánh giá 360, AI chỉ đưa ra gợi ý. HR xác nhận điểm tuyển dụng chính thức trên thang 0–10. Email kết quả sử dụng điểm do HR xác nhận. (#111)
+
+### Fixed
+- Checklist ghi nhận người hoàn thành theo tài khoản đăng nhập và kiểm tra tính hợp lệ của mục trong đơn đang thao tác. (#100)
+- Tra cứu Lalamove dùng đúng mã vận đơn gắn với phiếu giao. Khi liên kết phiếu xuất với đơn mua, danh sách chọn lọc theo nhà cung cấp và hệ thống kiểm tra tính phù hợp của chứng từ. (#103) (#104)
+- Kho và kế hoạch ghi nhận đầy đủ các phiếu giao đã xuất, kể cả phiếu Lalamove đã hoàn tất. (#108)
+
+### Security
+- Củng cố kiểm tra quyền ghi theo vai trò, kiểm tra dữ liệu đầu vào và giới hạn thao tác trong phạm vi chứng từ liên quan.
+
+### Docs
+- Cập nhật Knowledge Hub, câu hỏi thường gặp và kịch bản demo ENFORCE theo quy tắc trạng thái chứng từ và luồng xác nhận xuất kho. (#109)
+- Cập nhật hướng dẫn tuyển dụng, đánh giá 360 và quyền riêng tư khi dùng AI, gồm điều kiện bật tính năng và đồng ý cho giọng nói và OCR. (#112)
+- Ghi lại 14 quyết định về quyền trong tài liệu chuẩn bị bật RBAC ENFORCE. (#114)
+
+### Lưu ý nâng cấp
+- Kinh doanh không còn tự đặt phiếu giao thành “đã giao”. Kho xác nhận xuất và hệ thống cập nhật trạng thái đơn bán. Phiếu đã xuất không thể xóa hoặc sửa dòng hàng. Khi hàng quay về, lập phiếu trả hàng. (#106) (#108)
+- Với giao dịch đã hạch toán, chỉ cập nhật ghi chú và tệp đính kèm. Nếu cần thay đổi số liệu, lập bút toán điều chỉnh. (#105)
+- HR cần xác nhận điểm chính thức trước khi dùng kết quả tuyển dụng. (#111)
+- Tích hợp cần gọi `POST /sales/:id/vat-invoice-status/sync` để đồng bộ và lưu trạng thái hóa đơn VAT, và `POST /products/calculate-cost/:sku` để tính và lưu giá vốn. Các lệnh `GET` tương ứng chỉ đọc trạng thái hoặc tính giá vốn tại thời điểm gọi. (#105)
+- Chạy `npm run demo:seed-enforce` để chuẩn bị dữ liệu demo và `npm run kh:validate` để kiểm tra nội dung Knowledge Hub. (#102) (#109) (#112)
+- Sau khi nâng cấp, nên chạy `npm run recon:delivery-stock -- --tenant <schema|id>` để đối soát tồn kho với các phiếu giao cũ. Dùng kết quả để xác định các trường hợp cần điều chỉnh. (#110)
+
 ## [0.25.0] - 2026-12-01
 
 ### Added

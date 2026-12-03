@@ -12,6 +12,17 @@ import {
     BookOutlined
 } from '@ant-design/icons';
 import { API_URL } from '../../config';
+import { getVoiceConfig, type VoiceConfig } from '../copilot/voice/voiceApi';
+import {
+    VoiceConsentModal,
+    hasUserGivenVoiceConsent,
+    wasPermissionDeniedInSession,
+    markPermissionDeniedInSession,
+} from '../copilot/voice/VoiceConsentModal';
+import {
+    isBrowserSpeechSupported,
+    resolveVoiceButtonState,
+} from '../copilot/voice/voiceStateMachine';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -35,6 +46,10 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const [isListening, setIsListening] = useState(false);
+    const [voiceConfig, setVoiceConfig] = useState<VoiceConfig | null>(null);
+    const [voiceConfigLoading, setVoiceConfigLoading] = useState(true);
+    const [consentModalOpen, setConsentModalOpen] = useState(false);
+    const recognitionRef = useRef<any>(null);
     const [messages, setMessages] = useState<Message[]>([
         {
             id: '0',
@@ -59,6 +74,31 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
             handleSend(`Hướng dẫn tôi về: ${initialQuestion}`);
         }
     }, [initialQuestion]);
+
+    useEffect(() => {
+        let active = true;
+        setVoiceConfigLoading(true);
+        getVoiceConfig(API_URL)
+            .then(cfg => {
+                if (active) setVoiceConfig(cfg);
+            })
+            .catch(() => {
+                if (active) setVoiceConfig({ enabled: false, provider: 'gemini', max_seconds: 60, available: false });
+            })
+            .finally(() => {
+                if (active) setVoiceConfigLoading(false);
+            });
+
+        return () => {
+            active = false;
+            if (recognitionRef.current) {
+                try {
+                    recognitionRef.current.abort();
+                } catch {}
+                recognitionRef.current = null;
+            }
+        };
+    }, []);
 
     const processChatStream = async (response: Response, botMsgId: string) => {
         const reader = response.body?.getReader();
@@ -164,9 +204,78 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
         ]);
     };
 
+    const voiceButtonState = resolveVoiceButtonState({
+        config: voiceConfig,
+        loading: voiceConfigLoading,
+        mode: 'browser',
+        isBrowserSpeechSupported: isBrowserSpeechSupported(),
+        isMediaRecorderSupported: false,
+        isListening,
+    });
+
+    const startBrowserRecognition = () => {
+        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            antdMessage.warning('Trình duyệt không hỗ trợ Web Speech API.');
+            return;
+        }
+
+        try {
+            const recognition = new SpeechRecognition();
+            recognitionRef.current = recognition;
+            recognition.lang = 'vi-VN';
+            recognition.interimResults = false;
+            recognition.onstart = () => setIsListening(true);
+            recognition.onend = () => {
+                setIsListening(false);
+                recognitionRef.current = null;
+            };
+            recognition.onerror = (event: any) => {
+                setIsListening(false);
+                recognitionRef.current = null;
+                if (event?.error === 'not-allowed') {
+                    markPermissionDeniedInSession();
+                    antdMessage.error('Trình duyệt chưa được cấp quyền micro. Vui lòng bật quyền micro trên thanh địa chỉ.');
+                } else if (event?.error !== 'aborted') {
+                    antdMessage.warning('Không thể nhận dạng giọng nói, vui lòng thử lại.');
+                }
+            };
+            recognition.onresult = (event: any) => {
+                const transcript = event.results?.[0]?.[0]?.transcript;
+                if (transcript) {
+                    setInput(prev => (prev ? `${prev} ${transcript}` : transcript));
+                }
+            };
+            recognition.start();
+        } catch {
+            setIsListening(false);
+            recognitionRef.current = null;
+            antdMessage.error('Không thể khởi động tính năng nhận dạng giọng nói.');
+        }
+    };
+
     const toggleListen = async () => {
         if (isListening) {
+            try {
+                recognitionRef.current?.stop();
+            } catch {}
             setIsListening(false);
+            return;
+        }
+
+        let activeConfig = voiceConfig;
+        if (!activeConfig) {
+            activeConfig = await getVoiceConfig(API_URL);
+            setVoiceConfig(activeConfig);
+        }
+
+        if (!activeConfig.available || !activeConfig.enabled) {
+            antdMessage.warning('Quản trị viên chưa bật tính năng nhập giọng nói.');
+            return;
+        }
+
+        if (wasPermissionDeniedInSession()) {
+            antdMessage.warning('Quyền micro đã bị từ chối trong phiên này. Vui lòng mở quyền micro trên thanh địa chỉ trình duyệt để dùng lại.');
             return;
         }
 
@@ -176,16 +285,12 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
             return;
         }
 
-        const recognition = new SpeechRecognition();
-        recognition.lang = 'vi-VN';
-        recognition.interimResults = false;
-        recognition.onstart = () => setIsListening(true);
-        recognition.onend = () => setIsListening(false);
-        recognition.onresult = (event: any) => {
-            const transcript = event.results[0][0].transcript;
-            setInput(prev => (prev ? `${prev} ${transcript}` : transcript));
-        };
-        recognition.start();
+        if (!hasUserGivenVoiceConsent('browser')) {
+            setConsentModalOpen(true);
+            return;
+        }
+
+        startBrowserRecognition();
     };
 
     const QUICK_QUESTIONS = [
@@ -379,17 +484,22 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
                         autoSize={{ minRows: 1, maxRows: 3 }}
                         style={{ borderRadius: 8, resize: 'none', fontSize: 14 }}
                     />
-                    <Button
-                        type={isListening ? 'primary' : 'default'}
-                        danger={isListening}
-                        icon={<AudioOutlined />}
-                        aria-label="Nhập bằng giọng nói"
-                        aria-pressed={isListening}
-                        onClick={toggleListen}
-                        disabled={loading}
-                        title="Nhập bằng giọng nói"
-                        style={{ borderRadius: 8, height: 40 }}
-                    />
+                    {voiceButtonState.visible && (
+                        <Tooltip title={voiceButtonState.tooltip}>
+                            <span style={{ display: 'inline-block' }}>
+                                <Button
+                                    type={isListening ? 'primary' : 'default'}
+                                    danger={isListening}
+                                    icon={<AudioOutlined />}
+                                    aria-label="Nhập bằng giọng nói"
+                                    aria-pressed={isListening}
+                                    onClick={toggleListen}
+                                    disabled={loading || voiceButtonState.disabled}
+                                    style={{ borderRadius: 8, height: 40 }}
+                                />
+                            </span>
+                        </Tooltip>
+                    )}
                     <Button
                         type="primary"
                         icon={<SendOutlined />}
@@ -407,6 +517,16 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
                     </Button>
                 </div>
             </div>
+            <VoiceConsentModal
+                open={consentModalOpen}
+                provider="browser"
+                consentNotice={voiceButtonState.consentNotice}
+                onConsent={() => {
+                    setConsentModalOpen(false);
+                    startBrowserRecognition();
+                }}
+                onCancel={() => setConsentModalOpen(false)}
+            />
         </Card>
     );
 };

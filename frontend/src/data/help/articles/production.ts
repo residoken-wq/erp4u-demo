@@ -334,7 +334,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         tags: ["Sản xuất","Đơn Mua Hàng & GC"],
         summary: "Gửi yêu cầu bổ sung vật tư từ PO gia công có liên kết PFO.",
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
             {
@@ -345,6 +345,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Gửi yêu cầu",
                 description: "Bấm “⚠️ Y/c bổ sung”, nhập “Số lượng cần bổ sung” từ 1 trở lên, ghi chú nếu cần rồi chọn “Gửi yêu cầu”. Thông báo “Đã gửi yêu cầu bổ sung NPL thành công” xác nhận lượng nhu cầu đã tăng trên PFO. Nếu gặp “Không tìm thấy thông tin Lệnh SX”, kiểm tra liên kết PO với PFO. Nếu hệ thống báo NPL ngoài định mức, đối chiếu lại dòng vật tư của PFO.",
+                warning: "Nếu PFO đã qua giai đoạn sản xuất (READY_TO_SHIP trở đi) hoặc PO đã hoàn thành/hủy, các thao tác xuất cấp và đánh dấu đã giao trên phiếu xuất NPL sẽ bị khóa.",
             },
         ],
     },
@@ -435,21 +436,23 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         tags: ["Sản xuất","Đơn Mua Hàng & GC"],
         summary: "Tạo phiếu xuất kho theo PO gia công, xác nhận xuất và ghi nhận đã giao.",
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
             {
                 title: "1. Tạo phiếu xuất cho PO gia công",
-                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Nhập lượng cần xuất trên các dòng NPL rồi bấm “Tạo Phiếu Xuất Kho”. Kiểm tra phiếu “Nháp” trong danh sách. Nếu PO bị hủy, phiếu xuất NPL còn nháp đi kèm cũng tự hủy.",
+                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Nhập lượng cần xuất trên các dòng NPL rồi bấm “Tạo Phiếu Xuất Kho”. Kiểm tra phiếu “Nháp” trong danh sách. Khi hủy PO, hệ thống xóa phiếu xuất NPL nháp đi kèm.",
             },
             // TODO(KH-014 screenshot): PRD-018-step-02-vi.png — /purchasing, Nhân viên kho bàn giao gia công
             {
                 title: "2. Xác nhận xuất kho",
-                description: "Bấm “Xuất” trên phiếu nháp và xác nhận “Xác nhận xuất kho? Tồn kho sẽ bị trừ.” Kiểm tra phiếu chuyển sang “Đã xuất kho” (CONFIRMED) trước khi bàn giao.",
+                description: "Bấm “Xuất” trên phiếu nháp và xác nhận “Xác nhận xuất kho? Tồn kho sẽ bị trừ.” Kiểm tra phiếu chuyển sang “Đã xuất kho” (CONFIRMED) trước khi bàn giao. Sau khi phiếu đã CONFIRMED hoặc DELIVERED, không thể đổi liên kết PFO, PO hoặc nhà gia công.",
+                warning: "Thao tác sửa liên kết, xác nhận xuất và đánh dấu đã giao bị khóa nếu PFO đã qua giai đoạn sản xuất (READY_TO_SHIP, RECEIVING, RECONCILIATION, CLOSED) hoặc PO đang ở DRAFT, COMPLETED, CANCELLED.",
             },
             {
-                title: "3. Ghi nhận xưởng đã nhận",
-                description: "Khi đã giao vật tư, bấm “Đã giao” trên phiếu đã xuất. Kiểm tra trạng thái “Đã giao” (DELIVERED). Nếu thao tác báo lỗi, kiểm tra trạng thái phiếu trước khi bấm lại.",
+                title: "3. Ghi nhận xưởng đã nhận và lưu ý khóa xóa",
+                description: "Khi đã giao vật tư, bấm “Đã giao” trên phiếu đã xuất. Kiểm tra trạng thái “Đã giao” (DELIVERED). Nếu thao tác báo lỗi, kiểm tra trạng thái phiếu và chứng từ cha trước khi bấm lại.",
+                warning: "Vì sao không xóa được phiếu xuất NPL? Phiếu đã xác nhận (CONFIRMED) hoặc đã giao (DELIVERED) bị khóa xóa để bảo toàn tồn kho NPL và tồn tại xưởng gia công; chỉ phiếu nháp (DRAFT) mới xóa được, nếu cần thu hồi phải lập phiếu nhập hoàn trả NPL.",
             },
         ],
     },
@@ -475,6 +478,9 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'src/planning/planning.controller.ts:162',
             'src/planning/planning.controller.ts:168',
             'src/planning/pfo-sourcing.service.ts:83',
+            'src/planning/planning.service.ts:431',
+            'src/planning/planning.service.ts:471',
+            'src/planning/planning.service.ts:529',
         ],
         related: ['PRD-016', 'PRD-018', 'PRD-022', 'GLO-007', 'GLO-015'],
         title: "Phát hành PO gia công từ PFO",
@@ -520,23 +526,17 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         evidence: [
             'frontend/src/App.tsx:618',
             'frontend/src/App.tsx:597',
-            'frontend/src/pages/PurchasingPage.tsx:645',
-            'frontend/src/pages/PurchasingPage.tsx:799',
-            'frontend/src/pages/PurchasingPage.tsx:804',
-            'frontend/src/pages/PurchasingPage.tsx:857',
-            'frontend/src/pages/PurchasingPage.tsx:1151',
-            'frontend/src/pages/InventoryPage.tsx:290',
-            'frontend/src/pages/InventoryPage.tsx:1041',
-            'frontend/src/pages/InventoryPage.tsx:1380',
-            'frontend/src/pages/InventoryPage.tsx:1612',
             'src/purchasing/purchasing.controller.ts:22',
             'src/purchasing/purchasing.controller.ts:41',
             'src/inventory/inventory.controller.ts:76',
             'src/inventory/inventory.controller.ts:82',
             'src/inventory/inventory.controller.ts:91',
-            'src/inventory/inventory.service.ts:491',
-            'src/inventory/inventory.service.ts:503',
-            'src/inventory/inventory.service.ts:539',
+            'frontend/src/pages/PurchasingPage.tsx:1186',
+            'frontend/src/pages/PurchasingPage.tsx:1194',
+            'frontend/src/pages/InventoryPage.tsx:1702',
+            'src/inventory/inventory.service.ts:512',
+            'src/inventory/inventory.service.ts:525',
+            'src/purchasing/purchasing.service.ts:288',
         ],
         related: ['PRD-018', 'PRD-025', 'GLO-007', 'GLO-008'],
         title: "Nhận hàng gia công và xác nhận nhập kho",
@@ -545,13 +545,13 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         tags: ["Sản xuất","Đơn Mua Hàng & GC"],
         summary: "Tạo phiếu nhập nháp từ PO gia công và xác nhận lượng hàng thực nhận.",
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): PRD-022-step-01-vi.png — /purchasing, Nhân viên mua hàng và nhân viên kho
             {
                 title: "1. Tạo phiếu nhập từ PO gia công",
-                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công”, kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Chờ “Đã tạo phiếu nhập kho nháp”, sau đó bàn giao phiếu cho Kho xác nhận. Khi hủy PO, phiếu nhập nháp đi kèm tự hủy. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
+                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công” (đang ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED), kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Chờ “Đã tạo phiếu nhập kho nháp”, sau đó bàn giao phiếu cho Kho xác nhận. Khi hủy PO, hệ thống chuyển phiếu nhập nháp đi kèm sang Đã hủy. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
             },
             // TODO(KH-014 screenshot): PRD-022-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
@@ -561,6 +561,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             {
                 title: "3. Xác nhận số thực nhận",
                 description: "Trong “Xác nhận nhận hàng & Nhập kho”, đối chiếu dòng hàng và số lượng thực nhận, rồi chọn “Xác nhận Nhập Kho”. Khi thấy “Đã nhập kho thành công”, kiểm tra phiếu và tồn kho. Dòng sản phẩm vào KHO_TP theo mặc định. Dòng sản phẩm từ PO gia công thiếu liên kết dòng PO được đưa vào KHO_BTP. Nếu có “Lỗi nhập kho”, mở lại danh sách chờ duyệt để kiểm tra trạng thái.",
+                warning: "Kho chỉ xác nhận nhập kho được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (chặn DRAFT, SENT, DELIVERED, COMPLETED, CANCELLED). Phiếu nhập nháp (DRAFT) vẫn xóa được kể cả khi PO đã đóng hoặc hủy.",
             },
         ],
     },
