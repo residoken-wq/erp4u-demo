@@ -36,7 +36,8 @@ export class InventoryController {
   @UsePipes(new ValidationPipe())
   async adjust(@Body() dto: CreateInventoryDto, @Req() req: any) {
     if (this.warehousesService) {
-      await this.warehousesService.assertActiveWarehouse(dto.warehouse);
+      const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse);
+      this.warehousesService.assertWarehouseAllowsItemType(wh, dto.itemType);
     }
     return this.inventoryService.adjustStock(
       dto.type,
@@ -62,9 +63,13 @@ export class InventoryController {
   @Perm('INVENTORY', 'create')
   @Post('transfer')
   async transfer(@Body() body: any, @Req() req: any) {
+    if (body?.itemType !== 'PRODUCT' && body?.itemType !== 'MATERIAL') {
+      throw new BadRequestException('itemType phải là PRODUCT hoặc MATERIAL');
+    }
     if (this.warehousesService) {
       await this.warehousesService.assertActiveWarehouse(body.fromWh);
-      await this.warehousesService.assertActiveWarehouse(body.toWh);
+      const toWh = await this.warehousesService.assertActiveWarehouse(body.toWh);
+      this.warehousesService.assertWarehouseAllowsItemType(toWh, body.itemType);
     }
     return this.inventoryService.transferStock(
       body.itemType, body.itemId, body.quantity,

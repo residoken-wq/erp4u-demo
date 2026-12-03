@@ -326,36 +326,71 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
   }
 
   describe('PRD-019: Actual Material Consumption (Q6)', () => {
-    it('startProduction deducts BOM stock and records confirmed GoodsIssue inside transaction', async () => {
+    it('startProduction delegates BOM stock issue & confirmation flow through createConfirmedProductionIssue', async () => {
       const { service, state, inventoryService } = buildHarness({
         order: { status: 'PLANNED' },
         pfo: { id: 5, code: 'PFO-SO-001', status: PfoStatus.MATERIAL_PREP, progress: 10 },
+        confirmedIssues: [],
       });
 
       const started = await service.startProduction(1, { id: 7, name: 'Planner Demo' });
 
       expect(started.status).toBe('IN_PROGRESS');
-      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(1);
-      expect(inventoryService.adjustStock).toHaveBeenCalledWith(
-        'EXPORT',
-        'MATERIAL',
-        50,
-        120,
-        'LSX-261203-0001',
-        'Xuất sản xuất lệnh LSX-261203-0001',
-        'KHO_NPL',
-        'Planner Demo',
-        expect.any(Object),
-      );
+      // Uses single unified GoodsIssue confirmation path rather than parallel adjustStock loop
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
       expect(inventoryService.createConfirmedProductionIssue).toHaveBeenCalledWith(
         expect.objectContaining({
           productionOrderId: 1,
           productionOrderCode: 'LSX-261203-0001',
+          type: 'PRODUCTION',
+          supplierId: null,
+          updatedBy: 'Planner Demo',
           items: [expect.objectContaining({ material_id: 50, quantity: 120 })],
         }),
         expect.any(Object),
       );
       expect(state.pfo.status).toBe(PfoStatus.IN_PRODUCTION);
+    });
+
+    it('startProduction for outsourcing order passes OUTSOURCING + supplierId and skips duplicate issue if PFO already confirmed PXK for BOM', async () => {
+      const outsourcing = buildHarness({
+        order: { status: 'PLANNED', assigned_supplier_id: 5 },
+        pfo: { id: 5, code: 'PFO-SO-001', status: PfoStatus.MATERIAL_PREP, progress: 10 },
+        confirmedIssues: [],
+      });
+
+      await outsourcing.service.startProduction(1, { id: 7, name: 'Planner Demo' });
+      expect(outsourcing.inventoryService.createConfirmedProductionIssue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'OUTSOURCING',
+          supplierId: 5,
+          pfoId: 5,
+          updatedBy: 'Planner Demo',
+          items: [expect.objectContaining({ material_id: 50, quantity: 120 })],
+        }),
+        expect.any(Object),
+      );
+
+      // If PFO already has a confirmed manual GoodsIssue covering the BOM -> do NOT deduct KHO_NPL twice
+      const alreadyIssued = buildHarness({
+        order: { status: 'PLANNED', assigned_supplier_id: 5 },
+        pfo: { id: 5, code: 'PFO-SO-001', status: PfoStatus.IN_PRODUCTION, progress: 20 },
+        confirmedIssues: [
+          {
+            id: 210,
+            code: 'PXK-MANUAL-01',
+            type: 'OUTSOURCING',
+            status: 'CONFIRMED',
+            pfo_id: 5,
+            production_order_id: null,
+            items: [{ id: 310, material_id: 50, quantity: 120 }],
+          },
+        ],
+      });
+      const started = await alreadyIssued.service.startProduction(1, { id: 7, name: 'Planner Demo' });
+      expect(started.status).toBe('IN_PROGRESS');
+      expect(alreadyIssued.inventoryService.createConfirmedProductionIssue).not.toHaveBeenCalled();
+      expect(alreadyIssued.inventoryService.adjustStock).not.toHaveBeenCalled();
     });
 
     it('records consumption from confirmed GoodsIssueItem WITHOUT calling adjustStock (no double stock deduction)', async () => {
@@ -726,6 +761,84 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
       const preview = await draftGi.service.getCompletionPreview(1);
       expect(preview.can_complete).toBe(false);
       expect(preview.block_reasons[0]).toContain('PXK-DRAFT-01');
+    });
+
+    it('allows completing second order on same PFO & product_id after first order reconciled the PO receipt, while blocking reuse of same receipt', async () => {
+      const sharedReceipt = {
+        id: 77,
+        code: 'PNK-001',
+        status: 'COMPLETED',
+        actual_receive_date: '2026-12-03',
+        delivery_date: '2026-12-03',
+        product_quantity: 50,
+      };
+      const order2 = {
+        id: 2,
+        code: 'LSX-02',
+        product_id: 10,
+        pfo_id: 5,
+        quantity: 50,
+        status: 'IN_PROGRESS',
+        completion_receipt_id: null,
+        completed_at: null,
+        completion_stock_history_id: null,
+        product: { id: 10, sku: 'SP-010', name: 'Áo sơ mi Demo', unit: 'Cái' },
+      };
+      const harness = buildHarness({
+        order: { id: 1, code: 'LSX-01', quantity: 50 },
+        siblingOrders: [order2],
+        workOrders: [
+          {
+            id: 11,
+            code: 'WO-LSX-01',
+            production_order_id: 1,
+            status: WorkOrderStatus.COMPLETED,
+            steps: [{ id: 101, step_name: 'May', status: 'COMPLETED' }],
+          },
+          {
+            id: 12,
+            code: 'WO-LSX-02',
+            production_order_id: 2,
+            status: WorkOrderStatus.COMPLETED,
+            steps: [{ id: 102, step_name: 'May', status: 'COMPLETED' }],
+          },
+        ],
+        completedReceipts: [sharedReceipt],
+      });
+
+      // Simulate excludeReceiptIds filtering inside findReceiptsAndImportsForProductionOrder
+      harness.inventoryService.findReceiptsAndImportsForProductionOrder.mockImplementation(
+        async (params: any) => {
+          const excluded = new Set<number>(params.excludeReceiptIds || []);
+          return {
+            draftReceipts: [],
+            completedReceipts: excluded.has(sharedReceipt.id) ? [] : [sharedReceipt],
+            existingStockImports: [],
+          };
+        },
+      );
+
+      // 1. Complete LSX-01 by reconciling PNK-001
+      const c1 = await harness.service.finishProduction(1, { receipt_id: 77 });
+      expect(c1.completion_receipt_id).toBe(77);
+      expect(harness.inventoryService.adjustStock).not.toHaveBeenCalled();
+
+      // 2. Preview for LSX-02 does NOT require reconciling PNK-001 again
+      const preview2 = await harness.service.getCompletionPreview(2);
+      expect(preview2.can_complete).toBe(true);
+      expect(preview2.requires_reconciliation).toBe(false);
+      expect(preview2.existing_completed_receipts).toEqual([]);
+
+      // 3. Passing PNK-001 explicitly to LSX-02 is still blocked with 409 ConflictException
+      await expect(
+        harness.service.finishProduction(2, { receipt_id: 77 }),
+      ).rejects.toThrow(ConflictException);
+
+      // 4. Completing LSX-02 normally succeeds and imports its 50 units
+      const c2 = await harness.service.finishProduction(2, { received_quantity: 50 });
+      expect(c2.status).toBe('COMPLETED');
+      expect(c2.actual_received_quantity).toBe(50);
+      expect(harness.inventoryService.adjustStock).toHaveBeenCalledTimes(1);
     });
   });
 });

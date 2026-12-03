@@ -24,6 +24,7 @@ export interface ProductLookupItem {
   sku: string;
   name: string;
   unit: string;
+  category: string | null;
 }
 
 export interface CustomerLookupItem {
@@ -66,6 +67,7 @@ export interface MaterialLookupItem {
   code: string;
   name: string;
   unit: string;
+  category: string | null;
 }
 
 export interface ProjectLookupItem {
@@ -146,7 +148,7 @@ export class LookupsService {
     const take = resolveTake(q, limit);
     const qb = this.productRepo
       .createQueryBuilder('p')
-      .select(['p.id', 'p.sku', 'p.name', 'p.unit'])
+      .select(['p.id', 'p.sku', 'p.name', 'p.unit', 'p.category'])
       .where('p.is_active = :active', { active: true });
 
     if (q && q.trim()) {
@@ -163,6 +165,7 @@ export class LookupsService {
       sku: p.sku,
       name: p.name,
       unit: p.unit || 'cái',
+      category: p.category || null,
     }));
   }
 
@@ -310,7 +313,7 @@ export class LookupsService {
     const take = resolveTake(q, limit);
     const qb = this.materialRepo
       .createQueryBuilder('m')
-      .select(['m.id', 'm.code', 'm.name', 'm.unit']);
+      .select(['m.id', 'm.code', 'm.name', 'm.unit', 'm.category', 'm.material_type']);
 
     if (q && q.trim()) {
       qb.where('(m.name ILIKE :q OR m.code ILIKE :q)', {
@@ -325,6 +328,7 @@ export class LookupsService {
       code: m.code || '',
       name: m.name,
       unit: m.unit || 'cái',
+      category: m.category || m.material_type || null,
     }));
   }
 

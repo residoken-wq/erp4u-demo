@@ -54,7 +54,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     mockProductRepo = {
       createQueryBuilder: jest.fn().mockReturnValue(
         createMockQueryBuilder([
-          { id: 10, sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái' },
+          { id: 10, sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái', category: 'Áo thun' },
         ]),
       ),
     };
@@ -94,7 +94,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     mockMaterialRepo = {
       createQueryBuilder: jest.fn().mockReturnValue(
         createMockQueryBuilder([
-          { id: 60, code: 'NPL-001', name: 'Vải cotton 100%', unit: 'mét' },
+          { id: 60, code: 'NPL-001', name: 'Vải cotton 100%', unit: 'mét', category: 'Vải chính' },
         ]),
       ),
     };
@@ -167,14 +167,23 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     expect((res[0] as any).group_id).toBeUndefined();
   });
 
-  it('getProducts returns only allowed fields (id, code, sku, name, unit) without cost/price', async () => {
+  it('getProducts returns only allowed fields (id, code, sku, name, unit, category) without cost/price', async () => {
     const res = await service.getProducts();
     expect(res).toEqual([
-      { id: 10, code: 'SP-001', sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái' },
+      { id: 10, code: 'SP-001', sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái', category: 'Áo thun' },
     ]);
     expect((res[0] as any).base_price).toBeUndefined();
     expect((res[0] as any).cost_price).toBeUndefined();
     expect((res[0] as any).profit_margin).toBeUndefined();
+  });
+
+  it('getMaterials returns category alongside id, code, name, unit without cost fields', async () => {
+    const res = await service.getMaterials();
+    expect(res).toEqual([
+      { id: 60, code: 'NPL-001', name: 'Vải cotton 100%', unit: 'mét', category: 'Vải chính' },
+    ]);
+    expect((res[0] as any).cost_price).toBeUndefined();
+    expect((res[0] as any).cost_per_unit).toBeUndefined();
   });
 
   it('getCustomers returns only allowed fields (id, code, name) without debt/credit', async () => {

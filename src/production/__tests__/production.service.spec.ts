@@ -124,7 +124,7 @@ describe('ProductionService — Create Production Order (PRD-015)', () => {
       productsService,
     );
 
-    return { service, state, prodRepo, txProdRepo, txWoRepo };
+    return { service, state, prodRepo, txProdRepo, txWoRepo, txPfoRepo };
   }
 
   it('creates a ProductionOrder with WorkOrder & steps atomically when product has routing', async () => {
@@ -258,5 +258,118 @@ describe('ProductionService — Create Production Order (PRD-015)', () => {
     await expect(service.updateStepStatus(1, 'INVALID_STATUS')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('locks PFO with pessimistic_write in createOrder before checking CLOSED/CANCELLED', async () => {
+    const { service, txPfoRepo } = setupHarness({
+      pfo: { id: 5, code: 'PFO-05', status: 'IN_PRODUCTION', sales_order: { order_code: 'SO-05' } },
+    });
+
+    await service.createOrder({
+      code: 'LSX-LOCK-PFO',
+      product_id: 10,
+      pfo_id: 5,
+      quantity: 10,
+      start_date: '2026-12-03',
+      due_date: '2026-12-05',
+    });
+
+    expect(txPfoRepo.findOne).toHaveBeenCalledWith({
+      where: { id: 5 },
+      lock: { mode: 'pessimistic_write' },
+    });
+  });
+
+  it('locks ProductionOrder & WorkOrder in updateStepStatus, blocks COMPLETED/CANCELLED/PLANNED orders, and resets WorkOrder to PENDING when all steps are PENDING', async () => {
+    const prodOrder = { id: 1, code: 'LSX-1', status: 'COMPLETED' };
+    const wo = { id: 11, code: 'WO-1', production_order_id: 1, status: WorkOrderStatus.COMPLETED };
+    const steps = [
+      { id: 101, step_name: 'Cắt', status: 'COMPLETED', work_order: wo },
+      { id: 102, step_name: 'May', status: 'COMPLETED', work_order: wo },
+    ];
+
+    const txProdRepo = {
+      findOne: jest.fn(async () => prodOrder),
+    };
+    const txWoRepo = {
+      findOne: jest.fn(async ({ relations }: any) =>
+        relations ? { ...wo, steps } : wo,
+      ),
+      save: jest.fn(async (w: any) => {
+        wo.status = w.status;
+        return wo;
+      }),
+    };
+    const txStepRepo = {
+      findOne: jest.fn(async ({ where }: any) => steps.find((s) => s.id === where.id) || null),
+      save: jest.fn(async (s: any) => s),
+    };
+    const manager: any = {
+      getRepository: jest.fn((entity: any) => {
+        const name = entity?.name || '';
+        if (name === 'ProductionOrder') return txProdRepo;
+        if (name === 'WorkOrder') return txWoRepo;
+        if (name === 'WorkOrderStep') return txStepRepo;
+        throw new Error(`Unexpected repo ${name}`);
+      }),
+    };
+    const stepRepo: any = {
+      manager: { transaction: jest.fn(async (cb: (m: any) => Promise<any>) => cb(manager)) },
+    };
+
+    const service = new ProductionService(
+      {} as any,
+      txWoRepo as any,
+      stepRepo,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+
+    // 1. Blocked when ProductionOrder is COMPLETED
+    await expect(service.updateStepStatus(101, 'IN_PROGRESS')).rejects.toThrow(BadRequestException);
+
+    // 2. Blocked when ProductionOrder is PLANNED
+    prodOrder.status = 'PLANNED';
+    await expect(service.updateStepStatus(101, 'IN_PROGRESS')).rejects.toThrow(BadRequestException);
+
+    // 3. Allowed when IN_PROGRESS, and reverting all steps to PENDING resets WorkOrder.status to PENDING
+    prodOrder.status = 'IN_PROGRESS';
+    await service.updateStepStatus(101, 'PENDING');
+    expect(wo.status).toBe(WorkOrderStatus.IN_PROGRESS);
+
+    await service.updateStepStatus(102, 'PENDING');
+    expect(wo.status).toBe(WorkOrderStatus.PENDING);
+  });
+
+  it('aligns ProductionOrder partial unique index metadata with migration and inventory.seed with system warehouses', async () => {
+    const { getMetadataArgsStorage } = await import('typeorm');
+    const { ProductionOrder } = await import('../entities/production-order.entity');
+    const fs = await import('fs');
+    const path = await import('path');
+
+    const storage = getMetadataArgsStorage();
+    const idempotencyIndices = storage.indices.filter(
+      (idx) =>
+        idx.target === ProductionOrder &&
+        idx.name === 'UQ_production_orders_completion_idempotency_key',
+    );
+    expect(idempotencyIndices).toHaveLength(1);
+    expect(idempotencyIndices[0].unique).toBe(true);
+    expect(idempotencyIndices[0].where).toBe('"completion_idempotency_key" IS NOT NULL');
+
+    const idempotencyCol = storage.columns.find(
+      (col) => col.target === ProductionOrder && col.propertyName === 'completion_idempotency_key',
+    );
+    expect(idempotencyCol?.options?.unique).not.toBe(true);
+
+    const seedSrc = fs.readFileSync(
+      path.resolve(__dirname, '../../database/seeds/inventory.seed.ts'),
+      'utf8',
+    );
+    expect(seedSrc).toContain('KHO_NPL');
+    expect(seedSrc).toContain('KHO_TP');
+    expect(seedSrc).not.toContain('KHO_NVL_TONG');
+    expect(seedSrc).not.toContain('KHO_THANH_PHAM');
   });
 });
