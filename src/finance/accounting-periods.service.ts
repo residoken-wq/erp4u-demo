@@ -1,3 +1,5 @@
+import { lockFinanceRow } from './finance-locks';
+import { LessThanOrEqual } from 'typeorm';
 import {
   BadRequestException,
   Injectable,
@@ -115,22 +117,7 @@ export class AccountingPeriodService {
     const parsed = parsePeriodKey(periodKey);
     const repo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
 
-    if (manager && typeof manager.query === 'function') {
-      await manager.query(
-        `INSERT INTO "accounting_periods" ("period_key", "year", "month", "status") VALUES ($1, $2, $3, 'OPEN') ON CONFLICT ("period_key") DO NOTHING`,
-        [parsed.periodKey, parsed.year, parsed.month],
-      );
-      const locked = await repo.findOne({
-        where: { period_key: parsed.periodKey },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (locked) return locked;
-    }
-
-    let existing = await repo.findOne({
-      where: { period_key: parsed.periodKey },
-      ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
-    });
+    let existing = await this.findPeriodWithOptionalLock(parsed.periodKey, manager);
     if (!existing) {
       existing = await repo.save(
         repo.create({
@@ -156,16 +143,10 @@ export class AccountingPeriodService {
         `INSERT INTO "accounting_periods" ("period_key", "year", "month", "status") VALUES ($1, $2, $3, 'OPEN') ON CONFLICT ("period_key") DO NOTHING`,
         [parsed.periodKey, parsed.year, parsed.month],
       );
-      return repo.findOne({
-        where: { period_key: parsed.periodKey },
-        lock: { mode: 'pessimistic_write' },
-      });
+      return lockFinanceRow(repo, { period_key: parsed.periodKey });
     }
 
-    return repo.findOne({
-      where: { period_key: parsed.periodKey },
-      ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
-    });
+    return lockFinanceRow(repo, { period_key: parsed.periodKey }, !!manager);
   }
 
   /**
@@ -173,15 +154,33 @@ export class AccountingPeriodService {
    * Khi gọi trong EntityManager transaction, đồng bộ khóa dòng `accounting_periods`
    * để tránh race condition giữa ghi giao dịch và khóa kỳ.
    */
+  async assertPeriodsOpen(dates: (string | Date | null | undefined)[], manager?: EntityManager) {
+    const byMonth = new Map<string, string>();
+    for (const input of dates) {
+      if (input == null) continue;
+      const date = normalizeDateOnly(input);
+      byMonth.set(date.slice(0, 7), date);
+    }
+    for (const date of [...byMonth.values()].sort()) await this.assertPeriodOpenForDate(date, manager);
+  }
+
+  async lockPeriodForDate(date: string, manager?: EntityManager) {
+    const period = await this.findPeriodWithOptionalLock(date.slice(0, 7), manager);
+    return (options?: { contextLabel?: string }) => this.assertOpenPeriod(period, date, options);
+  }
+
   async assertPeriodOpenForDate(
     dateInput?: string | Date | null,
     manager?: EntityManager,
     options?: { contextLabel?: string },
   ): Promise<string> {
     const dateStr = normalizeDateOnly(dateInput);
-    const periodKey = dateStr.slice(0, 7);
-    const period = await this.findPeriodWithOptionalLock(periodKey, manager);
+    const assertOpen = await this.lockPeriodForDate(dateStr, manager);
+    return assertOpen(options);
+  }
 
+  private assertOpenPeriod(period: AccountingPeriod | null, dateStr: string, options?: { contextLabel?: string }) {
+    const periodKey = dateStr.slice(0, 7);
     if (period?.status === 'LOCKED') {
       const actionText = options?.contextLabel || 'ghi/sửa/xóa giao dịch';
       throw new BadRequestException(
@@ -323,7 +322,21 @@ export class AccountingPeriodService {
     });
   }
 
-  async getPeriodDetail(periodKey: string, manager?: EntityManager) {
+  async getLedgerSnapshots(month: string, manager?: EntityManager) {
+    const periods = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
+    const reconciliations = manager?.getRepository(AccountingPeriodReconciliation) ?? this.reconRepo;
+    const locked = await periods.find({
+      where: { status: 'LOCKED', period_key: LessThanOrEqual(month) },
+      order: { period_key: 'DESC' },
+    });
+    return Promise.all(locked.map(async period => ({
+      month: period.period_key,
+      accounts: period.ledger_snapshot,
+      legacy: period.ledger_snapshot ? [] : await reconciliations.find({ where: { period_id: period.id } }),
+    })));
+  }
+
+  async getPeriodDetail(periodKey: string, manager?: EntityManager, onLedger?: (accounts: AccountingPeriod['ledger_snapshot']) => void) {
     const parsed = parsePeriodKey(periodKey);
     const periodRepo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
     const reconRepo =
@@ -355,6 +368,7 @@ export class AccountingPeriodService {
           transactions: [],
         };
 
+    onLedger?.(ledger.accounts);
     const savedRecons = existing
       ? await reconRepo.find({ where: { period_id: existing.id } })
       : [];
@@ -396,10 +410,11 @@ export class AccountingPeriodService {
 
     const accounts = (ledger.accounts || []).map((acc: any) => {
       const recon = reconByAccountId.get(acc.account_id);
-      const bookOpening = Number(acc.opening_balance || 0);
-      const bookInflow = Number(acc.inflow || 0);
-      const bookOutflow = Number(acc.outflow || 0);
-      const bookClosing = Number(acc.closing_balance || 0);
+      const frozen = existing?.status === 'LOCKED' ? recon : undefined;
+      const bookOpening = Number(frozen?.book_opening_balance ?? acc.opening_balance ?? 0);
+      const bookInflow = Number(frozen?.book_inflow ?? acc.inflow ?? 0);
+      const bookOutflow = Number(frozen?.book_outflow ?? acc.outflow ?? 0);
+      const bookClosing = Number(frozen?.book_closing_balance ?? acc.closing_balance ?? 0);
       const actualClosing =
         recon?.actual_closing_balance != null
           ? Number(recon.actual_closing_balance)
@@ -590,7 +605,9 @@ export class AccountingPeriodService {
         );
       }
 
-      const detail = await this.getPeriodDetail(parsed.periodKey, manager);
+      const detail = await this.getPeriodDetail(parsed.periodKey, manager, accounts => {
+        period.ledger_snapshot = accounts;
+      });
 
       if (detail.checks.unclassified_cash_count > 0) {
         throw new BadRequestException(

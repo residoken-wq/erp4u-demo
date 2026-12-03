@@ -73,6 +73,18 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
         update: jest.fn(async () => ({ affected: 1 })),
       },
     };
+    mockGoodsIssueRepo.manager.transaction = async callback => callback({
+      getRepository: entity => ({
+        GoodsIssue: mockGoodsIssueRepo,
+        GoodsIssueItem: mockGiItemRepo,
+        Material: mockMaterialRepo,
+        Product: mockProductRepo,
+        InventoryStock: mockStockRepo,
+        StockHistory: mockHistoryRepo,
+        SupplierStock: mockSupplierStockRepo,
+        SupplierTransaction: mockSupplierTxRepo,
+      })[entity.name],
+    });
     mockGiItemRepo = {
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (i) => i),

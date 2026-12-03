@@ -17,18 +17,18 @@ import { CashAccount } from './cash-account.entity';
   'cash_account_id',
 ])
 export class AccountingPeriodReconciliation {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_accounting_period_reconciliations_id' })
   id: number;
 
   @ManyToOne(() => AccountingPeriod, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'period_id' })
+  @JoinColumn({ name: 'period_id', foreignKeyConstraintName: 'FK_period_recon_period' })
   period: AccountingPeriod;
 
   @Column({ type: 'int' })
   period_id: number;
 
   @ManyToOne(() => CashAccount, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'cash_account_id' })
+  @JoinColumn({ name: 'cash_account_id', foreignKeyConstraintName: 'FK_period_recon_account' })
   cash_account: CashAccount;
 
   @Column({ type: 'int' })

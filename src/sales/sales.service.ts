@@ -1,3 +1,4 @@
+import { findOrderPayments, summarizeOrderPayments, receiptCodes, paymentStatus } from '../finance/order-payment';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThanOrEqual, In, DataSource, EntityManager, Like } from 'typeorm';
@@ -429,6 +430,13 @@ export class SalesService {
                 }
             }
 
+            const nowStr = new Date().toISOString().split('T')[0];
+            if (payments.some((p: any) => Number(p.amount) > 0) && this.financeService?.assertPeriodOpenForDate) {
+                await this.financeService.assertPeriodOpenForDate(nowStr, manager, {
+                    contextLabel: 'thanh toán POS',
+                });
+            }
+
             let customerName = dto.customer_name || 'Khách lẻ';
             let customerId: number | null = dto.customer_id || null;
             if (customerId && customerId !== -1) {
@@ -529,13 +537,8 @@ export class SalesService {
             savedOrder.items = orderItems;
 
             // Transactions
-            const nowStr = new Date().toISOString().split('T')[0];
-            if (payments.some((p: any) => Number(p.amount) > 0) && this.financeService?.assertPeriodOpenForDate) {
-                await this.financeService.assertPeriodOpenForDate(nowStr, manager, {
-                    contextLabel: 'thanh toán POS',
-                });
-            }
             let remainingToRecord = finalTotal;
+            const receipts: Transaction[] = [];
 
             for (const p of payments) {
                 if (remainingToRecord <= 0) break;
@@ -556,10 +559,18 @@ export class SalesService {
                         ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                     });
                     await manager.getRepository(Transaction).save(trans);
+                    receipts.push(trans);
                     remainingToRecord -= payAmount;
                 }
             }
 
+            const { paid_amount } = summarizeOrderPayments(receipts, savedOrder.order_code);
+            const status = paymentStatus(paid_amount, Number(savedOrder.total_amount));
+            if (Number(savedOrder.paid_amount) !== paid_amount || savedOrder.payment_status !== status) {
+                savedOrder.paid_amount = paid_amount;
+                savedOrder.payment_status = status;
+                await manager.getRepository(SalesOrder).save(savedOrder);
+            }
             return { order: savedOrder, isExisting: false };
         };
 
@@ -731,17 +742,8 @@ export class SalesService {
     }
 
     // --- LOGIC TÍNH TOÁN THANH TOÁN (Helper) ---
-    private async calculatePaymentInfo(orderCode: string): Promise<{ paid_amount: number, deposit_date: any | null }> {
-        const payments = await this.transRepo.find({ 
-            where: { reference_code: orderCode, type: 'INCOME', status: 'COMPLETED' },
-            order: { date: 'ASC' }
-        });
-        return this.summarizePayments(payments);
-    }
-
-    private summarizePayments(payments: Pick<Transaction, 'amount' | 'date'>[]) {
-        const paid_amount = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-        return { paid_amount, deposit_date: payments.length > 0 ? payments[0].date : null };
+    private async calculatePaymentInfo(orderCode: string) {
+        return summarizeOrderPayments(await findOrderPayments(this.transRepo, [orderCode]), orderCode);
     }
 
     // --- FIND ALL (FIX: Tính tổng tiền đã trả) ---
@@ -752,30 +754,29 @@ export class SalesService {
         });
 
         const orderCodes = [...new Set(orders.map(order => order.order_code))];
-        const paymentInfoByCode = new Map<string, ReturnType<SalesService['summarizePayments']>>();
-        const batchSize = 1000;
-        for (let offset = 0; offset < orderCodes.length; offset += batchSize) {
-            const payments = await this.transRepo.find({
-                where: { reference_code: In(orderCodes.slice(offset, offset + batchSize)), type: 'INCOME', status: 'COMPLETED' },
-                select: ['reference_code', 'amount', 'date'],
-                order: { date: 'ASC' },
-            });
-            const paymentsByCode = new Map<string, Transaction[]>();
-            for (const payment of payments) {
-                const orderPayments = paymentsByCode.get(payment.reference_code);
-                if (orderPayments) orderPayments.push(payment);
-                else paymentsByCode.set(payment.reference_code, [payment]);
-            }
-            for (const [code, orderPayments] of paymentsByCode) {
-                paymentInfoByCode.set(code, this.summarizePayments(orderPayments));
+        const paymentsByCode = new Map<string, Transaction[]>();
+        for (let offset = 0; offset < orderCodes.length; offset += 1000) {
+            const codes = orderCodes.slice(offset, offset + 1000);
+            const batch = new Set(codes);
+            for (const payment of await findOrderPayments(this.transRepo, codes)) {
+                for (const code of receiptCodes(payment)) {
+                    if (!batch.has(code)) continue;
+                    const payments = paymentsByCode.get(code) ?? [];
+                    payments.push(payment);
+                    paymentsByCode.set(code, payments);
+                }
             }
         }
 
-        return orders.map(order => ({
-            ...order,
-            customer_name: order.customer?.name || order.customer_name || null,
-            ...(paymentInfoByCode.get(order.order_code) ?? { paid_amount: 0, deposit_date: null }),
-        }));
+        return orders.map(order => {
+            const info = summarizeOrderPayments(paymentsByCode.get(order.order_code) ?? [], order.order_code);
+            return {
+                ...order,
+                customer_name: order.customer?.name || order.customer_name || null,
+                ...info,
+                payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
+            };
+        });
     }
 
     // --- ADVANCED FILTERING FOR AI ---
@@ -810,6 +811,7 @@ export class SalesService {
                 ...order,
                 customer_name: order.customer?.name || order.customer_name || null,
                 paid_amount: info.paid_amount,
+                payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
                 deposit_date: info.deposit_date
             };
         }));
@@ -844,6 +846,7 @@ export class SalesService {
             ...order,
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
+            payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
             deposit_date: info.deposit_date
         }; // Trả về paid_amount realtime
     }
@@ -1589,7 +1592,7 @@ export class SalesService {
         });
 
         const info = await this.calculatePaymentInfo(order.order_code);
-        return { ...order, paid_amount: info.paid_amount, payments: transactions, deposit_date: info.deposit_date };
+        return { ...order, paid_amount: info.paid_amount, payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)), payments: transactions, deposit_date: info.deposit_date };
     }
     async customerAction(uuid: string, action: 'ACCEPT' | 'REJECT', metadata?: any) {
         const q = await this.getQuoteByUuid(uuid);
