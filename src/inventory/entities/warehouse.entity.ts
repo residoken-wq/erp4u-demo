@@ -44,7 +44,7 @@ export class Warehouse {
   @Column({ type: 'varchar', length: 40, default: WarehouseType.GENERAL })
   type: WarehouseType | string;
 
-  @Column('jsonb', { default: () => `'["PRODUCT","MATERIAL"]'::jsonb` })
+  @Column('jsonb', { default: () => `'["PRODUCT", "MATERIAL"]'` })
   allowed_types: WarehouseItemType[];
 
   @Column({ type: 'varchar', length: 32, nullable: true })
