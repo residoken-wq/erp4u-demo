@@ -313,7 +313,7 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
         if (entity === Customer) return customerRepo;
         if (entity === CustomerCredit) return creditRepo;
         if (entity === SalesOrderItem) return { find: jest.fn().mockResolvedValue([{ sku: 'SKU-1', quantity: 2 }]), create: jest.fn((x) => x), save: jest.fn() };
-        if (entity === Product) return { findOne: jest.fn().mockResolvedValue({ id: 11, cost_price: 100000 }), createQueryBuilder: jest.fn(() => ({ update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), execute: jest.fn() })) };
+        if (entity === Product) return { findOne: jest.fn().mockResolvedValue({ id: 11, cost_price: 100000 }), createQueryBuilder: jest.fn(() => ({ update: jest.fn().mockReturnThis(), set: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), setParameter: jest.fn().mockReturnThis(), execute: jest.fn() })) };
         if (entity === InventoryStock) return { findOne: jest.fn().mockResolvedValue({ quantity: 50 }) };
         return null;
       }),

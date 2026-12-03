@@ -88,6 +88,15 @@ export class FinanceService {
         });
         return rows.map(row => this.sanitizeTransaction(row));
     }
+
+    async getTransactionsByRefCodes(refCodes: string[], manager?: EntityManager) {
+        if (!refCodes || refCodes.length === 0) return [];
+        const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        return repo.find({
+            where: { reference_code: In(refCodes) },
+            order: { date: 'DESC', created_at: 'DESC' },
+        });
+    }
     // -------------------------------------------------------------
 
     async resolvePosAccountId(rawAccountId?: number | string | null, paymentMethod?: string, manager?: EntityManager): Promise<number | undefined> {

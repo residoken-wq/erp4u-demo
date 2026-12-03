@@ -55,12 +55,13 @@ export class AccountingPeriod {
   @Column({ type: 'text', nullable: true })
   reopen_reason: string | null;
 
-  @Column({ type: 'jsonb', nullable: true })
-  ledger_snapshot: LedgerAccountSnapshot[] | null;
 
   @CreateDateColumn()
   created_at: Date;
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ type: 'jsonb', nullable: true })
+  ledger_snapshot: LedgerAccountSnapshot[] | null;
 }

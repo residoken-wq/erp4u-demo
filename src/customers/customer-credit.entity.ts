@@ -37,6 +37,9 @@ export class CustomerCredit {
     @Column({ nullable: true })
     reference_code: string; // VD: SO-1234 (đơn hàng tạo ra credit hoặc đơn hàng dùng credit)
 
+    @CreateDateColumn()
+    created_at: Date;
+
     @ManyToOne('SalesOrder', { nullable: true, onDelete: 'SET NULL' })
     @JoinColumn({ name: 'sales_order_id', foreignKeyConstraintName: 'FK_customer_credits_sales_order' })
     sales_order: { id: number } | null;
@@ -61,12 +64,9 @@ export class CustomerCredit {
     @Column({ type: 'varchar', length: 128, nullable: true })
     idempotency_key: string | null;
 
-    @Column({ type: 'varchar', length: 64, nullable: true })
-    idempotency_fingerprint: string | null;
-
     @Column({ type: 'varchar', length: 120, nullable: true })
     created_by: string | null;
 
-    @CreateDateColumn()
-    created_at: Date;
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    idempotency_fingerprint: string | null;
 }

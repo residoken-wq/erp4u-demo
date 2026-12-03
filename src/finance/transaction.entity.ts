@@ -11,9 +11,6 @@ export class Transaction {
   @Column({ type: 'date' })
   date: string; // Ngày ghi nhận giao dịch
 
-  @Column({ type: 'date', nullable: true })
-  business_date: string | null;
-
   @Column()
   type: 'INCOME' | 'EXPENSE';
 
@@ -29,13 +26,6 @@ export class Transaction {
 
   @Column({ nullable: true })
   category_id: number;
-
-  @ManyToOne(() => CashAccount, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'cash_account_id', foreignKeyConstraintName: 'FK_transactions_cash_account' })
-  cash_account: CashAccount;
-
-  @Column({ nullable: true })
-  cash_account_id: number;
 
   @Column({ nullable: true })
   description: string;
@@ -95,4 +85,14 @@ export class Transaction {
 
   @CreateDateColumn()
   created_at: Date;
+
+  @ManyToOne(() => CashAccount, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'cash_account_id', foreignKeyConstraintName: 'FK_transactions_cash_account' })
+  cash_account: CashAccount;
+
+  @Column({ nullable: true })
+  cash_account_id: number;
+
+  @Column({ type: 'date', nullable: true })
+  business_date: string | null;
 }
