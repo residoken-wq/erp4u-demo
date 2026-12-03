@@ -1,6 +1,7 @@
 import { SalesService } from '../sales.service';
-import { SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
-import { BookingStatus } from '../sales-order-item.entity';
+import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
+import { BookingStatus, SalesOrderItem } from '../sales-order-item.entity';
+import { Product } from '../../products/product.entity';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
@@ -356,6 +357,189 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       expect(res.paid_amount).toBe(0);
       expect(mockTransRepo.save).not.toHaveBeenCalled();
       expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Booking lock ordering & atomic updates (N-03)', () => {
+    function createTxSalesService() {
+      const events: string[] = [];
+      const products = new Map<number, any>([
+        [20, { id: 20, sku: 'SKU-20', product_type: 'STANDARD', booking_stock: 5, approved_booking_stock: 0 }],
+        [10, { id: 10, sku: 'SKU-10', product_type: 'STANDARD', booking_stock: 3, approved_booking_stock: 0 }],
+      ]);
+      const orderState = {
+        id: 77,
+        order_code: 'SO-LOCK-77',
+        status: SalesOrderStatus.SO_PENDING,
+        vat_invoice_data: [],
+        items: [
+          {
+            id: 701, order_id: 77, sku: 'SKU-20', quantity: 5,
+            booked_quantity: 5, booking_status: BookingStatus.CONFIRMED,
+            booking_expires_at: null, product: products.get(20),
+          },
+          {
+            id: 702, order_id: 77, sku: 'SKU-10', quantity: 3,
+            booked_quantity: 3, booking_status: BookingStatus.TEMPORARY,
+            booking_expires_at: new Date(Date.now() - 60_000), product: products.get(10),
+          },
+        ],
+      };
+
+      const txOrderRepo = {
+        findOne: jest.fn(async ({ lock }: any = {}) => {
+          if (lock) events.push('lockOrder:77');
+          return orderState;
+        }),
+        save: jest.fn(async (o: any) => Object.assign(orderState, o)),
+      };
+      const txItemRepo = {
+        find: jest.fn(async () => orderState.items.filter(i => i.booking_status === BookingStatus.TEMPORARY)),
+        save: jest.fn(async (i: any) => i),
+      };
+      const txProductRepo = {
+        findOne: jest.fn(async ({ where: { id }, lock }: any) => {
+          if (lock) events.push(`lockProduct:${id}`);
+          const prod = products.get(id);
+          return prod ? { ...prod } : null;
+        }),
+      };
+      const txRepos = new Map<any, any>([
+        [SalesOrder, txOrderRepo],
+        [SalesOrderItem, txItemRepo],
+        [Product, txProductRepo],
+      ]);
+      const txManager: any = {
+        getRepository: (e: any) => txRepos.get(e),
+        createQueryBuilder: jest.fn(() => {
+          let setSpec: Record<string, any> = {};
+          let params: Record<string, any> = {};
+          const qb: any = {
+            update: jest.fn().mockReturnThis(),
+            set: jest.fn((spec) => { setSpec = spec; return qb; }),
+            where: jest.fn((_sql, p) => { params = p; return qb; }),
+            execute: jest.fn(async () => {
+              const prod = products.get(params.id);
+              const isInc = typeof setSpec.booking_stock === 'function' && setSpec.booking_stock().includes('+ :quantity');
+              events.push(`${isInc ? 'inc' : 'dec'}:${params.id}:${params.quantity}`);
+              if (prod) {
+                prod.booking_stock = isInc
+                  ? Number(prod.booking_stock || 0) + Number(params.quantity)
+                  : Math.max(0, Number(prod.booking_stock || 0) - Number(params.quantity));
+                if (typeof setSpec.approved_booking_stock === 'function') {
+                  prod.approved_booking_stock = Math.max(0, Number(prod.approved_booking_stock || 0) - Number(params.quantity));
+                }
+              }
+            }),
+          };
+          return qb;
+        }),
+      };
+      const dataSource: any = {
+        transaction: jest.fn(async (cb: any) => cb(txManager)),
+      };
+      const invSvc: any = {
+        getProductStocks: jest.fn().mockResolvedValue([
+          { item_type: 'PRODUCT', warehouse_code: 'KHO_TP', item_id: 20, quantity: 10 },
+          { item_type: 'PRODUCT', warehouse_code: 'KHO_TP', item_id: 10, quantity: 10 },
+        ]),
+        getAllStocks: jest.fn(),
+      };
+      const prodSvc: any = {
+        findOneBySku: jest.fn(),
+        update: jest.fn(),
+        getComboComponents: jest.fn().mockResolvedValue([]),
+      };
+      const svc = new SalesService(
+        txOrderRepo as any, txItemRepo as any, {} as any, mockDeliveryRepo,
+        { delete: jest.fn() } as any, { findOne: jest.fn(), create: jest.fn(), save: jest.fn() } as any,
+        { create: jest.fn(), save: jest.fn(), find: jest.fn().mockResolvedValue([]) } as any,
+        mockSystemService, mockTransRepo, {} as any, {} as any, {} as any,
+        { delete: jest.fn() } as any, {} as any, {} as any,
+        prodSvc, invSvc, mockCustomersService, { create: jest.fn() } as any,
+        { createSOProject: jest.fn(), cancelSOProject: jest.fn() } as any,
+        {} as any, mockInvoiceService, {} as any,
+        undefined, undefined, undefined, { hasAny: jest.fn().mockResolvedValue(true) } as any,
+        dataSource,
+      );
+      return { svc, events, products, orderState, txItemRepo, prodSvc };
+    }
+
+    it('cancelOrder locks and decrements products in ascending ID order inside transaction', async () => {
+      const { svc, events, products, prodSvc } = createTxSalesService();
+      products.get(20).approved_booking_stock = 5;
+
+      await svc.cancelOrder(77, 'Hủy đơn');
+
+      expect(events).toEqual([
+        'lockOrder:77',
+        'lockProduct:10',
+        'lockProduct:20',
+        'dec:10:3',
+        'dec:20:5',
+      ]);
+      expect(prodSvc.update).not.toHaveBeenCalled();
+      expect(products.get(10).booking_stock).toBe(0);
+      expect(products.get(20).booking_stock).toBe(0);
+      expect(products.get(20).approved_booking_stock).toBe(0);
+    });
+
+    it('bookItems locks SalesOrder then Products ascending and increments booking_stock atomically', async () => {
+      const { svc, events, products, orderState, prodSvc } = createTxSalesService();
+      orderState.items.forEach(i => {
+        i.booked_quantity = 0;
+        i.booking_status = BookingStatus.NONE;
+      });
+      products.get(10).booking_stock = 1; // simulate concurrent booking already present
+      products.get(20).booking_stock = 2;
+
+      const res = await svc.bookItems(77, [
+        { itemId: 701, quantity: 4 },
+        { itemId: 702, quantity: 2 },
+      ]);
+
+      expect(res.success).toBe(true);
+      expect(events).toEqual([
+        'lockOrder:77',
+        'lockProduct:10',
+        'lockProduct:20',
+        'inc:20:4',
+        'inc:10:2',
+      ]);
+      expect(prodSvc.update).not.toHaveBeenCalled();
+      expect(products.get(10).booking_stock).toBe(3);
+      expect(products.get(20).booking_stock).toBe(6);
+    });
+
+    it('checkExpiredBookings locks SalesOrder then Products ascending, re-checks TEMPORARY status, and decrements atomically', async () => {
+      const { svc, events, products, orderState, txItemRepo, prodSvc } = createTxSalesService();
+      // Only item 702 is TEMPORARY and expired; add item 703 (id 20) to verify ascending lock/decrement and concurrent-confirm re-check
+      orderState.items[0].booking_status = BookingStatus.CONFIRMED;
+      const expired20 = {
+        id: 703, order_id: 77, sku: 'SKU-20', quantity: 5,
+        booked_quantity: 2, booking_status: BookingStatus.TEMPORARY,
+        booking_expires_at: new Date(Date.now() - 60_000), product: products.get(20),
+      };
+      orderState.items.push(expired20 as any);
+      // Initial find returns [expired20, item702] (reverse ID order), tx re-query skips 703 if confirmed concurrently? Test normal both expired first:
+      txItemRepo.find
+        .mockResolvedValueOnce([expired20, orderState.items[1]])
+        .mockResolvedValueOnce([expired20, orderState.items[1]]);
+
+      await svc.checkExpiredBookings();
+
+      expect(events).toEqual([
+        'lockOrder:77',
+        'lockProduct:10',
+        'lockProduct:20',
+        'dec:10:3',
+        'dec:20:2',
+      ]);
+      expect(prodSvc.update).not.toHaveBeenCalled();
+      expect(products.get(10).booking_stock).toBe(0);
+      expect(products.get(20).booking_stock).toBe(3);
+      expect(expired20.booking_status).toBe(BookingStatus.EXPIRED);
+      expect(orderState.items[1].booking_status).toBe(BookingStatus.EXPIRED);
     });
   });
 });

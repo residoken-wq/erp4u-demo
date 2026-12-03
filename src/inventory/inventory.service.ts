@@ -1,8 +1,9 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, Between, EntityManager } from 'typeorm';
+import { Repository, In, IsNull, Between, EntityManager, Not } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
+import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import { GoodsReceipt, GoodsReceiptStatus } from './entities/goods-receipt.entity';
 import { GoodsReceiptItem } from './entities/goods-receipt-item.entity';
 import { ShippingCarrier } from './entities/shipping-carrier.entity';
@@ -138,6 +139,13 @@ export class InventoryService {
     return stocks;
   }
 
+  async getProductStocks(productIds: number[], manager: EntityManager) {
+    if (productIds.length === 0) return [];
+    return manager.getRepository(InventoryStock).find({
+      where: { item_type: 'PRODUCT', item_id: In(productIds) },
+    });
+  }
+
   async getHistory() {
     return this.historyRepo.find({ order: { created_at: 'DESC' }, take: 100 });
   }
@@ -145,6 +153,12 @@ export class InventoryService {
   async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     if (manager) {
+      if (itemType === 'PRODUCT') {
+        await manager.getRepository(Product).findOne({
+          where: { id: itemId },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
       let stock = await stockRepo.findOne({
         where: { item_type: itemType, item_id: itemId, warehouse_code: warehouseCode },
         lock: { mode: 'pessimistic_write' },
@@ -1038,19 +1052,15 @@ export class InventoryService {
       const effectiveWarehouse = typeof requestedWarehouse === 'string' ? requestedWarehouse.trim() : '';
       await this.assertWarehouseInTx(effectiveWarehouse, 'PRODUCT', manager);
 
-      const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
-      const hasReleasedApproval = (line: SalesOrderItem) =>
-        line.booking_status === BookingStatus.TEMPORARY || line.booking_status === BookingStatus.EXPIRED;
-      const exportedBefore = orderItems.some(hasReleasedApproval) ? await deliveries.find({
-        where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
+      const itemsRepo = manager.getRepository(SalesOrderItem);
+      const orderItems = await itemsRepo.find({ where: { order_id: order.id }, order: { position: 'ASC', id: 'ASC' } });
+      const priorExports = await deliveries.find({
+        where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES), id: Not(deliveryId) },
         relations: ['items'],
-      }) : [];
-      const exportedBySkuBefore = new Map<string, number>();
-      for (const { items } of exportedBefore) {
-        for (const item of items) {
-          exportedBySkuBefore.set(item.sku, (exportedBySkuBefore.get(item.sku) ?? 0) + Number(item.quantity));
-        }
-      }
+      });
+      const openByLine = this.salesReturnSourceService?.getOpenDeliveryQuantities
+        ? await this.salesReturnSourceService.getOpenDeliveryQuantities(manager, order.id, orderItems, priorExports)
+        : getOpenDeliveryQuantities(orderItems, priorExports);
 
       // C6: Resolve toàn bộ SKU / thành phần combo trước và khoá Master + InventoryStock theo thứ tự chuẩn
       const resolvedLines: Array<{
@@ -1117,16 +1127,58 @@ export class InventoryService {
       for (const resolved of resolvedLines) {
         const { item, product, quantity, stockItemMeta } = resolved;
         try {
-          const bookingLines = orderItems.filter(line => line.sku === item.sku);
-          let approvedQuantity = quantity;
-          if (bookingLines.some(hasReleasedApproval)) {
-            // A reverted line already released its approved stock. Only consume the
-            // remaining approved quantity from other confirmed lines for this SKU.
-            const confirmed = bookingLines.filter(line => line.booking_status === BookingStatus.CONFIRMED)
-              .reduce((sum, line) => sum + Number(line.booked_quantity || 0), 0);
-            const exported = exportedBySkuBefore.get(item.sku) ?? 0;
-            approvedQuantity = Math.min(quantity, Math.max(0, confirmed - exported));
-            exportedBySkuBefore.set(item.sku, exported + quantity);
+          let approvedQuantity = 0;
+          let temporaryReleaseQuantity = 0;
+          let remaining = quantity;
+          const lineAllocations: Array<{ salesOrderItemId: number | null; soldQuantity: number }> = [];
+          let lastMatchingLine: SalesOrderItem | null = null;
+          for (const line of orderItems) {
+            if (remaining <= 0) break;
+            if (line.sku !== item.sku) continue;
+            lastMatchingLine = line;
+            const open = openByLine.get(line) ?? 0;
+            const shipped = Math.min(open, remaining);
+            openByLine.set(line, open - shipped);
+            remaining -= shipped;
+            if (shipped > 0 && line.id !== undefined) {
+              lineAllocations.push({ salesOrderItemId: line.id, soldQuantity: shipped });
+            }
+            const booked = Number(line.booked_quantity || 0);
+            if (line.booking_status === BookingStatus.CONFIRMED) {
+              const released = Math.min(shipped, booked);
+              if (released <= 0) continue;
+              const bookedQuantity = booked - released;
+              await itemsRepo.update(line.id, { booked_quantity: bookedQuantity });
+              line.booked_quantity = bookedQuantity;
+              approvedQuantity += released;
+            } else if (line.booking_status === BookingStatus.TEMPORARY) {
+              const openAfter = open - shipped;
+              const excess = Math.max(0, booked - openAfter);
+              if (excess <= 0) continue;
+              const bookedQuantity = booked - excess;
+              await itemsRepo.update(line.id, {
+                booked_quantity: bookedQuantity,
+                ...(bookedQuantity === 0 ? { booking_status: BookingStatus.NONE, booking_expires_at: null } : {}),
+              });
+              line.booked_quantity = bookedQuantity;
+              if (bookedQuantity === 0) {
+                line.booking_status = BookingStatus.NONE;
+                line.booking_expires_at = null as any;
+              }
+              temporaryReleaseQuantity += excess;
+            }
+          }
+          if (remaining > 0) {
+            if (lastMatchingLine && lastMatchingLine.id !== undefined) {
+              const existingLast = lineAllocations.find(a => a.salesOrderItemId === lastMatchingLine!.id);
+              if (existingLast) {
+                existingLast.soldQuantity += remaining;
+              } else {
+                lineAllocations.push({ salesOrderItemId: lastMatchingLine.id, soldQuantity: remaining });
+              }
+            } else {
+              lineAllocations.push({ salesOrderItemId: null, soldQuantity: remaining });
+            }
           }
           const recordedComponents: ExportComponentSnapshotInput[] = [];
           for (const stockItem of stockItemMeta) {
@@ -1134,17 +1186,32 @@ export class InventoryService {
               'EXPORT', 'PRODUCT', stockItem.id, stockItem.quantity, delivery.code,
               `Xuất ${item.sku} (Đơn ${order.order_code})`, effectiveWarehouse, updated_by, manager,
             );
-            await products.createQueryBuilder()
-              .update()
-              .set({
-                booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :quantity)',
-                ...(approvedQuantity > 0 && {
+            const totalBookingRelease = approvedQuantity + temporaryReleaseQuantity;
+            if (totalBookingRelease > 0) {
+              const qb = products.createQueryBuilder().update();
+              if (temporaryReleaseQuantity === 0) {
+                qb.set({
+                  booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :approvedQuantity)',
                   approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :approvedQuantity)',
-                }),
-              })
-              .where('id = :id', { id: stockItem.id, quantity: stockItem.quantity })
-              .setParameter('approvedQuantity', approvedQuantity * stockItem.comboRatio)
-              .execute();
+                })
+                  .where('id = :id', { id: stockItem.id })
+                  .setParameter('approvedQuantity', approvedQuantity * stockItem.comboRatio);
+              } else {
+                const setFields: Record<string, any> = {
+                  booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :bookingRelease)',
+                };
+                if (approvedQuantity > 0) {
+                  setFields.approved_booking_stock = () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :approvedQuantity)';
+                }
+                qb.set(setFields)
+                  .where('id = :id', { id: stockItem.id })
+                  .setParameter('bookingRelease', totalBookingRelease * stockItem.comboRatio);
+                if (approvedQuantity > 0) {
+                  qb.setParameter('approvedQuantity', approvedQuantity * stockItem.comboRatio);
+                }
+              }
+              await qb.execute();
+            }
 
             recordedComponents.push({
               componentProductId: stockItem.id,
@@ -1163,6 +1230,7 @@ export class InventoryService {
             soldQuantity: quantity,
             productId: product.id,
             soldUnitCost: Number(product.cost_price || 0),
+            lineAllocations,
             components: recordedComponents,
           });
         } catch (e) {

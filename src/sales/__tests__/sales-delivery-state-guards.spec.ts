@@ -214,6 +214,67 @@ describe('Sales Delivery State Guards (STATE-FIX-A S1)', () => {
       mockDeliveryRepo.findOne.mockResolvedValue(null);
       await expect(service.deleteDelivery(999)).rejects.toThrow(NotFoundException);
     });
+
+    it('locks and decrements affected products in ascending ID order when deleting PENDING_EXPORT delivery (N-03)', async () => {
+      const events: string[] = [];
+      const prodRepo = {
+        findOne: jest.fn(async ({ where: { id } }) => {
+          events.push(`lock:${id}`);
+          return { id };
+        }),
+      };
+      const orderRepo = { findOne: jest.fn().mockResolvedValue({ id: 55 }) };
+      const deliveryObj = {
+        id: 5,
+        code: 'DO-005',
+        status: 'PENDING_EXPORT',
+        items: [{ sku: 'SKU-20', quantity: 2 }, { sku: 'SKU-10', quantity: 3 }],
+        sales_order: {
+          id: 55,
+          status: SalesOrderStatus.PLANNED,
+          items: [
+            { id: 21, sku: 'SKU-20', booked_quantity: 2, booking_status: BookingStatus.CONFIRMED, product: { id: 20, product_type: 'STANDARD' } },
+            { id: 22, sku: 'SKU-10', booked_quantity: 3, booking_status: BookingStatus.TEMPORARY, product: { id: 10, product_type: 'STANDARD' } },
+          ],
+          pfos: [],
+        },
+      };
+      const deliveriesRepo = {
+        findOne: jest.fn(async () => deliveryObj),
+        delete: jest.fn(async () => ({ affected: 1 })),
+      };
+      const txManager: any = {
+        getRepository: jest.fn((entity: any) => {
+          const name = typeof entity === 'function' ? entity.name : entity;
+          if (name === 'Product') return prodRepo;
+          if (name === 'SalesOrder') return orderRepo;
+          return deliveriesRepo;
+        }),
+        save: jest.fn(async (_e, x) => x),
+        delete: jest.fn(),
+        update: jest.fn(),
+        createQueryBuilder: jest.fn(() => {
+          let targetId: number;
+          const qb: any = {
+            update: jest.fn().mockReturnThis(),
+            set: jest.fn().mockReturnThis(),
+            where: jest.fn((_sql, params) => {
+              targetId = params.id;
+              return qb;
+            }),
+            execute: jest.fn(async () => {
+              events.push(`dec:${targetId}`);
+            }),
+          };
+          return qb;
+        }),
+      };
+      mockDeliveryRepo.manager = { transaction: async (cb: any) => cb(txManager) };
+
+      await service.deleteDelivery(5);
+
+      expect(events).toEqual(['lock:10', 'lock:20', 'dec:10', 'dec:20']);
+    });
   });
 
   describe('updateDelivery', () => {

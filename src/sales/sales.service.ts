@@ -683,49 +683,99 @@ export class SalesService {
         return map;
     }
 
+    private async lockProductsAscending(manager: EntityManager, productIds: Iterable<number>): Promise<Map<number, Product>> {
+        const locked = new Map<number, Product>();
+        const productRepo = manager.getRepository(Product);
+        const sortedIds = [...new Set(
+            Array.from(productIds)
+                .map(Number)
+                .filter(id => Number.isSafeInteger(id) && id > 0),
+        )].sort((a, b) => a - b);
+        if (typeof productRepo?.findOne === 'function') {
+            for (const id of sortedIds) {
+                const row = await productRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+                if (row) locked.set(id, row);
+            }
+        }
+        return locked;
+    }
+
+    private async incrementBooking(manager: EntityManager, id: number, quantity: number) {
+        await manager.createQueryBuilder().update(Product).set({
+            booking_stock: () => 'COALESCE(booking_stock, 0) + :quantity',
+        }).where('id = :id', { id, quantity }).execute();
+    }
+
     // --- REVERT BOOKED INVENTORY ---
-    private async releaseOrderBookings(order: SalesOrder, manager?: EntityManager) {
+    private async releaseOrderBookings(order: SalesOrder, manager?: EntityManager): Promise<void> {
         if (!order.items || order.items.length === 0) return;
+        if (!manager && this.dataSource?.transaction) {
+            await this.dataSource.transaction(txManager => this.releaseOrderBookings(order, txManager));
+            return;
+        }
+
+        const releases: Array<{ productId: number; product: Product; quantity: number; isConfirmed: boolean }> = [];
+        const itemsToClear: SalesOrderItem[] = [];
         for (const item of order.items) {
             const bookedQty = Number(item.booked_quantity || 0);
             if (bookedQty <= 0 || item.booking_status === BookingStatus.NONE || item.booking_status === BookingStatus.EXPIRED) {
                 continue;
             }
 
+            const isConfirmed = item.booking_status === BookingStatus.CONFIRMED;
             const product = item.product || (item.sku ? await this.productsService.findOneBySku(item.sku) : null);
             if (product) {
-                const isConfirmed = item.booking_status === BookingStatus.CONFIRMED;
                 if (product.product_type === 'COMBO') {
-                    const components = await this.productsService.getComboComponents(product.sku);
+                    const components = product.components?.length
+                        ? product.components
+                        : await this.productsService.getComboComponents(product.sku);
                     for (const comp of components) {
                         if (comp.child_product) {
-                            const returnQty = bookedQty * Number(comp.quantity);
-                            comp.child_product.booking_stock = Math.max(0, Number(comp.child_product.booking_stock || 0) - returnQty);
-                            const updates: any = { booking_stock: comp.child_product.booking_stock };
-                            if (isConfirmed) {
-                                comp.child_product.approved_booking_stock = Math.max(0, Number(comp.child_product.approved_booking_stock || 0) - returnQty);
-                                updates.approved_booking_stock = comp.child_product.approved_booking_stock;
-                            }
-                            if (manager) await this.decrementBooking(manager, comp.child_product.id, returnQty, isConfirmed);
-                            else await this.productsService.update(comp.child_product.id, updates);
+                            releases.push({
+                                productId: comp.child_product.id,
+                                product: comp.child_product,
+                                quantity: bookedQty * Number(comp.quantity),
+                                isConfirmed,
+                            });
                         }
                     }
                 } else {
-                    product.booking_stock = Math.max(0, Number(product.booking_stock || 0) - bookedQty);
-                    const updates: any = { booking_stock: product.booking_stock };
-                    if (isConfirmed) {
-                        product.approved_booking_stock = Math.max(0, Number(product.approved_booking_stock || 0) - bookedQty);
-                        updates.approved_booking_stock = product.approved_booking_stock;
-                    }
-                    if (manager) await this.decrementBooking(manager, product.id, bookedQty, isConfirmed);
-                    else await this.productsService.update(product.id, updates);
+                    releases.push({
+                        productId: product.id,
+                        product,
+                        quantity: bookedQty,
+                        isConfirmed,
+                    });
                 }
             }
 
             item.booking_status = BookingStatus.NONE;
             item.booked_quantity = 0;
             item.booking_expires_at = null as any;
-            await (manager?.getRepository(SalesOrderItem) ?? this.itemRepo).save(item);
+            itemsToClear.push(item);
+        }
+
+        releases.sort((a, b) => a.productId - b.productId);
+        if (manager && releases.length > 0) {
+            await this.lockProductsAscending(manager, releases.map(r => r.productId));
+        }
+        for (const release of releases) {
+            if (manager) {
+                await this.decrementBooking(manager, release.productId, release.quantity, release.isConfirmed);
+            } else {
+                release.product.booking_stock = Math.max(0, Number(release.product.booking_stock || 0) - release.quantity);
+                const updates: any = { booking_stock: release.product.booking_stock };
+                if (release.isConfirmed) {
+                    release.product.approved_booking_stock = Math.max(0, Number(release.product.approved_booking_stock || 0) - release.quantity);
+                    updates.approved_booking_stock = release.product.approved_booking_stock;
+                }
+                await this.productsService.update(release.productId, updates);
+            }
+        }
+
+        const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
+        for (const item of itemsToClear) {
+            await itemRepo.save(item);
         }
     }
 
@@ -2018,7 +2068,7 @@ export class SalesService {
                         const product = line.product || await this.productsService.findOneBySku(line.sku);
                         if (product) {
                             const components = product.product_type === 'COMBO'
-                                ? await this.productsService.getComboComponents(product.sku)
+                                ? (product.components?.length ? product.components : await this.productsService.getComboComponents(product.sku))
                                 : [{ child_product: product, quantity: 1 }];
                             for (const component of components) {
                                 if (!component.child_product) continue;
@@ -2032,24 +2082,22 @@ export class SalesService {
                     }
                 }
 
-                // Khoá master Product theo id ASC trước khi giảm booking_stock (C7)
-                if (this.dataSource && plannedReleases.length > 0) {
-                    const productIdsToLock = Array.from(
-                        new Set(plannedReleases.flatMap(pr => pr.components.map(c => c.productId)).filter(id => Number.isSafeInteger(id) && id > 0)),
-                    ).sort((a, b) => a - b);
-                    const productRepo = manager.getRepository(Product);
-                    if (productRepo && typeof productRepo.findOne === 'function') {
-                        for (const pid of productIdsToLock) {
-                            await productRepo.findOne({ where: { id: pid }, lock: { mode: 'pessimistic_write' } });
-                        }
+                // Khoá master Product theo id ASC rồi giảm booking_stock theo cùng thứ tự (C7/N-03)
+                const releases = plannedReleases.flatMap(pr => pr.components.map(c => ({
+                    productId: c.productId,
+                    quantity: c.qty,
+                    isConfirmed: pr.line.booking_status === BookingStatus.CONFIRMED,
+                }))).filter(r => Number.isSafeInteger(r.productId) && r.productId > 0);
+                if (releases.length > 0) {
+                    await this.lockProductsAscending(manager, releases.map(r => r.productId));
+                    releases.sort((x, y) => x.productId - y.productId);
+                    for (const release of releases) {
+                        await this.decrementBooking(manager, release.productId, release.quantity, release.isConfirmed);
                     }
                 }
 
                 for (const pr of plannedReleases) {
-                    const { line, releaseQty, components } = pr;
-                    for (const comp of components) {
-                        await this.decrementBooking(manager, comp.productId, comp.qty, line.booking_status === BookingStatus.CONFIRMED);
-                    }
+                    const { line, releaseQty } = pr;
                     line.booked_quantity = Number(line.booked_quantity) - releaseQty;
                     if (line.booked_quantity === 0) {
                         line.booking_status = BookingStatus.NONE;
@@ -2080,101 +2128,156 @@ export class SalesService {
 
     // --- BOOKING STOCK (TEMPORARY 5-DAY LOCK) ---
     async bookItems(orderId: number, items: { itemId: number, quantity: number }[]) {
-        const order = await this.orderRepo.findOne({ where: { id: orderId }, relations: ['items', 'items.product'] });
-        if (!order) throw new NotFoundException('Order not found');
-
-        const errors = [];
-        let bookedCount = 0;
-
-        // Fetch real stock from inventory_stocks table (source of truth)
-        const allStocks = await this.inventoryService.getAllStocks();
-        const stockMap = new Map<number, number>(); // productId -> total stock (excl KHO_MAU)
-        for (const s of allStocks) {
-            if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
-                const key = Number(s.item_id);
-                stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+        const execute = async (manager?: EntityManager) => {
+            const ordersRepo = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+            if (manager) {
+                const lockedOrder = await ordersRepo.findOne({ where: { id: orderId }, lock: { mode: 'pessimistic_write' } });
+                if (!lockedOrder) throw new NotFoundException('Order not found');
             }
-        }
+            const order = await ordersRepo.findOne({
+                where: { id: orderId },
+                relations: ['items', 'items.product', 'items.product.components', 'items.product.components.child_product'],
+            });
+            if (!order) throw new NotFoundException('Order not found');
 
-        // If items not provided or empty, try to book ALL unbooked items
-        const itemsToBook = (items && items.length > 0) ? items : order.items.map(i => ({ itemId: i.id, quantity: Number(i.quantity) - Number(i.booked_quantity || 0) })).filter(i => i.quantity > 0);
+            const errors = [];
+            let bookedCount = 0;
 
-        for (const reqItem of itemsToBook) {
-            const orderItem = order.items.find(i => i.id === reqItem.itemId);
-            if (!orderItem) continue;
+            // If items not provided or empty, try to book ALL unbooked items
+            const itemsToBook = (items && items.length > 0)
+                ? items
+                : order.items.map(i => ({ itemId: i.id, quantity: Number(i.quantity) - Number(i.booked_quantity || 0) })).filter(i => i.quantity > 0);
 
-            const product = orderItem.product;
-            if (!product) continue;
-
-            const requestedQty = Number(reqItem.quantity);
-            if (requestedQty <= 0) continue;
-
-            // Prevent over-booking
-            const remainingToBook = Number(orderItem.quantity) - Number(orderItem.booked_quantity || 0);
-            const qtyToBook = Math.min(requestedQty, remainingToBook);
-            if (qtyToBook <= 0) continue;
-
-            if (product.product_type === 'COMBO') {
-                const components = await this.productsService.getComboComponents(product.sku);
-                let canBookCombo = true;
-                
-                // 1. Verify using real stock
-                for (const comp of components) {
-                    const child = comp.child_product;
-                    const neededQty = qtyToBook * Number(comp.quantity);
-                    const realStock = stockMap.get(child.id) || 0;
-                    const available = realStock - Number(child.approved_booking_stock || 0);
-                    if (available < neededQty) {
-                        canBookCombo = false;
-                        errors.push(`Thành phần ${child.sku} của Combo ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${neededQty})`);
-                        break;
-                    }
-                }
-
-                if (canBookCombo) {
-                    // 2. Lock stock
+            const productIds = new Set<number>();
+            const comboComponentsByItemId = new Map<number, any[]>();
+            for (const reqItem of itemsToBook) {
+                const orderItem = order.items.find(i => i.id === reqItem.itemId);
+                const product = orderItem?.product;
+                if (!orderItem || !product) continue;
+                if (product.product_type === 'COMBO') {
+                    const components = product.components?.length
+                        ? product.components
+                        : await this.productsService.getComboComponents(product.sku);
+                    comboComponentsByItemId.set(orderItem.id, components);
                     for (const comp of components) {
-                        const child = comp.child_product;
-                        const neededQty = qtyToBook * Number(comp.quantity);
-                        child.booking_stock = Number(child.booking_stock || 0) + neededQty;
-                        await this.productsService.update(child.id, { booking_stock: child.booking_stock });
+                        if (comp.child_product?.id) productIds.add(comp.child_product.id);
                     }
-                    
+                } else if (product.id) {
+                    productIds.add(product.id);
+                }
+            }
+
+            const lockedProducts = manager
+                ? await this.lockProductsAscending(manager, productIds)
+                : new Map<number, Product>();
+
+            // Fetch real stock from inventory_stocks table (source of truth) inside transaction when available
+            const allStocks = manager && typeof this.inventoryService.getProductStocks === 'function'
+                ? await this.inventoryService.getProductStocks([...productIds], manager)
+                : await this.inventoryService.getAllStocks();
+            const stockMap = new Map<number, number>(); // productId -> total stock (excl KHO_MAU)
+            for (const s of allStocks) {
+                if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
+                    const key = Number(s.item_id);
+                    stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+                }
+            }
+
+            const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
+            for (const reqItem of itemsToBook) {
+                const orderItem = order.items.find(i => i.id === reqItem.itemId);
+                if (!orderItem) continue;
+
+                const product = orderItem.product;
+                if (!product) continue;
+
+                const requestedQty = Number(reqItem.quantity);
+                if (requestedQty <= 0) continue;
+
+                // Prevent over-booking
+                const remainingToBook = Number(orderItem.quantity) - Number(orderItem.booked_quantity || 0);
+                const qtyToBook = Math.min(requestedQty, remainingToBook);
+                if (qtyToBook <= 0) continue;
+
+                if (product.product_type === 'COMBO') {
+                    const components = comboComponentsByItemId.get(orderItem.id) ?? [];
+                    let canBookCombo = true;
+
+                    // 1. Verify using real stock
+                    for (const comp of components) {
+                        const child = lockedProducts.get(comp.child_product?.id) ?? comp.child_product;
+                        const neededQty = qtyToBook * Number(comp.quantity);
+                        const realStock = stockMap.get(child.id) || 0;
+                        const available = realStock - Number(child.approved_booking_stock || 0);
+                        if (available < neededQty) {
+                            canBookCombo = false;
+                            errors.push(`Thành phần ${child.sku} của Combo ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${neededQty})`);
+                            break;
+                        }
+                    }
+
+                    if (canBookCombo) {
+                        // 2. Lock stock atomically in ascending product ID order
+                        const increments = components
+                            .filter(comp => comp.child_product)
+                            .map(comp => ({
+                                id: comp.child_product.id,
+                                child: lockedProducts.get(comp.child_product.id) ?? comp.child_product,
+                                neededQty: qtyToBook * Number(comp.quantity),
+                            }))
+                            .sort((a, b) => a.id - b.id);
+                        for (const inc of increments) {
+                            inc.child.booking_stock = Number(inc.child.booking_stock || 0) + inc.neededQty;
+                            if (manager) {
+                                await this.incrementBooking(manager, inc.id, inc.neededQty);
+                            } else {
+                                await this.productsService.update(inc.id, { booking_stock: inc.child.booking_stock });
+                            }
+                        }
+
+                        orderItem.booked_quantity = Number(orderItem.booked_quantity || 0) + qtyToBook;
+                        orderItem.booking_status = BookingStatus.TEMPORARY;
+                        const expires = new Date();
+                        expires.setDate(expires.getDate() + 5);
+                        orderItem.booking_expires_at = expires;
+                        await itemRepo.save(orderItem);
+                        bookedCount++;
+                    }
+                } else {
+                    // NORMAL PRODUCT - Use real stock from inventory
+                    const lockedProduct = lockedProducts.get(product.id) ?? product;
+                    const realStock = stockMap.get(product.id) || 0;
+                    const available = realStock - Number(lockedProduct.approved_booking_stock || 0);
+                    if (available < qtyToBook) {
+                        errors.push(`Sản phẩm ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${qtyToBook})`);
+                        continue;
+                    }
+
+                    lockedProduct.booking_stock = Number(lockedProduct.booking_stock || 0) + qtyToBook;
+                    if (manager) {
+                        await this.incrementBooking(manager, product.id, qtyToBook);
+                    } else {
+                        await this.productsService.update(product.id, { booking_stock: lockedProduct.booking_stock });
+                    }
+
                     orderItem.booked_quantity = Number(orderItem.booked_quantity || 0) + qtyToBook;
                     orderItem.booking_status = BookingStatus.TEMPORARY;
                     const expires = new Date();
                     expires.setDate(expires.getDate() + 5);
                     orderItem.booking_expires_at = expires;
-                    await this.itemRepo.save(orderItem);
+                    await itemRepo.save(orderItem);
                     bookedCount++;
                 }
-            } else {
-                // NORMAL PRODUCT - Use real stock from inventory
-                const realStock = stockMap.get(product.id) || 0;
-                const available = realStock - Number(product.approved_booking_stock || 0);
-                if (available < qtyToBook) {
-                    errors.push(`Sản phẩm ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${qtyToBook})`);
-                    continue;
-                }
-
-                product.booking_stock = Number(product.booking_stock || 0) + qtyToBook;
-                await this.productsService.update(product.id, { booking_stock: product.booking_stock });
-
-                orderItem.booked_quantity = Number(orderItem.booked_quantity || 0) + qtyToBook;
-                orderItem.booking_status = BookingStatus.TEMPORARY;
-                const expires = new Date();
-                expires.setDate(expires.getDate() + 5);
-                orderItem.booking_expires_at = expires;
-                await this.itemRepo.save(orderItem);
-                bookedCount++;
             }
-        }
 
-        if (errors.length > 0 && bookedCount === 0) {
-            return { success: false, errors };
-        }
+            if (errors.length > 0 && bookedCount === 0) {
+                return { success: false, errors };
+            }
 
-        return { success: true, message: `Đã book thành công ${bookedCount} sản phẩm.`, errors: errors.length > 0 ? errors : undefined };
+            return { success: true, message: `Đã book thành công ${bookedCount} sản phẩm.`, errors: errors.length > 0 ? errors : undefined };
+        };
+
+        return this.dataSource?.transaction ? this.dataSource.transaction(execute) : execute();
     }
 
     // --- CRON JOB: AUTO EXPIRE BOOKINGS ---
@@ -2192,7 +2295,7 @@ export class SalesService {
                 }
                 try {
                     const now = new Date();
-                    const expiredItems = await this.itemRepo.find({
+                    const expiredCandidates = await this.itemRepo.find({
                         where: {
                             booking_status: BookingStatus.TEMPORARY,
                             booking_expires_at: LessThan(now)
@@ -2200,32 +2303,106 @@ export class SalesService {
                         relations: ['product']
                     });
 
-                    if (expiredItems.length === 0) return;
+                    if (expiredCandidates.length === 0) return;
 
-                    for (const item of expiredItems) {
-                        const product = item.product;
-                        if (product) {
-                            if (product.product_type === 'COMBO') {
-                                const components = await this.productsService.getComboComponents(product.sku);
-                                for (const comp of components) {
-                                    const child = comp.child_product;
-                                    const returnQty = Number(item.booked_quantity) * Number(comp.quantity);
-                                    child.booking_stock = Math.max(0, Number(child.booking_stock || 0) - returnQty);
-                                    await this.productsService.update(child.id, { booking_stock: child.booking_stock });
+                    const txRunner = this.dataSource?.transaction
+                        ? this.dataSource.transaction.bind(this.dataSource)
+                        : (this.itemRepo.manager?.transaction
+                            ? this.itemRepo.manager.transaction.bind(this.itemRepo.manager)
+                            : null);
+
+                    let expiredCount = 0;
+                    const processExpired = async (manager?: EntityManager) => {
+                        let itemsToExpire = expiredCandidates;
+                        if (manager) {
+                            const orderIds = [...new Set(
+                                expiredCandidates
+                                    .map(item => Number(item.order_id || item.order?.id))
+                                    .filter(id => Number.isSafeInteger(id) && id > 0),
+                            )].sort((a, b) => a - b);
+                            const ordersRepo = manager.getRepository(SalesOrder);
+                            if (typeof ordersRepo?.findOne === 'function') {
+                                for (const orderId of orderIds) {
+                                    await ordersRepo.findOne({ where: { id: orderId }, lock: { mode: 'pessimistic_write' } });
                                 }
-                            } else {
-                                product.booking_stock = Math.max(0, Number(product.booking_stock || 0) - Number(item.booked_quantity));
-                                await this.productsService.update(product.id, { booking_stock: product.booking_stock });
+                            }
+                            const candidateIds = expiredCandidates.map(item => item.id).filter(Boolean);
+                            const itemsRepo = manager.getRepository(SalesOrderItem);
+                            if (candidateIds.length > 0 && typeof itemsRepo?.find === 'function') {
+                                itemsToExpire = await itemsRepo.find({
+                                    where: {
+                                        id: In(candidateIds),
+                                        booking_status: BookingStatus.TEMPORARY,
+                                        booking_expires_at: LessThan(now),
+                                    },
+                                    relations: ['product', 'product.components', 'product.components.child_product'],
+                                });
                             }
                         }
 
-                        item.booking_status = BookingStatus.EXPIRED;
-                        item.booked_quantity = 0;
-                        item.booking_expires_at = null;
-                        await this.itemRepo.save(item);
+                        if (itemsToExpire.length === 0) return;
+
+                        const releases: Array<{ productId: number; product: Product; quantity: number }> = [];
+                        for (const item of itemsToExpire) {
+                            const bookedQty = Number(item.booked_quantity || 0);
+                            const product = item.product;
+                            if (product && bookedQty > 0) {
+                                if (product.product_type === 'COMBO') {
+                                    const components = product.components?.length
+                                        ? product.components
+                                        : await this.productsService.getComboComponents(product.sku);
+                                    for (const comp of components) {
+                                        const child = comp.child_product;
+                                        if (child) {
+                                            releases.push({
+                                                productId: child.id,
+                                                product: child,
+                                                quantity: bookedQty * Number(comp.quantity),
+                                            });
+                                        }
+                                    }
+                                } else {
+                                    releases.push({
+                                        productId: product.id,
+                                        product,
+                                        quantity: bookedQty,
+                                    });
+                                }
+                            }
+                        }
+
+                        releases.sort((a, b) => a.productId - b.productId);
+                        if (manager && releases.length > 0) {
+                            await this.lockProductsAscending(manager, releases.map(r => r.productId));
+                        }
+                        for (const release of releases) {
+                            if (manager) {
+                                await this.decrementBooking(manager, release.productId, release.quantity, false);
+                            } else {
+                                release.product.booking_stock = Math.max(0, Number(release.product.booking_stock || 0) - release.quantity);
+                                await this.productsService.update(release.productId, { booking_stock: release.product.booking_stock });
+                            }
+                        }
+
+                        const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
+                        for (const item of itemsToExpire) {
+                            item.booking_status = BookingStatus.EXPIRED;
+                            item.booked_quantity = 0;
+                            item.booking_expires_at = null;
+                            await itemRepo.save(item);
+                            expiredCount++;
+                        }
+                    };
+
+                    if (txRunner) {
+                        await txRunner(processExpired);
+                    } else {
+                        await processExpired();
                     }
 
-                    this.logger.log(`[tenant=${tenant.tenantId}] Expired ${expiredItems.length} temporary bookings.`);
+                    if (expiredCount > 0) {
+                        this.logger.log(`[tenant=${tenant.tenantId}] Expired ${expiredCount} temporary bookings.`);
+                    }
                 } catch (err: any) {
                     this.logger.error(`[tenant=${tenant.tenantId}] checkExpiredBookings failed: ${err?.message}`);
                 }
