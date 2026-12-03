@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ACTION_COLUMN, PERMISSION_MODULES } from '../../../../../src/auth/permission-catalog.ts';
 import { PackageKey } from '../../../config/packages.ts';
+import { searchHelpTopics } from '../../../utils/helpSearch.ts';
 import { HELP_TOPICS } from '../helpTopicsData.ts';
 
 const ids = new Set(HELP_TOPICS.map(topic => topic.id));
@@ -17,6 +18,25 @@ const routes = new Set(Array.from(appSource.matchAll(/\bpath="([^"]+)"/g), match
     const optional = route.match(/^(.*)\/:[^/]+\?$/);
     return optional ? [route, optional[1] || '/'] : [route];
 }));
+
+test('Finance help matches common cash ledger, period lock and credit queries', () => {
+    const context = {
+        isPackageEnabled: (pkg: PackageKey) => pkg === PackageKey.FINANCE,
+        user: { permissions: [{ module_code: 'FINANCE', can_view: true }] },
+    };
+    const queries = [
+        { query: 'sổ quỹ', expected: ['FIN-002', 'FAQ-050'] },
+        { query: 'khoá kỳ', expected: ['FIN-022', 'FAQ-049'] },
+        { query: 'khoa ky', expected: ['FIN-022', 'FAQ-049'] },
+        { query: 'cấn trừ', expected: ['FIN-010'] },
+    ];
+    for (const { query, expected } of queries) {
+        const matches = searchHelpTopics(HELP_TOPICS, query, context).map(({ id }) => id);
+        for (const id of expected) {
+            assert.ok(matches.includes(id), `${query}: missing ${id}`);
+        }
+    }
+});
 
 test('Knowledge Hub articles have unique IDs and legacy aliases', () => {
     assert.equal(ids.size, HELP_TOPICS.length, 'Duplicate article ID');

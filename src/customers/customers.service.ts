@@ -548,35 +548,92 @@ export class CustomersService {
     }
 
     // --- CUSTOMER CREDIT LOGIC ---
-    async addCredit(customerId: number, amount: number, type: CreditTransactionType, note?: string, refCode?: string) {
-        const customer = await this.customerRepo.findOne({ where: { id: customerId } });
-        if (!customer) throw new NotFoundException('Customer not found');
-
-        const credit = this.creditRepo.create({
-            customer_id: customerId,
-            type,
-            amount: Number(amount),
-            note,
-            reference_code: refCode
-        });
-
-        await this.creditRepo.save(credit);
-
-        // Update balance
-        if (type === CreditTransactionType.ADD) {
-            customer.credit_balance = Number(customer.credit_balance || 0) + Number(amount);
-        } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
-            customer.credit_balance = Number(customer.credit_balance || 0) - Number(amount);
+    async addCredit(
+        customerId: number,
+        amount: number,
+        type: CreditTransactionType,
+        note?: string,
+        refCode?: string,
+        options?: {
+            salesOrderId?: number | null;
+            transactionId?: number | null;
+            reversedCreditId?: number | null;
+            idempotencyKey?: string | null;
+            createdBy?: string | null;
+            manager?: any;
+        },
+    ) {
+        const numericAmount = Number(amount);
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+            throw new BadRequestException('Số tiền Credit phải lớn hơn 0');
         }
 
-        await this.customerRepo.save(customer);
-        return credit;
+        const run = async (manager?: any) => {
+            const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
+            const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo;
+
+            const customer = await customerRepo.findOne({
+                where: { id: Number(customerId) },
+                ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
+            });
+            if (!customer) throw new NotFoundException('Customer not found');
+
+            const idempotencyKey = options?.idempotencyKey ? String(options.idempotencyKey).trim() : null;
+            if (idempotencyKey) {
+                const existing = await creditRepo.findOne({
+                    where: { customer_id: customer.id, idempotency_key: idempotencyKey },
+                });
+                if (existing) return existing;
+            }
+
+            const currentBalance = Number(customer.credit_balance || 0);
+            if (
+                (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) &&
+                currentBalance < numericAmount - 0.001
+            ) {
+                throw new BadRequestException(
+                    `Số dư Credit hiện tại (${currentBalance.toLocaleString()}đ) không đủ để thực hiện giao dịch ${numericAmount.toLocaleString()}đ`,
+                );
+            }
+
+            const credit = creditRepo.create({
+                customer_id: customer.id,
+                type,
+                amount: numericAmount,
+                note,
+                reference_code: refCode,
+                sales_order_id: options?.salesOrderId ?? null,
+                transaction_id: options?.transactionId ?? null,
+                reversed_credit_id: options?.reversedCreditId ?? null,
+                idempotency_key: idempotencyKey,
+                created_by: options?.createdBy ?? null,
+            });
+
+            const savedCredit = await creditRepo.save(credit);
+
+            if (type === CreditTransactionType.ADD) {
+                customer.credit_balance = currentBalance + numericAmount;
+            } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
+                customer.credit_balance = Math.max(0, currentBalance - numericAmount);
+            }
+
+            await customerRepo.save(customer);
+            return savedCredit;
+        };
+
+        if (options?.manager) {
+            return run(options.manager);
+        }
+        if (typeof this.customerRepo?.manager?.transaction === 'function') {
+            return this.customerRepo.manager.transaction((manager) => run(manager));
+        }
+        return run(undefined);
     }
 
     async getCreditHistory(customerId: number) {
         return this.creditRepo.find({ 
             where: { customer_id: customerId },
-            order: { created_at: 'DESC' }
+            order: { created_at: 'DESC', id: 'DESC' }
         });
     }
 

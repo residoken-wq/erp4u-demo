@@ -1,3 +1,4 @@
+import { PeriodBalanceSummary } from './cash-account.utils';
 import {
   BadRequestException,
   ConflictException,
@@ -13,6 +14,7 @@ import { CashAccount } from './entities/cash-account.entity';
 import { Transaction } from './transaction.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { SystemService } from '../system/system.service';
+import { AccountingPeriodService } from './accounting-periods.service';
 import {
   CashAccountType,
   FINANCE_DEFAULT_ACCOUNT_CONFIG_KEYS,
@@ -53,6 +55,9 @@ export class CashAccountsService {
     @Optional()
     @Inject(forwardRef(() => SystemService))
     private readonly systemService?: SystemService,
+    @Optional()
+    @Inject(forwardRef(() => AccountingPeriodService))
+    private readonly accountingPeriodService?: AccountingPeriodService,
   ) {}
 
   private async recordAudit(
@@ -689,11 +694,14 @@ export class CashAccountsService {
     };
   }
 
-  async getLedger(query: LedgerQuery) {
+  async getLedger(query: LedgerQuery, manager?: EntityManager) {
     const period = this.resolvePeriodDates(query);
     const includeUnclassified = query.includeUnclassified !== false;
 
-    const allAccounts = await this.accountRepo.find({
+    const accountRepo = manager?.getRepository(CashAccount) ?? this.accountRepo;
+    const transRepo = manager?.getRepository(Transaction) ?? this.transRepo;
+
+    const allAccounts = await accountRepo.find({
       order: { is_system: 'ASC', sort_order: 'ASC', id: 'ASC' },
     });
     const unclassifiedAcc = allAccounts.find(
@@ -714,7 +722,7 @@ export class CashAccountsService {
       );
     }
 
-    const allTransactions = await this.transRepo.find({
+    const allTransactions = await transRepo.find({
       relations: ['category', 'cash_account'],
       order: { date: 'ASC', id: 'ASC' },
     });
@@ -736,28 +744,59 @@ export class CashAccountsService {
       if (bucket) bucket.push(tx);
     }
 
-    const accountSummaries = targetAccounts.map((acc) => {
-      const txs = txByAccountId.get(acc.id) || [];
-      const balance = computePeriodBalances(
-        Number(acc.initial_balance || 0),
-        txs,
-        period.dateFrom,
-        period.dateTo,
-      );
-      const safe = toSafeCashAccountDto(acc)!;
-      return {
-        account_id: safe.id,
-        code: safe.code,
-        name: safe.name,
-        type: safe.type,
-        bank_name: safe.bank_name,
-        account_number_masked: safe.account_number_masked,
-        is_system: safe.is_system,
-        is_active: safe.is_active,
-        is_default: safe.is_default,
-        ...balance,
-      };
-    });
+    const startMonth = period.dateFrom.slice(0, 7);
+    const endMonth = period.dateTo.slice(0, 7);
+    const snapshots = await this.accountingPeriodService?.getLedgerSnapshots?.(endMonth, manager) ?? [];
+    const exactMonth = period.dateFrom === startMonth + '-01' && startMonth === endMonth
+      && period.dateTo === this.resolvePeriodDates({ month: endMonth }).dateTo;
+    const current = exactMonth ? snapshots.find(snapshot => snapshot.month === startMonth) : undefined;
+    const previous = snapshots.filter(snapshot => snapshot.month < startMonth);
+    const accountSummaries = current?.accounts
+      ? current.accounts.filter(acc => query.accountId
+        ? acc.account_id === Number(query.accountId)
+        : includeUnclassified || (!acc.is_system && acc.type !== 'UNCLASSIFIED'))
+      : targetAccounts.flatMap((acc) => {
+        const txs = txByAccountId.get(acc.id) || [];
+        const frozen = current?.legacy.find(row => row.cash_account_id === acc.id);
+        if (current && !frozen && !acc.is_system) return [];
+        let startingBalance = Number(acc.initial_balance || 0);
+        let cutoff: string | undefined;
+        for (const snapshot of previous) {
+          const closing = snapshot.accounts?.find(row => row.account_id === acc.id)?.closing_balance ??
+            snapshot.legacy.find(row => row.cash_account_id === acc.id)?.book_closing_balance;
+          if (closing == null) continue;
+          startingBalance = Number(closing);
+          cutoff = snapshot.month;
+          break;
+        }
+        const live = computePeriodBalances(
+          startingBalance,
+          cutoff ? txs.filter(row => String(row.date).slice(0, 7) > cutoff!) : txs,
+          period.dateFrom,
+          period.dateTo,
+        );
+        const balance: PeriodBalanceSummary = frozen ? {
+          ...live,
+          opening_balance: Number(frozen.book_opening_balance),
+          inflow: Number(frozen.book_inflow),
+          outflow: Number(frozen.book_outflow),
+          net_change: Number(frozen.book_inflow) - Number(frozen.book_outflow),
+          closing_balance: Number(frozen.book_closing_balance),
+        } : live;
+        const safe = toSafeCashAccountDto(acc)!;
+        return {
+          account_id: safe.id,
+          code: safe.code,
+          name: safe.name,
+          type: safe.type,
+          bank_name: safe.bank_name,
+          account_number_masked: safe.account_number_masked,
+          is_system: safe.is_system,
+          is_active: safe.is_active,
+          is_default: safe.is_default,
+          ...balance,
+        };
+      });
 
     const totals = accountSummaries.reduce(
       (acc, item) => {
@@ -1041,10 +1080,17 @@ export class CashAccountsService {
       }
 
       const unclassified = await this.getUnclassifiedAccount(manager);
+      const candidates = await transRepo.find({ where: { id: In(transactionIds) } });
+      await this.accountingPeriodService?.assertPeriodsOpen(candidates.map(row => row.date), manager);
       const rows = await transRepo.find({
         where: { id: In(transactionIds) },
+        order: { id: 'ASC' },
         lock: { mode: 'pessimistic_write' },
       });
+      const datesById = new Map(candidates.map(row => [row.id, row.date]));
+      if (rows.some(row => datesById.get(row.id) !== row.date)) {
+        throw new BadRequestException('Giao dịch vừa đổi ngày. Vui lòng thử lại.');
+      }
 
       if (rows.length !== transactionIds.length) {
         throw new NotFoundException(

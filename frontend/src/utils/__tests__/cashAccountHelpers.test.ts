@@ -73,5 +73,7 @@ describe('cashAccountHelpers (P0-PKG6)', () => {
     assert.equal(isCashFlowReferenceType('GOODS_ISSUE_PRODUCT'), false);
     assert.equal(isCashFlowReferenceType('GOODS_ISSUE_NPL'), false);
     assert.equal(isCashFlowReferenceType('PURCHASE_RETURN_DEBT_OFFSET'), false);
+    assert.equal(isCashFlowReferenceType('CUSTOMER_CREDIT_OFFSET'), false);
+    assert.equal(isCashFlowReferenceType('CUSTOMER_CREDIT_OFFSET_REVERSAL'), false);
   });
 });

@@ -33,6 +33,7 @@ export const NON_CASH_REFERENCE_TYPES = [
   'GOODS_RETURN_NPL',
   'CUSTOMER_CREDIT',
   'CUSTOMER_CREDIT_OFFSET',
+  'CUSTOMER_CREDIT_OFFSET_REVERSAL',
   'CREDIT_OFFSET',
   'DEBT_OFFSET',
 ] as const;
@@ -150,6 +151,10 @@ export interface PeriodBalanceSummary {
  * Chỉ tính các giao dịch có dòng tiền thật (`isCashFlowTransaction`) đã duyệt/hoàn tất (`status === 'COMPLETED'`).
  * Hỗ trợ số dư âm (cả đầu kỳ và cuối kỳ).
  */
+export type LedgerAccountSnapshot = PeriodBalanceSummary & {
+  account_id: number;
+} & Pick<SafeCashAccountDto, 'code' | 'name' | 'type' | 'bank_name' | 'account_number_masked' | 'is_system' | 'is_active' | 'is_default'>;
+
 export function computePeriodBalances(
   initialBalance: number,
   transactions: TransactionSnapshotForBalance[],

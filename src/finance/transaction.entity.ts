@@ -1,14 +1,18 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { TransactionCategory } from './transaction-category.entity';
 import { CashAccount } from './entities/cash-account.entity';
 
 @Entity('transactions')
+@Index('IDX_transactions_cash_account_date', ['cash_account_id', 'date'])
 export class Transaction {
   @PrimaryGeneratedColumn()
   id: number;
 
   @Column({ type: 'date' })
   date: string; // Ngày ghi nhận giao dịch
+
+  @Column({ type: 'date', nullable: true })
+  business_date: string | null;
 
   @Column()
   type: 'INCOME' | 'EXPENSE';
@@ -27,7 +31,7 @@ export class Transaction {
   category_id: number;
 
   @ManyToOne(() => CashAccount, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'cash_account_id' })
+  @JoinColumn({ name: 'cash_account_id', foreignKeyConstraintName: 'FK_transactions_cash_account' })
   cash_account: CashAccount;
 
   @Column({ nullable: true })

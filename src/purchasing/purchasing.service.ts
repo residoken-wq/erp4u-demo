@@ -1,3 +1,4 @@
+import { lockFinanceRow } from '../finance/finance-locks';
 import { SupplierAction } from './supplier-action.dto';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -429,42 +430,77 @@ export class PurchasingService {
         }
     }
 
-    async updatePayment(poCode: string, amount: number) {
-        const po = await this.poRepo.findOne({ where: { po_code: poCode }, relations: ['child_pos', 'parent_po'] });
-        if (po) {
-            po.paid_amount = Math.max(0, Number(po.paid_amount || 0) + Number(amount));
-            await this.poRepo.save(po);
+    async lockPaymentOrders(refs: { id?: number; code?: string }[], manager?: EntityManager) {
+        const repo = manager?.getRepository(PurchaseOrder) ?? this.poRepo;
+        const byRef = new Map<string, PurchaseOrder>();
+        const ids = new Set<number>();
+        for (const ref of refs) {
+            const order = await repo.findOne({
+                where: ref.id ? { id: ref.id } : { po_code: ref.code },
+                relations: ['child_pos'],
+            });
+            if (!order) continue;
+            byRef.set(ref.id ? `id:${ref.id}` : `code:${ref.code}`, order);
+            ids.add(order.id);
+            if (order.type === POType.POOLED) {
+                for (const child of order.child_pos ?? []) ids.add(child.id);
+            }
+        }
 
-            // Nếu đây là PO Gộp, tự động phân bổ tỷ lệ cho các PO con
-            if (po.type === POType.POOLED && po.child_pos && po.child_pos.length > 0) {
-                const totalAmount = Number(po.total_amount || 0);
-                for (const child of po.child_pos) {
-                    const ratio = totalAmount > 0 ? (Number(child.total_amount || 0) / totalAmount) : (1 / po.child_pos.length);
-                    const childAdd = Math.round(Number(amount) * ratio);
-                    child.paid_amount = Math.max(0, Number(child.paid_amount || 0) + childAdd);
-                    await this.poRepo.save(child);
+        const locked = new Map<number, PurchaseOrder>();
+        for (const id of [...ids].sort((a, b) => a - b)) {
+            const row = await lockFinanceRow(repo, { id }, !!manager);
+            if (row) locked.set(id, row);
+        }
+        for (const order of new Set(byRef.values())) {
+            if (locked.get(order.id)?.type !== POType.POOLED) continue;
+            const refreshed = await repo.findOne({ where: { id: order.id }, relations: ['child_pos'] });
+            const children = refreshed?.child_pos ?? [];
+            if (children.some(child => !locked.has(child.id))) {
+                throw new BadRequestException('Các đơn mua con vừa thay đổi. Vui lòng thử lại.');
+            }
+            order.child_pos = children;
+        }
+        return { byRef, locked };
+    }
+
+    async updatePayments(
+        allocations: { id?: number; code?: string; amount: number }[],
+        manager?: EntityManager,
+        lockedOrders?: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
+    ) {
+        if (!manager && this.poRepo.manager?.transaction) {
+            return this.poRepo.manager.transaction(tx => this.updatePayments(allocations, tx));
+        }
+        const repo = manager?.getRepository(PurchaseOrder) ?? this.poRepo;
+        const { byRef, locked } = lockedOrders ?? await this.lockPaymentOrders(allocations, manager);
+        for (const { id, code, amount } of allocations) {
+            const parent = byRef.get(id ? `id:${id}` : `code:${code}`);
+            if (!parent) continue;
+            const order = locked.get(parent.id);
+            if (!order) continue;
+            order.paid_amount = Math.max(0, Number(order.paid_amount || 0) + amount);
+            await repo.save(order);
+            const children = parent.child_pos ?? [];
+            if (order.type === POType.POOLED) {
+                for (const child of children) {
+                    const row = locked.get(child.id);
+                    if (!row) continue;
+                    const total = Number(order.total_amount || 0);
+                    const ratio = total > 0 ? Number(row.total_amount || 0) / total : 1 / children.length;
+                    row.paid_amount = Math.max(0, Number(row.paid_amount || 0) + Math.sign(amount) * Math.round(Math.abs(amount) * ratio));
+                    await repo.save(row);
                 }
             }
         }
     }
 
-    async updatePaymentById(id: number, amount: number) {
-        const po = await this.poRepo.findOne({ where: { id }, relations: ['child_pos', 'parent_po'] });
-        if (po) {
-            po.paid_amount = Math.max(0, Number(po.paid_amount || 0) + Number(amount));
-            await this.poRepo.save(po);
+    async updatePayment(poCode: string, amount: number, manager?: EntityManager) {
+        return this.updatePayments([{ code: poCode, amount }], manager);
+    }
 
-            // Nếu đây là PO Gộp, tự động phân bổ tỷ lệ cho các PO con
-            if (po.type === POType.POOLED && po.child_pos && po.child_pos.length > 0) {
-                const totalAmount = Number(po.total_amount || 0);
-                for (const child of po.child_pos) {
-                    const ratio = totalAmount > 0 ? (Number(child.total_amount || 0) / totalAmount) : (1 / po.child_pos.length);
-                    const childAdd = Math.round(Number(amount) * ratio);
-                    child.paid_amount = Math.max(0, Number(child.paid_amount || 0) + childAdd);
-                    await this.poRepo.save(child);
-                }
-            }
-        }
+    async updatePaymentById(id: number, amount: number, manager?: EntityManager) {
+        return this.updatePayments([{ id, amount }], manager);
     }
 
     // --- TÍNH TOÁN NPL VÀ BTP CẦN THIẾT CHO ĐƠN GIA CÔNG ---

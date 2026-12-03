@@ -12,7 +12,7 @@ import {
     PlusOutlined, DeleteOutlined, BankOutlined,
     FileTextOutlined, PieChartOutlined, ReloadOutlined, EditOutlined, CloseOutlined, SearchOutlined,
     LineChartOutlined, EyeOutlined, DollarOutlined, SwapOutlined,
-    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined
+    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, LockOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
@@ -21,6 +21,7 @@ import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
 import CashLedgerTab from '../components/finance/CashLedgerTab';
 import CashAccountsAndAllocationTab from '../components/finance/CashAccountsAndAllocationTab';
+import AccountingPeriodsTab from '../components/finance/AccountingPeriodsTab';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { isCashFlowReferenceType, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
@@ -323,7 +324,7 @@ const FinancePage: React.FC = () => {
             message.success('Đã hạch toán');
             setIsAccountingModalOpen(false);
             fetchData(); // Refresh list
-        } catch (e) { message.error('Lỗi hạch toán'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi hạch toán'); }
     };
     // -------------------------------------------------------
 
@@ -376,7 +377,7 @@ const FinancePage: React.FC = () => {
 
     const handleDelete = async (endpoint: string, id: number) => {
         try { await api.delete(`/finance/${endpoint}/${id}`); message.success('Đã xóa'); fetchData(); }
-        catch (e) { message.error('Không thể xóa (có thể đang có dữ liệu liên quan)'); }
+        catch (e: any) { message.error(e?.response?.data?.message || 'Không thể xóa (có thể đang có dữ liệu liên quan)'); }
     };
 
     // --- CUSTOMER & REFERENCE HELPERS ---
@@ -1461,6 +1462,18 @@ const FinancePage: React.FC = () => {
                                     canCreate={canCreate}
                                     canUpdate={canUpdate}
                                     canDelete={canDelete}
+                                    onChanged={fetchData}
+                                />
+                            )
+                        },
+                        {
+                            key: 'PERIODS',
+                            label: <span><LockOutlined /> Đối chiếu & Khóa kỳ</span>,
+                            children: (
+                                <AccountingPeriodsTab
+                                    canUpdate={canUpdate}
+                                    canDelete={canDelete}
+                                    refreshKey={ledgerRefreshKey}
                                     onChanged={fetchData}
                                 />
                             )
