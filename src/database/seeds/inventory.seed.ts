@@ -13,12 +13,12 @@ export async function seedInventory(dataSource: DataSource) {
   const products = await prodRepo.find();
 
   for (const m of materials) {
-    let stock = await stockRepo.findOne({ where: { item_type: 'MATERIAL', item_id: m.id, warehouse_code: 'KHO_NVL_TONG' } });
+    let stock = await stockRepo.findOne({ where: { item_type: 'MATERIAL', item_id: m.id, warehouse_code: 'KHO_NPL' } });
     if (!stock) {
       stock = stockRepo.create({
         item_type: 'MATERIAL',
         item_id: m.id,
-        warehouse_code: 'KHO_NVL_TONG',
+        warehouse_code: 'KHO_NPL',
         quantity: Math.floor(Math.random() * 2000) + 500,
       } as DeepPartial<InventoryStock>);
       await stockRepo.save(stock);
@@ -26,12 +26,12 @@ export async function seedInventory(dataSource: DataSource) {
   }
 
   for (const p of products) {
-    let stock = await stockRepo.findOne({ where: { item_type: 'PRODUCT', item_id: p.id, warehouse_code: 'KHO_THANH_PHAM' } });
+    let stock = await stockRepo.findOne({ where: { item_type: 'PRODUCT', item_id: p.id, warehouse_code: 'KHO_TP' } });
     if (!stock) {
       stock = stockRepo.create({
         item_type: 'PRODUCT',
         item_id: p.id,
-        warehouse_code: 'KHO_THANH_PHAM',
+        warehouse_code: 'KHO_TP',
         quantity: Math.floor(Math.random() * 1500) + 200,
       } as DeepPartial<InventoryStock>);
       await stockRepo.save(stock);

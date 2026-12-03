@@ -15,6 +15,7 @@ import BookingListTab from '../components/planning/BookingListTab';
 import PfoDetailTabs from '../components/planning/PfoDetailTabs';
 import MaterialDemandDashboard from '../components/planning/MaterialDemandDashboard';
 import ProductDemandDashboard from '../components/planning/ProductDemandDashboard';
+import ProductionOrdersTab, { ProductionOrderPrefill } from '../components/planning/ProductionOrdersTab';
 import useAiDraft from '../hooks/useAiDraft';
 import usePermission from '../hooks/usePermission';
 import DraftProductionOrderModal from '../components/planning/DraftProductionOrderModal';
@@ -31,11 +32,15 @@ const PlanningPage: React.FC = () => {
     // Data State
     const [pendingOrders, setPendingOrders] = useState<any[]>([]);
     const [pfos, setPfos] = useState<any[]>([]);
+    const [productionOrders, setProductionOrders] = useState<any[]>([]);
+    const [products, setProducts] = useState<any[]>([]);
     const [stats, setStats] = useState<any>({});
     const [suppliers, setSuppliers] = useState<any[]>([]);
     
     // UI State
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [isCreateProdOrderOpen, setIsCreateProdOrderOpen] = useState(false);
+    const [prodOrderPrefill, setProdOrderPrefill] = useState<ProductionOrderPrefill | null>(null);
     const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     const [form] = Form.useForm();
 
@@ -63,16 +68,20 @@ const PlanningPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [resSuggest, resPfos, resSuppliers] = await Promise.all([
+            const [resSuggest, resPfos, resSuppliers, resProdOrders, resProducts] = await Promise.all([
                 api.get('/planning/pfo/suggestions').catch(() => ({ data: [] })),
                 api.get('/planning').catch(() => ({ data: [] })),
-                api.get('/lookups/suppliers').catch(() => ({ data: [] }))
+                api.get('/lookups/suppliers').catch(() => ({ data: [] })),
+                api.get('/production/orders').catch(() => ({ data: [] })),
+                api.get('/lookups/products').catch(() => ({ data: [] })),
             ]);
             setPendingOrders(Array.isArray(resSuggest.data) ? resSuggest.data : []);
             
             const loadedPfos = Array.isArray(resPfos.data) ? resPfos.data : [];
             setPfos(loadedPfos);
             setSuppliers(Array.isArray(resSuppliers.data) ? resSuppliers.data : []);
+            setProductionOrders(Array.isArray(resProdOrders.data) ? resProdOrders.data : []);
+            setProducts(Array.isArray(resProducts.data) ? resProducts.data : []);
             
             // Calculate real stats
             setStats({
@@ -85,7 +94,21 @@ const PlanningPage: React.FC = () => {
         setLoading(false);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => {
+        fetchData();
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('action') === 'create-production-order' && !params.get('aiDraft')) {
+            setActiveTab('PRODUCTION_ORDERS');
+            setProdOrderPrefill(null);
+            setIsCreateProdOrderOpen(true);
+        }
+    }, []);
+
+    const openCreateProdOrder = (prefill?: ProductionOrderPrefill | null) => {
+        setProdOrderPrefill(prefill || null);
+        setActiveTab('PRODUCTION_ORDERS');
+        setIsCreateProdOrderOpen(true);
+    };
 
     // --- Handlers ---
     const handleCreatePfo = async (values: any) => {
@@ -269,7 +292,31 @@ const PlanningPage: React.FC = () => {
                     </span>
                 }
                 extra={
-                    <Space>
+                    <Space wrap>
+                        {canCreate && (
+                            <Button
+                                type="primary"
+                                icon={<PlusOutlined />}
+                                onClick={() => {
+                                    const selectedOrder =
+                                        selectedRowKeys.length === 1
+                                            ? pendingOrders.find((o: any) => o.id === selectedRowKeys[0])
+                                            : null;
+                                    openCreateProdOrder(
+                                        selectedOrder
+                                            ? {
+                                                  so_code: selectedOrder.order_code,
+                                                  product_id: selectedOrder.items?.[0]?.product?.id || selectedOrder.items?.[0]?.product_id,
+                                                  quantity: Number(selectedOrder.items?.[0]?.quantity || 1),
+                                              }
+                                            : null,
+                                    );
+                                }}
+                                style={{ borderRadius: 6 }}
+                            >
+                                Tạo Lệnh SX
+                            </Button>
+                        )}
                         <Button 
                             icon={<PlusOutlined />} 
                             onClick={() => setActiveTab('DEMAND')} 
@@ -317,6 +364,24 @@ const PlanningPage: React.FC = () => {
                         label: 'Kanban Theo Dõi (PFO)',
                         children: (
                             <PfoKanbanBoard pfos={pfos} onPfoClick={handlePfoClick} onRefresh={fetchData} />
+                        )
+                    },
+                    {
+                        key: 'PRODUCTION_ORDERS',
+                        label: `Lệnh sản xuất (${productionOrders.length})`,
+                        children: (
+                            <ProductionOrdersTab
+                                orders={productionOrders}
+                                products={products}
+                                pfos={pfos}
+                                suppliers={suppliers}
+                                loading={loading}
+                                isMobile={isMobile}
+                                onRefresh={fetchData}
+                                createModalOpen={isCreateProdOrderOpen}
+                                onCreateModalOpenChange={setIsCreateProdOrderOpen}
+                                prefillData={prodOrderPrefill}
+                            />
                         )
                     },
                     {
@@ -371,6 +436,27 @@ const PlanningPage: React.FC = () => {
                 open={isDrawerOpen}
                 extra={
                     <Space>
+                        {canCreate && selectedPfo && (
+                            <Button
+                                type="default"
+                                icon={<PlusOutlined />}
+                                onClick={() => {
+                                    const firstItem = pfoDetails?.sales_order?.items?.[0];
+                                    setIsDrawerOpen(false);
+                                    openCreateProdOrder({
+                                        pfo_id: selectedPfo.id,
+                                        so_code:
+                                            pfoDetails?.sales_order?.order_code ||
+                                            selectedPfo?.sales_order_code ||
+                                            undefined,
+                                        product_id: firstItem?.product?.id || firstItem?.product_id,
+                                        quantity: Number(firstItem?.quantity || selectedPfo?.quantity || 1),
+                                    });
+                                }}
+                            >
+                                Tạo Lệnh SX
+                            </Button>
+                        )}
                         {canDelete && <Button 
                             danger 
                             icon={<DeleteOutlined />}

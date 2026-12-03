@@ -66,6 +66,9 @@ const LoginPage = React.lazy(() => import('./pages/LoginPage'));
 const PasswordResetPage = React.lazy(() => import('./pages/PasswordResetPage'));
 const ActivatePage = React.lazy(() => import('./pages/ActivatePage'));
 const InventoryPage = React.lazy(() => import('./pages/InventoryPage'));
+const WarehousesPage = React.lazy(() => import('./pages/inventory/WarehousesPage'));
+const OpeningStockPage = React.lazy(() => import('./pages/inventory/OpeningStockPage'));
+const StocktakePage = React.lazy(() => import('./pages/inventory/StocktakePage'));
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
 const DeliveriesManagementPage = React.lazy(() => import('./pages/DeliveriesManagementPage'));
 const FinancePage = React.lazy(() => import('./pages/FinancePage'));
@@ -336,6 +339,9 @@ const AppShell: React.FC<AppShellProps> = ({
             if (isRouteEnabled('/suppliers')) invChildren.push(getItem(<Link to="/suppliers">Nhà cung cấp (NPL)</Link>, 'supp'));
             if (isRouteEnabled('/manufacturers')) invChildren.push(getItem(<Link to="/manufacturers">Nhà gia công</Link>, 'manu'));
             if (isRouteEnabled('/inventory')) invChildren.push(getItem(<Link to="/inventory">Nhập xuất kho</Link>, '4'));
+            if (isRouteEnabled('/inventory/warehouses')) invChildren.push(getItem(<Link to="/inventory/warehouses">Danh mục kho</Link>, 'inv_warehouses'));
+            if (isRouteEnabled('/inventory/opening-stock')) invChildren.push(getItem(<Link to="/inventory/opening-stock">Tồn đầu kỳ</Link>, 'inv_opening_stock'));
+            if (isRouteEnabled('/inventory/stocktake')) invChildren.push(getItem(<Link to="/inventory/stocktake">Kiểm kê kho</Link>, 'inv_stocktake'));
             if (isRouteEnabled('/inventory/samples')) invChildren.push(getItem(<Link to="/inventory/samples">Kho hàng mẫu</Link>, 'inv_samples'));
             if (isRouteEnabled('/inventory/deliveries')) invChildren.push(getItem(<Link to="/inventory/deliveries">Giao nhận</Link>, 'inv_deliveries'));
             if (invChildren.length > 0) {
@@ -612,6 +618,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/suppliers" element={renderRoute('/suppliers', <SuppliersPage />)} />
                                                         <Route path="/manufacturers" element={renderRoute('/manufacturers', <ManufacturersPage />)} />
                                                         <Route path="/inventory" element={renderRoute('/inventory', <InventoryPage />)} />
+                                                        <Route path="/inventory/warehouses" element={renderRoute('/inventory/warehouses', <WarehousesPage />)} />
+                                                        <Route path="/inventory/opening-stock" element={renderRoute('/inventory/opening-stock', <OpeningStockPage />)} />
+                                                        <Route path="/inventory/stocktake" element={renderRoute('/inventory/stocktake', <StocktakePage />)} />
                                                         <Route path="/inventory/samples" element={renderRoute('/inventory/samples', <SampleInventoryPage />)} />
                                                         <Route path="/inventory/deliveries" element={renderRoute('/inventory/deliveries', <DeliveriesManagementPage />)} />
                                                     </>
