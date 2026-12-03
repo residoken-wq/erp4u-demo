@@ -6,6 +6,18 @@ import { PackageKey } from '../../../config/packages.ts';
 import { searchHelpTopics } from '../../../utils/helpSearch.ts';
 import { HELP_TOPICS } from '../helpTopicsData.ts';
 
+test('Knowledge Hub search finds warehouse setup and opening stock guides', () => {
+    const context = {
+        isPackageEnabled: (pkg: PackageKey) => pkg === PackageKey.INVENTORY,
+        user: { permissions: [{ module_code: 'INVENTORY', can_view: true }] },
+    };
+    for (const query of ['tồn đầu kỳ', 'ton dau ky']) {
+        const results = searchHelpTopics(HELP_TOPICS, query, context).map(article => article.id);
+        assert.ok(results.includes('INV-004') && results.includes('FAQ-043'), query);
+    }
+    assert.ok(searchHelpTopics(HELP_TOPICS, 'danh mục kho', context).some(article => article.id === 'INV-001'));
+});
+
 const ids = new Set(HELP_TOPICS.map(topic => topic.id));
 const packages = new Set(Object.values(PackageKey));
 const permissionModules = new Set(PERMISSION_MODULES.map(module => module.code));

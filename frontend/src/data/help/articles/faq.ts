@@ -1489,7 +1489,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }],
         audience: ['Điều độ sản xuất', 'Nhân viên kho phối hợp đối chiếu'],
-        verifiedAt: { sha: '06fc667', date: '2026-12-03' },
+        verifiedAt: { sha: '1185dbf', date: '2026-12-03' },
         evidence: [
             'src/production/production.service.ts:1151',
             'src/production/production.service.ts:1146',
@@ -1520,7 +1520,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }],
         audience: ['Điều độ sản xuất', 'Nhân viên kho phối hợp đối chiếu'],
-        verifiedAt: { sha: '06fc667', date: '2026-12-03' },
+        verifiedAt: { sha: '1185dbf', date: '2026-12-03' },
         evidence: [
             'frontend/src/components/planning/ProductionOrdersTab.tsx:1037',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:1075',
@@ -1544,7 +1544,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             { module: 'INVENTORY', action: 'update' },
         ],
         audience: ['Nhân viên kho'],
-        verifiedAt: { sha: '06fc667', date: '2026-12-03' },
+        verifiedAt: { sha: '1185dbf', date: '2026-12-03' },
         evidence: [
             'frontend/src/pages/inventory/StocktakePage.tsx:1140',
             'frontend/src/pages/inventory/StocktakePage.tsx:502',
@@ -1570,6 +1570,41 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             {
                 title: 'Chụp lại và đếm lại dòng biến động',
                 description: 'Nếu có giao dịch kho mới sau khi chụp, cả phiếu bị chặn chốt dù số tồn hiện tại có thể đã trở về số cũ. Lọc “Biến động sau chụp” để xem các dòng bị ảnh hưởng. Chọn “Chụp lại số sổ dòng biến động” để cập nhật số sổ và xóa số đếm cũ của các dòng đó. Đếm lại, lưu và thử chốt cả phiếu.',
+            },
+        ],
+    },
+    {
+        id: 'FAQ-043',
+        title: 'Vì sao không chốt được tồn đầu kỳ?',
+        category: 'INVENTORY',
+        categoryName: 'Kho Vận & Nhà Cung Cấp',
+        tags: ['Tồn đầu kỳ', 'Chốt phiếu', 'Điều chỉnh tồn kho'],
+        summary: 'Kiểm tra trạng thái phiếu, quyền chốt và xung đột của từng mã hàng tại kho.',
+        estimatedReadTime: '1 phút',
+        updatedAt: '03/12/2026',
+        type: 'troubleshooting',
+        status: 'review',
+        packages: [PackageKey.INVENTORY],
+        permissions: [{ module: 'INVENTORY', action: 'view' }],
+        audience: ['Nhân viên kho'],
+        verifiedAt: { sha: '1185dbf', date: '2026-12-03' },
+        evidence: [
+            'frontend/src/pages/inventory/OpeningStockPage.tsx:952',
+            'src/inventory/inventory-vouchers.controller.ts:147',
+            'src/inventory/inventory-vouchers.service.ts:303',
+            'src/inventory/inventory-vouchers.service.ts:2092',
+            'src/inventory/inventory-vouchers.service.ts:2106',
+        ],
+        related: ['INV-004', 'INV-022'],
+        deepLink: { label: 'Tồn đầu kỳ', path: '/inventory/opening-stock' },
+        steps: [
+            {
+                title: 'Kiểm tra quyền và trạng thái phiếu',
+                description: 'Nút chốt chỉ xuất hiện trên phiếu nháp với quyền INVENTORY:update. Nếu phiếu đã chốt, mở “Xem đối chiếu” để kiểm tra kết quả.',
+            },
+            {
+                title: 'Xử lý dòng có xung đột',
+                description: 'Một dòng có lịch sử giao dịch hoặc tồn khác 0 tại kho sẽ chặn toàn bộ phiếu. Kiểm tra đúng mã hàng và kho, bỏ dòng xung đột khỏi phiếu nháp nếu còn các dòng đủ điều kiện, rồi xem lại đối chiếu. Với mã hàng đã phát sinh tồn hoặc giao dịch, ghi lượng chênh lệch theo INV-022.',
             },
         ],
     },

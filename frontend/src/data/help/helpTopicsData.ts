@@ -37,7 +37,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng mới'],
-        verifiedAt: { sha: '8408b95', date: '2026-11-30' },
+        verifiedAt: { sha: 'd14a13c', date: '2026-12-03' },
         evidence: [
             'docs/knowledge-hub/DECISIONS.md:23',
             'frontend/src/config/packages.ts:49',
@@ -47,6 +47,9 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/config/packages.ts:79',
             'frontend/src/App.tsx:162',
             'frontend/src/App.tsx:333',
+            'frontend/src/App.tsx:338',
+            'frontend/src/App.tsx:339',
+            'src/inventory/inventory-vouchers.controller.ts:111',
             'frontend/src/App.tsx:345',
             'frontend/src/App.tsx:360',
             'frontend/src/App.tsx:363',
@@ -54,14 +57,14 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/App.tsx:652',
             'frontend/src/pages/HelpPage.tsx:143',
         ],
-        related: ['SAL-006', 'PRD-001'],
+        related: ['SAL-006', 'PRD-001', 'INV-001', 'INV-004'],
         title: 'Bắt đầu sử dụng ERP4U Core',
         category: 'ALL',
         categoryName: 'Tổng Quan',
         tags: ['Bắt đầu', 'Core', 'Hướng dẫn'],
         summary: 'Tìm hướng dẫn và xác định màn hình phù hợp với công việc. Đợt hướng dẫn Core P0 gồm Bắt đầu, Bán hàng, Mua hàng, Kho và Sản xuất.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '03/12/2026',
         isFeatured: true,
         steps: [
             // TODO(KH-014 screenshot): GS-001-step-01-vi.webp — /help, người dùng mới đã đăng nhập
@@ -77,6 +80,10 @@ export const HELP_TOPICS: HelpTopic[] = [
             {
                 title: '3. Chọn bài để thực hành',
                 description: 'Bắt đầu với “Tạo đơn hàng bán đầu tiên” hoặc “Thêm nguyên phụ liệu vào BOM sản phẩm”. Việc mở hướng dẫn và xem menu không tạo chứng từ.',
+            },
+            {
+                title: '4. Kiểm tra trước khi vận hành kho',
+                description: 'Với gói INVENTORY, rà danh sách kho đang hoạt động trong “Danh mục kho”. Chuẩn bị số liệu và đối chiếu phiếu trong “Tồn đầu kỳ” cho các mã hàng chưa phát sinh giao dịch và có tồn bằng 0 tại kho. Kiểm tra quyền chốt trước khi bàn giao.',
             },
         ],
     },
