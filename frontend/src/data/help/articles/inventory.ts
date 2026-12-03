@@ -33,7 +33,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:24',
             'src/inventory/inventory.service.ts:100',
         ],
-        related: ['INV-002', 'INV-006', 'INV-022', 'GLO-008'],
+        related: ['INV-002', 'INV-006', 'INV-022', 'GLO-008', 'PRD-019', 'PRD-028'],
         title: 'Tra cứu tồn kho theo mã và đối chiếu nhật ký',
         category: 'INVENTORY',
         categoryName: 'Kho Vận & Nhà Cung Cấp',
@@ -55,6 +55,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Đối chiếu với “Nhật Ký GD”',
                 description: 'Tìm giao dịch tương ứng theo mã hàng và chứng từ, đối chiếu “Kho”, “SL” có dấu cộng hoặc trừ và “Tồn sau”. Nhật ký tải tối đa 100 giao dịch gần nhất.',
+            },
+            {
+                title: '4. Đối chiếu chứng từ của lệnh sản xuất',
+                description: 'Đối chiếu tiêu hao với phiếu xuất NPL gốc. Ghi tiêu hao chỉ cập nhật lượng thực dùng. Khi đã có phiếu nhập thành phẩm được xác nhận, chuyển mã phiếu cho Sản xuất chọn đối chiếu lúc hoàn tất lệnh và kiểm tra lần nhập tương ứng trong nhật ký.',
             },
         ],
     },
