@@ -15,6 +15,36 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
   let mockDeliveryRepo: any;
   let mockInvoiceService: any;
 
+  it('records one confirmation audit in the order transaction and preserves the order state', async () => {
+    const order = { id: 1, order_code: 'SO-DEMO-01', status: SalesOrderStatus.SO_PENDING };
+    const manager = { getRepository: () => mockOrderRepo };
+    mockOrderRepo.manager.transaction = jest.fn(callback => callback(manager));
+    mockOrderRepo.findOne.mockResolvedValue(order);
+
+    const result = await service.confirmOrder(1, { id: 3, username: 'demo' });
+    await expect(service.confirmOrder(1, { id: 4, username: 'demo2' })).resolves.toEqual(result);
+    expect(result).toEqual({ confirmed_at: expect.any(Date), confirmed_by_id: 3, confirmed_by_name: 'demo' });
+    expect(mockOrderRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 }, lock: { mode: 'pessimistic_write' } });
+    expect(mockOrderRepo.save).toHaveBeenCalledTimes(1);
+    expect(order.status).toBe(SalesOrderStatus.SO_PENDING);
+    expect(mockSystemService.logAction).toHaveBeenCalledTimes(1);
+    expect(mockSystemService.logAction).toHaveBeenCalledWith(
+      'SALES_ORDERS', 'CONFIRM_ORDER', expect.any(String), 3, 'demo', String(order.id),
+      { old: { confirmed_at: null }, new: { confirmed_at: result.confirmed_at } }, undefined, 'demo', manager,
+    );
+  });
+
+  it.each([SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED, SalesOrderStatus.DEPOSITED])(
+    'rejects a first confirmation for %s without saving or auditing',
+    async status => {
+      mockOrderRepo.manager.transaction = jest.fn(callback => callback({ getRepository: () => mockOrderRepo }));
+      mockOrderRepo.findOne.mockResolvedValue({ id: 1, status });
+      await expect(service.confirmOrder(1, { id: 3, username: 'demo' })).rejects.toThrow(BadRequestException);
+      expect(mockOrderRepo.save).not.toHaveBeenCalled();
+      expect(mockSystemService.logAction).not.toHaveBeenCalled();
+    },
+  );
+
   beforeEach(() => {
     mockOrderRepo = {
       findOne: jest.fn(),

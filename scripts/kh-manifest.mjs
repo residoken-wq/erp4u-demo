@@ -37,18 +37,30 @@ export function parseCsv(source, onInvalidRow) {
 }
 
 // Read literal HelpTopic arrays without importing TypeScript or executing article text.
-export function parseArticles(source) {
+export function parseArticles(source, { includeEvidence = false } = {}) {
   const tokens = [...source.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"|`(?:\\[\s\S]|[^`\\])*`|[\w$]+|[^\s]/g)]
     .map(([token]) => token);
   const articles = [];
   const stack = [];
   let article;
+  let readingEvidence = false;
   for (const [index, token] of tokens.entries()) {
     if (token.startsWith('//') || token.startsWith('/*')) {
       if (article) article.missingScreenshots += [...token.matchAll(/TODO\(KH-014 screenshot\)/g)].length;
       continue;
     }
     const next = tokens[index + 1];
+    if (includeEvidence && article && stack.length === 2 && token === 'evidence' && next === ':') {
+      if (tokens[index + 2] !== '[') throw new Error('Expected literal evidence array');
+      article.evidence = [];
+      readingEvidence = true;
+    } else if (readingEvidence && stack.length === 3) {
+      if (token === ']') readingEvidence = false;
+      else if (token !== ',') {
+        if (!/^(['"])[\s\S]*\1$/.test(token)) throw new Error('Expected literal evidence reference');
+        article.evidence.push(token.slice(1, -1));
+      }
+    }
     if (article && next === ':') {
       const literal = tokens[index + 2];
       const value = /^(['"`])[\s\S]*\1$/.test(literal ?? '') ? literal.slice(1, -1) : '';
@@ -192,14 +204,19 @@ export function renderMarkdown(manifest) {
   ].join('\n');
 }
 
-export function loadManifest(root, metadata) {
+export function loadArticles(root, options) {
   const help = 'frontend/src/data/help';
   const read = path => readFileSync(resolve(root, path), 'utf8');
   const files = [`${help}/helpTopicsData.ts`, ...readdirSync(resolve(root, help, 'articles'))
     .filter(name => name.endsWith('.ts')).sort().map(name => `${help}/articles/${name}`)];
+  return files.flatMap(file => parseArticles(read(file), options));
+}
+
+export function loadManifest(root, metadata) {
+  const read = path => readFileSync(resolve(root, path), 'utf8');
   const invalidRows = [];
   const inventory = parseCsv(read(`${docs}/article-inventory.csv`), row => invalidRows.push(row));
-  const manifest = buildManifest(files.flatMap(file => parseArticles(read(file))),
+  const manifest = buildManifest(loadArticles(root),
     parseCsv(read(`${docs}/coverage-matrix.csv`)), inventory, metadata);
   manifest.inventory.invalidRows = invalidRows;
   return manifest;

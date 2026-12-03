@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { 
     Card, Form, Input, InputNumber, Button, Switch, message, Spin, Row, Col, 
@@ -33,7 +34,13 @@ import { canAccessAiAdminSettings } from '../components/copilot/voice/voiceState
 const { Title, Text, Paragraph } = Typography;
 
 const SystemSettingsPage: React.FC = () => {
-    const [activeTab, setActiveTab] = useState('company');
+    const { search } = useLocation();
+    const requestedTab = new URLSearchParams(search).get('tab');
+    const [activeTab, setActiveTab] = useState(requestedTab === 'email' ? 'email' : 'company');
+
+    useEffect(() => {
+        if (requestedTab === 'email' || requestedTab === 'company') setActiveTab(requestedTab);
+    }, [requestedTab]);
     const canUpdateSystem = usePermission('SYSTEM', 'update');
     const { isEnabled } = useEntitlements();
     const isAiPackageEnabled = isEnabled(PackageKey.AI);

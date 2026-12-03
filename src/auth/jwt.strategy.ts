@@ -17,6 +17,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: any) {
     assertTokenTenant(payload);
-    return this.usersService.resolveSessionUser(payload.sub);
+    return this.usersService.resolveSessionUser(payload.sub, payload.sv ?? 0);
   }
 }

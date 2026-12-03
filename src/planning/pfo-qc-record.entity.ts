@@ -64,4 +64,13 @@ export class PfoQcRecord {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column('integer', { nullable: true })
+  milestone_id: number | null;
+
+  @Column('text', { nullable: true })
+  milestone_name: string | null;
+
+  @Column('text', { nullable: true })
+  attachment_url: string | null;
 }

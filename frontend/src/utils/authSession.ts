@@ -1,8 +1,4 @@
-/**
- * Xử lý phiên đăng nhập hết hạn hoặc không hợp lệ (401).
- * Xoá token, thông tin người dùng và điều hướng về trang đăng nhập.
- */
-export function handleUnauthorized(): void {
+export function clearStoredSession(): void {
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.removeItem('token');
@@ -11,6 +7,11 @@ export function handleUnauthorized(): void {
       // Bỏ qua lỗi truy cập storage
     }
   }
+}
+
+/** Xóa phiên không hợp lệ và điều hướng về trang đăng nhập. */
+export function handleUnauthorized(): void {
+  clearStoredSession();
   if (typeof window !== 'undefined' && window.location) {
     try {
       window.location.href = '/login';

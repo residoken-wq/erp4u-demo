@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, message, Modal, Tooltip, Input } from 'antd';
 import { ReloadOutlined, UndoOutlined, AppstoreOutlined, SearchOutlined, CheckCircleOutlined, WarningOutlined } from '@ant-design/icons';
+import usePermission from '../../hooks/usePermission';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
+import { canRevertBooking } from './bookingActions';
 
 interface BookingListTabProps {
     isMobile: boolean;
+    onReverted?: () => Promise<void>;
 }
 
-const BookingListTab: React.FC<BookingListTabProps> = ({ isMobile }) => {
+const BookingListTab: React.FC<BookingListTabProps> = ({ isMobile, onReverted }) => {
+    const canUpdate = usePermission('PRODUCTION', 'update');
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
@@ -27,6 +31,7 @@ const BookingListTab: React.FC<BookingListTabProps> = ({ isMobile }) => {
     useEffect(() => { fetchBookings(); }, []);
 
     const handleRevert = (itemId: number, sku: string) => {
+        if (!canUpdate) return;
         Modal.confirm({
             title: 'Chuyển lại trạng thái Chờ duyệt?',
             content: `Booking của sản phẩm ${sku} sẽ chuyển từ "Đã duyệt" về "Chờ duyệt".`,
@@ -36,9 +41,9 @@ const BookingListTab: React.FC<BookingListTabProps> = ({ isMobile }) => {
                 try {
                     await api.post(`/planning/bookings/${itemId}/revert`);
                     message.success('Đã chuyển về trạng thái Chờ duyệt');
-                    fetchBookings();
+                    await Promise.all([fetchBookings(), onReverted?.()]);
                 } catch (e: any) {
-                    message.error(e.response?.data?.message || 'Lỗi revert booking');
+                    message.error(e.response?.data?.message || 'Không thể hoàn tác booking');
                 }
             }
         });
@@ -135,10 +140,11 @@ const BookingListTab: React.FC<BookingListTabProps> = ({ isMobile }) => {
         {
             title: '', key: 'action', width: 50, align: 'center' as const,
             render: (_: any, record: any) => {
-                if (record.booking_status === 'CONFIRMED') {
+                if (canRevertBooking(canUpdate, record.booking_status)) {
                     return (
                         <Tooltip title="Chuyển về Chờ duyệt">
                             <Button
+                                aria-label="Hoàn tác booking"
                                 icon={<UndoOutlined />}
                                 size="small"
                                 danger

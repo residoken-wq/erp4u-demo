@@ -215,6 +215,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
+        setParameter: jest.fn().mockReturnThis(),
         execute: jest.fn(),
       };
       const productsMock = {

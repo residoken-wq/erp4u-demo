@@ -50,7 +50,7 @@ export class AuthService {
           try {
             const salt = await bcrypt.genSalt(10);
             const hashedPassword = await bcrypt.hash(pass, salt);
-            await this.usersService.updatePasswordHash(user.id, hashedPassword);
+            await this.usersService.updatePasswordHash(user.id, hashedPassword, user.password);
             this.logger.warn(
               `Legacy plaintext password detected for user ID ${user.id}; upgraded to bcrypt hash`,
             );
@@ -96,6 +96,7 @@ export class AuthService {
       group_id: user.group?.id,
       full_name: user.full_name,
       tid,
+      sv: user.session_version ?? 0,
     };
 
     return {
