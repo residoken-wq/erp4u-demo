@@ -20,8 +20,17 @@ import { InventorySamplesService } from './samples/inventory-samples.service';
 import { InventorySamplesController } from './samples/inventory-samples.controller';
 import { GoodsIssue } from './entities/goods-issue.entity';
 import { GoodsIssueItem } from './entities/goods-issue-item.entity';
+import { ProductionOrderReceiptAllocation } from './entities/production-order-receipt-allocation.entity';
+import { ProductionOrderIssueAllocation } from './entities/production-order-issue-allocation.entity';
 import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction } from './entities/supplier-transaction.entity';
+import { Warehouse } from './entities/warehouse.entity';
+import { InventoryVoucher } from './entities/inventory-voucher.entity';
+import { InventoryVoucherItem } from './entities/inventory-voucher-item.entity';
+import { WarehousesService } from './warehouses.service';
+import { WarehousesController } from './warehouses.controller';
+import { InventoryVouchersService } from './inventory-vouchers.service';
+import { InventoryVouchersController } from './inventory-vouchers.controller';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
@@ -43,8 +52,13 @@ import { AuthModule } from '../auth/auth.module';
       SampleTransactionItem,
       GoodsIssue,          // <--- MỚI: Phiếu xuất kho
       GoodsIssueItem,      // <--- MỚI: Chi tiết xuất kho
+      ProductionOrderReceiptAllocation,
+      ProductionOrderIssueAllocation,
       SupplierStock,
-      SupplierTransaction
+      SupplierTransaction,
+      Warehouse,
+      InventoryVoucher,
+      InventoryVoucherItem,
     ]),
     ProductsModule, // <--- Register ProductsModule
     AuthModule,
@@ -52,8 +66,23 @@ import { AuthModule } from '../auth/auth.module';
     forwardRef(() => import('../planning/planning.module').then(m => m.PlanningModule)),
     forwardRef(() => import('../sales/sales.module').then(m => m.SalesModule))
   ],
-  controllers: [InventoryController, InventorySamplesController],
-  providers: [InventoryService, InventorySamplesService],
-  exports: [InventoryService, InventorySamplesService],
+  controllers: [
+    InventoryController,
+    InventorySamplesController,
+    WarehousesController,
+    InventoryVouchersController,
+  ],
+  providers: [
+    InventoryService,
+    InventorySamplesService,
+    WarehousesService,
+    InventoryVouchersService,
+  ],
+  exports: [
+    InventoryService,
+    InventorySamplesService,
+    WarehousesService,
+    InventoryVouchersService,
+  ],
 })
 export class InventoryModule { }

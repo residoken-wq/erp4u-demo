@@ -90,7 +90,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         category: 'FINANCE',
         categoryName: 'Tài Chính & Thu Chi',
         tags: ['Tài chính', 'Ghi nhận đặt cọc và các đợt thu theo đơn'],
-        summary: 'Ghi từng khoản khách đã trả trên SO hoặc lưu nháp để xác nhận sau.',
+        summary: 'Lập hoặc duyệt phiếu thu theo SO, kể cả khi đơn đã hoàn thành và còn công nợ.',
         estimatedReadTime: '4 phút',
         updatedAt: '02/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
@@ -219,7 +219,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FIN-008-step-02-vi.png — /finance, nhân viên FINANCE:view
             {
                 title: '2. Kiểm tra Công nợ phải thu',
-                description: 'Trong “Công nợ phải thu”, tìm “Khách hàng” và đọc “Còn nợ”. Danh sách gộp theo khách hàng từ SO chưa trả hoặc trả một phần và bỏ báo giá, đơn đã hủy.',
+                description: 'Trong “Công nợ phải thu”, tìm “Khách hàng” và đọc “Còn nợ”. Danh sách gộp theo khách hàng từ SO chưa trả hoặc trả một phần và bỏ báo giá, đơn đã hủy. Với SO đã hoàn thành còn nợ, mở SO để lập hoặc duyệt phiếu thu theo FIN-006.',
             },
             {
                 title: '3. Kiểm tra Công nợ phải trả',
@@ -315,14 +315,14 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         category: 'FINANCE',
         categoryName: 'Tài Chính & Thu Chi',
         tags: ['Tài chính', 'Cập nhật thông tin và hạch toán giao dịch'],
-        summary: 'Sửa chứng từ đã lưu hoặc đánh dấu giao dịch để đưa vào Báo Cáo & Thống Kê.',
+        summary: 'Chỉnh sửa chứng từ còn đủ điều kiện hoặc đánh dấu giao dịch để đưa vào Báo Cáo & Thống Kê.',
         estimatedReadTime: '3 phút',
         updatedAt: '02/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
                 title: '1. Tìm giao dịch',
-                description: 'Trong “Tài chính (Thu/Chi)” (/finance), chọn tháng và đúng tab “Thu” hoặc “Chi”. Tại dòng cần sửa, bấm biểu tượng bút để mở “Cập nhật Giao Dịch”.',
+                description: 'Trong “Tài chính (Thu/Chi)” (/finance), chọn tháng và đúng tab “Thu” hoặc “Chi”. Phiếu thu đã duyệt không sửa được. Tại dòng còn cho phép sửa, bấm biểu tượng bút để mở “Cập nhật Giao Dịch”.',
             },
             // TODO(KH-014 screenshot): FIN-015-step-02-vi.png — /finance, nhân viên FINANCE:view, FINANCE:update
             {
@@ -361,6 +361,12 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'src/finance/finance.service.ts:202',
             'src/finance/finance.service.ts:229',
             'src/sales/sales.controller.ts:292',
+            'frontend/src/pages/FinancePage.tsx:509',
+            'src/sales/sales.controller.ts:285',
+            'frontend/src/components/SalesOrderDetail.tsx:1971',
+            'frontend/src/components/sales/SalesPayments.tsx:408',
+            'src/finance/finance.service.ts:239',
+            'src/finance/finance.service.ts:257',
         ],
         related: ['FIN-006', 'FIN-013', 'GLO-013'],
         title: 'Xóa phiếu nháp và kiểm tra số đã thanh toán',
@@ -380,7 +386,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Xóa khoản thu nháp thử nghiệm',
                 description: 'Tại dòng “Nháp (Chờ TT)”, chọn biểu tượng có chú thích “Xóa nháp”. Kiểm tra câu hỏi “Xóa đợt thanh toán nháp này?” rồi bấm “Xóa”. Khi thấy “Đã xóa đợt thanh toán nháp thành công!”, tải lại lịch sử để kiểm tra dòng đã biến mất.',
-                warning: 'Vì sao không xóa được giao dịch? Giao dịch đã hạch toán hoặc gắn với đơn bán/đơn mua đã hoàn thành (COMPLETED) hoặc đã hủy (CANCELLED) sẽ bị khóa xóa. Với chứng từ đã hoàn thành hoặc đã hạch toán, cần lập bút toán điều chỉnh mới thay vì xóa giao dịch cũ.',
+                warning: 'Kiểm tra mã SO và giao dịch trước khi xóa. Chỉ xóa phiếu thu nháp của SO còn cho phép xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành hoặc đã hủy bị khóa xóa. Nếu sai số liệu trên chứng từ đã hoàn thành hoặc giao dịch đã hạch toán, lập bút toán điều chỉnh mới.',
             },
             {
                 title: '3. Kiểm tra kết quả',

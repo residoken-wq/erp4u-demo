@@ -1,3 +1,17 @@
+export const PUBLIC_AUTH_PATH_RE = /^\/(?:forgot-password|reset-password|activate)\/?$/i;
+export const PUBLIC_PORTAL_PATH_RE = /^\/portal(?:\/|$)/i;
+
+export function isPublicAppRoute(pathname: string): boolean {
+  return PUBLIC_PORTAL_PATH_RE.test(pathname) || PUBLIC_AUTH_PATH_RE.test(pathname);
+}
+
+export function readAppSession(pathname: string, storage: Pick<Storage, 'getItem'>) {
+  if (isPublicAppRoute(pathname)) return null;
+  const token = storage.getItem('token');
+  const user = storage.getItem('user');
+  return token && user ? { user } : null;
+}
+
 export function clearStoredSession(): void {
   if (typeof localStorage !== 'undefined') {
     try {

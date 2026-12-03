@@ -202,5 +202,5 @@ export class PlanningController {
   @Perm('PRODUCTION', 'update')
   @Post(':id/confirm-bookings') confirmBookings(@Param('id') id: number, @Body('itemIds') itemIds?: number[]) { return this.planningSvc.confirmBookings(id, itemIds); }
   @Perm('PRODUCTION', 'update')
-  @Post('bookings/:itemId/revert') revertBooking(@Param('itemId') itemId: number) { return this.planningSvc.revertBooking(Number(itemId)); }
+  @Post('bookings/:itemId/revert') revertBooking(@Param('itemId', ParseIntPipe) itemId: number) { return this.planningSvc.revertBooking(itemId); }
 }

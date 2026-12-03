@@ -1,0 +1,620 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  InventoryVouchersService,
+  buildMasterKey,
+  buildStockKey,
+  computeStocktakeReconciliation,
+} from '../inventory-vouchers.service';
+import {
+  InventoryVoucherStatus,
+  InventoryVoucherType,
+} from '../entities/inventory-voucher.entity';
+
+describe('InventoryVouchersService — Stocktake (INV-021)', () => {
+  describe('computeStocktakeReconciliation (pure variance & Q5 movement detection)', () => {
+    it('distinguishes counted_quantity = 0 (counted) from null (uncounted)', () => {
+      const snapAt = new Date('2026-12-03T08:00:00Z');
+      const warehouseMap = new Map([
+        ['KHO_TP', { name: 'Kho Thành Phẩm', is_active: true }],
+      ]);
+      const warehouseStockMap = new Map([
+        [buildStockKey('KHO_TP', 'PRODUCT', 1), 10],
+        [buildStockKey('KHO_TP', 'PRODUCT', 2), 5],
+      ]);
+      const masterStockMap = new Map([
+        [
+          buildMasterKey('PRODUCT', 1),
+          { code: 'SP-01', name: 'Áo sơ mi', unit: 'cái', quantity_in_stock: 10 },
+        ],
+        [
+          buildMasterKey('PRODUCT', 2),
+          { code: 'SP-02', name: 'Quần tây', unit: 'cái', quantity_in_stock: 5 },
+        ],
+      ]);
+
+      const result = computeStocktakeReconciliation({
+        status: InventoryVoucherStatus.DRAFT,
+        voucherSnapshotAt: snapAt,
+        lines: [
+          {
+            warehouse_code: 'KHO_TP',
+            item_type: 'PRODUCT',
+            item_id: 1,
+            book_quantity: 10,
+            counted_quantity: 0,
+            unit_cost: 100000,
+            snapshot_at: snapAt,
+            snapshot_history_id: 50,
+          },
+          {
+            warehouse_code: 'KHO_TP',
+            item_type: 'PRODUCT',
+            item_id: 2,
+            book_quantity: 5,
+            counted_quantity: null,
+            unit_cost: 200000,
+            snapshot_at: snapAt,
+            snapshot_history_id: 51,
+          },
+        ],
+        warehouseStockMap,
+        masterStockMap,
+        latestHistoryMap: new Map([
+          [buildStockKey('KHO_TP', 'PRODUCT', 1), { max_id: 50, latest_at: snapAt }],
+          [buildStockKey('KHO_TP', 'PRODUCT', 2), { max_id: 51, latest_at: snapAt }],
+        ]),
+        warehouseMap,
+      });
+
+      expect(result.lines[0]).toMatchObject({
+        is_counted: true,
+        counted_quantity: 0,
+        variance_qty: -10,
+        variance_value: -1000000,
+        eligible: true,
+        conflict_reason: null,
+      });
+      expect(result.lines[1]).toMatchObject({
+        is_counted: false,
+        counted_quantity: null,
+        variance_qty: null,
+        eligible: false,
+      });
+      expect(result.lines[1].conflict_reason).toContain('Chưa nhập số đếm');
+      expect(result.summary.counted_lines).toBe(1);
+      expect(result.summary.uncounted_lines).toBe(1);
+      expect(result.summary.shortage_lines).toBe(1);
+      expect(result.summary.can_post).toBe(false);
+    });
+
+    it('detects movement after snapshot via live balance OR newer StockHistory even if net balance matches', () => {
+      const snapAt = new Date('2026-12-03T08:00:00Z');
+      const afterSnapAt = new Date('2026-12-03T08:15:00Z');
+      const warehouseMap = new Map([
+        ['KHO_NPL', { name: 'Kho Nguyên Phụ Liệu', is_active: true }],
+      ]);
+      const warehouseStockMap = new Map([
+        [buildStockKey('KHO_NPL', 'MATERIAL', 10), 12], // changed from 10 -> 12
+        [buildStockKey('KHO_NPL', 'MATERIAL', 11), 20], // same balance 20, but newer history id!
+      ]);
+      const masterStockMap = new Map([
+        [
+          buildMasterKey('MATERIAL', 10),
+          { code: 'NPL-10', name: 'Vải linen', unit: 'mét', quantity_in_stock: 12 },
+        ],
+        [
+          buildMasterKey('MATERIAL', 11),
+          { code: 'NPL-11', name: 'Nút áo', unit: 'hộp', quantity_in_stock: 20 },
+        ],
+      ]);
+
+      const result = computeStocktakeReconciliation({
+        status: InventoryVoucherStatus.DRAFT,
+        voucherSnapshotAt: snapAt,
+        lines: [
+          {
+            warehouse_code: 'KHO_NPL',
+            item_type: 'MATERIAL',
+            item_id: 10,
+            book_quantity: 10,
+            counted_quantity: 10,
+            snapshot_at: snapAt,
+            snapshot_history_id: 100,
+          },
+          {
+            warehouse_code: 'KHO_NPL',
+            item_type: 'MATERIAL',
+            item_id: 11,
+            book_quantity: 20,
+            counted_quantity: 20,
+            snapshot_at: snapAt,
+            snapshot_history_id: 105,
+          },
+        ],
+        warehouseStockMap,
+        masterStockMap,
+        latestHistoryMap: new Map([
+          [buildStockKey('KHO_NPL', 'MATERIAL', 10), { max_id: 101, latest_at: afterSnapAt }],
+          [buildStockKey('KHO_NPL', 'MATERIAL', 11), { max_id: 106, latest_at: afterSnapAt }],
+        ]),
+        warehouseMap,
+      });
+
+      expect(result.lines[0].has_moved_after_snapshot).toBe(true);
+      expect(result.lines[1].has_moved_after_snapshot).toBe(true);
+      expect(result.summary.changed_after_snapshot_lines).toBe(2);
+      expect(result.summary.can_post).toBe(false);
+    });
+
+    it('ignores DB clock skew when snapshot_history_id matches latestHistoryId and liveQty === bookQty', () => {
+      const snapAt = new Date('2026-12-03T08:00:00.000Z');
+      const dbClockAheadAt = new Date('2026-12-03T08:00:02.000Z'); // DB clock 2s ahead of app clock
+      const warehouseMap = new Map([
+        ['KHO_TP', { name: 'Kho Thành Phẩm', is_active: true }],
+      ]);
+
+      const result = computeStocktakeReconciliation({
+        status: InventoryVoucherStatus.DRAFT,
+        voucherSnapshotAt: snapAt,
+        lines: [
+          {
+            warehouse_code: 'KHO_TP',
+            item_type: 'PRODUCT',
+            item_id: 1,
+            book_quantity: 10,
+            counted_quantity: 10,
+            snapshot_at: snapAt,
+            snapshot_history_id: 50,
+          },
+          {
+            warehouse_code: 'KHO_TP',
+            item_type: 'PRODUCT',
+            item_id: 2,
+            book_quantity: 5,
+            counted_quantity: 5,
+            snapshot_at: snapAt,
+            snapshot_history_id: null, // fallback to timestamp when null
+          },
+        ],
+        warehouseStockMap: new Map([
+          [buildStockKey('KHO_TP', 'PRODUCT', 1), 10],
+          [buildStockKey('KHO_TP', 'PRODUCT', 2), 5],
+        ]),
+        masterStockMap: new Map([
+          [buildMasterKey('PRODUCT', 1), { code: 'SP-01', name: 'SP 1', unit: 'cái', quantity_in_stock: 10 }],
+          [buildMasterKey('PRODUCT', 2), { code: 'SP-02', name: 'SP 2', unit: 'cái', quantity_in_stock: 5 }],
+        ]),
+        latestHistoryMap: new Map([
+          [buildStockKey('KHO_TP', 'PRODUCT', 1), { max_id: 50, latest_at: dbClockAheadAt }],
+          [buildStockKey('KHO_TP', 'PRODUCT', 2), { max_id: 51, latest_at: dbClockAheadAt }],
+        ]),
+        warehouseMap,
+      });
+
+      expect(result.lines[0].has_moved_after_snapshot).toBe(false);
+      expect(result.lines[0].eligible).toBe(true);
+      expect(result.lines[1].has_moved_after_snapshot).toBe(true);
+    });
+  });
+
+  describe('Stocktake lifecycle: snapshot, count, Q5 reject, resnapshot & atomic post', () => {
+    function setupStocktakeHarness() {
+      const t0 = new Date(Date.now() - 60_000);
+      const state = {
+        vouchers: [] as any[],
+        items: [] as any[],
+        nextVoucherId: 1,
+        nextItemId: 1,
+        products: [
+          { id: 1, sku: 'SP-01', name: 'Áo thun', unit: 'cái', category: 'Ao', cost_price: 50000, quantity_in_stock: 10, is_active: true },
+          { id: 2, sku: 'SP-02', name: 'Quần jean', unit: 'cái', category: 'Quan', cost_price: 120000, quantity_in_stock: 8, is_active: true },
+          { id: 3, sku: 'SP-03', name: 'Áo khoác', unit: 'cái', category: 'Ao', cost_price: 200000, quantity_in_stock: 5, is_active: true },
+        ],
+        materials: [
+          { id: 10, code: 'NPL-01', name: 'Vải cotton', unit: 'mét', category: 'Vai', cost_price: 30000, cost_per_unit: 30000, quantity_in_stock: 100 },
+        ],
+        stocks: new Map<string, number>([
+          [buildStockKey('KHO_TP', 'PRODUCT', 1), 10],
+          [buildStockKey('KHO_TP', 'PRODUCT', 2), 8],
+          [buildStockKey('KHO_TP', 'PRODUCT', 3), 5],
+        ]),
+        histories: [
+          { id: 10, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, created_at: t0 },
+          { id: 11, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 2, created_at: t0 },
+          { id: 12, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 3, created_at: t0 },
+        ] as any[],
+      };
+
+      const cloneVoucherWithItems = (v: any) => ({
+        ...v,
+        items: state.items
+          .filter((i) => i.voucher_id === v.id)
+          .sort((a, b) => a.line_no - b.line_no)
+          .map((i) => ({ ...i })),
+      });
+
+      const txVRepo = {
+        create: jest.fn((data: any) => ({ ...data })),
+        save: jest.fn(async (v: any) => {
+          if (!v.id) {
+            const created = { ...v, id: state.nextVoucherId++, created_at: new Date(), updated_at: new Date() };
+            state.vouchers.push(created);
+            return created;
+          }
+          const idx = state.vouchers.findIndex((x) => x.id === v.id);
+          if (idx >= 0) {
+            state.vouchers[idx] = { ...state.vouchers[idx], ...v, updated_at: new Date() };
+            return state.vouchers[idx];
+          }
+          state.vouchers.push(v);
+          return v;
+        }),
+        findOne: jest.fn(async ({ where }: any) => {
+          if (where?.id) return state.vouchers.find((v) => v.id === where.id) || null;
+          if (where?.code) return state.vouchers.find((v) => v.code === where.code) || null;
+          return null;
+        }),
+        findOneOrFail: jest.fn(async ({ where }: any) => {
+          const found = state.vouchers.find((v) => v.id === where.id);
+          if (!found) throw new Error('Not found');
+          return cloneVoucherWithItems(found);
+        }),
+      };
+
+      const txItemRepo = {
+        create: jest.fn((data: any) => ({ ...data })),
+        save: jest.fn(async (arr: any[]) => {
+          for (const item of arr) {
+            if (!item.id) {
+              const created = { ...item, id: state.nextItemId++ };
+              state.items.push(created);
+            } else {
+              const idx = state.items.findIndex((x) => x.id === item.id);
+              if (idx >= 0) state.items[idx] = { ...state.items[idx], ...item };
+            }
+          }
+          return arr;
+        }),
+        find: jest.fn(async ({ where, order }: any) => {
+          let rows = state.items.filter((i) => !where?.voucher_id || i.voucher_id === where.voucher_id);
+          if (order?.line_no === 'ASC') {
+            rows = [...rows].sort((a, b) => a.line_no - b.line_no);
+          } else {
+            rows = [...rows].sort((a, b) => a.item_id - b.item_id);
+          }
+          return rows.map((r) => ({ ...r }));
+        }),
+        delete: jest.fn(async ({ voucher_id }: any) => {
+          state.items = state.items.filter((i) => i.voucher_id !== voucher_id);
+        }),
+      };
+
+      const txStockRepo = {
+        find: jest.fn(async ({ where }: any) => {
+          const whList = Array.isArray(where?.warehouse_code?.value)
+            ? where.warehouse_code.value
+            : where?.warehouse_code
+              ? [where.warehouse_code]
+              : [];
+          const out: any[] = [];
+          for (const [key, qty] of state.stocks.entries()) {
+            const [wh, itemType, itemId] = key.split('::');
+            if (whList.length === 0 || whList.includes(wh)) {
+              out.push({ warehouse_code: wh, item_type: itemType, item_id: Number(itemId), quantity: qty });
+            }
+          }
+          return out;
+        }),
+        findOne: jest.fn(async ({ where }: any) => {
+          const key = buildStockKey(where.warehouse_code, where.item_type, where.item_id);
+          const qty = state.stocks.get(key);
+          return qty !== undefined ? { ...where, quantity: qty } : null;
+        }),
+      };
+
+      const txHistoryRepo = {
+        find: jest.fn(async () => state.histories.map((h) => ({ ...h }))),
+        findOne: jest.fn(async ({ where }: any) => {
+          const matching = state.histories
+            .filter(
+              (h) =>
+                h.warehouse === where.warehouse &&
+                h.item_type === where.item_type &&
+                h.item_id === where.item_id,
+            )
+            .sort((a, b) => b.id - a.id);
+          return matching[0] || null;
+        }),
+      };
+
+      const txProductRepo = {
+        find: jest.fn(async ({ where }: any) => {
+          if (where?.id?.value) {
+            return state.products.filter((p) => where.id.value.includes(p.id));
+          }
+          return state.products;
+        }),
+        findOne: jest.fn(async ({ where }: any) => state.products.find((p) => p.id === where.id) || null),
+      };
+
+      const txMaterialRepo = {
+        find: jest.fn(async ({ where }: any) => {
+          if (where?.id?.value) {
+            return state.materials.filter((m) => where.id.value.includes(m.id));
+          }
+          return state.materials;
+        }),
+        findOne: jest.fn(async ({ where }: any) => state.materials.find((m) => m.id === where.id) || null),
+      };
+
+      const txWarehouseRepo = {
+        find: jest.fn(async () => [{ code: 'KHO_TP', name: 'Kho Thành Phẩm', is_active: true, allowed_types: ['PRODUCT'] }]),
+      };
+
+      const manager: any = {
+        getRepository: jest.fn((entity: any) => {
+          const name = entity?.name || '';
+          if (name === 'InventoryVoucher') return txVRepo;
+          if (name === 'InventoryVoucherItem') return txItemRepo;
+          if (name === 'InventoryStock') return txStockRepo;
+          if (name === 'StockHistory') return txHistoryRepo;
+          if (name === 'Product') return txProductRepo;
+          if (name === 'Material') return txMaterialRepo;
+          if (name === 'Warehouse') return txWarehouseRepo;
+          throw new Error(`Unexpected repo ${name}`);
+        }),
+      };
+
+      const voucherRepo: any = {
+        findOne: jest.fn(async ({ where }: any) => {
+          const found = state.vouchers.find(
+            (v) =>
+              (where?.id && v.id === where.id) ||
+              (where?.code && v.code === where.code),
+          );
+          return found ? cloneVoucherWithItems(found) : null;
+        }),
+        manager: {
+          transaction: jest.fn(async (cb: (m: any) => Promise<any>) => {
+            const vSnap = state.vouchers.map((v) => ({ ...v }));
+            const iSnap = state.items.map((i) => ({ ...i }));
+            try {
+              return await cb(manager);
+            } catch (err) {
+              state.vouchers = vSnap;
+              state.items = iSnap;
+              throw err;
+            }
+          }),
+        },
+      };
+
+      const inventoryService: any = {
+        adjustStock: jest.fn(async () => ({ id: 999 })),
+      };
+      const warehousesService: any = {
+        assertActiveWarehouse: jest.fn(async (code: string) => ({
+          id: 1,
+          code,
+          name: 'Kho Thành Phẩm',
+          is_active: true,
+          allowed_types: ['PRODUCT'],
+        })),
+      };
+
+      const service = new InventoryVouchersService(
+        voucherRepo,
+        {} as any,
+        txStockRepo as any,
+        txHistoryRepo as any,
+        txWarehouseRepo as any,
+        txProductRepo as any,
+        txMaterialRepo as any,
+        inventoryService,
+        warehousesService,
+      );
+
+      return { service, state, manager, inventoryService };
+    }
+
+    it('creates a COUNT voucher by CATEGORY scope and captures book_quantity + snapshot_at + snapshot_history_id', async () => {
+      const { service } = setupStocktakeHarness();
+
+      const voucher = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          effective_date: '2026-12-03',
+          scope_type: 'CATEGORY',
+          scope_category: 'Ao',
+        },
+        { id: 5, name: 'Thủ kho Lan' },
+      );
+
+      expect(voucher.voucher_type).toBe(InventoryVoucherType.COUNT);
+      expect(voucher.code).toMatch(/^KK-/);
+      expect(voucher.snapshot_at).toBeTruthy();
+      expect(voucher.items).toHaveLength(2); // SP-01 and SP-03 only
+      expect(voucher.items[0]).toMatchObject({
+        item_code: 'SP-01',
+        book_quantity: 10,
+        counted_quantity: null,
+        snapshot_history_id: 10,
+      });
+      expect(voucher.items[1]).toMatchObject({
+        item_code: 'SP-03',
+        book_quantity: 5,
+        counted_quantity: null,
+        snapshot_history_id: 12,
+      });
+    });
+
+    it('rejects posting if any line is uncounted (null), but allows counted_quantity = 0', async () => {
+      const { service, inventoryService } = setupStocktakeHarness();
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CATEGORY',
+          scope_category: 'Ao',
+        },
+        { id: 5, name: 'Thủ kho Lan' },
+      );
+
+      // Only count first line to 0, leave second line null
+      await service.updateCounts(
+        created.id,
+        {
+          items: [
+            { item_type: 'PRODUCT', item_id: 1, counted_quantity: 0 },
+          ],
+        },
+        { id: 6, name: 'Nhân viên Kiểm' },
+      );
+
+      await expect(
+        service.post(created.id, { id: 7, name: 'Trưởng kho Hùng' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('blocks posting atomically and demands recount when stock moved after snapshot (Q5), then succeeds after resnapshot + recount', async () => {
+      const { service, state, manager, inventoryService } = setupStocktakeHarness();
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CATEGORY',
+          scope_category: 'Ao',
+        },
+        { id: 5, name: 'Thủ kho Lan' },
+      );
+
+      // Enter counts: SP-01 = 12 (+2), SP-03 = 3 (-2)
+      const counted = await service.updateCounts(
+        created.id,
+        {
+          items: [
+            { item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+            { item_type: 'PRODUCT', item_id: 3, counted_quantity: 3 },
+          ],
+        },
+        { id: 6, name: 'Nhân viên Kiểm' },
+      );
+      expect(counted.counted_by).toBe('Nhân viên Kiểm');
+      expect(counted.counted_by_id).toBe(6);
+
+      // Concurrent stock movement happens on SP-03 after snapshot!
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      state.stocks.set(buildStockKey('KHO_TP', 'PRODUCT', 3), 4);
+      state.histories.push({
+        id: 13,
+        warehouse: 'KHO_TP',
+        item_type: 'PRODUCT',
+        item_id: 3,
+        created_at: new Date(),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 15));
+
+      await expect(
+        service.post(created.id, { id: 7, name: 'Trưởng kho Hùng' }),
+      ).rejects.toThrow(ConflictException);
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+      expect(state.vouchers[0].status).toBe(InventoryVoucherStatus.DRAFT);
+
+      // Re-snapshot changed line only -> SP-03 book_quantity becomes 4, counted_quantity reset to null; SP-01 stays 12!
+      const resnapped = await service.resnapshot(
+        created.id,
+        { only_changed: true },
+        { id: 6, name: 'Nhân viên Kiểm' },
+      );
+      expect(resnapped.refreshed_count).toBe(1);
+      const sp01Line = resnapped.voucher.items.find((i) => i.item_id === 1);
+      const sp03Line = resnapped.voucher.items.find((i) => i.item_id === 3);
+      expect(sp01Line?.counted_quantity).toBe(12);
+      expect(sp03Line?.book_quantity).toBe(4);
+      expect(sp03Line?.counted_quantity).toBeNull();
+
+      // Re-count SP-03 as 2 (variance = -2)
+      await service.updateCounts(
+        created.id,
+        {
+          items: [{ item_type: 'PRODUCT', item_id: 3, counted_quantity: 2 }],
+        },
+        { id: 6, name: 'Nhân viên Kiểm' },
+      );
+
+      const posted = await service.post(created.id, { id: 7, name: 'Trưởng kho Hùng' });
+      expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      expect(posted.voucher.posted_by).toBe('Trưởng kho Hùng');
+      expect(posted.voucher.counted_by).toBe('Nhân viên Kiểm');
+      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(2);
+      expect(inventoryService.adjustStock).toHaveBeenNthCalledWith(
+        1,
+        'IMPORT',
+        'PRODUCT',
+        1,
+        2,
+        created.code,
+        expect.stringContaining('Kiểm kê kho'),
+        'KHO_TP',
+        'Trưởng kho Hùng',
+        manager,
+      );
+      expect(inventoryService.adjustStock).toHaveBeenNthCalledWith(
+        2,
+        'EXPORT',
+        'PRODUCT',
+        3,
+        2,
+        created.code,
+        expect.stringContaining('Kiểm kê kho'),
+        'KHO_TP',
+        'Trưởng kho Hùng',
+        manager,
+      );
+
+      // Double-post blocked
+      await expect(
+        service.post(created.id, { id: 7, name: 'Trưởng kho Hùng' }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('preserves prev.unit_cost on COUNT update when omitted and refreshes unit_cost from master on resnapshot', async () => {
+      const { service, state } = setupStocktakeHarness();
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CUSTOM',
+          items: [{ warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1 }],
+        },
+        { id: 5, name: 'Thủ kho Lan' },
+      );
+      expect(created.items[0].unit_cost).toBe(50000);
+
+      // Master cost_price changes AFTER snapshot
+      state.products[0].cost_price = 75000;
+
+      // Update COUNT without unit_cost -> preserves snapshotted unit_cost (50000)
+      const updated = await service.update(
+        created.id,
+        {
+          items: [{ warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, counted_quantity: 9 }],
+        },
+        { id: 5, name: 'Thủ kho Lan' },
+      );
+      expect(updated.items[0].unit_cost).toBe(50000);
+      expect(updated.items[0].total_value).toBe(-50000);
+
+      // Resnapshot refreshes book_quantity AND updates unit_cost to current master cost_price (75000)
+      const resnapped = await service.resnapshot(
+        created.id,
+        { only_changed: false },
+        { id: 5, name: 'Thủ kho Lan' },
+      );
+      expect(resnapped.refreshed_count).toBe(1);
+      expect(resnapped.voucher.items[0].unit_cost).toBe(75000);
+    });
+  });
+});

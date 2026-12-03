@@ -73,18 +73,6 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
         update: jest.fn(async () => ({ affected: 1 })),
       },
     };
-    mockGoodsIssueRepo.manager.transaction = async callback => callback({
-      getRepository: entity => ({
-        GoodsIssue: mockGoodsIssueRepo,
-        GoodsIssueItem: mockGiItemRepo,
-        Material: mockMaterialRepo,
-        Product: mockProductRepo,
-        InventoryStock: mockStockRepo,
-        StockHistory: mockHistoryRepo,
-        SupplierStock: mockSupplierStockRepo,
-        SupplierTransaction: mockSupplierTxRepo,
-      })[entity.name],
-    });
     mockGiItemRepo = {
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (i) => i),
@@ -443,6 +431,184 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       await (service as any).updatePODeliveryStatus(50);
 
       expect(mockPoRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('P0-INV-FIX: unified outsourcing issue, lock order, and per-order receipts', () => {
+    it('createConfirmedProductionIssue (OUTSOURCING) executes adjustStock + adjustSupplierStock(RECEIVE_NPL) + finance expense', async () => {
+      const lockOrder: string[] = [];
+      const txStockRepo: any = {
+        findOne: jest.fn(async () => {
+          lockOrder.push('STOCK');
+          return { item_type: 'MATERIAL', item_id: 50, warehouse_code: 'KHO_NPL', quantity: 200 };
+        }),
+        create: jest.fn((d: any) => ({ ...d })),
+        save: jest.fn(async (d: any) => d),
+        find: jest.fn(async () => [{ warehouse_code: 'KHO_NPL', quantity: 140 }]),
+      };
+      const txMaterialRepo: any = {
+        findOne: jest.fn(async ({ where, lock }: any) => {
+          if (lock) lockOrder.push(`MASTER:MATERIAL:${where.id}`);
+          return { id: where.id, code: 'NPL-50', cost_price: 20000, quantity_in_stock: 200 };
+        }),
+        update: jest.fn(async () => ({ affected: 1 })),
+      };
+      const txHistoryRepo: any = {
+        create: jest.fn((d: any) => ({ ...d })),
+        save: jest.fn(async (d: any) => ({ id: 1, ...d })),
+      };
+      const txGiRepo: any = {
+        findOne: jest.fn(async () => null),
+        create: jest.fn((d: any) => ({ ...d })),
+        save: jest.fn(async (d: any) => ({ id: 300, ...d })),
+      };
+      const txGiItemRepo: any = {
+        create: jest.fn((d: any) => ({ ...d })),
+        save: jest.fn(async (items: any[]) => items),
+      };
+      const txSupStockRepo: any = {
+        findOne: jest.fn(async () => null),
+        create: jest.fn((d: any) => ({ ...d })),
+        save: jest.fn(async (d: any) => d),
+      };
+      const txSupTxRepo: any = {
+        create: jest.fn((d: any) => ({ ...d })),
+        save: jest.fn(async (d: any) => d),
+      };
+      const txSupplierRepo: any = {
+        findOne: jest.fn(async () => ({ id: 5, name: 'Xưởng Gia Công Demo' })),
+      };
+
+      const txManager: any = {
+        findOne: jest.fn(async () => ({ id: 25, status: PfoStatus.MATERIAL_PREP, sales_order_id: 88 })),
+        update: jest.fn(async () => ({ affected: 1 })),
+        getRepository: jest.fn((entity: any) => {
+          const name = entity?.name || '';
+          if (name === 'InventoryStock') return txStockRepo;
+          if (name === 'Material') return txMaterialRepo;
+          if (name === 'Product') return { findOne: jest.fn() };
+          if (name === 'StockHistory') return txHistoryRepo;
+          if (name === 'GoodsIssue') return txGiRepo;
+          if (name === 'GoodsIssueItem') return txGiItemRepo;
+          if (name === 'SupplierStock') return txSupStockRepo;
+          if (name === 'SupplierTransaction') return txSupTxRepo;
+          if (name === 'Supplier') return txSupplierRepo;
+          throw new Error(`Unexpected repo ${name}`);
+        }),
+      };
+
+      mockPlanningService.findOne.mockResolvedValueOnce({
+        id: 25,
+        code: 'PFO-25',
+        sales_order: { order_code: 'SO-25', items: [{ quantity: 10 }] },
+      });
+
+      const gi = await service.createConfirmedProductionIssue(
+        {
+          productionOrderId: 1,
+          productionOrderCode: 'LSX-GC-01',
+          pfoId: 25,
+          supplierId: 5,
+          type: GoodsIssueType.OUTSOURCING,
+          updatedBy: 'Planner Demo',
+          items: [{ material_id: 50, quantity: 60 }],
+        },
+        txManager,
+      );
+
+      expect(gi?.status).toBe(GoodsIssueStatus.CONFIRMED);
+      // Lock order is strictly Master before Stock
+      expect(lockOrder).toEqual(['MASTER:MATERIAL:50', 'STOCK']);
+      // Supplier stock credited with RECEIVE_NPL
+      expect(txSupStockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ supplier_id: 5, material_id: 50, quantity: 60 }),
+      );
+      expect(txSupTxRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          supplier_id: 5,
+          material_id: 50,
+          type: 'RECEIVE_NPL',
+          quantity: 60,
+          reference_code: 'PXK-LSX-GC-01',
+        }),
+      );
+      // Finance expense GOODS_ISSUE_NPL recorded
+      expect(mockFinanceService.createTransaction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'EXPENSE',
+          amount: 1200000,
+          reference_code: 'PXK-LSX-GC-01',
+          reference_type: 'GOODS_ISSUE_NPL',
+        }),
+        txManager,
+      );
+    });
+
+    it('findReceiptsAndImportsForProductionOrder excludes already-linked receipts and drops loose note substring matching', async () => {
+      const qb: any = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([
+          {
+            id: 77,
+            code: 'PNK-01',
+            status: GoodsReceiptStatus.COMPLETED,
+            items: [{ product_id: 10, quantity: 50 }],
+          },
+          {
+            id: 78,
+            code: 'PNK-02',
+            status: GoodsReceiptStatus.COMPLETED,
+            items: [{ product_id: 10, quantity: 50 }],
+          },
+        ]),
+      };
+      mockPoRepo.find = jest.fn().mockResolvedValue([{ id: 9, pfo_id: 5 }]);
+      mockReceiptRepo.createQueryBuilder = jest.fn().mockReturnValue(qb);
+      mockHistoryRepo.find = jest.fn().mockResolvedValue([]);
+
+      const res = await service.findReceiptsAndImportsForProductionOrder({
+        productionOrderId: 2,
+        productionOrderCode: 'LSX-01',
+        productId: 10,
+        pfoId: 5,
+        excludeReceiptIds: [77],
+      });
+
+      expect(res.completedReceipts.map((r) => r.id)).toEqual([78]);
+      // Ensure ID-based filtering (items.production_order_id, r.production_order_id, r.pfo_id, r.po_id) with NO loose ILIKE note filter
+      expect(qb.andWhere).toHaveBeenCalledTimes(1);
+      const [whereSql, whereParams] = qb.andWhere.mock.calls[0];
+      expect(whereSql).toContain('items.production_order_id = :productionOrderId');
+      expect(whereSql).toContain('r.po_id IN (:...poIds)');
+      expect(whereSql).not.toContain('ILIKE');
+      expect(whereSql).toContain('r.note ~* :legacyOrderCodePattern');
+      expect(whereParams).toEqual({
+        productionOrderId: 2, pfoId: 5, poIds: [9],
+        legacyOrderCodePattern: '(^|[^A-Za-z0-9_-])LSX-01([^A-Za-z0-9_-]|$)',
+      });
+
+      // A standalone order uses its ID and the same bounded token matcher.
+      mockPoRepo.find.mockResolvedValueOnce([]);
+      qb.getMany.mockResolvedValueOnce([]);
+      mockReceiptRepo.createQueryBuilder.mockClear();
+      qb.andWhere.mockClear();
+      const standalone = await service.findReceiptsAndImportsForProductionOrder({
+        productionOrderId: 3,
+        productionOrderCode: 'LSX-01',
+        productId: 10,
+        pfoId: null,
+        excludeReceiptIds: [],
+      });
+      expect(standalone.completedReceipts).toEqual([]);
+      expect(qb.andWhere).toHaveBeenCalledTimes(1);
+      expect(qb.andWhere.mock.calls[0][0]).not.toContain('ILIKE');
+      expect(qb.andWhere.mock.calls[0][0]).toContain('r.note ~* :legacyOrderCodePattern');
+      expect(qb.andWhere.mock.calls[0][1]).toEqual({
+        productionOrderId: 3, legacyOrderCodePattern: '(^|[^A-Za-z0-9_-])LSX-01([^A-Za-z0-9_-]|$)',
+      });
     });
   });
 });

@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException, UnauthorizedException, Inject, forwardRef, Optional } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Not, Raw, Repository } from 'typeorm';
 import { User } from './entities/user.entity';
@@ -9,11 +10,16 @@ import { DemoModeService } from '../common/services/demo-mode.service';
 import { UsageService } from '../common/packages/usage.service';
 import { UserQuotaService } from './user-quota.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
+import { TenantContext } from '../common/tenancy/tenant-context';
 import * as bcrypt from 'bcrypt';
 
 export function assertNewPassword(newPass: unknown): asserts newPass is string {
   if (!newPass || typeof newPass !== 'string' || newPass.length < 8) {
     throw new BadRequestException('Mật khẩu mới phải có ít nhất 8 ký tự');
+  }
+  // bcrypt's input limit is in bytes.
+  if (Buffer.byteLength(newPass, 'utf8') > 72) {
+    throw new BadRequestException('Mật khẩu mới không được vượt quá 72 byte UTF-8.');
   }
 }
 
@@ -29,6 +35,7 @@ export class UsersService {
     @Optional() private readonly usageService?: UsageService,
     @Optional() private readonly quotaService?: UserQuotaService,
     @Optional() private readonly dataSource?: DataSource,
+    @Optional() private readonly jwtService?: JwtService,
   ) {
   }
 
@@ -192,7 +199,7 @@ export class UsersService {
     let user: User | null = null;
     if (typeof this.userRepo.createQueryBuilder === 'function') {
       user = await this.userRepo.createQueryBuilder('user')
-        .addSelect('user.password')
+        .addSelect(['user.password', 'user.session_version'])
         .leftJoinAndSelect('user.group', 'group')
         .where('user.id = :id', { id })
         .getOne();
@@ -243,8 +250,32 @@ export class UsersService {
       }
     }
 
-    await this.updatePasswordHash(id, await bcrypt.hash(newPass, 10));
-    const { password, ...profile } = user;
+    const isSelf = actor ? Number(id) === Number(actor.id) : false;
+    const passwordHash = await bcrypt.hash(newPass, 10);
+    const result = await this.userRepo.createQueryBuilder().update()
+      .set({
+        password: passwordHash,
+        password_reset_hash: null,
+        password_reset_expires_at: null,
+        session_version: () => '"session_version" + 1',
+      })
+      .where(isSelf ? { id, password: user.password, session_version: user.session_version } : { id })
+      .returning(['session_version'])
+      .execute();
+    const written = result.raw[0];
+    if (!written) throw new BadRequestException('Thông tin tài khoản đã thay đổi. Vui lòng thử lại.');
+    const { password, session_version: _sv, ...profile } = user;
+    if (isSelf && this.jwtService) {
+      const access_token = this.jwtService.sign({
+        username: user.username,
+        sub: user.id,
+        group_id: user.group?.id ?? user.group_id,
+        full_name: user.full_name,
+        tid: TenantContext.current().tenantId,
+        sv: written.session_version,
+      });
+      return { ...profile, access_token };
+    }
     return profile;
   }
 
@@ -383,11 +414,17 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id }, relations: ['group', 'group.permissions'] });
   }
 
-  async updatePasswordHash(userId: number, passwordHash: string, previousPassword?: string): Promise<void> {
-    await this.userRepo.update(previousPassword === undefined ? userId : { id: userId, password: previousPassword }, {
+  async updatePasswordHash(
+    userId: number,
+    passwordHash: string,
+    previousPassword?: string,
+  ): Promise<void> {
+    const criteria = previousPassword === undefined ? userId : { id: userId, password: previousPassword };
+    const values: Record<string, any> = {
       password: passwordHash,
       password_reset_hash: null,
       password_reset_expires_at: null,
-    });
+    };
+    await this.userRepo.update(criteria, values);
   }
 }

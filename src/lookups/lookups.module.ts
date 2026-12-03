@@ -12,6 +12,7 @@ import { Material } from '../materials/material.entity';
 import { Project } from '../projects/entities/project.entity';
 import { Task } from '../tasks/task.entity';
 import { CashAccount } from '../finance/entities/cash-account.entity';
+import { Warehouse } from '../inventory/entities/warehouse.entity';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { CashAccount } from '../finance/entities/cash-account.entity';
       Project,
       Task,
       CashAccount,
+      Warehouse,
     ]),
   ],
   controllers: [LookupsController],

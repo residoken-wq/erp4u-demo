@@ -112,6 +112,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
         evidence: [
             'frontend/src/config/packages.ts:25',
+            "frontend/src/App.tsx:265",
+            "frontend/src/App.tsx:312",
         ],
         related: ["WEB-001","WEB-002"],
         steps: [
@@ -172,6 +174,8 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
         evidence: [
             'src/website/entities/blog-post.entity.ts:40',
+            "src/system/system.controller.ts:104",
+            "src/auth/permission-catalog.ts:30",
         ],
         related: ["WEB-005"],
         steps: [
@@ -323,6 +327,9 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         evidence: [
             'src/website/entities/blog-post.entity.ts:77',
             'src/website/entities/web-project.entity.ts:59',
+            "src/website/entities/blog-post.entity.ts:74",
+            "src/website/entities/blog-post.entity.ts:77",
+            "src/website/entities/product-website-config.entity.ts:5",
         ],
         related: ["WEB-005","WEB-008"],
         steps: [

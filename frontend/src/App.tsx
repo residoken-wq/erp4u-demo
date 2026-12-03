@@ -16,6 +16,7 @@ import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
+import { isPublicAppRoute, readAppSession } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
 import PackageLockedPage from './pages/PackageLockedPage';
@@ -66,6 +67,9 @@ const LoginPage = React.lazy(() => import('./pages/LoginPage'));
 const PasswordResetPage = React.lazy(() => import('./pages/PasswordResetPage'));
 const ActivatePage = React.lazy(() => import('./pages/ActivatePage'));
 const InventoryPage = React.lazy(() => import('./pages/InventoryPage'));
+const WarehousesPage = React.lazy(() => import('./pages/inventory/WarehousesPage'));
+const OpeningStockPage = React.lazy(() => import('./pages/inventory/OpeningStockPage'));
+const StocktakePage = React.lazy(() => import('./pages/inventory/StocktakePage'));
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
 const DeliveriesManagementPage = React.lazy(() => import('./pages/DeliveriesManagementPage'));
 const FinancePage = React.lazy(() => import('./pages/FinancePage'));
@@ -138,7 +142,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Fetch alert summary for menu badge
     useEffect(() => {
-        if (!isAuthenticated || !isEnabled(PackageKey.AI)) return;
+        if (!isAuthenticated || (typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname)) || !isEnabled(PackageKey.AI)) return;
         const fetchAlertSummary = () => {
             api.get('/alerts/summary')
                 .then((res) => {
@@ -176,10 +180,13 @@ const AppShell: React.FC<AppShellProps> = ({
 
     const handleChangePass = async (values: any) => {
         try {
-            await api.post(`/users/${currentUser?.id}/change-password`, {
+            const res = await api.post(`/users/${currentUser?.id}/change-password`, {
                 current_password: values.current_password,
                 password: values.password,
             });
+            if (res?.data?.access_token) {
+                localStorage.setItem('token', res.data.access_token);
+            }
             message.success('Đổi mật khẩu thành công');
             setIsChangePassOpen(false);
             passForm.resetFields();
@@ -195,13 +202,10 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Check Token & Load Permissions
     useEffect(() => {
-        if (/^\/(?:forgot-password|reset-password)\/?$/i.test(window.location.pathname)) return;
-        const token = localStorage.getItem('token');
-        const userStr = localStorage.getItem('user');
-
-        if (token && userStr) {
+        const session = readAppSession(window.location.pathname, localStorage);
+        if (session) {
             try {
-                const user = JSON.parse(userStr);
+                const user = JSON.parse(session.user);
                 setIsAuthenticated(true);
                 setCurrentUser(user);
                 const perms = user.permissions || [];
@@ -336,6 +340,9 @@ const AppShell: React.FC<AppShellProps> = ({
             if (isRouteEnabled('/suppliers')) invChildren.push(getItem(<Link to="/suppliers">Nhà cung cấp (NPL)</Link>, 'supp'));
             if (isRouteEnabled('/manufacturers')) invChildren.push(getItem(<Link to="/manufacturers">Nhà gia công</Link>, 'manu'));
             if (isRouteEnabled('/inventory')) invChildren.push(getItem(<Link to="/inventory">Nhập xuất kho</Link>, '4'));
+            if (isRouteEnabled('/inventory/warehouses')) invChildren.push(getItem(<Link to="/inventory/warehouses">Danh mục kho</Link>, 'inv_warehouses'));
+            if (isRouteEnabled('/inventory/opening-stock')) invChildren.push(getItem(<Link to="/inventory/opening-stock">Tồn đầu kỳ</Link>, 'inv_opening_stock'));
+            if (isRouteEnabled('/inventory/stocktake')) invChildren.push(getItem(<Link to="/inventory/stocktake">Kiểm kê kho</Link>, 'inv_stocktake'));
             if (isRouteEnabled('/inventory/samples')) invChildren.push(getItem(<Link to="/inventory/samples">Kho hàng mẫu</Link>, 'inv_samples'));
             if (isRouteEnabled('/inventory/deliveries')) invChildren.push(getItem(<Link to="/inventory/deliveries">Giao nhận</Link>, 'inv_deliveries'));
             if (invChildren.length > 0) {
@@ -612,6 +619,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/suppliers" element={renderRoute('/suppliers', <SuppliersPage />)} />
                                                         <Route path="/manufacturers" element={renderRoute('/manufacturers', <ManufacturersPage />)} />
                                                         <Route path="/inventory" element={renderRoute('/inventory', <InventoryPage />)} />
+                                                        <Route path="/inventory/warehouses" element={renderRoute('/inventory/warehouses', <WarehousesPage />)} />
+                                                        <Route path="/inventory/opening-stock" element={renderRoute('/inventory/opening-stock', <OpeningStockPage />)} />
+                                                        <Route path="/inventory/stocktake" element={renderRoute('/inventory/stocktake', <StocktakePage />)} />
                                                         <Route path="/inventory/samples" element={renderRoute('/inventory/samples', <SampleInventoryPage />)} />
                                                         <Route path="/inventory/deliveries" element={renderRoute('/inventory/deliveries', <DeliveriesManagementPage />)} />
                                                     </>
@@ -747,9 +757,15 @@ const AppShell: React.FC<AppShellProps> = ({
                     <Form.Item
                         name="password"
                         label="Mật khẩu mới"
+                        extra="Ít nhất 8 ký tự, tối đa 72 byte UTF-8."
                         rules={[
                             { required: true, message: 'Vui lòng nhập mật khẩu mới' },
                             { min: 8, message: 'Mật khẩu mới phải có ít nhất 8 ký tự' },
+                            {
+                                validator: (_, value: string | undefined) => !value || new TextEncoder().encode(value).length <= 72
+                                    ? Promise.resolve()
+                                    : Promise.reject(new Error('Mật khẩu mới không được vượt quá 72 byte UTF-8.')),
+                            },
                         ]}
                     >
                         <Input.Password placeholder="Nhập mật khẩu mới (tối thiểu 8 ký tự)..." />
@@ -761,21 +777,28 @@ const AppShell: React.FC<AppShellProps> = ({
 };
 
 const App: React.FC = () => {
-    // Initialize state synchronously to prevent route redirects on first render
-    const initialToken = localStorage.getItem('token');
-    const initialUserStr = localStorage.getItem('user');
-    const initialUser = initialUserStr ? JSON.parse(initialUserStr) : null;
+    const isPublicRoute = typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname);
+    // Initialize state synchronously from non-public sessions to prevent redirects on first render
+    const initialSession = typeof window !== 'undefined'
+        ? readAppSession(window.location.pathname, localStorage)
+        : null;
+    let initialUser: any = null;
+    if (initialSession) {
+        try {
+            initialUser = JSON.parse(initialSession.user);
+        } catch {
+            initialUser = null;
+        }
+    }
 
-    const [isAuthenticated, setIsAuthenticated] = useState(!!(initialToken && initialUser));
+    const [isAuthenticated, setIsAuthenticated] = useState(Boolean(initialUser));
     const [currentUser, setCurrentUser] = useState<any>(initialUser);
     const [permissions, setPermissions] = useState<any[]>(initialUser?.permissions || []);
 
-    const isPublicPortal = typeof window !== 'undefined' && window.location.pathname.startsWith('/portal/');
-
     return (
         <ConfigProvider theme={antdTheme}>
-            <EntitlementsProvider enabled={isAuthenticated && !isPublicPortal}>
-                <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicPortal}>
+            <EntitlementsProvider enabled={isAuthenticated && !isPublicRoute}>
+                <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicRoute}>
                     <AppShell
                         isAuthenticated={isAuthenticated}
                         setIsAuthenticated={setIsAuthenticated}
