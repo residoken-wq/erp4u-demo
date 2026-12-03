@@ -1742,6 +1742,14 @@ export class InventoryService {
       if (lockedHeader.status !== GoodsIssueStatus.DRAFT) {
         throw new BadRequestException('Phiếu đã xử lý');
       }
+      // Khoá GoodsIssueItem theo id ASC trước khi khoá Warehouse -> Master -> InventoryStock (chuẩn C7)
+      if (typeof giItemRepo?.find === 'function') {
+        await giItemRepo.find({
+          where: { issue_id: id },
+          order: { id: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
     }
 
     const gi = await giRepo.findOne({
@@ -1910,19 +1918,68 @@ export class InventoryService {
     const issueItemRepo = manager.getRepository(GoodsIssueItem);
     const items = (issue.items || []).filter((item) => item.id && item.material_id && Number(item.quantity) > 0);
     if (items.length === 0) return;
-    const allocations = items.map((item) => {
-      item.allocated_quantity = Number(item.quantity);
-      return allocRepo.create({
-        production_order_id: issue.production_order_id!,
-        goods_issue_id: issue.id,
-        goods_issue_item_id: item.id,
-        material_id: item.material_id,
-        supplier_id: item.supplier_id ?? issue.supplier_id ?? null,
-        allocated_quantity: item.allocated_quantity,
-      });
-    });
-    await issueItemRepo.save(items);
-    await allocRepo.save(allocations);
+
+    const itemIds = sortUniqueNumericIds(items.map((item) => item.id));
+    const existingAllocs = itemIds.length > 0
+      ? await allocRepo.find({ where: { goods_issue_item_id: In(itemIds) } })
+      : [];
+
+    const existingTotalByItem = new Map<number, number>();
+    const existingOwnByItem = new Map<number, ProductionOrderIssueAllocation>();
+    for (const al of existingAllocs || []) {
+      const itemId = Number(al.goods_issue_item_id);
+      existingTotalByItem.set(
+        itemId,
+        this.round2((existingTotalByItem.get(itemId) || 0) + Number(al.allocated_quantity || 0)),
+      );
+      if (Number(al.production_order_id) === Number(issue.production_order_id)) {
+        existingOwnByItem.set(itemId, al);
+      }
+    }
+
+    const itemsToSave: GoodsIssueItem[] = [];
+    const allocsToSave: ProductionOrderIssueAllocation[] = [];
+    for (const item of items) {
+      const lineQty = this.round2(Number(item.quantity));
+      if (lineQty <= 0) continue;
+
+      const existingTotal = existingTotalByItem.get(item.id) || 0;
+      const existingOwn = existingOwnByItem.get(item.id);
+      const existingOwnQty = existingOwn ? this.round2(Number(existingOwn.allocated_quantity || 0)) : 0;
+      const otherQty = this.round2(Math.max(0, existingTotal - existingOwnQty));
+      const targetOwnQty = this.round2(Math.max(0, lineQty - otherQty));
+      const nextTotalQty = this.round2(Math.min(lineQty, otherQty + targetOwnQty));
+
+      if (this.round2(Number(item.allocated_quantity || 0)) !== nextTotalQty) {
+        item.allocated_quantity = nextTotalQty;
+        itemsToSave.push(item);
+      }
+
+      if (existingOwn) {
+        if (targetOwnQty > existingOwnQty) {
+          existingOwn.allocated_quantity = targetOwnQty;
+          allocsToSave.push(existingOwn);
+        }
+      } else if (targetOwnQty > 0) {
+        allocsToSave.push(
+          allocRepo.create({
+            production_order_id: issue.production_order_id!,
+            goods_issue_id: issue.id,
+            goods_issue_item_id: item.id,
+            material_id: item.material_id,
+            supplier_id: item.supplier_id ?? issue.supplier_id ?? null,
+            allocated_quantity: targetOwnQty,
+          }),
+        );
+      }
+    }
+
+    if (itemsToSave.length > 0) {
+      await issueItemRepo.save(itemsToSave);
+    }
+    if (allocsToSave.length > 0) {
+      await allocRepo.save(allocsToSave);
+    }
   }
 
   private getOptionalRepo<T>(entity: any, manager?: EntityManager): Repository<T> | null {
@@ -2087,6 +2144,23 @@ export class InventoryService {
       }
     }
 
+    const ownAllocatedRemainingByItem = new Map<number, number>();
+    for (const it of itemsSorted) {
+      const gi = issueMap.get(it.issue_id);
+      const lineCap = Math.max(0, this.round2(Number(it.quantity || 0)));
+      const fromRow = this.round2(Number(allocatedByThisOrderItem.get(it.id)?.allocated_quantity || 0));
+      if (fromRow > 0) {
+        ownAllocatedRemainingByItem.set(it.id, Math.min(lineCap, fromRow));
+      } else if (
+        gi?.production_order_id != null &&
+        Number(gi.production_order_id) === Number(params.productionOrderId) &&
+        (allocatedByItem.get(it.id) || 0) === 0 &&
+        Number(it.allocated_quantity || 0) > 0
+      ) {
+        ownAllocatedRemainingByItem.set(it.id, Math.min(lineCap, this.round2(Number(it.allocated_quantity || 0))));
+      }
+    }
+
     const itemsToIssue: Array<{ material_id: number; quantity: number; note?: string | null }> = [];
     const allocatedFromExisting: Array<{
       goods_issue_id: number;
@@ -2101,11 +2175,37 @@ export class InventoryService {
       let need = this.round2(planned.quantity);
       if (need <= 0) continue;
 
+      // F1: Trừ trước phần đã phân bổ cho chính lệnh (vd: PXK gắn production_order_id xác nhận trước startProduction)
       for (const it of itemsSorted) {
         if (need <= 0) break;
         if (Number(it.material_id) !== Number(planned.material_id)) continue;
         const gi = issueMap.get(it.issue_id);
         if (!gi) continue;
+        if (gi.status !== GoodsIssueStatus.CONFIRMED && gi.status !== GoodsIssueStatus.DELIVERED) continue;
+        if (!this.isIssueItemEligibleForOrderSupplier(gi, it, params.assignedSupplierId)) continue;
+
+        const ownAvail = ownAllocatedRemainingByItem.get(it.id) || 0;
+        if (ownAvail <= 0) continue;
+
+        const takeOwn = this.round2(Math.min(need, ownAvail));
+        if (takeOwn <= 0) continue;
+
+        ownAllocatedRemainingByItem.set(it.id, this.round2(ownAvail - takeOwn));
+        need = this.round2(need - takeOwn);
+        allocatedFromExisting.push({
+          goods_issue_id: gi.id,
+          goods_issue_item_id: it.id,
+          material_id: Number(planned.material_id),
+          quantity: takeOwn,
+        });
+      }
+
+      for (const it of itemsSorted) {
+        if (need <= 0) break;
+        if (Number(it.material_id) !== Number(planned.material_id)) continue;
+        const gi = issueMap.get(it.issue_id);
+        if (!gi) continue;
+        if (gi.status !== GoodsIssueStatus.CONFIRMED && gi.status !== GoodsIssueStatus.DELIVERED) continue;
         if (!this.isIssueItemEligibleForOrderSupplier(gi, it, params.assignedSupplierId)) continue;
 
         const avail = remainingByItem.get(it.id) || 0;
