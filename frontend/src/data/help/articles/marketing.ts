@@ -131,7 +131,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Kiểm tra số liệu",
-                description: "Xem “Tổng số kênh” và “Kênh hoạt động” để đối chiếu danh sách đang hiển thị. Bước này chỉ đọc dữ liệu của các kênh đã có.",
+                description: "Xem “Tổng số kênh” và “Kênh hoạt động”. Nếu tính năng TikTok yêu cầu kết nối lại sau khi không thể làm mới phiên, thực hiện lại bước kết nối TikTok trên tenant có gói Marketing và với quyền MARKETING:view.",
                 tip: "Nếu thấy “Lỗi tải danh sách kênh”, kiểm tra quyền MARKETING:view và gói Cloud của tenant.",
             },
         ],

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
 import { PfoMilestone, PfoMilestoneType, MilestoneStatus } from './pfo-milestone.entity';
 import { PfoMaterialRequirement } from './pfo-material-requirement.entity';
@@ -81,10 +81,55 @@ export class PfoExecutionService {
     /**
      * Gate 8, 9, 10: Ghi nhận kết quả QC
      */
-    async submitQcRecord(pfoId: number, data: { stage: QcStage; result: QcResult; inspected: number; passed: number; rejected: number; defects?: any[] }) {
+    async listProductionQc(pfoId: number) {
+        return this.qcRepo.find({
+            where: { pfo_id: pfoId, qc_stage: In([QcStage.MATERIAL_FIRST_ARTICLE, QcStage.IN_PROCESS]) },
+            order: { id: 'DESC' },
+        });
+    }
+
+    async submitQcRecord(pfoId: number, data: {
+        stage: QcStage; result: QcResult; inspected: number; passed: number; rejected: number;
+        defects?: any[]; milestone_id?: number; inspector_note?: string; attachment_url?: string;
+    }, inspectorId?: number) {
         const pfo = await this.pfoRepo.findOne({ where: { id: pfoId } });
         if (!pfo) throw new NotFoundException('PFO không tồn tại');
 
+        if (!Object.values(QcStage).includes(data.stage)) {
+            throw new BadRequestException('Giai đoạn QC không hợp lệ');
+        }
+        let milestone: PfoMilestone | null = null;
+        if (data.stage !== QcStage.FINAL_INCOMING) {
+            const firstArticle = data.stage === QcStage.MATERIAL_FIRST_ARTICLE;
+            const allowed = firstArticle
+                ? [PfoStatus.MATERIAL_PREP, PfoStatus.IN_PRODUCTION]
+                : [PfoStatus.IN_PRODUCTION, PfoStatus.QC];
+            if (!allowed.includes(pfo.status)) {
+                throw new BadRequestException('Trạng thái PFO không phù hợp với giai đoạn QC');
+            }
+            const { inspected, passed, rejected } = data;
+            if (!Object.values(QcResult).includes(data.result) ||
+                ![inspected, passed, rejected].every(value => Number.isFinite(value) && value >= 0) ||
+                inspected <= 0 || Math.abs(passed + rejected - inspected) > 1e-8 ||
+                (data.result === QcResult.PASS && rejected > 0) ||
+                (data.result === QcResult.REJECT && rejected === 0)) {
+                throw new BadRequestException('Kết quả hoặc số lượng QC không hợp lệ');
+            }
+            if (!firstArticle) {
+                if (!Number.isSafeInteger(data.milestone_id) || data.milestone_id <= 0) {
+                    throw new BadRequestException('Chọn công đoạn cho QC giữa công đoạn');
+                }
+                milestone = await this.milestoneRepo.findOne({
+                    where: { id: data.milestone_id, pfo_id: pfoId },
+                });
+                if (!milestone) throw new BadRequestException('Công đoạn không thuộc PFO');
+            }
+        }
+
+        if (data.attachment_url && (typeof data.attachment_url !== 'string' ||
+            !/^(?:https?:\/\/[^\s]+|\/uploads\/(?:[a-z0-9_-]+\/)?erp_[^/\\\s]+)$/i.test(data.attachment_url))) {
+            throw new BadRequestException('Tệp đính kèm không hợp lệ');
+        }
         const qcRecord = this.qcRepo.create({
             pfo_id: pfoId,
             qc_stage: data.stage,
@@ -92,7 +137,12 @@ export class PfoExecutionService {
             inspected_quantity: data.inspected,
             passed_quantity: data.passed,
             rejected_quantity: data.rejected,
-            defects: data.defects
+            defects: data.defects,
+            inspector_id: inspectorId,
+            inspector_note: data.inspector_note,
+            milestone_id: milestone?.id ?? null,
+            milestone_name: milestone ? (milestone.step_name || milestone.milestone_type) : null,
+            attachment_url: data.attachment_url || null,
         });
 
         await this.qcRepo.save(qcRecord);

@@ -4,6 +4,7 @@ import test from 'node:test';
 import { matchPath } from 'react-router-dom';
 import { ACTION_COLUMN, PERMISSION_MODULES } from '../../../../../src/auth/permission-catalog.ts';
 import { PackageKey } from '../../../config/packages.ts';
+import { searchHelpTopics } from '../../../utils/helpSearch.ts';
 import { HELP_TOPICS } from '../helpTopicsData.ts';
 import { CHANGELOG_DATA } from '../changelogData.ts';
 import { KNOWLEDGE_MEDIA_LIST } from '../knowledgeMediaData.ts';
@@ -16,6 +17,23 @@ const permissionModules = new Set(PERMISSION_MODULES.map(module => module.code))
 const permissionActions = new Set(Object.keys(ACTION_COLUMN));
 const types = new Set(['howto', 'tutorial', 'reference', 'explanation', 'process', 'troubleshooting']);
 const statuses = new Set(['draft', 'review', 'approved']);
+
+test('Knowledge Hub search finds the PFO QC and SO confirmation guides', () => {
+    const context = {
+        isPackageEnabled: (pkg: PackageKey) => pkg === PackageKey.PRODUCTION || pkg === PackageKey.SALES,
+        user: { permissions: [
+            { module_code: 'PRODUCTION', can_view: true, can_create: true },
+            { module_code: 'SALES', can_view: true, can_update: true },
+        ] },
+    };
+    for (const [query, id] of [
+        ['qc đầu mẫu', 'PRD-023'],
+        ['kiểm tra giữa công đoạn', 'PRD-024'],
+        ['xác nhận đơn', 'SAL-008'],
+    ]) {
+        assert.ok(searchHelpTopics(HELP_TOPICS, query, context).some(topic => topic.id === id), query);
+    }
+});
 const fullAccess = {
     isPackageEnabled: () => true,
     user: { permissions: PERMISSION_MODULES.map(({ code: module_code }) => ({

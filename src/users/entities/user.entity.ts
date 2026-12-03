@@ -19,15 +19,6 @@ export class User {
 
   @Column({ type: 'text', nullable: true, transformer: new EncryptionTransformer() }) email: string;
 
-  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
-  password_reset_hash: string | null;
-
-  @Column({ type: 'timestamptz', nullable: true, select: false })
-  password_reset_expires_at: Date | null;
-
-  @Column({ type: 'integer', default: 0, select: false })
-  session_version: number;
-
   @Column({ default: true })
   is_active: boolean;
 
@@ -48,4 +39,13 @@ export class User {
 
   @CreateDateColumn() created_at: Date;
   @UpdateDateColumn() updated_at: Date;
+
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  password_reset_hash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  password_reset_expires_at: Date | null;
+
+  @Column({ type: 'integer', default: 0, select: false })
+  session_version: number;
 }
