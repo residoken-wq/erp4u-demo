@@ -340,6 +340,7 @@ export interface SettlementPlanPreviewInput {
     po_paid_amount: number;
     pending_draft_refund_amount?: number;
     prior_returned_amount?: number;
+    pre_vat_goods_amount?: number;
     goods_amount_with_vat?: number;
     return_amount?: number;
   }>;
@@ -395,7 +396,7 @@ export function computePurchaseReturnSettlementPreview(
   }
 
   const totalWeight = breakdown.reduce(
-    (s, b) => s + Math.max(0, Number(b.goods_amount_with_vat ?? b.return_amount ?? 0)),
+    (s, b) => s + Math.max(0, Number(b.pre_vat_goods_amount ?? b.goods_amount_with_vat ?? b.return_amount ?? 0)),
     0,
   );
   let remainingShip = shipFee;
@@ -403,7 +404,7 @@ export function computePurchaseReturnSettlementPreview(
   let totalUnpaid = 0;
 
   breakdown.forEach((b, idx) => {
-    const baseGoods = round2(Number(b.goods_amount_with_vat ?? b.return_amount ?? 0));
+    const baseGoods = round2(Number(b.pre_vat_goods_amount ?? b.goods_amount_with_vat ?? b.return_amount ?? 0));
     let shipShare = 0;
     if (shipFee > 0) {
       if (idx === breakdown.length - 1) {

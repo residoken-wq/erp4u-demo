@@ -63,6 +63,7 @@ export interface CancelPurchaseReturnDto {
 }
 
 export interface SettlePurchaseReturnDto {
+  document_prices?: { item_id: number; unit_price: number; vat_rate: number; document: string }[];
   settlement_method?: PurchaseReturnSettlementMethod;
   shipping_fee_refund?: number;
   supplier_vat_adjust_code?: string | null;

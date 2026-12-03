@@ -18,6 +18,7 @@ import { SalesComment } from './sales-comment.entity';
 import { SalesChecklist } from './sales-checklist.entity';
 import { SalesChecklistItem } from './sales-checklist-item.entity';
 import { Transaction } from '../finance/transaction.entity';
+import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CustomersService } from '../customers/customers.service';
@@ -633,7 +634,7 @@ export class SalesService {
     }
 
     // --- REVERT BOOKED INVENTORY ---
-    private async releaseOrderBookings(order: SalesOrder) {
+    private async releaseOrderBookings(order: SalesOrder, manager?: EntityManager) {
         if (!order.items || order.items.length === 0) return;
         for (const item of order.items) {
             const bookedQty = Number(item.booked_quantity || 0);
@@ -655,7 +656,8 @@ export class SalesService {
                                 comp.child_product.approved_booking_stock = Math.max(0, Number(comp.child_product.approved_booking_stock || 0) - returnQty);
                                 updates.approved_booking_stock = comp.child_product.approved_booking_stock;
                             }
-                            await this.productsService.update(comp.child_product.id, updates);
+                            if (manager) await manager.getRepository(Product).update(comp.child_product.id, updates);
+                            else await this.productsService.update(comp.child_product.id, updates);
                         }
                     }
                 } else {
@@ -665,14 +667,15 @@ export class SalesService {
                         product.approved_booking_stock = Math.max(0, Number(product.approved_booking_stock || 0) - bookedQty);
                         updates.approved_booking_stock = product.approved_booking_stock;
                     }
-                    await this.productsService.update(product.id, updates);
+                    if (manager) await manager.getRepository(Product).update(product.id, updates);
+                    else await this.productsService.update(product.id, updates);
                 }
             }
 
             item.booking_status = BookingStatus.NONE;
             item.booked_quantity = 0;
             item.booking_expires_at = null as any;
-            await this.itemRepo.save(item);
+            await (manager?.getRepository(SalesOrderItem) || this.itemRepo).save(item);
         }
     }
 
@@ -690,35 +693,40 @@ export class SalesService {
         }
     }
 
-    async getSalesReversalBalance(orderId: number) {
+    async getSalesReversalBalance(orderId: number, manager?: EntityManager) {
         if (!this.salesReturnService || typeof this.salesReturnService.getSalesReversalBalance !== 'function') {
             throw new BadRequestException('SalesReturnService chưa sẵn sàng để kiểm tra số dư đảo');
         }
-        return this.salesReturnService.getSalesReversalBalance(orderId);
+        return this.salesReturnService.getSalesReversalBalance(orderId, manager);
     }
 
     // --- CANCEL ORDER ---
     async cancelOrder(id: number, reason: string) {
-        const order = await this.orderRepo.findOne({
-            where: { id },
-            relations: ['items', 'items.product']
-        });
-        if (!order) throw new NotFoundException('Order not found');
-        if (order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
-            throw new BadRequestException('Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng');
-        }
-        if (await this.isCancelReversalGuardEnabled()) {
-            const balance = await this.getSalesReversalBalance(order.id);
-            if (!balance.can_cancel_after_reversal) {
-                throw new BadRequestException(
-                    `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
-                );
+        const cancel = async (manager?: EntityManager) => {
+            const repo = manager?.getRepository(SalesOrder) || this.orderRepo;
+            if (manager) await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            const order = await repo.findOne({
+                where: { id },
+                relations: ['items', 'items.product']
+            });
+            if (!order) throw new NotFoundException('Order not found');
+            if (order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
+                throw new BadRequestException('Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng');
             }
-        }
-        await this.releaseOrderBookings(order);
-        order.status = SalesOrderStatus.CANCELLED;
-        order.cancel_reason = reason;
-        return this.orderRepo.save(order);
+            if (await this.isCancelReversalGuardEnabled()) {
+                const balance = await this.getSalesReversalBalance(order.id, manager);
+                if (!balance.can_cancel_after_reversal) {
+                    throw new BadRequestException(
+                        `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
+                    );
+                }
+            }
+            await this.releaseOrderBookings(order, manager);
+            order.status = SalesOrderStatus.CANCELLED;
+            order.cancel_reason = reason;
+            return repo.save(order);
+        };
+        return this.dataSource ? this.dataSource.transaction(cancel) : cancel();
     }
 
     // --- LOGIC TÍNH TOÁN THANH TOÁN (Helper) ---
@@ -1841,7 +1849,17 @@ export class SalesService {
             }
 
             // Inventory deducts stock when the warehouse confirms the delivery.
-            return await this.deliveryRepo.save(delivery);
+            if (!this.dataSource) return await this.deliveryRepo.save(delivery);
+            return await this.dataSource.transaction(async manager => {
+                const locked = await manager.getRepository(SalesOrder).findOne({
+                    where: { id: orderId },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (!locked || locked.status === SalesOrderStatus.CANCELLED) {
+                    throw new BadRequestException('Đơn bán đã hủy hoặc không tồn tại');
+                }
+                return manager.getRepository(SalesDelivery).save(delivery);
+            });
         } catch (e) {
             this.logger.error('Lỗi khi tạo phiếu xuất kho:', e.stack);
             throw new BadRequestException('Lỗi hệ thống khi tạo phiếu xuất kho: ' + e.message);

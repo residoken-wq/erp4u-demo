@@ -48,6 +48,8 @@ const PfoStatus = {
 } as const;
 import * as dayjs from 'dayjs';
 
+import { SystemService } from '../system/system.service';
+
 @Injectable()
 export class InventoryService {
   constructor(
@@ -71,6 +73,7 @@ export class InventoryService {
     @Inject(forwardRef(() => PlanningService)) private planningService: PlanningService,
     @Optional() @Inject(forwardRef(() => SalesReturnSourceService)) private salesReturnSourceService?: SalesReturnSourceService,
     @Optional() @InjectRepository(PurchaseReturnItem) private purchaseReturnItemRepo?: Repository<PurchaseReturnItem>,
+    @Optional() private systemService?: SystemService,
   ) { }
 
   // --- SHIPPING CARRIER MANAGEMENT ---
@@ -513,137 +516,176 @@ export class InventoryService {
   ];
 
   async confirmReceipt(id: number, data?: { items?: any[], actual_receive_date?: string, shipping_fee?: number, delivery_note_url?: string }, warehouseCode: string = 'KHO_NPL', updated_by: string = 'System') {
-    const receipt = await this.receiptRepo.findOne({
-      where: { id },
-      relations: ['items', 'purchase_order', 'purchase_order.items']
-    });
-    if (!receipt) throw new BadRequestException('Phiếu nhập không tồn tại');
-    if (receipt.status !== GoodsReceiptStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
-
-    if (receipt.po_id || receipt.purchase_order) {
-      const po = receipt.purchase_order || (receipt.po_id ? await this.poRepo.findOne({ where: { id: receipt.po_id } }) : null);
-      if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
-      if (!InventoryService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
-        throw new BadRequestException(
-          `Không thể xác nhận nhập kho: PO đang ở trạng thái ${po.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`
-        );
+    const confirm = async (manager?: EntityManager) => {
+      const receiptRepo = manager?.getRepository(GoodsReceipt) || this.receiptRepo;
+      const receiptItemRepo = manager?.getRepository(GoodsReceiptItem) || this.receiptItemRepo;
+      const poRepo = manager?.getRepository(PurchaseOrder) || this.poRepo;
+      const poItemRepo = manager?.getRepository(PurchaseOrderItem) || this.poItemRepo;
+      const supplierRepo = manager?.getRepository(Supplier) || this.supplierRepo;
+      if (manager) {
+        const source = await receiptRepo.findOne({ where: { id } });
+        if (source?.po_id) {
+          const po = await poRepo.findOne({ where: { id: source.po_id } });
+          if (po?.parent_po_id) {
+            const parent = await poRepo.findOne({ where: { id: po.parent_po_id }, lock: { mode: 'pessimistic_write' } });
+            if (parent?.status === POStatus.CANCELLED) throw new BadRequestException('PO gộp đã hủy');
+          }
+          await poRepo.findOne({ where: { id: source.po_id }, lock: { mode: 'pessimistic_write' } });
+        }
+        await receiptRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       }
-    }
+      const receipt = await receiptRepo.findOne({
+        where: { id },
+        relations: ['items', 'purchase_order', 'purchase_order.items']
+      });
+      if (!receipt) throw new BadRequestException('Phiếu nhập không tồn tại');
+      if (receipt.status !== GoodsReceiptStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
 
-    // Cập nhật thông tin phiếu nếu có
-    if (data) {
-      if (data.actual_receive_date) receipt.actual_receive_date = data.actual_receive_date;
-      if (data.shipping_fee !== undefined) receipt.shipping_fee = data.shipping_fee;
-      if (data.delivery_note_url !== undefined) receipt.delivery_note_url = data.delivery_note_url;
+      if (receipt.po_id || receipt.purchase_order) {
+        const poId = receipt.po_id || receipt.purchase_order.id;
+        const po = manager
+          ? await poRepo.findOne({ where: { id: poId }, lock: { mode: 'pessimistic_write' } })
+          : receipt.purchase_order || await poRepo.findOne({ where: { id: poId } });
+        if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
+        receipt.purchase_order = po;
+        if (!InventoryService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
+          throw new BadRequestException(
+            `Không thể xác nhận nhập kho: PO đang ở trạng thái ${po.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`
+          );
+        }
+      }
 
-      // Cập nhật số lượng item
-      if (data.items && data.items.length > 0) {
-        for (const inputItem of data.items) {
-          const matchedItem = receipt.items.find(i => i.id === inputItem.id);
-          if (matchedItem) {
-            matchedItem.quantity = inputItem.quantity;
-            await this.receiptItemRepo.save(matchedItem);
+      // Cập nhật thông tin phiếu nếu có
+      if (data) {
+        if (data.actual_receive_date) receipt.actual_receive_date = data.actual_receive_date;
+        if (data.shipping_fee !== undefined) receipt.shipping_fee = data.shipping_fee;
+        if (data.delivery_note_url !== undefined) receipt.delivery_note_url = data.delivery_note_url;
+
+        // Cập nhật số lượng item
+        if (data.items && data.items.length > 0) {
+          for (const inputItem of data.items) {
+            const matchedItem = receipt.items.find(i => i.id === inputItem.id);
+            if (matchedItem) {
+              matchedItem.quantity = inputItem.quantity;
+              await receiptItemRepo.save(matchedItem);
+            }
           }
         }
+        await receiptRepo.save(receipt);
       }
-      await this.receiptRepo.save(receipt);
-    }
 
-    // 1. Loop items and import to stock
-    let totalValue = 0;
+      // 1. Loop items and import to stock
+      let totalValue = 0;
 
-    for (const item of receipt.items) {
-      if (item.material_id) {
-        await this.adjustStock(
-          'IMPORT',
-          'MATERIAL',
-          item.material_id,
-          item.quantity,
-          receipt.code,
-          `Nhập kho từ PO ${receipt.po_id ? '#' + receipt.po_id : ''}`,
-          warehouseCode,
-          updated_by
-        );
-      } else if (item.product_id) {
-        let targetWarehouse = warehouseCode === 'KHO_NPL' ? 'KHO_TP' : warehouseCode;
-        if (receipt.purchase_order?.type === 'OUTSOURCING' && !item.po_item_id) {
-            targetWarehouse = 'KHO_BTP';
-        }
+      for (const item of receipt.items) {
+        if (item.material_id) {
+          await this.adjustStock(
+            'IMPORT',
+            'MATERIAL',
+            item.material_id,
+            item.quantity,
+            receipt.code,
+            `Nhập kho từ PO ${receipt.po_id ? '#' + receipt.po_id : ''}`,
+            warehouseCode,
+            updated_by,
+            manager
+          );
+        } else if (item.product_id) {
+          let targetWarehouse = warehouseCode === 'KHO_NPL' ? 'KHO_TP' : warehouseCode;
+          if (receipt.purchase_order?.type === 'OUTSOURCING' && !item.po_item_id) {
+              targetWarehouse = 'KHO_BTP';
+          }
 
-        await this.adjustStock(
-          'IMPORT',
-          'PRODUCT',
-          item.product_id,
-          item.quantity,
-          receipt.code,
-          `Nhập kho từ PO ${receipt.po_id ? '#' + receipt.po_id : ''}`,
-          targetWarehouse,
-          updated_by
-        );
+          await this.adjustStock(
+            'IMPORT',
+            'PRODUCT',
+            item.product_id,
+            item.quantity,
+            receipt.code,
+            `Nhập kho từ PO ${receipt.po_id ? '#' + receipt.po_id : ''}`,
+            targetWarehouse,
+            updated_by,
+            manager
+          );
 
-        // [MỚI] Tự động trừ Tồn kho NPL của NCC dựa trên Định mức (BOM)
-        if (receipt.purchase_order && receipt.purchase_order.supplier_id) {
-          const product = await this.productRepo.findOne({ where: { id: item.product_id } });
-          if (product) {
-            const boms = await this.productsService.getProductBOM(product.sku);
-            for (const bom of boms) {
-              const qtyConsumed = Number(bom.quantity || 0) * Number(item.quantity);
-              if (qtyConsumed > 0) {
-                await this.adjustSupplierStock(
-                  receipt.purchase_order.supplier_id,
-                  bom.material_id,
-                  -qtyConsumed,
-                  SupplierTransactionType.CONSUME_NPL,
-                  receipt.code,
-                  `Khấu trừ NPL sản xuất ${product.sku} (SL: ${item.quantity})`
-                );
+          // [MỚI] Tự động trừ Tồn kho NPL của NCC dựa trên Định mức (BOM)
+          if (receipt.purchase_order && receipt.purchase_order.supplier_id) {
+            const product = await this.productRepo.findOne({ where: { id: item.product_id } });
+            if (product) {
+              const boms = await this.productsService.getProductBOM(product.sku);
+              for (const bom of boms) {
+                const qtyConsumed = Number(bom.quantity || 0) * Number(item.quantity);
+                if (qtyConsumed > 0) {
+                  await this.adjustSupplierStock(
+                    receipt.purchase_order.supplier_id,
+                    bom.material_id,
+                    -qtyConsumed,
+                    SupplierTransactionType.CONSUME_NPL,
+                    receipt.code,
+                    `Khấu trừ NPL sản xuất ${product.sku} (SL: ${item.quantity})`,
+                    manager
+                  );
+                }
               }
             }
           }
         }
-      }
 
-      // Calculate Debt: Find PO Price
-      if (receipt.po_id && item.po_item_id) {
-        const poItem = await this.poItemRepo.findOne({ where: { id: item.po_item_id } });
-        if (poItem) {
-          totalValue += Number(item.quantity) * Number(poItem.unit_price);
+        // Calculate Debt: Find PO Price
+        if (receipt.po_id && item.po_item_id) {
+          const poItem = await poItemRepo.findOne({ where: { id: item.po_item_id } });
+          if (poItem) {
+            item.return_snapshot = {
+              unit_price: Number(poItem.unit_price),
+              vat_rate: Number(receipt.purchase_order?.vat_rate || 0),
+              product_id: item.product_id || null,
+            };
+            await receiptItemRepo.save(item);
+            totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
+          }
         }
       }
-    }
 
-    // 2. Update Supplier Debt
-    // Cộng thêm phí vận chuyển vào công nợ
-    const totalDebt = totalValue + Number(receipt.shipping_fee || 0);
+      // 2. Update Supplier Debt
+      // Cộng thêm phí vận chuyển vào công nợ
+      const totalDebt = totalValue + Number(receipt.shipping_fee || 0);
 
-    if (receipt.purchase_order && receipt.purchase_order.supplier_id && totalDebt > 0) {
-      const supplier = await this.supplierRepo.findOne({ where: { id: receipt.purchase_order.supplier_id } });
-      if (supplier) {
-        supplier.debt = Number(supplier.debt || 0) + totalDebt;
-        await this.supplierRepo.save(supplier);
+      if (receipt.purchase_order && receipt.purchase_order.supplier_id && totalDebt > 0) {
+        const supplier = await supplierRepo.findOne({
+          where: { id: receipt.purchase_order.supplier_id },
+          ...(manager && { lock: { mode: 'pessimistic_write' } }),
+        });
+        if (supplier) {
+          supplier.debt = Number(supplier.debt || 0) + totalDebt;
+          await supplierRepo.save(supplier);
+        }
       }
-    }
 
-    // Cập nhật thông tin vào PO
-    if (receipt.po_id) {
-      const po = await this.poRepo.findOne({ where: { id: receipt.po_id } });
-      if (po) {
-        po.total_amount = Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0);
-        await this.poRepo.save(po);
+      // Cập nhật thông tin vào PO
+      if (receipt.po_id) {
+        const po = await poRepo.findOne({ where: { id: receipt.po_id } });
+        if (po) {
+          po.total_amount = Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0);
+          await poRepo.save(po);
+        }
       }
-    }
 
-    // 3. Update Receipt Status
-    receipt.delivery_date = new Date().toISOString();
-    receipt.status = GoodsReceiptStatus.COMPLETED;
-    await this.receiptRepo.save(receipt);
+      // 3. Update Receipt Status
+      receipt.delivery_date = new Date().toISOString();
+      receipt.status = GoodsReceiptStatus.COMPLETED;
+      await receiptRepo.save(receipt);
 
-    // 4. --- MỚI: Auto-detect Partial / Full Delivery → Update PO Status ---
-    if (receipt.po_id && receipt.purchase_order) {
-      await this.updatePODeliveryStatus(receipt.po_id);
-    }
+      // 4. --- MỚI: Auto-detect Partial / Full Delivery → Update PO Status ---
+      if (receipt.po_id && receipt.purchase_order) {
+        if (manager) await this.updatePODeliveryStatus(receipt.po_id, manager);
+        else await this.updatePODeliveryStatus(receipt.po_id);
+      }
 
-    return { message: 'Đã nhập kho thành công', receipt };
+      return { message: 'Đã nhập kho thành công', receipt };
+    };
+    return typeof this.receiptRepo.manager?.transaction === 'function'
+      ? this.receiptRepo.manager.transaction(confirm)
+      : confirm();
   }
 
   // --- MỚI: Kiểm tra và cập nhật PO delivery status (đã trừ hàng trả NCC) ---
@@ -761,6 +803,12 @@ export class InventoryService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
+      if (order.status === 'CANCELLED') {
+        const config = await this.systemService?.getValue('SALES_CANCEL_REQUIRE_REVERSAL');
+        if (['1', 'true'].includes(String(config).trim().toLowerCase())) {
+          throw new BadRequestException('Đơn bán đã hủy');
+        }
+      }
 
       const lockedDelivery = await deliveries.findOne({
         where: { id: deliveryId },
@@ -937,10 +985,10 @@ export class InventoryService {
     return this.goodsIssueRepo.findOne({ where: { id: saved.id }, relations: ['items', 'items.material', 'supplier'] });
   }
 
-  private async validateGoodsIssueParents(pfoId?: number | null, poId?: number | null) {
+  private async validateGoodsIssueParents(pfoId?: number | null, poId?: number | null, manager?: EntityManager) {
     let po: PurchaseOrder | null = null;
     if (poId) {
-      po = await this.poRepo.findOne({ where: { id: poId } });
+      po = await (manager?.getRepository(PurchaseOrder) || this.poRepo).findOne({ where: { id: poId } });
       if (!po) throw new BadRequestException('PO liên kết không tồn tại');
       if (InventoryService.BLOCKED_GI_PO_STATUSES.includes(po.status)) {
         throw new BadRequestException(`Không thể thao tác phiếu xuất NPL: PO liên kết đang ở trạng thái ${po.status}`);
@@ -949,7 +997,7 @@ export class InventoryService {
 
     const effectivePfoId = pfoId || po?.pfo_id || null;
     if (effectivePfoId) {
-      const pfo: any = await this.goodsIssueRepo.manager.findOne('ProductionFulfillmentOrder', { where: { id: effectivePfoId } });
+      const pfo: any = await (manager || this.goodsIssueRepo.manager).findOne('ProductionFulfillmentOrder', { where: { id: effectivePfoId } });
       if (!pfo) throw new BadRequestException('Lệnh SX (PFO) liên kết không tồn tại');
       if (InventoryService.BLOCKED_GI_PFO_STATUSES.includes(pfo.status)) {
         throw new BadRequestException(`Không thể thao tác phiếu xuất NPL: Lệnh SX (PFO) đã qua giai đoạn sản xuất (${pfo.status})`);
@@ -1122,136 +1170,179 @@ export class InventoryService {
   }
 
   async confirmGoodsIssue(id: number, updated_by: string = 'System', body?: any) {
-    const gi = await this.goodsIssueRepo.findOne({
-      where: { id },
-      relations: ['items', 'items.material']
-    });
-    if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
-    if (gi.status !== GoodsIssueStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
-
-    // Kiểm tra trạng thái PFO & PO liên kết trước khi xuất kho / ghi dữ liệu
-    await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id);
-
-    // Cập nhật số lượng và nhà gia công cho từng item
-    if (body?.items && body.items.length > 0) {
-      for (const inputItem of body.items) {
-        const matchedItem = gi.items.find(i => i.id === inputItem.id);
-        if (matchedItem) {
-          if (inputItem.quantity !== undefined) matchedItem.quantity = inputItem.quantity;
-          if (inputItem.supplier_id !== undefined) matchedItem.supplier_id = inputItem.supplier_id;
-          await this.giItemRepo.save(matchedItem);
-        }
-      }
-    }
-
-    if (body?.supplier_id) {
-      gi.supplier_id = body.supplier_id;
-      await this.goodsIssueRepo.save(gi);
-    }
-
-    // Xuất kho thực tế từng NPL
-    let totalNplCost = 0;
-    for (const item of gi.items) {
-      if (item.material_id) {
-        totalNplCost += Number(item.quantity) * Number(item.material?.cost_price || 0);
-
-        await this.adjustStock(
-          'EXPORT', 'MATERIAL', item.material_id,
-          Number(item.quantity), gi.code,
-          `Xuất cho GC: ${gi.note || gi.code}`,
-          'KHO_NPL',
-          updated_by
-        );
-
-        // [MỚI] Tự động cộng Tồn kho NPL cho NCC khi xuất kho giao NCC
-        const actualSupplierId = item.supplier_id || gi.supplier_id;
-        if (actualSupplierId && gi.type === 'OUTSOURCING') {
-          await this.adjustSupplierStock(
-            actualSupplierId,
-            item.material_id,
-            Number(item.quantity),
-            SupplierTransactionType.RECEIVE_NPL,
-            gi.code,
-            `Nhận NPL từ Phiếu xuất ${gi.code}`
-          );
-        }
-      }
-    }
-
-    // --- MỚI: Cập nhật Finance / SO Profit ---
-    if (totalNplCost > 0 && gi.pfo_id) {
-      try {
-        const plan = await this.planningService.findOne(gi.pfo_id);
-        if (plan && plan.sales_order) {
-          const salesOrders = [plan.sales_order];
-          // Tính tổng số lượng sản phẩm của KHSX
-          let totalPlanItems = 0;
-          salesOrders.forEach(so => {
-            so.items?.forEach(i => {
-               totalPlanItems += Number(i.quantity || 0);
+    const confirm = async (manager?: EntityManager) => {
+      const issueRepo = manager?.getRepository(GoodsIssue) || this.goodsIssueRepo;
+      const itemRepo = manager?.getRepository(GoodsIssueItem) || this.giItemRepo;
+      const issueManager = manager || issueRepo.manager;
+      if (manager) {
+        const source = await issueRepo.findOne({ where: { id } });
+        if (!source) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+        const pos = manager.getRepository(PurchaseOrder);
+        const po = source.po_id ? await pos.findOne({ where: { id: source.po_id } }) : null;
+        const pfoId = source.pfo_id || po?.pfo_id;
+        if (pfoId) {
+          const pfo = await manager.findOne<any>('ProductionFulfillmentOrder', { where: { id: pfoId } });
+          if (pfo?.sales_order_id) {
+            const order = await manager.findOne<any>('SalesOrder', {
+              where: { id: pfo.sales_order_id },
+              lock: { mode: 'pessimistic_write' },
             });
-          });
-
-          const allocations = [];
-          salesOrders.forEach(so => {
-             let soItemsQty = 0;
-             so.items?.forEach(i => { soItemsQty += Number(i.quantity || 0); });
-             
-             let allocatedAmount = 0;
-             if (totalPlanItems > 0) {
-                allocatedAmount = (soItemsQty / totalPlanItems) * totalNplCost;
-             } else {
-                allocatedAmount = totalNplCost / salesOrders.length; // fallback chia đều
-             }
-
-             if (allocatedAmount > 0) {
-                allocations.push({ refCode: so.order_code, amount: allocatedAmount });
-             }
-          });
-
-          if (allocations.length > 0) {
-             await this.financeService.createTransaction({
-                date: new Date().toISOString().split('T')[0],
-                type: 'EXPENSE',
-                amount: totalNplCost,
-                reference_code: gi.code,
-                reference_type: 'GOODS_ISSUE_NPL',
-                description: `Chi phí NPL xuất kho KHSX ${plan.code} (Phiếu ${gi.code})`,
-                allocations: allocations,
-                partner_name: gi.supplier ? gi.supplier.name : 'Kho Nội Bộ'
-             });
+            if (order?.status === 'CANCELLED') throw new BadRequestException('Đơn bán đã hủy');
           }
         }
-      } catch (e) {
-         console.error('Failed to create Finance Transaction for Goods Issue:', e);
+        if (po?.parent_po_id) {
+          const parent = await pos.findOne({ where: { id: po.parent_po_id }, lock: { mode: 'pessimistic_write' } });
+          if (parent?.status === POStatus.CANCELLED) throw new BadRequestException('PO gộp đã hủy');
+        }
+        if (source.po_id) await pos.findOne({ where: { id: source.po_id }, lock: { mode: 'pessimistic_write' } });
+        const locked = await issueRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        if (!locked || locked.po_id !== source.po_id || locked.pfo_id !== source.pfo_id) {
+          throw new ConflictException('Nguồn phiếu xuất đã thay đổi');
+        }
       }
-    }
-    // ----------------------------------------
+      const gi = await issueRepo.findOne({
+        where: { id },
+        relations: ['items', 'items.material']
+      });
+      if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+      if (gi.status !== GoodsIssueStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
 
-    gi.status = GoodsIssueStatus.CONFIRMED;
-    const saved = await this.goodsIssueRepo.save(gi);
+      // Kiểm tra trạng thái PFO & PO liên kết trước khi xuất kho / ghi dữ liệu
+      await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id, manager);
 
-    // [AUTO-UPDATE PFO] Cập nhật KHSX sang IN_PRODUCTION (không ép lùi trạng thái) và tự động duyệt Booking tạm thời
-    if (gi.pfo_id) {
-      try {
-        const pfo: any = await this.goodsIssueRepo.manager.findOne('ProductionFulfillmentOrder', { where: { id: gi.pfo_id } });
-        if (pfo) {
-          if (InventoryService.ADVANCEABLE_PFO_STATUSES.includes(pfo.status)) {
-            await this.goodsIssueRepo.manager.update('ProductionFulfillmentOrder', gi.pfo_id, { status: PfoStatus.IN_PRODUCTION });
+      // Cập nhật số lượng và nhà gia công cho từng item
+      if (body?.items && body.items.length > 0) {
+        for (const inputItem of body.items) {
+          const matchedItem = gi.items.find(i => i.id === inputItem.id);
+          if (matchedItem) {
+            if (inputItem.quantity !== undefined) matchedItem.quantity = inputItem.quantity;
+            if (inputItem.supplier_id !== undefined) matchedItem.supplier_id = inputItem.supplier_id;
+            await itemRepo.save(matchedItem);
           }
-          if (pfo.sales_order_id) {
-            await this.goodsIssueRepo.manager.update(SalesOrderItem, 
-                { order_id: pfo.sales_order_id, booking_status: BookingStatus.TEMPORARY }, 
-                { booking_status: BookingStatus.CONFIRMED, booking_expires_at: null }
+        }
+      }
+
+      if (body?.supplier_id) {
+        gi.supplier_id = body.supplier_id;
+        await issueRepo.save(gi);
+      }
+
+      // Xuất kho thực tế từng NPL
+      let totalNplCost = 0;
+      const issueCosts = [];
+      for (const item of gi.items) {
+        if (item.material_id) {
+          const quantity = Number(item.quantity);
+          const amount = quantity * Number(item.material?.cost_price || 0);
+          totalNplCost += amount;
+          issueCosts.push({ issueItemId: item.id, quantity, amount });
+
+          await this.adjustStock(
+            'EXPORT', 'MATERIAL', item.material_id,
+            Number(item.quantity), gi.code,
+            `Xuất cho GC: ${gi.note || gi.code}`,
+            'KHO_NPL',
+            updated_by,
+            manager
+          );
+
+          // [MỚI] Tự động cộng Tồn kho NPL cho NCC khi xuất kho giao NCC
+          const actualSupplierId = item.supplier_id || gi.supplier_id;
+          if (actualSupplierId && gi.type === 'OUTSOURCING') {
+            await this.adjustSupplierStock(
+              actualSupplierId,
+              item.material_id,
+              Number(item.quantity),
+              SupplierTransactionType.RECEIVE_NPL,
+              gi.code,
+              `Nhận NPL từ Phiếu xuất ${gi.code}`,
+              manager
             );
           }
         }
-      } catch (err) {
-        console.error('Error auto-updating PFO and bookings on material issue:', err);
       }
-    }
 
-    return saved;
+      // --- MỚI: Cập nhật Finance / SO Profit ---
+      if (totalNplCost > 0 && gi.pfo_id) {
+        try {
+          const plan = await this.planningService.findOne(gi.pfo_id);
+          if (plan && plan.sales_order) {
+            const salesOrders = [plan.sales_order];
+            // Tính tổng số lượng sản phẩm của KHSX
+            let totalPlanItems = 0;
+            salesOrders.forEach(so => {
+              so.items?.forEach(i => {
+                 totalPlanItems += Number(i.quantity || 0);
+              });
+            });
+
+            const allocations = [];
+            salesOrders.forEach(so => {
+               let soItemsQty = 0;
+               so.items?.forEach(i => { soItemsQty += Number(i.quantity || 0); });
+             
+               let allocatedAmount = 0;
+               if (totalPlanItems > 0) {
+                  allocatedAmount = (soItemsQty / totalPlanItems) * totalNplCost;
+               } else {
+                  allocatedAmount = totalNplCost / salesOrders.length; // fallback chia đều
+               }
+
+               if (allocatedAmount > 0) {
+                  allocations.push({ refCode: so.order_code, amount: allocatedAmount });
+               }
+            });
+
+            if (allocations.length > 0) {
+               const sourceAllocations = allocations.map((allocation, index) =>
+                 index === 0 ? { ...allocation, issueCosts } : allocation,
+               );
+               await this.financeService.createTransaction({
+                  date: new Date().toISOString().split('T')[0],
+                  type: 'EXPENSE',
+                  amount: totalNplCost,
+                  reference_code: gi.code,
+                  reference_type: 'GOODS_ISSUE_NPL',
+                  description: `Chi phí NPL xuất kho KHSX ${plan.code} (Phiếu ${gi.code})`,
+                  allocations: sourceAllocations,
+                  partner_name: gi.supplier ? gi.supplier.name : 'Kho Nội Bộ'
+               }, manager);
+            }
+          }
+        } catch (e) {
+           console.error('Failed to create Finance Transaction for Goods Issue:', e);
+        }
+      }
+      // ----------------------------------------
+
+      gi.status = GoodsIssueStatus.CONFIRMED;
+      const saved = await issueRepo.save(gi);
+
+      // [AUTO-UPDATE PFO] Cập nhật KHSX sang IN_PRODUCTION (không ép lùi trạng thái) và tự động duyệt Booking tạm thời
+      if (gi.pfo_id) {
+        try {
+          const pfo: any = await issueManager.findOne('ProductionFulfillmentOrder', { where: { id: gi.pfo_id } });
+          if (pfo) {
+            if (InventoryService.ADVANCEABLE_PFO_STATUSES.includes(pfo.status)) {
+              await issueManager.update('ProductionFulfillmentOrder', gi.pfo_id, { status: PfoStatus.IN_PRODUCTION });
+            }
+            if (pfo.sales_order_id) {
+              await issueManager.update(SalesOrderItem,
+                  { order_id: pfo.sales_order_id, booking_status: BookingStatus.TEMPORARY },
+                  { booking_status: BookingStatus.CONFIRMED, booking_expires_at: null }
+              );
+            }
+          }
+        } catch (err) {
+          console.error('Error auto-updating PFO and bookings on material issue:', err);
+        }
+      }
+
+      return saved;
+    };
+    return typeof this.goodsIssueRepo.manager?.transaction === 'function'
+      ? this.goodsIssueRepo.manager.transaction(confirm)
+      : confirm();
   }
 
   async markGoodsIssueDelivered(id: number) {

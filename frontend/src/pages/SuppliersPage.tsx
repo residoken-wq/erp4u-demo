@@ -277,6 +277,7 @@ const SuppliersPage: React.FC = () => {
                     <div style={{ fontWeight: 'bold', color: Number(v) > 0 ? '#cf1322' : '#52c41a' }}>
                         {Number(v || 0).toLocaleString()} <small>₫</small>
                     </div>
+                    {Number(r.credit_balance) > 0 && <div>Tín dụng NCC {Number(r.credit_balance).toLocaleString()} ₫</div>}
                     {canViewPO && canPay && Number(v) > 0 && <Button type="link" size="small" style={{ padding: 0, height: 'auto', fontSize: 12 }} onClick={() => openDebtModal(r)}>Thanh toán ngay</Button>}
                 </div>
             )

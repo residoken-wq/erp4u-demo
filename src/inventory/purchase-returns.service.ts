@@ -109,6 +109,7 @@ interface ResolvedReturnItemData {
   subtotal: number;
   packing_data: any;
   note: string | null;
+  source_vat_rate?: number | null;
   supplier_id_override?: number | null;
 }
 
@@ -533,7 +534,7 @@ export class PurchaseReturnsService {
         received_quantity: receivedQty,
         committed_quantity: committedQty,
         returnable_quantity: remainingQty,
-        unit_price: Number(poItem.unit_price || 0),
+        unit_price: 0,
         default_warehouse_code: defaultWh,
       };
     });
@@ -556,11 +557,8 @@ export class PurchaseReturnsService {
         : parentPo.type === POType.OUTSOURCING && !receiptItem.po_item_id
           ? 'KHO_BTP'
           : 'KHO_TP';
-      const unitPrice = receiptItem.po_item
-        ? Number(receiptItem.po_item.unit_price || 0)
-        : receiptItem.product
-          ? Number(receiptItem.product.cost_price || 0)
-          : Number(receiptItem.material?.cost_price || 0);
+      const snapshot = receiptItem.return_snapshot;
+      const unitPrice = Number(snapshot?.unit_price ?? 0);
 
       return {
         goods_receipt_id: receipt.id,
@@ -572,6 +570,7 @@ export class PurchaseReturnsService {
             ? new Date(receipt.created_at).toISOString().split('T')[0]
             : null),
         goods_receipt_item_id: receiptItem.id,
+        source_vat_rate: snapshot?.vat_rate ?? null,
         child_po_id: parentPo.id,
         child_po_code: parentPo.po_code,
         po_item_id: receiptItem.po_item_id || null,
@@ -590,6 +589,13 @@ export class PurchaseReturnsService {
       };
     });
 
+    for (const line of poItemRows) {
+      const sources = receiptItemRows.filter(item => item.po_item_id === line.po_item_id && item.returnable_quantity > EPSILON);
+      if (sources.length > 0 && sources[0].source_vat_rate != null &&
+          sources.every(item => item.unit_price === sources[0].unit_price && item.source_vat_rate === sources[0].source_vat_rate)) {
+        line.unit_price = sources[0].unit_price;
+      }
+    }
     const receiveDates = receipts.map(
       (r) => r.actual_receive_date || r.delivery_date || r.created_at,
     );
@@ -877,6 +883,7 @@ export class PurchaseReturnsService {
       let materialId: number | null = rawItem.material_id || null;
       let productId: number | null = rawItem.product_id || null;
       let unitPrice = 0;
+      let sourceVatRate: number | null = null;
       let defaultWarehouse = 'KHO_NPL';
 
       if (griId) {
@@ -906,6 +913,7 @@ export class PurchaseReturnsService {
         materialId = griMeta.material_id;
         productId = griMeta.product_id;
         unitPrice = griMeta.unit_price;
+        sourceVatRate = griMeta.source_vat_rate;
         defaultWarehouse = griMeta.default_warehouse_code;
         referencedReceiptDates.push(griMeta.receive_date);
 
@@ -928,7 +936,19 @@ export class PurchaseReturnsService {
         childPoId = poItemMeta.child_po_id;
         materialId = poItemMeta.material_id;
         productId = poItemMeta.product_id;
-        unitPrice = poItemMeta.unit_price;
+        const sources = returnable.receipt_items.filter(row => row.po_item_id === poItemId && row.returnable_quantity > EPSILON);
+        const source = sources.length === 1 ? sources[0] : undefined;
+        if (sources.length > 1 && sources[0].source_vat_rate != null &&
+            sources.every(row => row.unit_price === sources[0].unit_price && row.source_vat_rate === sources[0].source_vat_rate)) {
+          unitPrice = sources[0].unit_price;
+          sourceVatRate = sources[0].source_vat_rate;
+        }
+        if (source && qty <= source.returnable_quantity + EPSILON) {
+          griId = source.goods_receipt_item_id;
+          unitPrice = source.unit_price;
+          sourceVatRate = source.source_vat_rate;
+          requestedByReceiptItem.set(griId, round3((requestedByReceiptItem.get(griId) || 0) + qty));
+        }
         defaultWarehouse = poItemMeta.default_warehouse_code;
       } else {
         throw new BadRequestException(
@@ -964,6 +984,7 @@ export class PurchaseReturnsService {
         warehouse_code: lineWarehouse,
         quantity: qty,
         unit_price: unitPrice,
+        source_vat_rate: sourceVatRate,
         subtotal,
         packing_data: rawItem.packing_data ?? null,
         note: rawItem.note ?? null,
@@ -988,16 +1009,7 @@ export class PurchaseReturnsService {
       }
     }
 
-    const poById = new Map<number, PurchaseOrder>();
-    poById.set(po.id, po);
-    for (const c of po.child_pos || []) {
-      poById.set(c.id, c);
-    }
-    const valuation = this.computeGoodsValuationWithVat(
-      resolvedItems,
-      po.id,
-      poById,
-    );
+    const valuation = this.computeGoodsValuationWithVat(resolvedItems, po.id);
     const totalGoodsAmount = valuation.total_goods_amount;
     const windowDays = await this.getReturnWindowDays();
     const policy =
@@ -1197,11 +1209,27 @@ export class PurchaseReturnsService {
     };
   }
 
+  private async getComboReturnSource(
+    receiptItemId: number | null | undefined,
+    fallbackReceiptId: number | null,
+    manager: EntityManager,
+  ) {
+    const receiptItem = receiptItemId
+      ? await this.getRepo(GoodsReceiptItem, this.receiptItemRepo, manager).findOne({ where: { id: receiptItemId } })
+      : null;
+    const receiptId = receiptItem?.receipt_id ?? fallbackReceiptId;
+    const receipt = receiptId
+      ? await this.getRepo(GoodsReceipt, this.receiptRepo, manager).findOne({ where: { id: receiptId } })
+      : null;
+    return { receiptCode: receipt?.code, snapshot: receiptItem?.return_snapshot };
+  }
+
   private async verifyVendorReturnStockAvailability(
     ret: PurchaseReturn,
     items: Array<{
       material_id: number | null;
       product_id: number | null;
+      goods_receipt_item_id?: number | null;
       quantity: number;
       warehouse_code: string;
     }>,
@@ -1210,11 +1238,6 @@ export class PurchaseReturnsService {
     const stockRepo = this.getRepo(InventoryStock, this.stockRepo, manager);
     const productRepo = this.getRepo(Product, this.productRepo, manager);
     const historyRepo = this.getRepo(StockHistory, this.historyRepo, manager);
-    const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
-
-    const receiptCode = ret.goods_receipt_id
-      ? (await receiptRepo.findOne({ where: { id: ret.goods_receipt_id } }))?.code
-      : null;
 
     const neededByStockKey = new Map<
       string,
@@ -1261,9 +1284,9 @@ export class PurchaseReturnsService {
 
         const isComboComponentExport = await this.shouldExportComboAsComponents(
           product,
-          item.warehouse_code,
-          qty,
-          receiptCode,
+          product.product_type === 'COMBO'
+            ? await this.getComboReturnSource(item.goods_receipt_item_id, ret.goods_receipt_id, manager)
+            : null,
           { stockRepo, historyRepo },
         );
 
@@ -1321,9 +1344,7 @@ export class PurchaseReturnsService {
 
   private async shouldExportComboAsComponents(
     product: Product,
-    warehouseCode: string,
-    qty: number,
-    receiptCode: string | null | undefined,
+    source: { receiptCode?: string; snapshot?: GoodsReceiptItem['return_snapshot'] } | null,
     repos: {
       stockRepo: Repository<InventoryStock>;
       historyRepo: Repository<StockHistory>;
@@ -1333,39 +1354,23 @@ export class PurchaseReturnsService {
       return { asComponents: false, components: [] };
     }
 
-    const components = product.components || [];
-    if (components.length === 0) {
-      return { asComponents: false, components: [] };
+    const snapshot = source?.snapshot;
+    if (snapshot?.components?.length) {
+      return {
+        asComponents: true,
+        components: snapshot.components.map(component => ({
+          child_product: { id: component.child_product_id },
+          quantity: component.quantity,
+        })),
+      };
     }
+    if (snapshot?.product_id === product.id) return { asComponents: false, components: [] };
 
-    // Kiểm tra lịch sử nhập của PNK gốc: nếu PNK nhập vào SKU cha thì xuất trả đúng SKU cha
-    if (receiptCode) {
-      const parentImportHistory = await repos.historyRepo.findOne({
-        where: {
-          type: 'IMPORT',
-          item_type: 'PRODUCT',
-          item_id: product.id,
-          reference_code: receiptCode,
-        },
-      });
-      if (parentImportHistory) {
-        return { asComponents: false, components };
-      }
-    }
-
-    // Nếu kho đích có tồn dưới SKU cha đủ để trả -> xuất SKU cha; ngược lại bung thành phần
-    const parentStock = await repos.stockRepo.findOne({
-      where: {
-        item_type: 'PRODUCT',
-        item_id: product.id,
-        warehouse_code: warehouseCode,
-      },
+    const parentImport = source?.receiptCode && await repos.historyRepo.findOne({
+      where: { type: 'IMPORT', item_type: 'PRODUCT', item_id: product.id, reference_code: source.receiptCode },
     });
-    if (Number(parentStock?.quantity || 0) + EPSILON >= qty) {
-      return { asComponents: false, components };
-    }
-
-    return { asComponents: true, components };
+    if (parentImport) return { asComponents: false, components: [] };
+    throw new BadRequestException('Cần đối soát thành phần nhập gốc của combo ' + product.sku);
   }
 
   async listAll(filters?: {
@@ -1375,9 +1380,12 @@ export class PurchaseReturnsService {
     supplier_id?: number;
     goods_issue_id?: number;
     search?: string;
+    outsourcing_only?: boolean;
   }) {
     const where: any = {};
+    if (filters?.outsourcing_only && filters.return_type && filters.return_type !== 'OUTSOURCING_MATERIAL_RETURN') return [];
     if (filters?.return_type) where.return_type = filters.return_type;
+    if (filters?.outsourcing_only) where.return_type = 'OUTSOURCING_MATERIAL_RETURN';
     if (filters?.status) where.status = filters.status;
     if (filters?.po_id) where.po_id = filters.po_id;
     if (filters?.supplier_id) where.supplier_id = filters.supplier_id;
@@ -1412,9 +1420,9 @@ export class PurchaseReturnsService {
     return rows;
   }
 
-  async getDetail(id: number) {
+  async getDetail(id: number, outsourcingOnly = false) {
     const ret = await this.returnRepo.findOne({
-      where: { id },
+      where: outsourcingOnly ? { id, return_type: 'OUTSOURCING_MATERIAL_RETURN' } : { id },
       relations: [
         'supplier',
         'purchase_order',
@@ -1522,6 +1530,7 @@ export class PurchaseReturnsService {
           warehouse_code: item.warehouse_code,
           quantity: item.quantity,
           unit_price: item.unit_price,
+          source_vat_rate: item.source_vat_rate,
           subtotal: item.subtotal,
           packing_data: item.packing_data,
           note: item.note,
@@ -1545,7 +1554,6 @@ export class PurchaseReturnsService {
 
       const ret = await retRepo.findOne({
         where: { id },
-        relations: ['items'],
         lock: { mode: 'pessimistic_write' },
       });
       if (!ret) {
@@ -1569,9 +1577,12 @@ export class PurchaseReturnsService {
 
       const nextWarehouse =
         dto.warehouse_code !== undefined ? dto.warehouse_code : ret.warehouse_code;
+      const existingItems = dto.items
+        ? []
+        : await retItemRepo.find({ where: { return_id: ret.id } });
       const itemsToValidate: PurchaseReturnItemInput[] = dto.items
         ? dto.items
-        : (ret.items || []).map((i) => ({
+        : existingItems.map((i) => ({
             child_po_id: i.child_po_id,
             po_item_id: i.po_item_id,
             goods_receipt_item_id: i.goods_receipt_item_id,
@@ -1624,6 +1635,7 @@ export class PurchaseReturnsService {
           warehouse_code: item.warehouse_code,
           quantity: item.quantity,
           unit_price: item.unit_price,
+          source_vat_rate: item.source_vat_rate,
           subtotal: item.subtotal,
           packing_data: item.packing_data,
           note: item.note,
@@ -1636,17 +1648,24 @@ export class PurchaseReturnsService {
   }
 
   async deleteDraft(id: number) {
-    const ret = await this.returnRepo.findOne({ where: { id } });
-    if (!ret) {
-      throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
-    }
-    if (ret.status !== 'DRAFT') {
-      throw new BadRequestException(
-        `Chỉ xoá cứng được phiếu ở trạng thái DRAFT (hiện tại: ${ret.status})`,
-      );
-    }
-    await this.returnItemRepo.delete({ return_id: id });
-    await this.returnRepo.delete(id);
+    await this.runInTransaction(async (manager) => {
+      const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+      const ret = await retRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!ret) {
+        throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (ret.status !== 'DRAFT') {
+        throw new BadRequestException(
+          `Chỉ xoá cứng được phiếu ở trạng thái DRAFT (hiện tại: ${ret.status})`,
+        );
+      }
+      await this.getRepo(PurchaseReturnItem, this.returnItemRepo, manager).delete({ return_id: id });
+      await retRepo.delete(id);
+    });
+
     return { success: true, message: 'Đã xoá phiếu trả hàng nháp' };
   }
 
@@ -1683,7 +1702,6 @@ export class PurchaseReturnsService {
 
       const ret = await retRepo.findOne({
         where: { id },
-        relations: ['items'],
         lock: { mode: 'pessimistic_write' },
       });
       if (!ret) {
@@ -1894,11 +1912,6 @@ export class PurchaseReturnsService {
           manager,
         );
 
-        const receiptCode = ret.goods_receipt_id
-          ? (await receiptRepo.findOne({ where: { id: ret.goods_receipt_id } }))
-              ?.code
-          : null;
-
         for (const item of items) {
           const targetWh = item.warehouse_code || headerOverrideWh;
           const qty = Number(item.quantity);
@@ -1925,9 +1938,9 @@ export class PurchaseReturnsService {
             const comboDecision = product
               ? await this.shouldExportComboAsComponents(
                   product,
-                  targetWh,
-                  qty,
-                  receiptCode,
+                  product.product_type === 'COMBO'
+                    ? await this.getComboReturnSource(item.goods_receipt_item_id, ret.goods_receipt_id, manager)
+                    : null,
                   { stockRepo, historyRepo },
                 )
               : { asComponents: false, components: [] };
@@ -2087,21 +2100,26 @@ export class PurchaseReturnsService {
     user?: any,
   ) {
     const actorName = this.extractActorName(user);
-    const ret = await this.returnRepo.findOne({ where: { id } });
-    if (!ret) {
-      throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
-    }
-    if (!['DRAFT', 'PENDING_STOCK'].includes(ret.status)) {
-      throw new BadRequestException(
-        `Không thể huỷ phiếu đã qua xác nhận kho (trạng thái hiện tại: ${ret.status})`,
-      );
-    }
-
-    ret.status = 'CANCELLED';
-    ret.cancelled_by = actorName;
-    ret.cancelled_at = new Date();
-    ret.cancel_reason = dto?.cancel_reason || null;
-    await this.returnRepo.save(ret);
+    await this.runInTransaction(async (manager) => {
+      const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+      const ret = await retRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!ret) {
+        throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (!['DRAFT', 'PENDING_STOCK'].includes(ret.status)) {
+        throw new BadRequestException(
+          `Không thể huỷ phiếu đã qua xác nhận kho (trạng thái hiện tại: ${ret.status})`,
+        );
+      }
+      ret.status = 'CANCELLED';
+      ret.cancelled_by = actorName;
+      ret.cancelled_at = new Date();
+      ret.cancel_reason = dto?.cancel_reason || null;
+      await retRepo.save(ret);
+    });
 
     return this.getDetail(id);
   }
@@ -2112,11 +2130,12 @@ export class PurchaseReturnsService {
       subtotal?: number;
       quantity?: number;
       unit_price?: number;
+      source_vat_rate?: number | null;
     }>,
     fallbackPoId: number | null,
-    poById: Map<number, PurchaseOrder>,
   ) {
     const preVatByPo = new Map<number, number>();
+    const vatByPo = new Map<number, number>();
     let totalPreVat = 0;
 
     for (const item of items) {
@@ -2128,6 +2147,8 @@ export class PurchaseReturnsService {
       const pid = Number(item.child_po_id || fallbackPoId || 0);
       if (pid > 0) {
         preVatByPo.set(pid, round2((preVatByPo.get(pid) || 0) + lineSub));
+        const lineVat = round2(lineSub * Number(item.source_vat_rate ?? 0) / 100);
+        vatByPo.set(pid, round2((vatByPo.get(pid) || 0) + lineVat));
       }
     }
 
@@ -2151,9 +2172,8 @@ export class PurchaseReturnsService {
     let totalWithVat = 0;
 
     for (const [pid, preVat] of preVatByPo.entries()) {
-      const targetPo = poById.get(pid);
-      const vatRate = Math.max(0, Number(targetPo?.vat_rate || 0));
-      const vatAmount = round2((preVat * vatRate) / 100);
+      const vatAmount = vatByPo.get(pid) || 0;
+      const vatRate = preVat ? round2(vatAmount * 100 / preVat) : 0;
       const goodsWithVat = round2(preVat + vatAmount);
       byPo.set(pid, {
         pre_vat: preVat,
@@ -2278,80 +2298,58 @@ export class PurchaseReturnsService {
     });
 
     if (ret.return_type === 'OUTSOURCING_MATERIAL_RETURN') {
-      const totalGoods = round2(
-        items.reduce(
-          (sum, it) =>
-            sum +
-            round2(
-              Number(it.subtotal ?? Number(it.quantity || 0) * Number(it.unit_price || 0)),
-            ),
-          0,
-        ),
-      );
-      const totalAmount = round2(totalGoods + round2(shippingFeeRefund));
       const gi = ret.goods_issue_id
         ? await issueRepo.findOne({ where: { id: ret.goods_issue_id } })
         : null;
-
-      let nplCostAllocations: Array<{ refCode: string; amount: number }> = [];
-      if (totalGoods > EPSILON) {
-        let issueTxs: any[] = [];
-        if (gi?.code && this.financeService?.getTransactionsByRefCodes) {
-          const txs = await this.financeService.getTransactionsByRefCodes(
-            [gi.code],
-            manager,
-          );
-          issueTxs = (txs || []).filter(
-            (t: any) =>
-              t.reference_type === 'GOODS_ISSUE_NPL' && t.status !== 'CANCELLED',
-          );
-        }
-
-        const sourceAllocMap = new Map<string, number>();
-        for (const tx of issueTxs) {
-          if (Array.isArray(tx.allocations)) {
-            for (const a of tx.allocations) {
-              if (a?.refCode && Number(a.amount || 0) > 0) {
-                sourceAllocMap.set(
-                  a.refCode,
-                  round2((sourceAllocMap.get(a.refCode) || 0) + Number(a.amount)),
-                );
-              }
-            }
-          }
-        }
-
-        if (sourceAllocMap.size > 0) {
-          const entries = Array.from(sourceAllocMap.entries());
-          const totalSource = entries.reduce((s, [, amt]) => s + amt, 0);
-          let remaining = totalGoods;
-          nplCostAllocations = entries.map(([refCode, amt], idx) => {
-            if (idx === entries.length - 1) {
-              return { refCode, amount: round2(Math.max(0, remaining)) };
-            }
-            const slice =
-              totalSource > EPSILON
-                ? round2((totalGoods * amt) / totalSource)
-                : round2(totalGoods / entries.length);
-            const clamped = Math.min(remaining, Math.max(0, slice));
-            remaining = round2(remaining - clamped);
-            return { refCode, amount: clamped };
+      const transactions = gi?.code && this.financeService?.getTransactionsByRefCodes
+        ? await this.financeService.getTransactionsByRefCodes([gi.code], manager)
+        : [];
+      const source = transactions.filter(tx =>
+        tx.reference_type === 'GOODS_ISSUE_NPL' && tx.status === 'COMPLETED' && tx.type === 'EXPENSE',
+      );
+      const nplCostAllocations: Array<{ refCode: string; amount: number }> = [];
+      let totalGoods = 0;
+      if (source.length > 1) {
+        throw new BadRequestException('Multiple source cost entries for this goods issue require reconciliation');
+      }
+      if (source.length === 1 && gi) {
+        const transaction = source[0];
+        const allocations = Array.isArray(transaction.allocations) ? transaction.allocations : [];
+        let costs = allocations.find(allocation => Array.isArray(allocation?.issueCosts))?.issueCosts;
+        if (!costs) {
+          const issueItems = await this.getRepo(GoodsIssueItem, this.issueItemRepo, manager).find({
+            where: { issue_id: gi.id },
           });
-        } else if (ret.pfo_id && this.planningService?.findOne) {
-          try {
-            const pfo = await this.planningService.findOne(ret.pfo_id);
-            if (pfo?.sales_order?.order_code) {
-              nplCostAllocations = [
-                { refCode: pfo.sales_order.order_code, amount: totalGoods },
-              ];
-            }
-          } catch (e: any) {
-            this.logger.warn(
-              `Could not load PFO #${ret.pfo_id} for NPL return allocation: ${e.message}`,
-            );
+          if (issueItems.length === 1) {
+            const item = issueItems[0];
+            costs = [{ issueItemId: item.id, quantity: item.quantity, amount: transaction.amount }];
           }
+        }
+        for (const item of items) {
+          const cost = costs?.find(entry => entry.issueItemId === item.goods_issue_item_id);
+          if (!cost || Number(cost.quantity) <= 0) {
+            throw new BadRequestException('Source cost is missing for the returned goods issue line');
+          }
+          totalGoods += Number(cost.amount) * Number(item.quantity) / Number(cost.quantity);
+        }
+        const priorReturns = await retRepo.find({ where: { goods_issue_id: gi.id, status: 'COMPLETED' } });
+        const previouslyReversed = priorReturns
+          .filter(prior => prior.id !== ret.id && prior.finance_transaction_id)
+          .reduce((sum, prior) => sum + Number(prior.total_goods_amount || 0), 0);
+        const remainingSourceCost = Math.max(0, round2(Number(transaction.amount) - previouslyReversed));
+        totalGoods = round2(Math.min(totalGoods, remainingSourceCost));
+        const weights = allocations.filter(allocation => allocation?.refCode && Number(allocation.amount) > 0);
+        const totalWeight = weights.reduce((sum, allocation) => sum + Number(allocation.amount), 0);
+        let remaining = totalGoods;
+        for (const [index, allocation] of weights.entries()) {
+          const amount = index === weights.length - 1
+            ? remaining
+            : Math.min(remaining, round2(totalGoods * Number(allocation.amount) / totalWeight));
+          nplCostAllocations.push({ refCode: allocation.refCode, amount });
+          remaining = round2(remaining - amount);
         }
       }
+      const totalAmount = round2(totalGoods + round2(shippingFeeRefund));
 
       return {
         return_id: ret.id,
@@ -2415,14 +2413,14 @@ export class PurchaseReturnsService {
       }
     }
 
-    const valuation = this.computeGoodsValuationWithVat(items, po.id, poById);
+    const valuation = this.computeGoodsValuationWithVat(items, po.id);
     const totalGoodsAmount = valuation.total_goods_amount;
     const totalAmount = round2(totalGoodsAmount + round2(shippingFeeRefund));
 
     const involvedPoIds = Array.from(valuation.by_po.keys());
     const shippingWeights = involvedPoIds.map((pid) => ({
       key: pid,
-      weight: valuation.by_po.get(pid)?.total_with_vat || 0,
+      weight: valuation.by_po.get(pid)?.pre_vat || 0,
     }));
     const shippingByPo = this.distributeAmountProportionally(
       shippingFeeRefund,
@@ -2490,19 +2488,18 @@ export class PurchaseReturnsService {
       const prevVal = this.computeGoodsValuationWithVat(
         prev.items || [],
         prev.po_id,
-        poById,
       );
       const prevShipping = Number(prev.shipping_fee_refund || 0);
       const prevWeights = Array.from(prevVal.by_po.entries()).map(([pid, v]) => ({
         key: pid,
-        weight: v.total_with_vat,
+        weight: v.pre_vat,
       }));
       const prevShipMap = this.distributeAmountProportionally(
         prevShipping,
         prevWeights,
       );
       for (const [pid, v] of prevVal.by_po.entries()) {
-        const amt = round2(v.total_with_vat + (prevShipMap.get(pid) || 0));
+        const amt = round2(v.pre_vat + (prevShipMap.get(pid) || 0));
         priorReturnedByPo.set(
           pid,
           round2((priorReturnedByPo.get(pid) || 0) + amt),
@@ -2546,7 +2543,7 @@ export class PurchaseReturnsService {
       const targetPo = poById.get(pid)!;
       const v = valuation.by_po.get(pid)!;
       const shipShare = shippingByPo.get(pid) || 0;
-      const returnAmount = round2(v.total_with_vat + shipShare);
+      const returnAmount = round2(v.pre_vat + shipShare);
       const priorReturned = priorReturnedByPo.get(pid) || 0;
       const poTotal = round2(Number(targetPo.total_amount || 0));
 
@@ -2638,10 +2635,17 @@ export class PurchaseReturnsService {
 
   async getSettlementSummary(id: number) {
     const ret = await this.getDetail(id);
-    return this.computeSettlementPlan(
-      ret,
-      Number(ret.shipping_fee_refund || 0),
-    );
+    const reconciliationItems = ret.return_type === 'VENDOR_RETURN' && ret.status !== 'COMPLETED'
+        ? (ret.items || []).filter(item => item.source_vat_rate == null)
+          .map(item => ({ id: item.id, name: item.product?.name || item.material?.name,
+            quantity: Number(item.quantity), po_id: item.child_po_id || ret.po_id }))
+        : [];
+    const pendingIds = new Set(reconciliationItems.map(item => item.id));
+    const plan = await this.computeSettlementPlan({
+      ...ret,
+      items: (ret.items || []).map(item => pendingIds.has(item.id) ? { ...item, subtotal: 0, unit_price: 0 } : item),
+    }, Number(ret.shipping_fee_refund || 0));
+    return { ...plan, reconciliation_items: reconciliationItems };
   }
 
   async settleReturn(
@@ -2717,6 +2721,29 @@ export class PurchaseReturnsService {
 
       const items = await retItemRepo.find({ where: { return_id: ret.id } });
       ret.items = items;
+      if (ret.return_type === 'VENDOR_RETURN') {
+        if (dto.document_prices !== undefined && !Array.isArray(dto.document_prices)) {
+          throw new BadRequestException('Invalid document prices');
+        }
+        const missing = items.filter(item => item.source_vat_rate == null);
+        const prices = dto.document_prices || [];
+        if (prices.length !== missing.length) {
+          throw new BadRequestException('Cần đối soát đơn giá và VAT theo chứng từ trước khi chốt');
+        }
+        for (const item of missing) {
+          const price = prices.find(entry => entry?.item_id === item.id);
+          if (!price || !Number.isFinite(price.unit_price) || price.unit_price < 0 ||
+            !Number.isFinite(price.vat_rate) || price.vat_rate < 0 || price.vat_rate > 100 ||
+            typeof price.document !== 'string' || !price.document.trim() || price.document.length > 250) {
+            throw new BadRequestException('Giá hoặc chứng từ đối soát không hợp lệ cho dòng #' + item.id);
+          }
+          item.unit_price = round2(price.unit_price);
+          item.source_vat_rate = price.vat_rate;
+          item.subtotal = round2(Number(item.quantity) * item.unit_price);
+          item.valuation_document = price.document.trim();
+        }
+        if (missing.length) await retItemRepo.save(missing);
+      }
 
       if (dto?.shipping_fee_refund !== undefined && dto?.shipping_fee_refund !== null) {
         const fee = Number(dto.shipping_fee_refund);
@@ -2799,13 +2826,17 @@ export class PurchaseReturnsService {
 
         if (method === 'DEBT_OFFSET') {
           ret.refund_amount = 0;
-          ret.debt_reduced_amount = plan.total_amount;
+          const offsetAmount = round2(plan.pre_vat_goods_amount + plan.shipping_fee_refund);
+          ret.debt_reduced_amount = 0;
 
-          if (supplier && ret.debt_reduced_amount > EPSILON) {
-            supplier.debt = Math.max(
-              0,
-              round2(Number(supplier.debt || 0) - ret.debt_reduced_amount),
-            );
+          let supplierCredit = 0;
+          if (supplier && offsetAmount > EPSILON) {
+            const debt = Math.max(0, Number(supplier.debt || 0));
+            const debtReduction = Math.min(debt, offsetAmount);
+            ret.debt_reduced_amount = debtReduction;
+            supplierCredit = round2(offsetAmount - debtReduction);
+            supplier.debt = round2(debt - debtReduction);
+            supplier.credit_balance = round2(Number(supplier.credit_balance || 0) + supplierCredit);
             await supplierRepo.save(supplier);
           }
 
@@ -2864,13 +2895,13 @@ export class PurchaseReturnsService {
             }
           }
 
-          if (this.financeService && ret.debt_reduced_amount > EPSILON) {
+          if (this.financeService && offsetAmount > EPSILON) {
             const offsetTx = await this.financeService.createTransaction(
               {
                 date: txDate,
                 type: 'INCOME',
                 status: 'COMPLETED',
-                amount: ret.debt_reduced_amount,
+                amount: offsetAmount,
                 supplier_id: ret.supplier_id,
                 partner_name: supplier?.name || null,
                 reference_code: plan.po_code,
@@ -2885,6 +2916,7 @@ export class PurchaseReturnsService {
                   amount: b.return_amount,
                   overpaidOffset: b.overpaid_amount,
                   nonCash: true,
+                  ...(idx === 0 && supplierCredit > EPSILON ? { supplierCredit } : {}),
                   ...(idx === 0 && dto?.request_key
                     ? { settleRequestKey: dto.request_key }
                     : {}),
@@ -3081,6 +3113,22 @@ export class PurchaseReturnsService {
           );
         }, 0),
     );
+    const receivedPayable = completedReceipts.reduce((sum, receipt) => {
+      for (const item of receipt.items || []) {
+        if (item.po_item_id && item.return_snapshot?.unit_price == null) return NaN;
+        sum += Number(item.quantity) * Number(item.return_snapshot?.unit_price ?? 0);
+      }
+      return sum + Number(receipt.shipping_fee || 0);
+    }, 0);
+    const returnedPayable = returns
+      .filter(ret => ret.return_type === 'VENDOR_RETURN' && ret.status === 'COMPLETED')
+      .reduce((sum, ret) => {
+        const valuation = this.computeGoodsValuationWithVat(ret.items || [], ret.po_id);
+        const weights = Array.from(valuation.by_po, ([key, value]) => ({ key, weight: value.pre_vat }));
+        const shipping = this.distributeAmountProportionally(Number(ret.shipping_fee_refund || 0), weights);
+        return sum + targetPoIds.reduce((total, id) =>
+          total + (valuation.by_po.get(id)?.pre_vat || 0) + (shipping.get(id) || 0), 0);
+      }, 0);
     const unreturnedGoodsQty = Math.max(
       0,
       round3(totalReceivedQty - totalReturnedGoodsQty),
@@ -3280,6 +3328,8 @@ export class PurchaseReturnsService {
       total_received_quantity: totalReceivedQty,
       total_returned_goods_quantity: totalReturnedGoodsQty,
       unreturned_goods_quantity: unreturnedGoodsQty,
+      received_payable_amount: Number.isFinite(receivedPayable) ? round2(receivedPayable) : null,
+      returned_payable_amount: round2(returnedPayable),
       total_issued_npl_quantity: totalIssuedNplQty,
       total_returned_npl_quantity: totalReturnedNplQty,
       unreturned_npl_quantity: unreturnedNplQty,

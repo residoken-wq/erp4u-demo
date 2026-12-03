@@ -50,6 +50,15 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
   const [paymentMethod, setPaymentMethod] = useState('BANK_TRANSFER');
   const [settleDate, setSettleDate] = useState<dayjs.Dayjs>(dayjs());
   const [note, setNote] = useState('');
+  const [documentPrices, setDocumentPrices] = useState<Record<number, {
+    unit_price?: number; vat_rate?: number; document?: string;
+  }>>({});
+  const reconciliationItems: { id: number; name?: string; quantity: number; po_id: number }[] = summary?.reconciliation_items || [];
+  const updateDocumentPrice = (id: number, update: typeof documentPrices[number]) =>
+    setDocumentPrices(current => ({ ...current, [id]: { ...current[id], ...update } }));
+  const pricesComplete = reconciliationItems.every(({ id }) =>
+    documentPrices[id]?.unit_price !== undefined && documentPrices[id]?.vat_rate !== undefined &&
+    Boolean(documentPrices[id]?.document?.trim()));
 
   useEffect(() => {
     if (!open || !returnId) {
@@ -68,6 +77,7 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
         setShippingFeeRefund(Number(data?.shipping_fee_refund || 0));
         setVatAdjustCode('');
         setNote('');
+        setDocumentPrices({});
         setSettleDate(dayjs());
         if (data?.return_type === 'OUTSOURCING_MATERIAL_RETURN') {
           setSettlementMethod('NPL_RETURN_ONLY');
@@ -93,10 +103,27 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
     };
   }, [open, returnId]);
 
-  const preview = useMemo(
-    () => computePurchaseReturnSettlementPreview(summary, shippingFeeRefund),
-    [summary, shippingFeeRefund],
-  );
+  const preview = useMemo(() => {
+    if (!summary?.reconciliation_items?.length) {
+      return computePurchaseReturnSettlementPreview(summary, shippingFeeRefund);
+    }
+    const byPo = new Map<number, number>();
+    let addedGross = 0;
+    for (const item of summary.reconciliation_items) {
+      const price = documentPrices[item.id];
+      const subtotal = Math.round(item.quantity * (price?.unit_price ?? 0) * 100) / 100;
+      byPo.set(item.po_id, (byPo.get(item.po_id) || 0) + subtotal);
+      addedGross += subtotal + Math.round(subtotal * (price?.vat_rate ?? 0)) / 100;
+    }
+    return computePurchaseReturnSettlementPreview({
+      ...summary,
+      total_goods_amount: Number(summary.total_goods_amount || 0) + addedGross,
+      po_breakdown: summary.po_breakdown.map((row: { po_id: number; pre_vat_goods_amount: number }) => ({
+        ...row,
+        pre_vat_goods_amount: Number(row.pre_vat_goods_amount || 0) + (byPo.get(row.po_id) || 0),
+      })),
+    }, shippingFeeRefund);
+  }, [summary, shippingFeeRefund, documentPrices]);
 
   useEffect(() => {
     if (
@@ -119,6 +146,7 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
         `/inventory/purchase-returns/${summary.return_id}/settle`,
         {
           settlement_method: settlementMethod,
+          document_prices: reconciliationItems.map(({ id }) => ({ item_id: id, ...documentPrices[id] })),
           shipping_fee_refund:
             summary.return_type === 'VENDOR_RETURN'
               ? Number(shippingFeeRefund || 0)
@@ -168,7 +196,7 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
       confirmLoading={submitting}
       okText="Xác nhận chốt tất toán"
       cancelText="Hủy"
-      okButtonProps={{ disabled: loading || !summary }}
+      okButtonProps={{ disabled: loading || !summary || !pricesComplete }}
       width={920}
       style={{ top: 24 }}
       destroyOnClose
@@ -176,6 +204,27 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
       <Spin spinning={loading}>
         {summary && (
           <>
+            {reconciliationItems.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                message="Cần đối soát"
+                description={reconciliationItems.map(({ id, name }) => (
+                  <div key={id} style={{ marginTop: 8 }}>
+                    <div>{name || 'Dòng #' + id}</div>
+                    <Space wrap>
+                      <InputNumber aria-label="Đơn giá trước VAT" placeholder="Đơn giá trước VAT"
+                        min={0} precision={2}
+                        onChange={value => updateDocumentPrice(id, { unit_price: value ?? undefined })} />
+                      <InputNumber aria-label="VAT (%)" placeholder="VAT (%)" min={0} max={100}
+                        onChange={value => updateDocumentPrice(id, { vat_rate: value ?? undefined })} />
+                      <Input aria-label="Số chứng từ" placeholder="Số chứng từ" maxLength={250}
+                        onChange={event => updateDocumentPrice(id, { document: event.target.value })} />
+                    </Space>
+                  </div>
+                ))}
+              />
+            )}
             <Descriptions
               size="small"
               bordered

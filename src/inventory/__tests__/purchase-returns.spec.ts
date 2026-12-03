@@ -62,6 +62,9 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       }),
       findOne: jest.fn(async (opts?: any) => {
         if (opts?.lock) {
+          if (opts.relations?.length) {
+            throw new Error('Joined relations cannot be locked');
+          }
           lockCalls.push({ repo: name, where: opts.where, lock: opts.lock });
         }
         const rows = filterByWhere(getter(), opts?.where);
@@ -397,7 +400,8 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       );
 
       expect(first.status).toBe('PENDING_STOCK');
-      expect(Number(first.total_goods_amount)).toBe(40 * 55000);
+      expect(Number(first.total_goods_amount)).toBe(0);
+      expect(first.items[0].source_vat_rate).toBeNull();
 
       // Lần 2: cố tạo 25 (40 + 25 = 65 > 60 đã nhập) -> chặn!
       await expect(
@@ -560,7 +564,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
   });
 
   describe('3. Combo, Semi-finished (BTP) & approved_booking_stock guard', () => {
-    it('supports BTP return from OUTSOURCING receipt without po_item_id using KHO_BTP & cost_price', async () => {
+    it('supports BTP return from OUTSOURCING receipt without po_item_id using KHO_BTP and requiring price reconciliation', async () => {
       store.products.push({
         id: 501,
         sku: 'BTP-AO-01',
@@ -606,7 +610,8 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       });
 
       expect(ret.warehouse_code).toBe('KHO_BTP');
-      expect(Number(ret.items[0].unit_price)).toBe(80000);
+      expect(Number(ret.items[0].unit_price)).toBe(0);
+      expect(ret.items[0].source_vat_rate).toBeNull();
 
       await service.confirmStock(ret.id, {}, { username: 'kho01' });
       expect(mockInventoryService.adjustStock).toHaveBeenCalledWith(
@@ -668,6 +673,20 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
         { id: 64, item_type: 'PRODUCT', item_id: 601, warehouse_code: 'KHO_TP', quantity: 10 },
         { id: 65, item_type: 'PRODUCT', item_id: 602, warehouse_code: 'KHO_TP', quantity: 20 },
       );
+
+      store.histories.push({ type: 'IMPORT', item_type: 'PRODUCT', item_id: 600, reference_code: 'PNK-CB-62' });
+      await expect(service.createDraft({
+        return_type: 'VENDOR_RETURN', po_id: 60, submit: true,
+        items: [{ goods_receipt_item_id: 63, quantity: 2 }],
+      })).rejects.toThrow(/Tồn kho KHO_TP không đủ/);
+      store.histories.pop();
+      store.receiptItems.find(row => row.id === 63).return_snapshot = {
+        unit_price: 450000,
+        vat_rate: 0,
+        product_id: null,
+        components: [{ child_product_id: 601, quantity: 1 }, { child_product_id: 602, quantity: 2 }],
+      };
+      store.components[1].quantity = 5;
 
       // Chặn nếu GA-01 đã chốt booking hết 9 -> chỉ còn khả dụng 1, trả 2 bộ sẽ bị chặn
       store.products[1].approved_booking_stock = 9;
@@ -817,6 +836,49 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       store.receipts.push({ id: 83, code: 'PNK-LOCK', po_id: 81, status: GoodsReceiptStatus.COMPLETED });
       store.receiptItems.push({ id: 84, receipt_id: 83, po_item_id: 82, material_id: 80, quantity: 50 });
       store.stocks.push({ id: 85, item_type: 'MATERIAL', item_id: 80, warehouse_code: 'KHO_NPL', quantity: 50 });
+    });
+
+    it('locks the draft header before reloading its items for an edit', async () => {
+      const draft = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 81,
+        goods_receipt_id: 83,
+        items: [{ goods_receipt_item_id: 84, quantity: 10 }],
+      });
+
+      const updated = await service.updateDraft(draft.id, { note: 'Kiểm lại' });
+
+      expect(updated.items).toHaveLength(1);
+      expect(lockCalls).toContainEqual({
+        repo: 'PurchaseReturn',
+        where: { id: draft.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+    });
+
+    it('checks cancel and delete eligibility under the return header lock', async () => {
+      const draft = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 81,
+        goods_receipt_id: 83,
+        items: [{ goods_receipt_item_id: 84, quantity: 10 }],
+      });
+      await service.submitReturn(draft.id);
+      const headerLock = {
+        repo: 'PurchaseReturn',
+        where: { id: draft.id },
+        lock: { mode: 'pessimistic_write' },
+      };
+
+      lockCalls = [];
+      await expect(service.deleteDraft(draft.id)).rejects.toThrow(BadRequestException);
+      expect(lockCalls).toContainEqual(headerLock);
+
+      await service.confirmStock(draft.id);
+      lockCalls = [];
+      await expect(service.cancelReturn(draft.id)).rejects.toThrow(BadRequestException);
+      expect(lockCalls).toContainEqual(headerLock);
+      expect((await service.getDetail(draft.id)).status).toBe('STOCK_CONFIRMED');
     });
 
     it('acquires pessimistic_write locks on source parents & return header, and prevents 2 drafts racing past the cap', async () => {

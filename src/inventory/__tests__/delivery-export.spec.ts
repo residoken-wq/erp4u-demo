@@ -8,7 +8,7 @@ import { Product } from '../../products/product.entity';
 describe('Warehouse delivery export', () => {
   const exportedStatuses = ['SHIPPED', 'DELIVERING', 'DELIVERED', 'COMPLETED'];
 
-  function setup(initialStatus = SalesOrderStatus.PLANNED) {
+  function setup(initialStatus = SalesOrderStatus.PLANNED, reversalGuard = false) {
     const order = { id: 1, order_code: 'SO-DEMO', status: initialStatus };
     const records = [
       { id: 1, code: 'DO-01', order_id: 1, sales_order: order, status: 'PENDING_EXPORT', items: [{ sku: 'A', quantity: 2 }] },
@@ -48,6 +48,7 @@ describe('Warehouse delivery export', () => {
     const service = new InventoryService(
       unused, unused, unused, unused, unused, unused, unused, unused, unused, unused,
       repo as any, unused, unused, unused, unused, unused, finance as any, unused,
+      undefined, undefined, { getValue: jest.fn().mockResolvedValue(reversalGuard ? 'true' : 'false') } as any,
     );
     const adjustStock = jest.spyOn(service, 'adjustStock').mockResolvedValue(null);
 
@@ -80,6 +81,12 @@ describe('Warehouse delivery export', () => {
     const { service, orders } = setup(orderStatus);
     await service.confirmStockExport(1);
     expect(orders.save).not.toHaveBeenCalled();
+  });
+
+  it('blocks export on a cancelled SO when the reversal guard is enabled', async () => {
+    const { service, adjustStock } = setup(SalesOrderStatus.CANCELLED, true);
+    await expect(service.confirmStockExport(1)).rejects.toThrow('Đơn bán đã hủy');
+    expect(adjustStock).not.toHaveBeenCalled();
   });
 
   it('includes COMPLETED in the warehouse export list', async () => {

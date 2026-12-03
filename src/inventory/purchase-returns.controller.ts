@@ -69,6 +69,7 @@ export class PurchaseReturnsController {
   )
   @Get()
   listAll(
+    @Req() req: any,
     @Query('return_type') returnType?: string,
     @Query('status') status?: string,
     @Query('po_id') poId?: string,
@@ -78,6 +79,7 @@ export class PurchaseReturnsController {
   ) {
     return this.service.listAll({
       return_type: returnType,
+      outsourcing_only: this.isProductionOnly(req),
       status,
       po_id: poId ? Number(poId) : undefined,
       supplier_id: supplierId ? Number(supplierId) : undefined,
@@ -142,8 +144,13 @@ export class PurchaseReturnsController {
     ['FINANCE', 'can_view'],
   )
   @Get(':id')
-  getDetail(@Param('id', ParseIntPipe) id: number) {
-    return this.service.getDetail(id);
+  getDetail(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.getDetail(id, this.isProductionOnly(req));
+  }
+
+  private isProductionOnly(req: any) {
+    const matches = req.matchedModulePermissions || [];
+    return matches.length > 0 && matches.every(permission => permission.moduleCode === 'PRODUCTION');
   }
 
   @AnyPerm(

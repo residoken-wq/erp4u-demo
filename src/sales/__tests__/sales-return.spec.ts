@@ -783,6 +783,17 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     expect(ret.items[0].lot_code).toBe('LOT-01');
 
     await service.approveReturn(2, ret.id, {}, { id: 1, username: 'mgr' });
+    await expect(
+      service.receiveReturn(ret.id, {
+        items: [{
+          issue_group_key: 'POS:2:SOI:21',
+          received_quantity: 2,
+          quality_status: 'DEFECTIVE',
+          target_warehouse_code: 'KHO_TP',
+        }],
+      }, { id: 2, username: 'kho' }),
+    ).rejects.toThrow(BadRequestException);
+
     const rec = await service.receiveReturn(
       ret.id,
       {

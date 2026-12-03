@@ -30,6 +30,9 @@ export class Supplier {
   @Column('decimal', { default: 0 })
   debt: number;
 
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  credit_balance: number;
+
   @Column({ type: 'enum', enum: SupplierType, default: SupplierType.MATERIAL })
   type: SupplierType;
 

@@ -1,9 +1,24 @@
 import { DataSource, Table, TableForeignKey } from 'typeorm';
 import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner';
 import { ENTITIES } from '../entities';
+import { PurchaseReturnValuation1795318460000 } from '../migrations/1795318460000-PurchaseReturnValuation';
 import { PurchaseReturns1795318040000 } from '../migrations/1795318040000-PurchaseReturns';
 
 describe('Migration 1795318040000 (PurchaseReturns)', () => {
+  it('adds and reverses nullable valuation snapshot columns separately', async () => {
+    const queries: string[] = [];
+    const runner = { query: async (sql: string) => { queries.push(sql); } };
+    const migration = new PurchaseReturnValuation1795318460000();
+    await migration.up(runner as any);
+    await migration.down(runner as any);
+    expect(queries).toEqual([
+      'ALTER TABLE goods_receipt_items ADD COLUMN return_snapshot jsonb',
+      'ALTER TABLE purchase_return_items ADD COLUMN source_vat_rate numeric(8,4), ADD COLUMN valuation_document text',
+      'ALTER TABLE purchase_return_items DROP COLUMN valuation_document, DROP COLUMN source_vat_rate',
+      'ALTER TABLE goods_receipt_items DROP COLUMN return_snapshot',
+    ]);
+  });
+
   it('matches TypeORM Postgres DDL parity for purchase_returns and purchase_return_items and reverts cleanly', async () => {
     const ds = new DataSource({
       type: 'postgres',
@@ -25,6 +40,9 @@ describe('Migration 1795318040000 (PurchaseReturns)', () => {
     for (const tableName of targetTables) {
       const meta = ds.getMetadata(tableName);
       const table = Table.create(meta, ds.driver);
+      if (tableName === 'purchase_return_items') {
+        table.columns = table.columns.filter(column => !['source_vat_rate', 'valuation_document'].includes(column.name));
+      }
       await schemaQr.createTable(table, false, true, true);
     }
     for (const tableName of targetTables) {

@@ -100,6 +100,20 @@ export class FinanceController {
   @Post('payment') createPayment(@Body() b: any) { return this.s.createPayment(b); }
 
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
+  @Post('suppliers/:id/debt-adjustment')
+  adjustSupplierDebt(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    return this.s.postSupplierBalanceEntry(id, body, req.user);
+  }
+
+  @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
+  @Post('suppliers/:id/apply-credit')
+  applySupplierCredit(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    return this.s.postSupplierBalanceEntry(id, body, req.user, true);
+  }
+
+  @Perm('FINANCE', 'create')
   @Post('payment/po')
   createPOPayment(@Body() b: any) {
     // b includes: amount, poCode, note, date, vatCode, vatUrl

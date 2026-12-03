@@ -167,6 +167,9 @@ function createAccountingHarness() {
         });
     }),
     findOne: jest.fn(async (opts?: any) => {
+      if (collectionKey === 'orders' && opts?.lock && opts.relations?.length) {
+        throw new Error('FOR UPDATE cannot be applied to the nullable side of an outer join');
+      }
       const list = state[collectionKey] as any[];
       const found = list.find((row) => matchesWhere(row, opts?.where));
       if (!found) return null;

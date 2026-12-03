@@ -251,6 +251,9 @@ export class SalesReturnService {
           `Kho nhận hàng trả không hợp lệ: ${requestedWarehouse}. Chỉ hỗ trợ: ${VALID_RETURN_WAREHOUSES.join(', ')}`,
         );
       }
+      if (qualityStatus !== 'GOOD' && code !== 'KHO_LOI') {
+        throw new BadRequestException('Hàng lỗi phải được nhập vào KHO_LOI');
+      }
       return code;
     }
     return qualityStatus === 'GOOD' ? 'KHO_TP' : 'KHO_LOI';
@@ -2793,10 +2796,13 @@ export class SalesReturnService {
         throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
       }
 
-      const order = await orderRepo.findOne({
+      const lockedOrder = await orderRepo.findOne({
         where: { id: initialRet.sales_order_id },
-        relations: ['items', 'items.product', 'customer'],
         lock: { mode: 'pessimistic_write' },
+      });
+      const order = lockedOrder && await orderRepo.findOne({
+        where: { id: lockedOrder.id },
+        relations: ['items', 'items.product', 'customer'],
       });
       if (!order) {
         throw new NotFoundException(
