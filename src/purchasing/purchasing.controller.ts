@@ -49,6 +49,12 @@ export class PurchasingController {
   @Get(':id/payment-history')
   getPaymentHistory(@Param('id') id: number) { return this.s.getPOPaymentHistory(id); }
 
+  @Perm('PURCHASE', 'view')
+  @Get(':id/reversal-balance')
+  getReversalBalance(@Param('id', ParseIntPipe) id: number) {
+    return this.s.getPurchaseReversalBalance(id);
+  }
+
   @Perm('PURCHASE', 'update')
   @Put(':id')
   update(@Param('id') id: number, @Body() b: any) { return this.s.updatePO(id, b); }

@@ -51,6 +51,12 @@ export interface CashFlowAlert {
     link?: string;
 }
 
+const NON_CASH_REFERENCE_TYPES = [
+    'SALES_RETURN_COGS_REVERSAL',
+    'GOODS_RETURN_NPL',
+    'PURCHASE_RETURN_DEBT_OFFSET',
+];
+
 @Injectable()
 export class CashFlowService {
     constructor(
@@ -79,6 +85,7 @@ export class CashFlowService {
             .select("SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE 0 END)", 'totalIncome')
             .addSelect("SUM(CASE WHEN t.type = 'EXPENSE' THEN t.amount ELSE 0 END)", 'totalExpense')
             .where('t.status = :status', { status: 'COMPLETED' })
+            .andWhere('(t.reference_type IS NULL OR t.reference_type NOT IN (:...nonCashTypes))', { nonCashTypes: NON_CASH_REFERENCE_TYPES })
             .getRawOne();
         const totalIncome = Number(totalRaw?.totalIncome || 0);
         const totalExpense = Number(totalRaw?.totalExpense || 0);
@@ -90,6 +97,7 @@ export class CashFlowService {
             .addSelect("SUM(CASE WHEN t.type = 'EXPENSE' THEN t.amount ELSE 0 END)", 'todayExpense')
             .where('t.date = :today', { today })
             .andWhere('t.status = :status', { status: 'COMPLETED' })
+            .andWhere('(t.reference_type IS NULL OR t.reference_type NOT IN (:...nonCashTypes))', { nonCashTypes: NON_CASH_REFERENCE_TYPES })
             .getRawOne();
         const todayIncome = Number(todayRaw?.todayIncome || 0);
         const todayExpense = Number(todayRaw?.todayExpense || 0);
@@ -163,6 +171,7 @@ export class CashFlowService {
 
         // Aggregate transactions
         transactions.forEach(t => {
+            if (t.reference_type && NON_CASH_REFERENCE_TYPES.includes(t.reference_type)) return;
             const dateKey = t.date;
             const existing = dataMap.get(dateKey) || { income: 0, expense: 0 };
             if (t.type === 'INCOME') existing.income += Number(t.amount);
@@ -179,6 +188,7 @@ export class CashFlowService {
             .select("SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END)", 'balance')
             .where('t.date < :startDate', { startDate: startStr })
             .andWhere('t.status = :status', { status: 'COMPLETED' })
+            .andWhere('(t.reference_type IS NULL OR t.reference_type NOT IN (:...nonCashTypes))', { nonCashTypes: NON_CASH_REFERENCE_TYPES })
             .getRawOne();
         runningBalance = Number(beforeTransRaw?.balance || 0);
 

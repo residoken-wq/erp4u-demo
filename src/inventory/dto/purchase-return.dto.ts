@@ -61,3 +61,13 @@ export interface ConfirmPurchaseReturnStockDto {
 export interface CancelPurchaseReturnDto {
   cancel_reason?: string | null;
 }
+
+export interface SettlePurchaseReturnDto {
+  settlement_method?: PurchaseReturnSettlementMethod;
+  shipping_fee_refund?: number;
+  supplier_vat_adjust_code?: string | null;
+  note?: string | null;
+  date?: string | null;
+  payment_method?: string | null;
+  request_key?: string | null;
+}

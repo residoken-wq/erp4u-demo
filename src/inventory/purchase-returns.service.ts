@@ -11,7 +11,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
 import { Material } from '../materials/material.entity';
+import { FinanceService } from '../finance/finance.service';
 import { PfoExecutionService } from '../planning/pfo-execution.service';
+import { PlanningService } from '../planning/planning.service';
 import { Product } from '../products/product.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import {
@@ -26,6 +28,7 @@ import {
   ConfirmPurchaseReturnStockDto,
   CreatePurchaseReturnDto,
   PurchaseReturnItemInput,
+  SettlePurchaseReturnDto,
   UpdatePurchaseReturnDto,
 } from './dto/purchase-return.dto';
 import { GoodsIssueItem } from './entities/goods-issue-item.entity';
@@ -166,6 +169,12 @@ export class PurchaseReturnsService {
     private readonly systemService?: SystemService,
     @Optional()
     private readonly dataSource?: DataSource,
+    @Optional()
+    @Inject(forwardRef(() => FinanceService))
+    private readonly financeService?: FinanceService,
+    @Optional()
+    @Inject(forwardRef(() => PlanningService))
+    private readonly planningService?: PlanningService,
   ) {}
 
   private getRepo<T>(
@@ -612,6 +621,9 @@ export class PurchaseReturnsService {
         po_code: c.po_code,
         type: c.type,
         status: c.status,
+        vat_rate: Number(c.vat_rate || 0),
+        total_amount: Number(c.total_amount || 0),
+        paid_amount: Number(c.paid_amount || 0),
         items: poItemRows.filter((r) => r.child_po_id === c.id),
       })),
       po_items: poItemRows,
@@ -976,9 +988,17 @@ export class PurchaseReturnsService {
       }
     }
 
-    const totalGoodsAmount = round2(
-      resolvedItems.reduce((sum, item) => sum + item.subtotal, 0),
+    const poById = new Map<number, PurchaseOrder>();
+    poById.set(po.id, po);
+    for (const c of po.child_pos || []) {
+      poById.set(c.id, c);
+    }
+    const valuation = this.computeGoodsValuationWithVat(
+      resolvedItems,
+      po.id,
+      poById,
     );
+    const totalGoodsAmount = valuation.total_goods_amount;
     const windowDays = await this.getReturnWindowDays();
     const policy =
       referencedReceiptDates.length > 0
@@ -2021,6 +2041,10 @@ export class PurchaseReturnsService {
       }
 
       ret.warehouse_code = headerOverrideWh;
+      ret.total_goods_amount = resolved.total_goods_amount;
+      ret.total_amount = round2(
+        resolved.total_goods_amount + Number(ret.shipping_fee_refund || 0),
+      );
       ret.status = 'STOCK_CONFIRMED';
       ret.confirmed_by = actorName;
       ret.confirmed_at = new Date();
@@ -2080,5 +2104,1196 @@ export class PurchaseReturnsService {
     await this.returnRepo.save(ret);
 
     return this.getDetail(id);
+  }
+
+  private computeGoodsValuationWithVat(
+    items: Array<{
+      child_po_id?: number | null;
+      subtotal?: number;
+      quantity?: number;
+      unit_price?: number;
+    }>,
+    fallbackPoId: number | null,
+    poById: Map<number, PurchaseOrder>,
+  ) {
+    const preVatByPo = new Map<number, number>();
+    let totalPreVat = 0;
+
+    for (const item of items) {
+      const lineSub =
+        item.subtotal !== undefined && item.subtotal !== null
+          ? round2(Number(item.subtotal || 0))
+          : round2(Number(item.quantity || 0) * Number(item.unit_price || 0));
+      totalPreVat = round2(totalPreVat + lineSub);
+      const pid = Number(item.child_po_id || fallbackPoId || 0);
+      if (pid > 0) {
+        preVatByPo.set(pid, round2((preVatByPo.get(pid) || 0) + lineSub));
+      }
+    }
+
+    if (preVatByPo.size === 0) {
+      return {
+        pre_vat_goods_amount: totalPreVat,
+        vat_amount: 0,
+        total_goods_amount: totalPreVat,
+        by_po: new Map<
+          number,
+          { pre_vat: number; vat_rate: number; vat_amount: number; total_with_vat: number }
+        >(),
+      };
+    }
+
+    const byPo = new Map<
+      number,
+      { pre_vat: number; vat_rate: number; vat_amount: number; total_with_vat: number }
+    >();
+    let totalVat = 0;
+    let totalWithVat = 0;
+
+    for (const [pid, preVat] of preVatByPo.entries()) {
+      const targetPo = poById.get(pid);
+      const vatRate = Math.max(0, Number(targetPo?.vat_rate || 0));
+      const vatAmount = round2((preVat * vatRate) / 100);
+      const goodsWithVat = round2(preVat + vatAmount);
+      byPo.set(pid, {
+        pre_vat: preVat,
+        vat_rate: vatRate,
+        vat_amount: vatAmount,
+        total_with_vat: goodsWithVat,
+      });
+      totalVat = round2(totalVat + vatAmount);
+      totalWithVat = round2(totalWithVat + goodsWithVat);
+    }
+
+    return {
+      pre_vat_goods_amount: totalPreVat,
+      vat_amount: totalVat,
+      total_goods_amount: totalWithVat,
+      by_po: byPo,
+    };
+  }
+
+  private distributeAmountProportionally(
+    totalToDistribute: number,
+    weights: Array<{ key: number; weight: number }>,
+  ): Map<number, number> {
+    const result = new Map<number, number>();
+    const cleanTotal = round2(totalToDistribute);
+    if (cleanTotal <= 0 || weights.length === 0) {
+      for (const w of weights) result.set(w.key, 0);
+      return result;
+    }
+
+    const totalWeight = weights.reduce(
+      (sum, w) => sum + Math.max(0, Number(w.weight || 0)),
+      0,
+    );
+    let remaining = cleanTotal;
+    for (let i = 0; i < weights.length; i++) {
+      const entry = weights[i];
+      if (i === weights.length - 1) {
+        result.set(entry.key, round2(Math.max(0, remaining)));
+      } else {
+        const share =
+          totalWeight > EPSILON
+            ? round2((cleanTotal * Math.max(0, entry.weight)) / totalWeight)
+            : round2(cleanTotal / weights.length);
+        const clamped = Math.min(remaining, Math.max(0, share));
+        result.set(entry.key, clamped);
+        remaining = round2(remaining - clamped);
+      }
+    }
+    return result;
+  }
+
+  private async loadPoTransactions(
+    poIds: number[],
+    poCodes: string[],
+    manager?: EntityManager,
+  ): Promise<any[]> {
+    if (!this.financeService) return [];
+    if (typeof this.financeService.getTransactionsForPoReferences === 'function') {
+      return this.financeService.getTransactionsForPoReferences(
+        poIds,
+        poCodes,
+        manager,
+      );
+    }
+    if (typeof this.financeService.getTransactionsByRefCodes === 'function') {
+      return this.financeService.getTransactionsByRefCodes(poCodes, manager);
+    }
+    return [];
+  }
+
+  private extractTxPoAllocationAmount(
+    tx: any,
+    poId: number,
+    poCode: string,
+  ): { matched: boolean; amount: number; overpaidOffset: number } {
+    if (Array.isArray(tx?.allocations) && tx.allocations.length > 0) {
+      const match = tx.allocations.find(
+        (a: any) =>
+          (a?.po_id && Number(a.po_id) === poId) ||
+          (a?.poCode && String(a.poCode).trim() === poCode),
+      );
+      if (match) {
+        return {
+          matched: true,
+          amount: round2(Number(match.amount || 0)),
+          overpaidOffset: round2(Number(match.overpaidOffset || 0)),
+        };
+      }
+    }
+    if (tx?.reference_code && String(tx.reference_code).trim() === poCode) {
+      return {
+        matched: true,
+        amount: round2(Number(tx.amount || 0)),
+        overpaidOffset: 0,
+      };
+    }
+    return { matched: false, amount: 0, overpaidOffset: 0 };
+  }
+
+  private async computeSettlementPlan(
+    ret: PurchaseReturn,
+    shippingFeeRefund: number,
+    manager?: EntityManager,
+  ) {
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+    const retItemRepo = this.getRepo(
+      PurchaseReturnItem,
+      this.returnItemRepo,
+      manager,
+    );
+    const issueRepo = this.getRepo(GoodsIssue, this.issueRepo, manager);
+    const supplierRepo = this.getRepo(Supplier, this.supplierRepo, manager);
+
+    const items =
+      ret.items && ret.items.length > 0
+        ? ret.items
+        : await retItemRepo.find({ where: { return_id: ret.id } });
+    const supplier = await supplierRepo.findOne({
+      where: { id: ret.supplier_id },
+    });
+
+    if (ret.return_type === 'OUTSOURCING_MATERIAL_RETURN') {
+      const totalGoods = round2(
+        items.reduce(
+          (sum, it) =>
+            sum +
+            round2(
+              Number(it.subtotal ?? Number(it.quantity || 0) * Number(it.unit_price || 0)),
+            ),
+          0,
+        ),
+      );
+      const totalAmount = round2(totalGoods + round2(shippingFeeRefund));
+      const gi = ret.goods_issue_id
+        ? await issueRepo.findOne({ where: { id: ret.goods_issue_id } })
+        : null;
+
+      let nplCostAllocations: Array<{ refCode: string; amount: number }> = [];
+      if (totalGoods > EPSILON) {
+        let issueTxs: any[] = [];
+        if (gi?.code && this.financeService?.getTransactionsByRefCodes) {
+          const txs = await this.financeService.getTransactionsByRefCodes(
+            [gi.code],
+            manager,
+          );
+          issueTxs = (txs || []).filter(
+            (t: any) =>
+              t.reference_type === 'GOODS_ISSUE_NPL' && t.status !== 'CANCELLED',
+          );
+        }
+
+        const sourceAllocMap = new Map<string, number>();
+        for (const tx of issueTxs) {
+          if (Array.isArray(tx.allocations)) {
+            for (const a of tx.allocations) {
+              if (a?.refCode && Number(a.amount || 0) > 0) {
+                sourceAllocMap.set(
+                  a.refCode,
+                  round2((sourceAllocMap.get(a.refCode) || 0) + Number(a.amount)),
+                );
+              }
+            }
+          }
+        }
+
+        if (sourceAllocMap.size > 0) {
+          const entries = Array.from(sourceAllocMap.entries());
+          const totalSource = entries.reduce((s, [, amt]) => s + amt, 0);
+          let remaining = totalGoods;
+          nplCostAllocations = entries.map(([refCode, amt], idx) => {
+            if (idx === entries.length - 1) {
+              return { refCode, amount: round2(Math.max(0, remaining)) };
+            }
+            const slice =
+              totalSource > EPSILON
+                ? round2((totalGoods * amt) / totalSource)
+                : round2(totalGoods / entries.length);
+            const clamped = Math.min(remaining, Math.max(0, slice));
+            remaining = round2(remaining - clamped);
+            return { refCode, amount: clamped };
+          });
+        } else if (ret.pfo_id && this.planningService?.findOne) {
+          try {
+            const pfo = await this.planningService.findOne(ret.pfo_id);
+            if (pfo?.sales_order?.order_code) {
+              nplCostAllocations = [
+                { refCode: pfo.sales_order.order_code, amount: totalGoods },
+              ];
+            }
+          } catch (e: any) {
+            this.logger.warn(
+              `Could not load PFO #${ret.pfo_id} for NPL return allocation: ${e.message}`,
+            );
+          }
+        }
+      }
+
+      return {
+        return_id: ret.id,
+        return_code: ret.code,
+        return_type: ret.return_type,
+        status: ret.status,
+        po_id: ret.po_id,
+        po_code: null as string | null,
+        is_pooled: false,
+        goods_issue_id: ret.goods_issue_id,
+        goods_issue_code: gi?.code || null,
+        pfo_id: ret.pfo_id,
+        supplier_id: ret.supplier_id,
+        supplier_name: supplier?.name || null,
+        supplier_debt: Number(supplier?.debt || 0),
+        pre_vat_goods_amount: totalGoods,
+        vat_amount: 0,
+        total_goods_amount: totalGoods,
+        shipping_fee_refund: round2(shippingFeeRefund),
+        total_amount: totalAmount,
+        total_overpaid_amount: 0,
+        total_unpaid_offset_amount: 0,
+        eligible_methods: ['NPL_RETURN_ONLY'] as PurchaseReturnSettlementMethod[],
+        po_breakdown: [] as any[],
+        npl_cost_allocations: nplCostAllocations.filter((a) => a.amount > EPSILON),
+      };
+    }
+
+    if (!ret.po_id) {
+      throw new BadRequestException(
+        'Phiếu trả hàng NCC thiếu liên kết PO để tất toán',
+      );
+    }
+
+    const po = await poRepo.findOne({
+      where: { id: ret.po_id },
+      relations: ['child_pos'],
+    });
+    if (!po) {
+      throw new NotFoundException(`Không tìm thấy PO #${ret.po_id}`);
+    }
+
+    const isPooled = po.type === POType.POOLED;
+    const poById = new Map<number, PurchaseOrder>();
+    poById.set(po.id, po);
+    for (const c of po.child_pos || []) {
+      poById.set(c.id, c);
+    }
+
+    const itemChildIds = Array.from(
+      new Set(
+        items
+          .map((it) => Number(it.child_po_id || po.id))
+          .filter((id) => id > 0),
+      ),
+    );
+    for (const pid of itemChildIds) {
+      if (!poById.has(pid)) {
+        const loaded = await poRepo.findOne({ where: { id: pid } });
+        if (loaded) poById.set(loaded.id, loaded);
+      }
+    }
+
+    const valuation = this.computeGoodsValuationWithVat(items, po.id, poById);
+    const totalGoodsAmount = valuation.total_goods_amount;
+    const totalAmount = round2(totalGoodsAmount + round2(shippingFeeRefund));
+
+    const involvedPoIds = Array.from(valuation.by_po.keys());
+    const shippingWeights = involvedPoIds.map((pid) => ({
+      key: pid,
+      weight: valuation.by_po.get(pid)?.total_with_vat || 0,
+    }));
+    const shippingByPo = this.distributeAmountProportionally(
+      shippingFeeRefund,
+      shippingWeights,
+    );
+
+    const allScopePoIds = Array.from(
+      new Set([po.id, ...(po.child_pos || []).map((c) => c.id), ...involvedPoIds]),
+    );
+    const allScopePoCodes = Array.from(
+      new Set(
+        allScopePoIds
+          .map((pid) => poById.get(pid)?.po_code)
+          .filter((c): c is string => Boolean(c)),
+      ),
+    );
+
+    const priorReturns = await retRepo.find({
+      where: {
+        po_id: In(allScopePoIds),
+        return_type: 'VENDOR_RETURN',
+        status: 'COMPLETED',
+      },
+      relations: ['items'],
+    });
+
+    const priorReturnedByPo = new Map<number, number>();
+    const pendingRefundByReturnId = new Map<number, number>();
+
+    const txs = await this.loadPoTransactions(
+      allScopePoIds,
+      allScopePoCodes,
+      manager,
+    );
+    const pendingRefundByPo = new Map<number, number>();
+    for (const tx of txs) {
+      if (
+        tx.type === 'INCOME' &&
+        tx.status === 'DRAFT' &&
+        tx.reference_type === 'PURCHASE_RETURN_REFUND'
+      ) {
+        if (Array.isArray(tx.allocations)) {
+          for (const a of tx.allocations) {
+            const allocPoId = Number(a?.po_id || 0);
+            const amt = round2(Number(a?.amount || 0));
+            if (allocPoId > 0 && amt > 0) {
+              pendingRefundByPo.set(
+                allocPoId,
+                round2((pendingRefundByPo.get(allocPoId) || 0) + amt),
+              );
+            }
+            if (a?.returnId && amt > 0) {
+              pendingRefundByReturnId.set(
+                Number(a.returnId),
+                round2((pendingRefundByReturnId.get(Number(a.returnId)) || 0) + amt),
+              );
+            }
+          }
+        }
+      }
+    }
+
+    for (const prev of priorReturns) {
+      if (prev.id === ret.id) continue;
+      const prevVal = this.computeGoodsValuationWithVat(
+        prev.items || [],
+        prev.po_id,
+        poById,
+      );
+      const prevShipping = Number(prev.shipping_fee_refund || 0);
+      const prevWeights = Array.from(prevVal.by_po.entries()).map(([pid, v]) => ({
+        key: pid,
+        weight: v.total_with_vat,
+      }));
+      const prevShipMap = this.distributeAmountProportionally(
+        prevShipping,
+        prevWeights,
+      );
+      for (const [pid, v] of prevVal.by_po.entries()) {
+        const amt = round2(v.total_with_vat + (prevShipMap.get(pid) || 0));
+        priorReturnedByPo.set(
+          pid,
+          round2((priorReturnedByPo.get(pid) || 0) + amt),
+        );
+      }
+    }
+
+    const childrenList = po.child_pos || [];
+    const sumChildrenPaid = childrenList.reduce(
+      (s, c) => s + Number(c.paid_amount || 0),
+      0,
+    );
+    const sumChildrenTotal = childrenList.reduce(
+      (s, c) => s + Number(c.total_amount || 0),
+      0,
+    );
+
+    const poBreakdown: Array<{
+      po_id: number;
+      po_code: string;
+      po_total_amount: number;
+      po_paid_amount: number;
+      pending_draft_refund_amount: number;
+      prior_returned_amount: number;
+      pre_vat_goods_amount: number;
+      vat_rate: number;
+      vat_amount: number;
+      goods_amount_with_vat: number;
+      shipping_fee_refund: number;
+      return_amount: number;
+      net_po_total_after_return: number;
+      overpaid_amount: number;
+      unpaid_offset_amount: number;
+      remaining_payable_after_return: number;
+    }> = [];
+
+    let totalOverpaid = 0;
+    let totalUnpaidOffset = 0;
+
+    for (const pid of involvedPoIds) {
+      const targetPo = poById.get(pid)!;
+      const v = valuation.by_po.get(pid)!;
+      const shipShare = shippingByPo.get(pid) || 0;
+      const returnAmount = round2(v.total_with_vat + shipShare);
+      const priorReturned = priorReturnedByPo.get(pid) || 0;
+      const poTotal = round2(Number(targetPo.total_amount || 0));
+
+      let effectivePaid = round2(Number(targetPo.paid_amount || 0));
+      if (
+        isPooled &&
+        pid !== po.id &&
+        effectivePaid <= EPSILON &&
+        sumChildrenPaid <= EPSILON &&
+        Number(po.paid_amount || 0) > EPSILON
+      ) {
+        effectivePaid =
+          sumChildrenTotal > EPSILON
+            ? round2((Number(po.paid_amount) * poTotal) / sumChildrenTotal)
+            : round2(Number(po.paid_amount) / Math.max(1, childrenList.length));
+      }
+
+      const pendingDraftRefund = pendingRefundByPo.get(pid) || 0;
+      const effectiveAvailablePaid = Math.max(
+        0,
+        round2(effectivePaid - pendingDraftRefund),
+      );
+      const netPoTotalAfter = Math.max(
+        0,
+        round2(poTotal - priorReturned - returnAmount),
+      );
+      const overpaid = Math.min(
+        returnAmount,
+        Math.max(0, round2(effectiveAvailablePaid - netPoTotalAfter)),
+      );
+      const unpaidOffset = round2(Math.max(0, returnAmount - overpaid));
+      const remainingPayable = Math.max(
+        0,
+        round2(netPoTotalAfter - (effectiveAvailablePaid - overpaid)),
+      );
+
+      totalOverpaid = round2(totalOverpaid + overpaid);
+      totalUnpaidOffset = round2(totalUnpaidOffset + unpaidOffset);
+
+      poBreakdown.push({
+        po_id: targetPo.id,
+        po_code: targetPo.po_code,
+        po_total_amount: poTotal,
+        po_paid_amount: effectivePaid,
+        pending_draft_refund_amount: pendingDraftRefund,
+        prior_returned_amount: priorReturned,
+        pre_vat_goods_amount: v.pre_vat,
+        vat_rate: v.vat_rate,
+        vat_amount: v.vat_amount,
+        goods_amount_with_vat: v.total_with_vat,
+        shipping_fee_refund: shipShare,
+        return_amount: returnAmount,
+        net_po_total_after_return: netPoTotalAfter,
+        overpaid_amount: overpaid,
+        unpaid_offset_amount: unpaidOffset,
+        remaining_payable_after_return: remainingPayable,
+      });
+    }
+
+    const eligibleMethods: PurchaseReturnSettlementMethod[] =
+      totalOverpaid > EPSILON ? ['DEBT_OFFSET', 'CASH_REFUND'] : ['DEBT_OFFSET'];
+
+    return {
+      return_id: ret.id,
+      return_code: ret.code,
+      return_type: ret.return_type,
+      status: ret.status,
+      po_id: po.id,
+      po_code: po.po_code,
+      is_pooled: isPooled,
+      goods_issue_id: null as number | null,
+      goods_issue_code: null as string | null,
+      pfo_id: ret.pfo_id,
+      supplier_id: ret.supplier_id,
+      supplier_name: supplier?.name || null,
+      supplier_debt: Number(supplier?.debt || 0),
+      pre_vat_goods_amount: valuation.pre_vat_goods_amount,
+      vat_amount: valuation.vat_amount,
+      total_goods_amount: totalGoodsAmount,
+      shipping_fee_refund: round2(shippingFeeRefund),
+      total_amount: totalAmount,
+      total_overpaid_amount: totalOverpaid,
+      total_unpaid_offset_amount: totalUnpaidOffset,
+      eligible_methods: eligibleMethods,
+      po_breakdown: poBreakdown,
+      npl_cost_allocations: [] as Array<{ refCode: string; amount: number }>,
+    };
+  }
+
+  async getSettlementSummary(id: number) {
+    const ret = await this.getDetail(id);
+    return this.computeSettlementPlan(
+      ret,
+      Number(ret.shipping_fee_refund || 0),
+    );
+  }
+
+  async settleReturn(
+    id: number,
+    dto: SettlePurchaseReturnDto = {},
+    user?: any,
+  ) {
+    const actorName = this.extractActorName(user);
+    const txDate = dto?.date
+      ? new Date(dto.date).toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0];
+
+    await this.runInTransaction(async (manager) => {
+      const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+      const retItemRepo = this.getRepo(
+        PurchaseReturnItem,
+        this.returnItemRepo,
+        manager,
+      );
+      const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+      const supplierRepo = this.getRepo(Supplier, this.supplierRepo, manager);
+
+      const snapshot = await retRepo.findOne({
+        where: { id },
+        relations: ['items'],
+      });
+      if (!snapshot) {
+        throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+
+      if (snapshot.status === 'COMPLETED' && dto?.request_key) {
+        const txs = snapshot.po_id
+          ? await this.loadPoTransactions([snapshot.po_id], [], manager)
+          : [];
+        const matched = txs.find(
+          (t: any) =>
+            t.id === snapshot.finance_transaction_id &&
+            Array.isArray(t.allocations) &&
+            t.allocations.some((a: any) => a?.settleRequestKey === dto.request_key),
+        );
+        if (matched) {
+          return;
+        }
+      }
+
+      await this.lockSourceParents(
+        {
+          poId: snapshot.po_id,
+          childPoIds: (snapshot.items || [])
+            .map((i) => i.child_po_id)
+            .filter((cid): cid is number => Boolean(cid)),
+          goodsReceiptId: snapshot.goods_receipt_id,
+          goodsIssueId: snapshot.goods_issue_id,
+        },
+        manager,
+      );
+
+      const ret = await retRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!ret) {
+        throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (ret.status === 'COMPLETED') {
+        throw new BadRequestException('Phiếu trả hàng đã được tất toán (COMPLETED)');
+      }
+      if (ret.status !== 'STOCK_CONFIRMED') {
+        throw new BadRequestException(
+          `Chỉ Kế toán chốt được phiếu ở trạng thái STOCK_CONFIRMED (hiện tại: ${ret.status})`,
+        );
+      }
+
+      const items = await retItemRepo.find({ where: { return_id: ret.id } });
+      ret.items = items;
+
+      if (dto?.shipping_fee_refund !== undefined && dto?.shipping_fee_refund !== null) {
+        const fee = Number(dto.shipping_fee_refund);
+        if (!Number.isFinite(fee) || fee < 0) {
+          throw new BadRequestException(
+            'Phí vận chuyển hoàn lại (shipping_fee_refund) phải >= 0',
+          );
+        }
+        ret.shipping_fee_refund = round2(fee);
+      }
+      if (dto?.supplier_vat_adjust_code !== undefined) {
+        ret.supplier_vat_adjust_code = dto.supplier_vat_adjust_code;
+      }
+
+      const supplier = await supplierRepo.findOne({
+        where: { id: ret.supplier_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      const plan = await this.computeSettlementPlan(
+        ret,
+        Number(ret.shipping_fee_refund || 0),
+        manager,
+      );
+
+      const method = dto?.settlement_method || ret.settlement_method;
+      ret.total_goods_amount = plan.total_goods_amount;
+      ret.total_amount = plan.total_amount;
+
+      if (ret.return_type === 'OUTSOURCING_MATERIAL_RETURN') {
+        if (method !== 'NPL_RETURN_ONLY') {
+          throw new BadRequestException(
+            'Phiếu nhập hoàn NPL gia công chỉ hỗ trợ phương thức NPL_RETURN_ONLY',
+          );
+        }
+        ret.settlement_method = 'NPL_RETURN_ONLY';
+        ret.refund_amount = 0;
+        ret.debt_reduced_amount = 0;
+
+        if (
+          plan.npl_cost_allocations.length > 0 &&
+          plan.total_goods_amount > EPSILON &&
+          this.financeService
+        ) {
+          const nplTx = await this.financeService.createTransaction(
+            {
+              date: txDate,
+              type: 'INCOME',
+              status: 'COMPLETED',
+              amount: plan.total_goods_amount,
+              supplier_id: ret.supplier_id,
+              partner_name: supplier?.name || 'Kho Nội Bộ',
+              reference_code: ret.code,
+              reference_type: 'GOODS_RETURN_NPL',
+              description: `[HOÀN CHI PHÍ NPL GIA CÔNG] Phiếu ${ret.code}${plan.goods_issue_code ? ` (PXK ${plan.goods_issue_code})` : ''}${dto?.note ? ` | ${dto.note}` : ''}`,
+              allocations: plan.npl_cost_allocations.map((a, idx) => ({
+                refCode: a.refCode,
+                amount: a.amount,
+                returnId: ret.id,
+                returnCode: ret.code,
+                goodsIssueCode: plan.goods_issue_code,
+                nonCash: true,
+                ...(idx === 0 && dto?.request_key
+                  ? { settleRequestKey: dto.request_key }
+                  : {}),
+              })),
+              is_accounting: false,
+            },
+            manager,
+          );
+          ret.finance_transaction_id = (nplTx as any)?.id ?? null;
+        }
+      } else {
+        if (!['DEBT_OFFSET', 'CASH_REFUND'].includes(method)) {
+          throw new BadRequestException(
+            `Phương thức tất toán không hợp lệ: ${method}. Chỉ hỗ trợ DEBT_OFFSET hoặc CASH_REFUND`,
+          );
+        }
+        ret.settlement_method = method;
+
+        if (method === 'DEBT_OFFSET') {
+          ret.refund_amount = 0;
+          ret.debt_reduced_amount = plan.total_amount;
+
+          if (supplier && ret.debt_reduced_amount > EPSILON) {
+            supplier.debt = Math.max(
+              0,
+              round2(Number(supplier.debt || 0) - ret.debt_reduced_amount),
+            );
+            await supplierRepo.save(supplier);
+          }
+
+          // Đồng bộ PO.paid_amount khi PO đã thanh toán vượt giá trị còn lại (chuyển phần dư sang cấn trừ NCC)
+          let totalPaidReduction = 0;
+          const parentIdsToReduce = new Map<number, number>();
+          for (const b of plan.po_breakdown) {
+            if (b.overpaid_amount > EPSILON) {
+              const targetPo = await poRepo.findOne({
+                where: { id: b.po_id },
+                lock: { mode: 'pessimistic_write' },
+              });
+              if (targetPo) {
+                const actualReduce = Math.min(
+                  Number(targetPo.paid_amount || 0),
+                  b.overpaid_amount,
+                );
+                if (actualReduce > EPSILON) {
+                  targetPo.paid_amount = Math.max(
+                    0,
+                    round2(Number(targetPo.paid_amount || 0) - actualReduce),
+                  );
+                  await poRepo.save(targetPo);
+                  totalPaidReduction = round2(totalPaidReduction + actualReduce);
+                  if (targetPo.parent_po_id) {
+                    parentIdsToReduce.set(
+                      targetPo.parent_po_id,
+                      round2(
+                        (parentIdsToReduce.get(targetPo.parent_po_id) || 0) +
+                          actualReduce,
+                      ),
+                    );
+                  }
+                }
+              }
+            }
+          }
+          if (plan.is_pooled && plan.po_id && !parentIdsToReduce.has(plan.po_id)) {
+            if (totalPaidReduction > EPSILON) {
+              parentIdsToReduce.set(plan.po_id, totalPaidReduction);
+            } else if (plan.total_overpaid_amount > EPSILON) {
+              parentIdsToReduce.set(plan.po_id, plan.total_overpaid_amount);
+            }
+          }
+          for (const [parentId, reduceAmt] of parentIdsToReduce.entries()) {
+            const parentPo = await poRepo.findOne({
+              where: { id: parentId },
+              lock: { mode: 'pessimistic_write' },
+            });
+            if (parentPo && reduceAmt > EPSILON) {
+              parentPo.paid_amount = Math.max(
+                0,
+                round2(Number(parentPo.paid_amount || 0) - reduceAmt),
+              );
+              await poRepo.save(parentPo);
+            }
+          }
+
+          if (this.financeService && ret.debt_reduced_amount > EPSILON) {
+            const offsetTx = await this.financeService.createTransaction(
+              {
+                date: txDate,
+                type: 'INCOME',
+                status: 'COMPLETED',
+                amount: ret.debt_reduced_amount,
+                supplier_id: ret.supplier_id,
+                partner_name: supplier?.name || null,
+                reference_code: plan.po_code,
+                reference_type: 'PURCHASE_RETURN_DEBT_OFFSET',
+                description: `[CẤN TRỪ CÔNG NỢ TRẢ NCC] Phiếu ${ret.code} (${plan.po_code})${dto?.note ? ` | ${dto.note}` : ''}`,
+                vat_invoice_code: ret.supplier_vat_adjust_code || undefined,
+                allocations: plan.po_breakdown.map((b, idx) => ({
+                  po_id: b.po_id,
+                  poCode: b.po_code,
+                  returnId: ret.id,
+                  returnCode: ret.code,
+                  amount: b.return_amount,
+                  overpaidOffset: b.overpaid_amount,
+                  nonCash: true,
+                  ...(idx === 0 && dto?.request_key
+                    ? { settleRequestKey: dto.request_key }
+                    : {}),
+                })),
+                is_accounting: false,
+              },
+              manager,
+            );
+            ret.finance_transaction_id = (offsetTx as any)?.id ?? null;
+          }
+        } else {
+          // CASH_REFUND: tạo phiếu thu DRAFT chờ NCC hoàn tiền
+          if (plan.total_overpaid_amount <= EPSILON) {
+            throw new BadRequestException(
+              'PO chưa thanh toán vượt giá trị còn lại sau trả hàng — không phát sinh hoàn tiền mặt, vui lòng chọn Cấn trừ công nợ (DEBT_OFFSET)',
+            );
+          }
+          if (!this.financeService) {
+            throw new BadRequestException(
+              'FinanceService chưa sẵn sàng để tạo phiếu thu hoàn tiền NCC',
+            );
+          }
+
+          ret.refund_amount = plan.total_overpaid_amount;
+          ret.debt_reduced_amount = plan.total_unpaid_offset_amount;
+
+          if (supplier && ret.debt_reduced_amount > EPSILON) {
+            supplier.debt = Math.max(
+              0,
+              round2(Number(supplier.debt || 0) - ret.debt_reduced_amount),
+            );
+            await supplierRepo.save(supplier);
+          }
+
+          const refundSlices = plan.po_breakdown.filter(
+            (b) => b.overpaid_amount > EPSILON,
+          );
+          const refundTx = await this.financeService.createTransaction(
+            {
+              date: txDate,
+              type: 'INCOME',
+              status: 'DRAFT',
+              amount: ret.refund_amount,
+              supplier_id: ret.supplier_id,
+              partner_name: supplier?.name || null,
+              reference_code: plan.po_code,
+              reference_type: 'PURCHASE_RETURN_REFUND',
+              description: `[CHỜ NCC HOÀN TIỀN TRẢ HÀNG] Phiếu ${ret.code} (${plan.po_code})${dto?.payment_method ? ` [${dto.payment_method}]` : ''}${dto?.note ? ` | ${dto.note}` : ''}`,
+              vat_invoice_code: ret.supplier_vat_adjust_code || undefined,
+              allocations: refundSlices.map((b, idx) => ({
+                po_id: b.po_id,
+                poCode: b.po_code,
+                returnId: ret.id,
+                returnCode: ret.code,
+                amount: b.overpaid_amount,
+                ...(idx === 0 && dto?.request_key
+                  ? { settleRequestKey: dto.request_key }
+                  : {}),
+              })),
+              is_accounting: false,
+            },
+            manager,
+          );
+          ret.finance_transaction_id = (refundTx as any)?.id ?? null;
+        }
+      }
+
+      ret.status = 'COMPLETED';
+      ret.completed_by = actorName;
+      ret.completed_at = new Date();
+      if (dto?.note !== undefined && dto?.note !== null) {
+        ret.note = dto.note;
+      }
+      await retRepo.save(ret);
+    });
+
+    return this.getDetail(id);
+  }
+
+  async hasOpenReturnsForPos(poIds: number[]): Promise<boolean> {
+    const cleanIds = Array.from(
+      new Set((poIds || []).filter((id) => Number.isInteger(id) && id > 0)),
+    );
+    if (cleanIds.length === 0) return false;
+
+    const directOpen = await this.returnRepo.find({
+      where: {
+        po_id: In(cleanIds),
+        status: In(['PENDING_STOCK', 'STOCK_CONFIRMED']),
+      },
+    });
+    if (directOpen.length > 0) return true;
+
+    const childOpenItems = await this.returnItemRepo.find({
+      where: { child_po_id: In(cleanIds) },
+      relations: ['purchase_return'],
+    });
+    return childOpenItems.some(
+      (it) =>
+        it.purchase_return &&
+        ['PENDING_STOCK', 'STOCK_CONFIRMED'].includes(it.purchase_return.status),
+    );
+  }
+
+  // Nền R2 (tắt theo cờ PO_CANCEL_REQUIRE_REVERSAL=false mặc định)
+  async getPurchaseReversalBalance(poId: number, manager?: EntityManager) {
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
+    const issueRepo = this.getRepo(GoodsIssue, this.issueRepo, manager);
+    const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+    const retItemRepo = this.getRepo(
+      PurchaseReturnItem,
+      this.returnItemRepo,
+      manager,
+    );
+
+    const po = await poRepo.findOne({
+      where: { id: poId },
+      relations: ['child_pos', 'items'],
+    });
+    if (!po) {
+      throw new NotFoundException(`Không tìm thấy đơn mua hàng #${poId}`);
+    }
+
+    const isPooled = po.type === POType.POOLED;
+    const targetPos = isPooled ? po.child_pos || [] : [po];
+    const targetPoIds = Array.from(
+      new Set([po.id, ...targetPos.map((p) => p.id)]),
+    );
+    const targetPoCodes = Array.from(
+      new Set([po.po_code, ...targetPos.map((p) => p.po_code)].filter(Boolean)),
+    );
+
+    const [receipts, issues, directReturns, childReturnItems, txs] =
+      await Promise.all([
+        receiptRepo.find({
+          where: { po_id: In(targetPoIds) },
+          relations: ['items'],
+        }),
+        issueRepo.find({
+          where: { po_id: In(targetPoIds) },
+          relations: ['items'],
+        }),
+        retRepo.find({
+          where: { po_id: In(targetPoIds) },
+          relations: ['items'],
+        }),
+        retItemRepo.find({
+          where: { child_po_id: In(targetPoIds) },
+          relations: ['purchase_return'],
+        }),
+        this.loadPoTransactions(targetPoIds, targetPoCodes, manager),
+      ]);
+
+    const returnMap = new Map<number, PurchaseReturn>();
+    for (const r of directReturns) {
+      returnMap.set(r.id, r);
+    }
+    for (const ci of childReturnItems) {
+      if (ci.purchase_return && !returnMap.has(ci.purchase_return.id)) {
+        returnMap.set(ci.purchase_return.id, ci.purchase_return);
+      }
+    }
+    const returns = Array.from(returnMap.values());
+
+    const completedReceipts = receipts.filter(
+      (r) => r.status === GoodsReceiptStatus.COMPLETED,
+    );
+    const draftReceiptsCount = receipts.filter(
+      (r) => r.status === GoodsReceiptStatus.DRAFT,
+    ).length;
+    const totalReceivedQty = round3(
+      completedReceipts.reduce(
+        (sum, r) =>
+          sum +
+          (r.items || []).reduce((s, it) => s + Number(it.quantity || 0), 0),
+        0,
+      ),
+    );
+
+    const totalReturnedGoodsQty = round3(
+      returns
+        .filter(
+          (r) => r.return_type === 'VENDOR_RETURN' && r.status === 'COMPLETED',
+        )
+        .reduce((sum, r) => {
+          const itemsForTarget = (r.items || []).filter(
+            (it) =>
+              !it.child_po_id || targetPoIds.includes(Number(it.child_po_id)),
+          );
+          return (
+            sum +
+            itemsForTarget.reduce((s, it) => s + Number(it.quantity || 0), 0)
+          );
+        }, 0),
+    );
+    const unreturnedGoodsQty = Math.max(
+      0,
+      round3(totalReceivedQty - totalReturnedGoodsQty),
+    );
+
+    const confirmedIssues = issues.filter((g) =>
+      [GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED].includes(
+        g.status,
+      ),
+    );
+    const draftIssuesCount = issues.filter(
+      (g) => g.status === GoodsIssueStatus.DRAFT,
+    ).length;
+    const totalIssuedNplQty = round3(
+      confirmedIssues.reduce(
+        (sum, g) =>
+          sum +
+          (g.items || []).reduce((s, it) => s + Number(it.quantity || 0), 0),
+        0,
+      ),
+    );
+    const totalReturnedNplQty = round3(
+      returns
+        .filter(
+          (r) =>
+            r.return_type === 'OUTSOURCING_MATERIAL_RETURN' &&
+            r.status === 'COMPLETED',
+        )
+        .reduce(
+          (sum, r) =>
+            sum +
+            (r.items || []).reduce((s, it) => s + Number(it.quantity || 0), 0),
+          0,
+        ),
+    );
+    const unreturnedNplQty = Math.max(
+      0,
+      round3(totalIssuedNplQty - totalReturnedNplQty),
+    );
+
+    const pendingReturnsCount = returns.filter((r) =>
+      ['PENDING_STOCK', 'STOCK_CONFIRMED'].includes(r.status),
+    ).length;
+
+    const poPaidAmount = isPooled
+      ? round2(
+          Math.max(
+            Number(po.paid_amount || 0),
+            (po.child_pos || []).reduce(
+              (s, c) => s + Number(c.paid_amount || 0),
+              0,
+            ),
+          ),
+        )
+      : round2(Number(po.paid_amount || 0));
+
+    let grossPaidFromTx = 0;
+    let completedRefundTxAmount = 0;
+    let pendingRefundTxAmount = 0;
+    let debtOffsetOverpaidAmount = 0;
+    let debtOffsetTotalAmount = 0;
+
+    const seenTxIds = new Set<number>();
+    for (const tx of txs) {
+      if (tx.id && seenTxIds.has(tx.id)) continue;
+      if (tx.id) seenTxIds.add(tx.id);
+
+      let sliceAmount = 0;
+      let sliceOverpaidOffset = 0;
+      const isParentRef =
+        tx.reference_code &&
+        String(tx.reference_code).trim() === po.po_code &&
+        !Array.isArray(tx.allocations);
+
+      if (isParentRef) {
+        sliceAmount = round2(Number(tx.amount || 0));
+      } else if (Array.isArray(tx.allocations) && tx.allocations.length > 0) {
+        const seenChildInAlloc = new Set<string>();
+        for (const a of tx.allocations) {
+          const matchById = a?.po_id && targetPoIds.includes(Number(a.po_id));
+          const matchByCode =
+            a?.poCode && targetPoCodes.includes(String(a.poCode).trim());
+          if (matchById || matchByCode) {
+            const key = `${a.po_id || ''}:${a.poCode || ''}`;
+            if (!seenChildInAlloc.has(key)) {
+              seenChildInAlloc.add(key);
+              sliceAmount = round2(sliceAmount + Number(a.amount || 0));
+              sliceOverpaidOffset = round2(
+                sliceOverpaidOffset + Number(a.overpaidOffset || 0),
+              );
+            }
+          }
+        }
+        if (
+          sliceAmount <= EPSILON &&
+          tx.reference_code &&
+          targetPoCodes.includes(String(tx.reference_code).trim())
+        ) {
+          sliceAmount = round2(Number(tx.amount || 0));
+        }
+      } else {
+        for (const tpo of isPooled ? [po, ...targetPos] : [po]) {
+          const ext = this.extractTxPoAllocationAmount(tx, tpo.id, tpo.po_code);
+          if (ext.matched) {
+            sliceAmount = round2(sliceAmount + ext.amount);
+            sliceOverpaidOffset = round2(
+              sliceOverpaidOffset + ext.overpaidOffset,
+            );
+          }
+        }
+      }
+
+      if (sliceAmount <= EPSILON) continue;
+
+      if (
+        tx.type === 'EXPENSE' &&
+        tx.status === 'COMPLETED' &&
+        (!tx.reference_type ||
+          ['PURCHASE', 'BULK_PURCHASE'].includes(tx.reference_type))
+      ) {
+        grossPaidFromTx = round2(grossPaidFromTx + sliceAmount);
+      } else if (
+        tx.type === 'INCOME' &&
+        tx.reference_type === 'PURCHASE_RETURN_REFUND'
+      ) {
+        if (tx.status === 'COMPLETED') {
+          completedRefundTxAmount = round2(completedRefundTxAmount + sliceAmount);
+        } else if (tx.status === 'DRAFT') {
+          pendingRefundTxAmount = round2(pendingRefundTxAmount + sliceAmount);
+        }
+      } else if (
+        tx.reference_type === 'PURCHASE_RETURN_DEBT_OFFSET' &&
+        tx.status === 'COMPLETED'
+      ) {
+        debtOffsetTotalAmount = round2(debtOffsetTotalAmount + sliceAmount);
+        debtOffsetOverpaidAmount = round2(
+          debtOffsetOverpaidAmount + sliceOverpaidOffset,
+        );
+      }
+    }
+
+    const netPaidFromTx =
+      grossPaidFromTx > EPSILON
+        ? Math.max(
+            0,
+            round2(
+              grossPaidFromTx -
+                completedRefundTxAmount -
+                debtOffsetOverpaidAmount,
+            ),
+          )
+        : 0;
+    const netPaidAmount = round2(Math.max(poPaidAmount, netPaidFromTx));
+
+    const blockingReasons: string[] = [];
+    if (unreturnedGoodsQty > EPSILON) {
+      blockingReasons.push(
+        `Còn ${unreturnedGoodsQty} đơn vị hàng đã nhập chưa trả lại NCC đủ`,
+      );
+    }
+    if (unreturnedNplQty > EPSILON) {
+      blockingReasons.push(
+        `Còn ${unreturnedNplQty} đơn vị NPL đã xuất gia công chưa nhập hoàn đủ`,
+      );
+    }
+    if (netPaidAmount > EPSILON) {
+      blockingReasons.push(
+        `Còn ${netPaidAmount.toLocaleString()}đ tiền đã chi NCC chưa hoàn tiền hoặc cấn trừ`,
+      );
+    }
+    if (pendingRefundTxAmount > EPSILON) {
+      blockingReasons.push(
+        `Còn phiếu thu hoàn tiền NCC ${pendingRefundTxAmount.toLocaleString()}đ ở trạng thái DRAFT chưa duyệt`,
+      );
+    }
+    if (draftReceiptsCount > 0) {
+      blockingReasons.push(
+        `Còn ${draftReceiptsCount} phiếu nhập kho DRAFT chưa xử lý`,
+      );
+    }
+    if (draftIssuesCount > 0) {
+      blockingReasons.push(
+        `Còn ${draftIssuesCount} phiếu xuất kho NPL DRAFT chưa xử lý`,
+      );
+    }
+    if (pendingReturnsCount > 0) {
+      blockingReasons.push(
+        `Còn ${pendingReturnsCount} phiếu trả hàng/hoàn NPL đang chờ xử lý`,
+      );
+    }
+
+    return {
+      po_id: po.id,
+      po_code: po.po_code,
+      po_type: po.type,
+      is_pooled: isPooled,
+      total_received_quantity: totalReceivedQty,
+      total_returned_goods_quantity: totalReturnedGoodsQty,
+      unreturned_goods_quantity: unreturnedGoodsQty,
+      total_issued_npl_quantity: totalIssuedNplQty,
+      total_returned_npl_quantity: totalReturnedNplQty,
+      unreturned_npl_quantity: unreturnedNplQty,
+      po_paid_amount: poPaidAmount,
+      gross_paid_amount: round2(Math.max(grossPaidFromTx, poPaidAmount)),
+      refunded_amount: completedRefundTxAmount,
+      pending_refund_amount: pendingRefundTxAmount,
+      debt_offset_amount: debtOffsetTotalAmount,
+      net_paid_amount: netPaidAmount,
+      draft_receipts_count: draftReceiptsCount,
+      draft_issues_count: draftIssuesCount,
+      pending_returns_count: pendingReturnsCount,
+      can_cancel_after_reversal: blockingReasons.length === 0,
+      blocking_reasons: blockingReasons,
+    };
   }
 }

@@ -26,6 +26,7 @@ import {
   CancelPurchaseReturnDto,
   ConfirmPurchaseReturnStockDto,
   CreatePurchaseReturnDto,
+  SettlePurchaseReturnDto,
   UpdatePurchaseReturnDto,
 } from './dto/purchase-return.dto';
 import { PurchaseReturnsService } from './purchase-returns.service';
@@ -43,6 +44,9 @@ import { PurchaseReturnsService } from './purchase-returns.service';
     'subtotal',
     'total_goods_amount',
     'total_amount',
+    'shipping_fee_refund',
+    'pre_vat_goods_amount',
+    'vat_amount',
     'refund_amount',
     'debt_reduced_amount',
     'price',
@@ -108,6 +112,21 @@ export class PurchaseReturnsController {
   @Get('returnable/goods-issue/:issueId')
   getReturnableForGoodsIssue(@Param('issueId', ParseIntPipe) issueId: number) {
     return this.service.getReturnableForGoodsIssue(issueId);
+  }
+
+  @AnyPerm(
+    ['FINANCE', 'view'],
+    ['PURCHASE', 'view'],
+    ['INVENTORY', 'view'],
+  )
+  @RequireAnyPermission(
+    ['FINANCE', 'can_view'],
+    ['PURCHASE', 'can_view'],
+    ['INVENTORY', 'can_view'],
+  )
+  @Get(':id/settlement-summary')
+  getSettlementSummary(@Param('id', ParseIntPipe) id: number) {
+    return this.service.getSettlementSummary(id);
   }
 
   @AnyPerm(
@@ -195,6 +214,23 @@ export class PurchaseReturnsController {
       id,
       { ...(body || {}), confirm_request_key: confirmKey },
       req.user,
+    );
+  }
+
+  @AnyPerm(['FINANCE', 'create'], ['FINANCE', 'update'])
+  @RequireAnyPermission(['FINANCE', 'can_create'], ['FINANCE', 'can_update'])
+  @Post(':id/settle')
+  settleReturn(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SettlePurchaseReturnDto,
+    @Req() req: any,
+  ) {
+    const requestKey =
+      (req?.headers?.['x-client-request-id'] as string) || body?.request_key;
+    return this.service.settleReturn(
+      id,
+      { ...(body || {}), request_key: requestKey },
+      req?.user,
     );
   }
 

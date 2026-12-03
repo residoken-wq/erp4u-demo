@@ -1,5 +1,5 @@
 import { isExportedDeliveryStatus } from '../sales/delivery-status';
-import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
@@ -10,6 +10,7 @@ import { MaterialsService } from '../materials/materials.service';
 import { PurchaseOrder, POType, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { InventoryService } from '../inventory/inventory.service';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 // import { MrpCalculationService } from './mrp-calculation.service';
 import { GanttService } from './gantt.service';
 import { WorkOrder, WorkOrderStatus } from '../production/work-order.entity';
@@ -30,6 +31,7 @@ export class PlanningService {
         private materialsService: MaterialsService,
         @Inject(forwardRef(() => InventoryService)) private inventoryService: InventoryService,
         private ganttService: GanttService,
+        @Optional() @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturnsService?: PurchaseReturnsService,
     ) { }
 
     async getSuggestion() {
@@ -458,8 +460,19 @@ export class PlanningService {
                 po => ['ORDERED', 'PARTIAL_DELIVERED', 'DELIVERED', 'COMPLETED', 'CONFIRMED'].includes(po.status)
             );
 
+            let hasPendingReturn = false;
+            if (
+                allPosDelivered &&
+                this.purchaseReturnsService &&
+                typeof this.purchaseReturnsService.hasOpenReturnsForPos === 'function'
+            ) {
+                hasPendingReturn = await this.purchaseReturnsService.hasOpenReturnsForPos(
+                    pos.map(p => p.id),
+                );
+            }
+
             // Auto-transition logic
-            if (allPosDelivered && plan.status !== PfoStatus.READY_TO_SHIP) {
+            if (allPosDelivered && !hasPendingReturn && plan.status !== PfoStatus.READY_TO_SHIP) {
                 // Tất cả PO đã giao đủ → Có thể chuyển Plan sang READY_TO_SHIP
                 // Nhưng cần kiểm tra thêm ProductionOrder nếu có
                 plan.status = PfoStatus.READY_TO_SHIP;

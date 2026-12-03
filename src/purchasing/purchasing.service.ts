@@ -1,17 +1,21 @@
 import { SupplierAction } from './supplier-action.dto';
-import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { EntityManager, Repository, In } from 'typeorm';
 import { PurchaseOrder, POType, POStatus } from './entities/purchase-order.entity';
 import { PurchaseOrderItem } from './entities/purchase-order-item.entity';
 import { GoodsReceipt } from '../inventory/entities/goods-receipt.entity';
 import { InventoryService } from '../inventory/inventory.service';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { ProductsService } from '../products/products.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { PlanningService } from '../planning/planning.service'; // --- MỚI ---
+import { SystemService } from '../system/system.service';
 import { v4 as uuidv4 } from 'uuid';
 import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
+
+export const PO_CANCEL_REQUIRE_REVERSAL_KEY = 'PO_CANCEL_REQUIRE_REVERSAL';
 
 @Injectable()
 export class PurchasingService {
@@ -24,6 +28,8 @@ export class PurchasingService {
         private suppliersService: SuppliersService,
         private planningService: PlanningService,
         @InjectRepository(ProductionFulfillmentOrder) private planRepo: Repository<ProductionFulfillmentOrder>,
+        @Optional() private systemService?: SystemService,
+        @Optional() @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturnsService?: PurchaseReturnsService,
     ) { }
 
     async createPO(data: any) {
@@ -188,18 +194,35 @@ export class PurchasingService {
             .addOrderBy('t.id', 'DESC')
             .getMany();
 
+        const mapPaymentHistoryItem = (t: any, baseAmount: number, extra: Record<string, any>) => {
+            const isReturnRefund = t.reference_type === 'PURCHASE_RETURN_REFUND';
+            const isDebtOffset = t.reference_type === 'PURCHASE_RETURN_DEBT_OFFSET';
+            let effectiveAllocated = baseAmount;
+            if (isReturnRefund) {
+                effectiveAllocated = t.status === 'COMPLETED' ? -Math.abs(baseAmount) : 0;
+            } else if (isDebtOffset) {
+                effectiveAllocated = 0;
+            }
+            return {
+                ...t,
+                ...extra,
+                allocated_amount: effectiveAllocated,
+                raw_allocated_amount: baseAmount,
+                pending_refund_amount: isReturnRefund && t.status === 'DRAFT' ? baseAmount : 0,
+                debt_offset_amount: isDebtOffset ? baseAmount : 0,
+            };
+        };
+
         const results: any[] = directTrans.map(t => {
             let allocAmount = Number(t.amount || 0);
             if (t.allocations && Array.isArray(t.allocations)) {
                 const matchAlloc = t.allocations.find((a: any) => a.poCode === po.po_code || a.po_id === po.id);
                 if (matchAlloc) allocAmount = Number(matchAlloc.amount || 0);
             }
-            return {
-                ...t,
+            return mapPaymentHistoryItem(t, allocAmount, {
                 source: 'DIRECT',
                 source_label: 'Trực tiếp',
-                allocated_amount: allocAmount
-            };
+            });
         });
 
         // 2. Nếu PO này là con của PO Gộp (POOLED PO)
@@ -226,15 +249,13 @@ export class PurchasingService {
                                 allocatedForThis = Number(matchAlloc.amount || 0);
                             }
                         }
-                        results.push({
-                            ...pt,
+                        results.push(mapPaymentHistoryItem(pt, allocatedForThis, {
                             source: 'POOLED',
                             source_label: `Từ PO Gộp [${parentPo.po_code}]`,
                             parent_po_code: parentPo.po_code,
                             parent_total_amount: parentTotal,
                             child_total_amount: poTotal,
-                            allocated_amount: allocatedForThis
-                        });
+                        }));
                     }
                 }
             }
@@ -250,13 +271,11 @@ export class PurchasingService {
 
                 for (const ct of childTrans) {
                     if (!results.some(r => r.id === ct.id)) {
-                        results.push({
-                            ...ct,
+                        results.push(mapPaymentHistoryItem(ct, Number(ct.amount || 0), {
                             source: 'CHILD_PO',
                             source_label: `Từ PO con [${child.po_code}]`,
                             child_po_code: child.po_code,
-                            allocated_amount: Number(ct.amount || 0)
-                        });
+                        }));
                     }
                 }
             }
@@ -277,9 +296,49 @@ export class PurchasingService {
         };
     }
 
+    async isCancelReversalGuardEnabled(): Promise<boolean> {
+        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
+            return false;
+        }
+        try {
+            const raw = await this.systemService.getValue(PO_CANCEL_REQUIRE_REVERSAL_KEY);
+            if (raw === null || raw === undefined) return false;
+            const normalized = String(raw).trim().toLowerCase();
+            return normalized === 'true' || normalized === '1';
+        } catch {
+            return false;
+        }
+    }
+
+    async getPurchaseReversalBalance(poId: number) {
+        if (
+            !this.purchaseReturnsService ||
+            typeof this.purchaseReturnsService.getPurchaseReversalBalance !== 'function'
+        ) {
+            throw new BadRequestException(
+                'PurchaseReturnsService chưa sẵn sàng để kiểm tra số dư đảo',
+            );
+        }
+        return this.purchaseReturnsService.getPurchaseReversalBalance(poId);
+    }
+
+    private async assertCanCancelOrRemovePo(poId: number, poCode?: string) {
+        if (!(await this.isCancelReversalGuardEnabled())) return;
+        const balance = await this.getPurchaseReversalBalance(poId);
+        if (!balance.can_cancel_after_reversal) {
+            throw new BadRequestException(
+                `Không thể huỷ/xoá đơn ${poCode || balance.po_code || `#${poId}`} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
+            );
+        }
+    }
+
     async updatePO(id: number, data: any) {
         const po = await this.poRepo.findOne({ where: { id }, relations: ['items'] });
         if (!po) throw new NotFoundException();
+
+        if (data.status === POStatus.CANCELLED && po.status !== POStatus.CANCELLED) {
+            await this.assertCanCancelOrRemovePo(po.id, po.po_code);
+        }
 
         if (data.outsourcing_delivery_info) po.outsourcing_delivery_info = data.outsourcing_delivery_info;
         if (data.delivery_info) po.delivery_info = data.delivery_info;
@@ -356,42 +415,46 @@ export class PurchasingService {
         return savedPO;
     }
 
-    async updatePayment(poCode: string, amount: number) {
-        const po = await this.poRepo.findOne({ where: { po_code: poCode }, relations: ['child_pos', 'parent_po'] });
-        if (po) {
-            po.paid_amount = Math.max(0, Number(po.paid_amount || 0) + Number(amount));
-            await this.poRepo.save(po);
+    private round2(value: number): number {
+        return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+    }
 
-            // Nếu đây là PO Gộp, tự động phân bổ tỷ lệ cho các PO con
-            if (po.type === POType.POOLED && po.child_pos && po.child_pos.length > 0) {
-                const totalAmount = Number(po.total_amount || 0);
-                for (const child of po.child_pos) {
-                    const ratio = totalAmount > 0 ? (Number(child.total_amount || 0) / totalAmount) : (1 / po.child_pos.length);
-                    const childAdd = Math.round(Number(amount) * ratio);
-                    child.paid_amount = Math.max(0, Number(child.paid_amount || 0) + childAdd);
-                    await this.poRepo.save(child);
-                }
+    private async applyPoPaymentDelta(po: PurchaseOrder | null, amount: number, manager?: EntityManager) {
+        if (!po) return;
+        const repo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+        const delta = Number(amount || 0);
+        po.paid_amount = Math.max(0, this.round2(Number(po.paid_amount || 0) + delta));
+        await repo.save(po);
+
+        // Nếu đây là PO Gộp, tự động phân bổ tỷ lệ cho các PO con
+        if (po.type === POType.POOLED && po.child_pos && po.child_pos.length > 0) {
+            const totalAmount = Number(po.total_amount || 0);
+            for (const child of po.child_pos) {
+                const ratio = totalAmount > 0 ? (Number(child.total_amount || 0) / totalAmount) : (1 / po.child_pos.length);
+                const childAdd = Math.round(delta * ratio);
+                child.paid_amount = Math.max(0, this.round2(Number(child.paid_amount || 0) + childAdd));
+                await repo.save(child);
+            }
+        } else if (po.parent_po_id) {
+            // Đồng bộ ngược lên PO Gộp cha khi PO con được thanh toán hoặc hoàn tiền
+            const parentPo = po.parent_po || await repo.findOne({ where: { id: po.parent_po_id } });
+            if (parentPo) {
+                parentPo.paid_amount = Math.max(0, this.round2(Number(parentPo.paid_amount || 0) + delta));
+                await repo.save(parentPo);
             }
         }
     }
 
-    async updatePaymentById(id: number, amount: number) {
-        const po = await this.poRepo.findOne({ where: { id }, relations: ['child_pos', 'parent_po'] });
-        if (po) {
-            po.paid_amount = Math.max(0, Number(po.paid_amount || 0) + Number(amount));
-            await this.poRepo.save(po);
+    async updatePayment(poCode: string, amount: number, manager?: EntityManager) {
+        const repo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+        const po = await repo.findOne({ where: { po_code: poCode }, relations: ['child_pos', 'parent_po'] });
+        await this.applyPoPaymentDelta(po, amount, manager);
+    }
 
-            // Nếu đây là PO Gộp, tự động phân bổ tỷ lệ cho các PO con
-            if (po.type === POType.POOLED && po.child_pos && po.child_pos.length > 0) {
-                const totalAmount = Number(po.total_amount || 0);
-                for (const child of po.child_pos) {
-                    const ratio = totalAmount > 0 ? (Number(child.total_amount || 0) / totalAmount) : (1 / po.child_pos.length);
-                    const childAdd = Math.round(Number(amount) * ratio);
-                    child.paid_amount = Math.max(0, Number(child.paid_amount || 0) + childAdd);
-                    await this.poRepo.save(child);
-                }
-            }
-        }
+    async updatePaymentById(id: number, amount: number, manager?: EntityManager) {
+        const repo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+        const po = await repo.findOne({ where: { id }, relations: ['child_pos', 'parent_po'] });
+        await this.applyPoPaymentDelta(po, amount, manager);
     }
 
     // --- TÍNH TOÁN NPL VÀ BTP CẦN THIẾT CHO ĐƠN GIA CÔNG ---
@@ -602,6 +665,8 @@ export class PurchasingService {
         const po = await this.poRepo.findOne({ where: { id } });
         if (!po) throw new NotFoundException('PO không tồn tại');
 
+        await this.assertCanCancelOrRemovePo(po.id, po.po_code);
+
         // MỚI: Nếu PO thuộc một plan, ta có thể cập nhật trạng thái plan nếu cần thiết
         // Nhưng KHÔNG invalidate mrp_data để tránh mất kết quả tính toán và use_stock
         if (po.pfo_id) {
@@ -685,6 +750,7 @@ export class PurchasingService {
                     break;
                 case 'REJECT':
                     if (!awaitingConfirmation) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
+                    await this.assertCanCancelOrRemovePo(po.id, po.po_code);
                     po.status = POStatus.CANCELLED;
                     info.rejection = { reason: action.reason || 'Không có lý do', rejected_at: timestamp, note: action.note || '' };
                     break;

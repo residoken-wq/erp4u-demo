@@ -1,0 +1,1015 @@
+import { BadRequestException, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { PermissionCacheService } from '../../auth/permission-cache.service';
+import { PermissionsGuard } from '../../auth/permissions.guard';
+import { RbacAccessLogService } from '../../auth/rbac-access-log.service';
+import { RbacModeService } from '../../auth/rbac-mode.service';
+import { RbacGuard } from '../../auth/rbac.guard';
+import { FinanceService } from '../../finance/finance.service';
+import { Material } from '../../materials/material.entity';
+import { Product } from '../../products/product.entity';
+import { ProductsService } from '../../products/products.service';
+import { PurchaseOrderItem } from '../../purchasing/entities/purchase-order-item.entity';
+import { POStatus, POType, PurchaseOrder } from '../../purchasing/entities/purchase-order.entity';
+import { PurchasingController } from '../../purchasing/purchasing.controller';
+import { PurchasingService } from '../../purchasing/purchasing.service';
+import { Supplier } from '../../suppliers/supplier.entity';
+import { SuppliersService } from '../../suppliers/suppliers.service';
+import { GoodsIssueItem } from '../entities/goods-issue-item.entity';
+import { GoodsIssue, GoodsIssueStatus, GoodsIssueType } from '../entities/goods-issue.entity';
+import { GoodsReceiptItem } from '../entities/goods-receipt-item.entity';
+import { GoodsReceipt, GoodsReceiptStatus } from '../entities/goods-receipt.entity';
+import { PurchaseReturnItem } from '../entities/purchase-return-item.entity';
+import { PurchaseReturn } from '../entities/purchase-return.entity';
+import { SupplierStock } from '../entities/supplier-stock.entity';
+import { SupplierTransactionType } from '../entities/supplier-transaction.entity';
+import { InventoryStock } from '../inventory-stock.entity';
+import { PurchaseReturnsController } from '../purchase-returns.controller';
+import { PurchaseReturnsService } from '../purchase-returns.service';
+import { StockHistory } from '../stock-history.entity';
+
+describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () => {
+  let service: PurchaseReturnsService;
+  let financeService: FinanceService;
+  let suppliersService: SuppliersService;
+  let purchasingService: PurchasingService;
+  let store: {
+    returns: any[];
+    returnItems: any[];
+    pos: any[];
+    poItems: any[];
+    receipts: any[];
+    receiptItems: any[];
+    issues: any[];
+    issueItems: any[];
+    supplierStocks: any[];
+    stocks: any[];
+    histories: any[];
+    materials: any[];
+    products: any[];
+    suppliers: any[];
+    transactions: any[];
+    salesOrders: any[];
+  };
+  let configValues: Record<string, string | null>;
+  let nextId: number;
+
+  function matchesValue(rowVal: any, cond: any): boolean {
+    if (cond && typeof cond === 'object' && cond._type === 'in' && Array.isArray(cond.value)) {
+      return cond.value.includes(rowVal);
+    }
+    if (cond && typeof cond === 'object' && '_value' in cond && Array.isArray(cond._value)) {
+      return cond._value.includes(rowVal);
+    }
+    if (cond && typeof cond === 'object' && typeof cond.type === 'string' && cond.type === 'in') {
+      return Array.isArray(cond.value) && cond.value.includes(rowVal);
+    }
+    if (cond && typeof cond === 'object' && cond._type === 'not') {
+      return !matchesValue(rowVal, cond._value);
+    }
+    return rowVal === cond;
+  }
+
+  function matchesSingleWhere(row: any, where: any): boolean {
+    if (!where) return true;
+    return Object.entries(where).every(([k, v]) => matchesValue(row[k], v));
+  }
+
+  function filterByWhere(rows: any[], where: any): any[] {
+    if (!where) return rows;
+    if (Array.isArray(where)) {
+      return rows.filter((r) => where.some((w) => matchesSingleWhere(r, w)));
+    }
+    return rows.filter((r) => matchesSingleWhere(r, where));
+  }
+
+  function hydrateRelations(repoName: string, row: any): any {
+    const copy = { ...row };
+    if (repoName === 'PurchaseOrder') {
+      copy.supplier = store.suppliers.find((s) => s.id === copy.supplier_id) || null;
+      copy.items = store.poItems
+        .filter((i) => i.po_id === copy.id)
+        .map((i) => hydrateRelations('PurchaseOrderItem', i));
+      copy.child_pos = store.pos
+        .filter((p) => p.parent_po_id === copy.id)
+        .map((p) => hydrateRelations('PurchaseOrder', p));
+      copy.parent_po = copy.parent_po_id
+        ? store.pos.find((p) => p.id === copy.parent_po_id) || null
+        : null;
+    } else if (repoName === 'PurchaseOrderItem') {
+      copy.material = store.materials.find((m) => m.id === copy.material_id) || null;
+      copy.product = store.products.find((p) => p.id === copy.product_id) || null;
+    } else if (repoName === 'GoodsReceipt') {
+      copy.purchase_order = store.pos.find((p) => p.id === copy.po_id) || null;
+      copy.items = store.receiptItems
+        .filter((i) => i.receipt_id === copy.id)
+        .map((i) => hydrateRelations('GoodsReceiptItem', i));
+    } else if (repoName === 'GoodsReceiptItem') {
+      copy.material = store.materials.find((m) => m.id === copy.material_id) || null;
+      copy.product = store.products.find((p) => p.id === copy.product_id) || null;
+      copy.po_item = store.poItems.find((p) => p.id === copy.po_item_id) || null;
+    } else if (repoName === 'GoodsIssue') {
+      copy.supplier = store.suppliers.find((s) => s.id === copy.supplier_id) || null;
+      copy.purchase_order = store.pos.find((p) => p.id === copy.po_id) || null;
+      copy.items = store.issueItems
+        .filter((i) => i.issue_id === copy.id)
+        .map((i) => hydrateRelations('GoodsIssueItem', i));
+    } else if (repoName === 'GoodsIssueItem') {
+      copy.material = store.materials.find((m) => m.id === copy.material_id) || null;
+    } else if (repoName === 'PurchaseReturn') {
+      copy.supplier = store.suppliers.find((s) => s.id === copy.supplier_id) || null;
+      copy.purchase_order = store.pos.find((p) => p.id === copy.po_id) || null;
+      copy.goods_receipt = store.receipts.find((r) => r.id === copy.goods_receipt_id) || null;
+      copy.goods_issue = store.issues.find((g) => g.id === copy.goods_issue_id) || null;
+      copy.items = store.returnItems
+        .filter((i) => i.return_id === copy.id)
+        .map((i) => hydrateRelations('PurchaseReturnItem', i));
+    } else if (repoName === 'PurchaseReturnItem') {
+      copy.purchase_return = store.returns.find((r) => r.id === copy.return_id) || null;
+      copy.material = store.materials.find((m) => m.id === copy.material_id) || null;
+      copy.product = store.products.find((p) => p.id === copy.product_id) || null;
+      copy.child_po = store.pos.find((p) => p.id === copy.child_po_id) || null;
+      copy.po_item = store.poItems.find((p) => p.id === copy.po_item_id) || null;
+      copy.goods_receipt_item = store.receiptItems.find((ri) => ri.id === copy.goods_receipt_item_id) || null;
+      copy.goods_issue_item = store.issueItems.find((ii) => ii.id === copy.goods_issue_item_id) || null;
+    } else if (repoName === 'Product') {
+      copy.components = [];
+    } else if (repoName === 'SalesOrder') {
+      copy.customer = copy.customer || null;
+      copy.items = copy.items || [];
+    }
+    return copy;
+  }
+
+  const makeRepo = (name: string, getter: () => any[]) => ({
+    find: jest.fn(async (opts?: any) => {
+      let rows = [...getter()];
+      if (opts?.where) {
+        rows = filterByWhere(rows, opts.where);
+      }
+      return rows.map((r) => hydrateRelations(name, r));
+    }),
+    findOne: jest.fn(async (opts?: any) => {
+      const rows = filterByWhere(getter(), opts?.where);
+      return rows[0] ? hydrateRelations(name, rows[0]) : null;
+    }),
+    findBy: jest.fn(async (where: any) => {
+      return filterByWhere(getter(), where).map((r) => hydrateRelations(name, r));
+    }),
+    create: jest.fn((data: any) => {
+      if (Array.isArray(data)) return data.map((d) => ({ ...d }));
+      return { ...data };
+    }),
+    save: jest.fn(async (entity: any) => {
+      const list = getter();
+      const saveOne = (obj: any) => {
+        if (!obj.id) {
+          obj.id = nextId++;
+          obj.created_at = obj.created_at || new Date();
+          if (name === 'Transaction' && !obj.status) obj.status = 'COMPLETED';
+          list.push(obj);
+        } else {
+          const idx = list.findIndex((x) => x.id === obj.id);
+          if (idx >= 0) list[idx] = { ...list[idx], ...obj };
+          else list.push(obj);
+        }
+        return obj;
+      };
+      if (Array.isArray(entity)) return entity.map(saveOne);
+      return saveOne(entity);
+    }),
+    update: jest.fn(async (criteria: any, partial: any) => {
+      const list = getter();
+      const matched =
+        typeof criteria === 'number'
+          ? list.filter((x) => x.id === criteria)
+          : filterByWhere(list, criteria);
+      for (const row of matched) {
+        Object.assign(row, partial);
+      }
+      return { affected: matched.length };
+    }),
+    delete: jest.fn(async (criteria: any) => {
+      const list = getter();
+      const before = list.length;
+      const remaining = list.filter((row) => {
+        if (typeof criteria === 'number') return row.id !== criteria;
+        return !matchesSingleWhere(row, criteria);
+      });
+      list.length = 0;
+      list.push(...remaining);
+      return { affected: before - list.length };
+    }),
+  });
+
+  beforeEach(() => {
+    nextId = 1000;
+    configValues = {};
+    store = {
+      returns: [],
+      returnItems: [],
+      pos: [],
+      poItems: [],
+      receipts: [],
+      receiptItems: [],
+      issues: [],
+      issueItems: [],
+      supplierStocks: [],
+      stocks: [],
+      histories: [],
+      materials: [],
+      products: [],
+      suppliers: [{ id: 1, name: 'NCC Demo 01', debt: 0 }],
+      transactions: [],
+      salesOrders: [],
+    };
+
+    const returnRepo = makeRepo('PurchaseReturn', () => store.returns);
+    const returnItemRepo = makeRepo('PurchaseReturnItem', () => store.returnItems);
+    const poRepo = makeRepo('PurchaseOrder', () => store.pos);
+    const poItemRepo = makeRepo('PurchaseOrderItem', () => store.poItems);
+    const receiptRepo = makeRepo('GoodsReceipt', () => store.receipts);
+    const receiptItemRepo = makeRepo('GoodsReceiptItem', () => store.receiptItems);
+    const issueRepo = makeRepo('GoodsIssue', () => store.issues);
+    const issueItemRepo = makeRepo('GoodsIssueItem', () => store.issueItems);
+    const supplierStockRepo = makeRepo('SupplierStock', () => store.supplierStocks);
+    const stockRepo = makeRepo('InventoryStock', () => store.stocks);
+    const historyRepo = makeRepo('StockHistory', () => store.histories);
+    const materialRepo = makeRepo('Material', () => store.materials);
+    const productRepo = makeRepo('Product', () => store.products);
+    const supplierRepo = makeRepo('Supplier', () => store.suppliers);
+    const transRepo = makeRepo('Transaction', () => store.transactions);
+    const salesOrderRepo = makeRepo('SalesOrder', () => store.salesOrders);
+
+    const repoMap = new Map<any, any>([
+      [PurchaseReturn, returnRepo],
+      [PurchaseReturnItem, returnItemRepo],
+      [PurchaseOrder, poRepo],
+      [PurchaseOrderItem, poItemRepo],
+      [GoodsReceipt, receiptRepo],
+      [GoodsReceiptItem, receiptItemRepo],
+      [GoodsIssue, issueRepo],
+      [GoodsIssueItem, issueItemRepo],
+      [SupplierStock, supplierStockRepo],
+      [InventoryStock, stockRepo],
+      [StockHistory, historyRepo],
+      [Material, materialRepo],
+      [Product, productRepo],
+      [Supplier, supplierRepo],
+      ['Transaction', transRepo],
+    ]);
+
+    const manager: any = {
+      getRepository: (entity: any) => {
+        if (entity?.name === 'Transaction') return transRepo;
+        return repoMap.get(entity);
+      },
+      transaction: jest.fn(async (work: any) => work(manager)),
+    };
+    (poRepo as any).manager = manager;
+
+    const mockDataSource: any = {
+      transaction: jest.fn(async (work: any) => work(manager)),
+    };
+
+    const mockInventoryService: any = {
+      adjustStock: jest.fn(async (type, itemType, itemId, qty, refCode, note, wh) => ({
+        id: nextId++,
+        type,
+        item_type: itemType,
+        item_id: itemId,
+        quantity: qty,
+        reference_code: refCode,
+        note,
+        warehouse: wh,
+      })),
+      adjustSupplierStock: jest.fn(async (supplierId, materialId, delta) => {
+        const ss = store.supplierStocks.find(
+          (x) => x.supplier_id === supplierId && x.material_id === materialId,
+        );
+        if (ss) ss.quantity = Number(ss.quantity) + Number(delta);
+        return ss;
+      }),
+      updatePODeliveryStatus: jest.fn(async () => {}),
+    };
+
+    const mockPfoExecutionService: any = {
+      adjustIssuedQuantityOnMaterialReturn: jest.fn(async () => ({
+        updated: true,
+        pfoClosed: false,
+      })),
+    };
+
+    const mockSystemService: any = {
+      getValue: jest.fn(async (key: string) => configValues[key] ?? null),
+    };
+
+    const mockProductsService: any = {
+      getCostBreakdowns: jest.fn(async () => ({})),
+    };
+
+    const mockPlanningService: any = {
+      syncPoPrices: jest.fn(async () => {}),
+      checkAndUpdatePfoStatus: jest.fn(async () => {}),
+      findOne: jest.fn(async () => null),
+    };
+
+    suppliersService = new SuppliersService(
+      supplierRepo as any,
+      {} as any,
+      {} as any,
+      materialRepo as any,
+      poRepo as any,
+    );
+
+    purchasingService = new PurchasingService(
+      poRepo as any,
+      poItemRepo as any,
+      receiptRepo as any,
+      mockInventoryService,
+      mockProductsService as ProductsService,
+      suppliersService,
+      mockPlanningService,
+      {} as any,
+      mockSystemService,
+    );
+
+    financeService = new FinanceService(
+      transRepo as any,
+      {} as any,
+      salesOrderRepo as any,
+      {} as any,
+      purchasingService,
+      suppliersService,
+      mockProductsService as ProductsService,
+    );
+
+    service = new PurchaseReturnsService(
+      returnRepo as any,
+      returnItemRepo as any,
+      poRepo as any,
+      poItemRepo as any,
+      receiptRepo as any,
+      receiptItemRepo as any,
+      issueRepo as any,
+      issueItemRepo as any,
+      supplierStockRepo as any,
+      stockRepo as any,
+      historyRepo as any,
+      materialRepo as any,
+      productRepo as any,
+      supplierRepo as any,
+      mockInventoryService,
+      mockPfoExecutionService,
+      mockSystemService,
+      mockDataSource,
+      financeService,
+      mockPlanningService,
+    );
+
+    (purchasingService as any).purchaseReturnsService = service;
+  });
+
+  describe('1. VAT valuation, manual shipping_fee_refund, DEBT_OFFSET & CASH_REFUND', () => {
+    beforeEach(() => {
+      store.materials.push({ id: 10, code: 'VAI-01', name: 'Vải Cotton', cost_price: 100000 });
+      store.suppliers[0].debt = 1100000;
+      store.pos.push({
+        id: 1,
+        po_code: 'PO-VAT-01',
+        uuid: 'uuid-po-1',
+        type: POType.MATERIAL,
+        status: POStatus.COMPLETED,
+        supplier_id: 1,
+        vat_rate: 10,
+        total_amount: 1100000, // 10m * 100,000 + 10% VAT
+        paid_amount: 0,
+      });
+      store.poItems.push({
+        id: 11,
+        po_id: 1,
+        material_id: 10,
+        quantity: 10,
+        unit_price: 100000,
+        subtotal: 1000000,
+      });
+      store.receipts.push({
+        id: 21,
+        code: 'PNK-01',
+        po_id: 1,
+        status: GoodsReceiptStatus.COMPLETED,
+        shipping_fee: 80000, // Owner Q5: không tự hoàn cước!
+      });
+      store.receiptItems.push({
+        id: 31,
+        receipt_id: 21,
+        po_item_id: 11,
+        material_id: 10,
+        quantity: 10,
+      });
+      store.stocks.push({
+        id: 41,
+        item_type: 'MATERIAL',
+        item_id: 10,
+        warehouse_code: 'KHO_NPL',
+        quantity: 10,
+      });
+    });
+
+    it('includes PO VAT in return value, does NOT auto-refund shipping_fee, and settles DEBT_OFFSET reducing Supplier.debt', async () => {
+      const ret = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 1,
+        goods_receipt_id: 21,
+        submit: true,
+        items: [{ goods_receipt_item_id: 31, quantity: 4 }],
+      });
+      // 4 * 100,000 = 400,000 + 10% VAT = 440,000; shipping_fee_refund defaults to 0
+      expect(Number(ret.total_goods_amount)).toBe(440000);
+      expect(Number(ret.shipping_fee_refund)).toBe(0);
+      expect(Number(ret.total_amount)).toBe(440000);
+
+      await service.confirmStock(ret.id, {}, { username: 'kho01' });
+
+      // Không có paid_amount vượt net_po_total -> chặn CASH_REFUND
+      await expect(
+        service.settleReturn(ret.id, { settlement_method: 'CASH_REFUND' }, { username: 'kt01' }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Không cho nhập shipping_fee_refund âm
+      await expect(
+        service.settleReturn(
+          ret.id,
+          { settlement_method: 'DEBT_OFFSET', shipping_fee_refund: -5000 },
+          { username: 'kt01' },
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      // Kế toán chốt DEBT_OFFSET kèm cước nhập tay 20,000 khi NCC đồng ý
+      const settled = await service.settleReturn(
+        ret.id,
+        {
+          settlement_method: 'DEBT_OFFSET',
+          shipping_fee_refund: 20000,
+          supplier_vat_adjust_code: 'VAT-ADJ-001',
+          request_key: 'settle-req-1',
+        },
+        { full_name: 'Kế toán A' },
+      );
+
+      expect(settled.status).toBe('COMPLETED');
+      expect(settled.completed_by).toBe('Kế toán A');
+      expect(Number(settled.shipping_fee_refund)).toBe(20000);
+      expect(Number(settled.total_amount)).toBe(460000);
+      expect(Number(settled.debt_reduced_amount)).toBe(460000);
+      expect(Number(settled.refund_amount)).toBe(0);
+      expect(store.suppliers[0].debt).toBe(1100000 - 460000);
+
+      const offsetTx = store.transactions.find(
+        (t) => t.id === settled.finance_transaction_id,
+      );
+      expect(offsetTx).toBeDefined();
+      expect(offsetTx.reference_type).toBe('PURCHASE_RETURN_DEBT_OFFSET');
+      expect(offsetTx.status).toBe('COMPLETED');
+      expect(offsetTx.supplier_id).toBe(1);
+      expect(offsetTx.vat_invoice_code).toBe('VAT-ADJ-001');
+
+      // Idempotent retry với cùng request_key
+      const retried = await service.settleReturn(
+        ret.id,
+        { settlement_method: 'DEBT_OFFSET', request_key: 'settle-req-1' },
+        { full_name: 'Kế toán A' },
+      );
+      expect(retried.finance_transaction_id).toBe(settled.finance_transaction_id);
+      expect(store.suppliers[0].debt).toBe(1100000 - 460000);
+    });
+
+    it('creates DRAFT INCOME receipt on CASH_REFUND and reduces PO.paid_amount when accountant approves it', async () => {
+      // Đã thanh toán toàn bộ 1,100,000đ cho PO-VAT-01
+      store.pos[0].paid_amount = 1100000;
+      store.suppliers[0].debt = 0;
+      store.transactions.push({
+        id: 500,
+        date: '2026-12-01',
+        type: 'EXPENSE',
+        status: 'COMPLETED',
+        amount: 1100000,
+        reference_code: 'PO-VAT-01',
+        reference_type: 'PURCHASE',
+        supplier_id: 1,
+        is_accounting: true,
+      });
+
+      const ret = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 1,
+        goods_receipt_id: 21,
+        submit: true,
+        items: [{ goods_receipt_item_id: 31, quantity: 5 }],
+      });
+      await service.confirmStock(ret.id, {}, { username: 'kho01' });
+
+      const summary = await service.getSettlementSummary(ret.id);
+      expect(summary.total_goods_amount).toBe(550000);
+      expect(summary.total_overpaid_amount).toBe(550000);
+      expect(summary.eligible_methods).toEqual(['DEBT_OFFSET', 'CASH_REFUND']);
+
+      const settled = await service.settleReturn(
+        ret.id,
+        { settlement_method: 'CASH_REFUND', payment_method: 'BANK_TRANSFER' },
+        { username: 'kt01' },
+      );
+      expect(settled.status).toBe('COMPLETED');
+      expect(Number(settled.refund_amount)).toBe(550000);
+      expect(Number(settled.debt_reduced_amount)).toBe(0);
+
+      // Phiếu thu ở trạng thái DRAFT -> PO.paid_amount chưa giảm trước khi duyệt
+      const draftRefundTx = store.transactions.find(
+        (t) => t.id === settled.finance_transaction_id,
+      );
+      expect(draftRefundTx.type).toBe('INCOME');
+      expect(draftRefundTx.status).toBe('DRAFT');
+      expect(draftRefundTx.reference_type).toBe('PURCHASE_RETURN_REFUND');
+      expect(store.pos[0].paid_amount).toBe(1100000);
+
+      // Kế toán duyệt phiếu thu hoàn tiền (dù PO đã COMPLETED!) -> đồng bộ giảm PO.paid_amount
+      const approved = await financeService.approveTransaction(draftRefundTx.id, {
+        paymentMethod: 'BANK_TRANSFER',
+      });
+      expect(approved.success).toBe(true);
+      expect(approved.transaction.status).toBe('COMPLETED');
+      expect(store.pos[0].paid_amount).toBe(550000);
+    });
+  });
+
+  describe('2. POOLED PO settlement & child/parent PO.paid_amount sync', () => {
+    beforeEach(() => {
+      store.materials.push({ id: 20, code: 'CHI-01', name: 'Chỉ may', cost_price: 100000 });
+      store.suppliers[0].debt = 0;
+      store.pos.push(
+        {
+          id: 100,
+          po_code: 'POOLED-100',
+          type: POType.POOLED,
+          status: POStatus.DELIVERED,
+          supplier_id: 1,
+          total_amount: 1000000,
+          paid_amount: 1000000,
+        },
+        {
+          id: 101,
+          po_code: 'PO-CON-101',
+          type: POType.MATERIAL,
+          status: POStatus.DELIVERED,
+          supplier_id: 1,
+          parent_po_id: 100,
+          vat_rate: 10,
+          total_amount: 550000, // 5 * 100,000 + 10% VAT
+          paid_amount: 550000,
+        },
+        {
+          id: 102,
+          po_code: 'PO-CON-102',
+          type: POType.MATERIAL,
+          status: POStatus.DELIVERED,
+          supplier_id: 1,
+          parent_po_id: 100,
+          vat_rate: 0,
+          total_amount: 450000, // 4.5 * 100,000
+          paid_amount: 450000,
+        },
+      );
+      store.poItems.push(
+        { id: 111, po_id: 101, material_id: 20, quantity: 5, unit_price: 100000, subtotal: 500000 },
+        { id: 112, po_id: 102, material_id: 20, quantity: 4.5, unit_price: 100000, subtotal: 450000 },
+      );
+      store.receipts.push(
+        { id: 201, code: 'PNK-101', po_id: 101, status: GoodsReceiptStatus.COMPLETED },
+        { id: 202, code: 'PNK-102', po_id: 102, status: GoodsReceiptStatus.COMPLETED },
+      );
+      store.receiptItems.push(
+        { id: 301, receipt_id: 201, po_item_id: 111, material_id: 20, quantity: 5 },
+        { id: 302, receipt_id: 202, po_item_id: 112, material_id: 20, quantity: 4.5 },
+      );
+      store.stocks.push({
+        id: 401,
+        item_type: 'MATERIAL',
+        item_id: 20,
+        warehouse_code: 'KHO_NPL',
+        quantity: 20,
+      });
+    });
+
+    it('allocates CASH_REFUND across child POs and syncs both child and parent PO.paid_amount on approval', async () => {
+      const ret = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 100,
+        submit: true,
+        items: [
+          { child_po_id: 101, po_item_id: 111, quantity: 2 }, // 220,000 (with 10% VAT)
+          { child_po_id: 102, po_item_id: 112, quantity: 1.5 }, // 150,000
+        ],
+      });
+      await service.confirmStock(ret.id, {}, { username: 'kho01' });
+
+      const settled = await service.settleReturn(
+        ret.id,
+        { settlement_method: 'CASH_REFUND' },
+        { username: 'kt01' },
+      );
+      expect(Number(settled.refund_amount)).toBe(370000);
+
+      const refundTx = store.transactions.find((t) => t.id === settled.finance_transaction_id);
+      expect(refundTx.status).toBe('DRAFT');
+      expect(refundTx.allocations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ po_id: 101, amount: 220000 }),
+          expect.objectContaining({ po_id: 102, amount: 150000 }),
+        ]),
+      );
+
+      await financeService.approveTransaction(refundTx.id, {});
+      expect(store.pos.find((p) => p.id === 101).paid_amount).toBe(330000);
+      expect(store.pos.find((p) => p.id === 102).paid_amount).toBe(300000);
+      expect(store.pos.find((p) => p.id === 100).paid_amount).toBe(630000);
+    });
+  });
+
+  describe('3. OUTSOURCING_MATERIAL_RETURN -> GOODS_RETURN_NPL & SO Profit', () => {
+    it('creates immutable GOODS_RETURN_NPL matching GOODS_ISSUE_NPL allocations and updates getSOProfitList', async () => {
+      store.materials.push({ id: 70, code: 'NPL-01', name: 'Vải Kaki', cost_price: 100000 });
+      store.salesOrders.push(
+        { id: 1, order_code: 'SO-A', total_amount: 5000000, status: 'IN_PRODUCTION', items: [] },
+        { id: 2, order_code: 'SO-B', total_amount: 5000000, status: 'IN_PRODUCTION', items: [] },
+      );
+      store.issues.push({
+        id: 71,
+        code: 'PXK-NPL-71',
+        type: GoodsIssueType.OUTSOURCING,
+        status: GoodsIssueStatus.DELIVERED,
+        supplier_id: 1,
+        po_id: 75,
+        pfo_id: 76,
+      });
+      store.issueItems.push({
+        id: 72,
+        issue_id: 71,
+        material_id: 70,
+        supplier_id: 1,
+        quantity: 10,
+      });
+      store.supplierStocks.push({ id: 73, supplier_id: 1, material_id: 70, quantity: 10 });
+      // Giao dịch xuất NPL gốc chia 60% SO-A, 40% SO-B (tổng 1,000,000)
+      store.transactions.push({
+        id: 800,
+        date: '2026-12-01',
+        type: 'EXPENSE',
+        status: 'COMPLETED',
+        amount: 1000000,
+        reference_code: 'PXK-NPL-71',
+        reference_type: 'GOODS_ISSUE_NPL',
+        allocations: [
+          { refCode: 'SO-A', amount: 600000 },
+          { refCode: 'SO-B', amount: 400000 },
+        ],
+        is_accounting: true,
+      });
+
+      const ret = await service.createDraft({
+        return_type: 'OUTSOURCING_MATERIAL_RETURN',
+        goods_issue_id: 71,
+        submit: true,
+        items: [{ goods_issue_item_id: 72, quantity: 3 }], // 300,000
+      });
+      await service.confirmStock(ret.id, {}, { username: 'kho01' });
+
+      const settled = await service.settleReturn(ret.id, {}, { username: 'kt01' });
+      expect(settled.status).toBe('COMPLETED');
+      expect(settled.settlement_method).toBe('NPL_RETURN_ONLY');
+
+      // Giao dịch gốc bất biến
+      const origTx = store.transactions.find((t) => t.id === 800);
+      expect(origTx.amount).toBe(1000000);
+
+      // Tạo giao dịch GOODS_RETURN_NPL đối ứng tỷ lệ 60/40
+      const returnTx = store.transactions.find(
+        (t) => t.id === settled.finance_transaction_id,
+      );
+      expect(returnTx.reference_type).toBe('GOODS_RETURN_NPL');
+      expect(returnTx.amount).toBe(300000);
+      expect(returnTx.allocations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ refCode: 'SO-A', amount: 180000 }),
+          expect.objectContaining({ refCode: 'SO-B', amount: 120000 }),
+        ]),
+      );
+
+      // Kiểm tra getSOProfitList trừ đúng chi phí NPL hoàn
+      const profitList = await financeService.getSOProfitList();
+      const soA = profitList.find((x) => x.order_code === 'SO-A');
+      const soB = profitList.find((x) => x.order_code === 'SO-B');
+      expect(soA.real_expense).toBe(420000); // 600,000 - 180,000
+      expect(soB.real_expense).toBe(280000); // 400,000 - 120,000
+    });
+  });
+
+  describe('4. S2 Immutability & createBulkPoPayment Supplier.debt fix', () => {
+    it('blocks non-metadata mutation/deletion of is_accounting and purchase-return transactions', async () => {
+      store.transactions.push(
+        {
+          id: 901,
+          type: 'INCOME',
+          status: 'COMPLETED',
+          amount: 200000,
+          reference_code: 'PTN-01',
+          reference_type: 'PURCHASE_RETURN_DEBT_OFFSET',
+          is_accounting: false,
+        },
+        {
+          id: 902,
+          type: 'INCOME',
+          status: 'COMPLETED',
+          amount: 300000,
+          reference_code: 'PHN-01',
+          reference_type: 'GOODS_RETURN_NPL',
+          is_accounting: false,
+        },
+        {
+          id: 903,
+          type: 'INCOME',
+          status: 'COMPLETED',
+          amount: 400000,
+          reference_code: 'PO-01',
+          reference_type: 'PURCHASE_RETURN_REFUND',
+          is_accounting: true,
+        },
+      );
+
+      await expect(financeService.updateTransaction(901, { amount: 100 })).rejects.toThrow(BadRequestException);
+      await expect(financeService.deleteTransaction(901)).rejects.toThrow(BadRequestException);
+      await expect(financeService.deleteTransaction(902)).rejects.toThrow(BadRequestException);
+      await expect(financeService.updateTransaction(903, { amount: 100 })).rejects.toThrow(BadRequestException);
+
+      // Metadata-only note update vẫn được phép
+      await expect(
+        financeService.updateTransaction(901, { accounting_note: 'Đối chiếu biên bản' }),
+      ).resolves.toBeDefined();
+    });
+
+    it('decrements Supplier.debt in createBulkPoPayment and restores it on deleting writable PURCHASE payment', async () => {
+      store.suppliers[0].debt = 1000000;
+      store.pos.push({
+        id: 50,
+        po_code: 'PO-BULK-50',
+        type: POType.MATERIAL,
+        status: POStatus.ORDERED,
+        supplier_id: 1,
+        total_amount: 1000000,
+        paid_amount: 0,
+      });
+
+      const tx = await financeService.createBulkPoPayment({
+        supplier_id: 1,
+        partnerName: 'NCC Demo 01',
+        amount: 600000,
+        allocations: [{ po_id: 50, poCode: 'PO-BULK-50', amount: 600000 }],
+      });
+
+      expect(store.pos[0].paid_amount).toBe(600000);
+      expect(store.suppliers[0].debt).toBe(400000);
+
+      await financeService.deleteTransaction(tx.id);
+      expect(store.pos[0].paid_amount).toBe(0);
+      expect(store.suppliers[0].debt).toBe(1000000);
+    });
+  });
+
+  describe('5. Nền R2 — getPurchaseReversalBalance & PO_CANCEL_REQUIRE_REVERSAL flag', () => {
+    beforeEach(() => {
+      store.materials.push({ id: 30, code: 'VAI-R2', name: 'Vải R2', cost_price: 100000 });
+      store.pos.push({
+        id: 200,
+        po_code: 'PO-R2-200',
+        uuid: 'uuid-r2-200',
+        type: POType.OUTSOURCING,
+        status: POStatus.CONFIRMED,
+        supplier_id: 1,
+        total_amount: 500000,
+        paid_amount: 500000,
+      });
+      store.poItems.push({
+        id: 201,
+        po_id: 200,
+        material_id: 30,
+        quantity: 5,
+        unit_price: 100000,
+        subtotal: 500000,
+      });
+      store.receipts.push({
+        id: 202,
+        code: 'PNK-R2',
+        po_id: 200,
+        status: GoodsReceiptStatus.COMPLETED,
+      });
+      store.receiptItems.push({
+        id: 203,
+        receipt_id: 202,
+        po_item_id: 201,
+        material_id: 30,
+        quantity: 5,
+      });
+      store.issues.push({
+        id: 204,
+        code: 'PXK-R2',
+        type: GoodsIssueType.OUTSOURCING,
+        status: GoodsIssueStatus.CONFIRMED,
+        supplier_id: 1,
+        po_id: 200,
+      });
+      store.issueItems.push({
+        id: 205,
+        issue_id: 204,
+        material_id: 30,
+        supplier_id: 1,
+        quantity: 4,
+      });
+      store.supplierStocks.push({ id: 206, supplier_id: 1, material_id: 30, quantity: 4 });
+      store.stocks.push({
+        id: 207,
+        item_type: 'MATERIAL',
+        item_id: 30,
+        warehouse_code: 'KHO_NPL',
+        quantity: 10,
+      });
+      store.transactions.push({
+        id: 208,
+        date: '2026-12-01',
+        type: 'EXPENSE',
+        status: 'COMPLETED',
+        amount: 500000,
+        reference_code: 'PO-R2-200',
+        reference_type: 'PURCHASE',
+        supplier_id: 1,
+      });
+    });
+
+    it('keeps PO cancellation unblocked when PO_CANCEL_REQUIRE_REVERSAL is false (default)', async () => {
+      const bal = await purchasingService.getPurchaseReversalBalance(200);
+      expect(bal.unreturned_goods_quantity).toBe(5);
+      expect(bal.unreturned_npl_quantity).toBe(4);
+      expect(bal.net_paid_amount).toBe(500000);
+      expect(bal.can_cancel_after_reversal).toBe(false);
+
+      // Flag mặc định false -> huỷ PO bình thường
+      const cancelled = await purchasingService.updatePO(200, { status: POStatus.CANCELLED });
+      expect(cancelled.status).toBe(POStatus.CANCELLED);
+    });
+
+    it('blocks PO cancel/remove/reject when PO_CANCEL_REQUIRE_REVERSAL=true until goods, NPL, and cash are reversed', async () => {
+      configValues['PO_CANCEL_REQUIRE_REVERSAL'] = 'true';
+
+      await expect(
+        purchasingService.updatePO(200, { status: POStatus.CANCELLED }),
+      ).rejects.toThrow(/chưa đảo hết chứng từ/);
+      await expect(purchasingService.remove(200)).rejects.toThrow(/chưa đảo hết chứng từ/);
+
+      // Supplier REJECT trên PO ở trạng thái SENT nhưng đã đặt cọc 100,000 -> bị guard R2 chặn
+      store.pos.push({
+        id: 210,
+        po_code: 'PO-SENT-210',
+        uuid: 'uuid-sent-210',
+        type: POType.MATERIAL,
+        status: POStatus.SENT,
+        supplier_id: 1,
+        total_amount: 500000,
+        paid_amount: 100000,
+      });
+      await expect(
+        purchasingService.supplierAction('uuid-sent-210', { action: 'REJECT', reason: 'Test' } as any),
+      ).rejects.toThrow(/chưa đảo hết chứng từ/);
+
+      // 1. Trả hết 5 hàng & chọn CASH_REFUND (tạo DRAFT)
+      const retGoods = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 200,
+        goods_receipt_id: 202,
+        submit: true,
+        items: [{ goods_receipt_item_id: 203, quantity: 5 }],
+      });
+      await service.confirmStock(retGoods.id, {}, { username: 'kho01' });
+      const settledGoods = await service.settleReturn(
+        retGoods.id,
+        { settlement_method: 'CASH_REFUND' },
+        { username: 'kt01' },
+      );
+
+      // 2. Hoàn hết 4 NPL gia công
+      const retNpl = await service.createDraft({
+        return_type: 'OUTSOURCING_MATERIAL_RETURN',
+        goods_issue_id: 204,
+        submit: true,
+        items: [{ goods_issue_item_id: 205, quantity: 4 }],
+      });
+      await service.confirmStock(retNpl.id, {}, { username: 'kho01' });
+      await service.settleReturn(retNpl.id, {}, { username: 'kt01' });
+
+      // Khi phiếu thu hoàn tiền còn DRAFT -> vẫn chặn huỷ PO
+      const balMid = await purchasingService.getPurchaseReversalBalance(200);
+      expect(balMid.unreturned_goods_quantity).toBe(0);
+      expect(balMid.unreturned_npl_quantity).toBe(0);
+      expect(balMid.pending_refund_amount).toBe(500000);
+      expect(balMid.can_cancel_after_reversal).toBe(false);
+
+      // 3. Kế toán duyệt phiếu thu hoàn tiền -> net_paid = 0 -> cho phép huỷ PO!
+      await financeService.approveTransaction(settledGoods.finance_transaction_id!, {});
+      const balDone = await purchasingService.getPurchaseReversalBalance(200);
+      expect(balDone.net_paid_amount).toBe(0);
+      expect(balDone.pending_refund_amount).toBe(0);
+      expect(balDone.can_cancel_after_reversal).toBe(true);
+      expect(balDone.blocking_reasons).toEqual([]);
+
+      const cancelled = await purchasingService.updatePO(200, { status: POStatus.CANCELLED });
+      expect(cancelled.status).toBe(POStatus.CANCELLED);
+    });
+  });
+
+  describe('6. RBAC on P2 routes', () => {
+    const reflector = new Reflector();
+
+    function buildGuards(groupPermissions: any[]) {
+      const permRepo = {
+        find: jest.fn().mockResolvedValue(groupPermissions),
+        findOne: jest.fn().mockImplementation(async ({ where }: any) =>
+          groupPermissions.find(
+            (p) => p.group_id === where.group_id && p.module_code === where.module_code,
+          ) || null,
+        ),
+      } as any;
+      const permCache = new PermissionCacheService(permRepo);
+      const rbacGuard = new RbacGuard(
+        reflector,
+        {
+          verify: jest.fn().mockReturnValue({ sub: 10, username: 'tester', group_id: 2 }),
+        } as unknown as JwtService,
+        { get: jest.fn().mockResolvedValue('ENFORCE') } as unknown as RbacModeService,
+        { record: jest.fn().mockResolvedValue(undefined) } as unknown as RbacAccessLogService,
+        permCache,
+        {
+          validate: async (payload: any) => ({
+            id: payload.sub,
+            userId: payload.sub,
+            username: payload.username,
+            groupId: payload.group_id,
+          }),
+        } as any,
+      );
+      const permissionsGuard = new PermissionsGuard(reflector, permRepo, {} as any);
+      return { rbacGuard, permissionsGuard };
+    }
+
+    function createContext(ctrlClass: any, handlerName: string, method = 'POST'): ExecutionContext {
+      const req: any = {
+        headers: { authorization: 'Bearer test.jwt.token' },
+        method,
+        originalUrl: '/api/inventory/purchase-returns/1/settle',
+        baseUrl: '',
+        route: { path: '/api/inventory/purchase-returns/:id/settle' },
+        ip: '127.0.0.1',
+        user: { id: 10, userId: 10, username: 'tester', groupId: 2 },
+      };
+      return {
+        getClass: () => ctrlClass,
+        getHandler: () => ctrlClass.prototype[handlerName],
+        switchToHttp: () => ({
+          getRequest: () => req,
+          getResponse: jest.fn(),
+          getNext: jest.fn(),
+        }),
+      } as any;
+    }
+
+    it('restricts settleReturn strictly to FINANCE:create|update and allows PURCHASE:view on reversal-balance', async () => {
+      const khoGuards = buildGuards([
+        { group_id: 2, module_code: 'INVENTORY', can_view: true, can_create: true, can_update: true, can_delete: true },
+        { group_id: 2, module_code: 'PURCHASE', can_view: true, can_create: true, can_update: true, can_delete: true },
+      ]);
+      await expect(
+        khoGuards.rbacGuard.canActivate(createContext(PurchaseReturnsController, 'settleReturn')),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        khoGuards.rbacGuard.canActivate(createContext(PurchasingController, 'getReversalBalance', 'GET')),
+      ).resolves.toBe(true);
+
+      const keToanGuards = buildGuards([
+        { group_id: 2, module_code: 'FINANCE', can_view: true, can_create: true, can_update: true, can_delete: false },
+      ]);
+      await expect(
+        keToanGuards.rbacGuard.canActivate(createContext(PurchaseReturnsController, 'settleReturn')),
+      ).resolves.toBe(true);
+      await expect(
+        keToanGuards.permissionsGuard.canActivate(createContext(PurchaseReturnsController, 'settleReturn')),
+      ).resolves.toBe(true);
+    });
+  });
+});
