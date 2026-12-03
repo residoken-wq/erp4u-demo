@@ -1,0 +1,139 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  canCompleteProductionOrder,
+  canRecordConsumptionForOrder,
+  canStartProductionOrder,
+  formatConsumptionVariance,
+  generateClientIdempotencyKey,
+  getCompletionValidationError,
+  getConsumptionLineValidationError,
+  getProductionOrderCreateValidationError,
+  getProductionOrderStatusMeta,
+  summarizeWorkOrderSteps,
+} from '../productionOrderHelpers.ts';
+
+describe('productionOrderHelpers (PRD-015)', () => {
+  it('validates product_id, positive quantity, and start/due date order', () => {
+    assert.ok(getProductionOrderCreateValidationError({ product_id: 0, quantity: 10 }));
+    assert.ok(getProductionOrderCreateValidationError({ product_id: 1, quantity: 0 }));
+    assert.ok(
+      getProductionOrderCreateValidationError({
+        product_id: 1,
+        quantity: 10,
+        start_date: '2026-12-10',
+        due_date: '2026-12-05',
+      }),
+    );
+    assert.equal(
+      getProductionOrderCreateValidationError({
+        product_id: 1,
+        quantity: 20,
+        start_date: '2026-12-03',
+        due_date: '2026-12-10',
+      }),
+      null,
+    );
+  });
+
+  it('allows starting only when status is PLANNED and maps statuses', () => {
+    assert.equal(canStartProductionOrder('PLANNED'), true);
+    assert.equal(canStartProductionOrder('IN_PROGRESS'), false);
+    assert.equal(canStartProductionOrder('COMPLETED'), false);
+    assert.equal(getProductionOrderStatusMeta('PLANNED').color, 'geekblue');
+  });
+
+  it('summarizes WorkOrder steps across linked work orders', () => {
+    const summary = summarizeWorkOrderSteps([
+      {
+        id: 11,
+        steps: [
+          { id: 1, status: 'COMPLETED' },
+          { id: 2, status: 'IN_PROGRESS' },
+          { id: 3, status: 'PENDING' },
+        ],
+      },
+    ]);
+    assert.deepEqual(summary, {
+      workOrderCount: 1,
+      totalSteps: 3,
+      completedSteps: 1,
+      inProgressSteps: 1,
+    });
+  });
+
+  it('validates consumption eligibility, source remaining cap, and variance formatting (PRD-019)', () => {
+    assert.equal(canRecordConsumptionForOrder({ status: 'IN_PROGRESS', assigned_supplier_id: null }), true);
+    assert.equal(canRecordConsumptionForOrder({ status: 'IN_PROGRESS', assigned_supplier_id: 7 }), false);
+    assert.equal(canRecordConsumptionForOrder({ status: 'PLANNED', assigned_supplier_id: null }), false);
+
+    assert.ok(getConsumptionLineValidationError({ goods_issue_item_id: 0, quantity: 10 }));
+    assert.ok(getConsumptionLineValidationError({ goods_issue_item_id: 5, quantity: 0 }));
+    assert.ok(
+      getConsumptionLineValidationError({
+        goods_issue_item_id: 5,
+        quantity: 25,
+        remaining_quantity: 20,
+      }),
+    );
+    assert.equal(
+      getConsumptionLineValidationError({
+        goods_issue_item_id: 5,
+        quantity: 20,
+        remaining_quantity: 20,
+      }),
+      null,
+    );
+
+    assert.equal(formatConsumptionVariance(5).color, 'red');
+    assert.equal(formatConsumptionVariance(-3).color, 'green');
+    assert.equal(formatConsumptionVariance(0).color, 'default');
+  });
+
+  it('validates completion eligibility, receipt reconciliation, and idempotency keys (PRD-028)', () => {
+    assert.equal(canCompleteProductionOrder('IN_PROGRESS'), true);
+    assert.equal(canCompleteProductionOrder('PLANNED'), false);
+    assert.equal(canCompleteProductionOrder('COMPLETED'), false);
+
+    assert.ok(
+      getCompletionValidationError({
+        received_quantity: 10,
+        warehouse_code: 'KHO_TP',
+        block_reasons: ['Còn phiếu xuất NPL nháp'],
+      }),
+    );
+    assert.ok(
+      getCompletionValidationError({
+        received_quantity: 10,
+        warehouse_code: 'KHO_TP',
+        requires_reconciliation: true,
+        receipt_id: null,
+      }),
+    );
+    assert.equal(
+      getCompletionValidationError({
+        received_quantity: 10,
+        warehouse_code: 'KHO_TP',
+        requires_reconciliation: true,
+        receipt_id: 77,
+      }),
+      null,
+    );
+    assert.ok(
+      getCompletionValidationError({
+        received_quantity: 0,
+        warehouse_code: 'KHO_TP',
+      }),
+    );
+    assert.equal(
+      getCompletionValidationError({
+        received_quantity: 50,
+        warehouse_code: 'KHO_TP',
+      }),
+      null,
+    );
+
+    const k1 = generateClientIdempotencyKey('COMPLETE', 12);
+    assert.ok(k1.startsWith('COMPLETE-12-'));
+  });
+});

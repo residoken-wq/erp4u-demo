@@ -514,5 +514,55 @@ describe('Cost Visibility Common Helper & Interceptor (Task P12b3)', () => {
         expect(val.cost_price).toBe(150000);
       });
     });
+
+    it('strips unit_cost/total_value/line_value/variance_value and sanitizes nested items[] for inventory vouchers', async () => {
+      const { DEFAULT_COST_KEYS } = await import('../cost-visibility.constants');
+      mockReflector.getAllAndOverride.mockReturnValue({
+        modules: ['INVENTORY', 'FINANCE'],
+        keys: [...DEFAULT_COST_KEYS, 'unit_cost', 'total_value', 'line_value', 'variance_value'],
+      });
+      mockPermCache.canViewCostPrice.mockResolvedValue(false);
+      mockPermCache.canViewPurchaseCost.mockResolvedValue(false);
+
+      const req: any = {
+        method: 'POST',
+        body: {
+          voucher_type: 'COUNT',
+          warehouse_code: 'KHO_TP',
+          items: [{ item_type: 'PRODUCT', item_id: 1, unit_cost: 999999 }],
+        },
+        user: { id: 4, username: 'thu_kho', groupId: 3 },
+      };
+      const mockContext: any = {
+        getHandler: () => {},
+        getClass: () => {},
+        switchToHttp: () => ({ getRequest: () => req }),
+      };
+      const responseData = {
+        voucher: {
+          id: 1,
+          code: 'KK-01',
+          items: [{ id: 10, item_code: 'SP-01', book_quantity: 5, unit_cost: 120000, total_value: 240000 }],
+        },
+        reconciliation: {
+          lines: [{ item_code: 'SP-01', unit_cost: 120000, variance_value: 240000, line_value: 600000 }],
+          summary: { total_value: 600000, can_post: true },
+        },
+      };
+      const mockNext: any = { handle: () => of(responseData) };
+
+      const result$ = await interceptor.intercept(mockContext, mockNext);
+      expect(req.body.items[0]).not.toHaveProperty('unit_cost');
+
+      result$.subscribe((val) => {
+        expect(val.voucher.items[0]).not.toHaveProperty('unit_cost');
+        expect(val.voucher.items[0]).not.toHaveProperty('total_value');
+        expect(val.reconciliation.lines[0]).not.toHaveProperty('unit_cost');
+        expect(val.reconciliation.lines[0]).not.toHaveProperty('variance_value');
+        expect(val.reconciliation.lines[0]).not.toHaveProperty('line_value');
+        expect(val.reconciliation.summary).not.toHaveProperty('total_value');
+        expect(val.voucher.items[0].book_quantity).toBe(5);
+      });
+    });
   });
 });

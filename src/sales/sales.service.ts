@@ -1981,11 +1981,45 @@ export class SalesService {
     async deleteDelivery(deliveryId: number) {
         return this.deliveryRepo.manager.transaction(async manager => {
             const deliveries = manager.getRepository(SalesDelivery);
+            let lockedPfos: any[] = [];
             if (this.dataSource) {
                 const reference = await deliveries.findOne({ where: { id: deliveryId }, select: ['order_id'] });
                 if (!reference) throw new NotFoundException('Phiếu xuất kho không tồn tại');
+
+                // C7: Khoá theo thứ tự chuẩn: PFO (id ASC) -> SalesOrder -> SalesOrderItem (id ASC) -> SalesDelivery -> Product (id ASC)
+                const pfoRepo = manager.getRepository<any>('ProductionFulfillmentOrder');
+                if (pfoRepo && typeof pfoRepo.find === 'function') {
+                    const pfoRefs = await pfoRepo.find({
+                        where: { sales_order_id: reference.order_id },
+                        select: ['id'],
+                        order: { id: 'ASC' },
+                    });
+                    for (const pfoRef of pfoRefs || []) {
+                        const lockedPfo = await pfoRepo.findOne({
+                            where: { id: pfoRef.id },
+                            lock: { mode: 'pessimistic_write' },
+                        });
+                        if (lockedPfo) lockedPfos.push(lockedPfo);
+                    }
+                }
+
                 await manager.getRepository(SalesOrder).findOne({
-                    where: { id: reference.order_id }, lock: { mode: 'pessimistic_write' },
+                    where: { id: reference.order_id },
+                    lock: { mode: 'pessimistic_write' },
+                });
+
+                const soItemRepo = manager.getRepository(SalesOrderItem);
+                if (soItemRepo && typeof soItemRepo.find === 'function') {
+                    await soItemRepo.find({
+                        where: { order_id: reference.order_id },
+                        order: { id: 'ASC' },
+                        lock: { mode: 'pessimistic_write' },
+                    });
+                }
+
+                await deliveries.findOne({
+                    where: { id: deliveryId },
+                    lock: { mode: 'pessimistic_write' },
                 });
             }
             const delivery = await deliveries.findOne({
@@ -2013,17 +2047,24 @@ export class SalesService {
             }
 
             if (delivery.status === 'PENDING_EXPORT') {
-                const releases: Array<{ productId: number; quantity: number; isConfirmed: boolean }> = [];
-                const itemsToSave: SalesOrderItem[] = [];
+                const plannedReleases: Array<{ line: SalesOrderItem; releaseQty: number; components: Array<{ productId: number; qty: number }> }> = [];
+                const sortedOrderItems = [...(order.items || [])].sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+                const consumedPerLine = new Map<number, number>();
+
                 for (const item of delivery.items || []) {
                     let remaining = Number(item.quantity);
-                    for (const line of order.items?.filter(line => line.sku === item.sku) ?? []) {
+                    for (const line of sortedOrderItems.filter(l => l.sku === item.sku)) {
                         if (remaining <= 0) break;
                         if (![BookingStatus.CONFIRMED, BookingStatus.TEMPORARY].includes(line.booking_status)) continue;
-                        const released = Math.min(remaining, Number(line.booked_quantity || 0));
+                        const alreadyPlanned = consumedPerLine.get(line.id) || 0;
+                        const availableOnLine = Math.max(0, Number(line.booked_quantity || 0) - alreadyPlanned);
+                        const released = Math.min(remaining, availableOnLine);
                         if (released <= 0) continue;
 
-                        const isConfirmed = line.booking_status === BookingStatus.CONFIRMED;
+                        consumedPerLine.set(line.id, alreadyPlanned + released);
+                        remaining -= released;
+
+                        const componentsToRelease: Array<{ productId: number; qty: number }> = [];
                         const product = line.product || await this.productsService.findOneBySku(line.sku);
                         if (product) {
                             const components = product.product_type === 'COMBO'
@@ -2031,36 +2072,44 @@ export class SalesService {
                                 : [{ child_product: product, quantity: 1 }];
                             for (const component of components) {
                                 if (!component.child_product) continue;
-                                releases.push({
-                                    productId: component.child_product.id,
-                                    quantity: released * Number(component.quantity),
-                                    isConfirmed,
+                                componentsToRelease.push({
+                                    productId: Number(component.child_product.id),
+                                    qty: released * Number(component.quantity),
                                 });
                             }
                         }
-                        remaining -= released;
-                        line.booked_quantity = Number(line.booked_quantity) - released;
-                        if (line.booked_quantity === 0) {
-                            line.booking_status = BookingStatus.NONE;
-                            line.booking_expires_at = null;
-                        }
-                        itemsToSave.push(line);
+                        plannedReleases.push({ line, releaseQty: released, components: componentsToRelease });
                     }
                 }
+
+                // Khoá master Product theo id ASC rồi giảm booking_stock theo cùng thứ tự (C7/N-03)
+                const releases = plannedReleases.flatMap(pr => pr.components.map(c => ({
+                    productId: c.productId,
+                    quantity: c.qty,
+                    isConfirmed: pr.line.booking_status === BookingStatus.CONFIRMED,
+                }))).filter(r => Number.isSafeInteger(r.productId) && r.productId > 0);
                 if (releases.length > 0) {
                     await this.lockProductsAscending(manager, releases.map(r => r.productId));
-                    releases.sort((a, b) => a.productId - b.productId);
+                    releases.sort((x, y) => x.productId - y.productId);
                     for (const release of releases) {
                         await this.decrementBooking(manager, release.productId, release.quantity, release.isConfirmed);
                     }
                 }
-                for (const line of itemsToSave) {
+
+                for (const pr of plannedReleases) {
+                    const { line, releaseQty } = pr;
+                    line.booked_quantity = Number(line.booked_quantity) - releaseQty;
+                    if (line.booked_quantity === 0) {
+                        line.booking_status = BookingStatus.NONE;
+                        line.booking_expires_at = null;
+                    }
                     await manager.save(SalesOrderItem, line);
                 }
             }
-            // MỚI: Invalidate MRP cache của plan
-            if (order.pfos && order.pfos.length > 0 && order.pfos[0].id) {
-                await manager.update('ProductionFulfillmentOrder', order.pfos[0].id, {
+            // MỚI: Invalidate MRP cache của plan (PFO đã được khoá từ đầu transaction)
+            const pfoIdToClear = lockedPfos[0]?.id || order.pfos?.[0]?.id;
+            if (pfoIdToClear) {
+                await manager.update('ProductionFulfillmentOrder', pfoIdToClear, {
                     mrp_data: null,
                     outsourcing_data: null,
                     logistics_data: null
