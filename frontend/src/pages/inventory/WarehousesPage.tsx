@@ -143,13 +143,13 @@ const WarehousesPage: React.FC = () => {
       if (editing) {
         const payload: any = {
           name: values.name,
-          allowed_types: values.allowed_types,
           color: values.color,
           sort_order: values.sort_order,
           note: values.note,
         };
         if (!editing.is_system) {
           payload.type = values.type;
+          payload.allowed_types = values.allowed_types;
           payload.is_active = values.is_active;
         }
         await api.patch(`/inventory/warehouses/${editing.id}`, payload);
@@ -460,6 +460,7 @@ const WarehousesPage: React.FC = () => {
                 rules={[{ required: true, message: 'Chọn ít nhất 1 loại hàng' }]}
               >
                 <Checkbox.Group
+                  disabled={Boolean(editing?.is_system)}
                   options={[
                     { label: 'Sản phẩm (SP)', value: 'PRODUCT' },
                     { label: 'Nguyên phụ liệu (NPL)', value: 'MATERIAL' },

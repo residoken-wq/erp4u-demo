@@ -14,6 +14,7 @@ import {
 import { InventoryStock } from './inventory-stock.entity';
 import { StockHistory } from './stock-history.entity';
 import { InventoryVoucher } from './entities/inventory-voucher.entity';
+import { InventoryVoucherItem } from './entities/inventory-voucher-item.entity';
 
 export interface CreateWarehouseDto {
   code: string;
@@ -128,6 +129,19 @@ export class WarehousesService {
     return wh;
   }
 
+  assertWarehouseAllowsItemType(wh: Warehouse, itemType: WarehouseItemType): void {
+    const allowed =
+      Array.isArray(wh.allowed_types) && wh.allowed_types.length > 0
+        ? wh.allowed_types
+        : (['PRODUCT', 'MATERIAL'] as WarehouseItemType[]);
+    if (!allowed.includes(itemType)) {
+      const label = itemType === 'PRODUCT' ? 'Sản phẩm (PRODUCT)' : 'Nguyên phụ liệu (MATERIAL)';
+      throw new BadRequestException(
+        `Kho ${wh.code} (${wh.name}) không cho phép lưu trữ ${label}`,
+      );
+    }
+  }
+
   async create(dto: CreateWarehouseDto, actor: string = 'System'): Promise<Warehouse> {
     const code = (dto.code || '').trim().toUpperCase();
     if (!WAREHOUSE_CODE_REGEX.test(code)) {
@@ -183,6 +197,18 @@ export class WarehousesService {
       if (dto.type !== undefined && this.validateType(dto.type) !== existing.type) {
         throw new BadRequestException('Kho hệ thống được bảo vệ, không thể đổi loại kho');
       }
+      if (dto.allowed_types !== undefined) {
+        const nextAllowed = [...this.normalizeAllowedTypes(dto.allowed_types)].sort();
+        const currAllowed = [...(Array.isArray(existing.allowed_types) ? existing.allowed_types : [])].sort();
+        if (
+          nextAllowed.length !== currAllowed.length ||
+          nextAllowed.some((v, idx) => v !== currAllowed[idx])
+        ) {
+          throw new BadRequestException(
+            'Kho hệ thống được bảo vệ, không thể đổi loại hàng cho phép',
+          );
+        }
+      }
     }
 
     if (dto.name !== undefined) {
@@ -197,7 +223,7 @@ export class WarehousesService {
       existing.type = this.validateType(dto.type);
     }
 
-    if (dto.allowed_types !== undefined) {
+    if (dto.allowed_types !== undefined && !existing.is_system) {
       existing.allowed_types = this.normalizeAllowedTypes(dto.allowed_types);
     }
 
@@ -222,25 +248,58 @@ export class WarehousesService {
   }
 
   async remove(id: number): Promise<{ success: boolean; message: string }> {
-    const existing = await this.findOne(id);
+    return this.warehouseRepo.manager.transaction(async (manager) => {
+      const whRepo = manager.getRepository(Warehouse);
+      const stockRepo = manager.getRepository(InventoryStock);
+      const historyRepo = manager.getRepository(StockHistory);
+      const voucherRepo = manager.getRepository(InventoryVoucher);
+      const voucherItemRepo = manager.getRepository(InventoryVoucherItem);
 
-    if (existing.is_system) {
-      throw new BadRequestException('Kho hệ thống được bảo vệ, không thể xóa');
-    }
+      const existing = await whRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!existing) {
+        throw new NotFoundException('Kho không tồn tại');
+      }
 
-    const [stockCount, historyCount, voucherCount] = await Promise.all([
-      this.stockRepo.count({ where: { warehouse_code: existing.code } }),
-      this.historyRepo.count({ where: { warehouse: existing.code } }),
-      this.voucherRepo.count({ where: { warehouse_code: existing.code } }),
-    ]);
+      if (existing.is_system) {
+        throw new BadRequestException('Kho hệ thống được bảo vệ, không thể xóa');
+      }
 
-    if (stockCount > 0 || historyCount > 0 || voucherCount > 0) {
-      throw new BadRequestException(
-        'Kho đã phát sinh tồn kho, lịch sử giao dịch hoặc chứng từ — vui lòng ngừng sử dụng thay vì xóa',
-      );
-    }
+      let completedOrderCount = 0;
+      try {
+        const prodRepo = manager.getRepository<any>('ProductionOrder');
+        if (prodRepo && typeof prodRepo.count === 'function') {
+          completedOrderCount = await prodRepo.count({
+            where: { completed_warehouse_code: existing.code },
+          });
+        }
+      } catch {
+        completedOrderCount = 0;
+      }
 
-    await this.warehouseRepo.delete(id);
-    return { success: true, message: `Đã xóa kho ${existing.code}` };
+      const [stockCount, historyCount, voucherCount, voucherItemCount] = await Promise.all([
+        stockRepo.count({ where: { warehouse_code: existing.code } }),
+        historyRepo.count({ where: { warehouse: existing.code } }),
+        voucherRepo.count({ where: { warehouse_code: existing.code } }),
+        voucherItemRepo.count({ where: { warehouse_code: existing.code } }),
+      ]);
+
+      if (
+        stockCount > 0 ||
+        historyCount > 0 ||
+        voucherCount > 0 ||
+        voucherItemCount > 0 ||
+        completedOrderCount > 0
+      ) {
+        throw new BadRequestException(
+          'Kho đã phát sinh tồn kho, lịch sử giao dịch, chứng từ hoặc lệnh sản xuất — vui lòng ngừng sử dụng thay vì xóa',
+        );
+      }
+
+      await whRepo.delete(id);
+      return { success: true, message: `Đã xóa kho ${existing.code}` };
+    });
   }
 }

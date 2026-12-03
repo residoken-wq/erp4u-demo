@@ -198,7 +198,7 @@ describe('InventoryVouchersService & Opening Reconciliation (INV-004)', () => {
             id: 101,
             voucher_id: 1,
             warehouse_code: 'KHO_TP',
-            item_type: 'PRODUCT' as const,
+            item_type: 'PRODUCT' as 'PRODUCT' | 'MATERIAL',
             item_id: 11,
             item_code: 'SP-011',
             item_name: 'SP 11',
@@ -214,7 +214,7 @@ describe('InventoryVouchersService & Opening Reconciliation (INV-004)', () => {
             id: 102,
             voucher_id: 1,
             warehouse_code: 'KHO_TP',
-            item_type: 'PRODUCT' as const,
+            item_type: 'PRODUCT' as 'PRODUCT' | 'MATERIAL',
             item_id: 12,
             item_code: 'SP-012',
             item_name: 'SP 12',
@@ -223,10 +223,10 @@ describe('InventoryVouchersService & Opening Reconciliation (INV-004)', () => {
             unit_cost: 60000,
             total_value: 600000,
             book_quantity: null as number | null,
-            note: null,
+            note: null as string | null,
             line_no: 2,
           },
-        ],
+        ] as any[],
         historyCounts: new Map<string, number>(),
         stocks: new Map<string, number>(),
       };
@@ -243,6 +243,7 @@ describe('InventoryVouchersService & Opening Reconciliation (INV-004)', () => {
           Object.assign(state.voucher, v);
           return state.voucher;
         }),
+        delete: jest.fn(async () => ({ affected: 1 })),
       };
 
       const txItemRepo = {
@@ -350,8 +351,9 @@ describe('InventoryVouchersService & Opening Reconciliation (INV-004)', () => {
         assertActiveWarehouse: jest.fn(async (code: string) => ({
           id: 1,
           code,
-          name: 'Kho Thành Phẩm',
+          name: code === 'KHO_NPL' ? 'Kho NPL' : 'Kho Thành Phẩm',
           is_active: true,
+          allowed_types: code === 'KHO_NPL' ? ['MATERIAL'] : ['PRODUCT', 'MATERIAL'],
         })),
       };
 
@@ -440,8 +442,8 @@ describe('InventoryVouchersService & Opening Reconciliation (INV-004)', () => {
       await expect(service.post(1, { id: 7, name: 'Thu Kho A' })).rejects.toThrow(
         ConflictException,
       );
-      // Line 1 was invoked inside transaction manager, then Line 2 threw -> voucher status stays DRAFT (rolled back)
-      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(1);
+      // All lines are validated under locks before mutating stock, so no adjustStock runs when line 2 fails Q4
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
       expect(state.voucher.status).toBe(InventoryVoucherStatus.DRAFT);
       expect(state.voucher.posted_at).toBeNull();
     });
@@ -466,6 +468,146 @@ describe('InventoryVouchersService & Opening Reconciliation (INV-004)', () => {
       ).rejects.toThrow(BadRequestException);
 
       await expect(service.deleteDraft(1)).rejects.toThrow(BadRequestException);
+    });
+
+    it('deleteDraft acquires pessimistic_write lock inside transaction and aborts if concurrent post committed POSTED', async () => {
+      const { service, state, txVRepo } = setupService();
+
+      txVRepo.findOne.mockImplementationOnce(async () => {
+        state.voucher.status = InventoryVoucherStatus.POSTED;
+        return state.voucher;
+      });
+      await expect(service.deleteDraft(1)).rejects.toThrow(BadRequestException);
+      expect(txVRepo.delete).not.toHaveBeenCalled();
+
+      state.voucher.status = InventoryVoucherStatus.DRAFT;
+      const deleted = await service.deleteDraft(1);
+      expect(deleted.success).toBe(true);
+      expect(txVRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 1 },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(txVRepo.delete).toHaveBeenCalledWith({
+        id: 1,
+        status: InventoryVoucherStatus.DRAFT,
+      });
+    });
+
+    it('locks all masters in canonical (MATERIAL -> PRODUCT, id ASC) order before InventoryStock across multi-warehouse lines', async () => {
+      const { service, state, manager, inventoryService } = setupService();
+      const lockEvents: string[] = [];
+
+      state.items = [
+        {
+          id: 201,
+          voucher_id: 1,
+          warehouse_code: 'KHO_B',
+          item_type: 'PRODUCT' as const,
+          item_id: 12,
+          item_code: 'SP-012',
+          item_name: 'SP 12',
+          unit: 'cái',
+          quantity: 5,
+          unit_cost: 10000,
+          total_value: 50000,
+          book_quantity: null,
+          note: null,
+          line_no: 1,
+        },
+        {
+          id: 202,
+          voucher_id: 1,
+          warehouse_code: 'KHO_A',
+          item_type: 'PRODUCT' as const,
+          item_id: 11,
+          item_code: 'SP-011',
+          item_name: 'SP 11',
+          unit: 'cái',
+          quantity: 8,
+          unit_cost: 20000,
+          total_value: 160000,
+          book_quantity: null,
+          note: null,
+          line_no: 2,
+        },
+        {
+          id: 203,
+          voucher_id: 1,
+          warehouse_code: 'KHO_A',
+          item_type: 'MATERIAL' as const,
+          item_id: 3,
+          item_code: 'NPL-03',
+          item_name: 'NPL 3',
+          unit: 'mét',
+          quantity: 10,
+          unit_cost: 5000,
+          total_value: 50000,
+          book_quantity: null,
+          note: null,
+          line_no: 3,
+        },
+      ];
+
+      const origGetRepo = manager.getRepository;
+      manager.getRepository = jest.fn((entity: any) => {
+        const repo = origGetRepo(entity);
+        const name = entity?.name || '';
+        if (name === 'Material') {
+          return {
+            findOne: jest.fn(async ({ where }: any) => {
+              lockEvents.push(`MASTER:MATERIAL:${where.id}`);
+              return { id: where.id, code: `NPL-0${where.id}`, quantity_in_stock: 0 };
+            }),
+          };
+        }
+        if (name === 'Product') {
+          return {
+            findOne: jest.fn(async ({ where }: any) => {
+              lockEvents.push(`MASTER:PRODUCT:${where.id}`);
+              return { id: where.id, sku: `SP-0${where.id}`, quantity_in_stock: 0 };
+            }),
+          };
+        }
+        if (name === 'InventoryStock') {
+          return {
+            findOne: jest.fn(async ({ where }: any) => {
+              lockEvents.push(`STOCK:${where.warehouse_code}:${where.item_type}:${where.item_id}`);
+              return null;
+            }),
+          };
+        }
+        return repo;
+      });
+
+      await service.post(1, { id: 7, name: 'Thu Kho A' });
+
+      expect(lockEvents).toEqual([
+        'MASTER:MATERIAL:3',
+        'MASTER:PRODUCT:11',
+        'MASTER:PRODUCT:12',
+        'STOCK:KHO_A:MATERIAL:3',
+        'STOCK:KHO_A:PRODUCT:11',
+        'STOCK:KHO_B:PRODUCT:12',
+      ]);
+      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(3);
+    });
+
+    it('rejects posting when line item_type violates warehouse allowed_types', async () => {
+      const { service, state, inventoryService } = setupService();
+      state.voucher.warehouse_code = 'KHO_NPL';
+      state.items = [
+        {
+          ...state.items[0],
+          warehouse_code: 'KHO_NPL',
+          item_type: 'PRODUCT',
+          item_id: 11,
+        },
+      ];
+
+      await expect(service.post(1, { id: 7, name: 'Thu Kho A' })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
     });
   });
 });

@@ -10,12 +10,31 @@ describe('WarehousesService (INV-001)', () => {
   let mockVoucherRepo: any;
 
   beforeEach(() => {
+    const txVoucherItemRepo = { count: jest.fn().mockResolvedValue(0) };
+    const txProdOrderRepo = { count: jest.fn().mockResolvedValue(0) };
+
+    const txManager: any = {
+      getRepository: jest.fn((entity: any) => {
+        const name = entity?.name || entity;
+        if (name === 'Warehouse') return mockWarehouseRepo;
+        if (name === 'InventoryStock') return mockStockRepo;
+        if (name === 'StockHistory') return mockHistoryRepo;
+        if (name === 'InventoryVoucher') return mockVoucherRepo;
+        if (name === 'InventoryVoucherItem') return txVoucherItemRepo;
+        if (name === 'ProductionOrder') return txProdOrderRepo;
+        throw new Error(`Unexpected repo ${name}`);
+      }),
+    };
+
     mockWarehouseRepo = {
       findOne: jest.fn(),
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (d) => ({ id: d.id ?? 10, ...d })),
       delete: jest.fn(async () => ({ affected: 1 })),
       createQueryBuilder: jest.fn(),
+      manager: {
+        transaction: jest.fn(async (cb: (m: any) => Promise<any>) => cb(txManager)),
+      },
     };
     mockStockRepo = { count: jest.fn().mockResolvedValue(0) };
     mockHistoryRepo = { count: jest.fn().mockResolvedValue(0) };
@@ -27,6 +46,8 @@ describe('WarehousesService (INV-001)', () => {
       mockHistoryRepo,
       mockVoucherRepo,
     );
+    (service as any)._txVoucherItemRepo = txVoucherItemRepo;
+    (service as any)._txProdOrderRepo = txProdOrderRepo;
   });
 
   describe('create', () => {
@@ -102,6 +123,24 @@ describe('WarehousesService (INV-001)', () => {
       await expect(
         service.update(1, { type: WarehouseType.GENERAL }, 'admin'),
       ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.update(1, { allowed_types: ['MATERIAL'] }, 'admin'),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.update(1, { allowed_types: ['PRODUCT', 'MATERIAL'] }, 'admin'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('allows keeping identical allowed_types when updating system warehouse metadata', async () => {
+      const updated = await service.update(
+        1,
+        { name: 'Kho Thành Phẩm Chính', allowed_types: ['PRODUCT'] },
+        'admin',
+      );
+      expect(updated.name).toBe('Kho Thành Phẩm Chính');
+      expect(updated.allowed_types).toEqual(['PRODUCT']);
     });
 
     it('blocks deleting system warehouse', async () => {
@@ -142,18 +181,31 @@ describe('WarehousesService (INV-001)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('blocks deleting custom warehouse when stock/history/voucher references exist', async () => {
+    it('blocks deleting custom warehouse when stock/history/voucher/voucher_item/production_order references exist', async () => {
       mockWarehouseRepo.findOne.mockResolvedValue({ ...customWh });
       mockHistoryRepo.count.mockResolvedValue(3);
 
       await expect(service.remove(20)).rejects.toThrow(BadRequestException);
       expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
+
+      mockHistoryRepo.count.mockResolvedValue(0);
+      (service as any)._txVoucherItemRepo.count.mockResolvedValueOnce(1);
+      await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+      expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
+
+      (service as any)._txProdOrderRepo.count.mockResolvedValueOnce(1);
+      await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+      expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('deletes unused custom warehouse cleanly', async () => {
+    it('deletes unused custom warehouse cleanly inside transaction with pessimistic_write lock', async () => {
       mockWarehouseRepo.findOne.mockResolvedValue({ ...customWh });
       const res = await service.remove(20);
       expect(res.success).toBe(true);
+      expect(mockWarehouseRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 20 },
+        lock: { mode: 'pessimistic_write' },
+      });
       expect(mockWarehouseRepo.delete).toHaveBeenCalledWith(20);
     });
 

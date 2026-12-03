@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn, OneToMany, Index } from 'typeorm';
 import { Product } from '../../products/product.entity';
 import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
 import { WorkOrder } from '../work-order.entity';
@@ -67,7 +67,11 @@ export class ProductionOrder {
   @Column({ type: 'integer', nullable: true })
   completion_receipt_id: number | null;
 
-  @Column({ type: 'varchar', length: 100, nullable: true, unique: true })
+  @Index('UQ_production_orders_completion_idempotency_key', {
+    unique: true,
+    where: '"completion_idempotency_key" IS NOT NULL',
+  })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   completion_idempotency_key: string | null;
 
   @Column({ type: 'text', nullable: true })

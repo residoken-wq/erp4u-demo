@@ -54,7 +54,7 @@ interface GridLine {
 }
 
 const OpeningStockPage: React.FC = () => {
-  const { canCreate, canUpdate, canDelete } = usePermission('INVENTORY');
+  const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
   const [loading, setLoading] = useState(false);
   const [vouchers, setVouchers] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
@@ -298,7 +298,7 @@ const OpeningStockPage: React.FC = () => {
           item_type: l.item_type,
           item_id: l.item_id,
           quantity: l.quantity,
-          unit_cost: l.unit_cost,
+          ...(canViewCost ? { unit_cost: l.unit_cost } : {}),
           note: l.note,
         })),
       });
@@ -334,7 +334,7 @@ const OpeningStockPage: React.FC = () => {
           item_type: l.item_type,
           item_id: l.item_id,
           quantity: Number(l.quantity || 0),
-          unit_cost: Number(l.unit_cost || 0),
+          ...(canViewCost ? { unit_cost: Number(l.unit_cost || 0) } : {}),
           note: l.note || null,
         })),
       };
@@ -515,18 +515,22 @@ const OpeningStockPage: React.FC = () => {
                 return <b>{total.toLocaleString()}</b>;
               },
             },
-            {
-              title: 'Tổng giá trị',
-              width: 140,
-              align: 'right' as const,
-              render: (_: any, r: any) => {
-                const total = (r.items || []).reduce(
-                  (s: number, i: any) => s + Number(i.total_value || 0),
-                  0,
-                );
-                return `${total.toLocaleString()} ₫`;
-              },
-            },
+            ...(canViewCost
+              ? [
+                  {
+                    title: 'Tổng giá trị',
+                    width: 140,
+                    align: 'right' as const,
+                    render: (_: any, r: any) => {
+                      const total = (r.items || []).reduce(
+                        (s: number, i: any) => s + Number(i.total_value || 0),
+                        0,
+                      );
+                      return `${total.toLocaleString()} ₫`;
+                    },
+                  },
+                ]
+              : []),
             {
               title: 'Audit',
               width: 190,
@@ -702,9 +706,11 @@ const OpeningStockPage: React.FC = () => {
             <Text>
               Tổng SL: <b>{clientTotals.totalQuantity.toLocaleString()}</b>
             </Text>
-            <Text>
-              Tổng giá trị: <b>{clientTotals.totalValue.toLocaleString()} ₫</b>
-            </Text>
+            {canViewCost && (
+              <Text>
+                Tổng giá trị: <b>{clientTotals.totalValue.toLocaleString()} ₫</b>
+              </Text>
+            )}
           </Space>
         </div>
 
@@ -791,27 +797,31 @@ const OpeningStockPage: React.FC = () => {
                 />
               ),
             },
-            {
-              title: 'Đơn giá vốn ĐK',
-              width: 140,
-              render: (_: any, r: GridLine) => (
-                <InputNumber
-                  size="small"
-                  min={0}
-                  step={1000}
-                  style={{ width: '100%' }}
-                  value={r.unit_cost}
-                  onChange={(val) => updateGridRow(r.key, { unit_cost: Number(val || 0) })}
-                />
-              ),
-            },
-            {
-              title: 'Thành tiền',
-              width: 130,
-              align: 'right' as const,
-              render: (_: any, r: GridLine) =>
-                `${(Number(r.quantity || 0) * Number(r.unit_cost || 0)).toLocaleString()} ₫`,
-            },
+            ...(canViewCost
+              ? [
+                  {
+                    title: 'Đơn giá vốn ĐK',
+                    width: 140,
+                    render: (_: any, r: GridLine) => (
+                      <InputNumber
+                        size="small"
+                        min={0}
+                        step={1000}
+                        style={{ width: '100%' }}
+                        value={r.unit_cost}
+                        onChange={(val) => updateGridRow(r.key, { unit_cost: Number(val || 0) })}
+                      />
+                    ),
+                  },
+                  {
+                    title: 'Thành tiền',
+                    width: 130,
+                    align: 'right' as const,
+                    render: (_: any, r: GridLine) =>
+                      `${(Number(r.quantity || 0) * Number(r.unit_cost || 0)).toLocaleString()} ₫`,
+                  },
+                ]
+              : []),
             {
               title: 'Ghi chú dòng',
               render: (_: any, r: GridLine) => (
@@ -869,13 +879,15 @@ const OpeningStockPage: React.FC = () => {
                   valueStyle={{ color: '#272F72' }}
                 />
               </Col>
-              <Col span={6}>
-                <Statistic
-                  title="Tổng giá trị vốn"
-                  value={draftPreview.summary?.total_value || 0}
-                  suffix="₫"
-                />
-              </Col>
+              {canViewCost && (
+                <Col span={6}>
+                  <Statistic
+                    title="Tổng giá trị vốn"
+                    value={draftPreview.summary?.total_value || 0}
+                    suffix="₫"
+                  />
+                </Col>
+              )}
             </Row>
             <Table
               dataSource={draftPreview.lines || []}
@@ -993,13 +1005,15 @@ const OpeningStockPage: React.FC = () => {
                   valueStyle={{ color: '#272F72' }}
                 />
               </Col>
-              <Col span={5}>
-                <Statistic
-                  title="Tổng giá trị"
-                  value={reconcileData.reconciliation?.summary?.total_value || 0}
-                  suffix="₫"
-                />
-              </Col>
+              {canViewCost && (
+                <Col span={5}>
+                  <Statistic
+                    title="Tổng giá trị"
+                    value={reconcileData.reconciliation?.summary?.total_value || 0}
+                    suffix="₫"
+                  />
+                </Col>
+              )}
             </Row>
 
             {reconcileData.voucher.status === 'DRAFT' &&
@@ -1060,20 +1074,24 @@ const OpeningStockPage: React.FC = () => {
                   align: 'right' as const,
                   render: (v: number) => <b style={{ color: '#272F72' }}>{Number(v).toLocaleString()}</b>,
                 },
-                {
-                  title: 'Đơn giá',
-                  dataIndex: 'unit_cost',
-                  width: 110,
-                  align: 'right' as const,
-                  render: (v: number) => `${Number(v).toLocaleString()} ₫`,
-                },
-                {
-                  title: 'Thành tiền',
-                  dataIndex: 'line_value',
-                  width: 120,
-                  align: 'right' as const,
-                  render: (v: number) => `${Number(v).toLocaleString()} ₫`,
-                },
+                ...(canViewCost
+                  ? [
+                      {
+                        title: 'Đơn giá',
+                        dataIndex: 'unit_cost',
+                        width: 110,
+                        align: 'right' as const,
+                        render: (v: number) => `${Number(v || 0).toLocaleString()} ₫`,
+                      },
+                      {
+                        title: 'Thành tiền',
+                        dataIndex: 'line_value',
+                        width: 120,
+                        align: 'right' as const,
+                        render: (v: number) => `${Number(v || 0).toLocaleString()} ₫`,
+                      },
+                    ]
+                  : []),
                 {
                   title: 'Trạng thái',
                   width: 210,

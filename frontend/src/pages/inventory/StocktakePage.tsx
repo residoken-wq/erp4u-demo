@@ -79,6 +79,7 @@ const StocktakePage: React.FC = () => {
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
 
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [warehouseFilter, setWarehouseFilter] = useState<string>('ALL');
@@ -107,16 +108,18 @@ const StocktakePage: React.FC = () => {
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [vRes, wRes, pRes, mRes] = await Promise.all([
+      const [vRes, wRes, pRes, mRes, cRes] = await Promise.all([
         api.get('/inventory/vouchers?type=COUNT'),
         api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
         api.get('/lookups/products').catch(() => ({ data: [] })),
         api.get('/lookups/materials').catch(() => ({ data: [] })),
+        api.get('/lookups/categories').catch(() => ({ data: [] })),
       ]);
       setVouchers(Array.isArray(vRes.data) ? vRes.data : []);
       setWarehouses(Array.isArray(wRes.data) ? wRes.data : []);
       setProducts(Array.isArray(pRes.data) ? pRes.data : []);
       setMaterials(Array.isArray(mRes.data) ? mRes.data : []);
+      setCategories(Array.isArray(cRes.data) ? cRes.data : []);
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Lỗi tải dữ liệu phiếu kiểm kê');
     } finally {
@@ -134,18 +137,32 @@ const StocktakePage: React.FC = () => {
   );
 
   const categoryOptions = useMemo(() => {
+    const wh = warehouses.find((w) => w.code === watchCreateWh);
+    const allowed: string[] = Array.isArray(wh?.allowedTypes)
+      ? wh.allowedTypes
+      : Array.isArray(wh?.allowed_types)
+        ? wh.allowed_types
+        : ['PRODUCT', 'MATERIAL'];
+
     const set = new Set<string>();
-    products.forEach((p) => {
-      if (p.category) set.add(String(p.category).trim());
-    });
-    materials.forEach((m) => {
-      if (m.category) set.add(String(m.category).trim());
-    });
+    if (allowed.includes('PRODUCT')) {
+      products.forEach((p) => {
+        if (p.category) set.add(String(p.category).trim());
+      });
+      categories.forEach((c) => {
+        if (c.name) set.add(String(c.name).trim());
+      });
+    }
+    if (allowed.includes('MATERIAL')) {
+      materials.forEach((m) => {
+        if (m.category) set.add(String(m.category).trim());
+      });
+    }
     return Array.from(set)
       .filter(Boolean)
       .sort()
       .map((c) => ({ label: c, value: c }));
-  }, [products, materials]);
+  }, [warehouses, watchCreateWh, products, materials, categories]);
 
   const customItemOptions = useMemo(() => {
     const wh = warehouses.find((w) => w.code === watchCreateWh);

@@ -17,7 +17,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { Perm, RequirePermission } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
-import { CostVisible } from '../auth/cost-visibility';
+import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import {
   CreateInventoryVoucherDto,
   InventoryVouchersService,
@@ -29,7 +29,10 @@ import {
 @Controller('inventory/vouchers')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
-@CostVisible({ modules: ['INVENTORY', 'FINANCE'] })
+@CostVisible({
+  modules: ['INVENTORY', 'FINANCE'],
+  keys: [...DEFAULT_COST_KEYS, 'unit_cost', 'total_value', 'line_value', 'variance_value'],
+})
 export class InventoryVouchersController {
   constructor(private readonly vouchersService: InventoryVouchersService) {}
 
