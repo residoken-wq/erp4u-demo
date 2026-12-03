@@ -1,4 +1,5 @@
-import { findOrderPayments, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus } from '../finance/order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, Like } from 'typeorm';
@@ -822,6 +823,7 @@ export class SalesService {
             const info = summarizeOrderPayments(paymentsByCode.get(order.order_code) ?? [], order.order_code);
             return {
                 ...order,
+                ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
                 customer_name: order.customer?.name || order.customer_name || null,
                 ...info,
                 payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
@@ -859,6 +861,7 @@ export class SalesService {
             const info = await this.calculatePaymentInfo(order.order_code);
             return {
                 ...order,
+                ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
                 customer_name: order.customer?.name || order.customer_name || null,
                 paid_amount: info.paid_amount,
                 payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
@@ -894,6 +897,7 @@ export class SalesService {
 
         return {
             ...order,
+            ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
             payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
@@ -1659,25 +1663,28 @@ export class SalesService {
             } as any;
         }
 
-        // Sanitize customer object: strip internal CRM notes & credit metrics
+        // Sanitize customer object via allowlist DTO (strip internal CRM notes & credit metrics)
         if (order.customer) {
-            delete (order.customer as any).portrait_notes;
-            delete (order.customer as any).bod_follow_up;
-            delete (order.customer as any).history;
-            delete (order.customer as any).potential_value;
-            delete (order.customer as any).credit_limit;
-            delete (order.customer as any).current_debt;
-            delete (order.customer as any).credit_balance;
+            order.customer = toSafeSalesCustomerDto(order.customer) as any;
         }
 
-        // Fetch Payments manually
+        // Fetch Payments manually and return safe DTOs only (no internal cash account, notes or attachments)
         const transactions = await this.transRepo.find({
-            where: { reference_code: order.order_code, reference_type: 'SALES' },
+            where: [
+                { reference_code: order.order_code, reference_type: 'SALES' },
+                { reference_code: order.order_code, reference_type: 'SALES_REFUND' },
+            ],
             order: { date: 'DESC' }
         });
 
         const info = await this.calculatePaymentInfo(order.order_code);
-        return { ...order, paid_amount: info.paid_amount, payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)), payments: transactions, deposit_date: info.deposit_date };
+        return {
+            ...order,
+            paid_amount: info.paid_amount,
+            payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
+            payments: transactions.map((t) => toSafePortalPaymentDto(t)),
+            deposit_date: info.deposit_date,
+        };
     }
     async customerAction(uuid: string, action: 'ACCEPT' | 'REJECT', metadata?: any) {
         const q = await this.getQuoteByUuid(uuid);
@@ -1719,12 +1726,7 @@ export class SalesService {
             order: { created_at: 'DESC' },
         });
         return rows.map((row) => {
-            const splits = Array.isArray(row.allocations)
-                ? row.allocations.filter((split: any) => split?.refCode === orderCode)
-                : [];
-            const allocatedAmount = splits.length
-                ? splits.reduce((sum: number, split: any) => sum + Math.round(Number(split.amount || 0) * 100), 0) / 100
-                : Number(row.amount || 0);
+            const allocatedAmount = getOrderAllocatedAmount(row, orderCode);
             return {
                 ...row,
                 allocated_amount: allocatedAmount,

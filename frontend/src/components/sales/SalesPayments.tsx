@@ -11,6 +11,7 @@ import { getCompanyBankInfo } from '../../utils/companyBankHelper';
 import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId, isCashFlowReferenceType } from '../../utils/cashAccountHelpers';
+import { isOrderRefundItem, summarizeOrderPaymentHistory } from '../../utils/orderPayment.ts';
 
 interface Props {
     orderId: number;
@@ -33,6 +34,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const canUpdate = financePermissions.canUpdate && !isCancelled;
     const canDelete = financePermissions.canDelete && !isCancelled && !isCompleted;
     const [history, setHistory] = useState<any[]>([]);
+    const [summaryPaidAmount, setSummaryPaidAmount] = useState<number | null>(null);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingPayment, setEditingPayment] = useState<any>(null);
@@ -75,6 +77,17 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
     };
 
+    const fetchPaymentSummary = async () => {
+        try {
+            const res = await api.get(`/sales/${orderCode}/payment-summary`);
+            if (res.data && res.data.paid_amount != null) {
+                setSummaryPaidAmount(Number(res.data.paid_amount));
+            }
+        } catch {
+            // Fallback to history or prop if summary fails
+        }
+    };
+
     const fetchHistory = async () => {
         if (!financePermissions.canView) {
             setHistory([]);
@@ -82,8 +95,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
         try {
             const res = await api.get(`/sales/${orderCode}/payment-history`);
-            // Chỉ hiển thị phiếu thu / bút toán công nợ (INCOME), không hiển thị phiếu chi
-            setHistory(res.data.filter((item: any) => item.type === 'INCOME'));
+            // Hiển thị phiếu thu / bút toán công nợ (INCOME) và phiếu hoàn tiền (SALES_REFUND)
+            setHistory(res.data.filter((item: any) => item.type === 'INCOME' || isOrderRefundItem(item)));
         } catch (e) {
             console.error(e);
         }
@@ -102,6 +115,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
     useEffect(() => {
         fetchHistory();
+        fetchPaymentSummary();
         fetchCompanyConfig();
         fetchCreditSummary();
         if (!financePermissions.canView) {
@@ -114,9 +128,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     }, [orderCode, customerId, financePermissions.canView]);
 
     const realTimePaidAmount = useMemo(() => {
+        if (summaryPaidAmount !== null) return Math.round(summaryPaidAmount);
         if (!financePermissions.canView) return Math.round(Number(paidAmount) || 0);
-        return Math.round(history.reduce((sum, item) => sum + (item.status === 'COMPLETED' ? (Number(item.allocated_amount ?? item.amount) || 0) : 0), 0));
-    }, [history, financePermissions.canView, paidAmount]);
+        return summarizeOrderPaymentHistory(
+            history.map((item: any) => ({ ...item, allocated_amount: item.allocated_amount ?? item.amount })),
+        );
+    }, [summaryPaidAmount, history, financePermissions.canView, paidAmount]);
 
     const remainingAmount = Math.round(totalAmount - realTimePaidAmount);
 
@@ -185,7 +202,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             reference_type: 'SALES_REFUND',
                             description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
                             partner_name: customerName,
-                            date: date?.format('YYYY-MM-DD') || new Date().toISOString().split('T')[0],
+                            date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
                             cash_account_id: cashAccountId,
                         });
                         message.success(`Đã ghi nhận hoàn tiền ${overpayment.toLocaleString()}đ!`);
@@ -203,6 +220,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             setAttachments([]);
 
             await fetchHistory(); // Load lại history -> Tự động update realTimePaidAmount
+            await fetchPaymentSummary();
             await fetchCreditSummary();
             onSuccess(); // Báo cho parent reload nếu cần
         } catch (e: any) {
@@ -236,6 +254,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             message.success(`Đã cấn trừ ${Number(creditAmount).toLocaleString()}đ từ số dư Credit khách hàng!`);
             setIsCreditModalOpen(false);
             await fetchHistory();
+            await fetchPaymentSummary();
             await fetchCreditSummary();
             onSuccess();
         } catch (e: any) {
@@ -265,6 +284,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             message.success('Đã lập bút toán bù đảo cấn trừ Credit thành công!');
             setReversingTx(null);
             await fetchHistory();
+            await fetchPaymentSummary();
             await fetchCreditSummary();
             onSuccess();
         } catch (e: any) {
@@ -280,6 +300,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             await api.put(`/finance/transactions/${transactionId}/approve`, {});
             message.success('Đã xác nhận thu tiền thành công!');
             await fetchHistory();
+            await fetchPaymentSummary();
             onSuccess();
         } catch (error: any) {
             message.error(error.response?.data?.message || 'Lỗi khi xác nhận thanh toán!');
@@ -296,6 +317,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 setEditingPayment(null);
             }
             await fetchHistory();
+            await fetchPaymentSummary();
             onSuccess();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi khi xóa đợt thanh toán');
@@ -509,12 +531,14 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         dataIndex: 'amount', 
                         align: 'right' as const, 
                         render: (v: any, r: any) => {
+                            const isRefund = isOrderRefundItem(r);
                             const displayAmt = Number(r.allocated_amount ?? v ?? 0);
                             const isSplit = r.allocated_amount != null && Number(r.allocated_amount) !== Number(v);
+                            const isNegative = isRefund || displayAmt < 0;
                             return (
                                 <div>
-                                    <b style={{ color: displayAmt < 0 ? '#cf1322' : r.status === 'COMPLETED' ? 'green' : '#faad14' }}>
-                                        {displayAmt.toLocaleString()}
+                                    <b style={{ color: isNegative ? '#cf1322' : r.status === 'COMPLETED' ? 'green' : '#faad14' }}>
+                                        {isRefund && displayAmt > 0 ? `-${displayAmt.toLocaleString()}` : displayAmt.toLocaleString()}
                                     </b>
                                     {isSplit && (
                                         <div style={{ fontSize: 11, color: '#888' }}>
@@ -561,6 +585,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                         </Tag>
                                     ) : isCreditReversal ? (
                                         <Tag color="volcano">Đảo bù Credit</Tag>
+                                    ) : isOrderRefundItem(r) ? (
+                                        <Tag color="red">Hoàn tiền</Tag>
                                     ) : status === 'DRAFT' ? (
                                         <Tag color="warning">Nháp (Chờ TT)</Tag>
                                     ) : (

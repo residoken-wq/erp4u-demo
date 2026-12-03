@@ -110,6 +110,33 @@ export class AccountingPeriodService {
     private readonly activityLogRepo?: Repository<ActivityLog>,
   ) {}
 
+  private async acquirePeriodCoordinatorLock(
+    manager: EntityManager | undefined,
+    mode: 'shared' | 'exclusive',
+  ): Promise<void> {
+    if (!manager || typeof manager.query !== 'function') return;
+    const dbType = (manager as any)?.connection?.options?.type;
+    if (dbType && dbType !== 'postgres') return;
+    const lockFn =
+      mode === 'exclusive'
+        ? 'pg_advisory_xact_lock'
+        : 'pg_advisory_xact_lock_shared';
+    await manager.query(
+      `SELECT ${lockFn}(hashtext(current_schema() || ':accounting_periods'))`,
+    );
+  }
+
+  private async lockAllPeriodsOrdered(
+    manager: EntityManager,
+  ): Promise<AccountingPeriod[]> {
+    const periodRepo = manager.getRepository(AccountingPeriod);
+    const rows = await periodRepo.find({
+      order: { period_key: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    return [...rows].sort((a, b) => a.period_key.localeCompare(b.period_key));
+  }
+
   private async getOrEnsurePeriodForLock(
     periodKey: string,
     manager?: EntityManager,
@@ -155,6 +182,7 @@ export class AccountingPeriodService {
    * để tránh race condition giữa ghi giao dịch và khóa kỳ.
    */
   async assertPeriodsOpen(dates: (string | Date | null | undefined)[], manager?: EntityManager) {
+    await this.acquirePeriodCoordinatorLock(manager, 'shared');
     const byMonth = new Map<string, string>();
     for (const input of dates) {
       if (input == null) continue;
@@ -165,6 +193,7 @@ export class AccountingPeriodService {
   }
 
   async lockPeriodForDate(date: string, manager?: EntityManager) {
+    await this.acquirePeriodCoordinatorLock(manager, 'shared');
     const periodKey = date.slice(0, 7);
     const repo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
     const period = await this.findPeriodWithOptionalLock(periodKey, manager);
@@ -233,6 +262,7 @@ export class AccountingPeriodService {
       };
     }
 
+    await this.acquirePeriodCoordinatorLock(manager, 'shared');
     const repo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
     const lockedPeriods = await repo.find({ where: { status: 'LOCKED' } });
     let candidate = desiredDate;
@@ -529,6 +559,7 @@ export class AccountingPeriodService {
     }
 
     await this.periodRepo.manager.transaction(async (manager) => {
+      await this.acquirePeriodCoordinatorLock(manager, 'exclusive');
       const period = await this.getOrEnsurePeriodForLock(
         parsed.periodKey,
         manager,
@@ -613,6 +644,7 @@ export class AccountingPeriodService {
     const parsed = parsePeriodKey(periodKey);
 
     await this.periodRepo.manager.transaction(async (manager) => {
+      await this.acquirePeriodCoordinatorLock(manager, 'exclusive');
       const periodRepo = manager.getRepository(AccountingPeriod);
       const reconRepo = manager.getRepository(AccountingPeriodReconciliation);
 
@@ -626,7 +658,7 @@ export class AccountingPeriodService {
         );
       }
 
-      const allPeriods = await periodRepo.find();
+      const allPeriods = await this.lockAllPeriodsOrdered(manager);
       const openEarlierPeriods = allPeriods
         .filter((p) => p.period_key < parsed.periodKey && p.status !== 'LOCKED')
         .map((p) => p.period_key)
@@ -742,6 +774,8 @@ export class AccountingPeriodService {
     }
 
     await this.periodRepo.manager.transaction(async (manager) => {
+      await this.acquirePeriodCoordinatorLock(manager, 'exclusive');
+      await this.lockAllPeriodsOrdered(manager);
       const periodRepo = manager.getRepository(AccountingPeriod);
       const period = await this.findPeriodWithOptionalLock(
         parsed.periodKey,

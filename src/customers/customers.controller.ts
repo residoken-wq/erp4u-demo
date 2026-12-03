@@ -28,7 +28,11 @@ export class CustomersController {
     return rest as T;
   }
 
-  @Perm('SALES', 'create') @Post() @RequirePermission('SALES', 'can_create') create(@Body() b: any) { return this.s.create(b); }
+  @Perm('SALES', 'create') @Post() @RequirePermission('SALES', 'can_create') async create(@Body() b: any, @Req() req?: any) {
+    const created = await this.s.create(b);
+    const allowFinance = await this.canViewFinance(req);
+    return this.stripCreditBalance(created as any, allowFinance);
+  }
   @Perm('SALES', 'view') @Get() @RequirePermission('SALES', 'can_view') async findAll(
     @Query('type') type?: CustomerType,
     @Query('limit') limit?: string,
@@ -55,14 +59,20 @@ export class CustomersController {
     const allowFinance = await this.canViewFinance(req);
     return this.stripCreditBalance(customer as any, allowFinance);
   }
-  @Perm('SALES', 'update') @Put(':id') @RequirePermission('SALES', 'can_update') update(@Param('id') id: number, @Body() b: any) { return this.s.update(id, b); }
+  @Perm('SALES', 'update') @Put(':id') @RequirePermission('SALES', 'can_update') async update(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    const updated = await this.s.update(id, b);
+    const allowFinance = await this.canViewFinance(req);
+    return this.stripCreditBalance(updated as any, allowFinance);
+  }
   @Perm('SALES', 'delete') @Delete(':id') @RequirePermission('SALES', 'can_delete') remove(@Param('id') id: number) { return this.s.remove(id); }
 
   @Perm('SALES', 'update')
   @Post(':id/convert-to-customer')
   @RequirePermission('SALES', 'can_update')
-  convertToCustomer(@Param('id') id: number) {
-    return this.s.convertToCustomer(Number(id));
+  async convertToCustomer(@Param('id') id: number, @Req() req?: any) {
+    const converted = await this.s.convertToCustomer(Number(id));
+    const allowFinance = await this.canViewFinance(req);
+    return this.stripCreditBalance(converted as any, allowFinance);
   }
 
   @Perm('SALES', 'update')

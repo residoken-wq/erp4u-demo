@@ -17,6 +17,8 @@ import { PackageKey } from '../common/packages/package.registry';
 import { handleProxyImage } from '../common/security/proxy-image.util';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
+import { toSafePortalPaymentDto } from '../finance/order-payment';
+import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 
 function publicJob(job: JobPost) {
     const { id, slug, title, department, location, description, salary_range, job_type, expires_at } = job;
@@ -285,24 +287,72 @@ export class PublicController {
 
     private toPublicQuote(quote: any) {
         if (!quote) return quote;
-        const { total_cost, portal_view_logs, bod_follow_up, items, ...visibleQuote } = quote;
-        return {
-            ...visibleQuote,
-            ...(items && {
-                items: items.map(({ internal_note, product, ...item }) => ({
-                    ...item,
-                    ...(product === undefined ? {} : {
-                        product: product && {
-                            name: product.name,
-                            unit: product.unit,
-                            image_url: product.image_url,
-                            customer_description: product.customer_description,
-                            product_type: product.product_type,
-                        },
-                    }),
-                })),
-            }),
-        };
+        const allowedKeys = [
+            'id', 'uuid', 'order_code', 'version', 'customer_name',
+            'vat_company_name', 'vat_tax_code', 'vat_address', 'vat_rate', 'vat_invoice_link', 'vat_email',
+            'delivery_date', 'shipping_address', 'receiver_name', 'receiver_phone',
+            'contact_name', 'contact_phone', 'shipping_carrier', 'tracking_code', 'shipping_fee',
+            'note', 'discount_rate', 'discount_amount', 'deposit_percent', 'deposit_amount',
+            'payment_note', 'paid_amount', 'payment_status', 'deposit_date',
+            'sample_image_url', 'sample_note', 'is_production_sample_approved', 'approved_sample_images',
+            'terms_content', 'require_invoice', 'vat_invoice_data',
+            'contract_html', 'contract_status', 'contract_variables',
+            'status', 'total_amount', 'order_date', 'updated_at', 'type',
+        ] as const;
+        const safeQuote: Record<string, any> = {};
+        for (const key of allowedKeys) {
+            if (quote[key] !== undefined) {
+                safeQuote[key] = quote[key];
+            }
+        }
+        if (quote.assigned_to !== undefined) {
+            safeQuote.assigned_to = quote.assigned_to
+                ? {
+                    id: quote.assigned_to.id,
+                    full_name: quote.assigned_to.full_name,
+                    phone: quote.assigned_to.phone ?? null,
+                    email: quote.assigned_to.email ?? null,
+                }
+                : null;
+        }
+        if (quote.customer !== undefined) {
+            safeQuote.customer = toSafeSalesCustomerDto(quote.customer);
+        }
+        if (Array.isArray(quote.items)) {
+            safeQuote.items = quote.items.map(({ internal_note, product, ...item }: any) => ({
+                ...item,
+                ...(product === undefined ? {} : {
+                    product: product && {
+                        name: product.name,
+                        unit: product.unit,
+                        image_url: product.image_url,
+                        customer_description: product.customer_description,
+                        product_type: product.product_type,
+                    },
+                }),
+            }));
+        }
+        if (Array.isArray(quote.comments)) {
+            safeQuote.comments = quote.comments
+                .filter((c: any) => !c?.deleted_at && (c?.sender_type === 'CUSTOMER' || (c?.comment_type === 'CUSTOMER' && c?.is_visible)))
+                .map(({ mentioned_user_ids, ...comment }: any) => comment);
+        }
+        if (Array.isArray(quote.deliveries)) {
+            safeQuote.deliveries = quote.deliveries.map((d: any) => ({
+                ...(d?.id !== undefined ? { id: d.id } : {}),
+                ...(d?.code !== undefined ? { code: d.code } : {}),
+                ...(d?.status !== undefined ? { status: d.status } : {}),
+                ...(d?.delivery_date !== undefined ? { delivery_date: d.delivery_date } : {}),
+                ...(d?.tracking_code !== undefined ? { tracking_code: d.tracking_code } : {}),
+                ...(d?.shipping_carrier !== undefined ? { shipping_carrier: d.shipping_carrier } : {}),
+                ...(d?.note !== undefined ? { note: d.note } : {}),
+                ...(d?.items !== undefined ? { items: d.items } : {}),
+            }));
+        }
+        if (Array.isArray(quote.payments)) {
+            safeQuote.payments = quote.payments.map((p: any) => toSafePortalPaymentDto(p));
+        }
+        return safeQuote;
     }
 
     @Public()

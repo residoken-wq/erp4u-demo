@@ -2,6 +2,26 @@ import { In, Raw, Repository } from 'typeorm';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 
+export interface SafePortalPaymentDto {
+    id: number;
+    date: string;
+    created_at: Date;
+    type: 'INCOME' | 'EXPENSE';
+    status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
+    amount: number;
+}
+
+export function toSafePortalPaymentDto(payment: Partial<Transaction>): SafePortalPaymentDto {
+    return {
+        id: payment.id as number,
+        date: payment.date as string,
+        created_at: payment.created_at as Date,
+        type: payment.type as 'INCOME' | 'EXPENSE',
+        status: payment.status as 'DRAFT' | 'COMPLETED' | 'CANCELLED',
+        amount: Number(payment.amount || 0),
+    };
+}
+
 export function receiptCodes(payment: Partial<Transaction>): string[] {
     return [...new Set([
         payment.reference_code,
@@ -9,18 +29,43 @@ export function receiptCodes(payment: Partial<Transaction>): string[] {
     ].filter(Boolean))];
 }
 
-export function summarizeOrderPayments(payments: Transaction[], code: string) {
+export function getOrderAllocatedCents(payment: Partial<Transaction>, code: string): number {
+    if (!code) return 0;
+    const allocations = Array.isArray(payment.allocations) ? payment.allocations : [];
+    if (allocations.length > 0) {
+        const splits = allocations.filter(split => split?.refCode === code);
+        if (!splits.length) return 0;
+        return splits.reduce((sum, split) => sum + Math.round(Number(split?.amount || 0) * 100), 0);
+    }
+    return payment.reference_code === code ? Math.round(Number(payment.amount || 0) * 100) : 0;
+}
+
+export function getOrderAllocatedAmount(payment: Partial<Transaction>, code: string): number {
+    return getOrderAllocatedCents(payment, code) / 100;
+}
+
+export function isOrderRefundTransaction(payment: Partial<Transaction>): boolean {
+    return payment.type === 'EXPENSE' && String(payment.reference_type || '').toUpperCase() === 'SALES_REFUND';
+}
+
+export function summarizeOrderPayments(payments: Partial<Transaction>[], code: string) {
     let paidCents = 0;
     let deposit_date: string | null = null;
     for (const payment of payments) {
-        const splits = Array.isArray(payment.allocations) ? payment.allocations.filter(split => split?.refCode === code) : [];
-        if (!splits.length && payment.reference_code !== code) continue;
-        paidCents += splits.length
-            ? splits.reduce((sum, split) => sum + Math.round(Number(split.amount || 0) * 100), 0)
-            : Math.round(Number(payment.amount || 0) * 100);
-        deposit_date ??= payment.date;
+        if (payment.status && payment.status !== 'COMPLETED') continue;
+        const cents = getOrderAllocatedCents(payment, code);
+        if (cents === 0) continue;
+
+        if (!payment.type || payment.type === 'INCOME') {
+            paidCents += cents;
+            if (cents > 0) {
+                deposit_date ??= payment.date ?? null;
+            }
+        } else if (isOrderRefundTransaction(payment)) {
+            paidCents -= cents;
+        }
     }
-    return { paid_amount: paidCents / 100, deposit_date };
+    return { paid_amount: Math.max(0, paidCents) / 100, deposit_date };
 }
 
 export function paymentStatus(paid: number, total: number) {
@@ -29,13 +74,16 @@ export function paymentStatus(paid: number, total: number) {
 }
 
 export function findOrderPayments(repo: Repository<Transaction>, codes: string[]) {
-    const completed = { type: 'INCOME', status: 'COMPLETED' } as const;
+    const allocationsMatch = Raw(
+        column => "jsonb_path_query_array(" + column + ", '$[*].refCode') ?| CAST(:orderCodes AS text[])",
+        { orderCodes: codes },
+    );
     return repo.find({
         where: [
-            { ...completed, reference_code: In(codes) },
-            { ...completed, allocations: Raw(column =>
-                "jsonb_path_query_array(" + column + ", '$[*].refCode') ?| CAST(:orderCodes AS text[])",
-                { orderCodes: codes }) },
+            { type: 'INCOME', status: 'COMPLETED', reference_code: In(codes) },
+            { type: 'INCOME', status: 'COMPLETED', allocations: allocationsMatch },
+            { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', reference_code: In(codes) },
+            { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', allocations: allocationsMatch },
         ],
         order: { date: 'ASC', id: 'ASC' },
     });

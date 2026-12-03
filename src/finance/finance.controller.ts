@@ -109,8 +109,8 @@ export class FinanceController {
   }
 
   // --- FIX DATA ENDPOINT ---
-  @Perm('FINANCE', 'create')
-  @RequirePermission('FINANCE', 'can_create')
+  @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
   @Post('payment/fix-mapping')
   fixMapping() {
     return this.s.mapOldTransactions();

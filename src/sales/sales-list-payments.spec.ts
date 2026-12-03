@@ -29,10 +29,12 @@ describe('SalesService.findAll', () => {
         });
         expect(transRepo.find).toHaveBeenCalledTimes(1);
         expect(transRepo.find).toHaveBeenCalledWith(expect.objectContaining({
-            where: [
+            where: expect.arrayContaining([
                 expect.objectContaining({ type: 'INCOME', status: 'COMPLETED', reference_code: expect.anything() }),
                 expect.objectContaining({ type: 'INCOME', status: 'COMPLETED', allocations: expect.anything() }),
-            ],
+                expect.objectContaining({ type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', reference_code: expect.anything() }),
+                expect.objectContaining({ type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', allocations: expect.anything() }),
+            ]),
         }));
     });
 });

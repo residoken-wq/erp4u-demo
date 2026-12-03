@@ -3,7 +3,7 @@ import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
-import { findOrderPayments, summarizeOrderPayments, paymentStatus } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, summarizeOrderPayments, paymentStatus } from './order-payment';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { PurchasingService } from '../purchasing/purchasing.service';
@@ -206,7 +206,7 @@ export class FinanceService {
         }
 
         const saved = await repo.save(repo.create(payload as Partial<Transaction>));
-        if (manager && saved.type === 'INCOME' && saved.status === 'COMPLETED') {
+        if (manager && saved.status === 'COMPLETED' && (saved.type === 'INCOME' || isOrderRefundTransaction(saved))) {
             await this.syncReceiptOrders(saved, manager);
         }
         return saved;
@@ -330,32 +330,48 @@ export class FinanceService {
                 });
             }
 
+            const totalAmount = Number(data.amount);
+            if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+                throw new BadRequestException('Số tiền phiếu chi đơn mua phải lớn hơn 0');
+            }
+
             const allocations = Array.isArray(data.allocations) ? data.allocations : [];
             const single = data.po_ids?.length === 1 ? data.po_ids[0] : null;
             const splits = allocations.length || single == null ? allocations : [
-                /^\d+$/.test(single) ? { po_id: Number(single), amount: data.amount }
-                    : { poCode: String(single), amount: data.amount },
+                /^\d+$/.test(String(single)) ? { po_id: Number(single), amount: totalAmount }
+                    : { poCode: String(single), amount: totalAmount },
             ];
-            if (splits.length === 0 && Array.isArray(data.po_ids) && data.po_ids.length > 0 && this.purchasingService.lockPaymentOrders) {
-                const refs = data.po_ids.map((idOrCode: any) =>
-                    /^\d+$/.test(String(idOrCode)) ? { id: Number(idOrCode) } : { code: String(idOrCode) },
-                );
-                const checked = await this.purchasingService.lockPaymentOrders(refs, manager);
-                for (const po of checked.locked.values()) {
-                    if (po.status === 'CANCELLED' || po.status === 'DRAFT') {
-                        throw new BadRequestException(
-                            `Không thể ghi nhận thanh toán cho đơn mua ${po.po_code || po.id} ở trạng thái ${po.status}`,
-                        );
-                    }
+            if (splits.length === 0) {
+                throw new BadRequestException('Phiếu chi đơn mua phải có danh sách phân bổ hợp lệ cho từng đơn mua (PO)');
+            }
+            for (const split of splits) {
+                const hasPoId = split?.po_id != null && Number.isInteger(Number(split.po_id)) && Number(split.po_id) > 0;
+                const hasPoCode = typeof split?.poCode === 'string' && split.poCode.trim().length > 0;
+                const splitAmount = Number(split?.amount);
+                if ((!hasPoId && !hasPoCode) || !Number.isFinite(splitAmount) || splitAmount <= 0) {
+                    throw new BadRequestException('Mỗi dòng phân bổ PO phải có mã hoặc ID đơn mua hợp lệ và số tiền dương');
                 }
             }
-            await this.updatePurchasePayments(splits, 1, manager);
+            const totalCents = Math.round(totalAmount * 100);
+            const allocatedCents = splits.reduce((sum: number, s: any) => sum + Math.round(Number(s.amount) * 100), 0);
+            if (totalCents !== allocatedCents) {
+                throw new BadRequestException('Tổng tiền phân bổ các đơn mua phải bằng tổng số tiền phiếu chi');
+            }
+
+            const paymentResult = await this.updatePurchasePayments(splits, 1, manager);
+            const savedSplits = splits.map((split: any) => {
+                const refKey = split?.po_id ? `id:${Number(split.po_id)}` : `code:${split?.poCode}`;
+                const childAllocations = paymentResult?.childAllocationsByRef?.get(refKey);
+                return childAllocations?.length
+                    ? { ...split, child_allocations: childAllocations }
+                    : split;
+            });
 
             // 1. Create Transaction
             const trans = repo.create({
                 date: txDate,
                 type: 'EXPENSE',
-                amount: Number(data.amount),
+                amount: totalAmount,
                 reference_code: data.reference_code || `BULK-PO-${Date.now()}`,
                 reference_type: 'PURCHASE',
                 description: data.note || `Thanh toán công nợ NCC`,
@@ -364,7 +380,7 @@ export class FinanceService {
                 vat_invoice_code: data.vatCode,
                 vat_invoice_url: data.vatUrl,
                 attachments: data.attachments || null,
-                allocations: splits.length ? splits : null,
+                allocations: savedSplits.length ? savedSplits : null,
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
             });
             const savedTrans = await repo.save(trans);
@@ -382,8 +398,18 @@ export class FinanceService {
             id: split.po_id ? Number(split.po_id) : undefined,
             code: split.poCode,
             amount: direction * Number(split.amount),
+            ...(Array.isArray(split.child_allocations) && split.child_allocations.length > 0
+                ? {
+                    childAllocations: split.child_allocations.map((c: any) => ({
+                        id: c.po_id ? Number(c.po_id) : undefined,
+                        code: c.poCode,
+                        amount: direction * Number(c.amount),
+                    })),
+                }
+                : {}),
         }));
-        if (allocations.length) await this.purchasingService.updatePayments(allocations, manager, locked);
+        if (allocations.length) return this.purchasingService.updatePayments(allocations, manager, locked);
+        return undefined;
     }
 
     private isMetadataOnly(changes?: Partial<Transaction>) {
@@ -482,8 +508,8 @@ export class FinanceService {
             // Delete
             await transactions.delete(id);
 
-            // Rollback SO payment_status nếu là Thu của SO
-            if (trans.type === 'INCOME') {
+            // Rollback SO payment_status nếu là Thu hoặc Hoàn tiền của SO
+            if (trans.type === 'INCOME' || isOrderRefundTransaction(trans)) {
                 await this.syncReceiptOrders(trans, manager);
             }
         }
@@ -563,7 +589,7 @@ export class FinanceService {
         await transactions.update(id, updatePayload);
         const updated = await transactions.findOne({ where: { id }, relations: ['cash_account'] });
         // Sync SO Payment Status if status was updated
-        if (!metadataOnly && (trans.type === 'INCOME' || updated?.type === 'INCOME')) {
+        if (!metadataOnly && (trans.type === 'INCOME' || updated?.type === 'INCOME' || isOrderRefundTransaction(trans) || (updated && isOrderRefundTransaction(updated)))) {
             await this.syncReceiptOrders({ ...trans, allocations: [
                 ...this.referenceCodes(trans).map(refCode => ({ refCode })),
                 ...this.referenceCodes(updated ?? {}).map(refCode => ({ refCode })),
@@ -635,32 +661,21 @@ export class FinanceService {
         const costBreakdowns = await this.productsService.getCostBreakdowns(Array.from(productIds));
 
         const results = sos.map(so => {
-            let totalIncome = 0;
             let totalExpense = 0;
+            const matchedReceipts: Transaction[] = [];
             const relatedTransactions: any[] = [];
 
             for (const t of transactions) {
-                // Tính thu/chi cho SO này
-                let allocatedAmount = 0;
-
-                // 1. Kiểm tra allocations
-                if (t.allocations && Array.isArray(t.allocations)) {
-                    const alloc = t.allocations.find((a: any) => a.refCode === so.order_code);
-                    if (alloc) {
-                        allocatedAmount = Number(alloc.amount);
-                    }
-                } 
-                // 2. Kiểm tra reference_code nếu chứa mã SO
-                else if (t.reference_code && t.reference_code.includes(so.order_code)) {
-                    const refs = t.reference_code.split(',').map(r => r.trim());
-                    if (refs.includes(so.order_code)) {
-                        allocatedAmount = Number(t.amount) / refs.length;
-                    }
-                }
+                // Tính thu/chi cho SO này qua hàm dùng chung
+                const allocatedAmount = getOrderAllocatedAmount(t, so.order_code);
 
                 if (allocatedAmount !== 0) {
-                    if (t.type === 'INCOME') totalIncome += allocatedAmount;
-                    if (t.type === 'EXPENSE') totalExpense += allocatedAmount;
+                    const isRefund = isOrderRefundTransaction(t);
+                    if (t.type === 'INCOME' || isRefund) {
+                        matchedReceipts.push(t);
+                    } else if (t.type === 'EXPENSE') {
+                        totalExpense += allocatedAmount;
+                    }
 
                     // Phân loại expense group
                     const catName = (t.category?.name || '').toLowerCase();
@@ -674,8 +689,10 @@ export class FinanceService {
                         id: t.id,
                         date: t.date,
                         type: t.type,
+                        reference_type: t.reference_type,
+                        is_refund: isRefund,
                         amount: Number(t.amount),
-                        allocated_amount: allocatedAmount,
+                        allocated_amount: isRefund ? -allocatedAmount : allocatedAmount,
                         description: t.description || '',
                         partner_name: t.partner_name || '',
                         reference_code: t.reference_code || '',
@@ -690,6 +707,8 @@ export class FinanceService {
                     });
                 }
             }
+
+            const totalIncome = summarizeOrderPayments(matchedReceipts, so.order_code).paid_amount;
 
             // Tính chi phí dự kiến từ BOM, Routing, Logistics và hàng có sẵn
             let expected_bom_cost = 0; // NPL
@@ -743,8 +762,8 @@ export class FinanceService {
                 // Margin = Lợi nhuận / Thực thu × 100 (đổi theo yêu cầu)
                 margin: totalIncome > 0 ? (profit / totalIncome) * 100 : 0,
                 // Chi tiết transactions phân loại Thu/Chi
-                income_transactions: relatedTransactions.filter(t => t.type === 'INCOME'),
-                expense_transactions: relatedTransactions.filter(t => t.type === 'EXPENSE'),
+                income_transactions: relatedTransactions.filter(t => t.type === 'INCOME' || t.is_refund),
+                expense_transactions: relatedTransactions.filter(t => t.type === 'EXPENSE' && !t.is_refund),
             };
         });
 
@@ -1010,7 +1029,7 @@ export class FinanceService {
             }
 
             const saved = await repo.save(trans);
-            if (saved.type === 'INCOME') {
+            if (saved.type === 'INCOME' || isOrderRefundTransaction(saved)) {
                 await this.syncReceiptOrders(saved, manager);
             }
             const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });

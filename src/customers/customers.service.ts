@@ -14,6 +14,7 @@ import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
 import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
+import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import * as crypto from 'crypto';
 
 export function normalizeCustomerPhone(phone?: string | null): string | null {
@@ -54,18 +55,21 @@ export class CustomersService {
     ) { }
 
     async create(data: any) {
+        const profile = pickCustomerProfileFields(data, { allowCode: true });
+        const safeContacts = pickCustomerContacts(data?.contacts);
+
         // Auto-generate customer code if not provided
-        if (!data.code) {
-            data.code = await this.generateCustomerCode();
+        if (!profile.code) {
+            profile.code = await this.generateCustomerCode();
         }
 
-        const existing = await this.customerRepo.findOne({ where: { code: data.code } });
-        if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + data.code);
+        const existing = await this.customerRepo.findOne({ where: { code: profile.code } });
+        if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + profile.code);
 
-        const normalizedPhone = normalizeCustomerPhone(data.phone);
-        const normalizedEmail = normalizeCustomerEmail(data.email);
-        if (data.phone) data.phone = normalizedPhone;
-        if (data.email) data.email = normalizedEmail;
+        const normalizedPhone = normalizeCustomerPhone(profile.phone);
+        const normalizedEmail = normalizeCustomerEmail(profile.email);
+        if (profile.phone) profile.phone = normalizedPhone;
+        if (profile.email) profile.email = normalizedEmail;
 
         const policy = await this.getDuplicatePolicy();
 
@@ -85,17 +89,18 @@ export class CustomersService {
         }
 
         let parent = null;
-        if (data.parent_id) {
+        if (data?.parent_id) {
             parent = await this.customerRepo.findOne({ where: { id: data.parent_id } });
         }
 
         const customer = this.customerRepo.create({
-            ...data,
-            type: data.type || CustomerType.LEAD,
-            credit_limit: Number(data.credit_limit) || 0,
+            ...profile,
+            type: profile.type || CustomerType.LEAD,
+            credit_limit: Number(profile.credit_limit) || 0,
             current_debt: 0,
+            credit_balance: 0,
             parent: parent,
-            contacts: data.contacts?.map((c: any) => this.contactRepo.create(c) as unknown as CustomerContact) || []
+            contacts: safeContacts?.map((c) => this.contactRepo.create(c) as unknown as CustomerContact) || []
         });
         const saved = await this.customerRepo.save(customer);
 
@@ -316,7 +321,9 @@ export class CustomersService {
         const customer = await this.findOne(id);
         if (!customer) throw new NotFoundException();
 
-        const { contacts, parent_id, ...info } = data;
+        const parent_id = data?.parent_id;
+        const safeContacts = pickCustomerContacts(data?.contacts);
+        const info = pickCustomerProfileFields(data);
 
         if (parent_id) {
             if (parent_id === id) throw new BadRequestException('Khong the chon chinh minh lam cha');
@@ -325,9 +332,9 @@ export class CustomersService {
             customer.parent = null;
         }
 
-        if (contacts && Array.isArray(contacts)) {
+        if (safeContacts) {
             await this.contactRepo.delete({ customer: { id } });
-            customer.contacts = contacts.map((c: any) => this.contactRepo.create(c) as unknown as CustomerContact);
+            customer.contacts = safeContacts.map((c) => this.contactRepo.create(c) as unknown as CustomerContact);
         }
 
         // --- VALIDATION: potential_value > 0 khi chuyển sang QUALIFIED ---

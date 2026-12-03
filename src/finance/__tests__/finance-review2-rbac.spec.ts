@@ -104,7 +104,7 @@ describe('FIN-REVIEW2 RBAC & Financial Exposure Guards (Issues #1 & #2)', () => 
       ['createPayment', 'POST', 'can_create'],
       ['createPOPayment', 'POST', 'can_create'],
       ['createBulkPOPayment', 'POST', 'can_create'],
-      ['fixMapping', 'POST', 'can_create'],
+      ['fixMapping', 'POST', 'can_update'],
     ] as const)(
       'FinanceController.%s blocks user lacking FINANCE:%s in SHADOW mode and allows with permission',
       async (handler, method, actionCol) => {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { summarizeOrderPaymentHistory } from '../orderPayment.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../');
 
@@ -33,5 +34,21 @@ describe('FIN-REVIEW2 Frontend regressions (Issues #2, #4, #7)', () => {
     assert.ok(deliveriesPage.includes("usePermission('FINANCE', 'view')"));
     assert.ok(deliveriesPage.includes("usePermission('FINANCE', 'create')"));
     assert.ok(deliveriesPage.includes('canCreateFinance && r.expense_status === \'UNCREATED\''));
+  });
+
+  it('Issue E: summarizeOrderPaymentHistory nets completed SALES_REFUND and SalesPayments uses payment-summary', () => {
+    const netPaid = summarizeOrderPaymentHistory([
+      { type: 'INCOME', status: 'COMPLETED', amount: 120 },
+      { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', amount: 20 },
+      { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SHIPPING', amount: 15 },
+      { type: 'INCOME', status: 'DRAFT', amount: 50 },
+    ]);
+    assert.equal(netPaid, 100);
+
+    const src = readFileSync(resolve(root, 'src/components/sales/SalesPayments.tsx'), 'utf8');
+    assert.ok(src.includes('/payment-summary'));
+    assert.ok(src.includes('summarizeOrderPaymentHistory'));
+    assert.ok(src.includes('isOrderRefundItem'));
+    assert.equal(src.includes("new Date().toISOString().split('T')[0]"), false);
   });
 });

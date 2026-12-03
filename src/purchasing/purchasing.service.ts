@@ -17,6 +17,61 @@ import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 
+export function distributePooledPaymentCents(
+    amountCents: number,
+    childRows: { id: number; po_code?: string; total_amount?: number }[],
+    fallbackTotalAmount = 0,
+): { po_id: number; poCode: string; cents: number }[] {
+    if (!childRows.length) return [];
+    const sortedChildren = [...childRows].sort((a, b) => Number(a.id) - Number(b.id));
+    const totalUnits = Math.abs(Math.round(amountCents));
+    const sign = amountCents < 0 ? -1 : 1;
+
+    if (totalUnits === 0) {
+        return sortedChildren.map(row => ({
+            po_id: row.id,
+            poCode: row.po_code || '',
+            cents: 0,
+        }));
+    }
+
+    const weights = sortedChildren.map(row => Math.max(0, Math.round(Number(row.total_amount || 0) * 100)));
+    const sumWeights = weights.reduce((s, w) => s + w, 0);
+    const baseWeight = sumWeights > 0 ? sumWeights : Math.max(0, Math.round(Number(fallbackTotalAmount || 0) * 100));
+
+    const totalBig = BigInt(totalUnits);
+    const rawShares = sortedChildren.map((_, idx) => {
+        if (baseWeight > 0) {
+            const wBig = BigInt(weights[idx]);
+            const baseBig = BigInt(baseWeight);
+            const floorVal = Number((totalBig * wBig) / baseBig);
+            const rem = (totalBig * wBig) % baseBig;
+            return { idx, floorVal, rem };
+        }
+        const countBig = BigInt(sortedChildren.length);
+        const floorVal = Number(totalBig / countBig);
+        const rem = totalBig % countBig;
+        return { idx, floorVal, rem };
+    });
+
+    const remaining = totalUnits - rawShares.reduce((s, x) => s + x.floorVal, 0);
+    const byRemainder = [...rawShares].sort((a, b) => {
+        if (b.rem > a.rem) return 1;
+        if (b.rem < a.rem) return -1;
+        return a.idx - b.idx;
+    });
+    const finalUnits = rawShares.map(x => x.floorVal);
+    for (let i = 0; i < remaining; i += 1) {
+        finalUnits[byRemainder[i % byRemainder.length].idx] += 1;
+    }
+
+    return sortedChildren.map((row, idx) => ({
+        po_id: row.id,
+        poCode: row.po_code || '',
+        cents: sign * finalUnits[idx],
+    }));
+}
+
 @Injectable()
 export class PurchasingService {
     constructor(
@@ -210,7 +265,11 @@ export class PurchasingService {
 
         // 2. Nếu PO này là con của PO Gộp (POOLED PO)
         if (po.parent_po_id || po.parent_po) {
-            const parentPo = po.parent_po || await this.poRepo.findOne({ where: { id: po.parent_po_id } });
+            const parentPo = (po.parent_po?.child_pos?.length ? po.parent_po : null)
+                || await this.poRepo.findOne({
+                    where: { id: po.parent_po_id || po.parent_po?.id },
+                    relations: ['child_pos'],
+                });
             if (parentPo) {
                 const parentTrans = await this.poRepo.manager.createQueryBuilder(Transaction, 't')
                     .leftJoinAndSelect('t.cash_account', 'ca')
@@ -222,16 +281,36 @@ export class PurchasingService {
 
                 const parentTotal = Number(parentPo.total_amount || 0);
                 const poTotal = Number(po.total_amount || 0);
-                const ratio = parentTotal > 0 ? (poTotal / parentTotal) : 0;
+                const siblingChildren = parentPo.child_pos?.length ? parentPo.child_pos : [po];
 
                 for (const pt of parentTrans) {
                     if (!results.some(r => r.id === pt.id)) {
-                        let allocatedForThis = Math.round(Number(pt.amount || 0) * ratio);
+                        let allocatedForThis: number | null = null;
                         if (pt.allocations && Array.isArray(pt.allocations)) {
-                            const matchAlloc = pt.allocations.find((a: any) => a.poCode === po.po_code || a.po_id === po.id);
-                            if (matchAlloc) {
-                                allocatedForThis = Number(matchAlloc.amount || 0);
+                            const matchChild = pt.allocations.find((a: any) => a.poCode === po.po_code || a.po_id === po.id);
+                            if (matchChild) {
+                                allocatedForThis = Number(matchChild.amount || 0);
+                            } else {
+                                const matchParent = pt.allocations.find(
+                                    (a: any) => a.poCode === parentPo.po_code || a.po_id === parentPo.id,
+                                );
+                                if (matchParent && Array.isArray(matchParent.child_allocations)) {
+                                    const stored = matchParent.child_allocations.find(
+                                        (c: any) => c.poCode === po.po_code || c.po_id === po.id,
+                                    );
+                                    allocatedForThis = stored ? Number(stored.amount || 0) : 0;
+                                } else {
+                                    const baseCents = Math.round(Number(matchParent ? matchParent.amount : pt.amount || 0) * 100);
+                                    const shares = distributePooledPaymentCents(baseCents, siblingChildren, parentTotal);
+                                    const share = shares.find(s => s.po_id === po.id);
+                                    allocatedForThis = share ? share.cents / 100 : 0;
+                                }
                             }
+                        } else {
+                            const baseCents = Math.round(Number(pt.amount || 0) * 100);
+                            const shares = distributePooledPaymentCents(baseCents, siblingChildren, parentTotal);
+                            const share = shares.find(s => s.po_id === po.id);
+                            allocatedForThis = share ? share.cents / 100 : 0;
                         }
                         results.push({
                             ...pt,
@@ -480,55 +559,88 @@ export class PurchasingService {
     }
 
     async updatePayments(
-        allocations: { id?: number; code?: string; amount: number }[],
+        allocations: { id?: number; code?: string; amount: number; childAllocations?: { id?: number; code?: string; amount: number }[] }[],
         manager?: EntityManager,
         lockedOrders?: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
-    ) {
+    ): Promise<{ childAllocationsByRef: Map<string, { po_id: number; poCode: string; amount: number }[]> }> {
         if (!manager && this.poRepo.manager?.transaction) {
             return this.poRepo.manager.transaction(tx => this.updatePayments(allocations, tx));
         }
         const repo = manager?.getRepository(PurchaseOrder) ?? this.poRepo;
         const { byRef, locked } = lockedOrders ?? await this.lockPaymentOrders(allocations, manager);
-        for (const { id, code, amount } of allocations) {
-            const parent = byRef.get(id ? `id:${id}` : `code:${code}`);
-            if (!parent) continue;
+        const childAllocationsByRef = new Map<string, { po_id: number; poCode: string; amount: number }[]>();
+
+        for (const { id, code, amount, childAllocations } of allocations) {
+            const refKey = id ? `id:${id}` : `code:${code}`;
+            const parent = byRef.get(refKey);
+            if (!parent) {
+                if (amount > 0) {
+                    throw new BadRequestException(`Không tìm thấy đơn mua ${code || id}`);
+                }
+                continue;
+            }
             const order = locked.get(parent.id);
-            if (!order) continue;
+            if (!order) {
+                if (amount > 0) {
+                    throw new BadRequestException(`Không tìm thấy đơn mua ${code || id}`);
+                }
+                continue;
+            }
             if (amount > 0 && (order.status === POStatus.CANCELLED || order.status === POStatus.DRAFT)) {
                 throw new BadRequestException(
                     `Không thể ghi nhận thanh toán cho đơn mua ${order.po_code || order.id} ở trạng thái ${order.status}`,
                 );
             }
-            order.paid_amount = Math.max(0, Number(order.paid_amount || 0) + amount);
-            await repo.save(order);
+            const amountCents = Math.round(Number(amount || 0) * 100);
+            const nextParentCents = Math.max(0, Math.round(Number(order.paid_amount || 0) * 100) + amountCents);
+            order.paid_amount = nextParentCents / 100;
+
             const children = parent.child_pos ?? [];
             const childRows = children
                 .map(child => locked.get(child.id))
-                .filter((row): row is PurchaseOrder => Boolean(row));
+                .filter((row): row is PurchaseOrder => Boolean(row))
+                .sort((a, b) => Number(a.id) - Number(b.id));
+
             if (order.type === POType.POOLED && childRows.length > 0) {
-                const scale = Number.isInteger(amount) ? 1 : 100;
-                const totalUnits = Math.round(Math.abs(amount) * scale);
-                const sign = Math.sign(amount);
-                const sumChildTotals = childRows.reduce((s, r) => s + Math.max(0, Number(r.total_amount || 0)), 0);
-                const baseTotal = sumChildTotals > 0 ? sumChildTotals : Number(order.total_amount || 0);
-                let remainingUnits = totalUnits;
-                for (let i = 0; i < childRows.length; i += 1) {
-                    const row = childRows[i];
-                    const isLast = i === childRows.length - 1;
-                    let shareUnits: number;
-                    if (isLast) {
-                        shareUnits = remainingUnits;
-                    } else {
-                        const ratio = baseTotal > 0 ? Math.max(0, Number(row.total_amount || 0)) / baseTotal : 1 / childRows.length;
-                        shareUnits = Math.min(remainingUnits, Math.round(totalUnits * ratio));
-                        remainingUnits -= shareUnits;
+                const appliedChildSplits: { po_id: number; poCode: string; amount: number }[] = [];
+                if (Array.isArray(childAllocations) && childAllocations.length > 0) {
+                    for (const row of childRows) {
+                        const match = childAllocations.find(
+                            c => (c.id !== undefined && Number(c.id) === Number(row.id)) || (c.code && c.code === row.po_code),
+                        );
+                        if (!match) continue;
+                        const deltaCents = Math.round(Number(match.amount || 0) * 100);
+                        const nextChildCents = Math.max(0, Math.round(Number(row.paid_amount || 0) * 100) + deltaCents);
+                        row.paid_amount = nextChildCents / 100;
+                        await repo.save(row);
+                        appliedChildSplits.push({
+                            po_id: row.id,
+                            poCode: row.po_code,
+                            amount: deltaCents / 100,
+                        });
                     }
-                    const nextPaid = Number(row.paid_amount || 0) + sign * (shareUnits / scale);
-                    row.paid_amount = Math.max(0, scale === 1 ? Math.round(nextPaid) : Math.round(nextPaid * 100) / 100);
-                    await repo.save(row);
+                } else {
+                    const shares = distributePooledPaymentCents(amountCents, childRows, Number(order.total_amount || 0));
+                    for (const share of shares) {
+                        const row = childRows.find(r => r.id === share.po_id);
+                        if (!row) continue;
+                        const nextChildCents = Math.max(0, Math.round(Number(row.paid_amount || 0) * 100) + share.cents);
+                        row.paid_amount = nextChildCents / 100;
+                        await repo.save(row);
+                        appliedChildSplits.push({
+                            po_id: row.id,
+                            poCode: row.po_code,
+                            amount: share.cents / 100,
+                        });
+                    }
                 }
+                const sumChildCents = childRows.reduce((s, r) => s + Math.round(Number(r.paid_amount || 0) * 100), 0);
+                order.paid_amount = sumChildCents / 100;
+                childAllocationsByRef.set(refKey, appliedChildSplits);
             }
+            await repo.save(order);
         }
+        return { childAllocationsByRef };
     }
 
     async updatePayment(poCode: string, amount: number, manager?: EntityManager) {
