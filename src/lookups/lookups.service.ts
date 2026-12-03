@@ -10,6 +10,7 @@ import { Category } from '../categories/category.entity';
 import { Material } from '../materials/material.entity';
 import { Project } from '../projects/entities/project.entity';
 import { Task } from '../tasks/task.entity';
+import { Warehouse, WarehouseItemType, WarehouseType } from '../inventory/entities/warehouse.entity';
 
 export interface UserLookupItem {
   id: number;
@@ -23,6 +24,7 @@ export interface ProductLookupItem {
   sku: string;
   name: string;
   unit: string;
+  category: string | null;
 }
 
 export interface CustomerLookupItem {
@@ -40,7 +42,13 @@ export interface SupplierLookupItem {
 
 export interface WarehouseLookupItem {
   id: string;
+  code: string;
   name: string;
+  type?: string;
+  allowed_types?: WarehouseItemType[];
+  color?: string | null;
+  is_system?: boolean;
+  is_active?: boolean;
 }
 
 export interface EmployeeLookupItem {
@@ -59,6 +67,7 @@ export interface MaterialLookupItem {
   code: string;
   name: string;
   unit: string;
+  category: string | null;
 }
 
 export interface ProjectLookupItem {
@@ -73,13 +82,6 @@ export interface ProjectTaskLookupItem {
   id: number;
   title: string;
 }
-
-const WAREHOUSES: WarehouseLookupItem[] = [
-  { id: 'KHO_TP', name: 'Kho thành phẩm' },
-  { id: 'KHO_BTP', name: 'Kho bán thành phẩm' },
-  { id: 'KHO_NPL', name: 'Kho nguyên phụ liệu' },
-  { id: 'KHO_LOI', name: 'Kho hàng lỗi' },
-];
 
 function resolveTake(q?: string, limit?: number): number {
   const hasQuery = Boolean(q && q.trim());
@@ -116,6 +118,8 @@ export class LookupsService {
     private readonly projectRepo: Repository<Project>,
     @InjectRepository(Task)
     private readonly taskRepo: Repository<Task>,
+    @InjectRepository(Warehouse)
+    private readonly warehouseRepo: Repository<Warehouse>,
   ) {}
 
   async getUsers(q?: string, limit?: number): Promise<UserLookupItem[]> {
@@ -144,7 +148,7 @@ export class LookupsService {
     const take = resolveTake(q, limit);
     const qb = this.productRepo
       .createQueryBuilder('p')
-      .select(['p.id', 'p.sku', 'p.name', 'p.unit'])
+      .select(['p.id', 'p.sku', 'p.name', 'p.unit', 'p.category'])
       .where('p.is_active = :active', { active: true });
 
     if (q && q.trim()) {
@@ -161,6 +165,7 @@ export class LookupsService {
       sku: p.sku,
       name: p.name,
       unit: p.unit || 'cái',
+      category: p.category || null,
     }));
   }
 
@@ -215,18 +220,55 @@ export class LookupsService {
     }));
   }
 
-  async getWarehouses(q?: string, limit?: number): Promise<WarehouseLookupItem[]> {
+  async getWarehouses(
+    q?: string,
+    limit?: number,
+    includeInactive: boolean = false,
+    includeSample: boolean = false,
+  ): Promise<WarehouseLookupItem[]> {
     const take = resolveTake(q, limit);
-    let list = WAREHOUSES;
-    if (q && q.trim()) {
-      const term = q.trim().toLowerCase();
-      list = list.filter(
-        (w) =>
-          w.name.toLowerCase().includes(term) ||
-          w.id.toLowerCase().includes(term),
-      );
+    const qb = this.warehouseRepo
+      .createQueryBuilder('w')
+      .select([
+        'w.id',
+        'w.code',
+        'w.name',
+        'w.type',
+        'w.allowed_types',
+        'w.color',
+        'w.is_system',
+        'w.is_active',
+        'w.sort_order',
+      ]);
+
+    if (!includeInactive) {
+      qb.andWhere('w.is_active = :active', { active: true });
     }
-    return list.slice(0, take);
+    if (!includeSample) {
+      qb.andWhere('w.type != :sampleType', { sampleType: WarehouseType.SAMPLE });
+    }
+    if (q && q.trim()) {
+      qb.andWhere('(w.name ILIKE :q OR w.code ILIKE :q)', {
+        q: `%${q.trim()}%`,
+      });
+    }
+
+    qb.orderBy('w.is_system', 'DESC')
+      .addOrderBy('w.sort_order', 'ASC')
+      .addOrderBy('w.name', 'ASC')
+      .take(take);
+
+    const warehouses = await qb.getMany();
+    return warehouses.map((w) => ({
+      id: w.code,
+      code: w.code,
+      name: w.name,
+      type: w.type,
+      allowed_types: w.allowed_types,
+      color: w.color,
+      is_system: w.is_system,
+      is_active: w.is_active,
+    }));
   }
 
   async getEmployees(q?: string, limit?: number): Promise<EmployeeLookupItem[]> {
@@ -271,7 +313,7 @@ export class LookupsService {
     const take = resolveTake(q, limit);
     const qb = this.materialRepo
       .createQueryBuilder('m')
-      .select(['m.id', 'm.code', 'm.name', 'm.unit']);
+      .select(['m.id', 'm.code', 'm.name', 'm.unit', 'm.category', 'm.material_type']);
 
     if (q && q.trim()) {
       qb.where('(m.name ILIKE :q OR m.code ILIKE :q)', {
@@ -286,6 +328,7 @@ export class LookupsService {
       code: m.code || '',
       name: m.name,
       unit: m.unit || 'cái',
+      category: m.category || m.material_type || null,
     }));
   }
 

@@ -252,7 +252,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
       const invService = new InventoryService(
         unused, unused, unused, unused, unused, unused, unused, unused, unused, unused,
         deliveryRepoWrapper as any, unused, unused, unused, unused, unused, financeMock as any, unused,
-        sourceService,
+        undefined, sourceService,
       );
 
       let histId = 900;
@@ -262,7 +262,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         quantity: qty,
       }) as any);
 
-      await invService.confirmStockExport(20, 'KHO_TP', 'kho_user');
+      await invService.confirmStockExport(20, ' KHO_TP ', 'kho_user');
 
       // 2 SO items x 2 combo components = 4 allocation rows
       expect(repos.allocations).toHaveLength(4);

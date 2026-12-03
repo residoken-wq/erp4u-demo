@@ -11,6 +11,7 @@ import { Category } from '../categories/category.entity';
 import { Material } from '../materials/material.entity';
 import { Project } from '../projects/entities/project.entity';
 import { Task } from '../tasks/task.entity';
+import { Warehouse } from '../inventory/entities/warehouse.entity';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { Task } from '../tasks/task.entity';
       Material,
       Project,
       Task,
+      Warehouse,
     ]),
   ],
   controllers: [LookupsController],

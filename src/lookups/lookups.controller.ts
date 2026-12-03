@@ -36,8 +36,18 @@ export class LookupsController {
   }
 
   @Get('warehouses')
-  getWarehouses(@Query('q') q?: string, @Query('limit') limit?: string) {
-    return this.lookupsService.getWarehouses(q, limit ? Number(limit) : undefined);
+  getWarehouses(
+    @Query('q') q?: string,
+    @Query('limit') limit?: string,
+    @Query('includeInactive') includeInactive?: string,
+    @Query('includeSample') includeSample?: string,
+  ) {
+    return this.lookupsService.getWarehouses(
+      q,
+      limit ? Number(limit) : undefined,
+      includeInactive === 'true',
+      includeSample === 'true',
+    );
   }
 
   @Get('employees')

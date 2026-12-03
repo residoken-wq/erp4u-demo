@@ -29,6 +29,9 @@ import { SalesReturnStockLine } from '../sales/sales-return-stock-line.entity';
 import { StockHistory } from '../inventory/stock-history.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { ShippingCarrier } from '../inventory/entities/shipping-carrier.entity';
+import { Warehouse } from '../inventory/entities/warehouse.entity';
+import { InventoryVoucher } from '../inventory/entities/inventory-voucher.entity';
+import { InventoryVoucherItem } from '../inventory/entities/inventory-voucher-item.entity';
 
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
@@ -38,10 +41,14 @@ import { SampleTransaction } from '../inventory/samples/sample-transaction.entit
 import { SampleTransactionItem } from '../inventory/samples/sample-transaction-item.entity';
 import { GoodsIssue } from '../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
+import { ProductionOrderReceiptAllocation } from '../inventory/entities/production-order-receipt-allocation.entity';
+import { ProductionOrderIssueAllocation } from '../inventory/entities/production-order-issue-allocation.entity';
 import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
 
 import { ProductionOrder } from '../production/entities/production-order.entity';
+import { ProductionConsumption } from '../production/entities/production-consumption.entity';
+import { ProductionConsumptionItem } from '../production/entities/production-consumption-item.entity';
 import { WorkOrder } from '../production/work-order.entity';
 import { WorkOrderStep } from '../production/work-order-step.entity';
 import { OutsourcingAssignment } from '../production/entities/outsourcing-assignment.entity';
@@ -156,9 +163,9 @@ export const CORE_ENTITIES = [
   PriceList, PriceListRule, SalesOrderVersion, SalesTarget,
   SalesIssueAllocation, SalesReturnStockLine,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
-  StockHistory, InventoryStock, ShippingCarrier, SampleTransaction, SampleTransactionItem,
-  GoodsIssue, GoodsIssueItem, SupplierStock, SupplierTransaction,
-  ProductionOrder, WorkOrder, WorkOrderStep, OutsourcingAssignment,
+  StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
+  GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
+  ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
   Transaction, TransactionCategory,
   Task, TaskTimeLog, Notification,

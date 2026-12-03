@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
+import { Index, Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
 import { GoodsIssueItem } from './goods-issue-item.entity';
 import { PurchaseOrder } from '../../purchasing/entities/purchase-order.entity';
 import { Supplier } from '../../suppliers/supplier.entity';
@@ -21,6 +21,7 @@ export enum GoodsIssueStatus {
 }
 
 @Entity('goods_issues')
+@Index('IDX_goods_issues_production_order_id', ['production_order_id'])
 export class GoodsIssue {
     @PrimaryGeneratedColumn()
     id: number;
@@ -70,4 +71,7 @@ export class GoodsIssue {
 
     @CreateDateColumn() created_at: Date;
     @UpdateDateColumn() updated_at: Date;
+
+    @Column({ type: 'integer', nullable: true })
+    production_order_id: number | null;
 }
