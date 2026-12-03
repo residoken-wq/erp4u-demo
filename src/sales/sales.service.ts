@@ -40,6 +40,11 @@ import { buildPortalQuoteUrl } from '../common/utils/url.util';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission, assertAnyPermission } from '../auth/rbac-assert.helper';
+import {
+    ExportComponentSnapshotInput,
+    PosExportLineInput,
+    SalesReturnSourceService,
+} from './sales-return-source.service';
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
@@ -116,6 +121,8 @@ export class SalesService {
         private readonly permCache?: PermissionCacheService,
         @Optional()
         private readonly dataSource?: DataSource,
+        @Optional()
+        private readonly salesReturnSourceService?: SalesReturnSourceService,
     ) { }
 
 
@@ -433,6 +440,7 @@ export class SalesService {
                 customerId = null;
             }
 
+            const posExportComponentsByIdx: ExportComponentSnapshotInput[][] = [];
             // Deduct stock in KHO_TP and check available stock (physical - approved_booking_stock - non-expired TEMPORARY bookings)
             const tempBookingsMap = allowNegative
                 ? new Map<number, number>()
@@ -457,6 +465,7 @@ export class SalesService {
 
             for (const itemData of orderItemsData) {
                 const prod = itemData.product;
+                const capturedComponents: ExportComponentSnapshotInput[] = [];
                 if (prod.product_type === 'COMBO') {
                     const components = await this.productsService.getComboComponents(prod.sku);
                     for (const comp of components) {
@@ -467,10 +476,19 @@ export class SalesService {
                                 reqQty,
                                 `Sản phẩm combo thành phần ${comp.child_product.name || comp.child_product.sku}`,
                             );
-                            await this.inventoryService.adjustStock(
+                            const history = await this.inventoryService.adjustStock(
                                 'EXPORT', 'PRODUCT', comp.child_product.id, reqQty,
                                 'POS-CHECKOUT', `Bán lẻ POS Combo ${prod.sku}`, 'KHO_TP', actor?.username || 'POS', manager
                             );
+                            capturedComponents.push({
+                                componentProductId: comp.child_product.id,
+                                componentSku: comp.child_product.sku || prod.sku,
+                                isComboComponent: true,
+                                comboRatio: Number(comp.quantity),
+                                componentQuantity: reqQty,
+                                componentUnitCostHint: Number(comp.child_product.cost_price || 0),
+                                stockHistoryId: (history as any)?.id ?? null,
+                            });
                         }
                     }
                 } else {
@@ -479,11 +497,21 @@ export class SalesService {
                         itemData.quantity,
                         `Sản phẩm ${prod.name || prod.sku}`,
                     );
-                    await this.inventoryService.adjustStock(
+                    const history = await this.inventoryService.adjustStock(
                         'EXPORT', 'PRODUCT', prod.id, itemData.quantity,
                         'POS-CHECKOUT', `Bán lẻ POS`, 'KHO_TP', actor?.username || 'POS', manager
                     );
+                    capturedComponents.push({
+                        componentProductId: prod.id,
+                        componentSku: prod.sku,
+                        isComboComponent: false,
+                        comboRatio: 1,
+                        componentQuantity: itemData.quantity,
+                        componentUnitCostHint: Number(prod.cost_price || 0),
+                        stockHistoryId: (history as any)?.id ?? null,
+                    });
                 }
+                posExportComponentsByIdx.push(capturedComponents);
             }
 
             const orderCode = await this.generateOrderCode('SO');
@@ -520,8 +548,30 @@ export class SalesService {
                 subtotal: item.subtotal,
                 position: item.position,
             }));
-            await manager.getRepository(SalesOrderItem).save(orderItems);
-            savedOrder.items = orderItems;
+            const savedOrderItems = await manager.getRepository(SalesOrderItem).save(orderItems);
+            savedOrder.items = savedOrderItems;
+
+            if (this.salesReturnSourceService) {
+                const posExportLines: PosExportLineInput[] = orderItemsData
+                    .map((itemData, idx) => ({
+                        salesOrderItemId: savedOrderItems?.[idx]?.id ?? orderItems[idx]?.id,
+                        sku: itemData.sku,
+                        soldQuantity: Number(itemData.quantity),
+                        productId: itemData.product?.id,
+                        soldUnitCost: Number(itemData.product?.cost_price || 0),
+                        warehouseCode: 'KHO_TP',
+                        components: posExportComponentsByIdx[idx] || [],
+                    }))
+                    .filter((l) => l.components.length > 0 && l.productId);
+
+                if (posExportLines.length > 0) {
+                    await this.salesReturnSourceService.recordPosExport(manager, {
+                        orderId: savedOrder.id,
+                        orderCode: savedOrder.order_code,
+                        lines: posExportLines,
+                    });
+                }
+            }
 
             // Transactions
             const nowStr = new Date().toISOString().split('T')[0];
