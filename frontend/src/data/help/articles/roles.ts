@@ -4,7 +4,7 @@ import type { HelpTopic } from '../types';
 
 function permissionTable(view: string, write: string, approve: string) {
     const rows = [['Xem', view], ['Ghi', write], ['Duyệt hoặc xác nhận', approve]];
-    return createElement('table', null,
+    const table = createElement('table', { style: { minWidth: 320 } },
         createElement('thead', null,
             createElement('tr', null,
                 createElement('th', { scope: 'col' }, 'Thao tác'),
@@ -18,6 +18,12 @@ function permissionTable(view: string, write: string, approve: string) {
             ),
         )),
     );
+    return createElement('div', {
+        role: 'region',
+        'aria-label': 'Bảng quyền thao tác',
+        tabIndex: 0,
+        style: { maxWidth: '100%', overflowX: 'auto' },
+    }, table);
 }
 
 // HEAD metadata is outside this worktree. See KH-C13 status Q1.
