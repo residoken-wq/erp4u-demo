@@ -604,7 +604,7 @@ export class HrService {
         return this.assessmentRepo.findOne({
             where: { candidate_id: candidateId },
             relations: ['candidate'],
-            order: { created_at: 'DESC' }
+            order: { created_at: 'DESC', id: 'DESC' }
         });
     }
 
@@ -663,7 +663,7 @@ export class HrService {
             throw new ConflictException('Assessment is no longer pending');
         }
 
-        return this.evaluateAssessment(assessment.id); // Auto evaluate after submit
+        return { success: true, status: AssessmentStatus.SUBMITTED };
     }
 
     async evaluateAssessment(assessmentId: number) {
@@ -673,6 +673,14 @@ export class HrService {
         });
 
         if (!assessment) throw new NotFoundException('Assessment not found');
+        if (assessment.status === AssessmentStatus.PENDING) {
+            throw new ConflictException('Assessment has not been submitted');
+        }
+
+        if (!this.aiService) {
+            this.logger.debug('AI service not available, skipping evaluateAssessment');
+            return assessment;
+        }
 
         const job = assessment.candidate.job_post;
 
@@ -694,30 +702,47 @@ You MUST return ONLY a valid JSON object in this structure:
 }
 `;
 
-        if (!this.aiService) {
-            this.logger.debug('AI service not available, skipping evaluateAssessment');
-            return;
-        }
-
         const feedback = await this.aiService.evaluateAssessment(prompt);
-        
         if (feedback) {
+            await this.assessmentRepo.update(assessmentId, { ai_feedback: feedback });
             assessment.ai_feedback = feedback;
-            assessment.status = AssessmentStatus.EVALUATED;
-            await this.assessmentRepo.save(assessment);
-
-            const score = feedback?.score;
-            if (score !== undefined) {
-                // AI evaluation only stores score and marks as ASSESSED (pending HR review).
-                // AI NEVER autonomously schedules interviews or rejects candidates.
-                await this.candidateRepo.update(assessment.candidate_id, {
-                    overall_score: score,
-                    status: CandidateStatus.ASSESSED
-                });
-            }
         }
-        
         return assessment;
+    }
+
+    async confirmAssessment(assessmentId: number, score: number) {
+        if (!Number.isFinite(score) || score < 0 || score > 10) {
+            throw new BadRequestException('Official score must be a number between 0 and 10');
+        }
+        return this.assessmentRepo.manager.transaction(async manager => {
+            const assessments = manager.getRepository(Assessment);
+            const candidates = manager.getRepository(Candidate);
+            const assessment = await assessments.findOneBy({ id: assessmentId });
+            if (!assessment) throw new NotFoundException('Assessment not found');
+
+            const latest = await assessments.findOne({
+                where: { candidate_id: assessment.candidate_id },
+                order: { created_at: 'DESC', id: 'DESC' },
+            });
+            if (latest?.id !== assessmentId) {
+                throw new ConflictException('Only the latest assessment can be confirmed');
+            }
+            const confirmed = await assessments.update(
+                { id: assessmentId, status: AssessmentStatus.SUBMITTED },
+                { status: AssessmentStatus.EVALUATED },
+            );
+            if (confirmed.affected !== 1) {
+                throw new ConflictException('Assessment is no longer awaiting confirmation');
+            }
+            const updated = await candidates.update(
+                { id: assessment.candidate_id, status: CandidateStatus.ASSESSMENT_SENT },
+                { overall_score: score, status: CandidateStatus.ASSESSED },
+            );
+            if (updated.affected !== 1) {
+                throw new ConflictException('Candidate is no longer awaiting assessment');
+            }
+            return assessments.findOne({ where: { id: assessmentId }, relations: ['candidate'] });
+        });
     }
 
     async approveInterview(assessmentId: number, user: any, scheduleData?: any) {
@@ -754,10 +779,10 @@ You MUST return ONLY a valid JSON object in this structure:
 
         // Notify candidate of the scheduled interview
         const portalUrl = this.getCandidatePortalUrl(assessment.candidate.portal_token);
-        const score = assessment.candidate.overall_score ?? assessment.ai_feedback?.score ?? 0;
+        const score = assessment.candidate.overall_score;
         const html = `
             <h2>Chúc mừng ${assessment.candidate.name},</h2>
-            <p>Bài đánh giá của bạn (Điểm: ${score}/10) đã đạt yêu cầu!</p>
+            <p>Bài đánh giá của bạn${score == null ? '' : ` (Điểm: ${score}/10)`} đã đạt yêu cầu!</p>
             <p>Chúng tôi đã lên lịch phỏng vấn vào lúc <strong>${scheduledDate.toLocaleString('vi-VN')}</strong>.</p>
             <p>Vui lòng truy cập Portal Ứng Viên để xem chi tiết lịch hẹn phỏng vấn.</p>
             <a href="${portalUrl}" style="padding:10px 20px; background:#0056b3; color:white; text-decoration:none; border-radius:5px; display:inline-block; margin-top:10px;">Xem lịch phỏng vấn</a>
@@ -800,17 +825,12 @@ You MUST return ONLY a valid JSON object in this structure:
             status: CandidateStatus.REJECTED
         });
 
-        const feedback = assessment.ai_feedback;
-        const score = assessment.candidate.overall_score ?? feedback?.score ?? 0;
-        const pros = (feedback?.pros || []).map((p: string) => `<li>${p}</li>`).join('');
-        const cons = (feedback?.cons || []).map((c: string) => `<li>${c}</li>`).join('');
+        const score = assessment.candidate.overall_score;
 
         const html = `
             <h2>Chào ${assessment.candidate.name},</h2>
             <p>Cảm ơn bạn đã hoàn thành bài đánh giá năng lực tại ERP4U.</p>
-            <p>Sau khi xem xét kỹ lưỡng, kết quả bài test của bạn (Điểm: <strong>${score}/10</strong>) chưa đạt yêu cầu cho vị trí này.</p>
-            ${pros ? `<p><strong>Điểm mạnh:</strong></p><ul>${pros}</ul>` : ''}
-            ${cons ? `<p><strong>Cần cải thiện:</strong></p><ul>${cons}</ul>` : ''}
+            <p>Sau khi xem xét kỹ lưỡng, kết quả bài test của bạn${score == null ? '' : ` (Điểm: <strong>${score}/10</strong>)`} chưa đạt yêu cầu cho vị trí này.</p>
             <p>Chúng tôi hy vọng sẽ có cơ hội hợp tác cùng bạn trong tương lai. ERP4U luôn chào đón bạn ứng tuyển lại các vị trí phù hợp khác.</p>
             <p style="color:#888; font-size:12px; margin-top:20px;">Trân trọng,<br/>Phòng Nhân sự — ERP4U</p>
         `;
@@ -851,7 +871,15 @@ You MUST return ONLY a valid JSON object in this structure:
 
         return this.aiService.generateRecruitmentQuestions(
             candidate.job_post?.description || '',
-            candidate.cv_url || ''
+            candidate.cv_url || '',
+            {
+                name: candidate.name,
+                phone: candidate.phone || undefined,
+                email: candidate.email || undefined,
+                address: typeof candidate.extra_info?.address === 'string' ? candidate.extra_info.address : undefined,
+                cccd: typeof candidate.extra_info?.cccd === 'string' ? candidate.extra_info.cccd : undefined,
+                dateOfBirth: typeof candidate.extra_info?.date_of_birth === 'string' ? candidate.extra_info.date_of_birth : undefined,
+            },
         );
     }
 
@@ -1027,7 +1055,7 @@ You MUST return ONLY a valid JSON object in this structure:
         review.status = ReviewStatus.SUBMITTED;
         review.submitted_at = new Date();
 
-        // Use AI to generate feedback
+        // Submission is a user action; AI only supplies optional feedback.
         const isSelf = review.reviewer_id === review.reviewee_id;
         const prompt = `
         Bạn là một chuyên gia Nhân sự. Dựa vào các câu hỏi và câu trả lời đánh giá 360 độ sau đây của nhân viên ${review.reviewee.full_name} (${isSelf ? 'Tự đánh giá' : 'Đồng nghiệp đánh giá'}), hãy đưa ra:
@@ -1042,15 +1070,17 @@ You MUST return ONLY a valid JSON object in this structure:
 
         if (!this.aiService) {
             this.logger.debug('AI service not available, using default review feedback');
-            review.ai_feedback = "Đã ghi nhận kết quả đánh giá.";
+            review.ai_feedback = 'Đã ghi nhận kết quả đánh giá.';
             return this.employeeReviewRepo.save(review);
         }
 
         try {
             const result = await this.aiService.evaluateAssessment(prompt);
-            review.ai_feedback = result?.feedback_markdown || "Đã ghi nhận kết quả đánh giá.";
+            review.ai_feedback = typeof result?.feedback_markdown === 'string' && result.feedback_markdown
+                ? result.feedback_markdown
+                : 'Đã ghi nhận kết quả đánh giá.';
         } catch (e) {
-            review.ai_feedback = "Đã ghi nhận kết quả đánh giá.";
+            review.ai_feedback = 'Đã ghi nhận kết quả đánh giá.';
         }
 
         return this.employeeReviewRepo.save(review);

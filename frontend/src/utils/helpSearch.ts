@@ -1,5 +1,5 @@
 import type { PackageKey } from '../config/packages';
-import type { HelpTopic } from '../data/help/types';
+import type { HelpTopic, KnowledgeVideoItem, RoleCategory } from '../data/help/types';
 import { hasPermission, type UserWithPermissions } from './permissions.ts';
 
 export interface HelpSearchContext {
@@ -52,6 +52,21 @@ export function resolveHelpTopic(topics: readonly HelpTopic[], id: string, ctx: 
     return topic && canViewHelpTopic(topic, ctx) ? topic : undefined;
 }
 
+export function searchKnowledgeMedia(
+    items: readonly KnowledgeVideoItem[],
+    query: string,
+    category: RoleCategory,
+    canViewTopic?: (id: string) => boolean
+): KnowledgeVideoItem[] {
+    const words = normalizeHelpSearch(query).split(' ');
+    return items.filter(item => {
+        if (item.topicId && canViewTopic && !canViewTopic(item.topicId)) return false;
+        if (category !== 'ALL' && item.category !== category) return false;
+        const fields = [item.title, item.description, ...item.keySteps].map(normalizeHelpSearch);
+        return words.every(word => fields.some(value => value.includes(word)));
+    });
+}
+
 export function getRelatedHelpTopics(topic: HelpTopic, topics: readonly HelpTopic[], ctx: HelpSearchContext): HelpTopic[] {
     const seen = new Set([topic.id]);
     const related: HelpTopic[] = [];
@@ -67,4 +82,20 @@ export function getRelatedHelpTopics(topic: HelpTopic, topics: readonly HelpTopi
 
 export function helpArticlePath(id: string): string {
     return `/help/${encodeURIComponent(id)}`;
+}
+
+export function getHelpArticleRequest(
+    topics: readonly HelpTopic[],
+    articleId: string | undefined,
+    search: string,
+    hash: string,
+    ctx: HelpSearchContext,
+) {
+    const requestedId = articleId ?? new URLSearchParams(search).get('article');
+    const topic = requestedId === null ? undefined : resolveHelpTopic(topics, requestedId, ctx);
+    return {
+        requestedId,
+        topic,
+        redirect: topic && topic.id !== articleId ? helpArticlePath(topic.id) + hash : undefined,
+    };
 }

@@ -193,6 +193,17 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       expect(res.success).toBe(true);
       expect(mockReceiptRepo.delete).toHaveBeenCalledWith(4);
     });
+
+    it.each([POStatus.CANCELLED, POStatus.COMPLETED])(
+      'blocks createDraftReceipt when linked PO is %s',
+      async (poStatus) => {
+        mockPoRepo.findOne.mockResolvedValue({ id: 55, status: poStatus });
+        await expect(
+          service.createDraftReceipt({ po_id: 55, items: [{ material_id: 1, quantity: 5 }] }),
+        ).rejects.toThrow(BadRequestException);
+        expect(mockReceiptRepo.save).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('S5: GoodsIssue update, link-po, confirm, delivered, delete', () => {
