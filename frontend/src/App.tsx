@@ -63,6 +63,7 @@ const PriceListsPage = React.lazy(() => import('./pages/PriceListPage'));
 const UsersPage = React.lazy(() => import('./pages/UsersPage'));
 const UserGroupsPage = React.lazy(() => import('./pages/UserGroupsPage'));
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
+const PasswordResetPage = React.lazy(() => import('./pages/PasswordResetPage'));
 const ActivatePage = React.lazy(() => import('./pages/ActivatePage'));
 const InventoryPage = React.lazy(() => import('./pages/InventoryPage'));
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
@@ -194,6 +195,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Check Token & Load Permissions
     useEffect(() => {
+        if (/^\/(?:forgot-password|reset-password)\/?$/i.test(window.location.pathname)) return;
         const token = localStorage.getItem('token');
         const userStr = localStorage.getItem('user');
 
@@ -506,6 +508,8 @@ const AppShell: React.FC<AppShellProps> = ({
             )}
             <Routes>
                 <Route path="/login" element={!isAuthenticated ? <LoginPage /> : <Navigate to="/" />} />
+                <Route path="/forgot-password" element={<PasswordResetPage key="forgot" mode="forgot" />} />
+                <Route path="/reset-password" element={<PasswordResetPage key="reset" mode="reset" />} />
                 <Route path="/activate" element={<ActivatePage />} />
                 <Route path="/portal/quote/:uuid" element={<PortalQuotePage />} />
                 <Route path="/portal/po/:uuid" element={<PortalPurchasePage />} />

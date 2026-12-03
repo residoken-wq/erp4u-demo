@@ -115,7 +115,7 @@ export class EmailService {
         }
     }
 
-    private async createTransporter(resolved?: Awaited<ReturnType<EmailService['getResolvedSmtpConfig']>>) {
+    private async createTransporter(resolved?: Awaited<ReturnType<EmailService['getResolvedSmtpConfig']>>, confidential = false) {
         const cfg = resolved ?? (await this.getResolvedSmtpConfig());
 
         if (cfg.host && cfg.port && cfg.user && cfg.pass) {
@@ -124,10 +124,36 @@ export class EmailService {
                 port: cfg.port,
                 secure: cfg.secure,
                 auth: { user: cfg.user, pass: cfg.pass },
+                ...(confidential ? { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000 } : {}),
             });
         }
 
         return null;
+    }
+
+    async isSmtpConfigured(): Promise<boolean> {
+        if (this.demoModeService.isDemoMode()) return false;
+        const { host, port, user, pass } = await this.getResolvedSmtpConfig();
+        return Boolean(host && port && user && pass);
+    }
+
+    async sendConfidentialMail(to: string, subject: string, text: string): Promise<void> {
+        if (this.demoModeService.isDemoMode()) return;
+        const cfg = await this.getResolvedSmtpConfig();
+        const transporter = await this.createTransporter(cfg, true);
+        if (!transporter) return;
+        try {
+            await transporter.sendMail({
+                from: { name: cfg.fromName, address: cfg.fromEmail },
+                to: [{ name: '', address: to }],
+                subject,
+                text,
+                disableFileAccess: true,
+                disableUrlAccess: true,
+            });
+        } catch {
+            this.logger.warn('Confidential email delivery failed');
+        }
     }
 
     async testConnection(to: string): Promise<{ success: boolean; message: string }> {
