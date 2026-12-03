@@ -4,8 +4,9 @@ import { BadRequestException } from '@nestjs/common';
 import { Customer } from '../../customers/customer.entity';
 import { InventoryStock } from '../../inventory/inventory-stock.entity';
 import { SalesOrder } from '../sales-order.entity';
-import { SalesOrderItem } from '../sales-order-item.entity';
+import { SalesOrderItem, BookingStatus } from '../sales-order-item.entity';
 import { Transaction } from '../../finance/transaction.entity';
+import { Product } from '../../products/product.entity';
 
 describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   let service: SalesService;
@@ -445,6 +446,120 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       await expect(service.posCheckout(dtoWithTooLongId as any)).rejects.toThrow(
         /client_request_id không hợp lệ/i,
       );
+    });
+  });
+
+  describe('R4: POS available stock excludes approved and active temporary bookings', () => {
+    it('blocks checkout when physical - approved_booking_stock - non-expired TEMPORARY bookings is insufficient, and shows clear breakdown', async () => {
+      const futureDate = new Date(Date.now() + 86400_000);
+      const pastDate = new Date(Date.now() - 86400_000);
+
+      mockInventoryService.getStockQuantity.mockResolvedValue(10); // physical = 10
+      mockProductsService.findOne.mockResolvedValue({
+        id: 101,
+        sku: 'SKU-101',
+        name: 'Sản phẩm Booking',
+        base_price: 50000,
+        product_type: 'STANDARD',
+        approved_booking_stock: 6, // approved = 6
+      });
+      mockItemRepo.find = jest.fn().mockResolvedValue([
+        // active temporary booking = 2
+        {
+          id: 1,
+          product_id: 101,
+          booking_status: BookingStatus.TEMPORARY,
+          booked_quantity: 2,
+          booking_expires_at: futureDate,
+          order: { id: 10, status: SalesOrderStatus.SO_PENDING },
+        },
+        // expired temporary booking = 5 (should NOT count)
+        {
+          id: 2,
+          product_id: 101,
+          booking_status: BookingStatus.TEMPORARY,
+          booked_quantity: 5,
+          booking_expires_at: pastDate,
+          order: { id: 11, status: SalesOrderStatus.SO_PENDING },
+        },
+        // cancelled order temporary booking = 4 (should NOT count)
+        {
+          id: 3,
+          product_id: 101,
+          booking_status: BookingStatus.TEMPORARY,
+          booked_quantity: 4,
+          booking_expires_at: futureDate,
+          order: { id: 12, status: SalesOrderStatus.CANCELLED },
+        },
+      ]);
+
+      // Available = 10 - 6 - 2 = 2; requesting 3 should fail
+      await expect(
+        service.posCheckout({
+          items: [{ product_id: 101, sku: 'SKU-101', quantity: 3 }],
+          payments: [{ method: 'CASH', amount: 150000 }],
+          client_request_id: 'REQ-R4-BLOCK',
+        }),
+      ).rejects.toThrow(/Tồn vật lý: 10.*Đã duyệt booking: 6.*Booking tạm còn hạn: 2.*Khả dụng: 2.*Cần: 3/);
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+
+      // Requesting 2 (<= available 2) should succeed
+      const okOrder = await service.posCheckout({
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 2 }],
+        payments: [{ method: 'CASH', amount: 100000 }],
+        client_request_id: 'REQ-R4-OK',
+      });
+      expect(okOrder.status).toBe(SalesOrderStatus.COMPLETED);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks available stock for COMBO components including active temporary bookings on the component', async () => {
+      const futureDate = new Date(Date.now() + 86400_000);
+      const childProd = {
+        id: 201,
+        sku: 'CHILD-201',
+        name: 'Thành phần A',
+        product_type: 'STANDARD',
+        approved_booking_stock: 4,
+      };
+      mockProductsService.findOne.mockResolvedValue({
+        id: 301,
+        sku: 'COMBO-301',
+        name: 'Combo Test',
+        base_price: 100000,
+        product_type: 'COMBO',
+      });
+      mockProductsService.getComboComponents.mockResolvedValue([
+        { child_product: childProd, quantity: 2 },
+      ]);
+      mockInventoryService.getStockQuantity.mockResolvedValue(10); // physical = 10
+      mockItemRepo.find = jest.fn().mockResolvedValue([
+        {
+          id: 9,
+          product_id: 201,
+          booking_status: BookingStatus.TEMPORARY,
+          booked_quantity: 4,
+          booking_expires_at: futureDate,
+          order: { id: 20, status: SalesOrderStatus.DEPOSITED },
+        },
+      ]);
+      // Component available = 10 - 4 - 4 = 2; 2 combos need 4 -> fail
+      const origGetRepo = mockManager.getRepository;
+      mockManager.getRepository = jest.fn((entity: any) => {
+        if (entity === Product) {
+          return { findOne: jest.fn().mockResolvedValue(childProd) };
+        }
+        return origGetRepo(entity);
+      });
+
+      await expect(
+        service.posCheckout({
+          items: [{ product_id: 301, sku: 'COMBO-301', quantity: 2 }],
+          payments: [{ method: 'CASH', amount: 200000 }],
+          client_request_id: 'REQ-R4-COMBO-BLOCK',
+        }),
+      ).rejects.toThrow(/Thành phần A.*Khả dụng: 2.*Cần: 4/);
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
     });
   });
 });

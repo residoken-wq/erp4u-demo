@@ -22,7 +22,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
             label: 'Mở danh sách Đơn Hàng (SO)',
             path: '/orders'
         },
-        topicId: 'sales-easyinvoice'
+        topicId: 'SAL-023'
     },
     {
         id: 'video-mrp-nesting',

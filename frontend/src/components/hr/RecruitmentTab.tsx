@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Tabs, Table, Button, Tag, Space, Modal, Form, Input, Select, DatePicker, Switch, message, Tooltip, Typography, Alert, Drawer, Divider, Card, Badge, Spin, Progress, Popconfirm } from 'antd';
+import { Tabs, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, Switch, message, Tooltip, Typography, Alert, Drawer, Divider, Card, Badge, Spin, Progress, Popconfirm } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, SendOutlined, CalendarOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
 import RichTextEditor from '../common/RichTextEditor';
+import usePermission from '../../hooks/usePermission';
 
 const { TabPane } = Tabs;
 const { TextArea } = Input;
 const { Paragraph, Text } = Typography;
 
 const RecruitmentTab: React.FC = () => {
+    const { canUpdate } = usePermission('HR');
     const [activeKey, setActiveKey] = useState('jobs');
     
     // States
@@ -26,6 +28,8 @@ const RecruitmentTab: React.FC = () => {
     const [editingQuestionIndex, setEditingQuestionIndex] = useState<number | null>(null);
     const [candidateDetailVisible, setCandidateDetailVisible] = useState(false);
     const [candidateDetail, setCandidateDetail] = useState<any>(null);
+    const [assessmentAction, setAssessmentAction] = useState<'evaluate' | 'confirm' | null>(null);
+    const [officialScore, setOfficialScore] = useState<number | null>(null);
     
     const [selectedCandidate, setSelectedCandidate] = useState<any>(null);
     const [aiLoading, setAiLoading] = useState(false);
@@ -193,6 +197,7 @@ const RecruitmentTab: React.FC = () => {
     };
 
     const openCandidateDetail = async (record: any) => {
+        setOfficialScore(null);
         setSelectedCandidate(record);
         setCandidateDetailVisible(true);
         setCandidateDetail(null);
@@ -201,6 +206,36 @@ const RecruitmentTab: React.FC = () => {
             setCandidateDetail(res.data);
         } catch (e) {
             message.error('Lỗi khi tải chi tiết đánh giá');
+        }
+    };
+
+    const handleEvaluateAssessment = async () => {
+        setAssessmentAction('evaluate');
+        try {
+            const { data } = await api.post(`/hr/recruitment/assessments/${candidateDetail.id}/evaluate`);
+            setCandidateDetail(data);
+            if (!data.ai_feedback) message.info('Chưa có gợi ý từ AI.');
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi khi lấy gợi ý từ AI');
+        } finally {
+            setAssessmentAction(null);
+        }
+    };
+
+    const handleConfirmAssessment = async () => {
+        if (officialScore === null || officialScore < 0 || officialScore > 10) return;
+        setAssessmentAction('confirm');
+        try {
+            const { data } = await api.put(`/hr/recruitment/assessments/${candidateDetail.id}`, {
+                overall_score: officialScore,
+            });
+            setCandidateDetail(data);
+            message.success('Đã xác nhận điểm chính thức');
+            loadCandidates();
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi khi xác nhận điểm chính thức');
+        } finally {
+            setAssessmentAction(null);
         }
     };
 
@@ -291,7 +326,7 @@ const RecruitmentTab: React.FC = () => {
                             { title: 'Tên', dataIndex: 'name', key: 'name' },
                             { title: 'Ngày tạo', dataIndex: 'applied_at', key: 'applied_at', render: val => val ? dayjs(val).format('DD/MM/YYYY HH:mm') : '-' },
                             { title: 'Vị trí', key: 'job', render: (_, record) => record.job_post?.title },
-                            { title: 'Score', dataIndex: 'overall_score', key: 'score', render: val => val ? <Tag color={val >= 7 ? 'green' : 'red'}>{val}</Tag> : '-' },
+                            { title: 'Điểm chính thức', dataIndex: 'overall_score', key: 'score', render: val => val != null ? <Tag color={val >= 7 ? 'green' : 'red'}>{val}</Tag> : '-' },
                             { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: val => <Tag color="geekblue">{val}</Tag> },
                             { title: 'Nguồn', dataIndex: 'source', key: 'source' },
                             { title: 'CV', dataIndex: 'cv_url', key: 'cv', render: val => val ? <a href={val} target="_blank" rel="noreferrer">Xem CV</a> : '-' },
@@ -323,10 +358,8 @@ const RecruitmentTab: React.FC = () => {
                                         <Tooltip title="Lên lịch PV">
                                             <Button size="small" type="text" icon={<CalendarOutlined />} onClick={() => { setSelectedCandidate(record); interviewForm.resetFields(); setInterviewModalVisible(true); }} />
                                         </Tooltip>
-                                        {['ASSESSED', 'INTERVIEW_SCHEDULED', 'HIRED', 'REJECTED'].includes(record.status) && (
-                                            <Tooltip title="Xem kết quả AI">
-                                                <Button size="small" type="text" onClick={() => openCandidateDetail(record)}>🤖</Button>
-                                            </Tooltip>
+                                        {['ASSESSMENT_SENT', 'ASSESSED', 'INTERVIEW_SCHEDULED', 'HIRED', 'REJECTED'].includes(record.status) && (
+                                            <Button size="small" type="text" onClick={() => openCandidateDetail(record)}>Xem bài đánh giá</Button>
                                         )}
                                     </Space>
                                 )
@@ -436,7 +469,7 @@ const RecruitmentTab: React.FC = () => {
             >
                 <Alert message="Sẽ tạo 1 link Portal riêng cho ứng viên và thay đổi trạng thái thành 'Đã Gửi Bài Test'" type="info" showIcon style={{marginBottom: 16}} />
                 <Button type="dashed" block style={{marginBottom: 16}} loading={aiLoading} onClick={handleGenerateAIQuestions} icon={!aiLoading ? <span style={{fontSize: 16}}>🤖</span> : undefined}>
-                    {aiLoading ? 'AI đang tạo câu hỏi và tiêu chí chấm điểm... vui lòng chờ' : '🤖 AI Tạo Câu Hỏi & Tiêu Chí Chấm Điểm (Dựa theo JD & CV)'}
+                    {aiLoading ? 'AI đang tạo câu hỏi và tiêu chí chấm điểm...' : 'Gợi ý câu hỏi và tiêu chí chấm điểm bằng AI'}
                 </Button>
                 {aiLoading && <Progress percent={99.9} status="active" showInfo={false} strokeColor={{ from: '#108ee9', to: '#87d068' }} style={{marginBottom: 16, marginTop: -8}} />}
                 
@@ -532,61 +565,68 @@ const RecruitmentTab: React.FC = () => {
                             {selectedCandidate.cv_url && <div><a href={selectedCandidate.cv_url} target="_blank" rel="noreferrer">📎 Xem CV</a></div>}
                         </div>
                         <div className="flex gap-4">
-                            <div><strong>Trạng thái:</strong> <Tag color="geekblue">{selectedCandidate.status}</Tag></div>
-                            <div><strong>Điểm Đánh Giá:</strong> {selectedCandidate.overall_score ? <Tag color={selectedCandidate.overall_score >= 7 ? 'green' : 'red'}>{selectedCandidate.overall_score}</Tag> : '-'}</div>
+                            <div><strong>Trạng thái:</strong> <Tag color="geekblue">{candidateDetail?.candidate?.status ?? selectedCandidate.status}</Tag></div>
+                            <div><strong>Điểm chính thức:</strong> {candidateDetail?.candidate?.overall_score ?? selectedCandidate.overall_score ?? '—'}</div>
                         </div>
                     </div>
                 )}
 
                 {candidateDetail ? (
                     <>
+                        {candidateDetail.status === 'PENDING' && <Alert message="Ứng viên chưa nộp bài đánh giá." type="info" showIcon />}
+                        {canUpdate && candidateDetail.status === 'SUBMITTED' && (
+                            <Space wrap style={{ marginBottom: 16 }}>
+                                <Button loading={assessmentAction === 'evaluate'} disabled={assessmentAction === 'confirm'} onClick={handleEvaluateAssessment}>
+                                    Đánh giá bằng AI
+                                </Button>
+                                {candidateDetail.candidate?.status === 'ASSESSMENT_SENT' && (
+                                    <>
+                                        <InputNumber aria-label="Điểm chính thức" placeholder="Điểm (0–10)" min={0} max={10} precision={2}
+                                            value={officialScore} onChange={setOfficialScore} disabled={assessmentAction !== null} />
+                                        <Button type="primary" loading={assessmentAction === 'confirm'}
+                                            disabled={officialScore === null || assessmentAction === 'evaluate'} onClick={handleConfirmAssessment}>
+                                            Xác nhận điểm chính thức
+                                        </Button>
+                                    </>
+                                )}
+                            </Space>
+                        )}
+                        {canUpdate && candidateDetail.candidate?.status === 'ASSESSED' && (
+                            <div style={{ marginBottom: 16 }}>
+                                <Space wrap>
+                                    <Popconfirm
+                                        title="Xác nhận mời phỏng vấn?"
+                                        description="Tạo lịch phỏng vấn và gửi email mời cho ứng viên."
+                                        onConfirm={handleApproveInterview}
+                                        okText="Xác nhận"
+                                        cancelText="Hủy"
+                                    >
+                                        <Button type="primary" size="small" icon={<CheckCircleOutlined />}>
+                                            Xác nhận & Mời PV
+                                        </Button>
+                                    </Popconfirm>
+                                    <Popconfirm
+                                        title="Xác nhận từ chối ứng viên?"
+                                        description="Cập nhật trạng thái Từ chối và gửi email thông báo cho ứng viên."
+                                        onConfirm={handleRejectAssessment}
+                                        okText="Từ chối"
+                                        cancelText="Hủy"
+                                        okButtonProps={{ danger: true }}
+                                    >
+                                        <Button danger size="small" icon={<CloseCircleOutlined />}>
+                                            Từ chối
+                                        </Button>
+                                    </Popconfirm>
+                                </Space>
+                            </div>
+                        )}
                         {candidateDetail.ai_feedback && (
                             <Card
-                                title={
-                                    <Space wrap>
-                                        <span>🤖 Đánh giá từ AI</span>
-                                        <Tag color="purple">Gợi ý của AI — cần HR xác nhận</Tag>
-                                    </Space>
-                                }
-                                extra={
-                                    (selectedCandidate?.status === 'ASSESSED' || candidateDetail?.candidate?.status === 'ASSESSED') ? (
-                                        <Space wrap>
-                                            <Popconfirm
-                                                title="Xác nhận mời phỏng vấn?"
-                                                description="Tạo lịch phỏng vấn và gửi email mời cho ứng viên."
-                                                onConfirm={handleApproveInterview}
-                                                okText="Xác nhận"
-                                                cancelText="Hủy"
-                                            >
-                                                <Button type="primary" size="small" icon={<CheckCircleOutlined />}>
-                                                    Xác nhận & Mời PV
-                                                </Button>
-                                            </Popconfirm>
-                                            <Popconfirm
-                                                title="Xác nhận từ chối ứng viên?"
-                                                description="Cập nhật trạng thái Từ chối và gửi email thông báo cho ứng viên."
-                                                onConfirm={handleRejectAssessment}
-                                                okText="Từ chối"
-                                                cancelText="Hủy"
-                                                okButtonProps={{ danger: true }}
-                                            >
-                                                <Button danger size="small" icon={<CloseCircleOutlined />}>
-                                                    Từ chối
-                                                </Button>
-                                            </Popconfirm>
-                                        </Space>
-                                    ) : null
-                                }
+                                title="Gợi ý của AI — cần người duyệt"
                                 size="small"
                                 style={{ marginBottom: 16, background: '#f8fafc' }}
                             >
-                                <Alert
-                                    message="Gợi ý của AI — cần HR xác nhận"
-                                    description="AI chỉ đóng vai trò phân tích bài làm và gợi ý đánh giá. Quyết định mời phỏng vấn hoặc từ chối ứng viên bắt buộc do nhân sự (HR) xem xét và phê duyệt."
-                                    type="info"
-                                    showIcon
-                                    style={{ marginBottom: 16 }}
-                                />
+                                <div className="mb-4"><strong>Điểm gợi ý:</strong> {candidateDetail.ai_feedback.score ?? '—'} / 10</div>
                                 <div className="grid grid-cols-2 gap-4 mb-4">
                                     <div>
                                         <strong>Đề xuất AI: </strong> 
@@ -619,7 +659,11 @@ const RecruitmentTab: React.FC = () => {
                         {candidateDetail.questions_json && candidateDetail.answers_json && (
                             <Card title="📝 Bài Test Đánh Giá" size="small">
                                 {candidateDetail.questions_json.map((q: any, i: number) => {
-                                    const answer = candidateDetail.answers_json?.find((a: any) => String(a.question_id) === String(q.id))?.answer_text;
+                                    const answer = candidateDetail.answers_json.find((a: any) =>
+                                        a.question_id != null && q.id != null && String(a.question_id) === String(q.id)
+                                    )?.answer_text ?? (candidateDetail.answers_json[i]?.question === q.question
+                                        ? candidateDetail.answers_json[i].answer_text
+                                        : undefined);
                                     return (
                                         <div key={i} className="mb-6 pb-6 border-b border-gray-100 last:border-0 last:mb-0 last:pb-0">
                                             <div className="font-medium mb-2"><span className="text-gray-500">Câu {i + 1} ({q.max_score}đ):</span> {q.question}</div>

@@ -341,8 +341,8 @@ const InventoryPage: React.FC = () => {
             await api.post(`/inventory/deliveries/${id}/confirm`, { warehouse: 'KHO_TP' });
             message.success('Đã xác nhận xuất kho');
             fetchData();
-        } catch (e) {
-            message.error('Lỗi xác nhận xuất kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi xác nhận xuất kho');
         }
     };
 

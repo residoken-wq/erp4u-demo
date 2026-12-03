@@ -24,7 +24,12 @@ interface Props {
 
 const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidAmount, customerName, customerId, orderStatus, order, onSuccess }) => {
     const canCreateCredit = usePermission('SALES', 'create');
-    const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
+    const financePermissions = usePermission('FINANCE');
+    const isCancelled = orderStatus === 'CANCELLED';
+    const isCompleted = orderStatus === 'COMPLETED';
+    const canCreate = financePermissions.canCreate && !isCancelled;
+    const canUpdate = financePermissions.canUpdate && !isCancelled;
+    const canDelete = financePermissions.canDelete && !isCancelled && !isCompleted;
     const [history, setHistory] = useState<any[]>([]);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -158,12 +163,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const handleConfirmPayment = async (transactionId: number) => {
         if (!canUpdate) return;
         try {
-            await api.put(`/finance/transactions/${transactionId}`, { status: 'COMPLETED' });
+            await api.put(`/finance/transactions/${transactionId}/approve`, {});
             message.success('Đã xác nhận thu tiền thành công!');
             await fetchHistory();
             onSuccess();
-        } catch (error) {
-            message.error('Lỗi khi xác nhận thanh toán!');
+        } catch (error: any) {
+            message.error(error.response?.data?.message || 'Lỗi khi xác nhận thanh toán!');
         }
     };
 
@@ -397,7 +402,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                             <Tooltip title="Xem QR VietQR">
                                                 <Button size="small" icon={<QrcodeOutlined />} onClick={() => showQR(r)} />
                                             </Tooltip>
-                                            {canUpdate && <Tooltip title="Sửa thanh toán nháp">
+                                            {canUpdate && !isCompleted && <Tooltip title="Sửa thanh toán nháp">
                                                 <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEdit(r)} />
                                             </Tooltip>}
                                             {canUpdate && <Tooltip title="Xác nhận đã thu">
@@ -432,12 +437,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     },
                     {
                         title: 'Chứng từ', render: (r: any) => {
-                            const isOrderCompleted = orderStatus === 'COMPLETED';
+                            const canEditAttachments = canUpdate && r.status !== 'COMPLETED';
                             return (
                                 <AttachmentUpload
                                     value={r.attachments || []}
-                                    allowDelete={canUpdate && !isOrderCompleted}
-                                    allowUpload={canUpdate}
+                                    allowDelete={canEditAttachments && !isCompleted}
+                                    allowUpload={canEditAttachments}
                                     maxFiles={5}
                                     onChange={(newFiles) => handleUpdateAttachments(r.id, newFiles)}
                                 />

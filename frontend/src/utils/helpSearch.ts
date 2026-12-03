@@ -1,5 +1,5 @@
 import type { PackageKey } from '../config/packages';
-import type { HelpTopic } from '../data/help/types';
+import type { HelpTopic, KnowledgeVideoItem, RoleCategory } from '../data/help/types';
 import { hasPermission, type UserWithPermissions } from './permissions.ts';
 
 export interface HelpSearchContext {
@@ -50,6 +50,21 @@ export function searchHelpTopics(topics: readonly HelpTopic[], query: string, ct
 export function resolveHelpTopic(topics: readonly HelpTopic[], id: string, ctx: HelpSearchContext): HelpTopic | undefined {
     const topic = topics.find(item => item.id === id) ?? topics.find(item => item.legacyId === id);
     return topic && canViewHelpTopic(topic, ctx) ? topic : undefined;
+}
+
+export function searchKnowledgeMedia(
+    items: readonly KnowledgeVideoItem[],
+    query: string,
+    category: RoleCategory,
+    canViewTopic?: (id: string) => boolean
+): KnowledgeVideoItem[] {
+    const words = normalizeHelpSearch(query).split(' ');
+    return items.filter(item => {
+        if (item.topicId && canViewTopic && !canViewTopic(item.topicId)) return false;
+        if (category !== 'ALL' && item.category !== category) return false;
+        const fields = [item.title, item.description, ...item.keySteps].map(normalizeHelpSearch);
+        return words.every(word => fields.some(value => value.includes(word)));
+    });
 }
 
 export function getRelatedHelpTopics(topic: HelpTopic, topics: readonly HelpTopic[], ctx: HelpSearchContext): HelpTopic[] {

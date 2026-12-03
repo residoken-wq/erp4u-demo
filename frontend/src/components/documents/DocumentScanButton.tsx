@@ -1,12 +1,23 @@
-import React, { useRef, useState } from 'react';
-import { Button, Upload, Progress, Modal, message, Typography, theme } from 'antd';
-import { ScanOutlined, LoadingOutlined, UploadOutlined } from '@ant-design/icons';
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, Progress, Modal, Tooltip, message, Typography, theme } from 'antd';
+import { ScanOutlined, LoadingOutlined } from '@ant-design/icons';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { usePermission } from '../../hooks/usePermission';
 import useMobile from '../../hooks/useMobile';
 import { PackageKey } from '../../config/packages';
-import { uploadScanDocument, DocumentScanResponse } from './documentScanApi';
-import { validateScanFile } from './documentScanTransformers';
+import {
+  uploadScanDocument,
+  getDocumentOcrConfig,
+  DocumentScanResponse,
+  DocumentOcrConfig,
+} from './documentScanApi';
+import {
+  validateScanFile,
+  resolveDocumentScanState,
+  evaluateSelectedScanFile,
+  hasUserGivenOcrConsent,
+} from './documentScanTransformers';
+import OcrConsentModal from './OcrConsentModal';
 
 const { Text } = Typography;
 
@@ -37,9 +48,42 @@ export const DocumentScanButton: React.FC<DocumentScanButtonProps> = ({
 
   const [uploading, setUploading] = useState<boolean>(false);
   const [progress, setProgress] = useState<number>(0);
+  const [ocrConfig, setOcrConfig] = useState<DocumentOcrConfig | null>(null);
+  const [configLoading, setConfigLoading] = useState<boolean>(true);
+  const [consentModalOpen, setConsentModalOpen] = useState<boolean>(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
 
-  // Chỉ hiện khi gói AI bật và user có quyền create module đó
-  if (!isEnabled(PackageKey.AI) || !perms.canCreate) {
+  const canRender = isEnabled(PackageKey.AI) && perms.canCreate;
+
+  useEffect(() => {
+    if (!canRender) {
+      setConfigLoading(false);
+      return;
+    }
+    let active = true;
+    setConfigLoading(true);
+    getDocumentOcrConfig()
+      .then((cfg) => {
+        if (active) setOcrConfig(cfg);
+      })
+      .catch(() => {
+        if (active) setOcrConfig({ enabled: false, xml_local_enabled: false, available: false });
+      })
+      .finally(() => {
+        if (active) setConfigLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canRender]);
+
+  // Chỉ hiện khi gói AI bật, user có quyền create module đó và backend có gói AI (không 404)
+  const scanState = resolveDocumentScanState(ocrConfig, {
+    loading: configLoading,
+    isMobile,
+  });
+
+  if (!canRender || !scanState.visible) {
     return null;
   }
 
@@ -53,14 +97,7 @@ export const DocumentScanButton: React.FC<DocumentScanButtonProps> = ({
     await processFile(file);
   };
 
-  const processFile = async (file: File) => {
-    // 1. Kiểm tra kích thước và loại file client-side (≤ 10 MB, ảnh/PDF/XML)
-    const validation = validateScanFile(file);
-    if (!validation.valid) {
-      message.error(validation.error);
-      return;
-    }
-
+  const uploadValidatedFile = async (file: File) => {
     setUploading(true);
     setProgress(0);
 
@@ -79,31 +116,82 @@ export const DocumentScanButton: React.FC<DocumentScanButtonProps> = ({
     }
   };
 
+  const processFile = async (file: File) => {
+    // 1. Kiểm tra kích thước và loại file client-side (≤ 10 MB, ảnh/PDF/XML)
+    const validation = validateScanFile(file);
+    if (!validation.valid) {
+      message.error(validation.error);
+      return;
+    }
+
+    // 2. Kiểm tra cờ OCR của tenant và xác nhận đồng ý trước khi gửi ảnh/PDF
+    const decision = evaluateSelectedScanFile(file, ocrConfig, hasUserGivenOcrConsent());
+    if (decision.action === 'block') {
+      message.warning(decision.message || 'Tính năng đọc ảnh/PDF bằng AI (OCR) đang tắt.');
+      return;
+    }
+    if (decision.action === 'require_consent') {
+      setPendingFile(file);
+      setConsentModalOpen(true);
+      return;
+    }
+
+    await uploadValidatedFile(file);
+  };
+
+  const buttonNode = (
+    <Button
+      type={buttonType}
+      icon={uploading ? <LoadingOutlined /> : icon}
+      loading={uploading}
+      disabled={scanState.disabled || uploading}
+      onClick={() => fileInputRef.current?.click()}
+      style={{
+        borderRadius: 8,
+        borderColor: scanState.disabled ? undefined : token.colorPrimary,
+        color: scanState.disabled || buttonType === 'primary' ? undefined : token.colorPrimary,
+        ...style,
+      }}
+    >
+      {uploading ? `Đang đọc (${progress}%)` : buttonText}
+    </Button>
+  );
+
   return (
     <>
       <input
         type="file"
         ref={fileInputRef}
         style={{ display: 'none' }}
-        accept={isMobile ? 'image/*,application/pdf,.xml' : 'image/jpeg,image/png,image/webp,image/heic,application/pdf,.xml,text/xml'}
-        capture={isMobile ? 'environment' : undefined}
+        accept={scanState.accept}
+        capture={scanState.capture}
         onChange={handleFileChange}
       />
 
-      <Button
-        type={buttonType}
-        icon={uploading ? <LoadingOutlined /> : icon}
-        loading={uploading}
-        onClick={() => fileInputRef.current?.click()}
-        style={{
-          borderRadius: 8,
-          borderColor: token.colorPrimary,
-          color: buttonType === 'primary' ? undefined : token.colorPrimary,
-          ...style,
+      {!scanState.ocrEnabled ? (
+        <Tooltip title={scanState.tooltip}>
+          <span style={{ display: 'inline-block' }}>{buttonNode}</span>
+        </Tooltip>
+      ) : (
+        buttonNode
+      )}
+
+      <OcrConsentModal
+        open={consentModalOpen}
+        consentNotice={scanState.consentNotice}
+        onConsent={() => {
+          setConsentModalOpen(false);
+          const fileToUpload = pendingFile;
+          setPendingFile(null);
+          if (fileToUpload) {
+            uploadValidatedFile(fileToUpload);
+          }
         }}
-      >
-        {uploading ? `Đang đọc (${progress}%)` : buttonText}
-      </Button>
+        onCancel={() => {
+          setConsentModalOpen(false);
+          setPendingFile(null);
+        }}
+      />
 
       {/* Uploading progress modal */}
       <Modal
