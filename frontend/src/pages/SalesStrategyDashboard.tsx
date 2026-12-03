@@ -1,3 +1,4 @@
+import SalesTargetEditor from '../components/sales/SalesTargetEditor';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Row, Col, Card, Statistic, Table, Button, Select, DatePicker, Tag, Progress, Spin, Empty, Space, message, Popconfirm, Input, Tooltip } from 'antd';
 import {
@@ -287,17 +288,17 @@ const SalesStrategyDashboard: React.FC = () => {
                                     <div style={{ marginBottom: 12 }}>
                                         <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>💰 Doanh số</div>
                                         <Progress percent={revPct} strokeColor={revPct >= 80 ? '#10b981' : '#f59e0b'} size="small" />
-                                        <div style={{ fontSize: 11, color: '#888' }}>{fmtVND(rep.actualRevenue)} / {rep.targetRevenue > 0 ? fmtVND(rep.targetRevenue) : 'Chưa set'}</div>
+                                        <div style={{ fontSize: 11, color: '#888' }}>{fmtVND(rep.actualRevenue)} / {rep.hasTarget ? fmtVND(rep.targetRevenue) : 'Chưa đặt'}</div>
                                     </div>
                                     <div style={{ marginBottom: 12 }}>
                                         <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>🎯 Lead mới</div>
                                         <Progress percent={leadPct} strokeColor="#3b82f6" size="small" />
-                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.newLeads} / {rep.targetLeads > 0 ? rep.targetLeads : 'N/A'}</div>
+                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.newLeads} / {rep.hasTarget ? rep.targetLeads : 'Chưa đặt'}</div>
                                     </div>
                                     <div>
                                         <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>📞 Hoạt động</div>
                                         <Progress percent={actPct} strokeColor="#8b5cf6" size="small" />
-                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.activities} / {rep.targetActivities > 0 ? rep.targetActivities : 'N/A'}</div>
+                                        <div style={{ fontSize: 11, color: '#888' }}>{rep.activities} / {rep.hasTarget ? rep.targetActivities : 'Chưa đặt'}</div>
                                     </div>
                                     <div style={{ marginTop: 12, textAlign: 'center' }}>
                                         <Tag icon={<ClockCircleOutlined />} color="default">TB {rep.avgDaysToClose} ngày chốt</Tag>
@@ -592,6 +593,12 @@ const SalesStrategyDashboard: React.FC = () => {
                 {HighValueLeads()}
                 {LeadSourceFunnel()}
                 {VelocityAlerts()}
+                {canUpdate && (
+                    <SalesTargetEditor users={users} onSaved={(year, month) => {
+                        const period = dayjs().date(1).year(year).month(month - 1);
+                        setDateRange([period.startOf('month'), period.endOf('month')]);
+                    }} />
+                )}
                 {KpiScorecard()}
                 {RevenueForecast()}
                 {LostDealAnalysis()}

@@ -27,6 +27,8 @@ import { HELP_TOPICS, ROLE_FILTERS } from '../data/help/helpTopicsData';
 import { KNOWLEDGE_MEDIA_LIST } from '../data/help/knowledgeMediaData';
 import type { RoleCategory } from '../data/help/types';
 import { useEntitlements } from '../hooks/useEntitlements';
+import SetupChecklist from '../components/help/SetupChecklist';
+import usePermission from '../hooks/usePermission';
 import type { UserWithPermissions } from '../utils/permissions';
 import { getHelpArticleRequest, getRelatedHelpTopics, helpArticlePath, resolveHelpTopic, searchHelpTopics, type HelpSearchContext } from '../utils/helpSearch';
 import { getHelpSectionAnchor } from '../utils/helpToc';
@@ -41,7 +43,9 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
         user
     }), [isEnabled, loading, user]);
-    const [activeTab, setActiveTab] = useState<'docs' | 'knowledge' | 'changelog' | 'ai'>('docs');
+    const { canView, canUpdate } = usePermission('SYSTEM');
+    const showSetup = !loading && (canView || canUpdate);
+    const [activeTab, setActiveTab] = useState('docs');
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
     const [searchTerm, setSearchTerm] = useState<string>('');
     const [aiInitialQuestion, setAiInitialQuestion] = useState<string | undefined>(undefined);
@@ -133,7 +137,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
             <div style={{ marginBottom: 20 }}>
                 <Tabs
                     activeKey={activeTab}
-                    onChange={key => setActiveTab(key as any)}
+                    onChange={setActiveTab}
                     size="large"
                     tabBarStyle={{
                         background: '#ffffff',
@@ -143,6 +147,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                         marginBottom: 20
                     }}
                     items={[
+                        ...(showSetup ? [{ key: 'setup', label: 'Bắt đầu' }] : []),
                         {
                             key: 'docs',
                             label: (
@@ -184,6 +189,8 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                     ]}
                 />
             </div>
+
+            {activeTab === 'setup' && showSetup && <SetupChecklist user={user} canUpdate={canUpdate} />}
 
             {/* TAB CONTENT 1: DOCUMENTATION & SOPS */}
             {activeTab === 'docs' && (
