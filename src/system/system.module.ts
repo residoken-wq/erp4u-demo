@@ -22,6 +22,7 @@ import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { Customer } from '../customers/customer.entity';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
+import { MaterialsModule } from '../materials/materials.module';
 import { AgentApiController } from './agent-api.controller';
 import { AgentApiService } from './agent-api.service';
 import { SystemSubscriptionController } from './system-subscription.controller';
@@ -46,6 +47,7 @@ import { UsersModule } from '../users/users.module';
         ]),
         AuthModule,
         UsersModule,
+        MaterialsModule,
     ],
     controllers: [SystemController, SystemSubscriptionController, DashboardController, AgentApiController],
     providers: [SystemService, ActivitySubscriber, UserContextService, EmailService, AgentApiService],

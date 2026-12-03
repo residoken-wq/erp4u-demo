@@ -11,6 +11,7 @@ import PfoKanbanBoard from '../components/planning/PfoKanbanBoard';
 import MaterialMatrix from '../components/planning/MaterialMatrix';
 import PfoProcessRouting from '../components/planning/PfoProcessRouting';
 import PendingOrdersTab from '../components/planning/PendingOrdersTab';
+import BookingListTab from '../components/planning/BookingListTab';
 import PfoDetailTabs from '../components/planning/PfoDetailTabs';
 import MaterialDemandDashboard from '../components/planning/MaterialDemandDashboard';
 import ProductDemandDashboard from '../components/planning/ProductDemandDashboard';
@@ -317,6 +318,11 @@ const PlanningPage: React.FC = () => {
                         children: (
                             <PfoKanbanBoard pfos={pfos} onPfoClick={handlePfoClick} onRefresh={fetchData} />
                         )
+                    },
+                    {
+                        key: 'BOOKINGS',
+                        label: 'Booking giữ hàng',
+                        children: <BookingListTab isMobile={isMobile} onReverted={fetchData} />
                     },
                     {
                         key: 'MATERIAL_DEMAND',

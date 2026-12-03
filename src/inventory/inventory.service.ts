@@ -725,6 +725,19 @@ export class InventoryService {
         where: { id: deliveryId },
         relations: ['items', 'sales_order'],
       });
+      const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
+      const hasReleasedApproval = (line: SalesOrderItem) =>
+        line.booking_status === BookingStatus.TEMPORARY || line.booking_status === BookingStatus.EXPIRED;
+      const exportedBefore = orderItems.some(hasReleasedApproval) ? await deliveries.find({
+        where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
+        relations: ['items'],
+      }) : [];
+      const exportedBySkuBefore = new Map<string, number>();
+      for (const { items } of exportedBefore) {
+        for (const item of items) {
+          exportedBySkuBefore.set(item.sku, (exportedBySkuBefore.get(item.sku) ?? 0) + Number(item.quantity));
+        }
+      }
       let totalCogs = 0;
       for (const item of delivery.items) {
         if (!item.sku) continue;
@@ -737,13 +750,25 @@ export class InventoryService {
         try {
           const components = product.components;
           const quantity = Number(item.quantity);
+          const bookingLines = orderItems.filter(line => line.sku === item.sku);
+          let approvedQuantity = quantity;
+          if (bookingLines.some(hasReleasedApproval)) {
+            // A reverted line already released its approved stock. Only consume the
+            // remaining approved quantity from other confirmed lines for this SKU.
+            const confirmed = bookingLines.filter(line => line.booking_status === BookingStatus.CONFIRMED)
+              .reduce((sum, line) => sum + Number(line.booked_quantity || 0), 0);
+            const exported = exportedBySkuBefore.get(item.sku) ?? 0;
+            approvedQuantity = Math.min(quantity, Math.max(0, confirmed - exported));
+            exportedBySkuBefore.set(item.sku, exported + quantity);
+          }
           const stockItems = components?.length
             ? components.flatMap(component => component.child_product
-              ? [{ id: component.child_product.id, quantity: quantity * Number(component.quantity) }]
+              ? [{ id: component.child_product.id, factor: Number(component.quantity) }]
               : [])
-            : [{ id: product.id, quantity }];
+            : [{ id: product.id, factor: 1 }];
 
-          for (const stockItem of stockItems) {
+          for (const { id, factor } of stockItems) {
+            const stockItem = { id, quantity: quantity * factor };
             await this.adjustStock(
               'EXPORT', 'PRODUCT', stockItem.id, stockItem.quantity, delivery.code,
               `Xuất ${item.sku} (Đơn ${order.order_code})`, warehouseCode, updated_by, manager,
@@ -752,9 +777,12 @@ export class InventoryService {
               .update()
               .set({
                 booking_stock: () => 'GREATEST(0, COALESCE(booking_stock, 0) - :quantity)',
-                approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :quantity)',
+                ...(approvedQuantity > 0 && {
+                  approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :approvedQuantity)',
+                }),
               })
               .where('id = :id', stockItem)
+              .setParameter('approvedQuantity', approvedQuantity * factor)
               .execute();
           }
           totalCogs += quantity * Number(product.cost_price || 0);
@@ -766,7 +794,6 @@ export class InventoryService {
       await deliveries.update(deliveryId, { status: 'SHIPPED' });
       delivery.status = 'SHIPPED';
       if (order.status !== SalesOrderStatus.COMPLETED && order.status !== SalesOrderStatus.CANCELLED) {
-        const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
         const exported = await deliveries.find({
           where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
           relations: ['items'],
