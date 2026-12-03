@@ -381,6 +381,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
             code: 'PXK-MANUAL-01',
             type: 'OUTSOURCING',
             status: 'CONFIRMED',
+            supplier_id: 5,
             pfo_id: 5,
             production_order_id: null,
             items: [{ id: 310, material_id: 50, quantity: 120 }],

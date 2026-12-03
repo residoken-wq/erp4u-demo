@@ -39,6 +39,8 @@ import { SampleTransaction } from '../inventory/samples/sample-transaction.entit
 import { SampleTransactionItem } from '../inventory/samples/sample-transaction-item.entity';
 import { GoodsIssue } from '../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
+import { ProductionOrderReceiptAllocation } from '../inventory/entities/production-order-receipt-allocation.entity';
+import { ProductionOrderIssueAllocation } from '../inventory/entities/production-order-issue-allocation.entity';
 import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
 
@@ -159,7 +161,7 @@ export const CORE_ENTITIES = [
   PriceList, PriceListRule, SalesOrderVersion, SalesTarget,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
   StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
-  GoodsIssue, GoodsIssueItem, SupplierStock, SupplierTransaction,
+  GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
   ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
   Transaction, TransactionCategory,

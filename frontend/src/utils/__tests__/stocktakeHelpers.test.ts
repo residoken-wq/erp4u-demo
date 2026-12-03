@@ -1,8 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
   computeStocktakeClientSummary,
+  formatStocktakeScopeCategory,
   parseStocktakeCsv,
 } from '../stocktakeHelpers.ts';
 
@@ -74,5 +76,40 @@ describe('stocktakeHelpers (INV-021)', () => {
       totalCountedQty: 16,
       totalVarianceQty: -7,
     });
+  });
+
+  it('builds category options using category ID as value while keeping name as label and legacy text support (L1)', () => {
+    const options = buildStocktakeCategoryOptions({
+      allowedTypes: ['PRODUCT', 'MATERIAL'],
+      categories: [
+        { id: 20, name: 'Nhóm A' },
+        { id: 21, name: 'Nhóm B' },
+      ],
+      products: [
+        { category: null }, // product only linked via category_id = 20
+        { category: 'Nhóm A' }, // duplicates category id 20 by name -> deduplicated
+        { category: 'Hàng Tồn Cũ' }, // legacy text category not in categories table
+      ],
+      materials: [
+        { category: 'Vải Chính' },
+        { category: 'Nhóm B' },
+      ],
+    });
+
+    assert.deepEqual(options, [
+      { label: 'Hàng Tồn Cũ', value: 'Hàng Tồn Cũ' },
+      { label: 'Nhóm A', value: '20' },
+      { label: 'Nhóm B', value: '21' },
+      { label: 'Vải Chính', value: 'Vải Chính' },
+    ]);
+
+    assert.equal(
+      formatStocktakeScopeCategory('20', [{ id: 20, name: 'Nhóm A' }]),
+      'Nhóm A',
+    );
+    assert.equal(
+      formatStocktakeScopeCategory('Hàng Tồn Cũ', [{ id: 20, name: 'Nhóm A' }]),
+      'Hàng Tồn Cũ',
+    );
   });
 });

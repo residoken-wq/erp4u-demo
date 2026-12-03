@@ -23,6 +23,12 @@ export class GoodsReceipt {
     @Column({ nullable: true })
     po_id: number;
 
+    @Column({ type: 'integer', nullable: true })
+    pfo_id: number | null;
+
+    @Column({ type: 'integer', nullable: true })
+    production_order_id: number | null;
+
     @Column({ type: 'enum', enum: GoodsReceiptStatus, default: GoodsReceiptStatus.DRAFT })
     status: GoodsReceiptStatus;
 

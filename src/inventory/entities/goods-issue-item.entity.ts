@@ -40,6 +40,9 @@ export class GoodsIssueItem {
     @Column('decimal', { precision: 15, scale: 2 })
     quantity: number;
 
+    @Column('decimal', { precision: 15, scale: 2, default: 0 })
+    allocated_quantity: number;
+
     // Phân biệt logic: FABRIC (vải, giao theo đơn) vs ACCESSORY (phụ kiện, giao khoán)
     @Column({ nullable: true })
     material_category: string;

@@ -578,13 +578,20 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       });
 
       expect(res.completedReceipts.map((r) => r.id)).toEqual([78]);
-      // Ensure no loose ILIKE note pattern filter was added
+      // Ensure ID-based filtering (items.production_order_id, r.production_order_id, r.pfo_id, r.po_id) with NO loose ILIKE note filter
       expect(qb.andWhere).toHaveBeenCalledTimes(1);
-      expect(qb.andWhere).toHaveBeenCalledWith('r.po_id IN (:...poIds)', { poIds: [9] });
+      const [whereSql, whereParams] = qb.andWhere.mock.calls[0];
+      expect(whereSql).toContain('items.production_order_id = :productionOrderId');
+      expect(whereSql).toContain('r.po_id IN (:...poIds)');
+      expect(whereSql).not.toContain('ILIKE');
+      expect(whereSql).not.toContain('note');
+      expect(whereParams).toEqual({ productionOrderId: 2, pfoId: 5, poIds: [9] });
 
-      // When order has no POs, returns empty receipts without querying note ILIKE '%LSX-01%'
+      // When order has no POs, still queries strictly by order ID (no note ILIKE '%LSX-01%')
       mockPoRepo.find.mockResolvedValueOnce([]);
+      qb.getMany.mockResolvedValueOnce([]);
       mockReceiptRepo.createQueryBuilder.mockClear();
+      qb.andWhere.mockClear();
       const standalone = await service.findReceiptsAndImportsForProductionOrder({
         productionOrderId: 3,
         productionOrderCode: 'LSX-01',
@@ -593,7 +600,10 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
         excludeReceiptIds: [],
       });
       expect(standalone.completedReceipts).toEqual([]);
-      expect(mockReceiptRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(qb.andWhere).toHaveBeenCalledTimes(1);
+      expect(qb.andWhere.mock.calls[0][0]).not.toContain('ILIKE');
+      expect(qb.andWhere.mock.calls[0][0]).not.toContain('note');
+      expect(qb.andWhere.mock.calls[0][1]).toEqual({ productionOrderId: 3 });
     });
   });
 });

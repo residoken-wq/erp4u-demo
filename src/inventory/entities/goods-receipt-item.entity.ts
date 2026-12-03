@@ -37,8 +37,14 @@ export class GoodsReceiptItem {
     @Column({ nullable: true })
     po_item_id: number;
 
+    @Column({ type: 'integer', nullable: true })
+    production_order_id: number | null;
+
     @Column('decimal', { precision: 15, scale: 2, default: 0 })
     quantity: number; // Quantity received
+
+    @Column('decimal', { precision: 15, scale: 2, default: 0 })
+    allocated_quantity: number;
 
     @Column({ type: 'simple-json', nullable: true })
     packing_data: any;

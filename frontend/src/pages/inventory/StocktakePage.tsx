@@ -40,8 +40,10 @@ import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import {
+  buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
   computeStocktakeClientSummary,
+  formatStocktakeScopeCategory,
   parseStocktakeCsv,
 } from '../../utils/stocktakeHelpers';
 
@@ -144,24 +146,12 @@ const StocktakePage: React.FC = () => {
         ? wh.allowed_types
         : ['PRODUCT', 'MATERIAL'];
 
-    const set = new Set<string>();
-    if (allowed.includes('PRODUCT')) {
-      products.forEach((p) => {
-        if (p.category) set.add(String(p.category).trim());
-      });
-      categories.forEach((c) => {
-        if (c.name) set.add(String(c.name).trim());
-      });
-    }
-    if (allowed.includes('MATERIAL')) {
-      materials.forEach((m) => {
-        if (m.category) set.add(String(m.category).trim());
-      });
-    }
-    return Array.from(set)
-      .filter(Boolean)
-      .sort()
-      .map((c) => ({ label: c, value: c }));
+    return buildStocktakeCategoryOptions({
+      allowedTypes: allowed,
+      categories,
+      products,
+      materials,
+    });
   }, [warehouses, watchCreateWh, products, materials, categories]);
 
   const customItemOptions = useMemo(() => {
@@ -547,7 +537,7 @@ const StocktakePage: React.FC = () => {
             : s === 'MATERIAL'
               ? 'Chỉ NPL'
               : s === 'CATEGORY'
-                ? `Nhóm: ${r.scope_category || ''}`
+                ? `Nhóm: ${formatStocktakeScopeCategory(r.scope_category, categories)}`
                 : s === 'CUSTOM'
                   ? 'Chọn tay'
                   : 'Toàn bộ kho';
