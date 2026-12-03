@@ -1,9 +1,10 @@
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Check, Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { GoodsIssue } from './goods-issue.entity';
 import { Material } from '../../materials/material.entity';
 import { Supplier } from '../../suppliers/supplier.entity';
 
 @Entity('goods_issue_items')
+@Check('CHK_goods_issue_items_allocated', "\"allocated_quantity\" >= 0 AND \"allocated_quantity\" <= \"quantity\"")
 export class GoodsIssueItem {
     @PrimaryGeneratedColumn()
     id: number;
@@ -40,13 +41,13 @@ export class GoodsIssueItem {
     @Column('decimal', { precision: 15, scale: 2 })
     quantity: number;
 
-    @Column('decimal', { precision: 15, scale: 2, default: 0 })
-    allocated_quantity: number;
-
     // Phân biệt logic: FABRIC (vải, giao theo đơn) vs ACCESSORY (phụ kiện, giao khoán)
     @Column({ nullable: true })
     material_category: string;
 
     @Column({ nullable: true })
     note: string;
+
+    @Column('decimal', { precision: 15, scale: 2, default: 0 })
+    allocated_quantity: number;
 }

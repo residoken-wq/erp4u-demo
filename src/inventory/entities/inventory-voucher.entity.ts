@@ -1,4 +1,7 @@
 import {
+  Check,
+  ForeignKey,
+  Unique,
   Entity,
   Column,
   PrimaryGeneratedColumn,
@@ -21,13 +24,22 @@ export enum InventoryVoucherStatus {
 }
 
 @Entity('inventory_vouchers')
-@Index(['voucher_type', 'status'])
-@Index(['warehouse_code'])
+@Unique('UQ_inventory_vouchers_code', ['code'])
+@Unique('UQ_inventory_vouchers_batch_key', ['import_batch_key'])
+@Check('CHK_inventory_vouchers_type', `"voucher_type" IN ('OPENING', 'COUNT')`)
+@Check('CHK_inventory_vouchers_status', `"status" IN ('DRAFT', 'POSTED', 'CANCELLED')`)
+@ForeignKey('Warehouse', ['warehouse_code'], ['code'], {
+  name: 'FK_inventory_vouchers_warehouse',
+  onDelete: 'RESTRICT',
+  onUpdate: 'CASCADE',
+})
+@Index('IDX_inventory_vouchers_type_status', ['voucher_type', 'status'])
+@Index('IDX_inventory_vouchers_warehouse', ['warehouse_code'])
 export class InventoryVoucher {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_inventory_vouchers_id' })
   id: number;
 
-  @Column({ unique: true, length: 64 })
+  @Column({ length: 64 })
   code: string;
 
   @Column({ type: 'varchar', length: 24 })
@@ -42,17 +54,8 @@ export class InventoryVoucher {
   @Column({ type: 'date' })
   effective_date: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true, unique: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   import_batch_key: string | null;
-
-  @Column({ type: 'varchar', length: 24, nullable: true })
-  scope_type: string | null;
-
-  @Column({ type: 'varchar', length: 150, nullable: true })
-  scope_category: string | null;
-
-  @Column({ type: 'timestamp', nullable: true })
-  snapshot_at: Date | null;
 
   @Column({ type: 'text', nullable: true })
   note: string | null;
@@ -65,15 +68,6 @@ export class InventoryVoucher {
 
   @Column({ type: 'varchar', nullable: true })
   updated_by: string | null;
-
-  @Column({ type: 'varchar', nullable: true })
-  counted_by: string | null;
-
-  @Column({ type: 'integer', nullable: true })
-  counted_by_id: number | null;
-
-  @Column({ type: 'timestamp', nullable: true })
-  counted_at: Date | null;
 
   @Column({ type: 'varchar', nullable: true })
   posted_by: string | null;
@@ -92,4 +86,22 @@ export class InventoryVoucher {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  scope_type: string | null;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  scope_category: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  snapshot_at: Date | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  counted_by: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  counted_by_id: number | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  counted_at: Date | null;
 }

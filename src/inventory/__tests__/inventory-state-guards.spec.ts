@@ -584,10 +584,13 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       expect(whereSql).toContain('items.production_order_id = :productionOrderId');
       expect(whereSql).toContain('r.po_id IN (:...poIds)');
       expect(whereSql).not.toContain('ILIKE');
-      expect(whereSql).not.toContain('note');
-      expect(whereParams).toEqual({ productionOrderId: 2, pfoId: 5, poIds: [9] });
+      expect(whereSql).toContain('r.note ~* :legacyOrderCodePattern');
+      expect(whereParams).toEqual({
+        productionOrderId: 2, pfoId: 5, poIds: [9],
+        legacyOrderCodePattern: '(^|[^A-Za-z0-9_-])LSX-01([^A-Za-z0-9_-]|$)',
+      });
 
-      // When order has no POs, still queries strictly by order ID (no note ILIKE '%LSX-01%')
+      // A standalone order uses its ID and the same bounded token matcher.
       mockPoRepo.find.mockResolvedValueOnce([]);
       qb.getMany.mockResolvedValueOnce([]);
       mockReceiptRepo.createQueryBuilder.mockClear();
@@ -602,8 +605,10 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       expect(standalone.completedReceipts).toEqual([]);
       expect(qb.andWhere).toHaveBeenCalledTimes(1);
       expect(qb.andWhere.mock.calls[0][0]).not.toContain('ILIKE');
-      expect(qb.andWhere.mock.calls[0][0]).not.toContain('note');
-      expect(qb.andWhere.mock.calls[0][1]).toEqual({ productionOrderId: 3 });
+      expect(qb.andWhere.mock.calls[0][0]).toContain('r.note ~* :legacyOrderCodePattern');
+      expect(qb.andWhere.mock.calls[0][1]).toEqual({
+        productionOrderId: 3, legacyOrderCodePattern: '(^|[^A-Za-z0-9_-])LSX-01([^A-Za-z0-9_-]|$)',
+      });
     });
   });
 });

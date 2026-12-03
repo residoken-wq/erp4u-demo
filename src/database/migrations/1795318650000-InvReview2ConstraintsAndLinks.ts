@@ -20,7 +20,7 @@ export class InvReview2ConstraintsAndLinks1795318650000 implements MigrationInte
     await queryRunner.query(
       `ALTER TABLE "goods_receipt_items" ` +
         `ADD COLUMN IF NOT EXISTS "production_order_id" integer, ` +
-        `ADD COLUMN IF NOT EXISTS "allocated_quantity" numeric(15,2) NOT NULL DEFAULT 0`,
+        `ADD COLUMN IF NOT EXISTS "allocated_quantity" numeric(15,2) NOT NULL DEFAULT '0'`,
     );
     await queryRunner.query(
       `CREATE INDEX IF NOT EXISTS "IDX_goods_receipt_items_production_order_id" ON "goods_receipt_items" ("production_order_id")`,
@@ -66,7 +66,7 @@ export class InvReview2ConstraintsAndLinks1795318650000 implements MigrationInte
     // 3. C3: Per-line goods issue allocations with unique (production_order_id, goods_issue_item_id)
     await queryRunner.query(
       `ALTER TABLE "goods_issue_items" ` +
-        `ADD COLUMN IF NOT EXISTS "allocated_quantity" numeric(15,2) NOT NULL DEFAULT 0`,
+        `ADD COLUMN IF NOT EXISTS "allocated_quantity" numeric(15,2) NOT NULL DEFAULT '0'`,
     );
     await queryRunner.query(
       `DO $$ BEGIN ` +
@@ -173,19 +173,62 @@ export class InvReview2ConstraintsAndLinks1795318650000 implements MigrationInte
       `WHERE r.id = ro.receipt_id`,
     );
 
-    // 6. C2/C10 backfill: populate receipt allocations from existing completed production_orders
-    await queryRunner.query(
-      `INSERT INTO "production_order_receipt_allocations" ` +
-        `("production_order_id", "goods_receipt_id", "goods_receipt_item_id", "product_id", "allocated_quantity") ` +
-        `SELECT po.id, gri.receipt_id, gri.id, gri.product_id, gri.quantity ` +
-        `FROM "production_orders" po ` +
-        `JOIN "goods_receipt_items" gri ON gri.receipt_id = po.completion_receipt_id AND gri.product_id = po.product_id ` +
-        `WHERE po.completion_receipt_id IS NOT NULL AND gri.quantity > 0 ` +
-        `ON CONFLICT ("production_order_id", "goods_receipt_item_id") DO NOTHING`,
-    );
+    // Backfill only receipt/SKU groups whose known claims fit the received quantity.
+    // The overlap of cumulative quantity ranges splits claims across receipt lines.
+    await queryRunner.query(`
+      WITH claims AS (
+        SELECT id AS order_id, completion_receipt_id AS receipt_id, product_id,
+               actual_received_quantity AS qty
+        FROM production_orders
+        WHERE completion_receipt_id IS NOT NULL
+      ), claim_totals AS (
+        SELECT receipt_id, product_id, SUM(qty) AS qty
+        FROM claims
+        GROUP BY receipt_id, product_id
+        HAVING BOOL_AND(COALESCE(qty > 0, false))
+      ), lines AS (
+        SELECT item.id, item.receipt_id, item.product_id, item.quantity,
+               COALESCE(item.production_order_id, receipt.production_order_id) AS linked_order_id,
+               SUM(item.quantity) OVER (
+                 PARTITION BY item.receipt_id, item.product_id ORDER BY item.id
+               ) AS qty_end
+        FROM goods_receipt_items item
+        JOIN goods_receipts receipt ON receipt.id = item.receipt_id
+        WHERE item.quantity > 0 AND receipt.status = 'COMPLETED'
+      ), capacity AS (
+        SELECT receipt_id, product_id, MAX(qty_end) AS qty
+        FROM lines
+        GROUP BY receipt_id, product_id
+      ), ranges AS (
+        SELECT claims.*,
+               SUM(claims.qty) OVER (
+                 PARTITION BY claims.receipt_id, claims.product_id ORDER BY claims.order_id
+               ) AS qty_end
+        FROM claims
+        JOIN claim_totals USING (receipt_id, product_id)
+        JOIN capacity USING (receipt_id, product_id)
+        WHERE claim_totals.qty <= capacity.qty
+      ), proposed AS (
+        SELECT ranges.order_id, lines.receipt_id, lines.id AS item_id, lines.product_id,
+               lines.linked_order_id,
+               LEAST(ranges.qty_end, lines.qty_end) -
+                 GREATEST(ranges.qty_end - ranges.qty, lines.qty_end - lines.quantity) AS qty
+        FROM ranges JOIN lines USING (receipt_id, product_id)
+      )
+      INSERT INTO production_order_receipt_allocations
+        (production_order_id, goods_receipt_id, goods_receipt_item_id, product_id, allocated_quantity)
+      SELECT order_id, receipt_id, item_id, product_id, qty
+      FROM proposed p
+      WHERE p.qty > 0 AND NOT EXISTS (
+        SELECT 1 FROM proposed other
+        WHERE other.receipt_id = p.receipt_id AND other.product_id = p.product_id
+          AND other.qty > 0 AND other.linked_order_id <> other.order_id
+      )
+      ON CONFLICT (production_order_id, goods_receipt_item_id) DO NOTHING
+    `);
     await queryRunner.query(
       `UPDATE "goods_receipt_items" gri ` +
-      `SET "allocated_quantity" = LEAST(gri.quantity, sub.total_alloc) ` +
+      `SET "allocated_quantity" = sub.total_alloc ` +
       `FROM ( ` +
         `SELECT goods_receipt_item_id, SUM(allocated_quantity) AS total_alloc ` +
         `FROM "production_order_receipt_allocations" ` +

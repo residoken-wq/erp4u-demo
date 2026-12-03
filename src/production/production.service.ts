@@ -12,7 +12,7 @@ import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { PfoQcRecord, QcResult, QcStage } from '../planning/pfo-qc-record.entity';
 import { InventoryService } from '../inventory/inventory.service';
 import { WarehousesService } from '../inventory/warehouses.service';
-import { lockMastersInOrder, lockRowsByIdInOrder, lockStocksInOrder, sortUniqueNumericIds } from '../inventory/inventory-lock.helper';
+import { lockMastersInOrder, lockRowsByIdInOrder, lockStocksInOrder, lockWarehousesInOrder, sortUniqueNumericIds } from '../inventory/inventory-lock.helper';
 import { ProductsService } from '../products/products.service';
 import * as dayjs from 'dayjs';
 
@@ -390,7 +390,7 @@ export class ProductionService {
       const pfoRepo = manager.getRepository(ProductionFulfillmentOrder);
 
       // C3 & C7: Khoá theo thứ tự chuẩn toàn hệ thống:
-      // PFO -> ProductionOrder (tất cả sibling cùng PFO theo id ASC) -> SalesOrder/SalesOrderItem -> GoodsIssue -> Material -> InventoryStock
+      // PFO -> ProductionOrder (tất cả sibling cùng PFO theo id ASC) -> SalesOrder/SalesOrderItem -> GoodsIssue -> Warehouse -> Material -> InventoryStock
       const refOrder = await prodRepo.findOne({ where: { id } });
       if (!refOrder) throw new NotFoundException('Order not found');
 
@@ -400,21 +400,6 @@ export class ProductionService {
           where: { id: refOrder.pfo_id },
           lock: { mode: 'pessimistic_write' },
         });
-        if (lockedPfo?.sales_order_id) {
-          try {
-            await lockRowsByIdInOrder('SalesOrder', [lockedPfo.sales_order_id], manager);
-            const soItemRepo = manager.getRepository('SalesOrderItem');
-            if (soItemRepo && typeof soItemRepo.find === 'function') {
-              await soItemRepo.find({
-                where: { order_id: lockedPfo.sales_order_id },
-                order: { id: 'ASC' },
-                lock: { mode: 'pessimistic_write' },
-              });
-            }
-          } catch {
-            // Ignore in isolated production unit tests without SalesOrder/SalesOrderItem metadata
-          }
-        }
       }
 
       const siblingOrders =
@@ -436,6 +421,21 @@ export class ProductionService {
         lock: { mode: 'pessimistic_write' },
       }));
       if (!order) throw new NotFoundException('Order not found');
+      if (lockedPfo?.sales_order_id) {
+        try {
+          await lockRowsByIdInOrder('SalesOrder', [lockedPfo.sales_order_id], manager);
+          const soItemRepo = manager.getRepository('SalesOrderItem');
+          if (soItemRepo && typeof soItemRepo.find === 'function') {
+            await soItemRepo.find({
+              where: { order_id: lockedPfo.sales_order_id },
+              order: { id: 'ASC' },
+              lock: { mode: 'pessimistic_write' },
+            });
+          }
+        } catch {
+          // Ignore in isolated production unit tests without SalesOrder/SalesOrderItem metadata
+        }
+      }
       if (order.status !== 'PLANNED') {
         throw new BadRequestException('Chỉ có thể bắt đầu lệnh sản xuất ở trạng thái PLANNED');
       }
@@ -580,6 +580,7 @@ export class ProductionService {
       }
 
       if (itemsToIssue.length > 0) {
+        await lockWarehousesInOrder(['KHO_NPL'], manager);
         await lockMastersInOrder(
           itemsToIssue.map((it) => ({ itemType: 'MATERIAL' as const, itemId: it.material_id })),
           manager,
@@ -665,8 +666,8 @@ export class ProductionService {
       : [];
 
     const confirmedIssues =
-      typeof this.inventoryService?.getProductionOrderConfirmedIssues === 'function'
-        ? await this.inventoryService.getProductionOrderConfirmedIssues({
+      typeof this.inventoryService?.getProductionOrderAllocatedIssues === 'function'
+        ? await this.inventoryService.getProductionOrderAllocatedIssues({
             productionOrderId: order.id,
             pfoId: order.pfo_id ?? null,
           })
@@ -926,12 +927,16 @@ export class ProductionService {
           : [];
 
       const alreadyConsumedMap = new Map<number, number>();
+      const consumedByOrder = new Map<number, number>();
       for (const ci of existingConsItems || []) {
         const key = Number(ci.goods_issue_item_id);
         alreadyConsumedMap.set(
           key,
           round2((alreadyConsumedMap.get(key) || 0) + Number(ci.quantity || 0)),
         );
+        if (Number(ci.production_order_id) === Number(order.id)) {
+          consumedByOrder.set(key, round2((consumedByOrder.get(key) || 0) + Number(ci.quantity || 0)));
+        }
       }
 
       const requestedTotalBySource = new Map<number, number>();
@@ -945,10 +950,10 @@ export class ProductionService {
       for (const [giItemId, reqTotal] of requestedTotalBySource.entries()) {
         const source = lockedSourceMap.get(giItemId)!;
         const issuedQty = round2(Number(source.item.quantity || 0));
-        const alreadyConsumed = alreadyConsumedMap.get(giItemId) || 0;
-        const cumulative = round2(alreadyConsumed + reqTotal);
-        if (cumulative > issuedQty) {
-          const remaining = Math.max(0, round2(issuedQty - alreadyConsumed));
+        const alreadyConsumed = consumedByOrder.get(giItemId) || 0;
+        const availableOnLine = round2(Number(source.lineQuantity ?? issuedQty) - (alreadyConsumedMap.get(giItemId) || 0));
+        const remaining = Math.max(0, Math.min(round2(issuedQty - alreadyConsumed), availableOnLine));
+        if (reqTotal > remaining) {
           throw new BadRequestException(
             `Lượng tiêu hao vượt quá lượng đã xuất trên dòng phiếu xuất ${source.issue.code} (#${giItemId}): đã xuất ${issuedQty}, đã ghi tiêu hao ${alreadyConsumed}, còn lại ${remaining}, yêu cầu ${reqTotal}. Vui lòng lập phiếu xuất bổ sung nếu thực tế dùng nhiều hơn.`,
           );
@@ -1428,7 +1433,7 @@ export class ProductionService {
           }
 
           const receiptQty = round2(matchedReceipt.product_quantity);
-          if (parsedExplicitQty !== null && Math.abs(parsedExplicitQty - receiptQty) > 0.01) {
+          if (parsedExplicitQty !== null && parsedExplicitQty !== receiptQty) {
             throw new BadRequestException(
               `Lượng thực nhận (${parsedExplicitQty}) không khớp lượng đã nhập trên phiếu ${matchedReceipt.code} (${receiptQty})`,
             );

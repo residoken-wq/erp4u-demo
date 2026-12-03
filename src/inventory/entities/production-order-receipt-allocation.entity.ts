@@ -1,4 +1,6 @@
 import {
+  Check,
+  ForeignKey,
   Entity,
   Column,
   PrimaryGeneratedColumn,
@@ -11,6 +13,11 @@ import { GoodsReceipt } from './goods-receipt.entity';
 import { GoodsReceiptItem } from './goods-receipt-item.entity';
 
 @Entity('production_order_receipt_allocations')
+@Check('CHK_prod_order_receipt_alloc_qty', `"allocated_quantity" > 0`)
+@ForeignKey('ProductionOrder', ['production_order_id'], ['id'], {
+  name: 'FK_prod_order_receipt_alloc_order',
+  onDelete: 'CASCADE',
+})
 @Index('UQ_prod_order_receipt_alloc', ['production_order_id', 'goods_receipt_item_id'], {
   unique: true,
 })
@@ -18,21 +25,21 @@ import { GoodsReceiptItem } from './goods-receipt-item.entity';
 @Index('IDX_prod_order_receipt_alloc_receipt', ['goods_receipt_id'])
 @Index('IDX_prod_order_receipt_alloc_item', ['goods_receipt_item_id'])
 export class ProductionOrderReceiptAllocation {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_prod_order_receipt_alloc_id' })
   id: number;
 
   @Column({ type: 'integer' })
   production_order_id: number;
 
   @ManyToOne(() => GoodsReceipt, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'goods_receipt_id' })
+  @JoinColumn({ name: 'goods_receipt_id', foreignKeyConstraintName: 'FK_prod_order_receipt_alloc_receipt' })
   receipt: GoodsReceipt;
 
   @Column({ type: 'integer' })
   goods_receipt_id: number;
 
   @ManyToOne(() => GoodsReceiptItem, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'goods_receipt_item_id' })
+  @JoinColumn({ name: 'goods_receipt_item_id', foreignKeyConstraintName: 'FK_prod_order_receipt_alloc_item' })
   receipt_item: GoodsReceiptItem;
 
   @Column({ type: 'integer' })

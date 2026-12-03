@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { In } from 'typeorm';
+import { In, QueryRunner } from 'typeorm';
+import { InvReview2ConstraintsAndLinks1795318650000 } from '../../database/migrations/1795318650000-InvReview2ConstraintsAndLinks';
 import { InventoryService } from '../inventory.service';
 import { InventoryVouchersService } from '../inventory-vouchers.service';
 import { WarehousesService } from '../warehouses.service';
@@ -99,7 +100,12 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
                     Array.isArray(params.poIds) &&
                     params.poIds.includes(r.po_id) &&
                     r.production_order_id == null;
-                  return hasOrderItemMatch || hasOrderHeaderMatch || hasPfoMatch || hasPoMatch;
+                  const hasNoteMatch =
+                    sql.includes('r.note ~* :legacyOrderCodePattern') &&
+                    r.po_id == null && r.pfo_id == null && r.production_order_id == null &&
+                    r.items.some((it: any) => it.production_order_id == null) &&
+                    new RegExp(params.legacyOrderCodePattern, 'i').test(r.note || '');
+                  return hasOrderItemMatch || hasOrderHeaderMatch || hasPfoMatch || hasPoMatch || hasNoteMatch;
                 });
             }),
           };
@@ -293,6 +299,50 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
       expect(ok.allocatedQuantity).toBe(10);
     });
 
+    it('N1 and N6: finds a note-only receipt and rejects completion one cent above its available quantity', async () => {
+      const { state, prodService, invService, manager } = createReceiptHarness();
+      state.orders.push({ id: 1, code: 'LSX-01', product_id: 100, quantity: 10, status: 'IN_PROGRESS' });
+      state.receipts.push(
+        { id: 51, code: 'PNK-51', note: 'Finished (LSX-01)', status: GoodsReceiptStatus.COMPLETED },
+        { id: 52, code: 'PNK-52', note: 'Finished (LSX-010)', status: GoodsReceiptStatus.COMPLETED },
+      );
+      state.receiptItems.push(
+        { id: 511, receipt_id: 51, product_id: 100, quantity: 10, allocated_quantity: 0 },
+        { id: 521, receipt_id: 52, product_id: 100, quantity: 10, allocated_quantity: 0 },
+      );
+      const lookup = await invService.findReceiptsAndImportsForProductionOrder(
+        { productionOrderId: 1, productionOrderCode: 'LSX-01', productId: 100 },
+        manager,
+      );
+      expect(lookup.completedReceipts.map(({ id }) => id)).toEqual([51]);
+      const adjustStock = jest.spyOn(invService, 'adjustStock');
+      await expect(prodService.finishProduction(1, {})).rejects.toThrow(ConflictException);
+      await expect(prodService.finishProduction(1, {
+        receipt_id: 51,
+        actual_received_quantity: 10.01,
+      })).rejects.toThrow(BadRequestException);
+      expect(state.allocations).toEqual([]);
+      expect(state.orders[0].status).toBe('IN_PROGRESS');
+      expect(adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('N3: gates every backfill claim by receipt/SKU capacity before inserting allocations', async () => {
+      const query = jest.fn().mockResolvedValue(undefined);
+      await new InvReview2ConstraintsAndLinks1795318650000().up({ query } as unknown as QueryRunner);
+
+      const statements = query.mock.calls.map(([sql]) => sql as string);
+      const insert = statements.find((sql) => sql.includes('INSERT INTO production_order_receipt_allocations'));
+      expect(insert).toContain('actual_received_quantity AS qty');
+      expect(insert).toContain('GROUP BY receipt_id, product_id');
+      expect(insert).toContain('HAVING BOOL_AND(COALESCE(qty > 0, false))');
+      expect(insert).toContain('WHERE claim_totals.qty <= capacity.qty');
+      expect(insert).toContain('LEAST(ranges.qty_end, lines.qty_end)');
+      expect(insert).toContain('GREATEST(ranges.qty_end - ranges.qty, lines.qty_end - lines.quantity)');
+      expect(insert).toContain('WHERE p.qty > 0 AND NOT EXISTS');
+      const recount = statements.find((sql) => sql.includes('SUM(allocated_quantity) AS total_alloc'));
+      expect(recount).toContain('SET "allocated_quantity" = sub.total_alloc');
+    });
+
     it('C2: blocks two orders of same PFO/SKU from both claiming the same receipt quantity', async () => {
       const { state, prodService } = createReceiptHarness();
       state.pfos.push({ id: 5, code: 'PFO-5', status: PfoStatus.IN_PRODUCTION });
@@ -480,6 +530,38 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
       return { state, invService, prodService };
     }
 
+    it('N4: exposes only this order’s allocated quantity on a locked shared line', async () => {
+      const line = { id: 31, issue_id: 3, quantity: 10 };
+      const issue = { id: 3, pfo_id: 5, status: GoodsIssueStatus.CONFIRMED };
+      const findAllocations = jest.fn().mockResolvedValue([
+        { production_order_id: 1, goods_issue_item_id: 31, allocated_quantity: '5.00' },
+      ]);
+      const manager: any = {
+        getRepository(entity: any) {
+          if (entity === GoodsIssueItem) return { find: async () => [line] };
+          if (entity === GoodsIssue) return { find: async () => [issue] };
+          if (entity === PurchaseOrder) return { find: async () => [] };
+          if (entity === ProductionOrderIssueAllocation) return { find: findAllocations };
+          return {};
+        },
+      };
+      const service = Object.create(InventoryService.prototype) as InventoryService;
+      const sources = await service.lockAndFetchConfirmedIssueItemsForOrder(
+        [31], { productionOrderId: 1, pfoId: 5 }, manager,
+      );
+      expect(findAllocations).toHaveBeenCalledWith({
+        where: { production_order_id: 1, goods_issue_item_id: In([31]) },
+      });
+      expect(sources.get(31)).toMatchObject({ item: { quantity: 5 }, lineQuantity: 10 });
+      expect(line.quantity).toBe(10);
+
+      findAllocations.mockResolvedValueOnce([]);
+      const unallocated = await service.lockAndFetchConfirmedIssueItemsForOrder(
+        [31], { productionOrderId: 2, pfoId: 5 }, manager,
+      );
+      expect(unallocated.size).toBe(0);
+    });
+
     it('C3: two PLANNED orders sharing 10kg PFO PXK cannot both consume the same 10kg', async () => {
       const { state } = createIssuePoolHarness();
       const { prodService } = (() => {
@@ -643,8 +725,10 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
         {} as any, {} as any, {} as any, {} as any, {} as any,
       );
 
-      await service.adjustStock('IMPORT', 'PRODUCT', 1, 2, 'ADJ-1', 'Test C5', 'KHO_TP', 'Tester');
+      await service.adjustStock('IMPORT', 'PRODUCT', 1, 2, 'ADJ-1', 'Test C5', '  KHO_TP  ', 'Tester');
       expect(events).toEqual(['TX_BEGIN', 'WH:KHO_TP', 'MASTER:PRODUCT:1', 'STOCK:KHO_TP:1']);
+      expect(txStockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ warehouse_code: 'KHO_TP' }));
+      expect(txHistRepo.save).toHaveBeenCalledWith(expect.objectContaining({ warehouse: 'KHO_TP' }));
     });
 
     it('C6 & T2: confirmStockExport validates PRODUCT-allowed warehouse and locks all Products (id ASC) before adjustStock', async () => {
@@ -736,7 +820,8 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
 
       // C6: Delivery with items [SP-02, SP-01] locks [PRODUCT:1, PRODUCT:2] -> [STOCK:1, STOCK:2] before any ADJUST
       lockEvents.length = 0;
-      await service.confirmStockExport(1, 'KHO_TP');
+      await service.confirmStockExport(1, ' KHO_TP ');
+      expect(adjustSpy.mock.calls.map((args) => args[6])).toEqual(['KHO_TP', 'KHO_TP']);
       expect(lockEvents).toEqual([
         'WH:KHO_TP',
         'MASTER:PRODUCT:1',
@@ -748,7 +833,7 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
       ]);
     });
 
-    it('C7: startProduction and deleteDelivery both lock PFO -> SalesOrder -> SalesOrderItem before Product/Material', async () => {
+    it('N2 and C7: startProduction locks orders and warehouse in canonical order, and deleteDelivery locks PFO first', async () => {
       const startLocks: string[] = [];
       const pfo = { id: 5, code: 'PFO-5', status: PfoStatus.MATERIAL_PREP, sales_order_id: 50 };
       const order = { id: 1, code: 'LSX-1', pfo_id: 5, product_id: 10, quantity: 10, status: 'PLANNED' };
@@ -791,6 +876,14 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
             };
           }
           if (name === 'Product') return { findOne: jest.fn(async () => ({ id: 10, sku: 'SP-10' })) };
+          if (name === 'Warehouse' || name === 'InventoryStock') {
+            return {
+              findOne: jest.fn(async ({ where, lock }: any) => {
+                if (lock) startLocks.push(name + ':' + (where.code ?? where.warehouse_code));
+                return null;
+              }),
+            };
+          }
           if (name === 'Material') {
             return {
               findOne: jest.fn(async ({ lock }: any) => {
@@ -812,7 +905,9 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
         { getProductBOM: jest.fn(async () => [{ material_id: 50, quantity: 1 }]) } as any,
       );
       await prodService.startProduction(1, { name: 'Planner' });
-      expect(startLocks).toEqual(['PFO', 'SalesOrder', 'SalesOrderItem', 'ProductionOrder', 'Material']);
+      expect(startLocks).toEqual([
+        'PFO', 'ProductionOrder', 'SalesOrder', 'SalesOrderItem', 'Warehouse:KHO_NPL', 'Material', 'InventoryStock:KHO_NPL',
+      ]);
 
       // Now verify deleteDelivery follows the exact same prefix: PFO -> SalesOrder -> SalesOrderItem -> SalesDelivery -> Product
       const deleteLocks: string[] = [];
@@ -953,6 +1048,45 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
       // Second confirm must be blocked before touching stock or supplier debt
       await expect(service.confirmReceipt(10, {}, 'KHO_NPL', 'User B')).rejects.toThrow('Phiếu đã xử lý');
       expect(state.supplier.debt).toBe(10000);
+    });
+
+    it('N5: retries confirm in a new transaction when a draft issue is relinked', async () => {
+      const issue = { id: 25, status: GoodsIssueStatus.DRAFT, pfo_id: 2, po_id: null };
+      const pfoLocks: number[] = [];
+      let transactions = 0;
+      const issueRepo = {
+        findOne: jest.fn(async ({ select }: any) => ({
+          ...issue,
+          pfo_id: select && transactions === 1 ? 1 : issue.pfo_id,
+        })),
+        manager: { transaction: async (work: any) => {
+          transactions++;
+          return work(manager);
+        } },
+      };
+      const manager = {
+        getRepository: (entity: any) => {
+          if (entity === GoodsIssue) return issueRepo;
+          if (entity === 'ProductionFulfillmentOrder') {
+            return { findOne: async ({ where }: any) => {
+              pfoLocks.push(where.id);
+              return { id: where.id };
+            } };
+          }
+          return {};
+        },
+      };
+      const service = Object.create(InventoryService.prototype) as InventoryService;
+      Object.assign(service, { goodsIssueRepo: issueRepo });
+      const validate = jest.spyOn(service as any, 'validateGoodsIssueParents').mockResolvedValue(undefined);
+      const apply = jest.spyOn(service as any, 'applyGoodsIssueConfirmationEffects').mockResolvedValue(issue);
+
+      await service.confirmGoodsIssue(25);
+      expect(transactions).toBe(2);
+      expect(pfoLocks).toEqual([1, 2]);
+      expect(validate).toHaveBeenCalledTimes(1);
+      expect(validate).toHaveBeenCalledWith(2, null, manager);
+      expect(apply).toHaveBeenCalledTimes(1);
     });
 
     it('C9: second confirmGoodsIssue sees CONFIRMED after locking header and aborts without double issue', async () => {

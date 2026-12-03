@@ -292,4 +292,3 @@ export function formatStocktakeScopeCategory(
   const found = (categories || []).find((c) => String(c?.id ?? '').trim() === raw);
   return found?.name ? String(found.name).trim() : raw;
 }
-

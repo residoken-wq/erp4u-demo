@@ -55,6 +55,8 @@ const PfoStatus = {
 } as const;
 import * as dayjs from 'dayjs';
 
+class GoodsIssueContextChanged extends Error {}
+
 @Injectable()
 export class InventoryService {
   constructor(
@@ -169,13 +171,16 @@ export class InventoryService {
     return Math.round((Number(val || 0) + Number.EPSILON) * 100) / 100;
   }
 
-  private noteContainsExactCode(note: string | null | undefined, code: string | null | undefined): boolean {
-    if (!note || !code) return false;
-    const trimmedCode = code.trim();
-    if (!trimmedCode) return false;
+  private exactOrderCodePattern(code: string | null | undefined): string | null {
+    const trimmedCode = code?.trim();
+    if (!trimmedCode) return null;
     const escaped = trimmedCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(^|[^A-Za-z0-9_-])${escaped}([^A-Za-z0-9_-]|$)`, 'i');
-    return regex.test(note);
+    return `(^|[^A-Za-z0-9_-])${escaped}([^A-Za-z0-9_-]|$)`;
+  }
+
+  private noteContainsExactCode(note: string | null | undefined, code: string): boolean {
+    const pattern = this.exactOrderCodePattern(code);
+    return Boolean(note && pattern && new RegExp(pattern, 'i').test(note));
   }
 
   private async assertWarehouseInTx(
@@ -248,6 +253,7 @@ export class InventoryService {
     updated_by: string = 'System', // <--- MỚI
     manager?: EntityManager,
   ) {
+    warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
 
     // C5: Mọi ghi tồn đều đi trong transaction và khoá theo thứ tự chuẩn (Warehouse -> Master -> InventoryStock)
@@ -1022,7 +1028,8 @@ export class InventoryService {
       });
 
       // T2: Xác thực kho đang hoạt động và cho phép PRODUCT trong cùng transaction trước khi xuất tồn
-      const effectiveWarehouse = warehouseCode === undefined ? 'KHO_TP' : warehouseCode;
+      const requestedWarehouse = warehouseCode === undefined ? 'KHO_TP' : warehouseCode;
+      const effectiveWarehouse = typeof requestedWarehouse === 'string' ? requestedWarehouse.trim() : '';
       await this.assertWarehouseInTx(effectiveWarehouse, 'PRODUCT', manager);
 
       // C6: Resolve toàn bộ SKU / thành phần combo trước và khoá Master + InventoryStock theo thứ tự chuẩn
@@ -1200,30 +1207,46 @@ export class InventoryService {
     return { po, effectivePfoId };
   }
 
+  private async withGoodsIssueTransaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await this.goodsIssueRepo.manager.transaction(work);
+      } catch (error) {
+        if (!(error instanceof GoodsIssueContextChanged)) throw error;
+      }
+    }
+    throw new ConflictException('Liên kết phiếu xuất kho vừa thay đổi. Vui lòng thử lại.');
+  }
+
   private async lockGoodsIssueContext(
     giId: number,
     manager: EntityManager,
     extraPfoIds: Array<number | null | undefined> = [],
     extraPoIds: Array<number | null | undefined> = [],
+    extraOrderIds: Array<number | null | undefined> = [],
   ): Promise<GoodsIssue> {
     const giRepo = manager.getRepository(GoodsIssue);
     const poRepo = manager.getRepository(PurchaseOrder);
 
     const refGi = await giRepo.findOne({
       where: { id: giId },
-      select: ['id', 'pfo_id', 'po_id'],
+      select: ['id', 'pfo_id', 'po_id', 'production_order_id'],
     });
     if (!refGi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
 
     const poIdsToLock = sortUniqueNumericIds([refGi.po_id, ...extraPoIds]);
     const pfoIdsToCollect: Array<number | null | undefined> = [refGi.pfo_id, ...extraPfoIds];
+    const poPfoSnapshot = new Map<number, number | null>();
     for (const pid of poIdsToLock) {
       const poRef = await poRepo.findOne({ where: { id: pid }, select: ['id', 'pfo_id'] });
+      poPfoSnapshot.set(pid, poRef?.pfo_id ?? null);
       if (poRef?.pfo_id) pfoIdsToCollect.push(poRef.pfo_id);
     }
 
     const pfoIdsToLock = sortUniqueNumericIds(pfoIdsToCollect);
     const lockedPfos = await lockRowsByIdInOrder<any>('ProductionFulfillmentOrder', pfoIdsToLock, manager);
+
+    await lockRowsByIdInOrder('ProductionOrder', [refGi.production_order_id, ...extraOrderIds], manager);
 
     // Lock SalesOrder + SalesOrderItem before PO/GoodsIssue/Master (global lock order C7)
     const soIds = sortUniqueNumericIds(Array.from(lockedPfos.values()).map((p: any) => p?.sales_order_id));
@@ -1246,7 +1269,10 @@ export class InventoryService {
     }
 
     if (poIdsToLock.length > 0) {
-      await lockRowsByIdInOrder(PurchaseOrder, poIdsToLock, manager);
+      const lockedPos = await lockRowsByIdInOrder<PurchaseOrder>(PurchaseOrder, poIdsToLock, manager);
+      for (const [poId, po] of lockedPos) {
+        if ((po.pfo_id ?? null) !== poPfoSnapshot.get(poId)) throw new GoodsIssueContextChanged();
+      }
     }
 
     const lockedGi = await giRepo.findOne({
@@ -1254,12 +1280,17 @@ export class InventoryService {
       lock: { mode: 'pessimistic_write' },
     });
     if (!lockedGi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+    if ((lockedGi.pfo_id ?? null) !== (refGi.pfo_id ?? null) ||
+        (lockedGi.po_id ?? null) !== (refGi.po_id ?? null) ||
+        (lockedGi.production_order_id ?? null) !== (refGi.production_order_id ?? null)) {
+      throw new GoodsIssueContextChanged();
+    }
     return lockedGi;
   }
 
   async updateGoodsIssue(id: number, data: any, manager?: EntityManager) {
     if (!manager && typeof this.goodsIssueRepo?.manager?.transaction === 'function') {
-      return this.goodsIssueRepo.manager.transaction((txManager) =>
+      return this.withGoodsIssueTransaction((txManager) =>
         this.updateGoodsIssue(id, data, txManager),
       );
     }
@@ -1268,7 +1299,7 @@ export class InventoryService {
     const giItemRepo = manager ? manager.getRepository(GoodsIssueItem) : this.giItemRepo;
 
     if (manager) {
-      await this.lockGoodsIssueContext(id, manager, [data?.pfo_id], [data?.po_id]);
+      await this.lockGoodsIssueContext(id, manager, [data?.pfo_id], [data?.po_id], [data?.production_order_id]);
     }
 
     const gi = await giRepo.findOne({ where: { id }, relations: ['items'] });
@@ -1388,7 +1419,7 @@ export class InventoryService {
 
   async linkGoodsIssueToPo(id: number, poId: number | string, manager?: EntityManager) {
     if (!manager && Number.isSafeInteger(id) && id > 0 && typeof this.goodsIssueRepo?.manager?.transaction === 'function') {
-      return this.goodsIssueRepo.manager.transaction((txManager) =>
+      return this.withGoodsIssueTransaction((txManager) =>
         this.linkGoodsIssueToPo(id, poId, txManager),
       );
     }
@@ -1616,7 +1647,7 @@ export class InventoryService {
   async confirmGoodsIssue(id: number, updated_by: string = 'System', body?: any, manager?: EntityManager) {
     // C9: Bọc transaction, khoá theo thứ tự chuẩn PFO -> SO/SOItem -> PO -> GoodsIssue (không relations) và kiểm lại DRAFT
     if (!manager && typeof this.goodsIssueRepo?.manager?.transaction === 'function') {
-      return this.goodsIssueRepo.manager.transaction((txManager) =>
+      return this.withGoodsIssueTransaction((txManager) =>
         this.confirmGoodsIssue(id, updated_by, body, txManager),
       );
     }
@@ -1658,12 +1689,14 @@ export class InventoryService {
       await giRepo.save(gi);
     }
 
-    return this.applyGoodsIssueConfirmationEffects(gi, updated_by, manager);
+    const confirmed = await this.applyGoodsIssueConfirmationEffects(gi, updated_by, manager);
+    if (manager) await this.allocateDirectGoodsIssue(confirmed, manager);
+    return confirmed;
   }
 
   async markGoodsIssueDelivered(id: number, manager?: EntityManager) {
     if (!manager && typeof this.goodsIssueRepo?.manager?.transaction === 'function') {
-      return this.goodsIssueRepo.manager.transaction((txManager) =>
+      return this.withGoodsIssueTransaction((txManager) =>
         this.markGoodsIssueDelivered(id, txManager),
       );
     }
@@ -1682,7 +1715,7 @@ export class InventoryService {
 
   async deleteGoodsIssue(id: number, manager?: EntityManager) {
     if (!manager && typeof this.goodsIssueRepo?.manager?.transaction === 'function') {
-      return this.goodsIssueRepo.manager.transaction((txManager) =>
+      return this.withGoodsIssueTransaction((txManager) =>
         this.deleteGoodsIssue(id, txManager),
       );
     }
@@ -1775,7 +1808,6 @@ export class InventoryService {
         issue_id: savedGi.id,
         material_id: Number(item.material_id),
         quantity: Number(item.quantity),
-        allocated_quantity: Number(item.quantity),
         note: item.note || `Xuất sản xuất lệnh ${params.productionOrderCode}`,
       }),
     );
@@ -1783,26 +1815,31 @@ export class InventoryService {
 
     const confirmedGi = await this.applyGoodsIssueConfirmationEffects(savedGi, params.updatedBy || 'System', manager);
 
-    const allocRepo = this.getOptionalRepo(ProductionOrderIssueAllocation, manager);
-    if (allocRepo && typeof allocRepo.save === 'function') {
-      const allocs = (savedGi.items || [])
-        .filter((it) => it?.id && it?.material_id)
-        .map((it) =>
-          allocRepo.create({
-            production_order_id: params.productionOrderId,
-            goods_issue_id: savedGi.id,
-            goods_issue_item_id: it.id,
-            material_id: Number(it.material_id),
-            supplier_id: params.supplierId ?? null,
-            allocated_quantity: Number(it.quantity),
-          }),
-        );
-      if (allocs.length > 0) {
-        await allocRepo.save(allocs);
-      }
-    }
-
+    await this.allocateDirectGoodsIssue(confirmedGi, manager);
     return confirmedGi;
+  }
+
+  private async allocateDirectGoodsIssue(issue: GoodsIssue, manager: EntityManager): Promise<void> {
+    if (issue.production_order_id == null) return;
+    const allocRepo = this.getOptionalRepo<ProductionOrderIssueAllocation>(ProductionOrderIssueAllocation, manager);
+    if (!allocRepo) return;
+
+    const issueItemRepo = manager.getRepository(GoodsIssueItem);
+    const items = (issue.items || []).filter((item) => item.id && item.material_id && Number(item.quantity) > 0);
+    if (items.length === 0) return;
+    const allocations = items.map((item) => {
+      item.allocated_quantity = Number(item.quantity);
+      return allocRepo.create({
+        production_order_id: issue.production_order_id!,
+        goods_issue_id: issue.id,
+        goods_issue_item_id: item.id,
+        material_id: item.material_id,
+        supplier_id: item.supplier_id ?? issue.supplier_id ?? null,
+        allocated_quantity: item.allocated_quantity,
+      });
+    });
+    await issueItemRepo.save(items);
+    await allocRepo.save(allocations);
   }
 
   private getOptionalRepo<T>(entity: any, manager?: EntityManager): Repository<T> | null {
@@ -2123,16 +2160,41 @@ export class InventoryService {
     });
   }
 
+  async getProductionOrderAllocatedIssues(
+    params: { productionOrderId: number; pfoId?: number | null },
+  ): Promise<GoodsIssue[]> {
+    const issues = await this.getProductionOrderConfirmedIssues(params);
+    const itemIds = issues.flatMap((issue) => (issue.items || []).map((item) => item.id));
+    const quantities = await this.getIssueAllocationQuantities(itemIds, params.productionOrderId);
+    return issues.map((issue) => ({
+      ...issue,
+      items: (issue.items || []).filter((item) => quantities.has(item.id))
+        .map((item) => ({ ...item, quantity: quantities.get(item.id)! })),
+    }));
+  }
+
+  private async getIssueAllocationQuantities(
+    itemIds: number[],
+    orderId: number,
+    manager?: EntityManager,
+  ): Promise<Map<number, number>> {
+    const repo = this.getOptionalRepo<ProductionOrderIssueAllocation>(ProductionOrderIssueAllocation, manager);
+    const rows = repo && itemIds.length > 0 ? await repo.find({
+      where: { production_order_id: orderId, goods_issue_item_id: In(itemIds) },
+    }) : [];
+    return new Map(rows.map((row) => [Number(row.goods_issue_item_id), Number(row.allocated_quantity)]));
+  }
+
   async lockAndFetchConfirmedIssueItemsForOrder(
     itemIds: number[],
     params: { productionOrderId: number; pfoId?: number | null },
     manager: EntityManager,
-  ): Promise<Map<number, { item: GoodsIssueItem; issue: GoodsIssue }>> {
+  ): Promise<Map<number, { item: GoodsIssueItem; issue: GoodsIssue; lineQuantity?: number }>> {
     const uniqueSortedIds = Array.from(
       new Set(itemIds.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)),
     ).sort((a, b) => a - b);
 
-    const result = new Map<number, { item: GoodsIssueItem; issue: GoodsIssue }>();
+    const result = new Map<number, { item: GoodsIssueItem; issue: GoodsIssue; lineQuantity?: number }>();
     if (uniqueSortedIds.length === 0) return result;
 
     const giItemRepo = manager.getRepository(GoodsIssueItem);
@@ -2169,6 +2231,7 @@ export class InventoryService {
     const poIds = await this.getPoIdsForPfo(params.pfoId, manager);
     const poIdSet = new Set(poIds);
 
+    const quantities = await this.getIssueAllocationQuantities(uniqueSortedIds, params.productionOrderId, manager);
     for (const item of lockedItems) {
       const issue = issueMap.get(item.issue_id);
       if (!issue) continue;
@@ -2198,7 +2261,8 @@ export class InventoryService {
       if (item.product_id && !item.product) {
         item.product = productMap.get(item.product_id) as Product;
       }
-      result.set(item.id, { item, issue });
+      const quantity = quantities.get(item.id);
+      if (quantity !== undefined) result.set(item.id, { item: { ...item, quantity }, issue, lineQuantity: Number(item.quantity) });
     }
 
     return result;
@@ -2294,7 +2358,8 @@ export class InventoryService {
     const hasOrderId = params.productionOrderId != null;
     const hasPfoId = params.pfoId != null;
     const hasPoIds = poIds.length > 0;
-    if (hasOrderId || hasPfoId || hasPoIds) {
+    const legacyOrderCodePattern = this.exactOrderCodePattern(params.productionOrderCode);
+    if (hasOrderId || hasPfoId || hasPoIds || legacyOrderCodePattern) {
       const qb = receiptRepo
         .createQueryBuilder('r')
         .leftJoinAndSelect('r.items', 'items')
@@ -2316,6 +2381,10 @@ export class InventoryService {
       if (hasPoIds) {
         clauses.push('(r.po_id IN (:...poIds) AND r.production_order_id IS NULL AND items.production_order_id IS NULL)');
         bindParams.poIds = poIds;
+      }
+      if (legacyOrderCodePattern) {
+        clauses.push('(r.po_id IS NULL AND r.pfo_id IS NULL AND r.production_order_id IS NULL AND items.production_order_id IS NULL AND r.note ~* :legacyOrderCodePattern)');
+        bindParams.legacyOrderCodePattern = legacyOrderCodePattern;
       }
       qb.andWhere(`(${clauses.join(' OR ')})`, bindParams);
       candidateReceipts = await qb.orderBy('r.id', 'ASC').getMany();
@@ -2556,14 +2625,14 @@ export class InventoryService {
 
     let targetQty = availableQty;
     if (explicitQty !== null) {
-      if (explicitQty > availableQty + 0.01) {
+      if (!Number.isFinite(explicitQty) || explicitQty <= 0 || explicitQty > availableQty) {
         throw new BadRequestException(
           `Lượng thực nhận (${explicitQty}) không khớp lượng còn lại trên phiếu ${receipt.code} (${availableQty})`,
         );
       }
-      if (Math.abs(explicitQty - availableQty) > 0.01) {
+      if (explicitQty !== availableQty) {
         const isPartialSplitForOrder =
-          availableQty > explicitQty + 0.01 && Math.abs(explicitQty - plannedQty) <= 0.01;
+          explicitQty < availableQty && explicitQty === plannedQty;
         if (!isPartialSplitForOrder) {
           throw new BadRequestException(
             `Lượng thực nhận (${explicitQty}) không khớp lượng đã nhập trên phiếu ${receipt.code} (${availableQty})`,
@@ -2607,7 +2676,7 @@ export class InventoryService {
     return {
       receiptId: receipt.id,
       receiptCode: receipt.code,
-      allocatedQuantity: targetQty,
+      allocatedQuantity: this.round2(targetQty - left),
     };
   }
 

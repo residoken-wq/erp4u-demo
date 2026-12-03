@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
+import { Index, Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
 import { GoodsReceiptItem } from './goods-receipt-item.entity';
 import { PurchaseOrder } from '../../purchasing/entities/purchase-order.entity';
 
@@ -9,6 +9,8 @@ export enum GoodsReceiptStatus {
 }
 
 @Entity('goods_receipts')
+@Index('IDX_goods_receipts_pfo_id', ['pfo_id'])
+@Index('IDX_goods_receipts_production_order_id', ['production_order_id'])
 export class GoodsReceipt {
     @PrimaryGeneratedColumn()
     id: number;
@@ -22,12 +24,6 @@ export class GoodsReceipt {
 
     @Column({ nullable: true })
     po_id: number;
-
-    @Column({ type: 'integer', nullable: true })
-    pfo_id: number | null;
-
-    @Column({ type: 'integer', nullable: true })
-    production_order_id: number | null;
 
     @Column({ type: 'enum', enum: GoodsReceiptStatus, default: GoodsReceiptStatus.DRAFT })
     status: GoodsReceiptStatus;
@@ -55,4 +51,10 @@ export class GoodsReceipt {
 
     @UpdateDateColumn()
     updated_at: Date;
+
+    @Column({ type: 'integer', nullable: true })
+    pfo_id: number | null;
+
+    @Column({ type: 'integer', nullable: true })
+    production_order_id: number | null;
 }

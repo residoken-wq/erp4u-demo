@@ -244,6 +244,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
         ...params,
       })),
       getProductionOrderConfirmedIssues: jest.fn(async () => confirmedIssues),
+      getProductionOrderAllocatedIssues: jest.fn(async () => confirmedIssues),
       lockAndFetchConfirmedIssueItemsForOrder: jest.fn(async (itemIds: number[]) => {
         const map = new Map<number, any>();
         for (const issue of confirmedIssues) {
@@ -423,6 +424,30 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
       // Q6 critical assertion: NEVER deduct stock on consumption recording
       expect(inventoryService.adjustStock).not.toHaveBeenCalled();
       expect(state.consumptionItems).toHaveLength(1);
+    });
+
+    it('N4: prevents consuming another order’s share of a common issue line', async () => {
+      const { service, inventoryService, state } = buildHarness({
+        existingConsumptionItems: [
+          { production_order_id: 2, goods_issue_item_id: 301, quantity: 4 },
+        ],
+      });
+      inventoryService.lockAndFetchConfirmedIssueItemsForOrder.mockResolvedValue(new Map([
+        [301, {
+          item: { id: 301, material_id: 50, quantity: 5 },
+          issue: { id: 201, code: 'PXK-201' },
+          lineQuantity: 10,
+        }],
+      ]));
+
+      await expect(service.recordConsumption(1, {
+        items: [{ goods_issue_item_id: 301, quantity: 5.01 }],
+      })).rejects.toThrow(BadRequestException);
+      expect(state.consumptionItems).toHaveLength(1);
+      const recorded = await service.recordConsumption(1, {
+        items: [{ goods_issue_item_id: 301, quantity: 5 }],
+      });
+      expect(recorded.items[0]).toMatchObject({ issued_quantity: 5, quantity: 5 });
     });
 
     it('rejects consumption when cumulative quantity exceeds issued quantity on source line', async () => {
