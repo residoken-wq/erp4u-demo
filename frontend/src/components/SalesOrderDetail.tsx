@@ -77,6 +77,29 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canSyncVatInvoices = canUpdateSales || canUpdateFinance;
     const canManageVatInvoices = canSyncVatInvoices && initialData?.status !== 'CANCELLED';
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
+    const [confirmation, setConfirmation] = useState<{
+        id: number;
+        confirmed_at: string;
+        confirmed_by_name: string;
+    } | null>(null);
+    const [confirmingOrder, setConfirmingOrder] = useState(false);
+    const confirmedOrder = confirmation?.id === initialData?.id ? confirmation : initialData;
+
+    const handleConfirmOrder = async () => {
+        const id = initialData?.id;
+        if (!id || confirmingOrder) return;
+        setConfirmingOrder(true);
+        try {
+            const { data } = await api.post(`/sales/${id}/confirm`);
+            setConfirmation({ ...data, id });
+            message.success('Đã xác nhận đơn hàng');
+            onSuccess();
+        } catch (error: any) {
+            message.error(error.response?.data?.message || 'Không xác nhận được đơn hàng');
+        } finally {
+            setConfirmingOrder(false);
+        }
+    };
     const [latestZnsLog, setLatestZnsLog] = useState<any>(null);
 
     // Contract State
@@ -1195,6 +1218,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         {initialData?.version > 1 && <Tag color="orange" style={{ marginLeft: 5 }}>v{initialData?.version}</Tag>}
                         {initialData?.status === 'COMPLETED' && <Tag color="green" style={{ marginLeft: 5 }}>Hoàn tất</Tag>}
                     </span>
+                    {!isQuotation && confirmedOrder?.confirmed_at && (
+                        <Tag color="green">
+                            Đã xác nhận · {confirmedOrder.confirmed_by_name} · {dayjs(confirmedOrder.confirmed_at).format('HH:mm DD/MM/YYYY')}
+                        </Tag>
+                    )}
                     {latestZnsLog && (
                         latestZnsLog.status === 'SUCCESS' ? (
                             <Tooltip title={`ZNS Xác nhận đã gửi lúc ${dayjs(latestZnsLog.created_at).format('HH:mm DD/MM/YYYY')} đến ${latestZnsLog.phone} (Mã tin: ${latestZnsLog.msg_id || 'OK'})`}>
@@ -1295,6 +1323,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 Copy Báo Giá Cũ
                             </Button>
 
+                            {!isQuotation && canUpdateSales && initialData?.id && initialData.status === 'SO_PENDING' && !confirmedOrder?.confirmed_at && (
+                                <Popconfirm title="Ghi nhận xác nhận đơn hàng?" okText="Xác nhận" cancelText="Huỷ" onConfirm={handleConfirmOrder}>
+                                    <Button loading={confirmingOrder}>Xác nhận đơn</Button>
+                                </Popconfirm>
+                            )}
                             {(!isQuotation && initialData && initialData.status !== 'CANCELLED') && (
                                 canUpdateSales ? (
                                     <Button
@@ -2031,7 +2064,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             <QuotationHistoryTab revisions={revisions} products={products} customers={customers} />
                         </Tabs.TabPane>
                         <Tabs.TabPane tab={isMobile ? '9. LS' : '9. Lịch sử hoạt động'} key="activity_logs">
-                            <SalesActivityLogsTab orderId={initialData.id} />
+                            <SalesActivityLogsTab key={confirmedOrder?.confirmed_at || 'pending'} orderId={initialData.id} />
                         </Tabs.TabPane>
                     </>
                 )}

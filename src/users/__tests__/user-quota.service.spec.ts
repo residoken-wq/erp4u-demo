@@ -210,7 +210,11 @@ describe('UserQuotaService', () => {
         .mockResolvedValueOnce({ id: 10, username: 'active_user', is_active: false });
 
       const updated: any = await usersService.updateUser(10, { is_active: false });
-      expect(mockUserRepo.update).toHaveBeenCalledWith(10, { is_active: false });
+      expect(mockUserRepo.update).toHaveBeenCalledWith(10, {
+        is_active: false,
+        password_reset_hash: null,
+        password_reset_expires_at: null,
+      });
       expect(updated.is_active).toBe(false);
     });
 

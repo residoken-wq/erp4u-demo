@@ -176,4 +176,13 @@ export class SalesOrder {
 
   // --- PORTAL VIEW LOGS ---
   @Column('jsonb', { nullable: true }) portal_view_logs: any;
+
+  @Column('timestamptz', { nullable: true })
+  confirmed_at: Date | null;
+
+  @Column('integer', { nullable: true })
+  confirmed_by_id: number | null;
+
+  @Column('text', { nullable: true })
+  confirmed_by_name: string | null;
 }

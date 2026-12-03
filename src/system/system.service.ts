@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
 import { MaterialsService } from '../materials/materials.service';
 import { SystemConfig } from './system-config.entity';
@@ -297,8 +297,9 @@ export class SystemService {
     }
 
     // --- ACTIVITY LOGGING ---
-    async logAction(module: string, action: string, description: string, userId?: number, username?: string, entityId?: string, details?: any, metadata?: any, fullName?: string) {
-        const log = this.logRepo.create({
+    async logAction(module: string, action: string, description: string, userId?: number, username?: string, entityId?: string, details?: any, metadata?: any, fullName?: string, manager?: EntityManager) {
+        const logs = manager?.getRepository(ActivityLog) ?? this.logRepo;
+        const log = logs.create({
             module,
             action,
             description,
@@ -309,7 +310,7 @@ export class SystemService {
             details,
             metadata
         });
-        return this.logRepo.save(log);
+        return logs.save(log);
     }
 
     async getLogs(limit: number = 100) {

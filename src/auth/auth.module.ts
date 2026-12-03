@@ -23,6 +23,10 @@ import { RbacAccessLog } from './entities/rbac-access-log.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { getJwtSecret } from '../common/security/secrets';
 import { CostVisibilityInterceptor } from './cost-visibility';
+import { PasswordResetController } from './password-reset.controller';
+import { PasswordResetService } from './password-reset.service';
+import { EmailService } from '../common/services/email.service';
+import { DemoModeService } from '../common/services/demo-mode.service';
 
 @Module({
   imports: [
@@ -45,6 +49,9 @@ import { CostVisibilityInterceptor } from './cost-visibility';
   ],
   providers: [
     AuthService,
+    PasswordResetService,
+    EmailService,
+    DemoModeService,
     JwtStrategy,
     PermissionsGuard,
     RbacModeService,
@@ -58,7 +65,7 @@ import { CostVisibilityInterceptor } from './cost-visibility';
       useClass: RbacGuard,
     },
   ],
-  controllers: [AuthController, RbacController],
+  controllers: [AuthController, PasswordResetController, RbacController],
   exports: [
     AuthService,
     JwtStrategy,
