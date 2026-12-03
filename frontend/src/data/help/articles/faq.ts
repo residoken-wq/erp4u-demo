@@ -379,7 +379,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ['Bán hàng', 'Xử lý lỗi'],
         summary: 'Hướng dẫn xử lý: không hủy được đơn đã hoàn thành hoặc đã giao.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'create' }],
         audience: ['Nhân viên bán hàng'],
@@ -400,7 +400,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-012-step-01-vi.png — /orders, Nhân viên bán hàng
             {
                 title: '1. Khi gặp “Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng”',
-                description: 'Nếu thao tác “Hủy Đơn” bị chặn, đối chiếu trạng thái của đơn và phiếu giao. Chuyển mã đơn cho bộ phận bán hàng và kho để xác định cách xử lý chứng từ đã giao.',
+                description: 'Nếu thao tác “Hủy Đơn” bị chặn, đối chiếu trạng thái của đơn và phiếu giao (đơn tự động chuyển sang “Đã giao hàng” khi Kho xác nhận xuất đủ). Chuyển mã đơn cho bộ phận bán hàng và kho để xác định cách xử lý chứng từ đã giao.',
+            },
+            {
+                title: '2. Vì sao không xóa được phiếu giao hàng?',
+                description: 'Phiếu giao đã xuất kho (SHIPPED hoặc COMPLETED) bị khóa thao tác xóa, đổi trạng thái và sửa danh sách/số lượng hàng; nếu xuất sai cần lập phiếu trả hàng theo quy trình kho. Khi đơn đã hủy (CANCELLED), chỉ xóa được phiếu giao nháp (DRAFT) hoặc chờ xuất (PENDING_EXPORT) để giải phóng giữ kho treo.',
             },
         ],
     },
@@ -491,7 +495,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Xử lý lỗi'],
         summary: 'Hướng dẫn xử lý: phiếu nhập báo lỗi khi xác nhận.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'create' }],
         audience: ['Nhân viên kho'],
@@ -514,8 +518,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): FAQ-015-step-01-vi.png — /inventory, Nhân viên kho
             {
-                title: '1. Khi gặp “Lỗi nhập kho”',
-                description: 'Mở lại “Nhập Kho Chờ Duyệt” và đối chiếu mã phiếu, ngày nhận và lượng thực nhận. Nếu phiếu đã được xử lý, đối chiếu lịch sử nhập của PO. Nếu còn chờ duyệt, xác nhận lại sau khi sửa thông tin không khớp.',
+                title: '1. Khi gặp “Lỗi nhập kho” hoặc nút Nhập Kho bị khóa',
+                description: 'Mở lại “Nhập Kho Chờ Duyệt” và đối chiếu mã phiếu, ngày nhận, lượng thực nhận và trạng thái PO. Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED đều bị chặn). Nếu phiếu còn ở trạng thái nháp (DRAFT), vẫn có thể xóa/hủy phiếu nháp kể cả khi PO đã đóng hoặc hủy.',
             },
         ],
     },
@@ -827,7 +831,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Xử lý lỗi'],
         summary: 'Hướng dẫn xử lý: không lưu được đợt thu tiền trên đơn bán.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'create' }],
         audience: ['Nhân viên kế toán'],
@@ -851,8 +855,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): FAQ-025-step-01-vi.png — /orders, Nhân viên kế toán
             {
-                title: '1. Khi gặp “Lỗi lưu thanh toán”',
-                description: 'Tại đơn bán, xem “Lịch sử thanh toán” để kiểm tra giao dịch đã tồn tại chưa. Nếu chưa lưu, kiểm tra dữ liệu và quyền tạo giao dịch trước khi chọn “Thêm thanh toán” để thử lại.',
+                title: '1. Khi gặp “Lỗi lưu thanh toán” hoặc không sửa/xóa được giao dịch',
+                description: 'Tại đơn bán, xem “Lịch sử thanh toán” để kiểm tra giao dịch và trạng thái chứng từ. Nếu SO/PO đã hủy (CANCELLED), hệ thống chặn sửa, duyệt và xóa giao dịch. Nếu SO/PO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, chỉ sửa được ghi chú/đính kèm — vì sao không xóa hoặc sửa số tiền được là để giữ bất biến sổ sách, khi sai số liệu phải lập bút toán điều chỉnh mới.',
             },
         ],
     },
@@ -1086,7 +1090,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ["Thiếu bản ghi chấm công","Xử lý lỗi"],
         summary: "Mở “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và mở biểu tượng danh sách.",
         estimatedReadTime: "1 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "02/12/2026",
         packages: [PackageKey.HR],
         permissions: [{ module: "HR", action: "view" }],
         audience: ["Nhân sự"],
@@ -1104,8 +1108,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): FAQ-029-step-01-vi.png — /hr, Nhân sự
             {
-                title: "1. Đối chiếu ngày và nhân viên",
-                description: "Mở “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và mở biểu tượng danh sách. Kiểm tra dòng của ngày cần tìm và cột “Check-in”. Nếu đã có dòng, dùng HR-009 để điều chỉnh. Nếu thiếu cả dòng, người có quyền tạo có thể dùng “Tạo thủ công” theo HR-008.",
+                title: "1. Đối chiếu ngày, nhân viên và trạng thái kỳ lương",
+                description: "Mở “Nhân sự (HR)” → “Chấm công”, chọn Nhân viên Test 01 và mở biểu tượng danh sách. Kiểm tra dòng của ngày cần tìm và cột “Check-in”. Nếu đã có dòng, dùng HR-009 để điều chỉnh; nếu thiếu cả dòng, dùng “Tạo thủ công” theo HR-008. Lưu ý: nếu tháng đó đã có phiếu lương được đánh dấu đã trả cho nhân viên, thao tác check-out, sửa và xóa chấm công trong tháng sẽ bị khóa.",
             },
         ],
     },
@@ -1120,7 +1124,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ["Số dư phép năm khác số dự kiến","Xử lý lỗi"],
         summary: "Trong “Nghỉ phép”, chọn Nhân viên Test 01 qua “Chọn nhân viên xem số dư phép...”.",
         estimatedReadTime: "1 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "02/12/2026",
         packages: [PackageKey.HR],
         permissions: [{ module: "HR", action: "view" }],
         audience: ["Nhân sự"],
@@ -1142,7 +1146,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-030-step-01-vi.png — /hr, Nhân sự
             {
                 title: "1. Đối chiếu các đơn phép đã duyệt",
-                description: "Trong “Nghỉ phép”, chọn Nhân viên Test 01 qua “Chọn nhân viên xem số dư phép...”. So sánh “Còn lại” với phép năm, tồn năm trước và số ngày đã sử dụng. Đối chiếu đơn phép năm đã duyệt có ngày bắt đầu trong năm đang xem. Khi chưa có thiết lập, mức phép là 12 ngày và tồn đầu năm là 0.",
+                description: "Trong “Nghỉ phép”, chọn Nhân viên Test 01 qua “Chọn nhân viên xem số dư phép...”. So sánh “Còn lại” với phép năm, tồn năm trước và số ngày đã sử dụng. Đối chiếu đơn phép năm đã duyệt có ngày bắt đầu trong năm đang xem. Khi chưa có thiết lập, mức phép là 12 ngày và tồn đầu năm là 0. Lưu ý: đơn đã duyệt hoặc từ chối không thể đảo ngược hoặc xóa; đơn thuộc tháng đã trả lương cũng bị khóa duyệt và xóa.",
             },
         ],
     },
@@ -1156,8 +1160,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         categoryName: "Nhân sự",
         tags: ["Số công trên phiếu lương khác dự kiến","Xử lý lỗi"],
         summary: "Trong “Lương”, mở “Tạo phiếu lương” và chọn đúng nhân viên, tháng, năm.",
-        estimatedReadTime: "1 phút",
-        updatedAt: "30/11/2026",
+        estimatedReadTime: "2 phút",
+        updatedAt: "02/12/2026",
         packages: [PackageKey.HR],
         permissions: [{ module: "HR", action: "view" }, { module: "HR", action: "create" }],
         audience: ["Nhân sự"],
@@ -1177,8 +1181,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): FAQ-031-step-01-vi.png — /hr, Nhân sự
             {
-                title: "1. Kiểm tra số công trong biểu mẫu",
-                description: "Trong “Lương”, mở “Tạo phiếu lương” và chọn đúng nhân viên, tháng, năm. Đối chiếu ô “Thực tế” với dữ liệu chấm công. Ca tính theo giờ nạp tổng giờ chấm công của kỳ và có thể hiện 0 khi tải lỗi. Ca tính theo ngày điền số công chuẩn ban đầu. Kiểm tra số thực tế và tiền “THỰC NHẬN” trước khi xác nhận.",
+                title: "1. Kiểm tra số công trong biểu mẫu và trạng thái đã trả",
+                description: "Trong “Lương”, mở “Tạo phiếu lương” và chọn đúng nhân viên, tháng, năm. Đối chiếu ô “Thực tế” với dữ liệu chấm công. Ca tính theo giờ nạp tổng giờ chấm công của kỳ và có thể hiện 0 khi tải lỗi. Ca tính theo ngày điền số công chuẩn ban đầu. Kiểm tra số thực tế và tiền “THỰC NHẬN” trước khi xác nhận. Vì sao không sửa hoặc xóa được phiếu lương? Phiếu lương đã chuyển sang trạng thái đã trả (Đã thanh toán) bị khóa hoàn toàn sửa và xóa, đồng thời khóa luôn chấm công và duyệt/xóa đơn nghỉ của nhân viên trong tháng đó.",
             },
         ],
     },
@@ -1300,7 +1304,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ["EasyInvoice","Hóa đơn VAT","Xử lý lỗi"],
         summary: "Kiểm tra quyền và dữ liệu khi thiếu nút hoặc EasyInvoice từ chối thao tác hóa đơn VAT trên SO.",
         estimatedReadTime: "2 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "02/12/2026",
         packages: [PackageKey.SALES],
         permissions: [{ module: "SALES", action: "view" }],
         audience: ["Kế toán", "Kinh doanh có SALES:update"],
@@ -1328,8 +1332,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): FAQ-035-step-01-vi.png — /orders, Nhân viên bán hàng, che giá trị khoá
             {
-                title: "1. Kiểm tra quyền và trạng thái đơn",
-                description: "Mở SO với SALES:view và vào “2. Hợp đồng & Hóa đơn”. Kế toán dùng FINANCE:update để phát hành qua EasyInvoice, gửi email và xóa hóa đơn còn ở trạng thái nháp. Người có SALES:update cũng thực hiện được ba thao tác này. Nếu thiếu nút trên đơn chưa hủy, liên hệ quản trị kiểm tra quyền nhóm và kiểm tra trạng thái hóa đơn.",
+                title: "1. Kiểm tra quyền, chế độ chỉ xem và trạng thái đơn",
+                description: "Mở SO với SALES:view và vào “2. Hợp đồng & Hóa đơn”. Khi vừa mở tab, hệ thống chỉ đọc dữ liệu đã lưu để hiển thị (không tự ghi đè trạng thái). Kế toán dùng FINANCE:update (hoặc Kinh doanh dùng SALES:update) để tạo hóa đơn nháp, gửi email, xóa hóa đơn còn ở trạng thái nháp và bấm “Đồng bộ tất cả trạng thái” / “Kiểm tra trạng thái HĐ này” để lưu trạng thái mới từ EasyInvoice. Với đơn đã hủy, các nút tạo/gửi/xóa nháp bị ẩn; thao tác đồng bộ (nếu đã có hóa đơn) chỉ cập nhật trạng thái hủy hóa đơn nếu có.",
             },
             {
                 title: "2. Đọc lỗi từ đơn bán",
@@ -1425,6 +1429,50 @@ export const FAQ_ARTICLES: HelpTopic[] = [
                 title: '2. Mở thẻ và xem tiến độ',
                 description: 'Đối chiếu cột trạng thái của thẻ, chẳng hạn “Đang Sản Xuất” hoặc “Chờ Nhập Kho”. Bấm thẻ để mở chi tiết PFO và xem “Gantt Chart”. Màn hình này tra cứu PFO. Nếu chỉ có ID Work Order, nhờ người phụ trách cung cấp mã PFO hoặc mã SO liên quan.',
             },
+        ],
+    },
+    {
+        id: "FAQ-041",
+        title: "Khi nào điểm bài tuyển dụng trở thành điểm chính thức?",
+        category: 'HR',
+        categoryName: 'Nhân sự',
+        tags: ["Tuyển dụng", "Điểm chính thức"],
+        summary: "Điểm chính thức là điểm 0–10 do HR xác nhận. Email kết quả dùng điểm này. AI chỉ gợi ý, người dùng xác nhận.",
+        estimatedReadTime: '1 phút',
+        updatedAt: '02/12/2026',
+        type: 'explanation',
+        status: 'review',
+        packages: [PackageKey.HR],
+        permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
+        audience: ['Nhân viên phụ trách nhân sự'],
+        verifiedAt: { sha: '8be9a43', date: '2026-12-02' },
+        evidence: ['src/hr/hr.controller.ts:403', 'src/hr/hr.service.ts:732', 'src/hr/hr.service.ts:778', 'frontend/src/components/hr/RecruitmentTab.tsx:585'],
+        related: ["HR-026", "HR-023"],
+        deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
+        steps: [
+            { title: "Đọc bài và xác nhận điểm", description: "Bài gửi qua cổng được ghi nhận là “Đã nộp”. HR có thể đọc mục “Gợi ý của AI — cần người duyệt” nếu đã yêu cầu AI đánh giá. HR đọc bài, nhập điểm và chọn “Xác nhận điểm chính thức” trước khi quyết định mời phỏng vấn hoặc từ chối." },
+        ],
+    },
+    {
+        id: "FAQ-042",
+        title: "AI có gửi dữ liệu khách hàng ra ngoài không?",
+        category: 'ALL',
+        categoryName: 'AI',
+        tags: ["Quyền riêng tư", "Dữ liệu khách hàng", "AI"],
+        summary: "Trên Cloud có gói AI, dữ liệu được che trước khi gửi cho dịch vụ AI bên ngoài. AI chỉ gợi ý, người dùng xác nhận.",
+        estimatedReadTime: '1 phút',
+        updatedAt: '02/12/2026',
+        type: 'explanation',
+        status: 'review',
+        packages: [PackageKey.AI],
+        permissions: [],
+        audience: ['Người dùng Cloud có gói AI'],
+        verifiedAt: { sha: '8be9a43', date: '2026-12-02' },
+        evidence: ['frontend/src/App.tsx:712'],
+        related: ["AI-018", "AI-003"],
+        deepLink: { label: 'Mở trang ERP', path: '/' },
+        steps: [
+            { title: "Thông tin được che", description: "Trước khi gửi dữ liệu cho dịch vụ AI bên ngoài, hệ thống che số điện thoại, email, số tài khoản và CCCD. Khi tóm tắt khách hàng 360, hệ thống che thêm tên, địa chỉ và mã số thuế." },
         ],
     },
 ];

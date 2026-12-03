@@ -19,6 +19,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
+import { getPfoStatusTransitionBlockReason } from '../../utils/stateGuards';
 
 const { Text, Title } = Typography;
 
@@ -41,7 +42,7 @@ const COLUMNS: ColumnConfig[] = [
     { key: 'MATERIAL_PREP', title: 'Chuẩn bị NPL', color: '#272F72', matchingStatuses: ['MATERIAL_PREP'] },
     { key: 'IN_PRODUCTION', title: 'Đang Sản Xuất', color: '#52c41a', matchingStatuses: ['IN_PRODUCTION', 'QC'] },
     { key: 'RECEIVING', title: 'Chờ Nhập Kho', color: '#722ed1', matchingStatuses: ['RECEIVING', 'READY_TO_SHIP', 'RECONCILIATION'] },
-    { key: 'COMPLETED', title: 'Hoàn Thành', color: '#389e0d', matchingStatuses: ['COMPLETED', 'CLOSED'] },
+    { key: 'CLOSED', title: 'Hoàn Thành', color: '#389e0d', matchingStatuses: ['CLOSED', 'COMPLETED'] },
     { key: 'CANCELLED', title: 'Hủy', color: '#f5222d', matchingStatuses: ['CANCELLED'] },
 ];
 
@@ -56,6 +57,7 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
     const [validating, setValidating] = useState(false);
     const [validationDetails, setValidationDetails] = useState<any>(null);
     const [confirmLoading, setConfirmLoading] = useState(false);
+    const [moveError, setMoveError] = useState<string | null>(null);
     
     // Search State
     const [searchTerm, setSearchTerm] = useState('');
@@ -139,6 +141,7 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
         setIsMoveModalOpen(true);
         setValidating(true);
         setValidationDetails(null);
+        setMoveError(null);
 
         try {
             const [posRes, pxksRes] = await Promise.all([
@@ -150,13 +153,15 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
                 pos_npl: posRes.data?.pos_npl || [],
                 pos_gc: posRes.data?.pos_gc || [],
                 pxk_npl: pxksRes.data?.pxk_npl || [],
+                pxk_gc: pxksRes.data?.pxk_gc || [],
             });
         } catch (err) {
             console.error('Error fetching PFO validation details:', err);
             setValidationDetails({
                 pos_npl: [],
                 pos_gc: [],
-                pxk_npl: []
+                pxk_npl: [],
+                pxk_gc: []
             });
         } finally {
             setValidating(false);
@@ -166,6 +171,7 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
     const handleConfirmMove = async () => {
         if (!pendingMove) return;
         setConfirmLoading(true);
+        setMoveError(null);
         try {
             await api.put(`/planning/pfo/${pendingMove.pfo.id}/status`, {
                 status: pendingMove.toCol.key
@@ -175,7 +181,9 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
             setPendingMove(null);
             if (onRefresh) onRefresh();
         } catch (err: any) {
-            message.error(err.response?.data?.message || 'Không thể cập nhật trạng thái Lệnh SX');
+            const errMsg = err?.response?.data?.message || 'Không thể cập nhật trạng thái Lệnh SX';
+            setMoveError(errMsg);
+            message.error(errMsg);
         } finally {
             setConfirmLoading(false);
         }
@@ -196,13 +204,16 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
         const posNpl = validationDetails?.pos_npl || [];
         const posGc = validationDetails?.pos_gc || [];
         const pxkNpl = validationDetails?.pxk_npl || [];
+        const pxkGc = validationDetails?.pxk_gc || [];
+        const allPxks = [...pxkNpl, ...pxkGc];
+        const blockReason = getPfoStatusTransitionBlockReason(toCol.key, allPxks);
 
         const hasBom = pfo.material_requirements && pfo.material_requirements.length > 0;
         const hasRouting = pfo.milestones && pfo.milestones.length > 0;
         const hasVendor = pfo.vendor_name || pfo.vendor_id || (hasRouting && pfo.milestones.some((m: any) => m.vendor_id));
         const hasPoNpl = posNpl.length > 0;
         const hasPoGc = posGc.length > 0;
-        const hasPxk = pxkNpl.length > 0;
+        const hasPxk = allPxks.length > 0;
 
         const checks: { label: string; pass: boolean; info: string; severity: 'success' | 'warning' | 'info' }[] = [];
         const warnings: string[] = [];
@@ -269,11 +280,14 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
 
         // 4. Goods Issue (PXK) check
         if (hasPxk) {
+            const draftPxks = allPxks.filter((pxk: any) => pxk.status === 'DRAFT');
             checks.push({
                 label: 'Xuất kho NPL cho Xưởng (PXK)',
-                pass: true,
-                info: `Đã tạo ${pxkNpl.length} Phiếu xuất kho NPL từ tồn kho`,
-                severity: 'success'
+                pass: draftPxks.length === 0,
+                info: draftPxks.length > 0
+                    ? `Còn ${draftPxks.length} phiếu xuất NPL nháp chưa xác nhận (${draftPxks.map((d: any) => d.code).filter(Boolean).join(', ')})`
+                    : `Đã tạo ${allPxks.length} Phiếu xuất kho NPL từ tồn kho`,
+                severity: draftPxks.length > 0 ? 'warning' : 'success'
             });
         } else {
             checks.push({
@@ -342,7 +356,15 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
                     </div>
                 </div>
 
-                {warnings.length > 0 ? (
+                {(blockReason || moveError) ? (
+                    <Alert
+                        message="Không thể chuyển trạng thái"
+                        description={moveError || blockReason}
+                        type="error"
+                        showIcon
+                        style={{ borderRadius: 8 }}
+                    />
+                ) : warnings.length > 0 ? (
                     <Alert
                         message="Cảnh báo quy trình"
                         description={
@@ -469,7 +491,7 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
                                 Cấp NPL / Tạo PO
                             </Button>
                         )}
-                        {['IN_PRODUCTION', 'RECEIVING', 'COMPLETED'].includes(pfo.status) && (
+                        {['IN_PRODUCTION', 'RECEIVING', 'READY_TO_SHIP', 'RECONCILIATION', 'CLOSED', 'COMPLETED'].includes(pfo.status) && (
                             <Text type="secondary" style={{ fontSize: 11 }}>Click xem chi tiết &rarr;</Text>
                         )}
                     </div>
@@ -576,7 +598,12 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
                         key="confirm" 
                         type="primary" 
                         loading={confirmLoading}
-                        disabled={validating}
+                        disabled={validating || Boolean(
+                            pendingMove && getPfoStatusTransitionBlockReason(
+                                pendingMove.toCol.key,
+                                [...(validationDetails?.pxk_npl || []), ...(validationDetails?.pxk_gc || [])],
+                            )
+                        )}
                         onClick={handleConfirmMove}
                         style={{ background: pendingMove?.toCol.color || '#272F72', borderColor: pendingMove?.toCol.color || '#272F72' }}
                     >

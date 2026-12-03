@@ -86,14 +86,14 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-001-step-03-vi.png — /orders, Nhân viên bán hàng
             {
                 title: '3. Lập phiếu xuất',
-                description: 'Mở chi tiết SO và dùng “Tạo Phiếu Xuất Kho”. Kiểm tra SKU và số lượng, lưu phiếu chính thức rồi bàn giao cho kho theo BP-004.',
+                description: 'Mở chi tiết SO và dùng “Tạo Phiếu Xuất Kho”. Kiểm tra SKU và số lượng, lưu phiếu chính thức chờ xuất (PENDING_EXPORT) rồi bàn giao cho kho theo BP-004. Kinh doanh chỉ duyệt phiếu nháp và sửa thông tin giao nhận khi chưa xuất, không tự đặt phiếu sang đã xuất.',
                 warning: 'Nếu gặp lỗi “Không thể xuất kho”, đối chiếu lượng khả dụng theo FAQ-013.',
             },
             // TODO(KH-014 screenshot): BP-001-step-04-vi.png — /inventory, Nhân viên kho
             {
                 title: '4. Xác nhận xuất hàng',
-                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
-                warning: 'Phiếu phải ở trạng thái chờ xuất. Nếu phiếu đã xử lý, kiểm tra kết quả trước khi thử lại.',
+                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng giữ kho và tự động cập nhật đơn bán sang “Giao 1 phần” hoặc “Đã giao hàng”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
+                warning: 'Phiếu phải ở trạng thái chờ xuất. Phiếu đã xuất kho không xóa hay sửa danh sách/số lượng được (sai thì lập phiếu trả hàng).',
             },
             // TODO(KH-014 screenshot): BP-001-step-05-vi.png — /orders, Kế toán
             {
@@ -175,7 +175,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Xác nhận nhập hàng',
                 description: 'Mở “Nhập Kho Chờ Duyệt”, chọn “Nhập Kho”, kiểm tra lượng và chọn “Xác nhận Nhập Kho”. Kho đối chiếu tồn và nhật ký theo BP-004. Mua hàng kiểm tra PO được cập nhật theo lượng đã nhập.',
-                warning: 'Nếu nhận chưa đủ, PO có thể ở PARTIAL_DELIVERED. Nếu phát hiện sai trên phiếu còn nháp, kiểm tra trước khi xác nhận. Phiếu đã xử lý sẽ bị chặn khi xác nhận lại.',
+                warning: 'Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Nếu nhận chưa đủ, PO có thể ở PARTIAL_DELIVERED. Phiếu nhập nháp (DRAFT) vẫn xóa được khi PO đã đóng hoặc hủy.',
             },
             // TODO(KH-014 screenshot): BP-002-step-04-vi.png — /purchasing, Kế toán
             {
@@ -266,7 +266,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '4. Nhập lượng đã đối chiếu',
                 description: 'Sau khi mua hàng tạo phiếu nhập nháp cho PO theo BP-002, chọn “Nhập Kho” tại “Nhập Kho Chờ Duyệt”, kiểm tra thực nhận và xác nhận. Đối chiếu phiếu với PO và kho.',
-                warning: 'Nếu chỉ nhận một phần, dùng số thực nhận của đợt này và kiểm tra phần còn lại với mua hàng.',
+                warning: 'Kho chỉ xác nhận nhập được khi PO ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED; nếu chỉ nhận một phần, dùng số thực nhận của đợt này và kiểm tra phần còn lại với mua hàng.',
             },
         ],
     },
@@ -385,7 +385,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Kiểm tra số dư sau khi thu',
                 description: 'Mở lại “Dòng tiền” và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
-                warning: 'Nếu chưa thấy kết quả, đối chiếu trạng thái giao dịch trước khi ghi thêm khoản thu.',
+                warning: 'Nếu chưa thấy kết quả, đối chiếu trạng thái giao dịch trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
     },
@@ -454,6 +454,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Kiểm tra lịch sử và số còn lại',
                 description: 'Xem giao dịch vừa ghi, “Đã thanh toán” và “Còn lại cần thanh toán”. Khoản chi một phần để lại số phải trả cho đợt sau. Đối chiếu lại với bảng phải trả trên /finance.',
+                warning: 'Khi PO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi PO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
     },
@@ -575,7 +576,8 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-008-step-03-vi.png — /inventory, Nhân viên kho
             {
                 title: '3. Xuất cấp nguyên phụ liệu cho xưởng gia công',
-                description: 'Nếu hợp đồng gia công yêu cầu cấp vải/vật tư, nhân viên kho tạo phiếu xuất kho nguyên phụ liệu cho mã PO gia công tại /inventory theo INV-019 và PRD-022. Đối chiếu số lượng thực xuất với định mức cấp phát.',
+                description: 'Nếu hợp đồng gia công yêu cầu cấp vải/vật tư, nhân viên kho tạo phiếu xuất kho nguyên phụ liệu cho mã PO gia công tại /inventory theo INV-015 và PRD-018. Đối chiếu số lượng thực xuất với định mức cấp phát.',
+                warning: 'Chỉ xuất cấp khi PFO chưa qua giai đoạn sản xuất (trước READY_TO_SHIP) và PO không ở DRAFT/COMPLETED/CANCELLED. Phiếu xuất NPL đã xác nhận không xóa được — nếu cần thu hồi phải lập phiếu nhập hoàn trả NPL.',
             },
             // TODO(KH-014 screenshot): BP-008-step-04-vi.png — /inventory, Nhân viên kho
             {
@@ -723,7 +725,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Nhân sự', 'Hồ sơ', 'Hợp đồng', 'Quy trình'],
         summary: 'Bộ phận nhân sự quản lý xuyên suốt từ tạo hồ sơ cho Nhân viên Test 01, ký hợp đồng lao động, theo dõi biến động quá trình công tác đến thủ tục thôi việc.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.HR],
         permissions: [
             { module: 'HR', action: 'view' },
@@ -731,8 +733,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'HR', action: 'update' },
         ],
         audience: ['Nhân viên nhân sự', 'Trưởng bộ phận', 'Quản trị nhân sự'],
-        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        verifiedAt: { sha: '8be9a43', date: '2026-12-02' },
         evidence: [
+            'frontend/src/components/hr/RecruitmentTab.tsx:578',
+            'frontend/src/components/hr/EmployeeReviewTab.tsx:175',
             'frontend/src/App.tsx:649',
             'frontend/src/pages/HRPage.tsx:50',
             'frontend/src/pages/HRPage.tsx:120',
@@ -741,9 +745,13 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/hr/hr.service.ts:45',
             'src/hr/contracts.controller.ts:18',
         ],
-        related: ['HR-001', 'HR-006', 'HR-007', 'HR-008', 'HR-016', 'HR-017', 'HR-023'],
+        related: ['HR-001', 'HR-006', 'HR-007', 'HR-008', 'HR-016', 'HR-017', 'HR-023', 'HR-026'],
         deepLink: { label: 'Mở màn hình', path: '/hr' },
         steps: [
+            {
+                title: 'Tuyển dụng và xác nhận kết quả',
+                description: 'Bài nộp qua cổng được ghi nhận là “Đã nộp”. HR xem bài, có thể yêu cầu gợi ý AI, rồi xác nhận điểm chính thức (0–10) và quyết định trạng thái theo HR-026. Email kết quả dùng điểm HR xác nhận. AI chỉ gợi ý, người dùng xác nhận.',
+            },
             // TODO(KH-014 screenshot): BP-011-step-01-vi.png — /hr, Nhân viên nhân sự
             {
                 title: '1. Tiếp nhận và tạo hồ sơ nhân viên mới',
@@ -758,7 +766,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-011-step-03-vi.png — /hr, Trưởng bộ phận
             {
                 title: '3. Theo dõi quá trình công tác và đánh giá',
-                description: 'Trong quá trình làm việc, cập nhật các biến động về bổ nhiệm, điều chuyển phòng ban, nâng lương hoặc khen thưởng kỷ luật trên hồ sơ nhân sự theo HR-016 và HR-017.',
+                description: 'Trong quá trình làm việc, cập nhật các biến động về bổ nhiệm, điều chuyển phòng ban, nâng lương hoặc khen thưởng kỷ luật trên hồ sơ nhân sự theo HR-016 và HR-017. Đối chiếu câu trả lời khi xem gợi ý AI trong đánh giá 360 theo HR-023.',
             },
             // TODO(KH-014 screenshot): BP-011-step-04-vi.png — /hr, Quản trị nhân sự
             {
@@ -810,8 +818,8 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-012-step-02-vi.png — /hr, Nhân viên nhân sự
             {
                 title: '2. Tổng hợp và chốt bảng công tháng',
-                description: 'Cuối kỳ tính công, nhân sự đối chiếu số ngày công chuẩn, ngày công thực tế, giờ làm thêm và số ngày nghỉ có lương/không lương. Xác nhận khóa dữ liệu công tháng theo HR-019.',
-                warning: 'Sau khi khóa bảng công, các đơn nghỉ phép phát sinh trong kỳ cũ sẽ không được tự động tính bù trừ.',
+                description: 'Cuối kỳ tính công, nhân sự đối chiếu số ngày công chuẩn, ngày công thực tế, giờ làm thêm và số ngày nghỉ có lương/không lương theo HR-019. Đơn nghỉ đã duyệt hoặc từ chối không thể đảo ngược hoặc xóa.',
+                warning: 'Khi tháng đó đã có phiếu lương được đánh dấu Đã trả cho nhân viên, toàn bộ thao tác chỉnh sửa/xóa chấm công và duyệt/từ chối/xóa đơn nghỉ của nhân viên trong tháng sẽ bị khóa.',
             },
             // TODO(KH-014 screenshot): BP-012-step-03-vi.png — /hr, Kế toán tiền lương
             {
@@ -822,6 +830,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '4. Duyệt bảng lương và bàn giao chi trả',
                 description: 'Quản lý nhân sự và ban giám đốc duyệt bảng lương chính thức theo HR-021. Phát hành phiếu lương cho nhân viên và chuyển số liệu chi lương sang phân hệ Tài chính (/finance) để kế toán lập phiếu chi trả theo FIN-008.',
+                warning: 'Phiếu lương sau khi đánh dấu Đã trả không thể sửa hoặc xóa.',
             },
         ],
     },
@@ -1009,9 +1018,9 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         category: 'ALL',
         categoryName: 'AI',
         tags: ['AI', 'Copilot', 'Vận hành', 'Quy trình'],
-        summary: 'Tác nghiệp cùng ERP4U Copilot: tra cứu vận hành, yêu cầu soạn nháp chứng từ đơn mua, soát dữ liệu và duyệt chính thức. AI chỉ mang tính gợi ý, người dùng luôn xác nhận và duyệt.',
+        summary: 'Trên Cloud với gói AI, dùng Copilot hỏi cách thao tác ERP và kiểm tra bản nháp đơn mua trước khi duyệt. AI chỉ gợi ý, người dùng xác nhận.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.AI, PackageKey.CORE],
         permissions: [
             { module: 'SYSTEM', action: 'view' },
@@ -1029,19 +1038,19 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'erp4u-cloud/src/premium/ai-platform/controllers/ai-conversations.controller.ts:277',
             'erp4u-cloud/src/premium/ai-platform/controllers/ai-conversations.controller.ts:412',
         ],
-        related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017'],
+        related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017', 'AI-018'],
         deepLink: { label: 'Mở màn hình', path: '/' },
         steps: [
             // TODO(KH-014 screenshot): BP-016-step-01-vi.png — /, Người dùng ERP có bật gói AI
             {
                 title: '1. Khởi động trợ lý Copilot và đặt câu hỏi vận hành',
-                description: 'Trên giao diện ERP (/), bấm biểu tượng “ERP4U Copilot” ở góc màn hình. Nhập câu hỏi tra cứu dữ liệu đơn hàng, sản phẩm hoặc phân tích cảnh báo hệ thống theo AI-001, AI-004 và AI-010.',
+                description: 'Trên giao diện ERP (/), bấm biểu tượng “ERP4U Copilot” ở góc màn hình. Nhập câu hỏi về cách thao tác hoặc mô tả cảnh báo cần giải thích theo AI-001, AI-004 và AI-010. Trợ giúp AI không tra dữ liệu ERP.',
                 warning: 'AI chỉ đóng vai trò hỗ trợ và gợi ý thông tin, không đảm bảo tính chính xác tuyệt đối. Luôn đối chiếu với các liên kết nguồn tham chiếu đính kèm.',
             },
             // TODO(KH-014 screenshot): BP-016-step-02-vi.png — /, Nhân viên mua hàng
             {
                 title: '2. Yêu cầu soạn nháp chứng từ hoặc đọc dữ liệu hóa đơn',
-                description: 'Người dùng có thể tải hóa đơn/báo giá dạng PDF/ảnh để Copilot bóc tách thông tin theo AI-011 và AI-012, hoặc nhập yêu cầu tự nhiên để Copilot tạo thẻ nháp đơn mua hàng (PO draft) theo AI-007.',
+                description: 'Nhập yêu cầu để Copilot soạn nháp đơn mua hàng theo AI-007. Để trích xuất thông tin từ hóa đơn hoặc báo giá dạng PDF/ảnh, dùng OCR theo AI-011 và AI-012 khi doanh nghiệp đã bật tính năng và bạn đồng ý.',
                 warning: 'Quá trình soạn nháp chỉ lưu ở trạng thái chờ duyệt trong phiên làm việc, chưa ghi nhận vào sổ sách chính thức của ERP.',
             },
             // TODO(KH-014 screenshot): BP-016-step-03-vi.png — /, Nhân viên mua hàng
