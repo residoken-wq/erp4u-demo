@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -108,5 +108,68 @@ export class FinanceController {
   @Post('payment/fix-mapping')
   fixMapping() {
     return this.s.mapOldTransactions();
+  }
+
+  // --- FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BÚT TOÁN BÙ ---
+  @Perm('FINANCE', 'view')
+  @Get('credit-offsets/customer/:customerId')
+  @RequirePermission('FINANCE', 'can_view')
+  getCustomerCreditSummary(
+    @Param('customerId') customerId: string,
+    @Query('orderCode') orderCode?: string,
+  ) {
+    return this.s.getCustomerCreditSummary(Number(customerId), orderCode);
+  }
+
+  @Perm('FINANCE', 'create')
+  @Post('credit-offsets')
+  @RequirePermission('FINANCE', 'can_create')
+  applyCreditOffset(@Body() body: any, @Req() req: any) {
+    const idempotencyKey =
+      body?.idempotency_key ||
+      body?.idempotencyKey ||
+      (req?.headers?.['x-client-request-id'] as string) ||
+      undefined;
+    return this.s.applyCreditOffset({ ...body, idempotencyKey }, req?.user);
+  }
+
+  @Perm('FINANCE', 'update')
+  @Post('credit-offsets/by-transaction/:transactionId/reverse')
+  @RequirePermission('FINANCE', 'can_update')
+  reverseCreditOffsetByTransaction(
+    @Param('transactionId') transactionId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    const idempotencyKey =
+      body?.idempotency_key ||
+      body?.idempotencyKey ||
+      (req?.headers?.['x-client-request-id'] as string) ||
+      undefined;
+    return this.s.reverseCreditOffsetByTransaction(
+      Number(transactionId),
+      { ...body, idempotencyKey },
+      req?.user,
+    );
+  }
+
+  @Perm('FINANCE', 'update')
+  @Post('credit-offsets/:creditId/reverse')
+  @RequirePermission('FINANCE', 'can_update')
+  reverseCreditOffset(
+    @Param('creditId') creditId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    const idempotencyKey =
+      body?.idempotency_key ||
+      body?.idempotencyKey ||
+      (req?.headers?.['x-client-request-id'] as string) ||
+      undefined;
+    return this.s.reverseCreditOffset(
+      Number(creditId),
+      { ...body, idempotencyKey },
+      req?.user,
+    );
   }
 }

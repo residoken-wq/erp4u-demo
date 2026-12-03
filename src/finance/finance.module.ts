@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { CashAccount } from './entities/cash-account.entity';
+import { AccountingPeriod } from './entities/accounting-period.entity';
+import { AccountingPeriodReconciliation } from './entities/accounting-period-reconciliation.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { FinanceService } from './finance.service';
 import { FinanceController } from './finance.controller';
@@ -10,6 +12,10 @@ import { CashFlowService } from './cash-flow.service';
 import { CashFlowController } from './cash-flow.controller';
 import { CashAccountsService } from './cash-accounts.service';
 import { CashAccountsController } from './cash-accounts.controller';
+import { AccountingPeriodService } from './accounting-periods.service';
+import { AccountingPeriodsController } from './accounting-periods.controller';
+import { Customer } from '../customers/customer.entity';
+import { CustomerCredit } from '../customers/customer-credit.entity';
 import { SalesModule } from '../sales/sales.module';
 import { SalesOrder } from '../sales/sales-order.entity';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
@@ -22,7 +28,19 @@ import { ProductsModule } from '../products/products.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Transaction, TransactionCategory, CashAccount, ActivityLog, SalesOrder, PurchaseOrder, SalesDelivery]),
+    TypeOrmModule.forFeature([
+      Transaction,
+      TransactionCategory,
+      CashAccount,
+      AccountingPeriod,
+      AccountingPeriodReconciliation,
+      Customer,
+      CustomerCredit,
+      ActivityLog,
+      SalesOrder,
+      PurchaseOrder,
+      SalesDelivery,
+    ]),
     forwardRef(() => SalesModule),
     forwardRef(() => PurchasingModule),
     forwardRef(() => SuppliersModule),
@@ -30,8 +48,23 @@ import { ProductsModule } from '../products/products.module';
     forwardRef(() => ProductsModule),
     AuthModule,
   ],
-  controllers: [FinanceController, CashFlowController, CashAccountsController],
-  providers: [FinanceService, CashFlowService, CashAccountsService],
-  exports: [FinanceService, CashFlowService, CashAccountsService],
+  controllers: [
+    FinanceController,
+    CashFlowController,
+    CashAccountsController,
+    AccountingPeriodsController,
+  ],
+  providers: [
+    FinanceService,
+    CashFlowService,
+    CashAccountsService,
+    AccountingPeriodService,
+  ],
+  exports: [
+    FinanceService,
+    CashFlowService,
+    CashAccountsService,
+    AccountingPeriodService,
+  ],
 })
 export class FinanceModule { }

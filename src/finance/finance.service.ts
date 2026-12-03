@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, Raw } from 'typeorm';
 import { Transaction } from './transaction.entity';
@@ -9,6 +9,10 @@ import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales/sales-orde
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { ProductsService } from '../products/products.service';
 import { CashAccountsService } from './cash-accounts.service';
+import { AccountingPeriodService, normalizeDateOnly } from './accounting-periods.service';
+import { Customer } from '../customers/customer.entity';
+import { CustomerCredit, CreditTransactionType } from '../customers/customer-credit.entity';
+import { ActivityLog } from '../system/entities/activity-log.entity';
 import {
     isCashFlowReferenceType,
     isCashFlowTransaction,
@@ -27,6 +31,10 @@ export class FinanceService {
         @Inject(forwardRef(() => SuppliersService)) private suppliersService: SuppliersService,
         @Inject(forwardRef(() => ProductsService)) private productsService: ProductsService,
         @Optional() private readonly cashAccountsService?: CashAccountsService,
+        @Optional() private readonly accountingPeriodService?: AccountingPeriodService,
+        @Optional() @InjectRepository(Customer) private readonly customerRepo?: Repository<Customer>,
+        @Optional() @InjectRepository(CustomerCredit) private readonly creditRepo?: Repository<CustomerCredit>,
+        @Optional() @InjectRepository(ActivityLog) private readonly activityLogRepo?: Repository<ActivityLog>,
     ) { }
 
     // ... (Giữ nguyên các hàm Category) ...
@@ -95,15 +103,64 @@ export class FinanceService {
         });
     }
 
+    private async runInTransaction<T>(fn: (manager?: EntityManager) => Promise<T>): Promise<T> {
+        if (typeof this.transRepo?.manager?.transaction === 'function') {
+            return this.transRepo.manager.transaction((manager) => fn(manager));
+        }
+        return fn(undefined);
+    }
+
+    async assertPeriodOpenForDate(
+        dateInput?: string | Date | null,
+        manager?: EntityManager,
+        options?: { contextLabel?: string },
+    ): Promise<string> {
+        if (!this.accountingPeriodService) {
+            return normalizeDateOnly(dateInput);
+        }
+        return this.accountingPeriodService.assertPeriodOpenForDate(dateInput, manager, options);
+    }
+
     async createTransaction(data: any, manager?: EntityManager) {
+        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
+            return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx));
+        }
+
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         if (data.type === 'INCOME' || data.reference_type === 'SALES') {
-            if (!manager) return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx));
-            await this.assertSalesReceiptParent(data, manager);
+            await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
+        }
+
+        const { account_id: _accAlias, _autoAccount: _autoFlag, _autoAdjustClosedPeriod: autoAdjustFlag, ...restData } = data;
+        let effectiveDate = restData.date !== undefined ? normalizeDateOnly(restData.date) : normalizeDateOnly();
+        let adjustedNoteSuffix = '';
+        if (this.accountingPeriodService) {
+            const resolvedPeriod = await this.accountingPeriodService.resolveOpenAccountingDate(
+                effectiveDate,
+                manager,
+                {
+                    allowAutoAdjust: Boolean(autoAdjustFlag),
+                    contextLabel: 'tạo giao dịch',
+                },
+            );
+            effectiveDate = resolvedPeriod.date;
+            if (resolvedPeriod.adjustedFromDate) {
+                adjustedNoteSuffix = ` [Điều chỉnh từ kỳ đã khóa ${resolvedPeriod.adjustedFromPeriod} (${resolvedPeriod.adjustedFromDate}) sang kỳ mở ${resolvedPeriod.date}]`;
+            }
+        }
+        if (restData.date !== undefined || this.accountingPeriodService) {
+            restData.date = effectiveDate;
+        }
+        if (adjustedNoteSuffix) {
+            restData.description = restData.description
+                ? `${restData.description}${adjustedNoteSuffix}`
+                : adjustedNoteSuffix.trim();
+            restData.accounting_note = restData.accounting_note
+                ? `${restData.accounting_note}${adjustedNoteSuffix}`
+                : adjustedNoteSuffix.trim();
         }
 
         const isCashFlow = isCashFlowTransaction(data);
-        const { account_id: _accAlias, _autoAccount: _autoFlag, ...restData } = data;
         let payload: any;
         if (!isCashFlow) {
             // Bút toán không dùng tiền (giá vốn, đảo giá vốn, cấn trừ công nợ...): giữ cash_account_id = null
@@ -137,6 +194,11 @@ export class FinanceService {
     async createPayment(data: any) {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
+            const txDate = normalizeDateOnly(data.date);
+            await this.assertPeriodOpenForDate(txDate, manager, {
+                contextLabel: 'tạo phiếu thu đơn bán',
+            });
+
             const rawAccountId = data.cash_account_id ?? data.account_id;
             let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
             if (this.cashAccountsService) {
@@ -146,7 +208,7 @@ export class FinanceService {
                 });
             }
             const trans = repo.create({
-                date: data.date ? new Date(data.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                date: txDate,
                 type: data.type || 'INCOME',
                 amount: Number(data.amount),
                 reference_code: data.refCode,
@@ -231,52 +293,61 @@ export class FinanceService {
 
     async createBulkPoPayment(data: any) {
         // data: { po_ids: any[], reference_code?: string, amount: number, note: string, date: Date, vatCode, vatUrl, attachments?: string[], partnerName, supplier_id, allocations: any[], cash_account_id }
-        const rawAccountId = data.cash_account_id ?? data.account_id;
-        let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
-        if (this.cashAccountsService) {
-            resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
-                allowAutoDefault: false,
+        return this.runInTransaction(async (manager) => {
+            const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+            const txDate = normalizeDateOnly(data.date);
+            await this.assertPeriodOpenForDate(txDate, manager, {
+                contextLabel: 'tạo phiếu chi mua hàng',
             });
-        }
 
-        // 1. Create Transaction
-        const trans = this.transRepo.create({
-            date: data.date ? new Date(data.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-            type: 'EXPENSE',
-            amount: Number(data.amount),
-            reference_code: data.reference_code || `BULK-PO-${Date.now()}`,
-            reference_type: 'PURCHASE',
-            description: data.note || `Thanh toán công nợ NCC`,
-            partner_name: data.partnerName,
-            supplier_id: data.supplier_id,
-            vat_invoice_code: data.vatCode,
-            vat_invoice_url: data.vatUrl,
-            attachments: data.attachments || null,
-            allocations: data.allocations || null,
-            ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
-        });
-        const savedTrans = await this.transRepo.save(trans);
+            const rawAccountId = data.cash_account_id ?? data.account_id;
+            let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
+            if (this.cashAccountsService) {
+                resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                    allowAutoDefault: false,
+                    manager,
+                });
+            }
 
-        // 2. Cập nhật paid_amount cho từng PO
-        if (data.allocations && Array.isArray(data.allocations)) {
-            for (const alloc of data.allocations) {
-                // alloc có thể chứa po_id hoặc po_code
-                if (alloc.po_id) {
-                    await this.purchasingService.updatePaymentById(alloc.po_id, Number(alloc.amount));
-                } else if (alloc.poCode) {
-                    await this.purchasingService.updatePayment(alloc.poCode, Number(alloc.amount));
+            // 1. Create Transaction
+            const trans = repo.create({
+                date: txDate,
+                type: 'EXPENSE',
+                amount: Number(data.amount),
+                reference_code: data.reference_code || `BULK-PO-${Date.now()}`,
+                reference_type: 'PURCHASE',
+                description: data.note || `Thanh toán công nợ NCC`,
+                partner_name: data.partnerName,
+                supplier_id: data.supplier_id,
+                vat_invoice_code: data.vatCode,
+                vat_invoice_url: data.vatUrl,
+                attachments: data.attachments || null,
+                allocations: data.allocations || null,
+                ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
+            });
+            const savedTrans = await repo.save(trans);
+
+            // 2. Cập nhật paid_amount cho từng PO
+            if (data.allocations && Array.isArray(data.allocations)) {
+                for (const alloc of data.allocations) {
+                    // alloc có thể chứa po_id hoặc po_code
+                    if (alloc.po_id) {
+                        await this.purchasingService.updatePaymentById(alloc.po_id, Number(alloc.amount));
+                    } else if (alloc.poCode) {
+                        await this.purchasingService.updatePayment(alloc.poCode, Number(alloc.amount));
+                    }
+                }
+            } else if (data.po_ids && Array.isArray(data.po_ids) && data.po_ids.length === 1) {
+                const singleRef = data.po_ids[0];
+                if (typeof singleRef === 'number' || /^\d+$/.test(singleRef)) {
+                    await this.purchasingService.updatePaymentById(Number(singleRef), Number(data.amount));
+                } else {
+                    await this.purchasingService.updatePayment(String(singleRef), Number(data.amount));
                 }
             }
-        } else if (data.po_ids && Array.isArray(data.po_ids) && data.po_ids.length === 1) {
-            const singleRef = data.po_ids[0];
-            if (typeof singleRef === 'number' || /^\d+$/.test(singleRef)) {
-                await this.purchasingService.updatePaymentById(Number(singleRef), Number(data.amount));
-            } else {
-                await this.purchasingService.updatePayment(String(singleRef), Number(data.amount));
-            }
-        }
 
-        return savedTrans;
+            return savedTrans;
+        });
     }
     // ------------------------------------------
 
@@ -323,6 +394,23 @@ export class FinanceService {
         }
         if (trans.is_accounting && !metadataOnly) {
             throw new BadRequestException('Giao dịch đã hạch toán — lập bút toán điều chỉnh');
+        }
+        const refTypeNorm = normalizeReferenceType(trans.reference_type);
+        if (!metadataOnly && (refTypeNorm === 'CUSTOMER_CREDIT_OFFSET' || refTypeNorm === 'CUSTOMER_CREDIT_OFFSET_REVERSAL')) {
+            throw new BadRequestException('Bút toán cấn trừ / đảo bù Credit không được sửa hoặc xóa trực tiếp — hãy dùng chức năng Đảo bù Credit');
+        }
+        // Kiểm tra khóa kỳ: với thao tác duyệt nháp (approving), kiểm tra ngày duyệt thực tế (sẽ được kiểm ở approveTransaction)
+        if (!approving && this.accountingPeriodService) {
+            if (trans.date) {
+                await this.assertPeriodOpenForDate(trans.date, manager, {
+                    contextLabel: changes ? 'sửa giao dịch' : 'xóa giao dịch',
+                });
+            }
+            if (changes?.date !== undefined && changes.date !== null) {
+                await this.assertPeriodOpenForDate(changes.date, manager, {
+                    contextLabel: 'chuyển ngày giao dịch sang kỳ',
+                });
+            }
         }
         if (salesReceipt && trans.status === 'COMPLETED') {
             throw new BadRequestException('Phiếu thu đã duyệt — lập bút toán điều chỉnh');
@@ -394,8 +482,9 @@ export class FinanceService {
             payment_status = PaymentStatus.PARTIAL_PAID;
         }
 
-        if (order.payment_status !== payment_status) {
+        if (order.payment_status !== payment_status || Number(order.paid_amount || 0) !== paid_amount) {
             order.payment_status = payment_status;
+            order.paid_amount = paid_amount;
             await orders.save(order);
         }
     }
@@ -418,6 +507,9 @@ export class FinanceService {
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
         delete updatePayload.account_id;
+        if (updatePayload.date !== undefined && updatePayload.date !== null) {
+            updatePayload.date = normalizeDateOnly(updatePayload.date);
+        }
         if (!isCashFlow) {
             updatePayload.cash_account_id = null;
         } else if (rawAccountId !== undefined && this.cashAccountsService) {
@@ -627,9 +719,18 @@ export class FinanceService {
         });
 
         const updates = [];
+        let skippedLocked = 0;
         let allSuppliers = [];
 
         for (const t of transactions) {
+            if (this.accountingPeriodService && t.date) {
+                try {
+                    await this.accountingPeriodService.assertPeriodOpenForDate(t.date);
+                } catch {
+                    skippedLocked += 1;
+                    continue;
+                }
+            }
             // Case 1: Ref Code is PO Code
             if (t.reference_code && t.reference_code.startsWith('PO-')) {
                 const po = await this.purchasingService.getPOByCode(t.reference_code);
@@ -659,7 +760,7 @@ export class FinanceService {
         }
 
         await Promise.all(updates);
-        return { total: transactions.length, mapped: updates.length };
+        return { total: transactions.length, mapped: updates.length, skippedLocked };
     }
 
     /**
@@ -688,7 +789,7 @@ export class FinanceService {
     /**
      * Tự động tạo hoặc cập nhật Phiếu chi Nháp (DRAFT) cho chi phí vận chuyển của Phiếu xuất kho
      */
-    async createOrUpdateDeliveryShippingExpense(deliveryId: number, options?: { note?: string; isManual?: boolean; cash_account_id?: number; account_id?: number }) {
+    async createOrUpdateDeliveryShippingExpense(deliveryId: number, options?: { note?: string; isManual?: boolean; cash_account_id?: number; account_id?: number; date?: string }) {
         const delivery = await this.deliveryRepo.findOne({
             where: { id: deliveryId },
             relations: ['sales_order', 'sales_order.customer']
@@ -720,13 +821,45 @@ export class FinanceService {
         if (trans && (trans.status !== 'DRAFT' || trans.is_accounting)) {
             throw new BadRequestException(`Phiếu chi #${trans.id} đã được xử lý (${trans.status}).`);
         }
+
+        if (trans && this.accountingPeriodService && trans.date) {
+            await this.accountingPeriodService.assertPeriodOpenForDate(trans.date, undefined, {
+                contextLabel: 'cập nhật phiếu chi cước nháp',
+            });
+        }
+        if (options?.date && this.accountingPeriodService) {
+            await this.accountingPeriodService.assertPeriodOpenForDate(options.date, undefined, {
+                contextLabel: 'lập phiếu chi cước vận chuyển',
+            });
+        }
+
         const shippingCat = await this.ensureShippingCategory();
 
-        const deliveryDateStr = delivery.delivery_date 
-            ? new Date(delivery.delivery_date).toISOString().split('T')[0]
-            : new Date().toISOString().split('T')[0];
+        const rawDeliveryDateStr = options?.date
+            ? normalizeDateOnly(options.date)
+            : delivery.delivery_date
+                ? normalizeDateOnly(delivery.delivery_date)
+                : normalizeDateOnly();
 
-        const description = options?.note || `Cước vận chuyển ${carrierName} - PXK: ${delivery.code} (ĐH: ${so?.order_code || ''})${trackingCode ? ` - Mã VĐ: ${trackingCode}` : ''}`;
+        let deliveryDateStr = rawDeliveryDateStr;
+        let autoAdjustNote = '';
+        if (!trans && this.accountingPeriodService) {
+            const resolved = await this.accountingPeriodService.resolveOpenAccountingDate(
+                rawDeliveryDateStr,
+                undefined,
+                {
+                    allowAutoAdjust: !options?.date,
+                    contextLabel: 'lập phiếu chi cước vận chuyển',
+                },
+            );
+            deliveryDateStr = resolved.date;
+            if (resolved.adjustedFromDate) {
+                autoAdjustNote = ` [Điều chỉnh từ kỳ đã khóa ${resolved.adjustedFromPeriod} (${resolved.adjustedFromDate}) sang kỳ mở ${resolved.date}]`;
+            }
+        }
+
+        const baseDescription = options?.note || `Cước vận chuyển ${carrierName} - PXK: ${delivery.code} (ĐH: ${so?.order_code || ''})${trackingCode ? ` - Mã VĐ: ${trackingCode}` : ''}`;
+        const description = `${baseDescription}${autoAdjustNote}`;
 
         const allocations = [
             {
@@ -811,7 +944,14 @@ export class FinanceService {
 
             await this.assertTransactionWritable(trans, undefined, manager, true);
             if (trans.status !== 'DRAFT') throw new BadRequestException('Chỉ được duyệt phiếu giao dịch nháp');
+
+            const effectiveDate = data.date ? normalizeDateOnly(data.date) : normalizeDateOnly(trans.date);
+            await this.assertPeriodOpenForDate(effectiveDate, manager, {
+                contextLabel: 'duyệt giao dịch',
+            });
+
             trans.status = 'COMPLETED';
+            trans.date = effectiveDate;
             if (!isCashFlowTransaction(trans)) {
                 trans.cash_account_id = null;
             } else {
@@ -822,9 +962,6 @@ export class FinanceService {
                         manager,
                     });
                 }
-            }
-            if (data.date) {
-                trans.date = new Date(data.date).toISOString().split('T')[0];
             }
             if (data.paymentMethod) {
                 const methodNote = `[Hình thức: ${data.paymentMethod}]`;
@@ -894,10 +1031,14 @@ export class FinanceService {
             return { success: false, message: 'Tổng cước phí các vận đơn được chọn bằng 0đ' };
         }
 
+        const transDate = normalizeDateOnly(options?.date);
+        await this.assertPeriodOpenForDate(transDate, undefined, {
+            contextLabel: 'lập phiếu chi cước theo lô',
+        });
+
         const shippingCat = await this.ensureShippingCategory();
         const carrierList = Array.from(carriers).join(', ') || 'Đơn vị vận chuyển';
         const batchCode = `BATCH-SHIP-${Date.now().toString().slice(-6)}`;
-        const transDate = options?.date ? new Date(options.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
 
         const rawAccountId = options?.cash_account_id ?? options?.account_id;
         let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
@@ -929,5 +1070,446 @@ export class FinanceService {
             message: `Đã tạo Phiếu chi nháp đối soát #${saved.id} cho ${deliveries.length} vận đơn (Tổng cước: ${totalAmount.toLocaleString()}đ)`,
             transaction: saved
         };
+    }
+
+    // =========================================================================
+    // FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BẰNG BÚT TOÁN BÙ
+    // =========================================================================
+
+    private async computeOrderPaidAmount(orderCode: string, manager?: EntityManager): Promise<number> {
+        const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
+        const payments = await transactions.find({
+            where: [
+                { reference_code: orderCode, type: 'INCOME', status: 'COMPLETED' },
+                {
+                    allocations: Raw(column => `${column} @> CAST(:allocation AS jsonb)`, {
+                        allocation: JSON.stringify([{ refCode: orderCode }]),
+                    }),
+                    type: 'INCOME',
+                    status: 'COMPLETED',
+                },
+            ],
+        });
+        return payments.reduce((sum, payment) => {
+            const splits = Array.isArray(payment.allocations)
+                ? payment.allocations.filter(split => split?.refCode === orderCode)
+                : [];
+            const amt = splits.length
+                ? splits.reduce((total, split) => total + Number(split.amount || 0), 0)
+                : payment.reference_code === orderCode
+                    ? Number(payment.amount || 0)
+                    : 0;
+            return sum + amt;
+        }, 0);
+    }
+
+    async getCustomerCreditSummary(customerId: number, orderCode?: string) {
+        if (!this.customerRepo || !this.creditRepo) {
+            throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
+        }
+        const customer = await this.customerRepo.findOne({ where: { id: Number(customerId) } });
+        if (!customer) {
+            throw new NotFoundException(`Không tìm thấy khách hàng #${customerId}`);
+        }
+        const credits = await this.creditRepo.find({
+            where: { customer_id: customer.id },
+            order: { created_at: 'DESC', id: 'DESC' },
+        });
+        const reversedByMap = new Map<number, CustomerCredit>();
+        for (const c of credits) {
+            if (c.reversed_credit_id) {
+                reversedByMap.set(Number(c.reversed_credit_id), c);
+            }
+        }
+        const enriched = credits.map(c => {
+            const rev = reversedByMap.get(c.id);
+            return {
+                ...c,
+                amount: Number(c.amount || 0),
+                is_reversed: Boolean(rev),
+                reversed_by_credit_id: rev?.id ?? null,
+                reversed_by_transaction_id: rev?.transaction_id ?? null,
+            };
+        });
+        const orderOffsets = orderCode
+            ? enriched.filter(c => c.reference_code === orderCode && (c.type === CreditTransactionType.USE || c.reversed_credit_id != null))
+            : [];
+
+        return {
+            customer_id: customer.id,
+            customer_name: customer.name,
+            credit_balance: Number(customer.credit_balance || 0),
+            credits: enriched,
+            order_offsets: orderOffsets,
+        };
+    }
+
+    async applyCreditOffset(
+        data: {
+            orderId?: number;
+            orderCode?: string;
+            customerId?: number;
+            amount: number;
+            date?: string | Date;
+            note?: string;
+            idempotencyKey?: string;
+        },
+        actor?: { id?: number; username?: string },
+    ) {
+        if (!this.customerRepo || !this.creditRepo) {
+            throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
+        }
+        const amount = Number(data?.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+            throw new BadRequestException('Số tiền cấn trừ Credit phải lớn hơn 0');
+        }
+        if (!data?.orderId && !data?.orderCode) {
+            throw new BadRequestException('Thiếu thông tin đơn hàng (orderId hoặc orderCode) để cấn trừ Credit');
+        }
+
+        const txDate = normalizeDateOnly(data.date);
+        const idempotencyKey = data.idempotencyKey ? String(data.idempotencyKey).trim() : null;
+
+        return this.runInTransaction(async (manager) => {
+            await this.assertPeriodOpenForDate(txDate, manager, {
+                contextLabel: 'cấn trừ Credit khách hàng',
+            });
+
+            const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+            const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo!;
+            const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo!;
+            const transRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
+            const auditRepo = manager ? manager.getRepository(ActivityLog) : this.activityLogRepo;
+
+            const orderWhere = data.orderId
+                ? { id: Number(data.orderId) }
+                : { order_code: String(data.orderCode).trim() };
+            const order = await orderRepo.findOne({
+                where: orderWhere,
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+            });
+
+            if (!order) {
+                throw new NotFoundException('Không tìm thấy đơn hàng để cấn trừ Credit');
+            }
+            if (order.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Không thể cấn trừ Credit cho đơn hàng đã hủy');
+            }
+            if (order.status === SalesOrderStatus.QUOTATION) {
+                throw new BadRequestException('Không thể cấn trừ Credit cho báo giá chưa thành đơn hàng');
+            }
+            if (!order.customer_id) {
+                throw new BadRequestException('Đơn hàng chưa gắn khách hàng để thực hiện cấn trừ Credit');
+            }
+            if (data.customerId != null && Number(data.customerId) !== Number(order.customer_id)) {
+                throw new BadRequestException('Số dư Credit không thuộc cùng khách hàng của đơn hàng này');
+            }
+
+            const customer = await customerRepo.findOne({
+                where: { id: order.customer_id },
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+            });
+            if (!customer) {
+                throw new NotFoundException(`Không tìm thấy khách hàng #${order.customer_id}`);
+            }
+
+            if (idempotencyKey) {
+                const existingCredit = await creditRepo.findOne({
+                    where: { customer_id: customer.id, idempotency_key: idempotencyKey },
+                });
+                if (existingCredit) {
+                    const existingTx = existingCredit.transaction_id
+                        ? await transRepo.findOne({ where: { id: existingCredit.transaction_id } })
+                        : null;
+                    return {
+                        idempotent: true,
+                        credit: existingCredit,
+                        transaction: existingTx,
+                        customer_credit_balance: Number(customer.credit_balance || 0),
+                        order: {
+                            id: order.id,
+                            order_code: order.order_code,
+                            payment_status: order.payment_status,
+                            paid_amount: Number(order.paid_amount || 0),
+                        },
+                    };
+                }
+            }
+
+            const availableCredit = Number(customer.credit_balance || 0);
+            if (availableCredit < amount - 0.001) {
+                throw new BadRequestException(
+                    `Số dư Credit của khách (${availableCredit.toLocaleString()}đ) không đủ để cấn trừ ${amount.toLocaleString()}đ`,
+                );
+            }
+
+            const currentPaid = await this.computeOrderPaidAmount(order.order_code, manager);
+            const remainingDebt = Math.max(0, Number(order.total_amount || 0) - currentPaid);
+            if (remainingDebt <= 0) {
+                throw new BadRequestException('Đơn hàng đã thanh toán đủ, không còn công nợ để cấn trừ Credit');
+            }
+            if (amount > remainingDebt + 0.01) {
+                throw new BadRequestException(
+                    `Số tiền cấn trừ (${amount.toLocaleString()}đ) vượt quá công nợ còn lại của đơn (${remainingDebt.toLocaleString()}đ)`,
+                );
+            }
+
+            const cleanNote = data.note ? String(data.note).trim() : '';
+            const tx = transRepo.create({
+                date: txDate,
+                type: 'INCOME',
+                status: 'COMPLETED',
+                amount,
+                cash_account_id: null as any,
+                reference_code: order.order_code,
+                reference_type: 'CUSTOMER_CREDIT_OFFSET',
+                partner_name: customer.name,
+                description: `[CẤN TRỪ CREDIT] Cấn trừ số dư Credit khách hàng vào đơn ${order.order_code}${cleanNote ? ` — ${cleanNote}` : ''}`,
+                is_accounting: false,
+            });
+            const savedTx = await transRepo.save(tx);
+
+            const creditEntry = creditRepo.create({
+                customer_id: customer.id,
+                type: CreditTransactionType.USE,
+                amount,
+                reference_code: order.order_code,
+                sales_order_id: order.id,
+                transaction_id: savedTx.id,
+                idempotency_key: idempotencyKey,
+                created_by: actor?.username || null,
+                note: cleanNote
+                    ? `Cấn trừ vào ${order.order_code}: ${cleanNote}`
+                    : `Cấn trừ số dư Credit vào đơn ${order.order_code} (GD #${savedTx.id})`,
+            });
+            const savedCredit = await creditRepo.save(creditEntry);
+
+            customer.credit_balance = Math.max(0, availableCredit - amount);
+            await customerRepo.save(customer);
+
+            await this.syncSOPaymentStatus(order.order_code, manager);
+
+            if (auditRepo) {
+                await auditRepo.save(
+                    auditRepo.create({
+                        module: 'FINANCE',
+                        action: 'CUSTOMER_CREDIT_OFFSET',
+                        description: `Cấn trừ Credit ${amount.toLocaleString()}đ của khách "${customer.name}" vào đơn ${order.order_code}`,
+                        user_id: actor?.id ?? undefined,
+                        username: actor?.username || 'system',
+                        full_name: actor?.username || 'system',
+                        entity_id: String(savedCredit.id),
+                        details: {
+                            customer_id: customer.id,
+                            sales_order_id: order.id,
+                            order_code: order.order_code,
+                            amount,
+                            transaction_id: savedTx.id,
+                            credit_id: savedCredit.id,
+                            date: txDate,
+                            note: cleanNote || null,
+                        },
+                    }),
+                );
+            }
+
+            return {
+                idempotent: false,
+                credit: savedCredit,
+                transaction: savedTx,
+                customer_credit_balance: Number(customer.credit_balance || 0),
+                order: {
+                    id: order.id,
+                    order_code: order.order_code,
+                    payment_status: order.payment_status,
+                    paid_amount: Number(order.paid_amount || 0),
+                },
+            };
+        });
+    }
+
+    async reverseCreditOffsetByTransaction(
+        transactionId: number,
+        data: { date?: string | Date; reason?: string; idempotencyKey?: string },
+        actor?: { id?: number; username?: string },
+    ) {
+        if (!this.creditRepo) {
+            throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
+        }
+        const credit = await this.creditRepo.findOne({
+            where: { transaction_id: Number(transactionId), type: CreditTransactionType.USE },
+        });
+        if (!credit) {
+            throw new NotFoundException(`Không tìm thấy bút toán cấn trừ Credit gắn giao dịch #${transactionId}`);
+        }
+        return this.reverseCreditOffset(credit.id, data, actor);
+    }
+
+    async reverseCreditOffset(
+        creditId: number,
+        data: { date?: string | Date; reason?: string; idempotencyKey?: string },
+        actor?: { id?: number; username?: string },
+    ) {
+        if (!this.customerRepo || !this.creditRepo) {
+            throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
+        }
+        const reason = data?.reason ? String(data.reason).trim() : '';
+        if (!reason) {
+            throw new BadRequestException('Vui lòng nhập lý do đảo bút toán cấn trừ Credit');
+        }
+        const reversalDate = normalizeDateOnly(data?.date);
+        const idempotencyKey = data?.idempotencyKey ? String(data.idempotencyKey).trim() : null;
+
+        return this.runInTransaction(async (manager) => {
+            await this.assertPeriodOpenForDate(reversalDate, manager, {
+                contextLabel: 'lập bút toán bù đảo cấn trừ Credit',
+            });
+
+            const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo!;
+            const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo!;
+            const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+            const transRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
+            const auditRepo = manager ? manager.getRepository(ActivityLog) : this.activityLogRepo;
+
+            const originalCredit = await creditRepo.findOne({
+                where: { id: Number(creditId) },
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+            });
+            if (!originalCredit) {
+                throw new NotFoundException(`Không tìm thấy bút toán Credit #${creditId}`);
+            }
+            if (originalCredit.type !== CreditTransactionType.USE) {
+                throw new BadRequestException('Chỉ được đảo bút toán sử dụng Credit (USE)');
+            }
+
+            if (idempotencyKey) {
+                const existingReversal = await creditRepo.findOne({
+                    where: { customer_id: originalCredit.customer_id, idempotency_key: idempotencyKey },
+                });
+                if (existingReversal) {
+                    const existingTx = existingReversal.transaction_id
+                        ? await transRepo.findOne({ where: { id: existingReversal.transaction_id } })
+                        : null;
+                    const cust = await customerRepo.findOne({ where: { id: originalCredit.customer_id } });
+                    return {
+                        idempotent: true,
+                        reversal_credit: existingReversal,
+                        reversal_transaction: existingTx,
+                        original_credit_id: originalCredit.id,
+                        customer_credit_balance: Number(cust?.credit_balance || 0),
+                    };
+                }
+            }
+
+            const alreadyReversed = await creditRepo.findOne({
+                where: { reversed_credit_id: originalCredit.id },
+            });
+            if (alreadyReversed) {
+                throw new BadRequestException(
+                    `Bút toán cấn trừ Credit #${originalCredit.id} đã được đảo bù trước đó (Credit #${alreadyReversed.id})`,
+                );
+            }
+
+            const customer = await customerRepo.findOne({
+                where: { id: originalCredit.customer_id },
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+            });
+            if (!customer) {
+                throw new NotFoundException(`Không tìm thấy khách hàng #${originalCredit.customer_id}`);
+            }
+
+            let order: SalesOrder | null = null;
+            if (originalCredit.sales_order_id || originalCredit.reference_code) {
+                order = await orderRepo.findOne({
+                    where: originalCredit.sales_order_id
+                        ? { id: originalCredit.sales_order_id }
+                        : { order_code: originalCredit.reference_code },
+                    ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+                });
+                if (order?.status === SalesOrderStatus.CANCELLED) {
+                    throw new BadRequestException('Không thể đảo cấn trừ Credit cho đơn hàng đã hủy');
+                }
+            }
+
+            const reverseAmount = Number(originalCredit.amount || 0);
+            const targetOrderCode = order?.order_code || originalCredit.reference_code;
+
+            const reversalTx = transRepo.create({
+                date: reversalDate,
+                type: 'INCOME',
+                status: 'COMPLETED',
+                amount: -reverseAmount,
+                cash_account_id: null as any,
+                reference_code: targetOrderCode,
+                reference_type: 'CUSTOMER_CREDIT_OFFSET_REVERSAL',
+                partner_name: customer.name,
+                description: `[ĐẢO BÙ CREDIT] Đảo cấn trừ Credit #${originalCredit.id} (GD gốc #${originalCredit.transaction_id || '-'}) — ${reason}`,
+                accounting_note: `Bút toán bù tham chiếu chứng từ gốc: Credit #${originalCredit.id}${originalCredit.transaction_id ? `, GD #${originalCredit.transaction_id}` : ''}`,
+                is_accounting: false,
+            });
+            const savedReversalTx = await transRepo.save(reversalTx);
+
+            const reversalCredit = creditRepo.create({
+                customer_id: customer.id,
+                type: CreditTransactionType.ADD,
+                amount: reverseAmount,
+                reference_code: targetOrderCode,
+                sales_order_id: order?.id ?? originalCredit.sales_order_id ?? null,
+                transaction_id: savedReversalTx.id,
+                reversed_credit_id: originalCredit.id,
+                idempotency_key: idempotencyKey,
+                created_by: actor?.username || null,
+                note: `Đảo bù cấn trừ Credit #${originalCredit.id}: ${reason}`,
+            });
+            const savedReversalCredit = await creditRepo.save(reversalCredit);
+
+            customer.credit_balance = Number(customer.credit_balance || 0) + reverseAmount;
+            await customerRepo.save(customer);
+
+            if (targetOrderCode) {
+                await this.syncSOPaymentStatus(targetOrderCode, manager);
+            }
+
+            if (auditRepo) {
+                await auditRepo.save(
+                    auditRepo.create({
+                        module: 'FINANCE',
+                        action: 'CUSTOMER_CREDIT_OFFSET_REVERSAL',
+                        description: `Đảo bù cấn trừ Credit #${originalCredit.id} (${reverseAmount.toLocaleString()}đ) cho đơn ${targetOrderCode || '-'} — ${reason}`,
+                        user_id: actor?.id ?? undefined,
+                        username: actor?.username || 'system',
+                        full_name: actor?.username || 'system',
+                        entity_id: String(savedReversalCredit.id),
+                        details: {
+                            original_credit_id: originalCredit.id,
+                            original_transaction_id: originalCredit.transaction_id,
+                            reversal_credit_id: savedReversalCredit.id,
+                            reversal_transaction_id: savedReversalTx.id,
+                            customer_id: customer.id,
+                            order_code: targetOrderCode,
+                            amount: reverseAmount,
+                            date: reversalDate,
+                            reason,
+                        },
+                    }),
+                );
+            }
+
+            return {
+                idempotent: false,
+                reversal_credit: savedReversalCredit,
+                reversal_transaction: savedReversalTx,
+                original_credit_id: originalCredit.id,
+                customer_credit_balance: Number(customer.credit_balance || 0),
+                order: order
+                    ? {
+                        id: order.id,
+                        order_code: order.order_code,
+                        payment_status: order.payment_status,
+                        paid_amount: Number(order.paid_amount || 0),
+                    }
+                    : null,
+            };
+        });
     }
 }

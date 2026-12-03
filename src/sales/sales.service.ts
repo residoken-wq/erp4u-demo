@@ -530,6 +530,11 @@ export class SalesService {
 
             // Transactions
             const nowStr = new Date().toISOString().split('T')[0];
+            if (payments.some((p: any) => Number(p.amount) > 0) && this.financeService?.assertPeriodOpenForDate) {
+                await this.financeService.assertPeriodOpenForDate(nowStr, manager, {
+                    contextLabel: 'thanh toán POS',
+                });
+            }
             let remainingToRecord = finalTotal;
 
             for (const p of payments) {

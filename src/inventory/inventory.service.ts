@@ -816,6 +816,7 @@ export class InventoryService {
           description: `Giá vốn xuất kho sản phẩm (Phiếu ${delivery.code})`,
           allocations: [{ refCode: order.order_code, amount: totalCogs }],
           partner_name: delivery.sales_order.customer?.name || order.customer_name || 'Khách hàng',
+          _autoAdjustClosedPeriod: true,
         }, manager);
       }
 
@@ -1139,7 +1140,8 @@ export class InventoryService {
                 reference_type: 'GOODS_ISSUE_NPL',
                 description: `Chi phí NPL xuất kho KHSX ${plan.code} (Phiếu ${gi.code})`,
                 allocations: allocations,
-                partner_name: gi.supplier ? gi.supplier.name : 'Kho Nội Bộ'
+                partner_name: gi.supplier ? gi.supplier.name : 'Kho Nội Bộ',
+                _autoAdjustClosedPeriod: true,
              });
           }
         }

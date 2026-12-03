@@ -1975,6 +1975,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 totalAmount={totalAmount}
                                 paidAmount={initialData.paid_amount || 0}
                                 customerName={initialData?.customer?.name || initialData?.customer_name}
+                                customerId={initialData?.customer_id ?? initialData?.customer?.id}
                                 orderStatus={initialData.status}
                                 order={initialData}
                                 onSuccess={onSuccess}

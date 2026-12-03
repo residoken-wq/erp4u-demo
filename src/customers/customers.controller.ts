@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { CustomerType } from './customer.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -90,8 +90,17 @@ export class CustomersController {
 
   @Perm('SALES', 'create')
   @Post(':id/credits')
-  addCredit(@Param('id') id: number, @Body() body: any) {
-    return this.s.addCredit(id, body.amount, body.type, body.note, body.reference_code);
+  addCredit(@Param('id') id: number, @Body() body: any, @Req() req: any) {
+    const idempotencyKey =
+      body?.idempotency_key ||
+      body?.idempotencyKey ||
+      (req?.headers?.['x-client-request-id'] as string) ||
+      undefined;
+    return this.s.addCredit(id, body.amount, body.type, body.note, body.reference_code, {
+      salesOrderId: body?.sales_order_id ? Number(body.sales_order_id) : undefined,
+      idempotencyKey,
+      createdBy: req?.user?.username || undefined,
+    });
   }
 
   // --- CUSTOMER 360 PORTRAIT ---

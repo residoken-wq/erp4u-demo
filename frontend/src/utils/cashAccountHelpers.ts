@@ -68,10 +68,26 @@ export const CASH_FLOW_REFERENCE_TYPES = [
   'SHIPPING',
 ] as const;
 
+export const NON_CASH_REFERENCE_TYPES = [
+  'GOODS_ISSUE_PRODUCT',
+  'GOODS_ISSUE_NPL',
+  'SALES_RETURN_COGS_REVERSAL',
+  'PURCHASE_RETURN_DEBT_OFFSET',
+  'GOODS_RETURN_NPL',
+  'CUSTOMER_CREDIT',
+  'CUSTOMER_CREDIT_OFFSET',
+  'CUSTOMER_CREDIT_OFFSET_REVERSAL',
+  'CREDIT_OFFSET',
+  'DEBT_OFFSET',
+] as const;
+
 export function isCashFlowReferenceType(refType?: string | null): boolean {
   if (refType == null) return true;
   const normalized = String(refType).trim().toUpperCase();
   if (!normalized) return true;
+  if ((NON_CASH_REFERENCE_TYPES as readonly string[]).includes(normalized)) {
+    return false;
+  }
   return (CASH_FLOW_REFERENCE_TYPES as readonly string[]).includes(normalized);
 }
 

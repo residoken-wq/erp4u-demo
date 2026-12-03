@@ -13,6 +13,7 @@ import { CashAccount } from './entities/cash-account.entity';
 import { Transaction } from './transaction.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { SystemService } from '../system/system.service';
+import { AccountingPeriodService } from './accounting-periods.service';
 import {
   CashAccountType,
   FINANCE_DEFAULT_ACCOUNT_CONFIG_KEYS,
@@ -53,6 +54,9 @@ export class CashAccountsService {
     @Optional()
     @Inject(forwardRef(() => SystemService))
     private readonly systemService?: SystemService,
+    @Optional()
+    @Inject(forwardRef(() => AccountingPeriodService))
+    private readonly accountingPeriodService?: AccountingPeriodService,
   ) {}
 
   private async recordAudit(
@@ -689,11 +693,14 @@ export class CashAccountsService {
     };
   }
 
-  async getLedger(query: LedgerQuery) {
+  async getLedger(query: LedgerQuery, manager?: EntityManager) {
     const period = this.resolvePeriodDates(query);
     const includeUnclassified = query.includeUnclassified !== false;
 
-    const allAccounts = await this.accountRepo.find({
+    const accountRepo = manager?.getRepository(CashAccount) ?? this.accountRepo;
+    const transRepo = manager?.getRepository(Transaction) ?? this.transRepo;
+
+    const allAccounts = await accountRepo.find({
       order: { is_system: 'ASC', sort_order: 'ASC', id: 'ASC' },
     });
     const unclassifiedAcc = allAccounts.find(
@@ -714,7 +721,7 @@ export class CashAccountsService {
       );
     }
 
-    const allTransactions = await this.transRepo.find({
+    const allTransactions = await transRepo.find({
       relations: ['category', 'cash_account'],
       order: { date: 'ASC', id: 'ASC' },
     });
@@ -1068,6 +1075,19 @@ export class CashAccountsService {
         throw new BadRequestException(
           'Chỉ được phân bổ các giao dịch đang ở nhóm "Chưa phân loại"',
         );
+      }
+
+      if (this.accountingPeriodService) {
+        const seenDates = new Set<string>();
+        for (const r of rows) {
+          const d = String(r.date || '').slice(0, 10);
+          if (d && !seenDates.has(d)) {
+            seenDates.add(d);
+            await this.accountingPeriodService.assertPeriodOpenForDate(d, manager, {
+              contextLabel: 'phân bổ tài khoản cho giao dịch',
+            });
+          }
+        }
       }
 
       // Only update cash_account_id; preserve amount, date, status, is_accounting (S2 invariant)

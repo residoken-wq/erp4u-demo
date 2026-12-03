@@ -31,6 +31,21 @@ export class CustomerCredit {
     @Column({ nullable: true })
     reference_code: string; // VD: SO-1234 (đơn hàng tạo ra credit hoặc đơn hàng dùng credit)
 
+    @Column({ nullable: true })
+    sales_order_id: number | null;
+
+    @Column({ nullable: true })
+    transaction_id: number | null;
+
+    @Column({ nullable: true })
+    reversed_credit_id: number | null;
+
+    @Column({ type: 'varchar', length: 128, nullable: true })
+    idempotency_key: string | null;
+
+    @Column({ type: 'varchar', length: 120, nullable: true })
+    created_by: string | null;
+
     @CreateDateColumn()
     created_at: Date;
 }
