@@ -6,6 +6,8 @@ import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import RichTextEditor from '../components/common/RichTextEditor';
+import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
+import { aggregateSupplierReturnMetrics } from '../utils/purchaseReturnHelper';
 
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
@@ -27,7 +29,11 @@ const SuppliersPage: React.FC = () => {
     // DRAWER PRICE STATE
     const [priceDrawerOpen, setPriceDrawerOpen] = useState(false);
     const canViewPO = usePermission('PURCHASE', 'view');
+    const canViewInventory = usePermission('INVENTORY', 'view');
+    const canViewFinance = usePermission('FINANCE', 'view');
     const canPay = usePermission('FINANCE', 'create');
+    const [allPurchaseReturns, setAllPurchaseReturns] = useState<any[]>([]);
+    const [draftRefundTxIds, setDraftRefundTxIds] = useState<Set<number>>(new Set());
     const [poError, setPOError] = useState('');
     const [currentSupplier, setCurrentSupplier] = useState<any>(null);
     const [priceList, setPriceList] = useState<any[]>([]);
@@ -45,11 +51,31 @@ const SuppliersPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const res = await api.get('/suppliers');
-            setData(Array.isArray(res.data) ? res.data : []);
+            const [supRes, retRes, txRes] = await Promise.all([
+                api.get('/suppliers'),
+                (canViewPO || canViewInventory || canViewFinance)
+                    ? api.get('/inventory/purchase-returns').catch(() => ({ data: [] }))
+                    : Promise.resolve({ data: [] }),
+                canViewFinance
+                    ? api.get('/finance/transactions?type=INCOME&status=DRAFT').catch(() => ({ data: [] }))
+                    : Promise.resolve({ data: [] }),
+            ]);
+            setData(Array.isArray(supRes.data) ? supRes.data : []);
+            setAllPurchaseReturns(Array.isArray(retRes.data) ? retRes.data : []);
+            const draftIds = new Set<number>(
+                (Array.isArray(txRes.data) ? txRes.data : [])
+                    .filter((t: any) => t.reference_type === 'PURCHASE_RETURN_REFUND' && t.id)
+                    .map((t: any) => Number(t.id)),
+            );
+            setDraftRefundTxIds(draftIds);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
+
+    const supplierReturnMetrics = React.useMemo(
+        () => aggregateSupplierReturnMetrics(allPurchaseReturns, draftRefundTxIds),
+        [allPurchaseReturns, draftRefundTxIds],
+    );
 
     useEffect(() => {
         fetchData();
@@ -203,6 +229,43 @@ const SuppliersPage: React.FC = () => {
             align: 'right' as const,
             width: 140,
             render: (v: any) => <span style={{ color: '#eb2f96', fontWeight: '500' }}>{Number(v || 0).toLocaleString()} ₫</span>
+        },
+        {
+            title: 'Đối trừ trả hàng',
+            key: 'return_offsets',
+            width: 210,
+            render: (_: any, r: any) => {
+                const m = supplierReturnMetrics[r.id];
+                if (!m || (m.debtReducedAmount <= 0 && m.pendingRefundAmount <= 0 && m.awaitingSettlementCount <= 0)) {
+                    return <span style={{ color: '#bfbfbf', fontSize: 12 }}>—</span>;
+                }
+                return (
+                    <Space direction="vertical" size={2}>
+                        {m.debtReducedAmount > 0 && (
+                            <Tag color="blue" style={{ margin: 0 }}>
+                                Đã giảm trừ trả hàng: {m.debtReducedAmount.toLocaleString()} ₫
+                            </Tag>
+                        )}
+                        {m.pendingRefundAmount > 0 && (
+                            <Tag color="orange" style={{ margin: 0 }}>
+                                Còn phải thu hoàn tiền NCC: {m.pendingRefundAmount.toLocaleString()} ₫
+                            </Tag>
+                        )}
+                        {m.awaitingSettlementCount > 0 && (
+                            <Tag
+                                color="volcano"
+                                style={{ margin: 0, cursor: 'pointer' }}
+                                onClick={() => {
+                                    setHistoryMode('RETURNS');
+                                    openPriceList(r);
+                                }}
+                            >
+                                Chờ chốt hoàn ({m.awaitingSettlementCount}): {m.awaitingSettlementAmount.toLocaleString()} ₫
+                            </Tag>
+                        )}
+                    </Space>
+                );
+            }
         },
         {
             title: 'Công nợ',
@@ -565,44 +628,59 @@ const SuppliersPage: React.FC = () => {
                             children: (
                                 <div>
                                     <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between' }}>
-                                        <Radio.Group value={canViewPO && !poError ? historyMode : "TRANS"} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
+                                        <Radio.Group value={historyMode === 'RETURNS' ? 'RETURNS' : (canViewPO && !poError ? historyMode : 'TRANS')} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
                                             <Radio.Button value="PO" disabled={!canViewPO || !!poError}>Đơn Mua Hàng (PO)</Radio.Button>
                                             <Radio.Button value="TRANS">Giao Dịch (Phiếu Chi)</Radio.Button>
+                                            <Radio.Button value="RETURNS">Trả hàng NCC</Radio.Button>
                                         </Radio.Group>
-                                        <Button size="small" icon={<ReloadOutlined />} onClick={() => { loadPOs(editingItem?.id); loadTransactions(editingItem?.id); }}>Tải lại</Button>
+                                        <Button size="small" icon={<ReloadOutlined />} onClick={() => { loadPOs(editingItem?.id); loadTransactions(editingItem?.id); fetchData(); }}>Tải lại</Button>
                                     </div>
 
-                                    {(!canViewPO || poError) && <p>{poError || 'Cần quyền PURCHASE:view để xem đơn mua.'}</p>}
-                                    {canViewPO && !poError && historyMode === 'PO' ? (
-                                        <Table
-                                            rowKey="id"
-                                            size="small"
-                                            dataSource={supplierPOs}
-                                            scroll={{ y: 400 }}
-                                            columns={[
-                                                { title: 'Ngày', dataIndex: 'created_at', render: t => dayjs(t).format('DD/MM/YYYY') },
-                                                { title: 'PO Code', dataIndex: 'po_code', render: t => <b>{t}</b> },
-                                                { title: 'Trạng Thái', dataIndex: 'status', render: t => <Tag>{t}</Tag> },
-                                                { title: 'Tổng Tiền', dataIndex: 'total_amount', align: 'right', render: v => Number(v).toLocaleString() },
-                                                { title: 'Đã Trả', dataIndex: 'paid_amount', align: 'right', render: v => <span style={{ color: 'green' }}>{Number(v).toLocaleString()}</span> },
-                                                { title: 'Còn Nợ', align: 'right', render: (t, r: any) => <b style={{ color: 'red' }}>{(Number(r.total_amount) - Number(r.paid_amount || 0)).toLocaleString()}</b> }
-                                            ]}
+                                    {historyMode === 'RETURNS' ? (
+                                        <PurchaseReturnListPanel
+                                            mode={canViewFinance ? 'FINANCE' : 'PURCHASING'}
+                                            supplierId={editingItem?.id}
+                                            onChanged={() => {
+                                                fetchData();
+                                                loadPOs(editingItem?.id);
+                                                loadTransactions(editingItem?.id);
+                                            }}
                                         />
                                     ) : (
-                                        <Table
-                                            rowKey="id"
-                                            size="small"
-                                            dataSource={supplierTransactions}
-                                            scroll={{ y: 400 }}
-                                            columns={[
-                                                { title: 'Mã GD', dataIndex: 'id', width: 80, render: t => `#${t}` },
-                                                { title: 'Ngày', dataIndex: 'date', width: 100, render: t => dayjs(t).format('DD/MM/YYYY') },
-                                                { title: 'Loại', dataIndex: 'type', width: 100, render: t => <Tag color={t === 'INCOME' ? 'green' : 'red'}>{t === 'INCOME' ? 'Thu' : 'Chi'}</Tag> },
-                                                { title: 'Số tiền', dataIndex: 'amount', align: 'right', render: (v, r: any) => <b style={{ color: r.type === 'INCOME' ? 'green' : 'red' }}>{Number(v).toLocaleString()}</b> },
-                                                { title: 'Nội dung', dataIndex: 'description' },
-                                                { title: 'Tham chiếu', dataIndex: 'reference_code', render: t => t ? <Tag>{t}</Tag> : '-' }
-                                            ]}
-                                        />
+                                        <>
+                                            {(!canViewPO || poError) && <p>{poError || 'Cần quyền PURCHASE:view để xem đơn mua.'}</p>}
+                                            {canViewPO && !poError && historyMode === 'PO' ? (
+                                                <Table
+                                                    rowKey="id"
+                                                    size="small"
+                                                    dataSource={supplierPOs}
+                                                    scroll={{ y: 400 }}
+                                                    columns={[
+                                                        { title: 'Ngày', dataIndex: 'created_at', render: t => dayjs(t).format('DD/MM/YYYY') },
+                                                        { title: 'PO Code', dataIndex: 'po_code', render: t => <b>{t}</b> },
+                                                        { title: 'Trạng Thái', dataIndex: 'status', render: t => <Tag>{t}</Tag> },
+                                                        { title: 'Tổng Tiền', dataIndex: 'total_amount', align: 'right', render: v => Number(v).toLocaleString() },
+                                                        { title: 'Đã Trả', dataIndex: 'paid_amount', align: 'right', render: v => <span style={{ color: 'green' }}>{Number(v).toLocaleString()}</span> },
+                                                        { title: 'Còn Nợ', align: 'right', render: (t, r: any) => <b style={{ color: 'red' }}>{(Number(r.total_amount) - Number(r.paid_amount || 0)).toLocaleString()}</b> }
+                                                    ]}
+                                                />
+                                            ) : (
+                                                <Table
+                                                    rowKey="id"
+                                                    size="small"
+                                                    dataSource={supplierTransactions}
+                                                    scroll={{ y: 400 }}
+                                                    columns={[
+                                                        { title: 'Mã GD', dataIndex: 'id', width: 80, render: t => `#${t}` },
+                                                        { title: 'Ngày', dataIndex: 'date', width: 100, render: t => dayjs(t).format('DD/MM/YYYY') },
+                                                        { title: 'Loại', dataIndex: 'type', width: 100, render: t => <Tag color={t === 'INCOME' ? 'green' : 'red'}>{t === 'INCOME' ? 'Thu' : 'Chi'}</Tag> },
+                                                        { title: 'Số tiền', dataIndex: 'amount', align: 'right', render: (v, r: any) => <b style={{ color: r.type === 'INCOME' ? 'green' : 'red' }}>{Number(v).toLocaleString()}</b> },
+                                                        { title: 'Nội dung', dataIndex: 'description' },
+                                                        { title: 'Tham chiếu', dataIndex: 'reference_code', render: t => t ? <Tag>{t}</Tag> : '-' }
+                                                    ]}
+                                                />
+                                            )}
+                                        </>
                                     )}
 
                                 </div>

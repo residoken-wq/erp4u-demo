@@ -20,6 +20,7 @@ import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
 import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
+import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
@@ -70,6 +71,7 @@ const FinancePage: React.FC = () => {
         return params.get('tab') || '1';
     });
     const [pendingReturnCount, setPendingReturnCount] = useState(0);
+    const [pendingPurchaseReturnCount, setPendingPurchaseReturnCount] = useState(0);
     const [filterMonth, setFilterMonth] = useState(dayjs());
     const [pageSize, setPageSize] = useState<number>(10); // <--- State for Page Size
 
@@ -125,7 +127,7 @@ const FinancePage: React.FC = () => {
         setLoading(true);
         try {
             const monthStr = filterMonth.format('YYYY-MM');
-            const [resTrans, resCat, resSum, resCust, resSup, resProj, resSO, resRet] = await Promise.all([
+            const [resTrans, resCat, resSum, resCust, resSup, resProj, resSO, resRet, resPurRet] = await Promise.all([
                 api.get(`/finance/transactions?month=${monthStr}`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
@@ -133,7 +135,8 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/suppliers`).catch(() => ({ data: [] })),
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 api.get(`/sales`).catch(() => ({ data: [] })),
-                api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] }))
+                api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] })),
+                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`).catch(() => ({ data: [] }))
             ]);
             setTransactions(Array.isArray(resTrans.data) ? resTrans.data : []);
             setCategories(Array.isArray(resCat.data) ? resCat.data : []);
@@ -143,6 +146,7 @@ const FinancePage: React.FC = () => {
             setProjects(Array.isArray(resProj.data) ? resProj.data : []);
             setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             setPendingReturnCount(Array.isArray(resRet.data) ? resRet.data.length : 0);
+            setPendingPurchaseReturnCount(Array.isArray(resPurRet.data) ? resPurRet.data.length : 0);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
@@ -1428,6 +1432,12 @@ const FinancePage: React.FC = () => {
                         key: 'SALES_RETURNS',
                         label: <span><RollbackOutlined /> Hàng Khách Trả <Badge count={pendingReturnCount} offset={[5, 0]} /></span>,
                         children: <FinanceSalesReturnsTab onPendingCountChange={setPendingReturnCount} onSettled={fetchData} />
+                    }] : []),
+                    // --- TAB TRẢ HÀNG NCC / HOÀN NPL ---
+                    ...(hasPerm('FINANCE') ? [{
+                        key: 'PURCHASE_RETURNS',
+                        label: <span><RollbackOutlined /> Trả hàng NCC <Badge count={pendingPurchaseReturnCount} offset={[5, 0]} /></span>,
+                        children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
                     ...(hasPerm('FINANCE') ? [{

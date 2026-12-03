@@ -82,3 +82,96 @@ export function getGoodsIssueDeleteBlockReason(giStatus?: string | null): string
     }
     return null;
 }
+
+const BLOCKED_PURCHASE_RETURN_PO_STATUSES = ['DRAFT', 'SENT', 'CANCELLED'];
+const ALLOWED_MATERIAL_RETURN_GI_STATUSES = ['CONFIRMED', 'DELIVERED'];
+
+/**
+ * Q4 = A: Cho phép lập phiếu trả hàng NCC kể cả khi PO đã DELIVERED / COMPLETED;
+ * chỉ chặn khi PO đang ở DRAFT / SENT / CANCELLED hoặc chưa có PNK COMPLETED.
+ */
+export function getVendorReturnBlockReason(
+    poStatus?: string | null,
+    hasCompletedReceipt?: boolean,
+): string | null {
+    if (!poStatus) {
+        return 'Không xác định được trạng thái đơn mua hàng';
+    }
+    if (BLOCKED_PURCHASE_RETURN_PO_STATUSES.includes(poStatus)) {
+        return `Không thể trả hàng cho PO đang ở trạng thái ${poStatus}`;
+    }
+    if (hasCompletedReceipt === false) {
+        return 'PO chưa có phiếu nhập kho đã hoàn tất (COMPLETED)';
+    }
+    return null;
+}
+
+export function canCreateVendorReturnForPo(
+    poStatus?: string | null,
+    hasCompletedReceipt?: boolean,
+): boolean {
+    return getVendorReturnBlockReason(poStatus, hasCompletedReceipt) === null;
+}
+
+/**
+ * S5 / RETURN-DESIGN2: Chỉ cho phép nhập hoàn NPL từ phiếu xuất gia công đã xác nhận (CONFIRMED | DELIVERED).
+ */
+export function getMaterialReturnBlockReason(
+    giStatus?: string | null,
+    giType?: string | null,
+): string | null {
+    if (giType && giType !== 'OUTSOURCING') {
+        return 'Chỉ hỗ trợ nhập hoàn NPL từ phiếu xuất gia công (OUTSOURCING)';
+    }
+    if (!giStatus || !ALLOWED_MATERIAL_RETURN_GI_STATUSES.includes(giStatus)) {
+        return 'Chỉ nhập hoàn NPL khi phiếu xuất đã xác nhận hoặc đã giao nhà gia công';
+    }
+    return null;
+}
+
+export function canCreateMaterialReturnForIssue(
+    giStatus?: string | null,
+    giType?: string | null,
+): boolean {
+    return getMaterialReturnBlockReason(giStatus, giType) === null;
+}
+
+export type PurchaseReturnGuardAction =
+    | 'edit'
+    | 'submit'
+    | 'confirm_stock'
+    | 'settle'
+    | 'cancel'
+    | 'delete';
+
+/**
+ * Lý do chặn thao tác trên phiếu trả hàng NCC theo trạng thái chứng từ (null nếu hợp lệ).
+ */
+export function getPurchaseReturnActionBlockReason(
+    returnStatus?: string | null,
+    action?: PurchaseReturnGuardAction,
+): string | null {
+    if (!returnStatus || !action) return 'Thiếu thông tin trạng thái phiếu trả';
+    switch (action) {
+        case 'edit':
+        case 'submit':
+        case 'delete':
+            return returnStatus === 'DRAFT'
+                ? null
+                : `Chỉ thao tác được khi phiếu ở trạng thái Nháp (hiện tại: ${returnStatus})`;
+        case 'confirm_stock':
+            return returnStatus === 'PENDING_STOCK'
+                ? null
+                : `Chỉ Kho xác nhận được khi phiếu ở trạng thái Chờ Kho xác nhận (hiện tại: ${returnStatus})`;
+        case 'settle':
+            return returnStatus === 'STOCK_CONFIRMED'
+                ? null
+                : `Chỉ Kế toán chốt được khi Kho đã xác nhận xuất/nhập (hiện tại: ${returnStatus})`;
+        case 'cancel':
+            return returnStatus === 'DRAFT' || returnStatus === 'PENDING_STOCK'
+                ? null
+                : 'Không thể hủy phiếu đã qua bước xác nhận kho';
+        default:
+            return null;
+    }
+}

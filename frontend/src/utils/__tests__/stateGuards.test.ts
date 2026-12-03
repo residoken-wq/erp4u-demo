@@ -7,6 +7,11 @@ import {
   getGoodsReceiptConfirmBlockReason,
   getGoodsIssueParentBlockReason,
   getGoodsIssueDeleteBlockReason,
+  canCreateVendorReturnForPo,
+  getVendorReturnBlockReason,
+  canCreateMaterialReturnForIssue,
+  getMaterialReturnBlockReason,
+  getPurchaseReturnActionBlockReason,
 } from '../stateGuards.ts';
 
 describe('Frontend State Guard Helpers (STATE-FIX-A)', () => {
@@ -59,5 +64,28 @@ describe('Frontend State Guard Helpers (STATE-FIX-A)', () => {
     assert.equal(getGoodsIssueDeleteBlockReason('DRAFT'), null);
     assert.equal(getGoodsIssueDeleteBlockReason('CONFIRMED'), 'Phiếu đã xuất — lập phiếu nhập hoàn trả NPL');
     assert.equal(getGoodsIssueDeleteBlockReason('DELIVERED'), 'Phiếu đã xuất — lập phiếu nhập hoàn trả NPL');
+  });
+
+  it('RETURN-P3: validates PO and GoodsIssue return eligibility and purchase return action guards', () => {
+    assert.equal(canCreateVendorReturnForPo('DELIVERED', true), true);
+    assert.equal(canCreateVendorReturnForPo('COMPLETED', true), true);
+    assert.equal(canCreateVendorReturnForPo('PARTIAL_DELIVERED', true), true);
+    assert.equal(canCreateVendorReturnForPo('DRAFT', true), false);
+    assert.equal(canCreateVendorReturnForPo('SENT', true), false);
+    assert.equal(canCreateVendorReturnForPo('CANCELLED', true), false);
+    assert.match(getVendorReturnBlockReason('COMPLETED', false) || '', /COMPLETED/);
+
+    assert.equal(canCreateMaterialReturnForIssue('CONFIRMED', 'OUTSOURCING'), true);
+    assert.equal(canCreateMaterialReturnForIssue('DELIVERED', 'OUTSOURCING'), true);
+    assert.equal(canCreateMaterialReturnForIssue('DRAFT', 'OUTSOURCING'), false);
+    assert.match(getMaterialReturnBlockReason('CONFIRMED', 'OTHER') || '', /OUTSOURCING/);
+
+    assert.equal(getPurchaseReturnActionBlockReason('DRAFT', 'submit'), null);
+    assert.equal(getPurchaseReturnActionBlockReason('DRAFT', 'delete'), null);
+    assert.notEqual(getPurchaseReturnActionBlockReason('PENDING_STOCK', 'delete'), null);
+    assert.equal(getPurchaseReturnActionBlockReason('PENDING_STOCK', 'confirm_stock'), null);
+    assert.equal(getPurchaseReturnActionBlockReason('PENDING_STOCK', 'cancel'), null);
+    assert.equal(getPurchaseReturnActionBlockReason('STOCK_CONFIRMED', 'settle'), null);
+    assert.notEqual(getPurchaseReturnActionBlockReason('STOCK_CONFIRMED', 'cancel'), null);
   });
 });
