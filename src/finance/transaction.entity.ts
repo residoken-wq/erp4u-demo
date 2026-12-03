@@ -1,5 +1,6 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 import { TransactionCategory } from './transaction-category.entity';
+import { CashAccount } from './entities/cash-account.entity';
 
 @Entity('transactions')
 export class Transaction {
@@ -24,6 +25,13 @@ export class Transaction {
 
   @Column({ nullable: true })
   category_id: number;
+
+  @ManyToOne(() => CashAccount, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'cash_account_id' })
+  cash_account: CashAccount;
+
+  @Column({ nullable: true })
+  cash_account_id: number;
 
   @Column({ nullable: true })
   description: string;

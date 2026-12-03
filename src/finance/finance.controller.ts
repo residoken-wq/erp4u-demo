@@ -27,8 +27,9 @@ export class FinanceController {
     @Query('month') month?: string,
     @Query('type') type?: string,
     @Query('status') status?: string,
+    @Query('accountId') accountId?: string,
   ) {
-    return this.s.getAllTransactions(month, type, status);
+    return this.s.getAllTransactions(month, type, status, accountId);
   }
   @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create') createTransaction(@Body() b: any) { return this.s.createTransaction(b); }
   @Perm('FINANCE', 'update') @Put('transactions/:id') @RequirePermission('FINANCE', 'can_update') updateTransaction(@Param('id') id: number, @Body() b: any) { return this.s.updateTransaction(id, b); }
@@ -39,7 +40,7 @@ export class FinanceController {
   @RequirePermission('FINANCE', 'can_update')
   approveTransaction(
     @Param('id') id: string,
-    @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string },
+    @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number },
   ) {
     return this.s.approveTransaction(Number(id), body);
   }
@@ -48,7 +49,7 @@ export class FinanceController {
   @Post('delivery-expense/batch')
   @RequirePermission('FINANCE', 'can_create')
   createBatchDeliveryExpense(
-    @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string },
+    @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string; cash_account_id?: number },
   ) {
     return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body);
   }

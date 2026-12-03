@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
 import { User } from '../users/entities/user.entity';
@@ -10,6 +10,8 @@ import { Category } from '../categories/category.entity';
 import { Material } from '../materials/material.entity';
 import { Project } from '../projects/entities/project.entity';
 import { Task } from '../tasks/task.entity';
+import { CashAccount } from '../finance/entities/cash-account.entity';
+import { maskAccountNumber } from '../finance/cash-account.utils';
 
 export interface UserLookupItem {
   id: number;
@@ -74,6 +76,16 @@ export interface ProjectTaskLookupItem {
   title: string;
 }
 
+export interface CashAccountLookupItem {
+  id: number;
+  code: string;
+  name: string;
+  type: string;
+  bank_name: string | null;
+  account_number_masked: string | null;
+  is_default: boolean;
+}
+
 const WAREHOUSES: WarehouseLookupItem[] = [
   { id: 'KHO_TP', name: 'Kho thành phẩm' },
   { id: 'KHO_BTP', name: 'Kho bán thành phẩm' },
@@ -116,6 +128,9 @@ export class LookupsService {
     private readonly projectRepo: Repository<Project>,
     @InjectRepository(Task)
     private readonly taskRepo: Repository<Task>,
+    @Optional()
+    @InjectRepository(CashAccount)
+    private readonly cashAccountRepo?: Repository<CashAccount>,
   ) {}
 
   async getUsers(q?: string, limit?: number): Promise<UserLookupItem[]> {
@@ -334,6 +349,48 @@ export class LookupsService {
     return tasks.map((t) => ({
       id: t.id,
       title: t.title,
+    }));
+  }
+
+  async getCashAccounts(q?: string, limit?: number): Promise<CashAccountLookupItem[]> {
+    if (!this.cashAccountRepo) return [];
+    const take = resolveTake(q, limit);
+    const qb = this.cashAccountRepo
+      .createQueryBuilder('a')
+      .select([
+        'a.id',
+        'a.code',
+        'a.name',
+        'a.type',
+        'a.bank_name',
+        'a.account_number',
+        'a.is_default',
+        'a.is_system',
+        'a.sort_order',
+      ])
+      .where('a.is_active = :active', { active: true })
+      .andWhere('a.is_system = :isSystem', { isSystem: false })
+      .andWhere('a.type != :unclassified', { unclassified: 'UNCLASSIFIED' });
+
+    if (q && q.trim()) {
+      qb.andWhere('(a.name ILIKE :q OR a.code ILIKE :q OR a.bank_name ILIKE :q)', {
+        q: `%${q.trim()}%`,
+      });
+    }
+
+    qb.orderBy('a.is_default', 'DESC')
+      .addOrderBy('a.sort_order', 'ASC')
+      .addOrderBy('a.id', 'ASC')
+      .take(take);
+    const accounts = await qb.getMany();
+    return accounts.map((a) => ({
+      id: a.id,
+      code: a.code,
+      name: a.name,
+      type: a.type,
+      bank_name: a.bank_name ?? null,
+      account_number_masked: maskAccountNumber(a.account_number),
+      is_default: Boolean(a.is_default),
     }));
   }
 }

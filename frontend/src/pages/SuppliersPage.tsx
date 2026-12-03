@@ -6,6 +6,8 @@ import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import RichTextEditor from '../components/common/RichTextEditor';
+import CashAccountSelect from '../components/finance/CashAccountSelect';
+import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
@@ -32,6 +34,8 @@ const SuppliersPage: React.FC = () => {
     const [currentSupplier, setCurrentSupplier] = useState<any>(null);
     const [priceList, setPriceList] = useState<any[]>([]);
     const [materials, setMaterials] = useState<any[]>([]);
+    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
 
     // Input State for Price
     const [selectedMatId, setSelectedMatId] = useState<number | null>(null);
@@ -56,6 +60,11 @@ const SuppliersPage: React.FC = () => {
         api.get('/lookups/materials').then(({ data }) => {
             setMaterials(data.map((m: any) => ({ label: m.code + ' - ' + m.name + ' (' + m.unit + ')', value: m.id })));
         }).catch(() => message.error('Lỗi tải nguyên liệu'));
+        api.get('/lookups/cash-accounts').then(({ data }) => {
+            const list = Array.isArray(data) ? data : [];
+            setCashAccounts(list);
+            setCashAccountId(prev => prev ?? pickDefaultCashAccountId(list));
+        }).catch(() => setCashAccounts([]));
     }, []);
 
     // 2. Main CRUD
@@ -284,6 +293,7 @@ const SuppliersPage: React.FC = () => {
     const openDebtModal = async (supplier: any) => {
         if (!canViewPO || !canPay) return;
         setCurrentSupplier(supplier);
+        setCashAccountId(prev => prev ?? pickDefaultCashAccountId(cashAccounts));
         setIsDebtModalOpen(true);
         // Fetch Unpaid POs
         try {
@@ -347,6 +357,10 @@ const SuppliersPage: React.FC = () => {
                 message.warning('Vui lòng nhập số tiền phân bổ lớn hơn 0 cho ít nhất 1 PO');
                 return;
             }
+            if (!cashAccountId) {
+                message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
+                return;
+            }
 
             const totalAllocated = allocationData.reduce((sum, a) => sum + a.amount, 0);
 
@@ -359,7 +373,8 @@ const SuppliersPage: React.FC = () => {
                 vatUrl: vatUrl,
                 partnerName: currentSupplier.name,
                 supplier_id: currentSupplier.id, // <--- IMPORTANT: Link Transaction to Supplier
-                allocations: allocationData
+                allocations: allocationData,
+                cash_account_id: cashAccountId,
             });
             message.success('Thanh toán thành công');
             setIsDebtModalOpen(false);
@@ -714,6 +729,14 @@ const SuppliersPage: React.FC = () => {
                                     addonAfter="₫"
                                     value={paymentAmount}
                                     disabled={true} // Tự tính tổng từ chi tiết
+                                />
+                            </Form.Item>
+                            <Form.Item label="Quỹ / Tài khoản chi" required>
+                                <CashAccountSelect
+                                    accounts={cashAccounts}
+                                    value={cashAccountId}
+                                    onChange={setCashAccountId}
+                                    autoSelectDefault
                                 />
                             </Form.Item>
                             <Form.Item label="Ngày thanh toán">

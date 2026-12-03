@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Inject, forwardRef } from '@nestjs/common';
+import { BadRequestException, Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, Raw } from 'typeorm';
 import { Transaction } from './transaction.entity';
@@ -8,6 +8,8 @@ import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales/sales-order.entity';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { ProductsService } from '../products/products.service';
+import { CashAccountsService } from './cash-accounts.service';
+import { toSafeCashAccountDto } from './cash-account.utils';
 
 @Injectable()
 export class FinanceService {
@@ -19,6 +21,7 @@ export class FinanceService {
         @Inject(forwardRef(() => PurchasingService)) private purchasingService: PurchasingService,
         @Inject(forwardRef(() => SuppliersService)) private suppliersService: SuppliersService,
         @Inject(forwardRef(() => ProductsService)) private productsService: ProductsService,
+        @Optional() private readonly cashAccountsService?: CashAccountsService,
     ) { }
 
     // ... (Giữ nguyên các hàm Category) ...
@@ -27,7 +30,15 @@ export class FinanceService {
     async updateCategory(id: number, data: any) { await this.catRepo.update(id, data); return this.catRepo.findOne({ where: { id } }); }
     async deleteCategory(id: number) { return this.catRepo.delete(id); }
 
-    async getAllTransactions(month?: string, type?: string, status?: string) {
+    private sanitizeTransaction(t: Transaction | null) {
+        if (!t) return t;
+        if (t.cash_account) {
+            return { ...t, cash_account: toSafeCashAccountDto(t.cash_account) as any };
+        }
+        return t;
+    }
+
+    async getAllTransactions(month?: string, type?: string, status?: string, accountId?: string) {
         let where: any = {};
         if (month) {
             const [y, m] = month.split('-');
@@ -41,17 +52,43 @@ export class FinanceService {
         if (status && status !== 'ALL') {
             where.status = status;
         }
-        return this.transRepo.find({ where, relations: ['category'], order: { date: 'DESC', id: 'DESC' } });
+        if (accountId && accountId !== 'ALL') {
+            where.cash_account_id = Number(accountId);
+        }
+        const rows = await this.transRepo.find({
+            where,
+            relations: ['category', 'cash_account'],
+            order: { date: 'DESC', id: 'DESC' },
+        });
+        return rows.map(row => this.sanitizeTransaction(row));
     }
 
     // --- MỚI: LẤY LỊCH SỬ GIAO DỊCH THEO MÃ THAM CHIẾU (PO/SO) ---
     async getTransactionsByRef(refCode: string) {
-        return this.transRepo.find({
+        const rows = await this.transRepo.find({
             where: { reference_code: refCode },
+            relations: ['cash_account'],
             order: { date: 'DESC', created_at: 'DESC' }
         });
+        return rows.map(row => this.sanitizeTransaction(row));
     }
     // -------------------------------------------------------------
+
+    async resolvePosAccountId(rawAccountId?: number | string | null, paymentMethod?: string, manager?: EntityManager): Promise<number | undefined> {
+        if (!this.cashAccountsService) return rawAccountId ? Number(rawAccountId) : undefined;
+        const m = String(paymentMethod || '').toUpperCase();
+        const channel: 'CASH' | 'BANK' | 'AUTO' =
+            m.includes('TRANSFER') || m.includes('BANK') || m.includes('QR') || m.includes('CHUYEN')
+                ? 'BANK'
+                : m === 'CASH' || m.includes('TIEN')
+                    ? 'CASH'
+                    : 'AUTO';
+        return this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+            allowAutoDefault: true,
+            channel,
+            manager,
+        });
+    }
 
     async createTransaction(data: any, manager?: EntityManager) {
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
@@ -59,7 +96,28 @@ export class FinanceService {
             if (!manager) return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx));
             await this.assertSalesReceiptParent(data, manager);
         }
-        const saved = await repo.save(repo.create(data as Partial<Transaction>));
+
+        const isAutoPath =
+            Boolean(data._autoAccount) ||
+            data.reference_type === 'GOODS_ISSUE_PRODUCT' ||
+            data.reference_type === 'GOODS_ISSUE_NPL' ||
+            data.reference_type === 'SHIPPING';
+        const rawAccountId = data.cash_account_id ?? data.account_id;
+        let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
+        if (this.cashAccountsService) {
+            resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                allowAutoDefault: isAutoPath,
+                channel: 'AUTO',
+                manager,
+            });
+        }
+
+        const { account_id: _accAlias, _autoAccount: _autoFlag, ...restData } = data;
+        const payload = resolvedAccountId !== undefined
+            ? { ...restData, cash_account_id: resolvedAccountId }
+            : restData;
+
+        const saved = await repo.save(repo.create(payload as Partial<Transaction>));
         if (manager && saved.type === 'INCOME' && saved.status === 'COMPLETED') {
             await this.syncReceiptOrders(saved, manager);
         }
@@ -70,6 +128,14 @@ export class FinanceService {
     async createPayment(data: any) {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
+            const rawAccountId = data.cash_account_id ?? data.account_id;
+            let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
+            if (this.cashAccountsService) {
+                resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                    allowAutoDefault: false,
+                    manager,
+                });
+            }
             const trans = repo.create({
                 date: data.date ? new Date(data.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
                 type: data.type || 'INCOME',
@@ -81,6 +147,7 @@ export class FinanceService {
                 attachments: data.attachments || [], // <--- Save Attachments
                 allocations: data.allocations || null, // Lưu JSON phân bổ
                 status: data.status || 'COMPLETED',
+                ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
             });
             await this.assertSalesReceiptParent(trans, manager);
             const savedTrans = await repo.save(trans);
@@ -149,11 +216,19 @@ export class FinanceService {
             attachments: data.attachments || [],
             partnerName: partnerName,
             allocations: allocations,
+            cash_account_id: data.cash_account_id ?? data.account_id,
         });
     }
 
     async createBulkPoPayment(data: any) {
-        // data: { po_ids: any[], reference_code?: string, amount: number, note: string, date: Date, vatCode, vatUrl, attachments?: string[], partnerName, supplier_id, allocations: any[] }
+        // data: { po_ids: any[], reference_code?: string, amount: number, note: string, date: Date, vatCode, vatUrl, attachments?: string[], partnerName, supplier_id, allocations: any[], cash_account_id }
+        const rawAccountId = data.cash_account_id ?? data.account_id;
+        let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
+        if (this.cashAccountsService) {
+            resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                allowAutoDefault: false,
+            });
+        }
 
         // 1. Create Transaction
         const trans = this.transRepo.create({
@@ -169,6 +244,7 @@ export class FinanceService {
             vat_invoice_url: data.vatUrl,
             attachments: data.attachments || null,
             allocations: data.allocations || null,
+            ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
         });
         const savedTrans = await this.transRepo.save(trans);
 
@@ -327,13 +403,24 @@ export class FinanceService {
         if (!trans) return trans;
         // The generic update endpoint still uses the edit rules, even when it posts a draft payment.
         const metadataOnly = await this.assertTransactionWritable(trans, data, manager);
-        await transactions.update(id, data);
-        const updated = await transactions.findOne({ where: { id } });
+
+        const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
+        const updatePayload: any = { ...data };
+        delete updatePayload.account_id;
+        if (rawAccountId !== undefined && this.cashAccountsService) {
+            updatePayload.cash_account_id = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                allowAutoDefault: false,
+                manager,
+            });
+        }
+
+        await transactions.update(id, updatePayload);
+        const updated = await transactions.findOne({ where: { id }, relations: ['cash_account'] });
         // Sync SO Payment Status if status was updated
         if (!metadataOnly && updated?.type === 'INCOME') {
             await this.syncReceiptOrders(updated, manager);
         }
-        return updated;
+        return this.sanitizeTransaction(updated);
     }
 
     async getFinancialReport(month?: string, year?: string) {
@@ -588,7 +675,7 @@ export class FinanceService {
     /**
      * Tự động tạo hoặc cập nhật Phiếu chi Nháp (DRAFT) cho chi phí vận chuyển của Phiếu xuất kho
      */
-    async createOrUpdateDeliveryShippingExpense(deliveryId: number, options?: { note?: string; isManual?: boolean }) {
+    async createOrUpdateDeliveryShippingExpense(deliveryId: number, options?: { note?: string; isManual?: boolean; cash_account_id?: number; account_id?: number }) {
         const delivery = await this.deliveryRepo.findOne({
             where: { id: deliveryId },
             relations: ['sales_order', 'sales_order.customer']
@@ -640,12 +727,20 @@ export class FinanceService {
         ];
 
         if (trans) {
+            const rawAccountId = options?.cash_account_id ?? options?.account_id;
+            let nextAccountId = trans.cash_account_id;
+            if (rawAccountId !== undefined && this.cashAccountsService) {
+                nextAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, { allowAutoDefault: true, channel: 'AUTO' });
+            } else if (!nextAccountId && this.cashAccountsService) {
+                nextAccountId = await this.cashAccountsService.resolveAccountForWrite(undefined, { allowAutoDefault: true, channel: 'AUTO' });
+            }
             const changes = {
                 amount: shippingCost,
                 partner_name: carrierName,
                 description,
                 allocations,
                 category_id: trans.category_id || shippingCat.id,
+                ...(nextAccountId !== undefined ? { cash_account_id: nextAccountId } : {}),
             };
             const result = await this.transRepo.update({ id: trans.id, status: 'DRAFT', is_accounting: false }, changes);
             if (!result.affected) throw new BadRequestException('Phiếu chi đã được xử lý.');
@@ -655,6 +750,15 @@ export class FinanceService {
                 message: `Đã cập nhật Phiếu chi nháp #${trans.id} theo cước mới (${shippingCost.toLocaleString()}đ)`,
                 transaction: trans
             };
+        }
+
+        const rawAccountId = options?.cash_account_id ?? options?.account_id;
+        let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
+        if (this.cashAccountsService) {
+            resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                allowAutoDefault: true,
+                channel: 'AUTO',
+            });
         }
 
         // Tạo mới Phiếu chi với trạng thái mặc định: DRAFT (Nháp)
@@ -669,7 +773,8 @@ export class FinanceService {
             reference_type: 'SHIPPING',
             description,
             allocations,
-            is_accounting: false
+            is_accounting: false,
+            ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
         });
 
         const saved = await this.transRepo.save(newTrans);
@@ -683,7 +788,7 @@ export class FinanceService {
     /**
      * Duyệt phiếu chi (Chuyển trạng thái từ DRAFT sang COMPLETED)
      */
-    async approveTransaction(id: number, data: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string }) {
+    async approveTransaction(id: number, data: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number; account_id?: number }) {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
             const trans = await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
@@ -694,6 +799,13 @@ export class FinanceService {
             await this.assertTransactionWritable(trans, undefined, manager, true);
             if (trans.status !== 'DRAFT') throw new BadRequestException('Chỉ được duyệt phiếu giao dịch nháp');
             trans.status = 'COMPLETED';
+            const rawAccountId = data.cash_account_id ?? data.account_id;
+            if (rawAccountId !== undefined && this.cashAccountsService) {
+                trans.cash_account_id = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                    allowAutoDefault: false,
+                    manager,
+                });
+            }
             if (data.date) {
                 trans.date = new Date(data.date).toISOString().split('T')[0];
             }
@@ -713,10 +825,11 @@ export class FinanceService {
             if (saved.type === 'INCOME') {
                 await this.syncReceiptOrders(saved, manager);
             }
+            const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });
             return {
                 success: true,
                 message: `Đã duyệt thành công phiếu giao dịch #${saved.id} (Trạng thái: Hoàn tất)`,
-                transaction: saved.category_id ? await repo.findOne({ where: { id }, relations: ['category'] }) : saved
+                transaction: this.sanitizeTransaction(reloaded || saved),
             };
         });
     }
@@ -724,7 +837,7 @@ export class FinanceService {
     /**
      * Gom nhiều vận đơn để lập 1 Phiếu chi đối soát cước theo lô
      */
-    async createBatchDeliveryExpense(deliveryIds: number[], options?: { partnerName?: string; note?: string; date?: string }) {
+    async createBatchDeliveryExpense(deliveryIds: number[], options?: { partnerName?: string; note?: string; date?: string; cash_account_id?: number; account_id?: number }) {
         if (!deliveryIds || deliveryIds.length === 0) {
             return { success: false, message: 'Vui lòng chọn ít nhất 1 vận đơn' };
         }
@@ -769,6 +882,15 @@ export class FinanceService {
         const batchCode = `BATCH-SHIP-${Date.now().toString().slice(-6)}`;
         const transDate = options?.date ? new Date(options.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
 
+        const rawAccountId = options?.cash_account_id ?? options?.account_id;
+        let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
+        if (this.cashAccountsService) {
+            resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                allowAutoDefault: true,
+                channel: 'AUTO',
+            });
+        }
+
         const newTrans = this.transRepo.create({
             date: transDate,
             type: 'EXPENSE',
@@ -780,7 +902,8 @@ export class FinanceService {
             reference_type: 'SHIPPING',
             description: options?.note || `Đối soát cước vận chuyển theo lô (${deliveries.length} vận đơn) - ĐVVC: ${carrierList}`,
             allocations,
-            is_accounting: false
+            is_accounting: false,
+            ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
         });
 
         const saved = await this.transRepo.save(newTrans);

@@ -4,6 +4,8 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, DollarOutlined, CheckCircle
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
+import CashAccountSelect from '../finance/CashAccountSelect';
+import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
 
 const { Option } = Select;
 
@@ -19,7 +21,21 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     const [form] = Form.useForm();
     const [viewPayslip, setViewPayslip] = useState<any>(null);
     const [editing, setEditing] = useState<any>(null);
+    const [payingPayslip, setPayingPayslip] = useState<any>(null);
+    const [payAccountId, setPayAccountId] = useState<number | undefined>(undefined);
+    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const [payingSubmitting, setPayingSubmitting] = useState(false);
     const screens = Grid.useBreakpoint();
+
+    React.useEffect(() => {
+        api.get('/lookups/cash-accounts')
+            .then((res) => {
+                const list = Array.isArray(res.data) ? res.data : [];
+                setCashAccounts(list);
+                setPayAccountId((prev) => prev ?? pickDefaultCashAccountId(list));
+            })
+            .catch(() => setCashAccounts([]));
+    }, []);
 
     const formatMoney = (v: any) => {
         const num = Number(v) || 0;
@@ -127,23 +143,39 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi xóa'); }
     };
 
-    const handlePay = async (payslip: any) => {
+    const openPayModal = (payslip: any) => {
+        setPayingPayslip(payslip);
+        setPayAccountId((prev) => prev ?? pickDefaultCashAccountId(cashAccounts));
+    };
+
+    const handlePay = async () => {
+        if (!payingPayslip) return;
+        if (!payAccountId) {
+            return message.warning('Vui lòng chọn quỹ / tài khoản chi lương');
+        }
+        setPayingSubmitting(true);
         try {
             // Create expense transaction for salary payment
             await api.post('/finance/transactions', {
-                type: 'expense',
+                type: 'EXPENSE',
                 category: 'CP_Lương',
-                amount: payslip.net_salary,
-                date: new Date().toISOString(),
-                description: `Thanh toán lương tháng ${payslip.month}/${payslip.year} - ${payslip.employee?.full_name}`,
-                ref_type: 'PAYSLIP',
-                ref_code: `PAYSLIP-${payslip.id}`,
+                amount: payingPayslip.net_salary,
+                date: new Date().toISOString().split('T')[0],
+                description: `Thanh toán lương tháng ${payingPayslip.month}/${payingPayslip.year} - ${payingPayslip.employee?.full_name}`,
+                reference_type: 'PAYSLIP',
+                reference_code: `PAYSLIP-${payingPayslip.id}`,
+                cash_account_id: payAccountId,
             });
             // Update payslip status
-            await api.put(`/hr/payslips/${payslip.id}`, { is_paid: true, paid_date: new Date() });
+            await api.put(`/hr/payslips/${payingPayslip.id}`, { is_paid: true, paid_date: new Date() });
             message.success('Đã thanh toán và tạo phiếu chi!');
+            setPayingPayslip(null);
             onRefresh();
-        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi thanh toán'); }
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi thanh toán');
+        } finally {
+            setPayingSubmitting(false);
+        }
     };
 
     const columns = [
@@ -173,9 +205,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
                 <Space size="small">
                     <Button size="small" onClick={() => setViewPayslip(r)}>Xem</Button>
                     {canPostFinance && !r.is_paid && (
-                        <Popconfirm title={`Thanh toán ${r.net_salary?.toLocaleString()}đ cho ${r.employee?.full_name}?`} onConfirm={() => handlePay(r)}>
-                            <Button size="small" type="primary" icon={<DollarOutlined />}>Thanh toán</Button>
-                        </Popconfirm>
+                        <Button size="small" type="primary" icon={<DollarOutlined />} onClick={() => openPayModal(r)}>Thanh toán</Button>
                     )}
                     {r.is_paid ? (
                         <Tooltip title="Phiếu lương đã được thanh toán.">
@@ -312,6 +342,32 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
                             <b>Công ty đóng:</b> BHXH {formatMoney(viewPayslip.bhxh_company)} | BHYT {formatMoney(viewPayslip.bhyt_company)} | BHTN {formatMoney(viewPayslip.bhtn_company)}
                         </div>
                     </div>
+                )}
+            </Modal>
+
+            <Modal
+                title={`Xác nhận thanh toán lương - ${payingPayslip?.employee?.full_name || ''}`}
+                open={!!payingPayslip}
+                onCancel={() => setPayingPayslip(null)}
+                onOk={handlePay}
+                confirmLoading={payingSubmitting}
+                okText="Xác nhận chi lương"
+            >
+                {payingPayslip && (
+                    <Form layout="vertical">
+                        <div style={{ marginBottom: 12 }}>
+                            Kỳ lương: <b>Tháng {payingPayslip.month}/{payingPayslip.year}</b> — Số tiền:{' '}
+                            <b style={{ color: '#cf1322' }}>{formatMoney(payingPayslip.net_salary)} đ</b>
+                        </div>
+                        <Form.Item label="Quỹ / Tài khoản chi lương" required>
+                            <CashAccountSelect
+                                accounts={cashAccounts}
+                                value={payAccountId}
+                                onChange={setPayAccountId}
+                                autoSelectDefault
+                            />
+                        </Form.Item>
+                    </Form>
                 )}
             </Modal>
         </>

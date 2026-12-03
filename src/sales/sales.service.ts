@@ -40,6 +40,8 @@ import { buildPortalQuoteUrl } from '../common/utils/url.util';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission, assertAnyPermission } from '../auth/rbac-assert.helper';
+import { FinanceService } from '../finance/finance.service';
+import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
@@ -116,6 +118,9 @@ export class SalesService {
         private readonly permCache?: PermissionCacheService,
         @Optional()
         private readonly dataSource?: DataSource,
+        @Optional()
+        @Inject(forwardRef(() => FinanceService))
+        private readonly financeService?: FinanceService,
     ) { }
 
 
@@ -531,6 +536,9 @@ export class SalesService {
                 if (remainingToRecord <= 0) break;
                 const payAmount = Math.min(Number(p.amount), remainingToRecord);
                 if (payAmount > 0) {
+                    const resolvedAccountId = this.financeService
+                        ? await this.financeService.resolvePosAccountId(p.cash_account_id, p.method, manager)
+                        : p.cash_account_id;
                     const trans = manager.getRepository(Transaction).create({
                         type: 'INCOME',
                         status: 'COMPLETED',
@@ -540,6 +548,7 @@ export class SalesService {
                         date: nowStr,
                         partner_name: savedOrder.customer_name || 'Khách lẻ',
                         description: `Thanh toán POS đơn ${savedOrder.order_code} (${p.method || 'CASH'})`,
+                        ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                     });
                     await manager.getRepository(Transaction).save(trans);
                     remainingToRecord -= payAmount;
@@ -1601,7 +1610,18 @@ export class SalesService {
         await this.orderRepo.update(id, { portal_view_logs: logs });
     }
     async getDeliveryHistory(orderId: number) { return this.deliveryRepo.find({ where: { order_id: orderId }, relations: ['items'], order: { created_at: 'DESC' } }); }
-    async getPaymentHistory(orderCode: string) { return this.transRepo.find({ where: { reference_code: orderCode }, order: { created_at: 'DESC' } }); }
+    async getPaymentHistory(orderCode: string) {
+        const rows = await this.transRepo.find({
+            where: { reference_code: orderCode },
+            relations: ['cash_account'],
+            order: { created_at: 'DESC' },
+        });
+        return rows.map((row) =>
+            row.cash_account
+                ? { ...row, cash_account: toSafeCashAccountDto(row.cash_account) as any }
+                : row,
+        );
+    }
     async createDelivery(orderId: number, data: any) {
         const status = data.status === undefined ? 'PENDING_EXPORT' : data.status;
         if (!UNEXPORTED_DELIVERY_STATUSES.some(allowed => allowed === status)) {

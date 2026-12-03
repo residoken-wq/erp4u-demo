@@ -14,6 +14,7 @@ import { PlanningService } from '../planning/planning.service'; // --- MỚI ---
 import { v4 as uuidv4 } from 'uuid';
 import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
+import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 
 @Injectable()
 export class PurchasingService {
@@ -183,6 +184,7 @@ export class PurchasingService {
 
         // 1. Giao dịch trực tiếp liên quan đến PO này
         const directTrans = await this.poRepo.manager.createQueryBuilder(Transaction, 't')
+            .leftJoinAndSelect('t.cash_account', 'ca')
             .where('t.reference_code = :poCode', { poCode: po.po_code })
             .orWhere(`t.allocations::text LIKE :poCodeLike`, { poCodeLike: `%"${po.po_code}"%` })
             .orWhere(`t.allocations::text LIKE :poIdLike`, { poIdLike: `%"po_id":${po.id}%` })
@@ -198,6 +200,7 @@ export class PurchasingService {
             }
             return {
                 ...t,
+                cash_account: toSafeCashAccountDto(t.cash_account),
                 source: 'DIRECT',
                 source_label: 'Trực tiếp',
                 allocated_amount: allocAmount
@@ -209,6 +212,7 @@ export class PurchasingService {
             const parentPo = po.parent_po || await this.poRepo.findOne({ where: { id: po.parent_po_id } });
             if (parentPo) {
                 const parentTrans = await this.poRepo.manager.createQueryBuilder(Transaction, 't')
+                    .leftJoinAndSelect('t.cash_account', 'ca')
                     .where('t.reference_code = :parentCode', { parentCode: parentPo.po_code })
                     .orWhere(`t.allocations::text LIKE :parentCodeLike`, { parentCodeLike: `%"${parentPo.po_code}"%` })
                     .orderBy('t.date', 'DESC')
@@ -230,6 +234,7 @@ export class PurchasingService {
                         }
                         results.push({
                             ...pt,
+                            cash_account: toSafeCashAccountDto(pt.cash_account),
                             source: 'POOLED',
                             source_label: `Từ PO Gộp [${parentPo.po_code}]`,
                             parent_po_code: parentPo.po_code,
@@ -246,6 +251,7 @@ export class PurchasingService {
         if (po.type === POType.POOLED && po.child_pos && po.child_pos.length > 0) {
             for (const child of po.child_pos) {
                 const childTrans = await this.poRepo.manager.createQueryBuilder(Transaction, 't')
+                    .leftJoinAndSelect('t.cash_account', 'ca')
                     .where('t.reference_code = :childCode', { childCode: child.po_code })
                     .orderBy('t.date', 'DESC')
                     .getMany();
@@ -254,6 +260,7 @@ export class PurchasingService {
                     if (!results.some(r => r.id === ct.id)) {
                         results.push({
                             ...ct,
+                            cash_account: toSafeCashAccountDto(ct.cash_account),
                             source: 'CHILD_PO',
                             source_label: `Từ PO con [${child.po_code}]`,
                             child_po_code: child.po_code,

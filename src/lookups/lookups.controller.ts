@@ -75,4 +75,9 @@ export class LookupsController {
       limit ? Number(limit) : undefined,
     );
   }
+
+  @Get('cash-accounts')
+  getCashAccounts(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.lookupsService.getCashAccounts(q, limit ? Number(limit) : undefined);
+  }
 }

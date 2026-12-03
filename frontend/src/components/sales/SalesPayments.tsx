@@ -9,6 +9,8 @@ import useMobile from '../../hooks/useMobile';
 import { getVietQRBankCode } from '../../utils/vietqr';
 import { getCompanyBankInfo } from '../../utils/companyBankHelper';
 import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
+import CashAccountSelect from '../finance/CashAccountSelect';
+import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
 
 interface Props {
     orderId: number;
@@ -40,6 +42,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [date, setDate] = useState(dayjs());
     const [attachments, setAttachments] = useState<string[]>([]);
     const [overpaymentAction, setOverpaymentAction] = useState<'REFUND' | 'CREDIT'>('CREDIT');
+    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
     const [qrModalData, setQrModalData] = useState<any>(null);
     const isMobile = useMobile();
 
@@ -67,6 +71,9 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     useEffect(() => {
         fetchHistory();
         fetchCompanyConfig();
+        api.get('/lookups/cash-accounts')
+            .then((res) => setCashAccounts(Array.isArray(res.data) ? res.data : []))
+            .catch(() => setCashAccounts([]));
     }, [orderCode]);
 
     const realTimePaidAmount = useMemo(() => {
@@ -78,6 +85,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
         if (!(editingPayment ? canUpdate : canCreate)) return;
         if (amount <= 0) return message.warning('Nhập số tiền hợp lệ');
+        if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
 
         const overpayment = amount - remainingAmount;
         const isOverpaying = overpayment > 0;
@@ -98,7 +106,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     date: date ? date.toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
                     description: finalNote,
                     attachments: attachments,
-                    status: targetStatus
+                    status: targetStatus,
+                    cash_account_id: cashAccountId,
                 });
                 message.success(targetStatus === 'DRAFT' ? 'Đã cập nhật thanh toán nháp!' : 'Đã xác nhận thu tiền thành công!');
             } else {
@@ -111,7 +120,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     customerName: customerName,
                     date: date,
                     attachments: attachments,
-                    status: targetStatus
+                    status: targetStatus,
+                    cash_account_id: cashAccountId,
                 });
 
                 // 2. If overpayment and COMPLETED, handle based on action
@@ -137,7 +147,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             reference_type: 'SALES_REFUND',
                             description: `[HOÀN TIỀN] Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
                             partner_name: customerName,
-                            date: date?.format('YYYY-MM-DD') || new Date().toISOString().split('T')[0]
+                            date: date?.format('YYYY-MM-DD') || new Date().toISOString().split('T')[0],
+                            cash_account_id: cashAccountId,
                         });
                         message.success(`Đã ghi nhận hoàn tiền ${overpayment.toLocaleString()}đ!`);
                     }
@@ -206,6 +217,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
         setType(parsedType);
         setNote(parsedNote);
+        const isUnclassified = !item.cash_account_id || item.cash_account?.type === 'UNCLASSIFIED' || item.cash_account?.is_system;
+        setCashAccountId(isUnclassified ? pickDefaultCashAccountId(cashAccounts) : item.cash_account_id);
         setIsModalOpen(true);
     };
 
@@ -218,6 +231,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         setType('DEPOSIT');
         setDate(dayjs());
         setAttachments([]);
+        setCashAccountId(pickDefaultCashAccountId(cashAccounts));
         setIsModalOpen(true);
     };
 
@@ -360,6 +374,14 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         width: 120 
                     },
                     { title: 'Nội dung', dataIndex: 'description' },
+                    {
+                        title: 'Quỹ / Tài khoản',
+                        dataIndex: 'cash_account',
+                        width: 155,
+                        render: (acc: any) => !acc || acc.type === 'UNCLASSIFIED' || acc.is_system
+                            ? <Tag color="orange">Chưa phân loại</Tag>
+                            : <Tag color={acc.type === 'BANK' ? 'blue' : 'green'}>{acc.name}</Tag>
+                    },
                     {
                         title: 'Trạng thái & In ĐNTT',
                         dataIndex: 'status',
@@ -535,6 +557,14 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                 </Radio.Group>
                             </div>
                         )}
+                    </Form.Item>
+                    <Form.Item label="Quỹ / Tài khoản nhận" required>
+                        <CashAccountSelect
+                            accounts={cashAccounts}
+                            value={cashAccountId}
+                            onChange={setCashAccountId}
+                            autoSelectDefault
+                        />
                     </Form.Item>
                     <Form.Item label="Loại">
                         <Radio.Group value={type} onChange={e => setType(e.target.value)} buttonStyle="solid">
