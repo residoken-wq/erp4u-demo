@@ -17,6 +17,27 @@ import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 
+function legacyDistributePooledPayment(
+    amountCents: number,
+    children: PurchaseOrder[],
+    parentTotal: number,
+) {
+    const totalCents = BigInt(Math.abs(amountCents));
+    const parentTotalCents = BigInt(Math.round(parentTotal * 100));
+    let remainingCents = Math.abs(amountCents);
+
+    // Legacy vouchers allocated whole đồng to each child before assigning the remainder to the last child.
+    return children.map((child, index) => {
+        const childTotalCents = BigInt(Math.round(Number(child.total_amount || 0) * 100));
+        const wholeDong = parentTotalCents > 0n
+            ? totalCents * childTotalCents / (parentTotalCents * 100n)
+            : totalCents / (BigInt(children.length) * 100n);
+        const cents = index === children.length - 1 ? remainingCents : Number(wholeDong) * 100;
+        remainingCents -= cents;
+        return { po_id: child.id, cents: -cents };
+    });
+}
+
 export function distributePooledPaymentCents(
     amountCents: number,
     childRows: { id: number; po_code?: string; total_amount?: number }[],
@@ -620,7 +641,10 @@ export class PurchasingService {
                         });
                     }
                 } else {
-                    const shares = distributePooledPaymentCents(amountCents, childRows, Number(order.total_amount || 0));
+                    const parentTotal = Number(order.total_amount || 0);
+                    const shares = amountCents < 0
+                        ? legacyDistributePooledPayment(amountCents, childRows, parentTotal)
+                        : distributePooledPaymentCents(amountCents, childRows, parentTotal);
                     for (const share of shares) {
                         const row = childRows.find(r => r.id === share.po_id);
                         if (!row) continue;
@@ -634,8 +658,6 @@ export class PurchasingService {
                         });
                     }
                 }
-                const sumChildCents = childRows.reduce((s, r) => s + Math.round(Number(r.paid_amount || 0) * 100), 0);
-                order.paid_amount = sumChildCents / 100;
                 childAllocationsByRef.set(refKey, appliedChildSplits);
             }
             await repo.save(order);

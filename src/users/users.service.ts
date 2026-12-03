@@ -11,6 +11,7 @@ import { UsageService } from '../common/packages/usage.service';
 import { UserQuotaService } from './user-quota.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
 import { TenantContext } from '../common/tenancy/tenant-context';
+import { USER_QUOTA_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import * as bcrypt from 'bcrypt';
 
 export function assertNewPassword(newPass: unknown): asserts newPass is string {
@@ -109,7 +110,10 @@ export class UsersService {
 
   private async lockUserWrites(manager?: EntityManager) {
     if (manager && this.dataSource?.options?.type === 'postgres') {
-      await manager.query("SELECT pg_advisory_xact_lock(hashtext('user_quota:' || current_schema()))");
+      await manager.query(
+        "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+        [USER_QUOTA_LOCK_NAMESPACE, 'user_quota'],
+      );
     }
   }
 
