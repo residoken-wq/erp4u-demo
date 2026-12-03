@@ -555,10 +555,17 @@ export class PlanningService {
             if (!orderId) return 0;
 
             // Lock SalesOrder first (without relations) in the same order as revertBooking and confirmStockExport.
-            await manager.getRepository(SalesOrder).findOneOrFail({
+            const order = await manager.getRepository(SalesOrder).findOneOrFail({
                 where: { id: orderId },
                 lock: { mode: 'pessimistic_write' },
             });
+            if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
+                throw new BadRequestException(
+                    order.status === SalesOrderStatus.CANCELLED
+                        ? 'Không thể duyệt giữ hàng: đơn hàng đã bị hủy (CANCELLED)'
+                        : 'Không thể duyệt giữ hàng: đơn hàng đã hoàn thành (COMPLETED)',
+                );
+            }
 
             const itemsRepo = manager.getRepository(SalesOrderItem);
             const orderItems = await itemsRepo.find({
@@ -821,9 +828,16 @@ export class PlanningService {
             if (!entry) throw new NotFoundException('Booking không tồn tại');
 
             // Share the order lock used by confirmStockExport before checking delivery status.
-            await manager.getRepository(SalesOrder).findOneOrFail({
+            const order = await manager.getRepository(SalesOrder).findOneOrFail({
                 where: { id: entry.order_id }, lock: { mode: 'pessimistic_write' },
             });
+            if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
+                throw new BadRequestException(
+                    order.status === SalesOrderStatus.CANCELLED
+                        ? 'Không thể hoàn tác booking: đơn hàng đã bị hủy (CANCELLED)'
+                        : 'Không thể hoàn tác booking: đơn hàng đã hoàn thành (COMPLETED)',
+                );
+            }
             const booking = await items.findOne({
                 where: { id: itemId },
                 relations: ['product', 'product.components', 'product.components.child_product',

@@ -2,7 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { BookingStatus, SalesOrderItem } from '../sales/sales-order-item.entity';
-import { SalesOrder } from '../sales/sales-order.entity';
+import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { InventoryService } from '../inventory/inventory.service';
 import { In } from 'typeorm';
@@ -50,6 +50,18 @@ describe('Revert confirmed booking', () => {
             booking_status: BookingStatus.TEMPORARY, booking_expires_at: expect.any(Date),
         });
     });
+
+    it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])(
+        'blocks revertBooking when SalesOrder is %s before mutating stock or items (N-04)',
+        async (status) => {
+            const { run, items, orders, qb } = setup([]);
+            orders.findOneOrFail.mockResolvedValue({ id: 4, status });
+            await expect(run()).rejects.toThrow('Không thể hoàn tác booking');
+            expect(items.findOne).not.toHaveBeenCalled();
+            expect(qb.execute).not.toHaveBeenCalled();
+            expect(items.update).not.toHaveBeenCalled();
+        },
+    );
 });
 
 describe('Confirm bookings transaction and partial booking consistency (F-02)', () => {
@@ -64,7 +76,7 @@ describe('Confirm bookings transaction and partial booking consistency (F-02)', 
             findOne: jest.fn().mockResolvedValue({ id: 10, sales_order_id: 4 }),
         };
         const ordersRepo = {
-            findOneOrFail: jest.fn(async () => {
+            findOneOrFail: jest.fn(async (): Promise<{ id: number; status?: SalesOrderStatus }> => {
                 callOrder.push('lockOrder');
                 return { id: 4 };
             }),
@@ -245,6 +257,24 @@ describe('Confirm bookings transaction and partial booking consistency (F-02)', 
             booked_quantity: 2,
         });
     });
+
+    it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])(
+        'blocks confirmBookings when SalesOrder is %s before locking products or mutating stock (N-04)',
+        async (status) => {
+            const product = { id: 5, sku: 'A', product_type: 'STANDARD', booking_stock: 4, approved_booking_stock: 0 };
+            const { run, ordersRepo, productRepo, itemsRepo } = setupConfirm({
+                orderItems: [{ id: 1, sku: 'A', product, quantity: 4, booked_quantity: 4, booking_status: BookingStatus.TEMPORARY }],
+                productsMap: new Map([[5, product]]),
+                stocks: [{ item_type: 'PRODUCT', warehouse_code: 'KHO_TP', item_id: 5, quantity: 10 }],
+            });
+            ordersRepo.findOneOrFail.mockResolvedValue({ id: 4, status });
+
+            await expect(run()).rejects.toThrow('Không thể duyệt giữ hàng');
+            expect(itemsRepo.find).not.toHaveBeenCalled();
+            expect(productRepo.findOne).not.toHaveBeenCalled();
+            expect(itemsRepo.update).not.toHaveBeenCalled();
+        },
+    );
 });
 
 describe('PlanningController revertBooking route param validation (F-06)', () => {

@@ -86,6 +86,60 @@ describe('Warehouse delivery export', () => {
     expect(bookingUpdate.execute).not.toHaveBeenCalled();
   });
 
+  it('releases temporary booking_stock immediately when exporting all units of a TEMPORARY line (N-01)', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 4 }];
+    items.find.mockResolvedValue([
+      { id: 1, sku: 'A', quantity: 4, booking_status: BookingStatus.TEMPORARY, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('bookingRelease', 4);
+    expect(bookingUpdate.setParameter).not.toHaveBeenCalledWith('approvedQuantity', expect.anything());
+    expect(bookingUpdate.set.mock.calls[0][0].booking_stock()).toContain('- :bookingRelease');
+    expect(bookingUpdate.set.mock.calls[0][0].approved_booking_stock).toBeUndefined();
+    expect(items.update).toHaveBeenCalledWith(1, {
+      booked_quantity: 0,
+      booking_status: BookingStatus.NONE,
+      booking_expires_at: null,
+    });
+  });
+
+  it('releases excess temporary booking_stock when exporting beyond the unreserved portion (N-01)', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 6 }];
+    items.find.mockResolvedValue([
+      { id: 1, sku: 'A', quantity: 8, booking_status: BookingStatus.TEMPORARY, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('bookingRelease', 2);
+    expect(bookingUpdate.set.mock.calls[0][0].approved_booking_stock).toBeUndefined();
+    expect(items.update).toHaveBeenCalledWith(1, { booked_quantity: 2 });
+  });
+
+  it('releases both confirmed and excess temporary bookings in one export without over-releasing approved_booking_stock (N-01)', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 6 }];
+    items.find.mockResolvedValue([
+      { id: 1, sku: 'A', quantity: 2, booking_status: BookingStatus.CONFIRMED, booked_quantity: 2 },
+      { id: 2, sku: 'A', quantity: 4, booking_status: BookingStatus.TEMPORARY, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('bookingRelease', 6);
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 2);
+    expect(items.update).toHaveBeenCalledWith(1, { booked_quantity: 0 });
+    expect(items.update).toHaveBeenCalledWith(2, {
+      booked_quantity: 0,
+      booking_status: BookingStatus.NONE,
+      booking_expires_at: null,
+    });
+  });
+
   it('caps the approved release when a SKU has both confirmed and reverted lines', async () => {
     const { service, items, bookingUpdate } = setup();
     items.find.mockResolvedValue([

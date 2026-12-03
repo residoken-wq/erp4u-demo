@@ -768,16 +768,23 @@ const AppShell: React.FC<AppShellProps> = ({
 };
 
 const App: React.FC = () => {
-    // Initialize state synchronously to prevent route redirects on first render
-    const initialToken = localStorage.getItem('token');
-    const initialUserStr = localStorage.getItem('user');
-    const initialUser = initialUserStr ? JSON.parse(initialUserStr) : null;
+    const isPublicRoute = typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname);
+    // Initialize state synchronously from non-public sessions to prevent redirects on first render
+    const initialSession = typeof window !== 'undefined'
+        ? readAppSession(window.location.pathname, localStorage)
+        : null;
+    let initialUser: any = null;
+    if (initialSession) {
+        try {
+            initialUser = JSON.parse(initialSession.user);
+        } catch {
+            initialUser = null;
+        }
+    }
 
-    const [isAuthenticated, setIsAuthenticated] = useState(!!(initialToken && initialUser));
+    const [isAuthenticated, setIsAuthenticated] = useState(Boolean(initialUser));
     const [currentUser, setCurrentUser] = useState<any>(initialUser);
     const [permissions, setPermissions] = useState<any[]>(initialUser?.permissions || []);
-
-    const isPublicRoute = typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname);
 
     return (
         <ConfigProvider theme={antdTheme}>

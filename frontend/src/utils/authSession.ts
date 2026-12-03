@@ -1,7 +1,8 @@
 export const PUBLIC_AUTH_PATH_RE = /^\/(?:forgot-password|reset-password|activate)\/?$/i;
+export const PUBLIC_PORTAL_PATH_RE = /^\/portal(?:\/|$)/i;
 
 export function isPublicAppRoute(pathname: string): boolean {
-  return pathname.startsWith('/portal/') || PUBLIC_AUTH_PATH_RE.test(pathname);
+  return PUBLIC_PORTAL_PATH_RE.test(pathname) || PUBLIC_AUTH_PATH_RE.test(pathname);
 }
 
 export function readAppSession(pathname: string, storage: Pick<Storage, 'getItem'>) {
