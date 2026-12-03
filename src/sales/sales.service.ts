@@ -1107,6 +1107,41 @@ export class SalesService {
         return this.findOne(saved.id);
     }
 
+    async confirmOrder(id: number, actor: { id: number; username: string; full_name?: string }) {
+        if (!Number.isSafeInteger(actor?.id) || actor.id <= 0) {
+            throw new ForbiddenException('Không xác định được người xác nhận');
+        }
+
+        return this.orderRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(SalesOrder);
+            const order = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!order) throw new NotFoundException('Đơn hàng không tồn tại');
+            if (order.status === SalesOrderStatus.QUOTATION || order.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Trạng thái đơn hàng không cho phép xác nhận');
+            }
+            if (!order.confirmed_at) {
+                if (order.status !== SalesOrderStatus.SO_PENDING) {
+                    throw new BadRequestException('Chỉ có thể xác nhận đơn hàng đang chờ xác nhận');
+                }
+                order.confirmed_at = new Date();
+                order.confirmed_by_id = actor.id;
+                order.confirmed_by_name = actor.full_name || actor.username || String(actor.id);
+                await orders.save(order);
+                await this.systemService.logAction(
+                    'SALES_ORDERS', 'CONFIRM_ORDER', 'Xác nhận đơn hàng ' + order.order_code,
+                    actor.id, actor.username, String(order.id),
+                    { old: { confirmed_at: null }, new: { confirmed_at: order.confirmed_at } },
+                    undefined, order.confirmed_by_name, manager,
+                );
+            }
+            return {
+                confirmed_at: order.confirmed_at,
+                confirmed_by_id: order.confirmed_by_id,
+                confirmed_by_name: order.confirmed_by_name,
+            };
+        });
+    }
+
     // --- REVISIONS ---
     async createRevision(orderId: number, userId?: number, username?: string) {
         const order = await this.orderRepo.findOne({ where: { id: orderId }, relations: ['items', 'items.product'] });
