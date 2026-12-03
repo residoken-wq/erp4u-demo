@@ -725,7 +725,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Nhân sự', 'Hồ sơ', 'Hợp đồng', 'Quy trình'],
         summary: 'Bộ phận nhân sự quản lý xuyên suốt từ tạo hồ sơ cho Nhân viên Test 01, ký hợp đồng lao động, theo dõi biến động quá trình công tác đến thủ tục thôi việc.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.HR],
         permissions: [
             { module: 'HR', action: 'view' },
@@ -733,8 +733,10 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'HR', action: 'update' },
         ],
         audience: ['Nhân viên nhân sự', 'Trưởng bộ phận', 'Quản trị nhân sự'],
-        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        verifiedAt: { sha: '8be9a43', date: '2026-12-02' },
         evidence: [
+            'frontend/src/components/hr/RecruitmentTab.tsx:578',
+            'frontend/src/components/hr/EmployeeReviewTab.tsx:175',
             'frontend/src/App.tsx:649',
             'frontend/src/pages/HRPage.tsx:50',
             'frontend/src/pages/HRPage.tsx:120',
@@ -743,9 +745,13 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/hr/hr.service.ts:45',
             'src/hr/contracts.controller.ts:18',
         ],
-        related: ['HR-001', 'HR-006', 'HR-007', 'HR-008', 'HR-016', 'HR-017', 'HR-023'],
+        related: ['HR-001', 'HR-006', 'HR-007', 'HR-008', 'HR-016', 'HR-017', 'HR-023', 'HR-026'],
         deepLink: { label: 'Mở màn hình', path: '/hr' },
         steps: [
+            {
+                title: 'Tuyển dụng và xác nhận kết quả',
+                description: 'Bài nộp qua cổng được ghi nhận là “Đã nộp”. HR xem bài, có thể yêu cầu gợi ý AI, rồi xác nhận điểm chính thức (0–10) và quyết định trạng thái theo HR-026. Email kết quả dùng điểm HR xác nhận. AI chỉ gợi ý, người dùng xác nhận.',
+            },
             // TODO(KH-014 screenshot): BP-011-step-01-vi.png — /hr, Nhân viên nhân sự
             {
                 title: '1. Tiếp nhận và tạo hồ sơ nhân viên mới',
@@ -760,7 +766,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-011-step-03-vi.png — /hr, Trưởng bộ phận
             {
                 title: '3. Theo dõi quá trình công tác và đánh giá',
-                description: 'Trong quá trình làm việc, cập nhật các biến động về bổ nhiệm, điều chuyển phòng ban, nâng lương hoặc khen thưởng kỷ luật trên hồ sơ nhân sự theo HR-016 và HR-017.',
+                description: 'Trong quá trình làm việc, cập nhật các biến động về bổ nhiệm, điều chuyển phòng ban, nâng lương hoặc khen thưởng kỷ luật trên hồ sơ nhân sự theo HR-016 và HR-017. Đối chiếu câu trả lời khi xem gợi ý AI trong đánh giá 360 theo HR-023.',
             },
             // TODO(KH-014 screenshot): BP-011-step-04-vi.png — /hr, Quản trị nhân sự
             {
@@ -1012,9 +1018,9 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         category: 'ALL',
         categoryName: 'AI',
         tags: ['AI', 'Copilot', 'Vận hành', 'Quy trình'],
-        summary: 'Tác nghiệp cùng ERP4U Copilot: tra cứu vận hành, yêu cầu soạn nháp chứng từ đơn mua, soát dữ liệu và duyệt chính thức. AI chỉ mang tính gợi ý, người dùng luôn xác nhận và duyệt.',
+        summary: 'Trên Cloud với gói AI, dùng Copilot hỏi cách thao tác ERP và kiểm tra bản nháp đơn mua trước khi duyệt. AI chỉ gợi ý, người dùng xác nhận.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.AI, PackageKey.CORE],
         permissions: [
             { module: 'SYSTEM', action: 'view' },
@@ -1032,19 +1038,19 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'erp4u-cloud/src/premium/ai-platform/controllers/ai-conversations.controller.ts:277',
             'erp4u-cloud/src/premium/ai-platform/controllers/ai-conversations.controller.ts:412',
         ],
-        related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017'],
+        related: ['AI-001', 'AI-002', 'AI-004', 'AI-007', 'AI-008', 'AI-009', 'AI-010', 'AI-011', 'AI-012', 'AI-017', 'AI-018'],
         deepLink: { label: 'Mở màn hình', path: '/' },
         steps: [
             // TODO(KH-014 screenshot): BP-016-step-01-vi.png — /, Người dùng ERP có bật gói AI
             {
                 title: '1. Khởi động trợ lý Copilot và đặt câu hỏi vận hành',
-                description: 'Trên giao diện ERP (/), bấm biểu tượng “ERP4U Copilot” ở góc màn hình. Nhập câu hỏi tra cứu dữ liệu đơn hàng, sản phẩm hoặc phân tích cảnh báo hệ thống theo AI-001, AI-004 và AI-010.',
+                description: 'Trên giao diện ERP (/), bấm biểu tượng “ERP4U Copilot” ở góc màn hình. Nhập câu hỏi về cách thao tác hoặc mô tả cảnh báo cần giải thích theo AI-001, AI-004 và AI-010. Trợ giúp AI không tra dữ liệu ERP.',
                 warning: 'AI chỉ đóng vai trò hỗ trợ và gợi ý thông tin, không đảm bảo tính chính xác tuyệt đối. Luôn đối chiếu với các liên kết nguồn tham chiếu đính kèm.',
             },
             // TODO(KH-014 screenshot): BP-016-step-02-vi.png — /, Nhân viên mua hàng
             {
                 title: '2. Yêu cầu soạn nháp chứng từ hoặc đọc dữ liệu hóa đơn',
-                description: 'Người dùng có thể tải hóa đơn/báo giá dạng PDF/ảnh để Copilot bóc tách thông tin theo AI-011 và AI-012, hoặc nhập yêu cầu tự nhiên để Copilot tạo thẻ nháp đơn mua hàng (PO draft) theo AI-007.',
+                description: 'Nhập yêu cầu để Copilot soạn nháp đơn mua hàng theo AI-007. Để trích xuất thông tin từ hóa đơn hoặc báo giá dạng PDF/ảnh, dùng OCR theo AI-011 và AI-012 khi doanh nghiệp đã bật tính năng và bạn đồng ý.',
                 warning: 'Quá trình soạn nháp chỉ lưu ở trạng thái chờ duyệt trong phiên làm việc, chưa ghi nhận vào sổ sách chính thức của ERP.',
             },
             // TODO(KH-014 screenshot): BP-016-step-03-vi.png — /, Nhân viên mua hàng

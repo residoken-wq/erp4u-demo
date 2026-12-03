@@ -103,7 +103,11 @@ export class PfoExecutionService {
             throw new BadRequestException('Lô hàng bị REJECT tại khâu Incoming QC. Không được phép nhập kho thành phẩm.');
         }
 
-        if (data.stage === QcStage.FINAL_INCOMING && (data.result === QcResult.PASS || data.result === QcResult.CONDITIONAL_PASS)) {
+        if (
+            data.stage === QcStage.FINAL_INCOMING &&
+            (data.result === QcResult.PASS || data.result === QcResult.CONDITIONAL_PASS) &&
+            ![PfoStatus.RECEIVING, PfoStatus.RECONCILIATION, PfoStatus.CLOSED].includes(pfo.status)
+        ) {
             pfo.status = PfoStatus.RECEIVING;
             await this.pfoRepo.save(pfo);
         }

@@ -4,7 +4,7 @@ import type { HelpTopic } from '../types';
 
 function permissionTable(view: string, write: string, approve: string) {
     const rows = [['Xem', view], ['Ghi', write], ['Duyệt hoặc xác nhận', approve]];
-    return createElement('table', null,
+    const table = createElement('table', { style: { minWidth: 320 } },
         createElement('thead', null,
             createElement('tr', null,
                 createElement('th', { scope: 'col' }, 'Thao tác'),
@@ -18,6 +18,12 @@ function permissionTable(view: string, write: string, approve: string) {
             ),
         )),
     );
+    return createElement('div', {
+        role: 'region',
+        'aria-label': 'Bảng quyền thao tác',
+        tabIndex: 0,
+        style: { maxWidth: '100%', overflowX: 'auto' },
+    }, table);
 }
 
 // HEAD metadata is outside this worktree. See KH-C13 status Q1.
@@ -288,19 +294,21 @@ export const ROLE_ARTICLES: HelpTopic[] = [
         tags: ['Theo vai trò', "Nhân viên nhân sự"],
         summary: "Rà giờ vào, giờ ra và bản ghi thiếu. Thực hành và kiểm tra kết quả trước khi bàn giao.",
         estimatedReadTime: '5 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '02/12/2026',
         packages: [PackageKey.CORE, PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }],
         audience: ["Nhân viên nhân sự"],
-        verifiedAt,
+        verifiedAt: { sha: '8be9a43', date: '2026-12-02' },
         evidence: [
+            'frontend/src/components/hr/RecruitmentTab.tsx:578',
+            'frontend/src/components/hr/EmployeeReviewTab.tsx:175',
             'src/auth/permission-catalog.ts:1',
             'src/auth/permission-catalog.ts:29',
             'src/auth/default-group-templates.ts:90',
             'frontend/src/App.tsx:659',
             'src/hr/hr.controller.ts:156',
         ],
-        related: ['HR-007', 'HR-010', 'HR-011', 'HR-016', 'HR-019', 'BP-012', 'GLO-003'],
+        related: ['HR-007', 'HR-010', 'HR-011', 'HR-016', 'HR-019', 'BP-012', 'GLO-003', 'HR-026', 'HR-023'],
         deepLink: { label: 'Mở màn hình chính của vai trò', path: '/hr' },
         steps: [
             {
@@ -311,6 +319,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
             { title: "Hằng ngày", description: "Rà giờ vào, giờ ra và bản ghi thiếu. (HR-007, HR-008)" },
             { title: "Hằng tuần", description: "Rà đơn nghỉ, chuyển người được giao duyệt và kiểm tra số dư. (HR-010, HR-011, HR-012)" },
             { title: "Hằng tháng", description: "Tính phiếu thử và kiểm tra danh sách lương theo tháng. Phiếu lương đã trả không sửa hoặc xóa được và khóa luôn chấm công, duyệt/xóa đơn nghỉ của nhân viên trong tháng đó; đơn nghỉ đã duyệt/từ chối không đảo ngược; bài đánh giá 360 chỉ nộp được khi đợt đang ACTIVE và chưa nộp. (HR-016, HR-017, HR-023)" },
+            { title: "Tuyển dụng và đánh giá 360", description: "Mở bài đã nộp trong hồ sơ ứng viên. HR có thể yêu cầu gợi ý, sau đó xác nhận điểm chính thức (0–10) và quyết định trạng thái ứng viên theo HR-026. Khi đọc kết quả đánh giá 360, đối chiếu gợi ý với bài đánh giá theo HR-023. AI chỉ gợi ý, người dùng xác nhận." },
             { title: "Bài tập · Chuẩn bị", description: "Chuẩn bị Nhân viên Test 01, ca làm thử và một kỳ lương mẫu. Thực hiện trên tenant thử nghiệm. Kiểm tra gói và quyền trước khi bắt đầu." },
             { title: "Bài tập · Bước 1", description: "Kiểm tra hồ sơ, ghi công một ngày và lập đơn nghỉ vào ngày khác. (HR-001, HR-007, HR-010)" },
             { title: "Bài tập · Bước 2", description: "Để người được giao xử lý đơn nghỉ rồi kiểm tra dữ liệu công trước khi tính phiếu. Đối chiếu kỳ, nhân viên và dữ liệu tính với phiếu hiển thị. (HR-011, HR-016, HR-019)" },

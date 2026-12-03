@@ -31,6 +31,11 @@ import { SystemModule } from '../system/system.module';
 import { SalesOrderVersion } from './sales-order-version.entity';
 import { SalesTarget } from './sales-target.entity';
 import { Promotion } from './promotion.entity';
+import { SalesIssueAllocation } from './sales-issue-allocation.entity';
+import { SalesReturnStockLine } from './sales-return-stock-line.entity';
+import { SalesReturnSourceService } from './sales-return-source.service';
+import { Product } from '../products/product.entity';
+import { ProductComponent } from '../products/product-component.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Customer } from '../customers/customer.entity';
 import { AuthModule } from '../auth/auth.module';
@@ -54,10 +59,14 @@ import { HrModule } from '../hr/hr.module';
       User,
       SalesTarget,
       Customer,
-      Promotion
+      Promotion,
+      SalesIssueAllocation,
+      SalesReturnStockLine,
+      Product,
+      ProductComponent,
     ]),
     ProductsModule,
-    InventoryModule,
+    forwardRef(() => InventoryModule),
     CustomersModule,
     SystemModule,
     NotificationsModule,
@@ -68,7 +77,7 @@ import { HrModule } from '../hr/hr.module';
     HttpModule
   ],
   controllers: [SalesController],
-  providers: [SalesService, EasyInvoiceService],
-  exports: [SalesService, EasyInvoiceService],
+  providers: [SalesService, EasyInvoiceService, SalesReturnSourceService],
+  exports: [SalesService, EasyInvoiceService, SalesReturnSourceService],
 })
 export class SalesModule { }

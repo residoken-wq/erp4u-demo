@@ -572,14 +572,20 @@ export class PfoSourcingService {
     }
 
     async getPxks(pfoId: number) {
+        const pos = await this.poRepo.find({ where: { pfo_id: pfoId } });
+        const poIds = pos.map(po => po.id).filter(Boolean);
+        const where: any[] = [{ pfo_id: pfoId }];
+        if (poIds.length > 0) {
+            where.push({ po_id: In(poIds) });
+        }
         const pxks = await this.goodsIssueRepo.find({
-            where: { pfo_id: pfoId },
+            where,
             relations: ['items', 'items.material', 'items.product', 'supplier'],
             order: { created_at: 'DESC' }
         });
         return {
             pxk_npl: pxks.filter(pxk => pxk.type === GoodsIssueType.PRODUCTION || !pxk.type),
-            pxk_gc: pxks.filter(pxk => pxk.type === GoodsIssueType.OUTSOURCING) // if there is such a type, or empty
+            pxk_gc: pxks.filter(pxk => pxk.type === GoodsIssueType.OUTSOURCING)
         };
     }
 }
