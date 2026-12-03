@@ -234,3 +234,61 @@ export function buildStocktakeCsvSheet(
   );
   return [header, ...rows].join('\n');
 }
+
+export function buildStocktakeCategoryOptions(params: {
+  allowedTypes: string[];
+  categories: Array<{ id: number | string; name?: string | null }>;
+  products: Array<{ category?: string | null }>;
+  materials: Array<{ category?: string | null }>;
+}): Array<{ label: string; value: string }> {
+  const allowed = Array.isArray(params.allowedTypes) ? params.allowedTypes : ['PRODUCT', 'MATERIAL'];
+  const options: Array<{ label: string; value: string }> = [];
+  const seenValues = new Set<string>();
+  const categoryNamesLower = new Set<string>();
+
+  if (allowed.includes('PRODUCT')) {
+    for (const c of params.categories || []) {
+      const name = String(c?.name ?? '').trim();
+      const idStr = c?.id !== undefined && c?.id !== null ? String(c.id).trim() : '';
+      if (!name || !idStr) continue;
+      categoryNamesLower.add(name.toLowerCase());
+      if (!seenValues.has(idStr)) {
+        seenValues.add(idStr);
+        options.push({ label: name, value: idStr });
+      }
+    }
+    for (const p of params.products || []) {
+      const cat = String(p?.category ?? '').trim();
+      if (!cat) continue;
+      if (categoryNamesLower.has(cat.toLowerCase())) continue;
+      if (!seenValues.has(cat)) {
+        seenValues.add(cat);
+        options.push({ label: cat, value: cat });
+      }
+    }
+  }
+
+  if (allowed.includes('MATERIAL')) {
+    for (const m of params.materials || []) {
+      const cat = String(m?.category ?? '').trim();
+      if (!cat) continue;
+      if (categoryNamesLower.has(cat.toLowerCase()) && allowed.includes('PRODUCT')) continue;
+      if (!seenValues.has(cat)) {
+        seenValues.add(cat);
+        options.push({ label: cat, value: cat });
+      }
+    }
+  }
+
+  return options.sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+}
+
+export function formatStocktakeScopeCategory(
+  scopeCategory: string | null | undefined,
+  categories: Array<{ id: number | string; name?: string | null }>,
+): string {
+  const raw = String(scopeCategory ?? '').trim();
+  if (!raw) return '';
+  const found = (categories || []).find((c) => String(c?.id ?? '').trim() === raw);
+  return found?.name ? String(found.name).trim() : raw;
+}

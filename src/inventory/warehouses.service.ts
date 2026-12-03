@@ -109,9 +109,12 @@ export class WarehousesService {
     return wh;
   }
 
-  async findByCode(code: string, manager?: EntityManager): Promise<Warehouse | null> {
+  async findByCode(code: string, manager?: EntityManager, lock: boolean = false): Promise<Warehouse | null> {
     const repo = manager ? manager.getRepository(Warehouse) : this.warehouseRepo;
-    return repo.findOne({ where: { code: code.trim() } });
+    return repo.findOne({
+      where: { code: code.trim() },
+      ...(manager && lock ? { lock: { mode: 'pessimistic_write' } } : {}),
+    });
   }
 
   async assertActiveWarehouse(code: string, manager?: EntityManager): Promise<Warehouse> {
@@ -119,7 +122,7 @@ export class WarehousesService {
       throw new BadRequestException('Chưa chọn kho');
     }
     const normalized = code.trim();
-    const wh = await this.findByCode(normalized, manager);
+    const wh = await this.findByCode(normalized, manager, Boolean(manager));
     if (!wh) {
       throw new BadRequestException(`Kho "${normalized}" không tồn tại trong danh mục`);
     }

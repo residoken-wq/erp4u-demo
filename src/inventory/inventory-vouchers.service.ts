@@ -18,8 +18,10 @@ import { StockHistory } from './stock-history.entity';
 import { Warehouse } from './entities/warehouse.entity';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
+import { Category } from '../categories/category.entity';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
+import { lockMastersInOrder } from './inventory-lock.helper';
 
 export type StocktakeScopeType = 'ALL' | 'PRODUCT' | 'MATERIAL' | 'CATEGORY' | 'CUSTOM';
 
@@ -632,6 +634,19 @@ export class InventoryVouchersService {
       warehouseMap.set(options.headerWarehouse.code, options.headerWarehouse);
     }
 
+    // Lock distinct line warehouses in deterministic code ASC order (T1)
+    const distinctLineWhs = Array.from(
+      new Set(
+        items
+          .map((raw) => (raw.warehouse_code || headerWarehouseCode).trim())
+          .filter((code) => Boolean(code) && !warehouseMap.has(code)),
+      ),
+    ).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const whCode of distinctLineWhs) {
+      const whEntity = await this.warehousesService.assertActiveWarehouse(whCode, manager);
+      warehouseMap.set(whCode, whEntity);
+    }
+
     const normalized: Partial<InventoryVoucherItem>[] = [];
     for (let i = 0; i < items.length; i++) {
       const raw = items[i];
@@ -764,6 +779,33 @@ export class InventoryVouchersService {
       (scopeType === 'ALL' || scopeType === 'MATERIAL' || scopeType === 'CATEGORY');
 
     const normalizedCategory = scopeCategory ? scopeCategory.trim().toLowerCase() : null;
+    let resolvedCategoryId: string | null = null;
+    let resolvedCategoryName: string | null = null;
+    if (scopeType === 'CATEGORY' && normalizedCategory) {
+      try {
+        const catRepo = manager.getRepository(Category);
+        if (catRepo && typeof catRepo.findOne === 'function') {
+          if (/^\d+$/.test(normalizedCategory)) {
+            const cat = await catRepo.findOne({ where: { id: Number(normalizedCategory) } });
+            if (cat) {
+              resolvedCategoryId = String(cat.id);
+              resolvedCategoryName = (cat.name || '').trim().toLowerCase() || null;
+            }
+          } else if (typeof catRepo.find === 'function') {
+            const allCats = await catRepo.find();
+            const matchedCat = (allCats || []).find(
+              (c) => (c.name || '').trim().toLowerCase() === normalizedCategory,
+            );
+            if (matchedCat) {
+              resolvedCategoryId = String(matchedCat.id);
+              resolvedCategoryName = (matchedCat.name || '').trim().toLowerCase() || null;
+            }
+          }
+        }
+      } catch {
+        // Ignore in isolated tests without Category repository
+      }
+    }
     const collected: VoucherItemInput[] = [];
 
     if (wantProducts) {
@@ -773,7 +815,13 @@ export class InventoryVouchersService {
         if (scopeType === 'CATEGORY' && normalizedCategory) {
           const catText = (p.category || '').trim().toLowerCase();
           const catIdText = p.category_id ? String(p.category_id) : '';
-          if (catText !== normalizedCategory && catIdText !== normalizedCategory) continue;
+          const matchesId =
+            catIdText === normalizedCategory ||
+            (resolvedCategoryId !== null && catIdText === resolvedCategoryId);
+          const matchesText =
+            catText === normalizedCategory ||
+            (resolvedCategoryName !== null && catText === resolvedCategoryName);
+          if (!matchesId && !matchesText) continue;
         }
         const qty = stockMap.get(buildStockKey(warehouse.code, 'PRODUCT', p.id)) ?? 0;
         if (onlyInStock && qty === 0) continue;
@@ -793,7 +841,12 @@ export class InventoryVouchersService {
         if (scopeType === 'CATEGORY' && normalizedCategory) {
           const catText = (m.category || '').trim().toLowerCase();
           const matType = (m.material_type || '').trim().toLowerCase();
-          if (catText !== normalizedCategory && matType !== normalizedCategory) continue;
+          const matchesText =
+            catText === normalizedCategory ||
+            matType === normalizedCategory ||
+            (resolvedCategoryName !== null &&
+              (catText === resolvedCategoryName || matType === resolvedCategoryName));
+          if (!matchesText) continue;
         }
         const qty = stockMap.get(buildStockKey(warehouse.code, 'MATERIAL', m.id)) ?? 0;
         if (onlyInStock && qty === 0) continue;
@@ -908,7 +961,10 @@ export class InventoryVouchersService {
     }
     const isCount = voucherType === InventoryVoucherType.COUNT;
 
-    const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse_code);
+    if (!dto.warehouse_code || typeof dto.warehouse_code !== 'string' || !dto.warehouse_code.trim()) {
+      throw new BadRequestException('Chưa chọn kho');
+    }
+    const requestedWarehouseCode = dto.warehouse_code.trim();
     const effectiveDate = this.normalizeDate(dto.effective_date);
     const code = (dto.code || this.generateCode(voucherType)).trim().toUpperCase();
     const batchKey = dto.import_batch_key ? dto.import_batch_key.trim() : null;
@@ -948,6 +1004,9 @@ export class InventoryVouchersService {
     const actorName = actor.name || 'System';
 
     return this.voucherRepo.manager.transaction(async (manager) => {
+      // Khoá Warehouse trong cùng transaction cho tới khi commit (T1)
+      const wh = await this.warehousesService.assertActiveWarehouse(requestedWarehouseCode, manager);
+
       let rawItems = Array.isArray(dto.items) ? dto.items : [];
       if (isCount && rawItems.length === 0) {
         if (scopeType === 'CUSTOM') {
@@ -1103,23 +1162,20 @@ export class InventoryVouchersService {
       voucher.updated_by = actorName;
 
       if (dto.items !== undefined) {
-        const existingItems = isCount
-          ? await itemRepo.find({ where: { voucher_id: voucher.id } })
-          : [];
+        // Nạp đơn giá cũ cho cả OPENING lẫn COUNT để người không có quyền giá vốn sửa SL không làm mất giá cũ (T3)
+        const existingItems = await itemRepo.find({ where: { voucher_id: voucher.id } });
         const existingMap = new Map<string, InventoryVoucherItem>(
           existingItems.map((ei) => [
             buildStockKey(ei.warehouse_code || voucher.warehouse_code, ei.item_type, ei.item_id),
             ei,
           ]),
         );
-        const existingCostMap = isCount
-          ? new Map<string, number>(
-              existingItems.map((ei) => [
-                buildStockKey(ei.warehouse_code || voucher.warehouse_code, ei.item_type, ei.item_id),
-                Number(ei.unit_cost || 0),
-              ]),
-            )
-          : undefined;
+        const existingCostMap = new Map<string, number>(
+          existingItems.map((ei) => [
+            buildStockKey(ei.warehouse_code || voucher.warehouse_code, ei.item_type, ei.item_id),
+            Number(ei.unit_cost || 0),
+          ]),
+        );
 
         const normalizedItems = await this.normalizeAndValidateItems(
           voucher.warehouse_code,
@@ -1792,11 +1848,6 @@ export class InventoryVouchersService {
         );
       }
 
-      const headerWh = await this.warehousesService.assertActiveWarehouse(
-        voucher.warehouse_code,
-        manager,
-      );
-
       // 2. Load items & sort deterministically (lineWh ASC, item_type ASC, item_id ASC)
       const rawItems = await itemRepo.find({
         where: { voucher_id: voucher.id },
@@ -1819,15 +1870,22 @@ export class InventoryVouchersService {
       });
 
       const seenLineKeys = new Set<string>();
-      const warehouseMap = new Map<string, Warehouse>([[headerWh.code, headerWh]]);
+      const warehouseMap = new Map<string, Warehouse>();
+      const distinctWarehouses = Array.from(
+        new Set([
+          voucher.warehouse_code.trim(),
+          ...items.map((i) => (i.warehouse_code || voucher.warehouse_code).trim()),
+        ]),
+      ).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+      for (const whCode of distinctWarehouses) {
+        const whEntity = await this.warehousesService.assertActiveWarehouse(whCode, manager);
+        warehouseMap.set(whCode, whEntity);
+      }
 
       for (const item of items) {
         const lineWh = (item.warehouse_code || voucher.warehouse_code).trim();
-        let lineWhEntity = warehouseMap.get(lineWh);
-        if (!lineWhEntity) {
-          lineWhEntity = await this.warehousesService.assertActiveWarehouse(lineWh, manager);
-          warehouseMap.set(lineWh, lineWhEntity);
-        }
+        const lineWhEntity = warehouseMap.get(lineWh)!;
         this.assertWarehouseAllowsType(lineWhEntity, item.item_type);
 
         const key = buildStockKey(lineWh, item.item_type, item.item_id);
@@ -1852,27 +1910,9 @@ export class InventoryVouchersService {
         lockedProducts = locked.products;
         lockedMaterials = locked.materials;
       } else {
-        const matIds = Array.from(
-          new Set(masterTargets.filter((t) => t.itemType === 'MATERIAL').map((t) => t.itemId)),
-        ).sort((a, b) => a - b);
-        const prodIds = Array.from(
-          new Set(masterTargets.filter((t) => t.itemType === 'PRODUCT').map((t) => t.itemId)),
-        ).sort((a, b) => a - b);
-
-        for (const mid of matIds) {
-          const mat = await materialRepo.findOne({
-            where: { id: mid },
-            lock: { mode: 'pessimistic_write' },
-          });
-          if (mat) lockedMaterials.set(mid, mat);
-        }
-        for (const pid of prodIds) {
-          const prod = await productRepo.findOne({
-            where: { id: pid },
-            lock: { mode: 'pessimistic_write' },
-          });
-          if (prod) lockedProducts.set(pid, prod);
-        }
+        const locked = await lockMastersInOrder(masterTargets, manager);
+        lockedProducts = locked.products;
+        lockedMaterials = locked.materials;
       }
 
       const masterCodeByKey = new Map<string, string>();

@@ -1,4 +1,5 @@
 import {
+  Unique,
   Entity,
   Column,
   PrimaryGeneratedColumn,
@@ -13,16 +14,18 @@ import { ProductionOrder } from './production-order.entity';
 import { ProductionConsumptionItem } from './production-consumption-item.entity';
 
 @Entity('production_consumptions')
-@Index(['production_order_id'])
+@Unique('UQ_production_consumptions_code', ['code'])
+@Unique('UQ_production_consumptions_idempotency_key', ['idempotency_key'])
+@Index('IDX_production_consumptions_order', ['production_order_id'])
 export class ProductionConsumption {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_production_consumptions_id' })
   id: number;
 
-  @Column({ unique: true, length: 64 })
+  @Column({ length: 64 })
   code: string;
 
   @ManyToOne(() => ProductionOrder, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'production_order_id' })
+  @JoinColumn({ name: 'production_order_id', foreignKeyConstraintName: 'FK_production_consumptions_order' })
   production_order: ProductionOrder;
 
   @Column()
@@ -34,7 +37,7 @@ export class ProductionConsumption {
   @Column({ type: 'date' })
   consumption_date: string;
 
-  @Column({ type: 'varchar', length: 100, nullable: true, unique: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   idempotency_key: string | null;
 
   @Column({ type: 'text', nullable: true })

@@ -1,4 +1,5 @@
 import {
+  Unique,
   Entity,
   Column,
   PrimaryGeneratedColumn,
@@ -29,11 +30,12 @@ export const SYSTEM_WAREHOUSE_CODES = [
 export type WarehouseItemType = 'PRODUCT' | 'MATERIAL';
 
 @Entity('warehouses')
+@Unique('UQ_warehouses_code', ['code'])
 export class Warehouse {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_warehouses_id' })
   id: number;
 
-  @Column({ unique: true, length: 64 })
+  @Column({ length: 64 })
   code: string;
 
   @Column({ length: 200 })

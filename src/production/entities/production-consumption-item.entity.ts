@@ -1,4 +1,6 @@
 import {
+  Check,
+  ForeignKey,
   Entity,
   Column,
   PrimaryGeneratedColumn,
@@ -10,15 +12,20 @@ import {
 import { ProductionConsumption } from './production-consumption.entity';
 
 @Entity('production_consumption_items')
-@Index(['consumption_id'])
-@Index(['production_order_id'])
-@Index(['goods_issue_item_id'])
+@Check('CHK_production_consumption_items_qty', `"quantity" > 0`)
+@ForeignKey('GoodsIssueItem', ['goods_issue_item_id'], ['id'], {
+  name: 'FK_production_consumption_items_gi_item',
+  onDelete: 'RESTRICT',
+})
+@Index('IDX_production_consumption_items_consumption', ['consumption_id'])
+@Index('IDX_production_consumption_items_order', ['production_order_id'])
+@Index('IDX_production_consumption_items_gi_item', ['goods_issue_item_id'])
 export class ProductionConsumptionItem {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_production_consumption_items_id' })
   id: number;
 
   @ManyToOne(() => ProductionConsumption, (c) => c.items, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'consumption_id' })
+  @JoinColumn({ name: 'consumption_id', foreignKeyConstraintName: 'FK_production_consumption_items_consumption' })
   consumption: ProductionConsumption;
 
   @Column()

@@ -20,6 +20,8 @@ import { InventorySamplesService } from './samples/inventory-samples.service';
 import { InventorySamplesController } from './samples/inventory-samples.controller';
 import { GoodsIssue } from './entities/goods-issue.entity';
 import { GoodsIssueItem } from './entities/goods-issue-item.entity';
+import { ProductionOrderReceiptAllocation } from './entities/production-order-receipt-allocation.entity';
+import { ProductionOrderIssueAllocation } from './entities/production-order-issue-allocation.entity';
 import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction } from './entities/supplier-transaction.entity';
 import { Warehouse } from './entities/warehouse.entity';
@@ -50,6 +52,8 @@ import { AuthModule } from '../auth/auth.module';
       SampleTransactionItem,
       GoodsIssue,          // <--- MỚI: Phiếu xuất kho
       GoodsIssueItem,      // <--- MỚI: Chi tiết xuất kho
+      ProductionOrderReceiptAllocation,
+      ProductionOrderIssueAllocation,
       SupplierStock,
       SupplierTransaction,
       Warehouse,

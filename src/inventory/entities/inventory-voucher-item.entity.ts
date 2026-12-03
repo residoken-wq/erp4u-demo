@@ -1,4 +1,6 @@
 import {
+  Check,
+  ForeignKey,
   Entity,
   Column,
   PrimaryGeneratedColumn,
@@ -9,16 +11,22 @@ import {
 import { InventoryVoucher } from './inventory-voucher.entity';
 
 @Entity('inventory_voucher_items')
-@Index(['voucher_id', 'warehouse_code', 'item_type', 'item_id'], { unique: true })
+@Check('CHK_inventory_voucher_items_type', `"item_type" IN ('PRODUCT', 'MATERIAL')`)
+@ForeignKey('Warehouse', ['warehouse_code'], ['code'], {
+  name: 'FK_inventory_voucher_items_warehouse',
+  onDelete: 'RESTRICT',
+  onUpdate: 'CASCADE',
+})
+@Index('IDX_inventory_voucher_items_unique_line', ['voucher_id', 'warehouse_code', 'item_type', 'item_id'], { unique: true })
 export class InventoryVoucherItem {
-  @PrimaryGeneratedColumn()
+  @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_inventory_voucher_items_id' })
   id: number;
 
   @Column()
   voucher_id: number;
 
   @ManyToOne(() => InventoryVoucher, (voucher) => voucher.items, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'voucher_id' })
+  @JoinColumn({ name: 'voucher_id', foreignKeyConstraintName: 'FK_inventory_voucher_items_voucher' })
   voucher: InventoryVoucher;
 
   @Column({ length: 64 })
@@ -59,12 +67,12 @@ export class InventoryVoucherItem {
   @Column({ type: 'timestamp', nullable: true })
   snapshot_at: Date | null;
 
-  @Column({ type: 'integer', nullable: true })
-  snapshot_history_id: number | null;
-
   @Column({ type: 'text', nullable: true })
   note: string | null;
 
   @Column({ default: 1 })
   line_no: number;
+
+  @Column({ type: 'integer', nullable: true })
+  snapshot_history_id: number | null;
 }

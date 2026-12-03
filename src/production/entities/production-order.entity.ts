@@ -46,6 +46,13 @@ export class ProductionOrder {
   @Column({ default: 'PLANNED' }) // PLANNED, IN_PROGRESS, COMPLETED, CANCELLED
   status: string;
 
+  // --- MỚI: Work Orders (tracking từng công đoạn) ---
+  @OneToMany(() => WorkOrder, wo => wo.production_order)
+  work_orders: WorkOrder[];
+
+  @CreateDateColumn() created_at: Date;
+  @UpdateDateColumn() updated_at: Date;
+
   @Column('decimal', { precision: 15, scale: 2, nullable: true })
   actual_received_quantity: number | null;
 
@@ -76,11 +83,4 @@ export class ProductionOrder {
 
   @Column({ type: 'text', nullable: true })
   completion_note: string | null;
-
-  // --- MỚI: Work Orders (tracking từng công đoạn) ---
-  @OneToMany(() => WorkOrder, wo => wo.production_order)
-  work_orders: WorkOrder[];
-
-  @CreateDateColumn() created_at: Date;
-  @UpdateDateColumn() updated_at: Date;
 }
