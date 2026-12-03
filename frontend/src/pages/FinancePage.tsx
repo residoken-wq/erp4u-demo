@@ -22,7 +22,7 @@ import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintM
 import CashLedgerTab from '../components/finance/CashLedgerTab';
 import CashAccountsAndAllocationTab from '../components/finance/CashAccountsAndAllocationTab';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
-import { pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
+import { isCashFlowReferenceType, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
@@ -240,13 +240,16 @@ const FinancePage: React.FC = () => {
 
         const supId = record.supplier_id || record.supplier?.id;
         const catId = record.category_id || record.category?.id;
+        const isCashFlow = isCashFlowReferenceType(record.reference_type);
         const isUnclassifiedAcc =
             !record.cash_account_id ||
             record.cash_account?.type === 'UNCLASSIFIED' ||
             record.cash_account?.is_system;
-        const accId = isUnclassifiedAcc
-            ? pickDefaultCashAccountId(cashAccounts)
-            : (record.cash_account_id || record.cash_account?.id);
+        const accId = !isCashFlow
+            ? undefined
+            : isUnclassifiedAcc
+                ? pickDefaultCashAccountId(cashAccounts)
+                : (record.cash_account_id || record.cash_account?.id);
 
         let refCodes: string[] = [];
         if (record.reference_code) {
@@ -495,7 +498,14 @@ const FinancePage: React.FC = () => {
         },
         {
             title: 'Quỹ / Tài khoản', dataIndex: 'cash_account', width: 170,
-            render: (acc: any) => {
+            render: (acc: any, r: any) => {
+                if (!isCashFlowReferenceType(r?.reference_type)) {
+                    return (
+                        <Tooltip title="Bút toán hạch toán không phát sinh dòng tiền (không vào sổ quỹ)">
+                            <Tag color="default">Không dùng tiền</Tag>
+                        </Tooltip>
+                    );
+                }
                 if (!acc || acc.type === 'UNCLASSIFIED' || acc.is_system) {
                     return <Tag color="orange">Chưa phân loại</Tag>;
                 }
@@ -1562,17 +1572,23 @@ const FinancePage: React.FC = () => {
                         </Col>
                     </Row>
 
-                    <Form.Item
-                        name="cash_account_id"
-                        label="Quỹ / Tài khoản"
-                        rules={[{ required: true, message: 'Vui lòng chọn quỹ/tài khoản' }]}
-                    >
-                        <CashAccountSelect
-                            accounts={cashAccounts}
-                            autoSelectDefault={!editingTransaction}
-                            disabled={Boolean(editingTransaction?.is_accounting)}
-                        />
-                    </Form.Item>
+                    {(!editingTransaction || isCashFlowReferenceType(editingTransaction.reference_type)) ? (
+                        <Form.Item
+                            name="cash_account_id"
+                            label="Quỹ / Tài khoản"
+                            rules={[{ required: true, message: 'Vui lòng chọn quỹ/tài khoản' }]}
+                        >
+                            <CashAccountSelect
+                                accounts={cashAccounts}
+                                autoSelectDefault={!editingTransaction}
+                                disabled={Boolean(editingTransaction?.is_accounting)}
+                            />
+                        </Form.Item>
+                    ) : (
+                        <Form.Item label="Quỹ / Tài khoản">
+                            <Tag color="default">Bút toán không dùng tiền — không gán tài khoản quỹ</Tag>
+                        </Form.Item>
+                    )}
 
                     {/* --- PROJECT & TASK LINKING --- */}
                     <div style={{ background: '#e6f7ff', padding: 12, borderRadius: 6, marginBottom: 16 }}>

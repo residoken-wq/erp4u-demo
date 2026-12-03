@@ -172,7 +172,7 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('auto-selects configurable default account for automated COGS, NPL, and shipping expense paths', async () => {
+  it('keeps cash_account_id null for non-cash entries (COGS, NPL, reversals, debt offsets) without requiring account, while auto-assigning SHIPPING', async () => {
     const { financeService } = setupFinance({
       [FINANCE_DEFAULT_ACCOUNT_CONFIG_KEYS.DEFAULT_ACCOUNT_ID]: '3',
     });
@@ -184,7 +184,7 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
       reference_type: 'GOODS_ISSUE_PRODUCT',
       reference_code: 'PXK-001',
     });
-    expect(cogsTx.cash_account_id).toBe(3);
+    expect(cogsTx.cash_account_id).toBeNull();
 
     const nplTx = await financeService.createTransaction({
       date: '2026-12-03',
@@ -192,14 +192,83 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
       amount: 200000,
       reference_type: 'GOODS_ISSUE_NPL',
       reference_code: 'PXK-NPL-001',
+      cash_account_id: 3, // Even if passed, non-cash entry stays null
     });
-    expect(nplTx.cash_account_id).toBe(3);
+    expect(nplTx.cash_account_id).toBeNull();
+
+    const offsetTx = await financeService.createTransaction({
+      date: '2026-12-03',
+      type: 'INCOME',
+      amount: 80000,
+      reference_type: 'PURCHASE_RETURN_DEBT_OFFSET',
+      reference_code: 'RET-001',
+    });
+    expect(offsetTx.cash_account_id).toBeNull();
 
     const shipRes = await financeService.createOrUpdateDeliveryShippingExpense(10);
     expect(shipRes.transaction?.cash_account_id).toBe(3);
 
     const batchShipRes = await financeService.createBatchDeliveryExpense([10]);
     expect(batchShipRes.transaction?.cash_account_id).toBe(3);
+  });
+
+  it('requires cash_account_id for manual cash-flow entries including PAYSLIP and SALES_REFUND', async () => {
+    const { financeService } = setupFinance();
+
+    await expect(
+      financeService.createTransaction({
+        date: '2026-12-03',
+        type: 'EXPENSE',
+        amount: 5000000,
+        reference_type: 'PAYSLIP',
+        reference_code: 'PAYSLIP-1',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    const payslipTx = await financeService.createTransaction({
+      date: '2026-12-03',
+      type: 'EXPENSE',
+      amount: 5000000,
+      reference_type: 'PAYSLIP',
+      reference_code: 'PAYSLIP-1',
+      cash_account_id: 3,
+    });
+    expect(payslipTx.cash_account_id).toBe(3);
+
+    const refundTx = await financeService.createTransaction({
+      date: '2026-12-03',
+      type: 'EXPENSE',
+      amount: 100000,
+      reference_type: 'SALES_REFUND',
+      reference_code: 'SO-001',
+      cash_account_id: 2,
+    });
+    expect(refundTx.cash_account_id).toBe(2);
+  });
+
+  it('keeps cash_account_id null when updating a non-cash transaction', async () => {
+    const { financeService, transRepo } = setupFinance();
+    transRepo.findOne.mockResolvedValue({
+      id: 88,
+      type: 'EXPENSE',
+      status: 'COMPLETED',
+      amount: 150000,
+      reference_type: 'GOODS_ISSUE_PRODUCT',
+      is_accounting: false,
+      cash_account_id: null,
+    });
+
+    await financeService.updateTransaction(88, {
+      description: 'Cập nhật diễn giải giá vốn',
+      cash_account_id: 2,
+    });
+    expect(transRepo.update).toHaveBeenCalledWith(
+      88,
+      expect.objectContaining({
+        description: 'Cập nhật diễn giải giá vốn',
+        cash_account_id: null,
+      }),
+    );
   });
 
   it('rejects null or UNCLASSIFIED account on updateTransaction and validates approveTransaction account', async () => {

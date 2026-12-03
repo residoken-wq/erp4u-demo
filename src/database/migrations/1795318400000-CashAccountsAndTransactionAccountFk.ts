@@ -1,4 +1,5 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
+import { buildCashFlowSqlCondition } from '../../finance/cash-account.utils';
 
 export class CashAccountsAndTransactionAccountFk1795318400000
   implements MigrationInterface
@@ -44,11 +45,12 @@ export class CashAccountsAndTransactionAccountFk1795318400000
       `ALTER TABLE "transactions" ADD COLUMN IF NOT EXISTS "cash_account_id" integer`,
     );
 
-    // Preserve historical totals: assign all legacy transactions without account to UNCLASSIFIED
+    // Preserve historical cash-flow totals: assign only cash-flow legacy transactions without account to UNCLASSIFIED;
+    // non-cash accounting entries (e.g. COGS GOODS_ISSUE_PRODUCT / GOODS_ISSUE_NPL) must remain NULL.
     await queryRunner.query(
       `UPDATE "transactions" ` +
         `SET "cash_account_id" = (SELECT "id" FROM "cash_accounts" WHERE "code" = 'UNCLASSIFIED' LIMIT 1) ` +
-        `WHERE "cash_account_id" IS NULL`,
+        `WHERE "cash_account_id" IS NULL AND ${buildCashFlowSqlCondition('"reference_type"')}`,
     );
 
     await queryRunner.query(

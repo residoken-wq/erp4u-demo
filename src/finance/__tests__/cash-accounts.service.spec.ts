@@ -3,10 +3,13 @@ import { CashAccountsService } from '../cash-accounts.service';
 import {
   UNCLASSIFIED_ACCOUNT_CODE,
   applyLegacyAccountBackfill,
+  buildCashFlowSqlCondition,
   computePeriodBalances,
+  isCashFlowReferenceType,
+  isCashFlowTransaction,
   maskAccountNumber,
   sanitizeCsvCell,
-  summarizeIncomeExpenseTotals,
+  summarizeCashFlowTotals,
 } from '../cash-account.utils';
 import { CashAccountsAndTransactionAccountFk1795318400000 } from '../../database/migrations/1795318400000-CashAccountsAndTransactionAccountFk';
 
@@ -153,26 +156,37 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
   }
 
   describe('Migration totals invariant & SQL safety', () => {
-    it('preserves exact income/expense totals before and after assigning legacy transactions to UNCLASSIFIED', () => {
+    it('preserves exact cash-flow income/expense totals before and after backfill while leaving non-cash entries null', () => {
       const legacyRows = [
-        { id: 1, type: 'INCOME', status: 'COMPLETED', amount: 1500000, cash_account_id: null },
-        { id: 2, type: 'EXPENSE', status: 'COMPLETED', amount: 450000, cash_account_id: null },
-        { id: 3, type: 'EXPENSE', status: 'DRAFT', amount: 200000, cash_account_id: null },
-        { id: 4, type: 'INCOME', status: 'CANCELLED', amount: 100000, cash_account_id: null },
-        { id: 5, type: 'INCOME', status: 'COMPLETED', amount: 300000, cash_account_id: 2 },
+        { id: 1, type: 'INCOME', status: 'COMPLETED', amount: 1500000, reference_type: null, cash_account_id: null },
+        { id: 2, type: 'EXPENSE', status: 'COMPLETED', amount: 450000, reference_type: 'PURCHASE', cash_account_id: null },
+        { id: 3, type: 'EXPENSE', status: 'DRAFT', amount: 200000, reference_type: 'SHIPPING', cash_account_id: null },
+        { id: 4, type: 'INCOME', status: 'CANCELLED', amount: 100000, reference_type: 'SALES', cash_account_id: null },
+        { id: 5, type: 'INCOME', status: 'COMPLETED', amount: 300000, reference_type: 'SALES', cash_account_id: 2 },
+        // Non-cash entries must be skipped by backfill and excluded from cash-flow totals
+        { id: 6, type: 'EXPENSE', status: 'COMPLETED', amount: 900000, reference_type: 'GOODS_ISSUE_PRODUCT', cash_account_id: null },
+        { id: 7, type: 'EXPENSE', status: 'COMPLETED', amount: 650000, reference_type: 'GOODS_ISSUE_NPL', cash_account_id: null },
+        { id: 8, type: 'EXPENSE', status: 'COMPLETED', amount: 120000, reference_type: 'PURCHASE_RETURN_DEBT_OFFSET', cash_account_id: null },
       ];
 
-      const beforeTotals = summarizeIncomeExpenseTotals(legacyRows);
+      const beforeTotals = summarizeCashFlowTotals(legacyRows);
       const migratedRows = applyLegacyAccountBackfill(legacyRows, unclassifiedAcc.id);
-      const afterTotals = summarizeIncomeExpenseTotals(migratedRows);
+      const afterTotals = summarizeCashFlowTotals(migratedRows);
 
       expect(afterTotals).toEqual(beforeTotals);
-      expect(migratedRows.every((r) => r.cash_account_id !== null)).toBe(true);
-      expect(migratedRows.filter((r) => r.cash_account_id === unclassifiedAcc.id)).toHaveLength(4);
+      // Only rows 1..5 are cash-flow; completed cash-flow income = 1,800,000, completed cash-flow expense = 450,000
+      expect(beforeTotals.count).toBe(5);
+      expect(beforeTotals.completedIncome).toBe(1800000);
+      expect(beforeTotals.completedExpense).toBe(450000);
+
+      expect(migratedRows.filter((r) => r.cash_account_id === unclassifiedAcc.id).map((r) => r.id)).toEqual([1, 2, 3, 4]);
       expect(migratedRows.find((r) => r.id === 5)?.cash_account_id).toBe(2);
+      expect(migratedRows.find((r) => r.id === 6)?.cash_account_id).toBeNull();
+      expect(migratedRows.find((r) => r.id === 7)?.cash_account_id).toBeNull();
+      expect(migratedRows.find((r) => r.id === 8)?.cash_account_id).toBeNull();
     });
 
-    it('migration SQL seeds UNCLASSIFIED, backfills NULL rows, and avoids "public". schema prefix', async () => {
+    it('migration SQL seeds UNCLASSIFIED, backfills only cash-flow NULL rows, and avoids "public". schema prefix', async () => {
       const executedSql: string[] = [];
       const mockRunner: any = {
         query: jest.fn(async (sql: string) => {
@@ -185,12 +199,36 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
       await migration.up(mockRunner);
 
       expect(executedSql.some((s) => s.includes("'UNCLASSIFIED'"))).toBe(true);
-      expect(
-        executedSql.some(
-          (s) => s.includes('UPDATE "transactions"') && s.includes('WHERE "cash_account_id" IS NULL'),
-        ),
-      ).toBe(true);
+      const backfillSql = executedSql.find(
+        (s) => s.includes('UPDATE "transactions"') && s.includes('WHERE "cash_account_id" IS NULL'),
+      );
+      expect(backfillSql).toBeDefined();
+      expect(backfillSql).toContain(buildCashFlowSqlCondition('"reference_type"'));
+      expect(backfillSql).not.toContain('GOODS_ISSUE_PRODUCT');
+      expect(backfillSql).not.toContain('GOODS_ISSUE_NPL');
       expect(executedSql.some((s) => s.includes('"public".'))).toBe(false);
+    });
+
+    it('classifies manual & payment reference types as cash flow and defaults unknown/COGS/offset types to non-cash', () => {
+      expect(isCashFlowReferenceType(null)).toBe(true);
+      expect(isCashFlowReferenceType(undefined)).toBe(true);
+      expect(isCashFlowReferenceType('')).toBe(true);
+      expect(isCashFlowReferenceType('SALES')).toBe(true);
+      expect(isCashFlowReferenceType('sales_refund')).toBe(true);
+      expect(isCashFlowReferenceType('PURCHASE')).toBe(true);
+      expect(isCashFlowReferenceType('BULK_PURCHASE')).toBe(true);
+      expect(isCashFlowReferenceType('PAYSLIP')).toBe(true);
+      expect(isCashFlowReferenceType('SHIPPING')).toBe(true);
+
+      expect(isCashFlowReferenceType('GOODS_ISSUE_PRODUCT')).toBe(false);
+      expect(isCashFlowReferenceType('GOODS_ISSUE_NPL')).toBe(false);
+      expect(isCashFlowReferenceType('SALES_RETURN_COGS_REVERSAL')).toBe(false);
+      expect(isCashFlowReferenceType('PURCHASE_RETURN_DEBT_OFFSET')).toBe(false);
+      expect(isCashFlowReferenceType('GOODS_RETURN_NPL')).toBe(false);
+      expect(isCashFlowReferenceType('CUSTOMER_CREDIT')).toBe(false);
+      expect(isCashFlowReferenceType('UNKNOWN_FUTURE_AUTO_TYPE')).toBe(false);
+      expect(isCashFlowTransaction({ reference_type: 'GOODS_ISSUE_PRODUCT' })).toBe(false);
+      expect(isCashFlowTransaction({ reference_type: null })).toBe(true);
     });
   });
 
@@ -351,6 +389,42 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
       expect(csv).not.toContain('0071001234567');
       expect(csv).toContain("'=CMD()");
     });
+
+    it('excludes non-cash entries (COGS, NPL, reversals, debt offsets) from ledger balances and transactions even if cash_account_id is null or set', async () => {
+      const txs = [
+        // Real cash-flow manual receipt & expense on cashAcc (id: 2)
+        { id: 31, date: '2026-12-02', type: 'INCOME', status: 'COMPLETED', amount: 500000, reference_type: null, cash_account_id: 2 },
+        { id: 32, date: '2026-12-03', type: 'EXPENSE', status: 'COMPLETED', amount: 120000, reference_type: 'PAYSLIP', cash_account_id: 2 },
+        // Non-cash COGS / NPL / offset rows (both null and mistakenly assigned cash_account_id)
+        { id: 33, date: '2026-12-01', type: 'EXPENSE', status: 'COMPLETED', amount: 900000, reference_type: 'GOODS_ISSUE_PRODUCT', cash_account_id: null },
+        { id: 34, date: '2026-12-04', type: 'EXPENSE', status: 'COMPLETED', amount: 750000, reference_type: 'GOODS_ISSUE_NPL', cash_account_id: 2 },
+        { id: 35, date: '2026-12-05', type: 'INCOME', status: 'COMPLETED', amount: 300000, reference_type: 'SALES_RETURN_COGS_REVERSAL', cash_account_id: null },
+        { id: 36, date: '2026-12-06', type: 'INCOME', status: 'COMPLETED', amount: 200000, reference_type: 'PURCHASE_RETURN_DEBT_OFFSET', cash_account_id: null },
+        { id: 37, date: '2026-12-07', type: 'INCOME', status: 'COMPLETED', amount: 150000, reference_type: 'GOODS_RETURN_NPL', cash_account_id: null },
+      ];
+
+      const { service } = createService({ transactions: txs });
+      const ledger = await service.getLedger({
+        dateFrom: '2026-12-01',
+        dateTo: '2026-12-31',
+      });
+
+      const cashSummary = ledger.accounts.find((a: any) => a.account_id === 2)!;
+      const unclassifiedSummary = ledger.accounts.find((a: any) => a.account_id === 1)!;
+
+      // cashAcc initial_balance = 1,000,000 + 500,000 - 120,000 = 1,380,000 (NPL 750,000 ignored)
+      expect(cashSummary.inflow).toBe(500000);
+      expect(cashSummary.outflow).toBe(120000);
+      expect(cashSummary.closing_balance).toBe(1380000);
+      // Unclassified does NOT absorb null-account COGS/offset rows
+      expect(unclassifiedSummary.inflow).toBe(0);
+      expect(unclassifiedSummary.outflow).toBe(0);
+      expect(unclassifiedSummary.transaction_count).toBe(0);
+
+      expect(ledger.totals.inflow).toBe(500000);
+      expect(ledger.totals.outflow).toBe(120000);
+      expect(ledger.transactions.map((t: any) => t.id)).toEqual([31, 32]);
+    });
   });
 
   describe('Bulk allocation with audit & S2 preservation', () => {
@@ -446,6 +520,27 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
         }),
       ).rejects.toThrow(BadRequestException);
 
+      expect(activityLogRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('excludes non-cash entries from unclassified query and rejects allocating non-cash entries', async () => {
+      const cogsRow = [
+        { id: 301, type: 'EXPENSE', amount: 400000, reference_type: 'GOODS_ISSUE_PRODUCT', cash_account_id: null },
+      ];
+      const { service, transRepo, activityLogRepo } = createService({
+        transactions: cogsRow,
+      });
+
+      await service.getUnclassifiedTransactions();
+      const qb = transRepo.createQueryBuilder('t');
+      expect(qb.andWhere).toHaveBeenCalledWith(buildCashFlowSqlCondition('t.reference_type'));
+
+      await expect(
+        service.allocateTransactions({
+          transactionIds: [301],
+          targetAccountId: bankAcc.id,
+        }),
+      ).rejects.toThrow(BadRequestException);
       expect(activityLogRepo.save).not.toHaveBeenCalled();
     });
   });

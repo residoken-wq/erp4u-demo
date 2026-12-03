@@ -59,6 +59,22 @@ export function pickDefaultCashAccountId(
   return selectable[0].id;
 }
 
+export const CASH_FLOW_REFERENCE_TYPES = [
+  'SALES',
+  'SALES_REFUND',
+  'PURCHASE',
+  'BULK_PURCHASE',
+  'PAYSLIP',
+  'SHIPPING',
+] as const;
+
+export function isCashFlowReferenceType(refType?: string | null): boolean {
+  if (refType == null) return true;
+  const normalized = String(refType).trim().toUpperCase();
+  if (!normalized) return true;
+  return (CASH_FLOW_REFERENCE_TYPES as readonly string[]).includes(normalized);
+}
+
 export function verifyLedgerBalanceEquation(row: {
   opening_balance: number;
   inflow: number;

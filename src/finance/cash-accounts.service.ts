@@ -18,7 +18,9 @@ import {
   FINANCE_DEFAULT_ACCOUNT_CONFIG_KEYS,
   SafeCashAccountDto,
   UNCLASSIFIED_ACCOUNT_CODE,
+  buildCashFlowSqlCondition,
   computePeriodBalances,
+  isCashFlowTransaction,
   sanitizeCsvCell,
   toSafeCashAccountDto,
 } from './cash-account.utils';
@@ -723,6 +725,7 @@ export class CashAccountsService {
     }
 
     for (const tx of allTransactions) {
+      if (!isCashFlowTransaction(tx)) continue;
       const txDate = String(tx.date || '').slice(0, 10);
       if (txDate > period.dateTo) continue;
 
@@ -937,6 +940,7 @@ export class CashAccountsService {
     } else {
       qb.where('t.cash_account_id IS NULL');
     }
+    qb.andWhere(buildCashFlowSqlCondition('t.reference_type'));
 
     if (query?.type && query.type !== 'ALL') {
       qb.andWhere('t.type = :type', { type: query.type });
@@ -1045,6 +1049,13 @@ export class CashAccountsService {
       if (rows.length !== transactionIds.length) {
         throw new NotFoundException(
           'Một hoặc nhiều giao dịch được chọn không tồn tại',
+        );
+      }
+
+      const nonCashRows = rows.filter((r) => !isCashFlowTransaction(r));
+      if (nonCashRows.length > 0) {
+        throw new BadRequestException(
+          'Không thể phân bổ bút toán không dùng tiền vào tài khoản quỹ',
         );
       }
 

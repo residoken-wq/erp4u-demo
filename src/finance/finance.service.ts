@@ -9,7 +9,12 @@ import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales/sales-orde
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { ProductsService } from '../products/products.service';
 import { CashAccountsService } from './cash-accounts.service';
-import { toSafeCashAccountDto } from './cash-account.utils';
+import {
+    isCashFlowReferenceType,
+    isCashFlowTransaction,
+    normalizeReferenceType,
+    toSafeCashAccountDto,
+} from './cash-account.utils';
 
 @Injectable()
 export class FinanceService {
@@ -97,25 +102,29 @@ export class FinanceService {
             await this.assertSalesReceiptParent(data, manager);
         }
 
-        const isAutoPath =
-            Boolean(data._autoAccount) ||
-            data.reference_type === 'GOODS_ISSUE_PRODUCT' ||
-            data.reference_type === 'GOODS_ISSUE_NPL' ||
-            data.reference_type === 'SHIPPING';
-        const rawAccountId = data.cash_account_id ?? data.account_id;
-        let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
-        if (this.cashAccountsService) {
-            resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
-                allowAutoDefault: isAutoPath,
-                channel: 'AUTO',
-                manager,
-            });
-        }
-
+        const isCashFlow = isCashFlowTransaction(data);
         const { account_id: _accAlias, _autoAccount: _autoFlag, ...restData } = data;
-        const payload = resolvedAccountId !== undefined
-            ? { ...restData, cash_account_id: resolvedAccountId }
-            : restData;
+        let payload: any;
+        if (!isCashFlow) {
+            // Bút toán không dùng tiền (giá vốn, đảo giá vốn, cấn trừ công nợ...): giữ cash_account_id = null
+            payload = { ...restData, cash_account_id: null };
+        } else {
+            const isAutoPath =
+                Boolean(data._autoAccount) ||
+                normalizeReferenceType(data.reference_type) === 'SHIPPING';
+            const rawAccountId = data.cash_account_id ?? data.account_id;
+            let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
+            if (this.cashAccountsService) {
+                resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                    allowAutoDefault: isAutoPath,
+                    channel: 'AUTO',
+                    manager,
+                });
+            }
+            payload = resolvedAccountId !== undefined
+                ? { ...restData, cash_account_id: resolvedAccountId }
+                : restData;
+        }
 
         const saved = await repo.save(repo.create(payload as Partial<Transaction>));
         if (manager && saved.type === 'INCOME' && saved.status === 'COMPLETED') {
@@ -404,10 +413,14 @@ export class FinanceService {
         // The generic update endpoint still uses the edit rules, even when it posts a draft payment.
         const metadataOnly = await this.assertTransactionWritable(trans, data, manager);
 
+        const nextReferenceType = data.reference_type !== undefined ? data.reference_type : trans.reference_type;
+        const isCashFlow = isCashFlowReferenceType(nextReferenceType);
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
         delete updatePayload.account_id;
-        if (rawAccountId !== undefined && this.cashAccountsService) {
+        if (!isCashFlow) {
+            updatePayload.cash_account_id = null;
+        } else if (rawAccountId !== undefined && this.cashAccountsService) {
             updatePayload.cash_account_id = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
                 allowAutoDefault: false,
                 manager,
@@ -799,12 +812,16 @@ export class FinanceService {
             await this.assertTransactionWritable(trans, undefined, manager, true);
             if (trans.status !== 'DRAFT') throw new BadRequestException('Chỉ được duyệt phiếu giao dịch nháp');
             trans.status = 'COMPLETED';
-            const rawAccountId = data.cash_account_id ?? data.account_id;
-            if (rawAccountId !== undefined && this.cashAccountsService) {
-                trans.cash_account_id = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
-                    allowAutoDefault: false,
-                    manager,
-                });
+            if (!isCashFlowTransaction(trans)) {
+                trans.cash_account_id = null;
+            } else {
+                const rawAccountId = data.cash_account_id ?? data.account_id;
+                if (rawAccountId !== undefined && this.cashAccountsService) {
+                    trans.cash_account_id = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
+                        allowAutoDefault: false,
+                        manager,
+                    });
+                }
             }
             if (data.date) {
                 trans.date = new Date(data.date).toISOString().split('T')[0];

@@ -10,6 +10,61 @@ export const FINANCE_DEFAULT_ACCOUNT_CONFIG_KEYS = {
   DEFAULT_BANK_ACCOUNT_ID: 'FINANCE_DEFAULT_BANK_ACCOUNT_ID',
 } as const;
 
+/**
+ * Danh sách `reference_type` có phát sinh dòng tiền thật (vào/ra quỹ tiền mặt hoặc ngân hàng).
+ * Các giao dịch thu/chi nhập tay (`reference_type` null/rỗng) mặc định là có dòng tiền.
+ * Các `reference_type` không nằm trong danh sách này (bao gồm giá vốn, đảo giá vốn, cấn trừ công nợ,
+ * hoàn chi phí NPL, ghi có khách hàng, hoặc loại lạ chưa định nghĩa) được coi là bút toán không dùng tiền.
+ */
+export const CASH_FLOW_REFERENCE_TYPES = [
+  'SALES',
+  'SALES_REFUND',
+  'PURCHASE',
+  'BULK_PURCHASE',
+  'PAYSLIP',
+  'SHIPPING',
+] as const;
+
+export const NON_CASH_REFERENCE_TYPES = [
+  'GOODS_ISSUE_PRODUCT',
+  'GOODS_ISSUE_NPL',
+  'SALES_RETURN_COGS_REVERSAL',
+  'PURCHASE_RETURN_DEBT_OFFSET',
+  'GOODS_RETURN_NPL',
+  'CUSTOMER_CREDIT',
+  'CUSTOMER_CREDIT_OFFSET',
+  'CREDIT_OFFSET',
+  'DEBT_OFFSET',
+] as const;
+
+export function normalizeReferenceType(refType?: string | null): string | null {
+  if (refType == null) return null;
+  const trimmed = String(refType).trim().toUpperCase();
+  return trimmed === '' ? null : trimmed;
+}
+
+export function isCashFlowReferenceType(refType?: string | null): boolean {
+  const normalized = normalizeReferenceType(refType);
+  // Chỉ mặc định coi là có dòng tiền khi do người dùng nhập tay (không có reference_type)
+  if (normalized === null) return true;
+  if ((NON_CASH_REFERENCE_TYPES as readonly string[]).includes(normalized)) {
+    return false;
+  }
+  return (CASH_FLOW_REFERENCE_TYPES as readonly string[]).includes(normalized);
+}
+
+export function isCashFlowTransaction(
+  tx?: { reference_type?: string | null } | null,
+): boolean {
+  if (!tx) return false;
+  return isCashFlowReferenceType(tx.reference_type);
+}
+
+export function buildCashFlowSqlCondition(columnExpr = '"reference_type"'): string {
+  const quotedTypes = CASH_FLOW_REFERENCE_TYPES.map((t) => `'${t}'`).join(', ');
+  return `(${columnExpr} IS NULL OR BTRIM(${columnExpr}) = '' OR UPPER(BTRIM(${columnExpr})) IN (${quotedTypes}))`;
+}
+
 export interface SafeCashAccountDto {
   id: number;
   code: string;
@@ -76,6 +131,7 @@ export interface TransactionSnapshotForBalance {
   status: 'DRAFT' | 'COMPLETED' | 'CANCELLED' | string;
   amount: number | string;
   cash_account_id?: number | null;
+  reference_type?: string | null;
 }
 
 export interface PeriodBalanceSummary {
@@ -91,7 +147,7 @@ export interface PeriodBalanceSummary {
 
 /**
  * Tính số dư đầu kỳ, phát sinh thu/chi trong kỳ và số dư cuối kỳ cho 1 tài khoản quỹ.
- * Chỉ tính các giao dịch đã duyệt/hoàn tất (`status === 'COMPLETED'`).
+ * Chỉ tính các giao dịch có dòng tiền thật (`isCashFlowTransaction`) đã duyệt/hoàn tất (`status === 'COMPLETED'`).
  * Hỗ trợ số dư âm (cả đầu kỳ và cuối kỳ).
  */
 export function computePeriodBalances(
@@ -108,6 +164,7 @@ export function computePeriodBalances(
   let draftOutflow = 0;
 
   for (const t of transactions) {
+    if (!isCashFlowTransaction(t)) continue;
     const amt = Number(t.amount || 0);
     const txDate = String(t.date || '').slice(0, 10);
     if (!txDate) continue;
@@ -148,16 +205,26 @@ export function computePeriodBalances(
 }
 
 /**
- * Mô phỏng & kiểm tra bất biến bảo toàn tổng thu/chi khi migration gán giao dịch cũ
+ * Mô phỏng & kiểm tra bất biến bảo toàn tổng thu/chi dòng tiền khi migration gán giao dịch cũ
  * thiếu cash_account_id sang tài khoản hệ thống "Chưa phân loại".
+ * Bút toán không dùng tiền giữ nguyên `cash_account_id = null`.
  */
 export function applyLegacyAccountBackfill<
-  T extends { cash_account_id?: number | null; type: string; status?: string; amount: number | string },
+  T extends {
+    cash_account_id?: number | null;
+    type: string;
+    status?: string;
+    amount: number | string;
+    reference_type?: string | null;
+  },
 >(rows: T[], unclassifiedAccountId: number): T[] {
   return rows.map((row) => ({
     ...row,
-    cash_account_id:
-      row.cash_account_id != null ? row.cash_account_id : unclassifiedAccountId,
+    cash_account_id: !isCashFlowTransaction(row)
+      ? null
+      : row.cash_account_id != null
+        ? row.cash_account_id
+        : unclassifiedAccountId,
   }));
 }
 
@@ -190,6 +257,17 @@ export function summarizeIncomeExpenseTotals<
     completedExpense,
     netCompleted: completedIncome - completedExpense,
   };
+}
+
+export function summarizeCashFlowTotals<
+  T extends {
+    type: string;
+    status?: string;
+    amount: number | string;
+    reference_type?: string | null;
+  },
+>(rows: T[]) {
+  return summarizeIncomeExpenseTotals(rows.filter((r) => isCashFlowTransaction(r)));
 }
 
 export function sanitizeCsvCell(value: unknown): string {

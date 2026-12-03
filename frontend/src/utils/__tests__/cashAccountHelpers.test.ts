@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatCashAccountLabel,
+  isCashFlowReferenceType,
   maskAccountNumberDisplay,
   pickDefaultCashAccountId,
   verifyLedgerBalanceEquation,
@@ -59,5 +60,18 @@ describe('cashAccountHelpers (P0-PKG6)', () => {
       }),
       false,
     );
+  });
+
+  it('identifies cash-flow vs non-cash reference types consistently', () => {
+    assert.equal(isCashFlowReferenceType(null), true);
+    assert.equal(isCashFlowReferenceType(undefined), true);
+    assert.equal(isCashFlowReferenceType(''), true);
+    assert.equal(isCashFlowReferenceType('SALES'), true);
+    assert.equal(isCashFlowReferenceType('PURCHASE'), true);
+    assert.equal(isCashFlowReferenceType('PAYSLIP'), true);
+    assert.equal(isCashFlowReferenceType('SHIPPING'), true);
+    assert.equal(isCashFlowReferenceType('GOODS_ISSUE_PRODUCT'), false);
+    assert.equal(isCashFlowReferenceType('GOODS_ISSUE_NPL'), false);
+    assert.equal(isCashFlowReferenceType('PURCHASE_RETURN_DEBT_OFFSET'), false);
   });
 });

@@ -497,7 +497,7 @@ const CashAccountsAndAllocationTab: React.FC<Props> = ({
                       <Col xs={24} md={8}>
                         <Form.Item
                           name="default_account_id"
-                          label="Mặc định tự động (Vận chuyển, COGS, NPL...)"
+                          label="Mặc định tự động (Phiếu chi vận chuyển...)"
                         >
                           <Select
                             disabled={!canUpdate}
