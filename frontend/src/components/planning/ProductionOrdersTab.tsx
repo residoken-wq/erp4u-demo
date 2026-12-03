@@ -16,15 +16,18 @@ import {
   Row,
   Select,
   Space,
+  Spin,
   Statistic,
   Steps,
   Table,
+  Tabs,
   Tag,
   Typography,
   message,
 } from 'antd';
 import {
   CheckCircleOutlined,
+  ExperimentOutlined,
   EyeOutlined,
   PlayCircleOutlined,
   PlusOutlined,
@@ -34,7 +37,13 @@ import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import {
+  canCompleteProductionOrder,
+  canRecordConsumptionForOrder,
   canStartProductionOrder,
+  formatConsumptionVariance,
+  generateClientIdempotencyKey,
+  getCompletionValidationError,
+  getConsumptionLineValidationError,
   getProductionOrderCreateValidationError,
   getProductionOrderStatusMeta,
   getWorkOrderStatusMeta,
@@ -87,6 +96,22 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [detailOrder, setDetailOrder] = useState<any>(null);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [detailTab, setDetailTab] = useState<string>('OVERVIEW');
+  const [consumptionData, setConsumptionData] = useState<any>(null);
+  const [consumptionLoading, setConsumptionLoading] = useState(false);
+  const [consumptionSubmitting, setConsumptionSubmitting] = useState(false);
+  const [consumptionIdemKey, setConsumptionIdemKey] = useState<string>('');
+  const [consumptionForm] = Form.useForm();
+
+  const [completeModalOpen, setCompleteModalOpen] = useState(false);
+  const [completeTargetOrder, setCompleteTargetOrder] = useState<any>(null);
+  const [completionPreview, setCompletionPreview] = useState<any>(null);
+  const [completionPreviewLoading, setCompletionPreviewLoading] = useState(false);
+  const [completeSubmitting, setCompleteSubmitting] = useState(false);
+  const [completeIdemKey, setCompleteIdemKey] = useState<string>('');
+  const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [completeForm] = Form.useForm();
+
   const [form] = Form.useForm();
 
   const isModalOpen = createModalOpen !== undefined ? createModalOpen : internalModalOpen;
@@ -215,14 +240,173 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     }
   };
 
-  const handleOpenDetail = async (order: any) => {
+  const fetchOrderConsumptions = async (orderId: number) => {
+    setConsumptionLoading(true);
+    try {
+      const res = await api.get(`/production/orders/${orderId}/consumptions`);
+      setConsumptionData(res.data || null);
+      setConsumptionIdemKey(generateClientIdempotencyKey('CONS', orderId));
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tải được dữ liệu tiêu hao NPL');
+    } finally {
+      setConsumptionLoading(false);
+    }
+  };
+
+  const handleOpenDetail = async (order: any, initialTab: string = 'OVERVIEW') => {
     setDetailOrder(order);
+    setDetailTab(initialTab);
     setDetailOpen(true);
+    consumptionForm.resetFields();
+    consumptionForm.setFieldsValue({
+      consumption_date: dayjs(),
+    });
     try {
       const res = await api.get(`/production/orders/${order.id}`);
       if (res.data) setDetailOrder(res.data);
     } catch {
       // Fallback to list row data
+    }
+    fetchOrderConsumptions(order.id);
+  };
+
+  const handleRecordConsumption = async (values: any) => {
+    if (!detailOrder?.id) return;
+    const sourceItems: any[] = consumptionData?.source_issue_items || [];
+    const selectedSource = sourceItems.find(
+      (s) => Number(s.goods_issue_item_id) === Number(values.goods_issue_item_id),
+    );
+    const errMsg = getConsumptionLineValidationError({
+      goods_issue_item_id: values.goods_issue_item_id,
+      quantity: values.quantity,
+      remaining_quantity: selectedSource?.remaining_quantity,
+    });
+    if (errMsg) {
+      message.error(errMsg);
+      return;
+    }
+
+    setConsumptionSubmitting(true);
+    try {
+      const idemKey =
+        consumptionIdemKey || generateClientIdempotencyKey('CONS', detailOrder.id);
+      await api.post(`/production/orders/${detailOrder.id}/consumptions`, {
+        consumption_date: values.consumption_date
+          ? dayjs(values.consumption_date).format('YYYY-MM-DD')
+          : dayjs().format('YYYY-MM-DD'),
+        idempotency_key: idemKey,
+        note: values.note ? String(values.note).trim() : undefined,
+        items: [
+          {
+            goods_issue_item_id: Number(values.goods_issue_item_id),
+            quantity: Number(values.quantity),
+            note: values.note ? String(values.note).trim() : undefined,
+          },
+        ],
+      });
+      message.success('Đã ghi nhận tiêu hao NPL thực tế (không trừ tồn lần hai)');
+      consumptionForm.resetFields();
+      consumptionForm.setFieldsValue({ consumption_date: dayjs() });
+      await fetchOrderConsumptions(detailOrder.id);
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không thể ghi nhận tiêu hao NPL');
+    } finally {
+      setConsumptionSubmitting(false);
+    }
+  };
+
+  const handleOpenCompleteModal = async (order: any) => {
+    setCompleteTargetOrder(order);
+    setCompleteModalOpen(true);
+    setCompletionPreview(null);
+    setCompletionPreviewLoading(true);
+    setCompleteIdemKey(generateClientIdempotencyKey('COMPLETE', order.id));
+    completeForm.resetFields();
+    completeForm.setFieldsValue({
+      received_quantity: Number(order.quantity || 1),
+      warehouse_code: 'KHO_TP',
+      receipt_id: undefined,
+      note: '',
+    });
+
+    try {
+      const [previewRes, whRes] = await Promise.all([
+        api.get(`/production/orders/${order.id}/completion-preview`),
+        api.get('/lookups/warehouses').catch(() => ({ data: [] })),
+      ]);
+      const preview = previewRes.data;
+      setCompletionPreview(preview);
+
+      const activeProductWhs = (Array.isArray(whRes.data) ? whRes.data : []).filter(
+        (w: any) =>
+          w.is_active !== false &&
+          (!Array.isArray(w.allowed_types) || w.allowed_types.includes('PRODUCT')),
+      );
+      setWarehouses(
+        activeProductWhs.length > 0
+          ? activeProductWhs
+          : [{ code: 'KHO_TP', name: 'Kho Thành Phẩm' }],
+      );
+
+      const firstReceipt = preview?.existing_completed_receipts?.[0];
+      completeForm.setFieldsValue({
+        received_quantity: firstReceipt
+          ? Number(firstReceipt.product_quantity)
+          : Number(preview?.order?.planned_quantity || order.quantity || 1),
+        warehouse_code: preview?.default_warehouse || 'KHO_TP',
+        receipt_id: firstReceipt ? firstReceipt.id : undefined,
+      });
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Không tải được điều kiện hoàn tất lệnh');
+    } finally {
+      setCompletionPreviewLoading(false);
+    }
+  };
+
+  const handleConfirmComplete = async (values: any) => {
+    if (!completeTargetOrder?.id) return;
+    const requiresReconcile = Boolean(completionPreview?.requires_reconciliation);
+    const errMsg = getCompletionValidationError({
+      received_quantity: values.received_quantity,
+      warehouse_code: values.warehouse_code,
+      requires_reconciliation: requiresReconcile,
+      receipt_id: values.receipt_id,
+      block_reasons: completionPreview?.block_reasons || [],
+    });
+    if (errMsg) {
+      message.error(errMsg);
+      return;
+    }
+
+    setCompleteSubmitting(true);
+    try {
+      const idemKey =
+        completeIdemKey || generateClientIdempotencyKey('COMPLETE', completeTargetOrder.id);
+      const res = await api.post(`/production/orders/${completeTargetOrder.id}/complete`, {
+        received_quantity: Number(values.received_quantity),
+        warehouse_code: values.warehouse_code || 'KHO_TP',
+        receipt_id: values.receipt_id ? Number(values.receipt_id) : undefined,
+        reconcile_only: requiresReconcile,
+        idempotency_key: idemKey,
+        note: values.note ? String(values.note).trim() : undefined,
+      });
+
+      const updatedOrder = res.data;
+      message.success(
+        updatedOrder?.completion_receipt_id
+          ? `Đã hoàn tất lệnh ${completeTargetOrder.code} và đối chiếu phiếu nhập thành phẩm (không nhập tồn trùng)`
+          : `Đã hoàn tất lệnh ${completeTargetOrder.code} và nhập ${Number(values.received_quantity).toLocaleString()} vào ${values.warehouse_code || 'KHO_TP'}`,
+      );
+      setCompleteModalOpen(false);
+      if (detailOrder?.id === completeTargetOrder.id) {
+        setDetailOrder(updatedOrder);
+        fetchOrderConsumptions(completeTargetOrder.id);
+      }
+      onRefresh();
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Hoàn tất lệnh sản xuất thất bại');
+    } finally {
+      setCompleteSubmitting(false);
     }
   };
 
@@ -351,9 +535,9 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 190,
+      width: 240,
       render: (_: any, r: any) => (
-        <Space>
+        <Space wrap size={4}>
           <Button
             size="small"
             icon={<EyeOutlined />}
@@ -378,6 +562,17 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                 Bắt đầu
               </Button>
             </Popconfirm>
+          )}
+          {canCreate && canCompleteProductionOrder(r.status) && (
+            <Button
+              size="small"
+              type="primary"
+              style={{ background: '#389e0d', borderColor: '#389e0d' }}
+              icon={<CheckCircleOutlined />}
+              onClick={() => handleOpenCompleteModal(r)}
+            >
+              Hoàn tất
+            </Button>
           )}
         </Space>
       ),
@@ -573,7 +768,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
         </Form>
       </Modal>
 
-      {/* Drawer Chi tiết Lệnh SX & Công đoạn WorkOrder */}
+      {/* Drawer Chi tiết Lệnh SX, Công đoạn WorkOrder & Tiêu hao NPL */}
       <Drawer
         title={
           detailOrder
@@ -582,112 +777,552 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
         }
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
-        width={isMobile ? '100%' : 720}
+        width={isMobile ? '100%' : 860}
+        extra={
+          detailOrder && canCreate && canCompleteProductionOrder(detailOrder.status) ? (
+            <Button
+              type="primary"
+              style={{ background: '#389e0d', borderColor: '#389e0d' }}
+              icon={<CheckCircleOutlined />}
+              onClick={() => handleOpenCompleteModal(detailOrder)}
+            >
+              Hoàn tất & Nhập TP
+            </Button>
+          ) : null
+        }
       >
         {detailOrder && (
-          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-            <Descriptions bordered size="small" column={2}>
-              <Descriptions.Item label="ProductionOrder ID">
-                #{detailOrder.id}
-              </Descriptions.Item>
-              <Descriptions.Item label="Mã Lệnh SX">
-                <b>{detailOrder.code}</b>
-              </Descriptions.Item>
-              <Descriptions.Item label="Sản phẩm">
-                {detailOrder.product?.sku} — {detailOrder.product?.name}
-              </Descriptions.Item>
-              <Descriptions.Item label="Số lượng">
-                <b>{Number(detailOrder.quantity || 0).toLocaleString()}</b>
-              </Descriptions.Item>
-              <Descriptions.Item label="Kế hoạch (PFO)">
-                {detailOrder.pfo
-                  ? `${detailOrder.pfo.code} (PFO #${detailOrder.pfo_id})`
-                  : detailOrder.pfo_id
-                    ? `PFO #${detailOrder.pfo_id}`
-                    : 'Độc lập'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Đơn hàng (SO)">
-                {detailOrder.sales_order_code || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Ngày bắt đầu">
-                {detailOrder.start_date ? dayjs(detailOrder.start_date).format('DD/MM/YYYY') : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Hạn hoàn thành">
-                {detailOrder.due_date ? dayjs(detailOrder.due_date).format('DD/MM/YYYY') : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="Trạng thái">
-                <Tag color={getProductionOrderStatusMeta(detailOrder.status).color}>
-                  {getProductionOrderStatusMeta(detailOrder.status).label}
-                </Tag>
-              </Descriptions.Item>
-            </Descriptions>
+          <Tabs
+            activeKey={detailTab}
+            onChange={setDetailTab}
+            items={[
+              {
+                key: 'OVERVIEW',
+                label: 'Thông tin & Công đoạn',
+                children: (
+                  <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                    <Descriptions bordered size="small" column={2}>
+                      <Descriptions.Item label="ProductionOrder ID">
+                        #{detailOrder.id}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Mã Lệnh SX">
+                        <b>{detailOrder.code}</b>
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Sản phẩm">
+                        {detailOrder.product?.sku} — {detailOrder.product?.name}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Số lượng kế hoạch">
+                        <b>{Number(detailOrder.quantity || 0).toLocaleString()}</b>
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Kế hoạch (PFO)">
+                        {detailOrder.pfo
+                          ? `${detailOrder.pfo.code} (PFO #${detailOrder.pfo_id})`
+                          : detailOrder.pfo_id
+                            ? `PFO #${detailOrder.pfo_id}`
+                            : 'Độc lập'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Đơn hàng (SO)">
+                        {detailOrder.sales_order_code || '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Ngày bắt đầu">
+                        {detailOrder.start_date ? dayjs(detailOrder.start_date).format('DD/MM/YYYY') : '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Hạn hoàn thành">
+                        {detailOrder.due_date ? dayjs(detailOrder.due_date).format('DD/MM/YYYY') : '—'}
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Trạng thái">
+                        <Tag color={getProductionOrderStatusMeta(detailOrder.status).color}>
+                          {getProductionOrderStatusMeta(detailOrder.status).label}
+                        </Tag>
+                      </Descriptions.Item>
+                      <Descriptions.Item label="Hình thức">
+                        {detailOrder.assigned_supplier_id ? (
+                          <Tag color="orange">
+                            Gia công ({supplierMap.get(Number(detailOrder.assigned_supplier_id))?.name || `NCC #${detailOrder.assigned_supplier_id}`})
+                          </Tag>
+                        ) : (
+                          <Tag color="blue">Nội bộ</Tag>
+                        )}
+                      </Descriptions.Item>
+                      {detailOrder.status === 'COMPLETED' && (
+                        <>
+                          <Descriptions.Item label="Lượng thực nhận TP">
+                            <b style={{ color: '#389e0d' }}>
+                              {Number(detailOrder.actual_received_quantity ?? detailOrder.quantity ?? 0).toLocaleString()}{' '}
+                              {detailOrder.product?.unit || ''}
+                            </b>
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Kho nhập TP">
+                            <Tag color="green">{detailOrder.completed_warehouse_code || 'KHO_TP'}</Tag>
+                            {detailOrder.completion_receipt_id && (
+                              <Tag color="purple">Đối chiếu PNK #{detailOrder.completion_receipt_id}</Tag>
+                            )}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Người hoàn tất">
+                            {detailOrder.completed_by || '—'}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Thời điểm hoàn tất">
+                            {detailOrder.completed_at
+                              ? dayjs(detailOrder.completed_at).format('DD/MM/YYYY HH:mm')
+                              : '—'}
+                          </Descriptions.Item>
+                        </>
+                      )}
+                    </Descriptions>
 
-            <Card size="small" title="Công đoạn sản xuất (WorkOrder)">
-              {!detailOrder.work_orders || detailOrder.work_orders.length === 0 ? (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="Lệnh sản xuất này chưa có WorkOrder / công đoạn (SKU chưa cấu hình Routing)"
-                />
-              ) : (
-                detailOrder.work_orders.map((wo: any) => {
-                  const sortedSteps = [...(wo.steps || [])].sort(
-                    (a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0),
-                  );
-                  const woMeta = getWorkOrderStatusMeta(wo.status);
-                  return (
-                    <Card
-                      key={wo.id}
-                      size="small"
-                      style={{ marginBottom: 12 }}
-                      title={
-                        <Space>
-                          <span>
-                            WorkOrder ID #{wo.id}: <b>{wo.code}</b>
-                          </span>
-                          <Tag color={woMeta.color}>{woMeta.label}</Tag>
-                        </Space>
-                      }
-                    >
-                      <Steps
-                        direction="vertical"
-                        size="small"
-                        current={sortedSteps.findIndex((s: any) => s.status !== 'COMPLETED')}
-                        items={sortedSteps.map((step: any) => ({
-                          title: `${step.order_index}. ${step.step_name}`,
-                          status:
-                            step.status === 'COMPLETED'
-                              ? 'finish'
-                              : step.status === 'IN_PROGRESS'
-                                ? 'process'
-                                : 'wait',
-                          description: (
-                            <Space style={{ marginTop: 4 }}>
-                              {step.assigned_to ? (
-                                <Tag color="blue">{step.assigned_to}</Tag>
-                              ) : (
-                                <Tag>Nội bộ</Tag>
-                              )}
-                              {canUpdate && step.status !== 'COMPLETED' && (
-                                <Button
-                                  size="small"
-                                  type={step.status === 'PENDING' ? 'default' : 'primary'}
-                                  onClick={() => handleUpdateStep(step.id, step.status)}
-                                >
-                                  {step.status === 'PENDING' ? 'Bắt đầu công đoạn' : 'Hoàn thành'}
-                                </Button>
-                              )}
-                            </Space>
-                          ),
-                        }))}
-                      />
+                    <Card size="small" title="Công đoạn sản xuất (WorkOrder)">
+                      {!detailOrder.work_orders || detailOrder.work_orders.length === 0 ? (
+                        <Empty
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                          description="Lệnh sản xuất này chưa có WorkOrder / công đoạn (SKU chưa cấu hình Routing)"
+                        />
+                      ) : (
+                        detailOrder.work_orders.map((wo: any) => {
+                          const sortedSteps = [...(wo.steps || [])].sort(
+                            (a: any, b: any) => Number(a.order_index || 0) - Number(b.order_index || 0),
+                          );
+                          const woMeta = getWorkOrderStatusMeta(wo.status);
+                          return (
+                            <Card
+                              key={wo.id}
+                              size="small"
+                              style={{ marginBottom: 12 }}
+                              title={
+                                <Space>
+                                  <span>
+                                    WorkOrder ID #{wo.id}: <b>{wo.code}</b>
+                                  </span>
+                                  <Tag color={woMeta.color}>{woMeta.label}</Tag>
+                                </Space>
+                              }
+                            >
+                              <Steps
+                                direction="vertical"
+                                size="small"
+                                current={sortedSteps.findIndex((s: any) => s.status !== 'COMPLETED')}
+                                items={sortedSteps.map((step: any) => ({
+                                  title: `${step.order_index}. ${step.step_name}`,
+                                  status:
+                                    step.status === 'COMPLETED'
+                                      ? 'finish'
+                                      : step.status === 'IN_PROGRESS'
+                                        ? 'process'
+                                        : 'wait',
+                                  description: (
+                                    <Space style={{ marginTop: 4 }}>
+                                      {step.assigned_to ? (
+                                        <Tag color="blue">{step.assigned_to}</Tag>
+                                      ) : (
+                                        <Tag>Nội bộ</Tag>
+                                      )}
+                                      {canUpdate && step.status !== 'COMPLETED' && (
+                                        <Button
+                                          size="small"
+                                          type={step.status === 'PENDING' ? 'default' : 'primary'}
+                                          onClick={() => handleUpdateStep(step.id, step.status)}
+                                        >
+                                          {step.status === 'PENDING' ? 'Bắt đầu công đoạn' : 'Hoàn thành'}
+                                        </Button>
+                                      )}
+                                    </Space>
+                                  ),
+                                }))}
+                              />
+                            </Card>
+                          );
+                        })
+                      )}
                     </Card>
-                  );
-                })
-              )}
-            </Card>
-          </Space>
+                  </Space>
+                ),
+              },
+              {
+                key: 'CONSUMPTION',
+                label: (
+                  <span>
+                    <ExperimentOutlined /> Tiêu hao NPL
+                  </span>
+                ),
+                children: (
+                  <Spin spinning={consumptionLoading}>
+                    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                      <Alert
+                        type="info"
+                        showIcon
+                        message="Ghi nhận tiêu hao thực tế từ lượng đã xuất (Q6)"
+                        description="Tiêu hao chỉ ghi nhận đối chiếu theo dòng phiếu xuất đã xác nhận và không trừ tồn kho lần hai. Chênh lệch dư/thiếu xử lý bằng phiếu xuất bổ sung hoặc nhập hoàn NPL tại Kho."
+                      />
+
+                      {detailOrder.assigned_supplier_id != null && (
+                        <Alert
+                          type="warning"
+                          showIcon
+                          message="Lệnh gia công ngoài"
+                          description="Ghi tiêu hao thực tế theo PRD-019 hiện áp dụng cho lệnh sản xuất nội bộ. Lệnh gia công đối chiếu khấu trừ BOM khi nhập kho từ PO."
+                        />
+                      )}
+
+                      <Card
+                        size="small"
+                        title="Đối chiếu Định mức BOM vs Đã xuất vs Tiêu hao thực tế"
+                        extra={
+                          <Button
+                            size="small"
+                            icon={<ReloadOutlined />}
+                            onClick={() => fetchOrderConsumptions(detailOrder.id)}
+                          >
+                            Tải lại
+                          </Button>
+                        }
+                      >
+                        <Table
+                          size="small"
+                          rowKey="material_id"
+                          pagination={false}
+                          dataSource={consumptionData?.bom_summary || []}
+                          locale={{ emptyText: 'Chưa có định mức BOM hoặc dữ liệu xuất NPL' }}
+                          columns={[
+                            {
+                              title: 'NPL / Vật tư',
+                              key: 'item',
+                              render: (_: any, r: any) => (
+                                <div>
+                                  <b>{r.item_code}</b>
+                                  <div style={{ fontSize: 12, color: '#666' }}>{r.item_name}</div>
+                                </div>
+                              ),
+                            },
+                            { title: 'ĐVT', dataIndex: 'unit', width: 70 },
+                            {
+                              title: 'Định mức BOM',
+                              dataIndex: 'bom_planned_quantity',
+                              align: 'right' as const,
+                              render: (v: number) => Number(v || 0).toLocaleString(),
+                            },
+                            {
+                              title: 'Đã xuất',
+                              dataIndex: 'issued_quantity',
+                              align: 'right' as const,
+                              render: (v: number) => (
+                                <b style={{ color: '#1d39c4' }}>{Number(v || 0).toLocaleString()}</b>
+                              ),
+                            },
+                            {
+                              title: 'Tiêu hao thực tế',
+                              dataIndex: 'consumed_quantity',
+                              align: 'right' as const,
+                              render: (v: number) => (
+                                <b style={{ color: '#389e0d' }}>{Number(v || 0).toLocaleString()}</b>
+                              ),
+                            },
+                            {
+                              title: 'Chênh lệch vs BOM',
+                              dataIndex: 'variance_vs_bom',
+                              align: 'right' as const,
+                              render: (v: number) => {
+                                const meta = formatConsumptionVariance(v);
+                                return <Tag color={meta.color}>{meta.label}</Tag>;
+                              },
+                            },
+                            {
+                              title: 'Đã xuất chưa dùng',
+                              dataIndex: 'remaining_unconsumed_issued',
+                              align: 'right' as const,
+                              render: (v: number) => Number(v || 0).toLocaleString(),
+                            },
+                          ]}
+                        />
+                      </Card>
+
+                      {canCreate && canRecordConsumptionForOrder(detailOrder) && (
+                        <Card size="small" title="Ghi nhận phiếu tiêu hao thực tế">
+                          {(consumptionData?.source_issue_items || []).filter(
+                            (s: any) => Number(s.remaining_quantity || 0) > 0,
+                          ).length === 0 ? (
+                            <Alert
+                              type="warning"
+                              showIcon
+                              message="Chưa còn dòng xuất kho NPL nào có số dư khả dụng để ghi tiêu hao"
+                              description="Vui lòng kiểm tra phiếu xuất NPL đã xác nhận gắn với lệnh/PFO này hoặc lập phiếu xuất bổ sung nếu thực tế dùng vượt lượng đã xuất."
+                            />
+                          ) : (
+                            <Form
+                              form={consumptionForm}
+                              layout="vertical"
+                              onFinish={handleRecordConsumption}
+                            >
+                              <Form.Item
+                                name="goods_issue_item_id"
+                                label="Nguồn: Dòng phiếu xuất NPL đã xác nhận"
+                                rules={[{ required: true, message: 'Vui lòng chọn dòng xuất nguồn' }]}
+                              >
+                                <Select
+                                  placeholder="Chọn dòng phiếu xuất đã xác nhận..."
+                                  showSearch
+                                  optionFilterProp="label"
+                                  onChange={(giItemId) => {
+                                    const found = (consumptionData?.source_issue_items || []).find(
+                                      (s: any) => Number(s.goods_issue_item_id) === Number(giItemId),
+                                    );
+                                    if (found) {
+                                      consumptionForm.setFieldValue(
+                                        'quantity',
+                                        Number(found.remaining_quantity || 0),
+                                      );
+                                    }
+                                  }}
+                                  options={(consumptionData?.source_issue_items || [])
+                                    .filter((s: any) => Number(s.remaining_quantity || 0) > 0)
+                                    .map((s: any) => ({
+                                      value: s.goods_issue_item_id,
+                                      label: `${s.issue_code} — ${s.item_code} (${s.item_name}) | Đã xuất: ${s.issued_quantity} ${s.unit || ''} | Còn lại: ${s.remaining_quantity} ${s.unit || ''}`,
+                                    }))}
+                                />
+                              </Form.Item>
+                              <Row gutter={12}>
+                                <Col span={8}>
+                                  <Form.Item
+                                    name="quantity"
+                                    label="Lượng tiêu hao thực tế"
+                                    rules={[{ required: true, message: 'Nhập lượng > 0' }]}
+                                  >
+                                    <InputNumber min={0.01} step={0.1} style={{ width: '100%' }} />
+                                  </Form.Item>
+                                </Col>
+                                <Col span={8}>
+                                  <Form.Item name="consumption_date" label="Ngày ghi nhận">
+                                    <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+                                  </Form.Item>
+                                </Col>
+                                <Col span={8}>
+                                  <Form.Item name="note" label="Ghi chú">
+                                    <Input placeholder="VD: Thực dùng tổ may ca 1" />
+                                  </Form.Item>
+                                </Col>
+                              </Row>
+                              <Button
+                                type="primary"
+                                htmlType="submit"
+                                loading={consumptionSubmitting}
+                              >
+                                Ghi nhận tiêu hao
+                              </Button>
+                            </Form>
+                          )}
+                        </Card>
+                      )}
+
+                      <Card size="small" title="Lịch sử ghi nhận tiêu hao">
+                        <Table
+                          size="small"
+                          rowKey="id"
+                          pagination={{ pageSize: 6 }}
+                          dataSource={consumptionData?.consumptions || []}
+                          locale={{ emptyText: 'Chưa có phiếu tiêu hao nào được ghi nhận' }}
+                          columns={[
+                            {
+                              title: 'Mã phiếu',
+                              dataIndex: 'code',
+                              render: (c: string) => <b>{c}</b>,
+                            },
+                            {
+                              title: 'Ngày ghi',
+                              dataIndex: 'consumption_date',
+                              render: (d: string) => (d ? dayjs(d).format('DD/MM/YYYY') : '—'),
+                            },
+                            {
+                              title: 'Người ghi',
+                              dataIndex: 'recorded_by',
+                              render: (u: string) => u || 'System',
+                            },
+                            {
+                              title: 'Chi tiết tiêu hao',
+                              key: 'items',
+                              render: (_: any, r: any) => (
+                                <Space direction="vertical" size={2}>
+                                  {(r.items || []).map((it: any) => (
+                                    <div key={it.id} style={{ fontSize: 12 }}>
+                                      <b>{it.item_code}</b> ({it.item_name}):{' '}
+                                      <Tag color="green">
+                                        {Number(it.quantity || 0).toLocaleString()} {it.unit || ''}
+                                      </Tag>
+                                      <Text type="secondary" style={{ fontSize: 11 }}>
+                                        (Nguồn dòng PXK #{it.goods_issue_item_id})
+                                      </Text>
+                                    </div>
+                                  ))}
+                                </Space>
+                              ),
+                            },
+                            {
+                              title: 'Ghi chú',
+                              dataIndex: 'note',
+                              render: (n: string) => n || '—',
+                            },
+                          ]}
+                        />
+                      </Card>
+                    </Space>
+                  </Spin>
+                ),
+              },
+            ]}
+          />
         )}
       </Drawer>
+
+      {/* Modal Hoàn tất Lệnh Sản Xuất (PRD-028) */}
+      <Modal
+        title={
+          completeTargetOrder
+            ? `Hoàn tất Lệnh SX: ${completeTargetOrder.code}`
+            : 'Hoàn tất Lệnh SX'
+        }
+        open={completeModalOpen}
+        onCancel={() => {
+          if (!completeSubmitting) setCompleteModalOpen(false);
+        }}
+        onOk={() => completeForm.submit()}
+        confirmLoading={completeSubmitting}
+        okText={
+          completionPreview?.requires_reconciliation
+            ? 'Đối chiếu & Hoàn tất lệnh'
+            : 'Xác nhận hoàn tất & Nhập TP'
+        }
+        okButtonProps={{
+          disabled:
+            completionPreviewLoading ||
+            !completionPreview?.can_complete ||
+            (completionPreview?.block_reasons?.length || 0) > 0,
+        }}
+        cancelText="Hủy"
+        width={600}
+        destroyOnClose
+      >
+        <Spin spinning={completionPreviewLoading}>
+          {completeTargetOrder && (
+            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+              <Descriptions bordered size="small" column={2}>
+                <Descriptions.Item label="Lệnh SX">
+                  <b>{completeTargetOrder.code}</b>
+                </Descriptions.Item>
+                <Descriptions.Item label="Sản phẩm">
+                  {completeTargetOrder.product?.sku || `#${completeTargetOrder.product_id}`}
+                </Descriptions.Item>
+                <Descriptions.Item label="Số lượng kế hoạch">
+                  <b>{Number(completeTargetOrder.quantity || 0).toLocaleString()}</b>
+                </Descriptions.Item>
+                <Descriptions.Item label="Trạng thái">
+                  <Tag color={getProductionOrderStatusMeta(completeTargetOrder.status).color}>
+                    {getProductionOrderStatusMeta(completeTargetOrder.status).label}
+                  </Tag>
+                </Descriptions.Item>
+              </Descriptions>
+
+              {completionPreview?.block_reasons?.length > 0 && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message="Chưa đủ điều kiện hoàn tất lệnh sản xuất"
+                  description={
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {completionPreview.block_reasons.map((r: string, idx: number) => (
+                        <li key={idx}>{r}</li>
+                      ))}
+                    </ul>
+                  }
+                />
+              )}
+
+              {completionPreview?.existing_completed_receipts?.length > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="Đã có phiếu nhập thành phẩm đã xác nhận (Q8)"
+                  description="Để tránh nhập tồn kho thành phẩm hai lần, vui lòng chọn phiếu nhập đã có để đối chiếu thay vì nhập kho mới."
+                />
+              )}
+
+              {!completionPreview?.existing_completed_receipts?.length &&
+                completionPreview?.existing_order_stock_imports?.length > 0 && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    message="Đã có giao dịch nhập kho cho lệnh này"
+                    description="Lịch sử kho đã ghi nhận nhập thành phẩm cho mã lệnh này, hệ thống chặn nhập tồn lần hai."
+                  />
+                )}
+
+              <Form form={completeForm} layout="vertical" onFinish={handleConfirmComplete}>
+                {completionPreview?.existing_completed_receipts?.length > 0 && (
+                  <Form.Item
+                    name="receipt_id"
+                    label="Phiếu nhập thành phẩm đối chiếu"
+                    rules={[{ required: true, message: 'Vui lòng chọn phiếu nhập để đối chiếu' }]}
+                  >
+                    <Select
+                      placeholder="Chọn phiếu nhập thành phẩm..."
+                      onChange={(rId) => {
+                        const found = (completionPreview?.existing_completed_receipts || []).find(
+                          (r: any) => Number(r.id) === Number(rId),
+                        );
+                        if (found) {
+                          completeForm.setFieldValue(
+                            'received_quantity',
+                            Number(found.product_quantity),
+                          );
+                        }
+                      }}
+                      options={(completionPreview?.existing_completed_receipts || []).map((r: any) => ({
+                        value: r.id,
+                        label: `${r.code} — SL: ${Number(r.product_quantity || 0).toLocaleString()} (${r.actual_receive_date || r.delivery_date || 'Đã nhập'})`,
+                      }))}
+                    />
+                  </Form.Item>
+                )}
+
+                <Row gutter={12}>
+                  <Col span={12}>
+                    <Form.Item
+                      name="received_quantity"
+                      label="Lượng thực nhận thành phẩm"
+                      rules={[{ required: true, message: 'Vui lòng nhập lượng thực nhận > 0' }]}
+                    >
+                      <InputNumber
+                        min={0.01}
+                        step={1}
+                        style={{ width: '100%' }}
+                        disabled={Boolean(completionPreview?.existing_completed_receipts?.length > 0)}
+                      />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item
+                      name="warehouse_code"
+                      label="Kho nhập thành phẩm"
+                      rules={[{ required: true, message: 'Vui lòng chọn kho nhập' }]}
+                    >
+                      <Select
+                        options={(warehouses.length > 0
+                          ? warehouses
+                          : [{ code: 'KHO_TP', name: 'Kho Thành Phẩm' }]
+                        ).map((w: any) => ({
+                          value: w.code,
+                          label: `${w.code} — ${w.name}`,
+                        }))}
+                      />
+                    </Form.Item>
+                  </Col>
+                </Row>
+
+                <Form.Item name="note" label="Ghi chú hoàn tất">
+                  <Input placeholder="VD: Nhập kho đủ số lượng đạt chuẩn QC" />
+                </Form.Item>
+              </Form>
+            </Space>
+          )}
+        </Spin>
+      </Modal>
     </div>
   );
 };

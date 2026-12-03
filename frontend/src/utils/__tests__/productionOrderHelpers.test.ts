@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canCompleteProductionOrder,
+  canRecordConsumptionForOrder,
   canStartProductionOrder,
+  formatConsumptionVariance,
+  generateClientIdempotencyKey,
+  getCompletionValidationError,
+  getConsumptionLineValidationError,
   getProductionOrderCreateValidationError,
   getProductionOrderStatusMeta,
   summarizeWorkOrderSteps,
@@ -54,5 +60,80 @@ describe('productionOrderHelpers (PRD-015)', () => {
       completedSteps: 1,
       inProgressSteps: 1,
     });
+  });
+
+  it('validates consumption eligibility, source remaining cap, and variance formatting (PRD-019)', () => {
+    assert.equal(canRecordConsumptionForOrder({ status: 'IN_PROGRESS', assigned_supplier_id: null }), true);
+    assert.equal(canRecordConsumptionForOrder({ status: 'IN_PROGRESS', assigned_supplier_id: 7 }), false);
+    assert.equal(canRecordConsumptionForOrder({ status: 'PLANNED', assigned_supplier_id: null }), false);
+
+    assert.ok(getConsumptionLineValidationError({ goods_issue_item_id: 0, quantity: 10 }));
+    assert.ok(getConsumptionLineValidationError({ goods_issue_item_id: 5, quantity: 0 }));
+    assert.ok(
+      getConsumptionLineValidationError({
+        goods_issue_item_id: 5,
+        quantity: 25,
+        remaining_quantity: 20,
+      }),
+    );
+    assert.equal(
+      getConsumptionLineValidationError({
+        goods_issue_item_id: 5,
+        quantity: 20,
+        remaining_quantity: 20,
+      }),
+      null,
+    );
+
+    assert.equal(formatConsumptionVariance(5).color, 'red');
+    assert.equal(formatConsumptionVariance(-3).color, 'green');
+    assert.equal(formatConsumptionVariance(0).color, 'default');
+  });
+
+  it('validates completion eligibility, receipt reconciliation, and idempotency keys (PRD-028)', () => {
+    assert.equal(canCompleteProductionOrder('IN_PROGRESS'), true);
+    assert.equal(canCompleteProductionOrder('PLANNED'), false);
+    assert.equal(canCompleteProductionOrder('COMPLETED'), false);
+
+    assert.ok(
+      getCompletionValidationError({
+        received_quantity: 10,
+        warehouse_code: 'KHO_TP',
+        block_reasons: ['Còn phiếu xuất NPL nháp'],
+      }),
+    );
+    assert.ok(
+      getCompletionValidationError({
+        received_quantity: 10,
+        warehouse_code: 'KHO_TP',
+        requires_reconciliation: true,
+        receipt_id: null,
+      }),
+    );
+    assert.equal(
+      getCompletionValidationError({
+        received_quantity: 10,
+        warehouse_code: 'KHO_TP',
+        requires_reconciliation: true,
+        receipt_id: 77,
+      }),
+      null,
+    );
+    assert.ok(
+      getCompletionValidationError({
+        received_quantity: 0,
+        warehouse_code: 'KHO_TP',
+      }),
+    );
+    assert.equal(
+      getCompletionValidationError({
+        received_quantity: 50,
+        warehouse_code: 'KHO_TP',
+      }),
+      null,
+    );
+
+    const k1 = generateClientIdempotencyKey('COMPLETE', 12);
+    assert.ok(k1.startsWith('COMPLETE-12-'));
   });
 });

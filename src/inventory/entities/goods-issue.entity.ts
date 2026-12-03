@@ -56,6 +56,9 @@ export class GoodsIssue {
     @Column({ nullable: true })
     pfo_id: number;
 
+    @Column({ type: 'integer', nullable: true })
+    production_order_id: number | null;
+
     @Column({ type: 'date', nullable: true })
     issue_date: string;
 

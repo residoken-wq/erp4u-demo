@@ -43,6 +43,8 @@ import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
 
 import { ProductionOrder } from '../production/entities/production-order.entity';
+import { ProductionConsumption } from '../production/entities/production-consumption.entity';
+import { ProductionConsumptionItem } from '../production/entities/production-consumption-item.entity';
 import { WorkOrder } from '../production/work-order.entity';
 import { WorkOrderStep } from '../production/work-order-step.entity';
 import { OutsourcingAssignment } from '../production/entities/outsourcing-assignment.entity';
@@ -158,7 +160,7 @@ export const CORE_ENTITIES = [
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
   StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, SupplierStock, SupplierTransaction,
-  ProductionOrder, WorkOrder, WorkOrderStep, OutsourcingAssignment,
+  ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
   Transaction, TransactionCategory,
   Task, TaskTimeLog, Notification,

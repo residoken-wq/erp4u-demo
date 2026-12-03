@@ -46,6 +46,33 @@ export class ProductionOrder {
   @Column({ default: 'PLANNED' }) // PLANNED, IN_PROGRESS, COMPLETED, CANCELLED
   status: string;
 
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  actual_received_quantity: number | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  completed_warehouse_code: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  completed_by: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  completed_by_id: number | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  completed_at: Date | null;
+
+  @Column({ type: 'integer', nullable: true })
+  completion_stock_history_id: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  completion_receipt_id: number | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true, unique: true })
+  completion_idempotency_key: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  completion_note: string | null;
+
   // --- MỚI: Work Orders (tracking từng công đoạn) ---
   @OneToMany(() => WorkOrder, wo => wo.production_order)
   work_orders: WorkOrder[];

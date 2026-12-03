@@ -1,9 +1,10 @@
 import { Perm } from '../auth/permissions.decorator';
-import { Controller, Post, Get, Put, Delete, Body, Param, Query } from '@nestjs/common';
-import { ProductionService } from './production.service';
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, Req, ForbiddenException, Optional } from '@nestjs/common';
+import { ProductionService, CreateConsumptionDto, CompleteProductionOrderDto } from './production.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 
 @Controller('production')
 @RequiresPackage(PackageKey.PRODUCTION)
@@ -12,7 +13,31 @@ import { CostVisible } from '../auth/cost-visibility';
   purchaseKeys: ['unit_price'],
 })
 export class ProductionController {
-  constructor(private readonly productionService: ProductionService) {}
+  constructor(
+    private readonly productionService: ProductionService,
+    @Optional() private readonly permissionCacheService?: PermissionCacheService,
+  ) {}
+
+  private extractActor(req?: any) {
+    return {
+      id: req?.user?.userId || req?.user?.id || null,
+      name: req?.user?.full_name || req?.user?.username || 'System',
+    };
+  }
+
+  private async assertInventoryViewIfRequested(includeStock: boolean, req?: any) {
+    if (!includeStock) return;
+    if (!this.permissionCacheService) {
+      throw new ForbiddenException('Không thể xác minh quyền INVENTORY:view để đọc tồn kho');
+    }
+    const groupId = req?.user?.groupId ?? req?.user?.group_id;
+    const allowed = await this.permissionCacheService.hasAny(groupId, [
+      { module: 'INVENTORY', action: 'view' },
+    ]);
+    if (!allowed) {
+      throw new ForbiddenException('Bạn không có quyền xem tồn kho (INVENTORY:view)');
+    }
+  }
 
   @Perm('PRODUCTION', 'create')
   @Post('orders')
@@ -34,14 +59,66 @@ export class ProductionController {
 
   @Perm('PRODUCTION', 'create')
   @Post('orders/:id/start')
-  startWorkOrder(@Param('id') id: number) {
-    return this.productionService.startProduction(id);
+  startWorkOrder(@Param('id') id: number, @Req() req?: any) {
+    return this.productionService.startProduction(Number(id), this.extractActor(req));
+  }
+
+  @Perm('PRODUCTION', 'view')
+  @Get('orders/:id/consumptions')
+  async getOrderConsumptions(
+    @Param('id') id: number,
+    @Query('include_stock') includeStock?: string,
+    @Req() req?: any,
+  ) {
+    const wantsStock = includeStock === 'true';
+    await this.assertInventoryViewIfRequested(wantsStock, req);
+    return this.productionService.getOrderConsumptions(Number(id), {
+      includeStock: wantsStock,
+    });
+  }
+
+  @Perm('PRODUCTION', 'create')
+  @Post('orders/:id/consumptions')
+  recordOrderConsumption(
+    @Param('id') id: number,
+    @Body() body: CreateConsumptionDto,
+    @Req() req?: any,
+  ) {
+    const headerKey = req?.headers?.['x-idempotency-key'];
+    const payload: CreateConsumptionDto = {
+      ...(body || { items: [] }),
+      idempotency_key: body?.idempotency_key || (typeof headerKey === 'string' ? headerKey : null),
+    };
+    return this.productionService.recordConsumption(
+      Number(id),
+      payload,
+      this.extractActor(req),
+    );
+  }
+
+  @Perm('PRODUCTION', 'view')
+  @Get('orders/:id/completion-preview')
+  getOrderCompletionPreview(@Param('id') id: number) {
+    return this.productionService.getCompletionPreview(Number(id));
   }
 
   @Perm('PRODUCTION', 'create')
   @Post('orders/:id/complete')
-  completeWorkOrder(@Param('id') id: number) {
-    return this.productionService.finishProduction(id);
+  completeWorkOrder(
+    @Param('id') id: number,
+    @Body() body?: CompleteProductionOrderDto,
+    @Req() req?: any,
+  ) {
+    const headerKey = req?.headers?.['x-idempotency-key'];
+    const payload: CompleteProductionOrderDto = {
+      ...(body || {}),
+      idempotency_key: body?.idempotency_key || (typeof headerKey === 'string' ? headerKey : null),
+    };
+    return this.productionService.finishProduction(
+      Number(id),
+      payload,
+      this.extractActor(req),
+    );
   }
 
   // --- WorkOrder APIs ---

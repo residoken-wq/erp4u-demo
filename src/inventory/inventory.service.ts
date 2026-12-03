@@ -22,7 +22,7 @@ const SalesOrderStatus = {
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
 import { ProductsService } from '../products/products.service';
-import { GoodsIssue, GoodsIssueStatus, GoodsIssueType } from './entities/goods-issue.entity';
+import { GoodsIssue, GoodsIssueDeliveryMode, GoodsIssueStatus, GoodsIssueType } from './entities/goods-issue.entity';
 import { GoodsIssueItem } from './entities/goods-issue-item.entity';
 import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction, SupplierTransactionType } from './entities/supplier-transaction.entity';
@@ -835,6 +835,7 @@ export class InventoryService {
       po_id: data.po_id || null,
       supplier_id: data.supplier_id || null,
       pfo_id: data.pfo_id || null,
+      production_order_id: data.production_order_id ? Number(data.production_order_id) : null,
       issue_date: data.issue_date || dayjs().format('YYYY-MM-DD'),
       vehicle: data.vehicle || null,
       note: data.note || null,
@@ -912,6 +913,9 @@ export class InventoryService {
     if (gi.status === GoodsIssueStatus.DRAFT) {
       if (data.supplier_id !== undefined) gi.supplier_id = data.supplier_id;
       if (data.pfo_id !== undefined) gi.pfo_id = data.pfo_id;
+      if (data.production_order_id !== undefined) {
+        gi.production_order_id = data.production_order_id ? Number(data.production_order_id) : null;
+      }
       if (data.po_id !== undefined) gi.po_id = data.po_id;
       if (data.type !== undefined) gi.type = data.type;
       if (data.delivery_mode !== undefined) gi.delivery_mode = data.delivery_mode;
@@ -1206,5 +1210,374 @@ export class InventoryService {
     }
     await this.goodsIssueRepo.delete(id);
     return { success: true, message: 'Đã xóa phiếu xuất kho' };
+  }
+
+  // ==========================================================
+  // --- PRODUCTION ORDER INTEGRATION HELPERS (PRD-019/028) ---
+  // ==========================================================
+
+  async createConfirmedProductionIssue(
+    params: {
+      productionOrderId: number;
+      productionOrderCode: string;
+      pfoId?: number | null;
+      supplierId?: number | null;
+      type?: GoodsIssueType;
+      issueDate?: string;
+      note?: string;
+      items: Array<{ material_id: number; quantity: number; note?: string | null }>;
+    },
+    manager?: EntityManager,
+  ): Promise<GoodsIssue | null> {
+    const validItems = (params.items || []).filter(
+      (i) => Number(i.material_id) > 0 && Number(i.quantity) > 0,
+    );
+    if (validItems.length === 0) return null;
+
+    const giRepo = manager ? manager.getRepository(GoodsIssue) : this.goodsIssueRepo;
+    const giItemRepo = manager ? manager.getRepository(GoodsIssueItem) : this.giItemRepo;
+
+    const baseCode = `PXK-${params.productionOrderCode}`;
+    const existing = await giRepo.findOne({ where: { code: baseCode } });
+    const code = existing
+      ? `${baseCode}-${String(Math.floor(100 + Math.random() * 900))}`
+      : baseCode;
+
+    const gi = giRepo.create({
+      code,
+      type: params.type || GoodsIssueType.PRODUCTION,
+      delivery_mode: GoodsIssueDeliveryMode.PER_ORDER,
+      status: GoodsIssueStatus.CONFIRMED,
+      production_order_id: params.productionOrderId,
+      pfo_id: params.pfoId ?? null,
+      supplier_id: params.supplierId ?? null,
+      issue_date: params.issueDate || dayjs().format('YYYY-MM-DD'),
+      note: params.note || `Xuất kho NPL khi bắt đầu lệnh ${params.productionOrderCode}`,
+    });
+    const savedGi = await giRepo.save(gi);
+
+    const giItems = validItems.map((item) =>
+      giItemRepo.create({
+        issue_id: savedGi.id,
+        material_id: Number(item.material_id),
+        quantity: Number(item.quantity),
+        note: item.note || `Xuất sản xuất lệnh ${params.productionOrderCode}`,
+      }),
+    );
+    savedGi.items = await giItemRepo.save(giItems);
+    return savedGi;
+  }
+
+  private async getPoIdsForPfo(
+    pfoId?: number | null,
+    manager?: EntityManager,
+  ): Promise<number[]> {
+    if (!pfoId) return [];
+    const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+    const pos = await poRepo.find({ where: { pfo_id: pfoId } });
+    const ids = new Set<number>();
+    for (const po of pos || []) {
+      if (po?.id) ids.add(po.id);
+      if (po?.parent_po_id) ids.add(po.parent_po_id);
+    }
+    return Array.from(ids);
+  }
+
+  private isGoodsIssueEligibleForOrder(
+    gi: GoodsIssue,
+    productionOrderId: number,
+    pfoId: number | null | undefined,
+    pfoPoIds: Set<number>,
+  ): boolean {
+    if (gi.production_order_id != null) {
+      return Number(gi.production_order_id) === Number(productionOrderId);
+    }
+    if (pfoId != null) {
+      if (gi.pfo_id != null && Number(gi.pfo_id) === Number(pfoId)) return true;
+      if (gi.po_id != null && pfoPoIds.has(Number(gi.po_id))) return true;
+    }
+    return false;
+  }
+
+  async getProductionOrderConfirmedIssues(
+    params: { productionOrderId: number; pfoId?: number | null },
+    manager?: EntityManager,
+  ): Promise<GoodsIssue[]> {
+    const giRepo = manager ? manager.getRepository(GoodsIssue) : this.goodsIssueRepo;
+    const poIds = await this.getPoIdsForPfo(params.pfoId, manager);
+    const poIdSet = new Set(poIds);
+
+    const confirmedStatuses = [GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED];
+    const where: any[] = [
+      { production_order_id: params.productionOrderId, status: In(confirmedStatuses) },
+    ];
+    if (params.pfoId != null) {
+      where.push({ pfo_id: params.pfoId, status: In(confirmedStatuses) });
+    }
+    if (poIds.length > 0) {
+      where.push({ po_id: In(poIds), status: In(confirmedStatuses) });
+    }
+
+    const issues = await giRepo.find({
+      where,
+      relations: ['items', 'items.material', 'items.product'],
+      order: { created_at: 'ASC', id: 'ASC' },
+    });
+
+    const seen = new Set<number>();
+    return (issues || []).filter((gi) => {
+      if (seen.has(gi.id)) return false;
+      seen.add(gi.id);
+      return this.isGoodsIssueEligibleForOrder(
+        gi,
+        params.productionOrderId,
+        params.pfoId,
+        poIdSet,
+      );
+    });
+  }
+
+  async lockAndFetchConfirmedIssueItemsForOrder(
+    itemIds: number[],
+    params: { productionOrderId: number; pfoId?: number | null },
+    manager: EntityManager,
+  ): Promise<Map<number, { item: GoodsIssueItem; issue: GoodsIssue }>> {
+    const uniqueSortedIds = Array.from(
+      new Set(itemIds.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)),
+    ).sort((a, b) => a - b);
+
+    const result = new Map<number, { item: GoodsIssueItem; issue: GoodsIssue }>();
+    if (uniqueSortedIds.length === 0) return result;
+
+    const giItemRepo = manager.getRepository(GoodsIssueItem);
+    const giRepo = manager.getRepository(GoodsIssue);
+    const materialRepo = manager.getRepository(Material);
+    const productRepo = manager.getRepository(Product);
+
+    const lockedItems = await giItemRepo.find({
+      where: { id: In(uniqueSortedIds) },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    const issueIds = Array.from(new Set(lockedItems.map((i) => i.issue_id)));
+    const issues =
+      issueIds.length > 0
+        ? await giRepo.find({ where: { id: In(issueIds) } })
+        : [];
+    const issueMap = new Map<number, GoodsIssue>(issues.map((g) => [g.id, g]));
+
+    const materialIds = Array.from(
+      new Set(lockedItems.map((i) => i.material_id).filter((id): id is number => Boolean(id))),
+    );
+    const productIds = Array.from(
+      new Set(lockedItems.map((i) => i.product_id).filter((id): id is number => Boolean(id))),
+    );
+    const [materials, products] = await Promise.all([
+      materialIds.length > 0 ? materialRepo.find({ where: { id: In(materialIds) } }) : Promise.resolve([]),
+      productIds.length > 0 ? productRepo.find({ where: { id: In(productIds) } }) : Promise.resolve([]),
+    ]);
+    const materialMap = new Map<number, Material>(materials.map((m) => [m.id, m]));
+    const productMap = new Map<number, Product>(products.map((p) => [p.id, p]));
+
+    const poIds = await this.getPoIdsForPfo(params.pfoId, manager);
+    const poIdSet = new Set(poIds);
+
+    for (const item of lockedItems) {
+      const issue = issueMap.get(item.issue_id);
+      if (!issue) continue;
+      if (
+        issue.status !== GoodsIssueStatus.CONFIRMED &&
+        issue.status !== GoodsIssueStatus.DELIVERED
+      ) {
+        throw new BadRequestException(
+          `Phiếu xuất ${issue.code} chưa xác nhận xuất kho (trạng thái: ${issue.status}), không thể dùng làm nguồn tiêu hao`,
+        );
+      }
+      if (
+        !this.isGoodsIssueEligibleForOrder(
+          issue,
+          params.productionOrderId,
+          params.pfoId,
+          poIdSet,
+        )
+      ) {
+        throw new BadRequestException(
+          `Dòng xuất #${item.id} (${issue.code}) không thuộc lệnh sản xuất này`,
+        );
+      }
+      if (item.material_id && !item.material) {
+        item.material = materialMap.get(item.material_id) as Material;
+      }
+      if (item.product_id && !item.product) {
+        item.product = productMap.get(item.product_id) as Product;
+      }
+      result.set(item.id, { item, issue });
+    }
+
+    return result;
+  }
+
+  async findDraftGoodsIssuesForProductionOrder(
+    params: { productionOrderId: number; pfoId?: number | null },
+    manager?: EntityManager,
+  ): Promise<GoodsIssue[]> {
+    const giRepo = manager ? manager.getRepository(GoodsIssue) : this.goodsIssueRepo;
+    const poIds = await this.getPoIdsForPfo(params.pfoId, manager);
+    const poIdSet = new Set(poIds);
+
+    const where: any[] = [
+      { production_order_id: params.productionOrderId, status: GoodsIssueStatus.DRAFT },
+    ];
+    if (params.pfoId != null) {
+      where.push({ pfo_id: params.pfoId, status: GoodsIssueStatus.DRAFT });
+    }
+    if (poIds.length > 0) {
+      where.push({ po_id: In(poIds), status: GoodsIssueStatus.DRAFT });
+    }
+
+    const drafts = await giRepo.find({ where });
+    const seen = new Set<number>();
+    return (drafts || []).filter((gi) => {
+      if (seen.has(gi.id)) return false;
+      seen.add(gi.id);
+      return this.isGoodsIssueEligibleForOrder(
+        gi,
+        params.productionOrderId,
+        params.pfoId,
+        poIdSet,
+      );
+    });
+  }
+
+  async findReceiptsAndImportsForProductionOrder(
+    params: { productionOrderCode: string; productId: number; pfoId?: number | null },
+    manager?: EntityManager,
+  ): Promise<{
+    draftReceipts: Array<{ id: number; code: string; status: string; product_quantity: number }>;
+    completedReceipts: Array<{
+      id: number;
+      code: string;
+      status: string;
+      actual_receive_date: string | null;
+      delivery_date: string | null;
+      product_quantity: number;
+    }>;
+    existingStockImports: StockHistory[];
+  }> {
+    const receiptRepo = manager ? manager.getRepository(GoodsReceipt) : this.receiptRepo;
+    const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+    const poIds = await this.getPoIdsForPfo(params.pfoId, manager);
+
+    const qb = receiptRepo
+      .createQueryBuilder('r')
+      .leftJoinAndSelect('r.items', 'items')
+      .where('r.status IN (:...statuses)', {
+        statuses: [GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED],
+      });
+
+    if (poIds.length > 0) {
+      qb.andWhere('(r.po_id IN (:...poIds) OR r.note ILIKE :orderCodePattern)', {
+        poIds,
+        orderCodePattern: `%${params.productionOrderCode}%`,
+      });
+    } else {
+      qb.andWhere('r.note ILIKE :orderCodePattern', {
+        orderCodePattern: `%${params.productionOrderCode}%`,
+      });
+    }
+
+    const candidateReceipts = await qb.orderBy('r.id', 'ASC').getMany();
+
+    const draftReceipts: Array<{ id: number; code: string; status: string; product_quantity: number }> = [];
+    const completedReceipts: Array<{
+      id: number;
+      code: string;
+      status: string;
+      actual_receive_date: string | null;
+      delivery_date: string | null;
+      product_quantity: number;
+    }> = [];
+
+    for (const receipt of candidateReceipts || []) {
+      const matchingItems = (receipt.items || []).filter(
+        (it) => Number(it.product_id) === Number(params.productId),
+      );
+      if (matchingItems.length === 0) continue;
+      const productQty = matchingItems.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+      if (receipt.status === GoodsReceiptStatus.DRAFT) {
+        draftReceipts.push({
+          id: receipt.id,
+          code: receipt.code,
+          status: receipt.status,
+          product_quantity: Math.round((productQty + Number.EPSILON) * 100) / 100,
+        });
+      } else if (receipt.status === GoodsReceiptStatus.COMPLETED && productQty > 0) {
+        completedReceipts.push({
+          id: receipt.id,
+          code: receipt.code,
+          status: receipt.status,
+          actual_receive_date: receipt.actual_receive_date || null,
+          delivery_date: receipt.delivery_date || null,
+          product_quantity: Math.round((productQty + Number.EPSILON) * 100) / 100,
+        });
+      }
+    }
+
+    const existingStockImports = await historyRepo.find({
+      where: {
+        type: 'IMPORT',
+        item_type: 'PRODUCT',
+        item_id: params.productId,
+        reference_code: params.productionOrderCode,
+      },
+      order: { id: 'ASC' },
+    });
+
+    return {
+      draftReceipts,
+      completedReceipts,
+      existingStockImports: existingStockImports || [],
+    };
+  }
+
+  async hasOpenPurchaseOrdersForPfo(
+    pfoId?: number | null,
+    manager?: EntityManager,
+  ): Promise<boolean> {
+    if (!pfoId) return false;
+    const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+    const pos = await poRepo.find({ where: { pfo_id: pfoId } });
+    return (pos || []).some(
+      (po) =>
+        po.status !== POStatus.CANCELLED &&
+        po.status !== POStatus.DELIVERED &&
+        po.status !== POStatus.COMPLETED,
+    );
+  }
+
+  async getMaterialWarehouseStocks(
+    materialIds: number[],
+    warehouseCode = 'KHO_NPL',
+    manager?: EntityManager,
+  ): Promise<Record<number, number>> {
+    const cleanIds = Array.from(
+      new Set(materialIds.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)),
+    );
+    const result: Record<number, number> = {};
+    if (cleanIds.length === 0) return result;
+
+    const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+    const rows = await stockRepo.find({
+      where: {
+        item_type: 'MATERIAL',
+        item_id: In(cleanIds),
+        warehouse_code: warehouseCode,
+      },
+    });
+    for (const r of rows || []) {
+      result[Number(r.item_id)] = Number(r.quantity || 0);
+    }
+    return result;
   }
 }

@@ -34,6 +34,85 @@ export function canStartProductionOrder(status?: string | null): boolean {
   return (status || '').toUpperCase() === 'PLANNED';
 }
 
+export function canCompleteProductionOrder(status?: string | null): boolean {
+  return (status || '').toUpperCase() === 'IN_PROGRESS';
+}
+
+export function canRecordConsumptionForOrder(
+  order?: { status?: string | null; assigned_supplier_id?: number | null } | null,
+): boolean {
+  if (!order) return false;
+  return (order.status || '').toUpperCase() === 'IN_PROGRESS' && order.assigned_supplier_id == null;
+}
+
+export function getConsumptionLineValidationError(input: {
+  goods_issue_item_id?: number | null;
+  quantity?: number | null;
+  remaining_quantity?: number | null;
+}): string | null {
+  const sourceId = Number(input.goods_issue_item_id);
+  if (!Number.isSafeInteger(sourceId) || sourceId <= 0) {
+    return 'Vui lòng chọn dòng xuất kho NPL nguồn đã xác nhận';
+  }
+  const qty = Number(input.quantity);
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return 'Số lượng tiêu hao phải lớn hơn 0';
+  }
+  if (input.remaining_quantity !== undefined && input.remaining_quantity !== null) {
+    const remaining = Number(input.remaining_quantity);
+    if (Number.isFinite(remaining) && qty - remaining > 0.001) {
+      return `Số lượng tiêu hao (${qty}) vượt quá lượng đã xuất còn lại (${remaining}). Nếu dùng vượt, vui lòng lập phiếu xuất bổ sung.`;
+    }
+  }
+  return null;
+}
+
+export function getCompletionValidationError(input: {
+  received_quantity?: number | null;
+  warehouse_code?: string | null;
+  requires_reconciliation?: boolean;
+  receipt_id?: number | null;
+  block_reasons?: string[];
+}): string | null {
+  if (Array.isArray(input.block_reasons) && input.block_reasons.length > 0) {
+    return input.block_reasons[0];
+  }
+  if (input.requires_reconciliation) {
+    const rId = Number(input.receipt_id);
+    if (!Number.isSafeInteger(rId) || rId <= 0) {
+      return 'Đã có phiếu nhập thành phẩm cho lệnh này — vui lòng chọn phiếu nhập để đối chiếu thay vì nhập tồn lần hai';
+    }
+    return null;
+  }
+  const qty = Number(input.received_quantity);
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return 'Lượng thực nhận thành phẩm phải lớn hơn 0';
+  }
+  if (!input.warehouse_code || !String(input.warehouse_code).trim()) {
+    return 'Vui lòng chọn kho nhập thành phẩm';
+  }
+  return null;
+}
+
+export function generateClientIdempotencyKey(prefix: string, orderId: number): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${orderId}-${Date.now()}-${rand}`;
+}
+
+export function formatConsumptionVariance(variance: number): {
+  label: string;
+  color: string;
+} {
+  const rounded = Math.round((Number(variance || 0) + Number.EPSILON) * 100) / 100;
+  if (rounded > 0) {
+    return { label: `+${rounded.toLocaleString()} (Vượt ĐM)`, color: 'red' };
+  }
+  if (rounded < 0) {
+    return { label: `${rounded.toLocaleString()} (Tiết kiệm)`, color: 'green' };
+  }
+  return { label: '0 (Khớp ĐM)', color: 'default' };
+}
+
 export function getProductionOrderCreateValidationError(input: {
   product_id?: number | null;
   quantity?: number | null;
