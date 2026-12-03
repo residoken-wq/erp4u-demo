@@ -1,12 +1,12 @@
 # Bảng Kiểm Kê Phân Quyền Route (RBAC Route Inventory)
 
-> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-03T11:47:15.603Z
+> Tự động tạo bởi `npm run rbac:inventory` vào lúc 2026-12-03T12:30:50.187Z
 
 ## Tổng quan theo tầng
 
-- **Tổng số route**: 588
-- **PERM** (Phân quyền chi tiết): 481
-- **AUTH** (Chỉ cần đăng nhập): 64
+- **Tổng số route**: 614
+- **PERM** (Phân quyền chi tiết): 506
+- **AUTH** (Chỉ cần đăng nhập): 65
 - **PUBLIC** (Công khai): 38
 - **APIKEY** (Xác thực qua API Key): 5
 - **LEGACY** (Decorator cũ @RequirePermission): 0
@@ -48,23 +48,23 @@
 | `GET` | `/categories/:id` | `PERM` | PRODUCT:view | `CORE` | [src/categories/categories.controller.ts:15](../src/categories/categories.controller.ts:15) |
 | `PUT` | `/categories/:id` | `PERM` | PRODUCT:update | `CORE` | [src/categories/categories.controller.ts:21](../src/categories/categories.controller.ts:21) |
 | `POST` | `/categories/:id/sync-size` | `PERM` | PRODUCT:update | `CORE` | [src/categories/categories.controller.ts:19](../src/categories/categories.controller.ts:19) |
-| `GET` | `/customers` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:16](../src/customers/customers.controller.ts:16) |
-| `POST` | `/customers` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:15](../src/customers/customers.controller.ts:15) |
-| `DELETE` | `/customers/:id` | `PERM` | SALES:delete | `CORE` | [src/customers/customers.controller.ts:36](../src/customers/customers.controller.ts:36) |
-| `GET` | `/customers/:id` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:34](../src/customers/customers.controller.ts:34) |
-| `PUT` | `/customers/:id` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:35](../src/customers/customers.controller.ts:35) |
-| `PUT` | `/customers/:id/bod-follow-up` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:65](../src/customers/customers.controller.ts:65) |
-| `POST` | `/customers/:id/comment` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:78](../src/customers/customers.controller.ts:78) |
-| `GET` | `/customers/:id/comments` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:72](../src/customers/customers.controller.ts:72) |
-| `POST` | `/customers/:id/convert-to-customer` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:38](../src/customers/customers.controller.ts:38) |
-| `GET` | `/customers/:id/credits` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:85](../src/customers/customers.controller.ts:85) |
-| `POST` | `/customers/:id/credits` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:91](../src/customers/customers.controller.ts:91) |
-| `POST` | `/customers/:id/follow` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:53](../src/customers/customers.controller.ts:53) |
-| `POST` | `/customers/:id/impersonate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:45](../src/customers/customers.controller.ts:45) |
-| `GET` | `/customers/:id/orders` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:59](../src/customers/customers.controller.ts:59) |
-| `GET` | `/customers/:id/portrait-360` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:98](../src/customers/customers.controller.ts:98) |
-| `PUT` | `/customers/:id/portrait-notes` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:104](../src/customers/customers.controller.ts:104) |
-| `GET` | `/customers/check-duplicate` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:27](../src/customers/customers.controller.ts:27) |
+| `GET` | `/customers` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:36](../src/customers/customers.controller.ts:36) |
+| `POST` | `/customers` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:31](../src/customers/customers.controller.ts:31) |
+| `DELETE` | `/customers/:id` | `PERM` | SALES:delete | `CORE` | [src/customers/customers.controller.ts:67](../src/customers/customers.controller.ts:67) |
+| `GET` | `/customers/:id` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:57](../src/customers/customers.controller.ts:57) |
+| `PUT` | `/customers/:id` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:62](../src/customers/customers.controller.ts:62) |
+| `PUT` | `/customers/:id/bod-follow-up` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:98](../src/customers/customers.controller.ts:98) |
+| `POST` | `/customers/:id/comment` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:111](../src/customers/customers.controller.ts:111) |
+| `GET` | `/customers/:id/comments` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:105](../src/customers/customers.controller.ts:105) |
+| `POST` | `/customers/:id/convert-to-customer` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:69](../src/customers/customers.controller.ts:69) |
+| `GET` | `/customers/:id/credits` | `PERM` | FINANCE:view | `CORE` | [src/customers/customers.controller.ts:118](../src/customers/customers.controller.ts:118) |
+| `POST` | `/customers/:id/credits` | `PERM` | FINANCE:create | `CORE` | [src/customers/customers.controller.ts:125](../src/customers/customers.controller.ts:125) |
+| `POST` | `/customers/:id/follow` | `PERM` | SALES:create | `CORE` | [src/customers/customers.controller.ts:86](../src/customers/customers.controller.ts:86) |
+| `POST` | `/customers/:id/impersonate` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:78](../src/customers/customers.controller.ts:78) |
+| `GET` | `/customers/:id/orders` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:92](../src/customers/customers.controller.ts:92) |
+| `GET` | `/customers/:id/portrait-360` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:142](../src/customers/customers.controller.ts:142) |
+| `PUT` | `/customers/:id/portrait-notes` | `PERM` | SALES:update | `CORE` | [src/customers/customers.controller.ts:156](../src/customers/customers.controller.ts:156) |
+| `GET` | `/customers/check-duplicate` | `PERM` | SALES:view | `CORE` | [src/customers/customers.controller.ts:50](../src/customers/customers.controller.ts:50) |
 | `GET` | `/discussions` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:33](../src/discussions/discussions.controller.ts:33) |
 | `POST` | `/discussions` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:56](../src/discussions/discussions.controller.ts:56) |
 | `DELETE` | `/discussions/:id` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:68](../src/discussions/discussions.controller.ts:68) |
@@ -74,30 +74,53 @@
 | `PUT` | `/discussions/:id/pin` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:74](../src/discussions/discussions.controller.ts:74) |
 | `DELETE` | `/discussions/comments/:commentId` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:93](../src/discussions/discussions.controller.ts:93) |
 | `PUT` | `/discussions/comments/:commentId` | `AUTH` | AUTH | `PROJECTS` | [src/discussions/discussions.controller.ts:87](../src/discussions/discussions.controller.ts:87) |
-| `GET` | `/finance/cash-flow/alerts` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:61](../src/finance/cash-flow.controller.ts:61) |
-| `GET` | `/finance/cash-flow/chart` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:30](../src/finance/cash-flow.controller.ts:30) |
-| `GET` | `/finance/cash-flow/payables` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:51](../src/finance/cash-flow.controller.ts:51) |
-| `GET` | `/finance/cash-flow/receivables` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:41](../src/finance/cash-flow.controller.ts:41) |
-| `GET` | `/finance/cash-flow/summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:20](../src/finance/cash-flow.controller.ts:20) |
+| `GET` | `/finance/cash-accounts` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:30](../src/finance/cash-accounts.controller.ts:30) |
+| `POST` | `/finance/cash-accounts` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/cash-accounts.controller.ts:141](../src/finance/cash-accounts.controller.ts:141) |
+| `DELETE` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/cash-accounts.controller.ts:162](../src/finance/cash-accounts.controller.ts:162) |
+| `GET` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:134](../src/finance/cash-accounts.controller.ts:134) |
+| `PUT` | `/finance/cash-accounts/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:148](../src/finance/cash-accounts.controller.ts:148) |
+| `POST` | `/finance/cash-accounts/:id/set-default` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:155](../src/finance/cash-accounts.controller.ts:155) |
+| `POST` | `/finance/cash-accounts/allocate` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:127](../src/finance/cash-accounts.controller.ts:127) |
+| `GET` | `/finance/cash-accounts/allocation-logs` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:120](../src/finance/cash-accounts.controller.ts:120) |
+| `GET` | `/finance/cash-accounts/defaults` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:47](../src/finance/cash-accounts.controller.ts:47) |
+| `PUT` | `/finance/cash-accounts/defaults` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/cash-accounts.controller.ts:54](../src/finance/cash-accounts.controller.ts:54) |
+| `GET` | `/finance/cash-accounts/ledger` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:61](../src/finance/cash-accounts.controller.ts:61) |
+| `GET` | `/finance/cash-accounts/ledger/export` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:80](../src/finance/cash-accounts.controller.ts:80) |
+| `GET` | `/finance/cash-accounts/unclassified` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-accounts.controller.ts:103](../src/finance/cash-accounts.controller.ts:103) |
+| `GET` | `/finance/cash-flow/alerts` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:66](../src/finance/cash-flow.controller.ts:66) |
+| `GET` | `/finance/cash-flow/chart` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:32](../src/finance/cash-flow.controller.ts:32) |
+| `GET` | `/finance/cash-flow/payables` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:55](../src/finance/cash-flow.controller.ts:55) |
+| `GET` | `/finance/cash-flow/receivables` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:44](../src/finance/cash-flow.controller.ts:44) |
+| `GET` | `/finance/cash-flow/summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/cash-flow.controller.ts:21](../src/finance/cash-flow.controller.ts:21) |
 | `GET` | `/finance/categories` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:18](../src/finance/finance.controller.ts:18) |
 | `POST` | `/finance/categories` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:19](../src/finance/finance.controller.ts:19) |
 | `DELETE` | `/finance/categories/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:21](../src/finance/finance.controller.ts:21) |
 | `PUT` | `/finance/categories/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:20](../src/finance/finance.controller.ts:20) |
-| `POST` | `/finance/delivery-expense/:deliveryId` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:56](../src/finance/finance.controller.ts:56) |
-| `POST` | `/finance/delivery-expense/batch` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:47](../src/finance/finance.controller.ts:47) |
-| `GET` | `/finance/history/:refCode` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:82](../src/finance/finance.controller.ts:82) |
-| `POST` | `/finance/payment` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:89](../src/finance/finance.controller.ts:89) |
-| `POST` | `/finance/payment/bulk-po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:99](../src/finance/finance.controller.ts:99) |
-| `POST` | `/finance/payment/fix-mapping` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:106](../src/finance/finance.controller.ts:106) |
-| `POST` | `/finance/payment/po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:92](../src/finance/finance.controller.ts:92) |
-| `GET` | `/finance/report` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:67](../src/finance/finance.controller.ts:67) |
-| `GET` | `/finance/so-profit` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:73](../src/finance/finance.controller.ts:73) |
+| `POST` | `/finance/credit-offsets` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:130](../src/finance/finance.controller.ts:130) |
+| `POST` | `/finance/credit-offsets/:creditId/reverse` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:162](../src/finance/finance.controller.ts:162) |
+| `POST` | `/finance/credit-offsets/by-transaction/:transactionId/reverse` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:142](../src/finance/finance.controller.ts:142) |
+| `GET` | `/finance/credit-offsets/customer/:customerId` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:120](../src/finance/finance.controller.ts:120) |
+| `POST` | `/finance/delivery-expense/:deliveryId` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:57](../src/finance/finance.controller.ts:57) |
+| `POST` | `/finance/delivery-expense/batch` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:48](../src/finance/finance.controller.ts:48) |
+| `GET` | `/finance/history/:refCode` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:84](../src/finance/finance.controller.ts:84) |
+| `POST` | `/finance/payment` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:92](../src/finance/finance.controller.ts:92) |
+| `POST` | `/finance/payment/bulk-po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:104](../src/finance/finance.controller.ts:104) |
+| `POST` | `/finance/payment/fix-mapping` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:112](../src/finance/finance.controller.ts:112) |
+| `POST` | `/finance/payment/po` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:96](../src/finance/finance.controller.ts:96) |
+| `GET` | `/finance/periods` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/accounting-periods.controller.ts:27](../src/finance/accounting-periods.controller.ts:27) |
+| `GET` | `/finance/periods/:periodKey` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/accounting-periods.controller.ts:47](../src/finance/accounting-periods.controller.ts:47) |
+| `POST` | `/finance/periods/:periodKey/lock` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/accounting-periods.controller.ts:72](../src/finance/accounting-periods.controller.ts:72) |
+| `PUT` | `/finance/periods/:periodKey/reconciliation` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/accounting-periods.controller.ts:54](../src/finance/accounting-periods.controller.ts:54) |
+| `POST` | `/finance/periods/:periodKey/reopen` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/accounting-periods.controller.ts:83](../src/finance/accounting-periods.controller.ts:83) |
+| `GET` | `/finance/periods/audit-logs` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/accounting-periods.controller.ts:34](../src/finance/accounting-periods.controller.ts:34) |
+| `GET` | `/finance/report` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:68](../src/finance/finance.controller.ts:68) |
+| `GET` | `/finance/so-profit` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:75](../src/finance/finance.controller.ts:75) |
 | `GET` | `/finance/summary` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:17](../src/finance/finance.controller.ts:17) |
 | `GET` | `/finance/transactions` | `PERM` | FINANCE:view | `FINANCE` | [src/finance/finance.controller.ts:23](../src/finance/finance.controller.ts:23) |
-| `POST` | `/finance/transactions` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:33](../src/finance/finance.controller.ts:33) |
-| `DELETE` | `/finance/transactions/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:35](../src/finance/finance.controller.ts:35) |
-| `PUT` | `/finance/transactions/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:34](../src/finance/finance.controller.ts:34) |
-| `PUT` | `/finance/transactions/:id/approve` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:37](../src/finance/finance.controller.ts:37) |
+| `POST` | `/finance/transactions` | `PERM` | FINANCE:create | `FINANCE` | [src/finance/finance.controller.ts:34](../src/finance/finance.controller.ts:34) |
+| `DELETE` | `/finance/transactions/:id` | `PERM` | FINANCE:delete | `FINANCE` | [src/finance/finance.controller.ts:36](../src/finance/finance.controller.ts:36) |
+| `PUT` | `/finance/transactions/:id` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:35](../src/finance/finance.controller.ts:35) |
+| `PUT` | `/finance/transactions/:id/approve` | `PERM` | FINANCE:update | `FINANCE` | [src/finance/finance.controller.ts:38](../src/finance/finance.controller.ts:38) |
 | `GET` | `/health` | `PUBLIC` | - | `CORE` | [src/app.controller.ts:22](../src/app.controller.ts:22) |
 | `POST` | `/help/feedback` | `AUTH` | AUTH | `CORE` | [src/help/help.controller.ts:39](../src/help/help.controller.ts:39) |
 | `GET` | `/help/feedback/summary` | `PERM` | SYSTEM:view | `CORE` | [src/help/help.controller.ts:62](../src/help/help.controller.ts:62) |
@@ -237,6 +260,7 @@
 | `GET` | `/inventory/warehouses/:id` | `PERM` | INVENTORY:view | `INVENTORY` | [src/inventory/warehouses.controller.ts:49](../src/inventory/warehouses.controller.ts:49) |
 | `PATCH` | `/inventory/warehouses/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/warehouses.controller.ts:76](../src/inventory/warehouses.controller.ts:76) |
 | `PUT` | `/inventory/warehouses/:id` | `PERM` | INVENTORY:update | `INVENTORY` | [src/inventory/warehouses.controller.ts:64](../src/inventory/warehouses.controller.ts:64) |
+| `GET` | `/lookups/cash-accounts` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:89](../src/lookups/lookups.controller.ts:89) |
 | `GET` | `/lookups/categories` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:58](../src/lookups/lookups.controller.ts:58) |
 | `GET` | `/lookups/customers` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:24](../src/lookups/lookups.controller.ts:24) |
 | `GET` | `/lookups/employees` | `AUTH` | AUTH | `CORE` | [src/lookups/lookups.controller.ts:53](../src/lookups/lookups.controller.ts:53) |
@@ -377,44 +401,45 @@
 | `POST` | `/public/analytics/ping` | `PUBLIC` | - | `MARKETING` | [src/analytics/analytics.controller.ts:30](../src/analytics/analytics.controller.ts:30) |
 | `GET` | `/public/analytics/stats` | `PERM` | CMS:view | `MARKETING` | [src/analytics/analytics.controller.ts:78](../src/analytics/analytics.controller.ts:78) |
 | `GET` | `/public/analytics/visitors` | `PERM` | CMS:view | `MARKETING` | [src/analytics/analytics.controller.ts:84](../src/analytics/analytics.controller.ts:84) |
-| `GET` | `/public/meta` | `PUBLIC` | - | `core` | [src/public/public.controller.ts:42](../src/public/public.controller.ts:42) |
+| `GET` | `/public/meta` | `PUBLIC` | - | `core` | [src/public/public.controller.ts:44](../src/public/public.controller.ts:44) |
 | `POST` | `/public/portal/custom-order/:slug` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:695](../src/public/portal.controller.ts:695) |
 | `GET` | `/public/portal/dashboard/:slug` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:307](../src/public/portal.controller.ts:307) |
 | `GET` | `/public/portal/product-stats/:slug` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:629](../src/public/portal.controller.ts:629) |
 | `GET` | `/public/portal/promotion/:slug/:id` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:516](../src/public/portal.controller.ts:516) |
 | `POST` | `/public/portal/promotion/:slug/:id/order` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:544](../src/public/portal.controller.ts:544) |
-| `GET` | `/public/portal/quote/:uuid` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:176](../src/public/public.controller.ts:176) |
-| `POST` | `/public/portal/quote/:uuid/action` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:308](../src/public/public.controller.ts:308) |
-| `POST` | `/public/portal/quote/:uuid/comment` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:336](../src/public/public.controller.ts:336) |
-| `DELETE` | `/public/portal/quote/:uuid/comment/:commentId` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:345](../src/public/public.controller.ts:345) |
+| `GET` | `/public/portal/quote/:uuid` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:178](../src/public/public.controller.ts:178) |
+| `POST` | `/public/portal/quote/:uuid/action` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:358](../src/public/public.controller.ts:358) |
+| `POST` | `/public/portal/quote/:uuid/comment` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:386](../src/public/public.controller.ts:386) |
+| `DELETE` | `/public/portal/quote/:uuid/comment/:commentId` | `PUBLIC` | - | `SALES` | [src/public/public.controller.ts:395](../src/public/public.controller.ts:395) |
 | `POST` | `/public/portal/reorder/:slug` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:418](../src/public/portal.controller.ts:418) |
 | `POST` | `/public/portal/request-otp` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:75](../src/public/portal.controller.ts:75) |
 | `GET` | `/public/portal/validate-token` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:496](../src/public/portal.controller.ts:496) |
 | `POST` | `/public/portal/verify-otp` | `PUBLIC` | - | `SALES` | [src/public/portal.controller.ts:190](../src/public/portal.controller.ts:190) |
-| `GET` | `/public/proxy-image` | `AUTH` | AUTH | `core` | [src/public/public.controller.ts:355](../src/public/public.controller.ts:355) |
-| `POST` | `/public/recruitment/apply` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:75](../src/public/public.controller.ts:75) |
-| `GET` | `/public/recruitment/jobs` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:55](../src/public/public.controller.ts:55) |
-| `GET` | `/public/recruitment/jobs/:slug` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:64](../src/public/public.controller.ts:64) |
-| `GET` | `/public/recruitment/portal/:token` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:110](../src/public/public.controller.ts:110) |
-| `POST` | `/public/recruitment/portal/:token/submit-assessment` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:150](../src/public/public.controller.ts:150) |
-| `GET` | `/purchasing` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:25](../src/purchasing/purchasing.controller.ts:25) |
-| `POST` | `/purchasing` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:21](../src/purchasing/purchasing.controller.ts:21) |
-| `DELETE` | `/purchasing/:id` | `PERM` | PURCHASE:delete | `INVENTORY` | [src/purchasing/purchasing.controller.ts:63](../src/purchasing/purchasing.controller.ts:63) |
-| `GET` | `/purchasing/:id` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:44](../src/purchasing/purchasing.controller.ts:44) |
-| `PUT` | `/purchasing/:id` | `PERM` | PURCHASE:update | `INVENTORY` | [src/purchasing/purchasing.controller.ts:52](../src/purchasing/purchasing.controller.ts:52) |
-| `GET` | `/purchasing/:id/outsourcing-materials` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:71](../src/purchasing/purchasing.controller.ts:71) |
-| `GET` | `/purchasing/:id/payment-history` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:48](../src/purchasing/purchasing.controller.ts:48) |
-| `POST` | `/purchasing/:id/receive` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:78](../src/purchasing/purchasing.controller.ts:78) |
-| `GET` | `/purchasing/available-for-pooling` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:34](../src/purchasing/purchasing.controller.ts:34) |
-| `POST` | `/purchasing/batch-delete` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:57](../src/purchasing/purchasing.controller.ts:57) |
-| `POST` | `/purchasing/create-pooled` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:38](../src/purchasing/purchasing.controller.ts:38) |
-| `GET` | `/purchasing/pooled/:id/aggregate` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:40](../src/purchasing/purchasing.controller.ts:40) |
-| `DELETE` | `/purchasing/pooled/all` | `PERM` | PURCHASE:delete | `INVENTORY` | [src/purchasing/purchasing.controller.ts:36](../src/purchasing/purchasing.controller.ts:36) |
-| `GET` | `/purchasing/portal/:uuid` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:82](../src/purchasing/purchasing.controller.ts:82) |
-| `POST` | `/purchasing/portal/:uuid/action` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:87](../src/purchasing/purchasing.controller.ts:87) |
-| `GET` | `/purchasing/requirements` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:29](../src/purchasing/purchasing.controller.ts:29) |
-| `GET` | `/purchasing/supplier-portal/:uuid` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:95](../src/purchasing/purchasing.controller.ts:95) |
-| `GET` | `/purchasing/supplier-portal/:uuid/outsourcing-materials/:poId` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:100](../src/purchasing/purchasing.controller.ts:100) |
+| `GET` | `/public/proxy-image` | `AUTH` | AUTH | `core` | [src/public/public.controller.ts:405](../src/public/public.controller.ts:405) |
+| `POST` | `/public/recruitment/apply` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:77](../src/public/public.controller.ts:77) |
+| `GET` | `/public/recruitment/jobs` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:57](../src/public/public.controller.ts:57) |
+| `GET` | `/public/recruitment/jobs/:slug` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:66](../src/public/public.controller.ts:66) |
+| `GET` | `/public/recruitment/portal/:token` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:112](../src/public/public.controller.ts:112) |
+| `POST` | `/public/recruitment/portal/:token/submit-assessment` | `PUBLIC` | - | `HR` | [src/public/public.controller.ts:152](../src/public/public.controller.ts:152) |
+| `GET` | `/purchasing` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:28](../src/purchasing/purchasing.controller.ts:28) |
+| `POST` | `/purchasing` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:24](../src/purchasing/purchasing.controller.ts:24) |
+| `DELETE` | `/purchasing/:id` | `PERM` | PURCHASE:delete | `INVENTORY` | [src/purchasing/purchasing.controller.ts:72](../src/purchasing/purchasing.controller.ts:72) |
+| `GET` | `/purchasing/:id` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:47](../src/purchasing/purchasing.controller.ts:47) |
+| `PUT` | `/purchasing/:id` | `PERM` | PURCHASE:update | `INVENTORY` | [src/purchasing/purchasing.controller.ts:61](../src/purchasing/purchasing.controller.ts:61) |
+| `GET` | `/purchasing/:id/outsourcing-materials` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:80](../src/purchasing/purchasing.controller.ts:80) |
+| `GET` | `/purchasing/:id/payment-history` | `PERM` | FINANCE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:51](../src/purchasing/purchasing.controller.ts:51) |
+| `GET` | `/purchasing/:id/payment-summary` | `PERM` | PURCHASE:view | FINANCE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:56](../src/purchasing/purchasing.controller.ts:56) |
+| `POST` | `/purchasing/:id/receive` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:87](../src/purchasing/purchasing.controller.ts:87) |
+| `GET` | `/purchasing/available-for-pooling` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:37](../src/purchasing/purchasing.controller.ts:37) |
+| `POST` | `/purchasing/batch-delete` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:66](../src/purchasing/purchasing.controller.ts:66) |
+| `POST` | `/purchasing/create-pooled` | `PERM` | PURCHASE:create | `INVENTORY` | [src/purchasing/purchasing.controller.ts:41](../src/purchasing/purchasing.controller.ts:41) |
+| `GET` | `/purchasing/pooled/:id/aggregate` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:43](../src/purchasing/purchasing.controller.ts:43) |
+| `DELETE` | `/purchasing/pooled/all` | `PERM` | PURCHASE:delete | `INVENTORY` | [src/purchasing/purchasing.controller.ts:39](../src/purchasing/purchasing.controller.ts:39) |
+| `GET` | `/purchasing/portal/:uuid` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:91](../src/purchasing/purchasing.controller.ts:91) |
+| `POST` | `/purchasing/portal/:uuid/action` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:96](../src/purchasing/purchasing.controller.ts:96) |
+| `GET` | `/purchasing/requirements` | `PERM` | PURCHASE:view | `INVENTORY` | [src/purchasing/purchasing.controller.ts:32](../src/purchasing/purchasing.controller.ts:32) |
+| `GET` | `/purchasing/supplier-portal/:uuid` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:104](../src/purchasing/purchasing.controller.ts:104) |
+| `GET` | `/purchasing/supplier-portal/:uuid/outsourcing-materials/:poId` | `PUBLIC` | - | `INVENTORY` | [src/purchasing/purchasing.controller.ts:109](../src/purchasing/purchasing.controller.ts:109) |
 | `GET` | `/qc` | `PERM` | PRODUCTION:view | `PRODUCTION` | [src/qc/qc.controller.ts:21](../src/qc/qc.controller.ts:21) |
 | `POST` | `/qc` | `PERM` | PRODUCTION:create | `PRODUCTION` | [src/qc/qc.controller.ts:15](../src/qc/qc.controller.ts:15) |
 | `DELETE` | `/qc/:id` | `PERM` | PRODUCTION:delete | `PRODUCTION` | [src/qc/qc.controller.ts:81](../src/qc/qc.controller.ts:81) |
@@ -430,50 +455,51 @@
 | `GET` | `/rbac/readiness` | `PERM` | SYSTEM:view | `CORE` | [src/auth/rbac.controller.ts:43](../src/auth/rbac.controller.ts:43) |
 | `GET` | `/rbac/report` | `PERM` | SYSTEM:view | `CORE` | [src/auth/rbac.controller.ts:51](../src/auth/rbac.controller.ts:51) |
 | `GET` | `/rbac/unclassified` | `PERM` | SYSTEM:view | `CORE` | [src/auth/rbac.controller.ts:63](../src/auth/rbac.controller.ts:63) |
-| `GET` | `/sales` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:285](../src/sales/sales.controller.ts:285) |
-| `POST` | `/sales` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:280](../src/sales/sales.controller.ts:280) |
-| `GET` | `/sales/:code/payment-history` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:185](../src/sales/sales.controller.ts:185) |
-| `GET` | `/sales/:code/payments` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:181](../src/sales/sales.controller.ts:181) |
-| `DELETE` | `/sales/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:366](../src/sales/sales.controller.ts:366) |
-| `PUT` | `/sales/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:300](../src/sales/sales.controller.ts:300) |
+| `GET` | `/sales` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:292](../src/sales/sales.controller.ts:292) |
+| `POST` | `/sales` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:287](../src/sales/sales.controller.ts:287) |
+| `GET` | `/sales/:code/payment-history` | `PERM` | FINANCE:view | `SALES` | [src/sales/sales.controller.ts:186](../src/sales/sales.controller.ts:186) |
+| `GET` | `/sales/:code/payment-summary` | `PERM` | SALES:view | FINANCE:view | `SALES` | [src/sales/sales.controller.ts:191](../src/sales/sales.controller.ts:191) |
+| `GET` | `/sales/:code/payments` | `PERM` | FINANCE:view | `SALES` | [src/sales/sales.controller.ts:181](../src/sales/sales.controller.ts:181) |
+| `DELETE` | `/sales/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:373](../src/sales/sales.controller.ts:373) |
+| `PUT` | `/sales/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:307](../src/sales/sales.controller.ts:307) |
 | `GET` | `/sales/:id/activities` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:163](../src/sales/sales.controller.ts:163) |
-| `POST` | `/sales/:id/approve-samples` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:336](../src/sales/sales.controller.ts:336) |
-| `PUT` | `/sales/:id/bod-follow-up` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:320](../src/sales/sales.controller.ts:320) |
-| `POST` | `/sales/:id/book-items` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:374](../src/sales/sales.controller.ts:374) |
-| `POST` | `/sales/:id/cancel` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:344](../src/sales/sales.controller.ts:344) |
-| `GET` | `/sales/:id/checklist` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:385](../src/sales/sales.controller.ts:385) |
-| `DELETE` | `/sales/:id/checklist/:itemId` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:424](../src/sales/sales.controller.ts:424) |
-| `PUT` | `/sales/:id/checklist/:itemId/note` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:414](../src/sales/sales.controller.ts:414) |
-| `POST` | `/sales/:id/checklist/add` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:407](../src/sales/sales.controller.ts:407) |
-| `POST` | `/sales/:id/checklist/init` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:389](../src/sales/sales.controller.ts:389) |
-| `POST` | `/sales/:id/checklist/sync` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:430](../src/sales/sales.controller.ts:430) |
-| `POST` | `/sales/:id/checklist/toggle/:itemId` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:396](../src/sales/sales.controller.ts:396) |
+| `POST` | `/sales/:id/approve-samples` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:343](../src/sales/sales.controller.ts:343) |
+| `PUT` | `/sales/:id/bod-follow-up` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:327](../src/sales/sales.controller.ts:327) |
+| `POST` | `/sales/:id/book-items` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:381](../src/sales/sales.controller.ts:381) |
+| `POST` | `/sales/:id/cancel` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:351](../src/sales/sales.controller.ts:351) |
+| `GET` | `/sales/:id/checklist` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:392](../src/sales/sales.controller.ts:392) |
+| `DELETE` | `/sales/:id/checklist/:itemId` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:431](../src/sales/sales.controller.ts:431) |
+| `PUT` | `/sales/:id/checklist/:itemId/note` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:421](../src/sales/sales.controller.ts:421) |
+| `POST` | `/sales/:id/checklist/add` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:414](../src/sales/sales.controller.ts:414) |
+| `POST` | `/sales/:id/checklist/init` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:396](../src/sales/sales.controller.ts:396) |
+| `POST` | `/sales/:id/checklist/sync` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:437](../src/sales/sales.controller.ts:437) |
+| `POST` | `/sales/:id/checklist/toggle/:itemId` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:403](../src/sales/sales.controller.ts:403) |
 | `POST` | `/sales/:id/comment` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:139](../src/sales/sales.controller.ts:139) |
 | `GET` | `/sales/:id/comments` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:135](../src/sales/sales.controller.ts:135) |
-| `POST` | `/sales/:id/complete` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:340](../src/sales/sales.controller.ts:340) |
-| `POST` | `/sales/:id/confirm` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:307](../src/sales/sales.controller.ts:307) |
-| `POST` | `/sales/:id/convert` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:315](../src/sales/sales.controller.ts:315) |
+| `POST` | `/sales/:id/complete` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:347](../src/sales/sales.controller.ts:347) |
+| `POST` | `/sales/:id/confirm` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:314](../src/sales/sales.controller.ts:314) |
+| `POST` | `/sales/:id/convert` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:322](../src/sales/sales.controller.ts:322) |
 | `GET` | `/sales/:id/deliveries` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:169](../src/sales/sales.controller.ts:169) |
 | `POST` | `/sales/:id/delivery` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:173](../src/sales/sales.controller.ts:173) |
-| `GET` | `/sales/:id/easyinvoice-pdf` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:232](../src/sales/sales.controller.ts:232) |
-| `POST` | `/sales/:id/issue-vat-invoice` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:190](../src/sales/sales.controller.ts:190) |
-| `POST` | `/sales/:id/revision` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:349](../src/sales/sales.controller.ts:349) |
-| `GET` | `/sales/:id/revisions` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:355](../src/sales/sales.controller.ts:355) |
-| `POST` | `/sales/:id/vat-invoice-email` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:218](../src/sales/sales.controller.ts:218) |
-| `GET` | `/sales/:id/vat-invoice-preview` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:211](../src/sales/sales.controller.ts:211) |
-| `GET` | `/sales/:id/vat-invoice-status` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:197](../src/sales/sales.controller.ts:197) |
-| `POST` | `/sales/:id/vat-invoice-status/sync` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:204](../src/sales/sales.controller.ts:204) |
-| `DELETE` | `/sales/:id/vat-invoice/:ikey` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:225](../src/sales/sales.controller.ts:225) |
-| `GET` | `/sales/:idOrCode` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:292](../src/sales/sales.controller.ts:292) |
+| `GET` | `/sales/:id/easyinvoice-pdf` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:239](../src/sales/sales.controller.ts:239) |
+| `POST` | `/sales/:id/issue-vat-invoice` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:197](../src/sales/sales.controller.ts:197) |
+| `POST` | `/sales/:id/revision` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:356](../src/sales/sales.controller.ts:356) |
+| `GET` | `/sales/:id/revisions` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:362](../src/sales/sales.controller.ts:362) |
+| `POST` | `/sales/:id/vat-invoice-email` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:225](../src/sales/sales.controller.ts:225) |
+| `GET` | `/sales/:id/vat-invoice-preview` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:218](../src/sales/sales.controller.ts:218) |
+| `GET` | `/sales/:id/vat-invoice-status` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:204](../src/sales/sales.controller.ts:204) |
+| `POST` | `/sales/:id/vat-invoice-status/sync` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:211](../src/sales/sales.controller.ts:211) |
+| `DELETE` | `/sales/:id/vat-invoice/:ikey` | `PERM` | SALES:update | FINANCE:update | `SALES` | [src/sales/sales.controller.ts:232](../src/sales/sales.controller.ts:232) |
+| `GET` | `/sales/:idOrCode` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:299](../src/sales/sales.controller.ts:299) |
 | `GET` | `/sales/analytics` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:63](../src/sales/sales.controller.ts:63) |
 | `POST` | `/sales/analytics/push-reminder` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:75](../src/sales/sales.controller.ts:75) |
 | `DELETE` | `/sales/comment/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:157](../src/sales/sales.controller.ts:157) |
 | `PUT` | `/sales/comment/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:145](../src/sales/sales.controller.ts:145) |
 | `POST` | `/sales/comment/:id/toggle` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:151](../src/sales/sales.controller.ts:151) |
-| `DELETE` | `/sales/delivery/:deliveryId` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:359](../src/sales/sales.controller.ts:359) |
+| `DELETE` | `/sales/delivery/:deliveryId` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:366](../src/sales/sales.controller.ts:366) |
 | `PUT` | `/sales/delivery/:deliveryId` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:177](../src/sales/sales.controller.ts:177) |
-| `GET` | `/sales/portal/:uuid` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:265](../src/sales/sales.controller.ts:265) |
-| `POST` | `/sales/portal/:uuid/action` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:267](../src/sales/sales.controller.ts:267) |
+| `GET` | `/sales/portal/:uuid` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:272](../src/sales/sales.controller.ts:272) |
+| `POST` | `/sales/portal/:uuid/action` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:274](../src/sales/sales.controller.ts:274) |
 | `POST` | `/sales/pos/checkout` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:25](../src/sales/sales.controller.ts:25) |
 | `GET` | `/sales/price-lists` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:38](../src/sales/sales.controller.ts:38) |
 | `POST` | `/sales/price-lists` | `PERM` | SALES:create | `SALES` | [src/sales/sales.controller.ts:33](../src/sales/sales.controller.ts:33) |
@@ -485,43 +511,43 @@
 | `PUT` | `/sales/promotions/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:117](../src/sales/sales.controller.ts:117) |
 | `GET` | `/sales/promotions/active` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:102](../src/sales/sales.controller.ts:102) |
 | `GET` | `/sales/promotions/for-customer/:customerId` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:106](../src/sales/sales.controller.ts:106) |
-| `DELETE` | `/sales/quote/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:330](../src/sales/sales.controller.ts:330) |
-| `PUT` | `/sales/quote/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:326](../src/sales/sales.controller.ts:326) |
+| `DELETE` | `/sales/quote/:id` | `PERM` | SALES:delete | `SALES` | [src/sales/sales.controller.ts:337](../src/sales/sales.controller.ts:337) |
+| `PUT` | `/sales/quote/:id` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:333](../src/sales/sales.controller.ts:333) |
 | `GET` | `/sales/samples/all` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:58](../src/sales/sales.controller.ts:58) |
 | `GET` | `/sales/targets` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:83](../src/sales/sales.controller.ts:83) |
 | `POST` | `/sales/targets` | `PERM` | SALES:update | `SALES` | [src/sales/sales.controller.ts:90](../src/sales/sales.controller.ts:90) |
 | `GET` | `/sales/validate-price` | `PERM` | SALES:view | `SALES` | [src/sales/sales.controller.ts:52](../src/sales/sales.controller.ts:52) |
-| `GET` | `/shipping/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:235](../src/shipping/shipping.controller.ts:235) |
-| `POST` | `/shipping/config` | `PERM` | SYSTEM:create | `INVENTORY` | [src/shipping/shipping.controller.ts:251](../src/shipping/shipping.controller.ts:251) |
-| `GET` | `/shipping/deliveries` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:35](../src/shipping/shipping.controller.ts:35) |
-| `POST` | `/shipping/delivery/:deliveryId/cancel-ghtk` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:290](../src/shipping/shipping.controller.ts:290) |
-| `POST` | `/shipping/delivery/:deliveryId/cancel-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:539](../src/shipping/shipping.controller.ts:539) |
-| `POST` | `/shipping/delivery/:deliveryId/create-expense` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:469](../src/shipping/shipping.controller.ts:469) |
-| `GET` | `/shipping/delivery/:deliveryId/label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:302](../src/shipping/shipping.controller.ts:302) |
-| `GET` | `/shipping/delivery/:deliveryId/label-pdf` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:334](../src/shipping/shipping.controller.ts:334) |
-| `GET` | `/shipping/delivery/:deliveryId/lalamove-driver/:driverId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:492](../src/shipping/shipping.controller.ts:492) |
-| `GET` | `/shipping/delivery/:deliveryId/lalamove-order/:orderId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:478](../src/shipping/shipping.controller.ts:478) |
-| `POST` | `/shipping/delivery/:deliveryId/lalamove-priority-fee` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:530](../src/shipping/shipping.controller.ts:530) |
-| `GET` | `/shipping/delivery/:deliveryId/print-label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:324](../src/shipping/shipping.controller.ts:324) |
-| `POST` | `/shipping/delivery/:deliveryId/push-ghtk` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:281](../src/shipping/shipping.controller.ts:281) |
-| `POST` | `/shipping/delivery/:deliveryId/push-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:429](../src/shipping/shipping.controller.ts:429) |
-| `POST` | `/shipping/delivery/:deliveryId/sync-carrier` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:444](../src/shipping/shipping.controller.ts:444) |
-| `POST` | `/shipping/delivery/:deliveryId/sync-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:438](../src/shipping/shipping.controller.ts:438) |
-| `GET` | `/shipping/delivery/:deliveryId/tracking` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:296](../src/shipping/shipping.controller.ts:296) |
-| `POST` | `/shipping/ghtk/estimate-fee` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:275](../src/shipping/shipping.controller.ts:275) |
-| `POST` | `/shipping/ghtk/parse-address` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:263](../src/shipping/shipping.controller.ts:263) |
-| `GET` | `/shipping/ghtk/pick-addresses` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:269](../src/shipping/shipping.controller.ts:269) |
-| `GET` | `/shipping/lalamove/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:371](../src/shipping/shipping.controller.ts:371) |
-| `POST` | `/shipping/lalamove/config` | `PERM` | SYSTEM:create | `INVENTORY` | [src/shipping/shipping.controller.ts:393](../src/shipping/shipping.controller.ts:393) |
-| `POST` | `/shipping/lalamove/estimate-fee` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:423](../src/shipping/shipping.controller.ts:423) |
-| `POST` | `/shipping/lalamove/geocode` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:411](../src/shipping/shipping.controller.ts:411) |
-| `POST` | `/shipping/lalamove/quotation` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:417](../src/shipping/shipping.controller.ts:417) |
-| `POST` | `/shipping/lalamove/test-connection` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:399](../src/shipping/shipping.controller.ts:399) |
-| `GET` | `/shipping/lalamove/vehicles` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:405](../src/shipping/shipping.controller.ts:405) |
-| `POST` | `/shipping/test-connection` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:257](../src/shipping/shipping.controller.ts:257) |
-| `POST` | `/shipping/webhook/ghtk` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:360](../src/shipping/shipping.controller.ts:360) |
-| `GET` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:545](../src/shipping/shipping.controller.ts:545) |
-| `POST` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:552](../src/shipping/shipping.controller.ts:552) |
+| `GET` | `/shipping/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:253](../src/shipping/shipping.controller.ts:253) |
+| `POST` | `/shipping/config` | `PERM` | SYSTEM:create | `INVENTORY` | [src/shipping/shipping.controller.ts:269](../src/shipping/shipping.controller.ts:269) |
+| `GET` | `/shipping/deliveries` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:47](../src/shipping/shipping.controller.ts:47) |
+| `POST` | `/shipping/delivery/:deliveryId/cancel-ghtk` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:308](../src/shipping/shipping.controller.ts:308) |
+| `POST` | `/shipping/delivery/:deliveryId/cancel-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:558](../src/shipping/shipping.controller.ts:558) |
+| `POST` | `/shipping/delivery/:deliveryId/create-expense` | `PERM` | FINANCE:create | `INVENTORY` | [src/shipping/shipping.controller.ts:487](../src/shipping/shipping.controller.ts:487) |
+| `GET` | `/shipping/delivery/:deliveryId/label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:320](../src/shipping/shipping.controller.ts:320) |
+| `GET` | `/shipping/delivery/:deliveryId/label-pdf` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:352](../src/shipping/shipping.controller.ts:352) |
+| `GET` | `/shipping/delivery/:deliveryId/lalamove-driver/:driverId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:511](../src/shipping/shipping.controller.ts:511) |
+| `GET` | `/shipping/delivery/:deliveryId/lalamove-order/:orderId` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:497](../src/shipping/shipping.controller.ts:497) |
+| `POST` | `/shipping/delivery/:deliveryId/lalamove-priority-fee` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:549](../src/shipping/shipping.controller.ts:549) |
+| `GET` | `/shipping/delivery/:deliveryId/print-label` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:342](../src/shipping/shipping.controller.ts:342) |
+| `POST` | `/shipping/delivery/:deliveryId/push-ghtk` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:299](../src/shipping/shipping.controller.ts:299) |
+| `POST` | `/shipping/delivery/:deliveryId/push-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:447](../src/shipping/shipping.controller.ts:447) |
+| `POST` | `/shipping/delivery/:deliveryId/sync-carrier` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:462](../src/shipping/shipping.controller.ts:462) |
+| `POST` | `/shipping/delivery/:deliveryId/sync-lalamove` | `PERM` | SALES:create | INVENTORY:create | `INVENTORY` | [src/shipping/shipping.controller.ts:456](../src/shipping/shipping.controller.ts:456) |
+| `GET` | `/shipping/delivery/:deliveryId/tracking` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:314](../src/shipping/shipping.controller.ts:314) |
+| `POST` | `/shipping/ghtk/estimate-fee` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:293](../src/shipping/shipping.controller.ts:293) |
+| `POST` | `/shipping/ghtk/parse-address` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:281](../src/shipping/shipping.controller.ts:281) |
+| `GET` | `/shipping/ghtk/pick-addresses` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:287](../src/shipping/shipping.controller.ts:287) |
+| `GET` | `/shipping/lalamove/config` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:389](../src/shipping/shipping.controller.ts:389) |
+| `POST` | `/shipping/lalamove/config` | `PERM` | SYSTEM:create | `INVENTORY` | [src/shipping/shipping.controller.ts:411](../src/shipping/shipping.controller.ts:411) |
+| `POST` | `/shipping/lalamove/estimate-fee` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:441](../src/shipping/shipping.controller.ts:441) |
+| `POST` | `/shipping/lalamove/geocode` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:429](../src/shipping/shipping.controller.ts:429) |
+| `POST` | `/shipping/lalamove/quotation` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:435](../src/shipping/shipping.controller.ts:435) |
+| `POST` | `/shipping/lalamove/test-connection` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:417](../src/shipping/shipping.controller.ts:417) |
+| `GET` | `/shipping/lalamove/vehicles` | `PERM` | SALES:view | INVENTORY:view | `INVENTORY` | [src/shipping/shipping.controller.ts:423](../src/shipping/shipping.controller.ts:423) |
+| `POST` | `/shipping/test-connection` | `PERM` | SYSTEM:view | `INVENTORY` | [src/shipping/shipping.controller.ts:275](../src/shipping/shipping.controller.ts:275) |
+| `POST` | `/shipping/webhook/ghtk` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:378](../src/shipping/shipping.controller.ts:378) |
+| `GET` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:564](../src/shipping/shipping.controller.ts:564) |
+| `POST` | `/shipping/webhook/lalamove` | `PUBLIC` | - | `INVENTORY` | [src/shipping/shipping.controller.ts:571](../src/shipping/shipping.controller.ts:571) |
 | `GET` | `/suppliers` | `PERM` | INVENTORY:view | PURCHASE:view | `CORE` | [src/suppliers/suppliers.controller.ts:24](../src/suppliers/suppliers.controller.ts:24) |
 | `POST` | `/suppliers` | `PERM` | INVENTORY:create | PURCHASE:create | `CORE` | [src/suppliers/suppliers.controller.ts:18](../src/suppliers/suppliers.controller.ts:18) |
 | `DELETE` | `/suppliers/:id` | `PERM` | INVENTORY:delete | PURCHASE:delete | `CORE` | [src/suppliers/suppliers.controller.ts:50](../src/suppliers/suppliers.controller.ts:50) |

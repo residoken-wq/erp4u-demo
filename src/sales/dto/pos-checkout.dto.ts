@@ -31,6 +31,10 @@ export class PosPaymentDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsNumber()
+  cash_account_id?: number;
 }
 
 export class PosCheckoutDto {

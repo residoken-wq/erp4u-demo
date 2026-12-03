@@ -1,3 +1,4 @@
+import { lockFinanceRow } from '../finance/finance-locks';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Between, EntityManager, Not } from 'typeorm';
@@ -1020,11 +1021,10 @@ export class InventoryService {
       const entry = await deliveries.findOne({ where: { id: deliveryId } });
       if (!entry) throw new BadRequestException('Phiếu xuất không tồn tại');
 
+      const businessDate = new Date().toISOString().split('T')[0];
+      const accounting = await this.financeService.resolveAccountingDate?.(businessDate, manager);
       // Serialize exports for the same order, then lock the delivery before reading its items.
-      const order = await orders.findOne({
-        where: { id: entry.order_id },
-        lock: { mode: 'pessimistic_write' },
-      });
+      const order = await lockFinanceRow(orders, { id: entry.order_id });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
       if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
         throw new BadRequestException(
@@ -1277,7 +1277,9 @@ export class InventoryService {
 
       if (totalCogs > 0) {
         await this.financeService.createTransaction({
-          date: new Date().toISOString().split('T')[0],
+          date: accounting?.date ?? businessDate,
+          business_date: businessDate,
+          accounting_note: accounting?.adjustedFromDate ? `Điều chỉnh từ kỳ đã khóa ${accounting.adjustedFromPeriod} (${businessDate}) sang kỳ mở ${accounting.date}` : undefined,
           type: 'EXPENSE',
           amount: totalCogs,
           reference_code: delivery.code,
@@ -1285,6 +1287,7 @@ export class InventoryService {
           description: `Giá vốn xuất kho sản phẩm (Phiếu ${delivery.code})`,
           allocations: [{ refCode: order.order_code, amount: totalCogs }],
           partner_name: delivery.sales_order.customer?.name || order.customer_name || 'Khách hàng',
+          _autoAdjustClosedPeriod: true,
         }, manager);
       }
 
@@ -1710,59 +1713,32 @@ export class InventoryService {
       }
     }
 
-    // --- MỚI: Cập nhật Finance / SO Profit ---
+    // --- Cập nhật Finance / SO Profit (ngày kế toán theo kỳ mở, không nuốt lỗi kỳ khoá) ---
     if (totalNplCost > 0 && gi.pfo_id) {
-      try {
-        const plan = await this.planningService?.findOne?.(gi.pfo_id);
-        if (plan && plan.sales_order) {
-          const salesOrders = [plan.sales_order];
-          let totalPlanItems = 0;
-          salesOrders.forEach(so => {
-            so.items?.forEach(i => {
-              totalPlanItems += Number(i.quantity || 0);
-            });
-          });
-
-          const allocations = [];
-          salesOrders.forEach(so => {
-            let soItemsQty = 0;
-            so.items?.forEach(i => { soItemsQty += Number(i.quantity || 0); });
-
-            let allocatedAmount = 0;
-            if (totalPlanItems > 0) {
-              allocatedAmount = (soItemsQty / totalPlanItems) * totalNplCost;
-            } else {
-              allocatedAmount = totalNplCost / salesOrders.length;
-            }
-
-            if (allocatedAmount > 0) {
-              allocations.push({ refCode: so.order_code, amount: allocatedAmount });
-            }
-          });
-
-          if (allocations.length > 0) {
-            let partnerName = gi.supplier?.name;
-            if (!partnerName && gi.supplier_id && typeof supplierRepo?.findOne === 'function') {
-              const sup = await supplierRepo.findOne({ where: { id: gi.supplier_id } });
-              partnerName = sup?.name;
-            }
-            await this.financeService.createTransaction({
-              date: new Date().toISOString().split('T')[0],
-              type: 'EXPENSE',
-              amount: totalNplCost,
-              reference_code: gi.code,
-              reference_type: 'GOODS_ISSUE_NPL',
-              description: `Chi phí NPL xuất kho KHSX ${plan.code} (Phiếu ${gi.code})`,
-              allocations: allocations,
-              partner_name: partnerName || 'Kho Nội Bộ',
-            }, manager);
-          }
+      const plan = await this.planningService?.findOne?.(gi.pfo_id);
+      if (plan?.sales_order) {
+        const businessDate = gi.issue_date || dayjs().format('YYYY-MM-DD');
+        const accounting = await this.financeService.resolveAccountingDate?.(businessDate, manager);
+        let partnerName = gi.supplier?.name;
+        if (!partnerName && gi.supplier_id && typeof supplierRepo?.findOne === 'function') {
+          const sup = await supplierRepo.findOne({ where: { id: gi.supplier_id } });
+          partnerName = sup?.name;
         }
-      } catch (e) {
-        console.error('Failed to create Finance Transaction for Goods Issue:', e);
+        await this.financeService.createTransaction({
+          date: accounting?.date ?? businessDate,
+          business_date: businessDate,
+          accounting_note: accounting?.adjustedFromDate ? `Điều chỉnh từ kỳ đã khóa ${accounting.adjustedFromPeriod} (${businessDate}) sang kỳ mở ${accounting.date}` : undefined,
+          type: 'EXPENSE',
+          amount: totalNplCost,
+          reference_code: gi.code,
+          reference_type: 'GOODS_ISSUE_NPL',
+          description: `Chi phí NPL xuất kho KHSX ${plan.code} (Phiếu ${gi.code})`,
+          allocations: [{ refCode: plan.sales_order.order_code, amount: totalNplCost }],
+          partner_name: partnerName || 'Kho Nội Bộ',
+          _autoAdjustClosedPeriod: true,
+        }, manager);
       }
     }
-    // ----------------------------------------
 
     gi.status = GoodsIssueStatus.CONFIRMED;
     const saved = await giRepo.save(gi);

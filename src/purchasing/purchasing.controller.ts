@@ -1,5 +1,7 @@
-import { Perm } from '../auth/permissions.decorator';
+import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards } from '@nestjs/common';
 import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
@@ -11,6 +13,7 @@ import { parseSupplierAction } from './supplier-action.dto';
 
 @Controller('purchasing')
 @RequiresPackage(PackageKey.INVENTORY)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({
   modules: ['PURCHASE', 'INVENTORY', 'FINANCE'],
   purchaseKeys: ['cost_per_unit', 'cost_price', 'unit_price', 'price'],
@@ -45,9 +48,15 @@ export class PurchasingController {
   @Get(':id')
   findOne(@Param('id') id: number) { return this.s.getPODetail(id); }
 
-  @Perm('PURCHASE', 'view')
+  @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
   @Get(':id/payment-history')
   getPaymentHistory(@Param('id') id: number) { return this.s.getPOPaymentHistory(id); }
+
+  @AnyPerm(['PURCHASE', 'view'], ['FINANCE', 'view'])
+  @RequireAnyPermission(['PURCHASE', 'can_view'], ['FINANCE', 'can_view'])
+  @Get(':id/payment-summary')
+  getPaymentSummary(@Param('id') id: number) { return this.s.getPOPaymentSummary(Number(id)); }
 
   @Perm('PURCHASE', 'update')
   @Put(':id')

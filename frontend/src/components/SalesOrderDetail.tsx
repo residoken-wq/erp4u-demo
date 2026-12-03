@@ -73,6 +73,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canCreateProject = usePermission('PROJECTS', 'create');
     const canUpdateSales = usePermission('SALES', 'update');
     const canUpdateFinance = usePermission('FINANCE', 'update');
+    const canViewFinance = usePermission('FINANCE', 'view');
     const canViewSales = usePermission('SALES', 'view');
     const canSyncVatInvoices = canUpdateSales || canUpdateFinance;
     const canManageVatInvoices = canSyncVatInvoices && initialData?.status !== 'CANCELLED';
@@ -2001,18 +2002,21 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 </Tabs.TabPane>
                 {initialData?.id && !isQuotation && (
                     <>
-                        <Tabs.TabPane tab={isMobile ? '3. TT' : '3. Thanh toán'} key="2">
-                            <SalesPayments
-                                orderId={initialData.id}
-                                orderCode={initialData.order_code}
-                                totalAmount={totalAmount}
-                                paidAmount={initialData.paid_amount || 0}
-                                customerName={initialData?.customer?.name || initialData?.customer_name}
-                                orderStatus={initialData.status}
-                                order={initialData}
-                                onSuccess={onSuccess}
-                            />
-                        </Tabs.TabPane>
+                        {canViewFinance && (
+                            <Tabs.TabPane tab={isMobile ? '3. TT' : '3. Thanh toán'} key="2">
+                                <SalesPayments
+                                    orderId={initialData.id}
+                                    orderCode={initialData.order_code}
+                                    totalAmount={totalAmount}
+                                    paidAmount={initialData.paid_amount || 0}
+                                    customerName={initialData?.customer?.name || initialData?.customer_name}
+                                    customerId={initialData?.customer_id ?? initialData?.customer?.id}
+                                    orderStatus={initialData.status}
+                                    order={initialData}
+                                    onSuccess={onSuccess}
+                                />
+                            </Tabs.TabPane>
+                        )}
                         <Tabs.TabPane tab={isMobile ? '4. GH' : '4. Giao hàng'} key="3">
                             <div style={{ padding: isMobile ? 6 : 10, background: '#f5f5f5', borderRadius: 4, marginBottom: 15 }}>
                                 <div style={{ fontStyle: 'italic', color: '#666', marginBottom: 10, fontSize: 12 }}>

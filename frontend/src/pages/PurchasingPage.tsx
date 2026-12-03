@@ -28,6 +28,7 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
+    const { canView: canViewFinance } = usePermission('FINANCE');
     const { canCreate: canCreateInventory, canView: canViewInventory } = usePermission('INVENTORY');
     // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
     const { canView: canViewDesign } = usePermission('PRODUCT');
@@ -2059,8 +2060,8 @@ const PurchasingPage: React.FC = () => {
                             />
                         )
                     }] : []),
-                    // --- MỚI: Tab Lịch sử thanh toán ---
-                    {
+                    // --- MỚI: Tab Lịch sử thanh toán (chỉ hiện khi có quyền FINANCE:view) ---
+                    ...(canViewFinance ? [{
                         key: 'payment_history_tab',
                         label: (
                             <span>
@@ -2085,7 +2086,7 @@ const PurchasingPage: React.FC = () => {
                                 }}
                             />
                         )
-                    }
+                    }] : [])
                 ]}
                 />
             </Modal>

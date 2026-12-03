@@ -8,11 +8,13 @@ import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { SalesOrder } from '../sales/sales-order.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { FinanceModule } from '../finance/finance.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([SystemConfig, SalesDelivery, SalesOrder, Transaction]),
         forwardRef(() => FinanceModule),
+        AuthModule,
     ],
     controllers: [ShippingController],
     providers: [GhtkService, LalamoveService],

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -27,8 +27,9 @@ export class FinanceController {
     @Query('month') month?: string,
     @Query('type') type?: string,
     @Query('status') status?: string,
+    @Query('accountId') accountId?: string,
   ) {
-    return this.s.getAllTransactions(month, type, status);
+    return this.s.getAllTransactions(month, type, status, accountId);
   }
   @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create') createTransaction(@Body() b: any) { return this.s.createTransaction(b); }
   @Perm('FINANCE', 'update') @Put('transactions/:id') @RequirePermission('FINANCE', 'can_update') updateTransaction(@Param('id') id: number, @Body() b: any) { return this.s.updateTransaction(id, b); }
@@ -39,7 +40,7 @@ export class FinanceController {
   @RequirePermission('FINANCE', 'can_update')
   approveTransaction(
     @Param('id') id: string,
-    @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string },
+    @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number },
   ) {
     return this.s.approveTransaction(Number(id), body);
   }
@@ -48,7 +49,7 @@ export class FinanceController {
   @Post('delivery-expense/batch')
   @RequirePermission('FINANCE', 'can_create')
   createBatchDeliveryExpense(
-    @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string },
+    @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string; cash_account_id?: number },
   ) {
     return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body);
   }
@@ -65,6 +66,7 @@ export class FinanceController {
 
   // --- MỚI: BÁO CÁO TÀI CHÍNH ---
   @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
   @Get('report')
   getReport(@Query('month') month: string, @Query('year') year: string) {
     return this.s.getFinancialReport(month, year);
@@ -80,6 +82,7 @@ export class FinanceController {
 
   // --- MỚI: API LỊCH SỬ THANH TOÁN CỦA 1 ĐƠN HÀNG ---
   @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
   @Get('history/:refCode')
   getHistory(@Param('refCode') refCode: string) {
     return this.s.getTransactionsByRef(refCode);
@@ -87,9 +90,11 @@ export class FinanceController {
   // --------------------------------------------------
 
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post('payment') createPayment(@Body() b: any) { return this.s.createPayment(b); }
 
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post('payment/po')
   createPOPayment(@Body() b: any) {
     // b includes: amount, poCode, note, date, vatCode, vatUrl
@@ -97,15 +102,80 @@ export class FinanceController {
   }
 
   @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
   @Post('payment/bulk-po')
   createBulkPOPayment(@Body() b: any) {
     return this.s.createBulkPoPayment(b);
   }
 
   // --- FIX DATA ENDPOINT ---
-  @Perm('FINANCE', 'create')
+  @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
   @Post('payment/fix-mapping')
   fixMapping() {
     return this.s.mapOldTransactions();
+  }
+
+  // --- FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BÚT TOÁN BÙ ---
+  @Perm('FINANCE', 'view')
+  @Get('credit-offsets/customer/:customerId')
+  @RequirePermission('FINANCE', 'can_view')
+  getCustomerCreditSummary(
+    @Param('customerId') customerId: string,
+    @Query('orderCode') orderCode?: string,
+  ) {
+    return this.s.getCustomerCreditSummary(Number(customerId), orderCode);
+  }
+
+  @Perm('FINANCE', 'create')
+  @Post('credit-offsets')
+  @RequirePermission('FINANCE', 'can_create')
+  applyCreditOffset(@Body() body: any, @Req() req: any) {
+    const idempotencyKey =
+      body?.idempotency_key ||
+      body?.idempotencyKey ||
+      (req?.headers?.['x-client-request-id'] as string) ||
+      undefined;
+    return this.s.applyCreditOffset({ ...body, idempotencyKey }, req?.user);
+  }
+
+  @Perm('FINANCE', 'update')
+  @Post('credit-offsets/by-transaction/:transactionId/reverse')
+  @RequirePermission('FINANCE', 'can_update')
+  reverseCreditOffsetByTransaction(
+    @Param('transactionId') transactionId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    const idempotencyKey =
+      body?.idempotency_key ||
+      body?.idempotencyKey ||
+      (req?.headers?.['x-client-request-id'] as string) ||
+      undefined;
+    return this.s.reverseCreditOffsetByTransaction(
+      Number(transactionId),
+      { ...body, idempotencyKey },
+      req?.user,
+    );
+  }
+
+  @Perm('FINANCE', 'update')
+  @Post('credit-offsets/:creditId/reverse')
+  @RequirePermission('FINANCE', 'can_update')
+  reverseCreditOffset(
+    @Param('creditId') creditId: string,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    const idempotencyKey =
+      body?.idempotency_key ||
+      body?.idempotencyKey ||
+      (req?.headers?.['x-client-request-id'] as string) ||
+      undefined;
+    return this.s.reverseCreditOffset(
+      Number(creditId),
+      { ...body, idempotencyKey },
+      req?.user,
+    );
   }
 }

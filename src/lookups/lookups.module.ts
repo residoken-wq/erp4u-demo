@@ -11,6 +11,7 @@ import { Category } from '../categories/category.entity';
 import { Material } from '../materials/material.entity';
 import { Project } from '../projects/entities/project.entity';
 import { Task } from '../tasks/task.entity';
+import { CashAccount } from '../finance/entities/cash-account.entity';
 import { Warehouse } from '../inventory/entities/warehouse.entity';
 
 @Module({
@@ -25,6 +26,7 @@ import { Warehouse } from '../inventory/entities/warehouse.entity';
       Material,
       Project,
       Task,
+      CashAccount,
       Warehouse,
     ]),
   ],

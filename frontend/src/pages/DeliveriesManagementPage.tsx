@@ -101,6 +101,8 @@ const shippingModules = ['SALES', 'INVENTORY'];
 
 const DeliveriesManagementPage: React.FC = () => {
     const canManageCarrier = usePermission(shippingModules, 'create');
+    const canViewFinance = usePermission('FINANCE', 'view');
+    const canCreateFinance = usePermission('FINANCE', 'create');
     const [loading, setLoading] = useState<boolean>(false);
     const [deliveries, setDeliveries] = useState<DeliveryRecord[]>([]);
     const [stats, setStats] = useState<DeliveryStats>({
@@ -139,7 +141,7 @@ const DeliveriesManagementPage: React.FC = () => {
     const [creatingExpenseId, setCreatingExpenseId] = useState<number | null>(null);
 
     const handleCreateExpense = async (record: DeliveryRecord) => {
-        if (!canManageCarrier) return;
+        if (!canCreateFinance) return;
         try {
             setCreatingExpenseId(record.id);
             const res = await api.post(`/shipping/delivery/${record.id}/create-expense`);
@@ -480,8 +482,8 @@ const DeliveriesManagementPage: React.FC = () => {
                             <Tag color="magenta" style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>Khách trả</Tag>
                         )}
                     </div>
-                    {/* Trạng thái phiếu chi trong Tài chính */}
-                    {r.is_freeship === 1 && r.shipping_cost > 0 && (
+                    {/* Trạng thái phiếu chi trong Tài chính (chỉ hiển thị với quyền FINANCE) */}
+                    {canViewFinance && r.is_freeship === 1 && r.shipping_cost > 0 && (
                         <div style={{ marginTop: 4 }}>
                             {r.expense_status === 'COMPLETED' ? (
                                 <Tooltip title="Đã chi cước vận chuyển thực tế trong Tài chính">
@@ -495,7 +497,7 @@ const DeliveriesManagementPage: React.FC = () => {
                                         Chi: Nháp
                                     </Tag>
                                 </Tooltip>
-                            ) : canManageCarrier && r.expense_status === 'UNCREATED' ? (
+                            ) : canCreateFinance && r.expense_status === 'UNCREATED' ? (
                                 <Tooltip title={r.order_status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}>
                                 <span><Button
                                     size="small"

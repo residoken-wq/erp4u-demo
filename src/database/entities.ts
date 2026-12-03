@@ -58,6 +58,9 @@ import { QCDefectItem } from '../qc/qc-defect-item.entity';
 
 import { Transaction } from '../finance/transaction.entity';
 import { TransactionCategory } from '../finance/transaction-category.entity';
+import { CashAccount } from '../finance/entities/cash-account.entity';
+import { AccountingPeriod } from '../finance/entities/accounting-period.entity';
+import { AccountingPeriodReconciliation } from '../finance/entities/accounting-period-reconciliation.entity';
 
 import { Task } from '../tasks/task.entity';
 import { TaskTimeLog } from '../tasks/task-time-log.entity';
@@ -167,7 +170,7 @@ export const CORE_ENTITIES = [
   GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
   ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
-  Transaction, TransactionCategory,
+  Transaction, TransactionCategory, CashAccount, AccountingPeriod, AccountingPeriodReconciliation,
   Task, TaskTimeLog, Notification,
   Project, Milestone, Discussion, DiscussionComment, DiscussionRead,
   Supplier, SupplierMaterial, SupplierContact,

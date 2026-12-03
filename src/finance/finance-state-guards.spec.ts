@@ -31,7 +31,7 @@ describe('finance transaction state guards', () => {
         purchasing = {
             getPOByCode: jest.fn().mockResolvedValue(null),
             getPOById: jest.fn().mockResolvedValue(null),
-            updatePaymentById: jest.fn(),
+            updatePayments: jest.fn(),
         };
         service = new FinanceService(repo, null, orders, null, purchasing, null, null);
     });
@@ -40,7 +40,7 @@ describe('finance transaction state guards', () => {
         expect(repo.update).not.toHaveBeenCalled();
         expect(repo.delete).not.toHaveBeenCalled();
         expect(repo.save).not.toHaveBeenCalled();
-        expect(purchasing.updatePaymentById).not.toHaveBeenCalled();
+        expect(purchasing.updatePayments).not.toHaveBeenCalled();
     }
 
     it('rejects amount changes, deletion and approval after accounting', async () => {
@@ -134,7 +134,7 @@ describe('finance transaction state guards', () => {
         expectNoWrites();
         await service.updateTransaction(1, { description: 'Ghi chú demo', attachments: [] });
         expect(repo.update).toHaveBeenCalledWith(1, { description: 'Ghi chú demo', attachments: [] });
-        expect(orders.findOne).toHaveBeenCalledTimes(2);
+        expect(orders.findOne.mock.calls.filter(([options]) => options.lock)).toHaveLength(2);
     });
 
     it('checks allocated POs before rolling back payments', async () => {
@@ -142,7 +142,7 @@ describe('finance transaction state guards', () => {
         await expect(service.deleteTransaction(1)).rejects.toMatchObject({ status: 400 });
         expectNoWrites();
         await expect(service.deleteTransaction(1)).resolves.toEqual({ deleted: true });
-        expect(purchasing.updatePaymentById).toHaveBeenCalledWith(10, -5000);
+        expect(purchasing.updatePayments).toHaveBeenCalledWith([{ id: 10, code: undefined, amount: -5000 }], expect.anything(), undefined);
         expect(repo.delete).toHaveBeenCalledWith(1);
     });
 });
