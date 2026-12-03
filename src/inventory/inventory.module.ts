@@ -49,7 +49,8 @@ import { AuthModule } from '../auth/auth.module';
     ProductsModule, // <--- Register ProductsModule
     AuthModule,
     forwardRef(() => import('../finance/finance.module').then(m => m.FinanceModule)),
-    forwardRef(() => import('../planning/planning.module').then(m => m.PlanningModule))
+    forwardRef(() => import('../planning/planning.module').then(m => m.PlanningModule)),
+    forwardRef(() => import('../sales/sales.module').then(m => m.SalesModule))
   ],
   controllers: [InventoryController, InventorySamplesController],
   providers: [InventoryService, InventorySamplesService],

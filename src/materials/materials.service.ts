@@ -10,6 +10,10 @@ export class MaterialsService {
     public materialRepo: Repository<Material>,
   ) {}
 
+  async hasMaterials(): Promise<boolean> {
+    return this.materialRepo.exists();
+  }
+
   async findAll(): Promise<Material[]> {
     return this.materialRepo.find({ order: { id: 'DESC' } });
   }
