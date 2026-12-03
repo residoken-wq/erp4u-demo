@@ -14,7 +14,7 @@ import { KnowledgeVideoItem, RoleCategory } from '../../data/help/types';
 import { ROLE_FILTERS } from '../../data/help/helpTopicsData';
 import { MediaViewerModal } from './MediaViewerModal';
 import { useNavigate } from 'react-router-dom';
-import { normalizeHelpSearch } from '../../utils/helpSearch';
+import { searchKnowledgeMedia } from '../../utils/helpSearch';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -31,16 +31,18 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
 }) => {
     const navigate = useNavigate();
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
-    const [activeVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
+    const [selectedVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
+    const [isVideoOpen, setIsVideoOpen] = useState(false);
+    const activeVideo = selectedVideo?.topicId && canSelectTopic && !canSelectTopic(selectedVideo.topicId)
+        ? null
+        : selectedVideo;
 
-    // Filter by search term and role
-    const searchWords = normalizeHelpSearch(searchTerm).split(' ');
-    const filteredList = KNOWLEDGE_MEDIA_LIST.filter(item => {
-        const matchesCategory = selectedCategory === 'ALL' || item.category === selectedCategory;
-        const searchable = [item.title, item.description, ...item.keySteps].map(normalizeHelpSearch);
-        const matchesSearch = searchWords.every(word => searchable.some(value => value.includes(word)));
-        return matchesCategory && matchesSearch;
-    });
+    const openVideo = (item: KnowledgeVideoItem) => {
+        setActiveVideo(item);
+        setIsVideoOpen(true);
+    };
+
+    const filteredList = searchKnowledgeMedia(KNOWLEDGE_MEDIA_LIST, searchTerm, selectedCategory, canSelectTopic);
 
     return (
         <div>
@@ -56,7 +58,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                         </Text>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <Tag color="red" icon={<YoutubeOutlined />} style={{ padding: '4px 10px', fontSize: 13, borderRadius: 6 }}>
                             Nhúng YouTube Iframe
                         </Tag>
@@ -134,7 +136,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     <button
                                         type="button"
                                         aria-label={`Xem video: ${item.title}`}
-                                        onClick={() => setActiveVideo(item)}
+                                        onClick={() => openVideo(item)}
                                         style={{
                                             position: 'relative',
                                             height: 190,
@@ -269,11 +271,11 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                 </div>
 
                                 {/* Actions Footer */}
-                                <div style={{ marginTop: 'auto', display: 'flex', gap: 8, paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
+                                <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
                                     <Button
                                         type="primary"
                                         icon={<YoutubeOutlined />}
-                                        onClick={() => setActiveVideo(item)}
+                                        onClick={() => openVideo(item)}
                                         style={{
                                             flex: 1,
                                             borderRadius: 8,
@@ -286,7 +288,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                         Xem Video
                                     </Button>
 
-                                    {item.topicId && onSelectTopic && (canSelectTopic?.(item.topicId) ?? true) && (
+                                    {item.topicId && onSelectTopic && (
                                         <Button
                                             icon={<BookOutlined />}
                                             onClick={() => onSelectTopic(item.topicId!)}
@@ -305,6 +307,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     {item.deepLink && (
                                         <Button
                                             icon={<ArrowRightOutlined />}
+                                            aria-label={item.deepLink.label}
                                             onClick={() => navigate(item.deepLink!.path)}
                                             style={{
                                                 borderRadius: 8,
@@ -323,8 +326,8 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
             {/* Video Modal Player */}
             {activeVideo && (
                 <MediaViewerModal
-                    open={!!activeVideo}
-                    onClose={() => setActiveVideo(null)}
+                    open={isVideoOpen}
+                    onClose={() => setIsVideoOpen(false)}
                     title={activeVideo.title}
                     description={activeVideo.description}
                     youtubeId={activeVideo.youtubeId}

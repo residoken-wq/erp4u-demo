@@ -30,7 +30,8 @@ import { useEntitlements } from '../hooks/useEntitlements';
 import SetupChecklist from '../components/help/SetupChecklist';
 import usePermission from '../hooks/usePermission';
 import type { UserWithPermissions } from '../utils/permissions';
-import { getRelatedHelpTopics, helpArticlePath, resolveHelpTopic, searchHelpTopics, type HelpSearchContext } from '../utils/helpSearch';
+import { getHelpArticleRequest, getRelatedHelpTopics, helpArticlePath, resolveHelpTopic, searchHelpTopics, type HelpSearchContext } from '../utils/helpSearch';
+import { getHelpSectionAnchor } from '../utils/helpToc';
 const { Title, Paragraph, Text } = Typography;
 
 const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => {
@@ -38,7 +39,6 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     const location = useLocation();
     const { articleId } = useParams();
     const { isEnabled, loading } = useEntitlements();
-    const requestedId = articleId ?? new URLSearchParams(location.search).get('article');
     const ctx = useMemo<HelpSearchContext>(() => ({
         isPackageEnabled: pkg => !loading && isEnabled(pkg),
         user
@@ -55,7 +55,9 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
         .filter(topic => selectedCategory === 'ALL' || topic.category === selectedCategory),
     [visibleTopics, searchTerm, selectedCategory, ctx]);
 
-    const linkedTopic = requestedId === null ? undefined : resolveHelpTopic(HELP_TOPICS, requestedId, ctx);
+    const { requestedId, topic: linkedTopic, redirect } = getHelpArticleRequest(
+        HELP_TOPICS, articleId, location.search, location.hash, ctx
+    );
     const currentTopic = linkedTopic ?? visibleTopics[0];
 
     useEffect(() => {
@@ -69,8 +71,14 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
     };
 
     useEffect(() => {
-        if (articleId) window.scrollTo({ top: 0 });
-    }, [articleId]);
+        if (!linkedTopic || redirect || activeTab !== 'docs') return;
+        if (!location.hash) {
+            window.scrollTo({ top: 0 });
+            return;
+        }
+        const anchor = getHelpSectionAnchor(linkedTopic, location.hash);
+        if (anchor) document.getElementById(anchor)?.scrollIntoView();
+    }, [linkedTopic, redirect, location.hash, activeTab]);
 
     // Handle asking AI about a specific topic
     const handleAskAi = (topicTitle: string) => {
@@ -86,8 +94,8 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
         if (loading) return <Spin />;
         return <Navigate replace to="/help" state={{ articleUnavailable: true }} />;
     }
-    if (linkedTopic && linkedTopic.id !== articleId) {
-        return <Navigate replace to={helpArticlePath(linkedTopic.id)} />;
+    if (redirect) {
+        return <Navigate replace to={redirect} />;
     }
 
     return (
@@ -336,7 +344,7 @@ const HelpPage: React.FC<{ user?: UserWithPermissions | null }> = ({ user }) => 
                         border: '1px solid #e2e8f0',
                         boxShadow: '0 2px 10px rgba(0, 0, 0, 0.03)'
                     }}
-                    bodyStyle={{ padding: '24px 28px' }}
+                    bodyStyle={{ padding: 'clamp(12px, 4vw, 28px)' }}
                 >
                     <KnowledgeMediaCenter
                         searchTerm={searchTerm}

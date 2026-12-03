@@ -1,0 +1,75 @@
+query,expected_id,top_n,notes
+tạo đơn bán,SAL-006,3,Kinh doanh
+tao don ban,SAL-006,3,Kinh doanh · biến thể
+  TẠO   ĐƠN  BÁN  ,SAL-006,3,Kinh doanh · cách quãng và thiếu dấu
+tạo don bán,SAL-006,3,Kinh doanh · cách quãng và thiếu dấu · biến thể
+tạo báo giá,SAL-001,3,Kinh doanh
+tao bao gia,SAL-001,3,Kinh doanh · biến thể
+duyệt báo giá portal,SAL-004,5,Kinh doanh
+duyet bao gia portal,SAL-004,5,Kinh doanh · biến thể
+hủy đơn hàng bán,SAL-009,3,Kinh doanh
+huy don hang ban,SAL-009,3,Kinh doanh · biến thể
+nhập đơn bán excel,SAL-018,3,Kinh doanh
+nhap don ban excel,SAL-018,3,Kinh doanh · biến thể
+tạo phiếu giao hàng,SAL-022,3,Kinh doanh
+tao phieu giao hang,SAL-022,3,Kinh doanh · biến thể
+thanh toán POS,SAL-016,3,Kinh doanh
+thanh toan pos,SAL-016,3,Kinh doanh · biến thể
+tạo lead CRM,COR-010,3,Kinh doanh
+tao lead crm,COR-010,3,Kinh doanh · biến thể
+xuất kho,INV-019,5,Kho
+xuat kho,INV-019,5,Kho · biến thể
+tra cứu tồn kho theo mã,INV-005,3,Kho
+tra cuu ton kho theo ma,INV-005,3,Kho · biến thể
+điều chuyển kho lỗi,INV-020,3,Kho
+dieu chuyen kho loi,INV-020,3,Kho · biến thể
+điều chỉnh tăng giảm tồn kho,INV-022,3,Kho
+dieu chinh tang giam ton kho,INV-022,3,Kho · biến thể
+nhập kho NPL theo PO,INV-013,3,Kho
+nhap kho npl theo po,INV-013,3,Kho · biến thể
+tra cứu mã vận đơn,INV-025,3,Kho
+tra cuu ma van don,INV-025,3,Kho · biến thể
+theo dõi tiến độ giao hàng PO,INV-012,3,Mua hàng
+theo doi tien do giao hang po,INV-012,3,Mua hàng · biến thể
+từ chối PO portal NCC,INV-011,3,Mua hàng
+tu choi po portal ncc,INV-011,3,Mua hàng · biến thể
+thanh toán nhà cung cấp,BP-006,3,Kế toán
+thanh toan nha cung cap,BP-006,3,Kế toán · biến thể
+hoá đơn VAT,FAQ-035,3,Kế toán · cách đặt dấu
+hoa don vat,FAQ-035,3,Kế toán · cách đặt dấu · biến thể
+hóa đơn VAT,FAQ-035,3,Kế toán · viết hoa
+HÓA ĐƠN VAT,FAQ-035,3,Kế toán · viết hoa · biến thể
+tạo hóa đơn nháp EasyInvoice,SAL-023,3,Kế toán
+tao hoa don nhap easyinvoice,SAL-023,3,Kế toán · biến thể
+công nợ,FIN-008,5,Kế toán
+cong no,FIN-008,5,Kế toán · biến thể
+phiếu thu phiếu chi,FIN-003,3,Kế toán
+phieu thu phieu chi,FIN-003,3,Kế toán · biến thể
+biểu đồ dòng tiền,FIN-017,3,Kế toán
+bieu do dong tien,FIN-017,3,Kế toán · biến thể
+báo cáo thu chi theo tháng,FIN-021,3,Kế toán
+bao cao thu chi theo thang,FIN-021,3,Kế toán · biến thể
+bóc tách BOM,PRD-002,3,Sản xuất
+boc tach bom,PRD-002,3,Sản xuất · biến thể
+sao chép BOM,PRD-006,3,Sản xuất
+sao chep bom,PRD-006,3,Sản xuất · biến thể
+phiếu QC nghiệm thu,PRD-025,3,Sản xuất
+phieu qc nghiem thu,PRD-025,3,Sản xuất · biến thể
+phân công xưởng PFO,PRD-016,3,Sản xuất
+phan cong xuong pfo,PRD-016,3,Sản xuất · biến thể
+chấm công,hr-overview,5,Nhân sự
+cham cong,hr-overview,5,Nhân sự · biến thể
+bổ sung chấm công thiếu,HR-008,3,Nhân sự
+bo sung cham cong thieu,HR-008,3,Nhân sự · biến thể
+duyệt đơn nghỉ phép,HR-011,3,Nhân sự
+duyet don nghi phep,HR-011,3,Nhân sự · biến thể
+số dư phép năm,HR-012,3,Nhân sự
+so du phep nam,HR-012,3,Nhân sự · biến thể
+chi tiết phiếu lương,HR-019,3,Nhân sự
+chi tiet phieu luong,HR-019,3,Nhân sự · biến thể
+phân công công việc dự án,PJT-006,3,Kinh doanh · quản lý dự án
+phan cong cong viec du an,PJT-006,3,Kinh doanh · quản lý dự án · biến thể
+đặt lại mật khẩu,ADM-014,5,Quản trị
+dat lai mat khau,ADM-014,5,Quản trị · biến thể
+trả hàng,,5,Kinh doanh · chưa có bài hướng dẫn trong catalog
+tra hang,,5,Kinh doanh · biến thể của truy vấn chưa có bài

@@ -14,6 +14,7 @@ import {
     CheckCircleFilled
 } from '@ant-design/icons';
 import { HelpTopic } from '../../data/help/types';
+import { getHelpSections } from '../../utils/helpToc';
 import { Link, useNavigate } from 'react-router-dom';
 import { helpArticlePath } from '../../utils/helpSearch';
 import api from '../../utils/api';
@@ -35,6 +36,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
 }) => {
     const navigate = useNavigate();
     const [isVideoOpen, setIsVideoOpen] = useState(false);
+    const sections = getHelpSections(topic);
     const [sessionFeedback, setSessionFeedback] = useState<FeedbackSessionMap>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -209,35 +211,34 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                 <strong>Tóm lược: </strong> {topic.summary}
             </div>
 
-            {topic.steps && topic.steps.length >= 3 && (
+            {sections.length >= 2 && (
                 <nav aria-label="Mục lục" style={{ marginBottom: 24 }}>
                     <strong>Mục lục</strong>
                     <ol>
-                        {topic.steps.map((step, index) => (
-                            <li key={index}><a href={`#help-step-${index + 1}`}>{step.title}</a></li>
+                        {sections.map(({ step, anchor }) => (
+                            <li key={anchor}><a href={`#${encodeURIComponent(anchor)}`}>{step.title}</a></li>
                         ))}
                     </ol>
                 </nav>
             )}
 
             {/* Steps Content */}
-            {topic.steps && topic.steps.length > 0 && (
+            {sections.length > 0 && (
                 <div style={{ marginBottom: 32 }}>
                     <Title level={3} style={{ color: '#0f172a', marginBottom: 20 }}>
                         📋 Các bước thực hiện chi tiết
                     </Title>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                        {topic.steps.map((step, idx) => (
+                        {sections.map(({ step, anchor }, idx) => (
                             <Card
-                                key={idx}
-                                id={`help-step-${idx + 1}`}
+                                key={anchor}
                                 style={{
                                     borderRadius: 12,
                                     border: '1px solid #e2e8f0',
                                     boxShadow: '0 1px 4px rgba(0, 0, 0, 0.03)'
                                 }}
-                                bodyStyle={{ padding: 20 }}
+                                bodyStyle={{ padding: 'clamp(12px, 4vw, 20px)' }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
                                     <div
@@ -259,7 +260,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                                     </div>
 
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <h4 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '0 0 8px' }}>
+                                        <h4 id={anchor} tabIndex={-1} style={{ scrollMarginTop: 16, fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '0 0 8px' }}>
                                             {step.title}
                                         </h4>
 

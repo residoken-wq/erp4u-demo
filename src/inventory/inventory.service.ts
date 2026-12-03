@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, EntityManager } from 'typeorm';
+import { Repository, In, IsNull, Between, EntityManager } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from './entities/goods-receipt.entity';
@@ -28,6 +28,11 @@ import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction, SupplierTransactionType } from './entities/supplier-transaction.entity';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
+import {
+  DeliveryExportLineInput,
+  ExportComponentSnapshotInput,
+  SalesReturnSourceService,
+} from '../sales/sales-return-source.service';
 // Giá trị trạng thái PFO (gói PRODUCTION) — dùng chuỗi để không import entity chéo gói (module-boundaries).
 const PfoStatus = {
   DRAFT: 'DRAFT',
@@ -63,6 +68,7 @@ export class InventoryService {
     private productsService: ProductsService,
     @Inject(forwardRef(() => FinanceService)) private financeService: FinanceService,
     @Inject(forwardRef(() => PlanningService)) private planningService: PlanningService,
+    @Optional() @Inject(forwardRef(() => SalesReturnSourceService)) private salesReturnSourceService?: SalesReturnSourceService,
   ) { }
 
   // --- SHIPPING CARRIER MANAGEMENT ---
@@ -412,11 +418,19 @@ export class InventoryService {
 
   // --- GOODS RECEIPT FLOW ---
 
-  async createDraftReceipt(data: { po_id: number; items: any[]; note?: string }) {
+  async createDraftReceipt(data: { po_id?: number | null; items: any[]; note?: string; code?: string }) {
+    if (data.po_id) {
+      const po = await this.poRepo.findOne({ where: { id: data.po_id } });
+      if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
+      if (po.status === POStatus.CANCELLED || po.status === POStatus.COMPLETED) {
+        throw new BadRequestException(`Không thể tạo phiếu nhập nháp: PO đang ở trạng thái ${po.status}`);
+      }
+    }
+
     // 1. Create Header
     const receipt = this.receiptRepo.create({
-      code: `PNK-${Date.now()}`,
-      po_id: data.po_id,
+      code: data.code || `PNK-${Date.now()}`,
+      po_id: data.po_id ?? null,
       status: GoodsReceiptStatus.DRAFT,
       note: data.note
     });
@@ -712,6 +726,13 @@ export class InventoryService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
+      if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
+        throw new BadRequestException(
+          order.status === SalesOrderStatus.CANCELLED
+            ? 'Không thể xác nhận xuất kho: đơn hàng đã bị hủy (CANCELLED)'
+            : 'Không thể xác nhận xuất kho: đơn hàng đã hoàn thành (COMPLETED)',
+        );
+      }
 
       const lockedDelivery = await deliveries.findOne({
         where: { id: deliveryId },
@@ -739,6 +760,7 @@ export class InventoryService {
         }
       }
       let totalCogs = 0;
+      const exportLines: DeliveryExportLineInput[] = [];
       for (const item of delivery.items) {
         if (!item.sku) continue;
         const product = await products.findOne({
@@ -761,15 +783,30 @@ export class InventoryService {
             approvedQuantity = Math.min(quantity, Math.max(0, confirmed - exported));
             exportedBySkuBefore.set(item.sku, exported + quantity);
           }
-          const stockItems = components?.length
+          const stockItemMeta = components?.length
             ? components.flatMap(component => component.child_product
-              ? [{ id: component.child_product.id, factor: Number(component.quantity) }]
+              ? [{
+                  id: component.child_product.id,
+                  quantity: quantity * Number(component.quantity),
+                  sku: component.child_product.sku || item.sku,
+                  isComboComponent: true,
+                  comboRatio: Number(component.quantity),
+                  costPrice: Number(component.child_product.cost_price || 0),
+                }]
               : [])
-            : [{ id: product.id, factor: 1 }];
+            : [{
+                id: product.id,
+                quantity,
+                sku: product.sku || item.sku,
+                isComboComponent: false,
+                comboRatio: 1,
+                costPrice: Number(product.cost_price || 0),
+              }];
 
-          for (const { id, factor } of stockItems) {
-            const stockItem = { id, quantity: quantity * factor };
-            await this.adjustStock(
+          const recordedComponents: ExportComponentSnapshotInput[] = [];
+          for (const meta of stockItemMeta) {
+            const stockItem = { id: meta.id, quantity: meta.quantity };
+            const history = await this.adjustStock(
               'EXPORT', 'PRODUCT', stockItem.id, stockItem.quantity, delivery.code,
               `Xuất ${item.sku} (Đơn ${order.order_code})`, warehouseCode, updated_by, manager,
             );
@@ -782,13 +819,41 @@ export class InventoryService {
                 }),
               })
               .where('id = :id', stockItem)
-              .setParameter('approvedQuantity', approvedQuantity * factor)
+              .setParameter('approvedQuantity', approvedQuantity * meta.comboRatio)
               .execute();
+
+            recordedComponents.push({
+              componentProductId: meta.id,
+              componentSku: meta.sku,
+              isComboComponent: meta.isComboComponent,
+              comboRatio: meta.comboRatio,
+              componentQuantity: meta.quantity,
+              componentUnitCostHint: meta.costPrice,
+              stockHistoryId: history?.id ?? null,
+            });
           }
           totalCogs += quantity * Number(product.cost_price || 0);
+          exportLines.push({
+            deliveryItemId: (item as any).id ?? null,
+            sku: item.sku,
+            soldQuantity: quantity,
+            productId: product.id,
+            soldUnitCost: Number(product.cost_price || 0),
+            components: recordedComponents,
+          });
         } catch (e) {
           throw new BadRequestException(`Lỗi xuất kho ${item.sku}: ${e.message}`);
         }
+      }
+
+      if (this.salesReturnSourceService && exportLines.length > 0) {
+        await this.salesReturnSourceService.recordDeliveryExport(manager, {
+          orderId: order.id,
+          deliveryId: delivery.id,
+          deliveryCode: delivery.code,
+          warehouseCode,
+          lines: exportLines,
+        });
       }
 
       await deliveries.update(deliveryId, { status: 'SHIPPED' });
@@ -1218,5 +1283,39 @@ export class InventoryService {
     }
     await this.goodsIssueRepo.delete(id);
     return { success: true, message: 'Đã xóa phiếu xuất kho' };
+  }
+
+  async getExportStockHistoryByReferenceCodes(
+    referenceCodes: string[],
+    manager?: EntityManager,
+  ): Promise<StockHistory[]> {
+    if (!referenceCodes || referenceCodes.length === 0) return [];
+    const repo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+    return repo.find({
+      where: {
+        type: 'EXPORT',
+        item_type: 'PRODUCT',
+        reference_code: In(referenceCodes),
+      },
+      order: { id: 'ASC' },
+    });
+  }
+
+  async getPosCheckoutStockHistories(
+    fromDate: Date,
+    toDate: Date,
+    manager?: EntityManager,
+  ): Promise<StockHistory[]> {
+    const repo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+    return repo.find({
+      where: {
+        type: 'EXPORT',
+        item_type: 'PRODUCT',
+        reference_code: 'POS-CHECKOUT',
+        warehouse: 'KHO_TP',
+        created_at: Between(fromDate, toDate),
+      },
+      order: { id: 'ASC' },
+    });
   }
 }

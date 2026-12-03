@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 // ERP4U Frontend Application
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Layout, Menu, theme, Button, Avatar, Dropdown, Modal, Form, Input, message, Alert, ConfigProvider } from 'antd';
 import { antdTheme, brandColors } from './theme/brand';
 import type { MenuProps } from 'antd';
@@ -190,6 +190,7 @@ const AppShell: React.FC<AppShellProps> = ({
     // Mobile Logic
     const isMobile = useMobile();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const mobileMenuTrigger = useRef<HTMLButtonElement>(null);
 
     // Check Token & Load Permissions
     useEffect(() => {
@@ -535,6 +536,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                     title={<span style={{ fontWeight: 'bold', color: brandColors.navy }}>ERP4U</span>}
                                     placement="left"
                                     onClose={() => setMobileMenuOpen(false)}
+                                    afterOpenChange={open => {
+                                        if (!open) mobileMenuTrigger.current?.focus();
+                                    }}
                                     open={mobileMenuOpen}
                                     bodyStyle={{ padding: 0 }}
                                     width={260}
@@ -552,7 +556,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                 <Header style={{ padding: '0 24px', background: colorBgContainer, borderBottom: '1px solid rgba(39, 47, 114, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     {/* MOBILE BURGER TRIGGER */}
                                     {isMobile ? (
-                                        <Button type="text" icon={<MenuOutlined />} onClick={() => setMobileMenuOpen(true)} style={{ fontSize: '18px', width: 46, height: 46 }} />
+                                        <Button ref={mobileMenuTrigger} type="text" icon={<MenuOutlined />}
+                                            aria-label="Mở menu điều hướng" aria-expanded={mobileMenuOpen}
+                                            onClick={() => setMobileMenuOpen(true)} style={{ fontSize: '18px', width: 46, height: 46 }} />
                                     ) : (
                                         <div /> // Spacer if needed or just justify-end
                                     )}
