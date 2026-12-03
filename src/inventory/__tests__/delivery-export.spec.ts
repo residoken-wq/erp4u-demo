@@ -98,6 +98,29 @@ describe('Warehouse delivery export', () => {
     expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 1);
   });
 
+  it('caps approved_booking_stock release to CONFIRMED booked_quantity on partial booking even with no TEMPORARY/EXPIRED lines', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 10 }];
+    items.find.mockResolvedValue([
+      { sku: 'A', quantity: 10, booking_status: BookingStatus.CONFIRMED, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 4);
+  });
+
+  it('does not release approved_booking_stock when exporting a BookingStatus.NONE line', async () => {
+    const { service, items, bookingUpdate } = setup();
+    items.find.mockResolvedValue([
+      { sku: 'A', quantity: 2, booking_status: BookingStatus.NONE, booked_quantity: 0 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.set).toHaveBeenCalledWith({ booking_stock: expect.any(Function) });
+  });
+
   it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])(
     'blocks confirmStockExport when SO is %s before mutating stock, delivery, or finance',
     async orderStatus => {

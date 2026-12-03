@@ -166,4 +166,18 @@ describe('Password reset', () => {
     expect(repo.update).not.toHaveBeenCalled();
     expect(mail.sendConfidentialMail).not.toHaveBeenCalled();
   });
+
+  it('performs dummy bcrypt work on invalid or expired tokens to equalize timing (F-05)', async () => {
+    const hashSpy = jest.spyOn(bcrypt, 'hash');
+    const unknownToken = 'a'.repeat(64);
+    await expect(service.reset(unknownToken, newPassword, request)).rejects.toMatchObject({ status: 400 });
+    expect(hashSpy).toHaveBeenCalledWith(newPassword, 10);
+
+    hashSpy.mockClear();
+    const validToken = await issue();
+    row.password_reset_expires_at = new Date(Date.now() - 1000);
+    await expect(service.reset(validToken, newPassword, request)).rejects.toMatchObject({ status: 400 });
+    expect(hashSpy).toHaveBeenCalledWith(newPassword, 10);
+    hashSpy.mockRestore();
+  });
 });

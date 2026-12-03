@@ -747,12 +747,10 @@ export class InventoryService {
         relations: ['items', 'sales_order'],
       });
       const orderItems = await manager.getRepository(SalesOrderItem).find({ where: { order_id: order.id } });
-      const hasReleasedApproval = (line: SalesOrderItem) =>
-        line.booking_status === BookingStatus.TEMPORARY || line.booking_status === BookingStatus.EXPIRED;
-      const exportedBefore = orderItems.some(hasReleasedApproval) ? await deliveries.find({
+      const exportedBefore = await deliveries.find({
         where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES) },
         relations: ['items'],
-      }) : [];
+      });
       const exportedBySkuBefore = new Map<string, number>();
       for (const { items } of exportedBefore) {
         for (const item of items) {
@@ -773,16 +771,12 @@ export class InventoryService {
           const components = product.components;
           const quantity = Number(item.quantity);
           const bookingLines = orderItems.filter(line => line.sku === item.sku);
-          let approvedQuantity = quantity;
-          if (bookingLines.some(hasReleasedApproval)) {
-            // A reverted line already released its approved stock. Only consume the
-            // remaining approved quantity from other confirmed lines for this SKU.
-            const confirmed = bookingLines.filter(line => line.booking_status === BookingStatus.CONFIRMED)
-              .reduce((sum, line) => sum + Number(line.booked_quantity || 0), 0);
-            const exported = exportedBySkuBefore.get(item.sku) ?? 0;
-            approvedQuantity = Math.min(quantity, Math.max(0, confirmed - exported));
-            exportedBySkuBefore.set(item.sku, exported + quantity);
-          }
+          // Only consume the remaining CONFIRMED booked_quantity for this SKU (never over-deduct NONE or partial bookings).
+          const confirmed = bookingLines.filter(line => line.booking_status === BookingStatus.CONFIRMED)
+            .reduce((sum, line) => sum + Number(line.booked_quantity || 0), 0);
+          const exported = exportedBySkuBefore.get(item.sku) ?? 0;
+          const approvedQuantity = Math.min(quantity, Math.max(0, confirmed - exported));
+          exportedBySkuBefore.set(item.sku, exported + quantity);
           const stockItemMeta = components?.length
             ? components.flatMap(component => component.child_product
               ? [{

@@ -1,5 +1,5 @@
 import { Perm, AnyPerm } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Put, Param, Body, Delete, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Body, Delete, Query, ParseIntPipe } from '@nestjs/common';
 import { PlanningService } from './planning.service';
 import { PfoDemandService } from './pfo-demand.service';
 import { PfoBomEngineService } from './pfo-bom-engine.service';
@@ -196,5 +196,5 @@ export class PlanningController {
   @Perm('PRODUCTION', 'update')
   @Post(':id/confirm-bookings') confirmBookings(@Param('id') id: number, @Body('itemIds') itemIds?: number[]) { return this.planningSvc.confirmBookings(id, itemIds); }
   @Perm('PRODUCTION', 'update')
-  @Post('bookings/:itemId/revert') revertBooking(@Param('itemId') itemId: number) { return this.planningSvc.revertBooking(Number(itemId)); }
+  @Post('bookings/:itemId/revert') revertBooking(@Param('itemId', ParseIntPipe) itemId: number) { return this.planningSvc.revertBooking(itemId); }
 }

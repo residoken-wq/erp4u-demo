@@ -16,6 +16,7 @@ import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
+import { PUBLIC_AUTH_PATH_RE, isPublicAppRoute } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
 import PackageLockedPage from './pages/PackageLockedPage';
@@ -138,7 +139,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Fetch alert summary for menu badge
     useEffect(() => {
-        if (!isAuthenticated || !isEnabled(PackageKey.AI)) return;
+        if (!isAuthenticated || (typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname)) || !isEnabled(PackageKey.AI)) return;
         const fetchAlertSummary = () => {
             api.get('/alerts/summary')
                 .then((res) => {
@@ -176,10 +177,13 @@ const AppShell: React.FC<AppShellProps> = ({
 
     const handleChangePass = async (values: any) => {
         try {
-            await api.post(`/users/${currentUser?.id}/change-password`, {
+            const res = await api.post(`/users/${currentUser?.id}/change-password`, {
                 current_password: values.current_password,
                 password: values.password,
             });
+            if (res?.data?.access_token) {
+                localStorage.setItem('token', res.data.access_token);
+            }
             message.success('Đổi mật khẩu thành công');
             setIsChangePassOpen(false);
             passForm.resetFields();
@@ -195,7 +199,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Check Token & Load Permissions
     useEffect(() => {
-        if (/^\/(?:forgot-password|reset-password)\/?$/i.test(window.location.pathname)) return;
+        if (PUBLIC_AUTH_PATH_RE.test(window.location.pathname)) return;
         const token = localStorage.getItem('token');
         const userStr = localStorage.getItem('user');
 
@@ -747,9 +751,15 @@ const AppShell: React.FC<AppShellProps> = ({
                     <Form.Item
                         name="password"
                         label="Mật khẩu mới"
+                        extra="Ít nhất 8 ký tự, tối đa 72 byte UTF-8."
                         rules={[
                             { required: true, message: 'Vui lòng nhập mật khẩu mới' },
                             { min: 8, message: 'Mật khẩu mới phải có ít nhất 8 ký tự' },
+                            {
+                                validator: (_, value: string | undefined) => !value || new TextEncoder().encode(value).length <= 72
+                                    ? Promise.resolve()
+                                    : Promise.reject(new Error('Mật khẩu mới không được vượt quá 72 byte UTF-8.')),
+                            },
                         ]}
                     >
                         <Input.Password placeholder="Nhập mật khẩu mới (tối thiểu 8 ký tự)..." />
@@ -770,12 +780,12 @@ const App: React.FC = () => {
     const [currentUser, setCurrentUser] = useState<any>(initialUser);
     const [permissions, setPermissions] = useState<any[]>(initialUser?.permissions || []);
 
-    const isPublicPortal = typeof window !== 'undefined' && window.location.pathname.startsWith('/portal/');
+    const isPublicRoute = typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname);
 
     return (
         <ConfigProvider theme={antdTheme}>
-            <EntitlementsProvider enabled={isAuthenticated && !isPublicPortal}>
-                <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicPortal}>
+            <EntitlementsProvider enabled={isAuthenticated && !isPublicRoute}>
+                <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicRoute}>
                     <AppShell
                         isAuthenticated={isAuthenticated}
                         setIsAuthenticated={setIsAuthenticated}

@@ -1,3 +1,9 @@
+export const PUBLIC_AUTH_PATH_RE = /^\/(?:forgot-password|reset-password|activate)\/?$/i;
+
+export function isPublicAppRoute(pathname: string): boolean {
+  return pathname.startsWith('/portal/') || PUBLIC_AUTH_PATH_RE.test(pathname);
+}
+
 export function clearStoredSession(): void {
   if (typeof localStorage !== 'undefined') {
     try {

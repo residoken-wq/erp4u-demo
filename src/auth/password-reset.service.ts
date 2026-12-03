@@ -123,13 +123,9 @@ export class PasswordResetService {
       throw new BadRequestException(INVALID_LINK);
     }
     assertNewPassword(password);
-    // bcrypt's input limit is in bytes.
-    if (Buffer.byteLength(password, 'utf8') > 72) {
-      throw new BadRequestException('Mật khẩu mới không được vượt quá 72 byte UTF-8.');
-    }
 
     const tokenHash = this.tokenHash(rawToken);
-    const changed = await this.dataSource.transaction(async manager => {
+    const outcome = await this.dataSource.transaction(async manager => {
       const repo = manager.getRepository(User);
       const user = await repo.createQueryBuilder('user')
         .addSelect('user.password_reset_expires_at')
@@ -137,10 +133,12 @@ export class PasswordResetService {
         .setLock('pessimistic_write')
         .getOne();
       if (!user?.password_reset_expires_at ||
-          user.password_reset_expires_at.getTime() <= Date.now() || this.isProtectedDemoUser(user)) return false;
+          user.password_reset_expires_at.getTime() <= Date.now() || this.isProtectedDemoUser(user)) {
+        return 'invalid' as const;
+      }
 
       const passwordHash = await bcrypt.hash(password, 10);
-      if (user.password_reset_expires_at.getTime() <= Date.now()) return false;
+      if (user.password_reset_expires_at.getTime() <= Date.now()) return 'expired_after_hash' as const;
       await repo.createQueryBuilder().update()
         .set({
           password: passwordHash,
@@ -158,12 +156,16 @@ export class PasswordResetService {
         entity_id: String(user.id),
         description: 'Người dùng tự đặt lại mật khẩu qua email.',
       });
-      return true;
+      return 'updated' as const;
     }).catch(() => {
       this.logger.warn('Password reset transaction failed');
       throw new ServiceUnavailableException('Chưa thể đặt lại mật khẩu. Vui lòng thử lại sau.');
     });
-    if (!changed) throw new BadRequestException(INVALID_LINK);
+    if (outcome === 'invalid') {
+      // Equalize bcrypt work across invalid/expired and valid token branches.
+      await bcrypt.hash(password, 10);
+    }
+    if (outcome !== 'updated') throw new BadRequestException(INVALID_LINK);
     return { message: 'Đã đặt lại mật khẩu. Vui lòng đăng nhập lại.' };
   }
 }
