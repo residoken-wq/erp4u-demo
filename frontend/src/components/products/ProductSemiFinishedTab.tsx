@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useState, useEffect } from 'react';
 import { Card, Button, Input, InputNumber, Select, Space, Tag, Typography, Row, Col, Popconfirm, message, Alert, Tooltip, Divider, Table, Checkbox } from 'antd';
 import { PlusOutlined, DeleteOutlined, CopyOutlined, SaveOutlined, ArrowRightOutlined, ExperimentOutlined, CheckCircleOutlined } from '@ant-design/icons';
@@ -46,6 +47,8 @@ const COMMON_UNITS = [
 ];
 
 const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editingItem, materials, fetchDetailData, components, boms }) => {
+    const { canCreate, canUpdate } = usePermission('PRODUCT');
+    const canSaveComponents = canCreate && canUpdate;
     const [btpList, setBtpList] = useState<SemiFinishedDraft[]>([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -229,6 +232,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
     };
 
     const handleSaveBtpList = async () => {
+        if (!canSaveComponents) return;
         setSaving(true);
         try {
             // Lấy danh sách components (ngoài SEMI_FINISHED) để giữ lại khi save
@@ -285,9 +289,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
             // Cập nhật liên kết component vào Sản phẩm chính
             const finalComponents = [...otherComponents, ...savedBtpSkus];
             await api.post(`/products/${editingItem.id}/components`, finalComponents);
-            
-            // Tính lại giá
-            await api.get(`/products/calculate-cost/${encodeURIComponent(editingItem.sku)}`);
+
 
             message.success('Đã lưu toàn bộ thiết lập Bán Thành Phẩm!');
             fetchDetailData(editingItem.id);
@@ -323,7 +325,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
                         + Thêm Bán Thành Phẩm
                     </Button>
                 </Space>
-                <Button 
+                {canSaveComponents && <Button
                     type="primary" 
                     icon={<SaveOutlined />} 
                     loading={saving} 
@@ -331,7 +333,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
                     style={{ background: '#722ed1', borderColor: '#722ed1', fontWeight: 600 }}
                 >
                     Lưu Bán Thành Phẩm ({btpList.length})
-                </Button>
+                </Button>}
             </div>
 
             {btpList.length === 0 && (

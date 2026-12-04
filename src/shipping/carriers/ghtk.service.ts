@@ -1,10 +1,11 @@
+import { saveCarrierDelivery } from '../delivery-export-status';
 import { Injectable, Logger, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import axios from 'axios';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
-import { SalesOrder } from '../../sales/sales-order.entity';
+import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
 import { DemoModeService } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
@@ -238,6 +239,17 @@ export function extractAddressString(val: any, fallback = ''): string {
 @Injectable()
 export class GhtkService {
     private readonly logger = new Logger(GhtkService.name);
+
+    private getExportProgress(statusId?: number) {
+        switch (statusId) {
+            case 3: return 'SHIPPED';
+            case 4: return 'DELIVERING';
+            case 5:
+            case 6: return 'DELIVERED';
+            default: return undefined;
+        }
+    }
+
     constructor(
         @InjectRepository(SystemConfig)
         private readonly configRepo: Repository<SystemConfig>,
@@ -705,6 +717,10 @@ export class GhtkService {
         });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
 
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy, không thể tạo vận đơn hoặc thêm phí ưu tiên.');
+        }
+
         if (this.demoModeService.guard('GHTK', deliveryId)) {
             const mockTracking = `DEMO-GHTK-${deliveryId}-${Date.now()}`;
             delivery.tracking_code = mockTracking;
@@ -712,7 +728,7 @@ export class GhtkService {
             delivery.shipping_cost = 35000;
             delivery.shipping_status_id = 1;
             delivery.shipping_status_text = 'Chờ lấy hàng (Demo Mode)';
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
             return {
                 success: true,
                 message: 'Tạo đơn GHTK thành công (demo mode)',
@@ -1016,7 +1032,7 @@ export class GhtkService {
                 created_at: new Date().toISOString(),
                 payload,
             };
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
             return {
                 success: true,
                 tracking_code: mockTrackingCode,
@@ -1065,7 +1081,7 @@ export class GhtkService {
                     pushed_at: new Date().toISOString(),
                 };
 
-                await this.deliveryRepo.save(delivery);
+                await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
 
                 return {
                     success: true,
@@ -1099,7 +1115,7 @@ export class GhtkService {
         if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
             delivery.shipping_status_id = -1;
             delivery.shipping_status_text = 'Đã hủy đơn GHTK (Mô phỏng)';
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
             return { success: true, message: 'Đã hủy đơn GHTK mô phỏng' };
         }
 
@@ -1116,7 +1132,7 @@ export class GhtkService {
             if (res.data?.success) {
                 delivery.shipping_status_id = -1;
                 delivery.shipping_status_text = 'Đã hủy đơn GHTK';
-                await this.deliveryRepo.save(delivery);
+                await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
                 return { success: true, message: res.data?.message || 'Hủy vận đơn GHTK thành công' };
             }
             throw new BadRequestException(res.data?.message || 'Không thể hủy đơn GHTK');
@@ -1129,8 +1145,11 @@ export class GhtkService {
      * Lấy link in nhãn vận đơn GHTK (trả về URL endpoint nội bộ proxy PDF có đính kèm token xác thực)
      */
     async getLabelUrl(deliveryId: number, pageSize: string = 'A6') {
-        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId } });
+        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId }, relations: ['sales_order'] });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy.');
+        }
         if (!delivery.tracking_code) throw new BadRequestException('Phiếu xuất kho chưa có mã vận đơn');
 
         // Trả về URL proxy nội bộ của ERP (đã tự động đính kèm Token GHTK bí mật)
@@ -1151,6 +1170,9 @@ export class GhtkService {
             relations: ['sales_order', 'sales_order.customer', 'items'],
         });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy.');
+        }
         if (!delivery.tracking_code) throw new BadRequestException('Phiếu xuất kho chưa có mã vận đơn');
 
         const { headers, cfg } = await this.getHeaders();
@@ -1419,7 +1441,7 @@ export class GhtkService {
      * Tra cứu trạng thái hành trình vận đơn
      */
     async getTracking(deliveryId: number) {
-        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId } });
+        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId }, relations: ['sales_order'] });
         if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho');
         if (!delivery.tracking_code) {
             return {
@@ -1468,10 +1490,10 @@ export class GhtkService {
                 if (statusId !== undefined && !isNaN(statusId)) {
                     delivery.shipping_status_id = statusId;
                 }
-                if (statusId === 5 || statusId === 6) {
-                    delivery.status = 'SHIPPED';
-                }
-                await this.deliveryRepo.save(delivery);
+                const reportedStatus = delivery.sales_order?.status === SalesOrderStatus.CANCELLED
+                    ? undefined
+                    : this.getExportProgress(statusId);
+                await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, reportedStatus);
             }
 
             return data;
@@ -1534,12 +1556,7 @@ export class GhtkService {
             updated_at: new Date().toISOString(),
         };
 
-        // Nếu GHTK đã giao hàng thành công (status_id = 5 hoặc 6)
-        if (statusId === 5 || statusId === 6) {
-            delivery.status = 'SHIPPED';
-        }
-
-        await this.deliveryRepo.save(delivery);
+        await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, this.getExportProgress(statusId));
         return { success: true };
     }
 

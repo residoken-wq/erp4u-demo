@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, Table, Button, Tag, Modal, Form, Input, Select, message, Space, Tooltip, Popconfirm, Row, Col, Statistic, Progress, Badge, Tabs, DatePicker } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, PlayCircleOutlined, PauseCircleOutlined, MailOutlined, MessageOutlined, RocketOutlined, BarChartOutlined, TeamOutlined, ThunderboltOutlined, CommentOutlined, InboxOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 
 // Lazy load TikTok pages
 const TikTokInboxPage = React.lazy(() => import('./TikTokInboxPage'));
@@ -43,20 +44,28 @@ const MarketingPage: React.FC = () => {
     const [editingItem, setEditingItem] = useState<Campaign | null>(null);
     const [dashboardStats, setDashboardStats] = useState<any>({});
     const [form] = Form.useForm();
+    const { canCreate, canUpdate, canDelete } = usePermission('MARKETING');
 
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [campaignsRes, segmentsRes, statsRes] = await Promise.all([
+            const results = await Promise.allSettled([
                 api.get('/marketing/campaigns'),
                 api.get('/marketing/segments'),
                 api.get('/marketing/dashboard'),
             ]);
-            setCampaigns(campaignsRes.data);
-            setSegments(segmentsRes.data);
-            setDashboardStats(statsRes.data);
-        } catch (e) {
-            message.error('Lỗi tải dữ liệu');
+            const [cRes, sRes, dRes] = results;
+            if (cRes.status === 'fulfilled') setCampaigns(Array.isArray(cRes.value.data) ? cRes.value.data : []);
+            if (sRes.status === 'fulfilled') setSegments(Array.isArray(sRes.value.data) ? sRes.value.data : []);
+            if (dRes.status === 'fulfilled') setDashboardStats(dRes.value.data || {});
+        } catch (e: any) {
+            if (e.response?.status === 403) {
+                message.error('Bạn không có quyền xem dữ liệu marketing (yêu cầu MARKETING:view).');
+            } else if (e.response?.status === 402) {
+                message.warning('Tính năng Marketing yêu cầu kích hoạt gói MARKETING.');
+            } else {
+                message.error('Lỗi tải dữ liệu');
+            }
         }
         setLoading(false);
     };
@@ -66,6 +75,10 @@ const MarketingPage: React.FC = () => {
     }, []);
 
     const handleSave = async (values: any) => {
+        if (editingItem ? !canUpdate : !canCreate) {
+            message.error(editingItem ? 'Cần quyền MARKETING:update để cập nhật.' : 'Cần quyền MARKETING:create để tạo chiến dịch.');
+            return;
+        }
         try {
             if (editingItem) {
                 await api.put(`/marketing/campaigns/${editingItem.id}`, values);
@@ -82,6 +95,10 @@ const MarketingPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) {
+            message.error('Cần quyền MARKETING:delete để xóa chiến dịch.');
+            return;
+        }
         try {
             await api.delete(`/marketing/campaigns/${id}`);
             message.success('Đã xóa');
@@ -92,6 +109,10 @@ const MarketingPage: React.FC = () => {
     };
 
     const handleStatusChange = async (id: number, status: string) => {
+        if (!canUpdate) {
+            message.error('Cần quyền MARKETING:update để đổi trạng thái.');
+            return;
+        }
         try {
             await api.put(`/marketing/campaigns/${id}/status`, { status });
             message.success('Cập nhật trạng thái thành công');
@@ -196,20 +217,24 @@ const MarketingPage: React.FC = () => {
             width: 160,
             render: (_: any, record: Campaign) => (
                 <Space>
-                    {record.status === 'DRAFT' && (
+                    {canUpdate && record.status === 'DRAFT' && (
                         <Tooltip title="Bắt đầu">
                             <Button icon={<PlayCircleOutlined />} size="small" type="primary" onClick={() => handleStatusChange(record.id, 'RUNNING')} />
                         </Tooltip>
                     )}
-                    {record.status === 'RUNNING' && (
+                    {canUpdate && record.status === 'RUNNING' && (
                         <Tooltip title="Tạm dừng">
                             <Button icon={<PauseCircleOutlined />} size="small" onClick={() => handleStatusChange(record.id, 'PAUSED')} />
                         </Tooltip>
                     )}
-                    <Button icon={<EditOutlined />} size="small" onClick={() => openEdit(record)} />
-                    <Popconfirm title="Xóa chiến dịch này?" onConfirm={() => handleDelete(record.id)}>
-                        <Button icon={<DeleteOutlined />} size="small" danger />
-                    </Popconfirm>
+                    {canUpdate && (
+                        <Button icon={<EditOutlined />} size="small" onClick={() => openEdit(record)} />
+                    )}
+                    {canDelete && (
+                        <Popconfirm title="Xóa chiến dịch này?" onConfirm={() => handleDelete(record.id)}>
+                            <Button icon={<DeleteOutlined />} size="small" danger />
+                        </Popconfirm>
+                    )}
                 </Space>
             ),
         },
@@ -219,9 +244,11 @@ const MarketingPage: React.FC = () => {
         <Card
             title={<span><RocketOutlined /> Quản lý Marketing</span>}
             extra={
-                <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-                    Tạo Chiến dịch
-                </Button>
+                canCreate && (
+                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                        Tạo Chiến dịch
+                    </Button>
+                )
             }
         >
             <Row gutter={16} style={{ marginBottom: 24 }}>

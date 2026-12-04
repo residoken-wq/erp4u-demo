@@ -1,9 +1,10 @@
 import React from 'react';
 import { Modal, Typography, Tag, Button, Space } from 'antd';
-import { YoutubeOutlined, ArrowRightOutlined, CloseOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import type { HelpTopic } from '../../data/help/types';
 
-const { Title, Paragraph, Text } = Typography;
+const { Paragraph, Text } = Typography;
 
 interface MediaViewerModalProps {
     open: boolean;
@@ -13,10 +14,7 @@ interface MediaViewerModalProps {
     youtubeId?: string;
     videoUrl?: string;
     imageUrl?: string;
-    deepLink?: {
-        label: string;
-        path: string;
-    };
+    deepLink?: HelpTopic['deepLink'];
 }
 
 export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
@@ -47,15 +45,17 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
         <Modal
             open={open}
             onCancel={onClose}
+            title={title || 'Trình xem hướng dẫn ERP4U'}
             footer={null}
             width={880}
+            style={{ maxWidth: 'calc(100% - 24px)' }}
             destroyOnClose
             centered
             bodyStyle={{ padding: 0, borderRadius: 12, overflow: 'hidden' }}
         >
             {/* Media Display Area */}
             {(embedSrc || imageUrl) ? (
-                <div style={{ background: '#090d16', position: 'relative', width: '100%', minHeight: embedSrc ? 460 : 320 }}>
+                <div style={{ background: '#090d16', position: 'relative', width: '100%' }}>
                     {embedSrc ? (
                         <div style={{ position: 'relative', paddingBottom: '56.25%', height: 0, overflow: 'hidden' }}>
                             <iframe
@@ -77,8 +77,8 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                         <div style={{ textAlign: 'center', padding: 20 }}>
                             <img
                                 src={imageUrl}
-                                alt={title}
-                                style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 8 }}
+                                alt={title || description || 'Ảnh minh họa hướng dẫn ERP4U'}
+                                style={{ maxWidth: '100%', maxHeight: 420, height: 'auto', objectFit: 'contain', borderRadius: 8 }}
                             />
                         </div>
                     ) : null}
@@ -86,10 +86,10 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
             ) : null}
 
             {/* Content & Metadata */}
-            <div style={{ padding: '20px 24px', background: '#ffffff' }}>
+            <div style={{ padding: '16px clamp(12px, 4vw, 24px)', background: '#ffffff', overflowWrap: 'anywhere' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
                     <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
                             <Tag color="blue" style={{ borderRadius: 6, padding: '2px 8px' }}>
                                 {embedSrc ? 'Video Tutorial' : 'Tài Liệu Hướng Dẫn'}
                             </Tag>
@@ -97,9 +97,6 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                                 ERP4U Knowledge Center
                             </Text>
                         </div>
-                        <Title level={4} style={{ margin: '0 0 8px 0', color: '#0f172a' }}>
-                            {title}
-                        </Title>
                         {description && (
                             <Paragraph type="secondary" style={{ marginBottom: 16, lineHeight: 1.6 }}>
                                 {description}
@@ -107,12 +104,6 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                         )}
                     </div>
 
-                    <Button
-                        type="text"
-                        icon={<CloseOutlined />}
-                        onClick={onClose}
-                        style={{ color: '#64748b' }}
-                    />
                 </div>
 
                 {deepLink && (
@@ -122,13 +113,16 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
                             icon={<ArrowRightOutlined />}
                             onClick={() => {
                                 onClose();
-                                navigate(deepLink.path);
+                                navigate(deepLink.fallbackPath ?? deepLink.path);
                             }}
                             style={{
                                 background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
                                 borderColor: '#2563eb',
                                 borderRadius: 8,
-                                height: 38
+                                minHeight: 38,
+                                height: 'auto',
+                                maxWidth: '100%',
+                                whiteSpace: 'normal'
                             }}
                         >
                             {deepLink.label}

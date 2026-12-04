@@ -1,19 +1,40 @@
-import { Controller, Post, Get, Body, Param, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
+import { WarehousesService } from './warehouses.service';
 import { CreateInventoryDto } from './create-inventory.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
-import { CostVisible } from '../auth/cost-visibility';
+import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
+import { SalesReturnService } from '../sales/sales-return.service';
+import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
+
+const INVENTORY_RETURN_COST_KEYS = [
+  ...DEFAULT_COST_KEYS,
+  'allocated_cost_total',
+  'reversed_cost_total',
+  'remaining_cost_total',
+  'total_allocated_cost',
+  'total_reversed_cost',
+  'reversed_cost_amount',
+  'sold_unit_cost',
+  'component_unit_cost',
+];
 
 @Controller('inventory')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({ modules: ['INVENTORY', 'FINANCE'] })
 export class InventoryController {
-  constructor(private readonly inventoryService: InventoryService) { }
+  constructor(
+    private readonly inventoryService: InventoryService,
+    @Optional()
+    @Inject(forwardRef(() => SalesReturnService))
+    private readonly salesReturnService?: SalesReturnService,
+    @Optional() private readonly warehousesService?: WarehousesService,
+  ) { }
 
   @Perm('INVENTORY', 'view')
   @Get('history')
@@ -31,6 +52,10 @@ export class InventoryController {
   @RequirePermission('INVENTORY', 'can_create')
   @UsePipes(new ValidationPipe())
   async adjust(@Body() dto: CreateInventoryDto, @Req() req: any) {
+    if (this.warehousesService) {
+      const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse);
+      this.warehousesService.assertWarehouseAllowsItemType(wh, dto.itemType);
+    }
     return this.inventoryService.adjustStock(
       dto.type,
       dto.itemType,
@@ -55,6 +80,14 @@ export class InventoryController {
   @Perm('INVENTORY', 'create')
   @Post('transfer')
   async transfer(@Body() body: any, @Req() req: any) {
+    if (body?.itemType !== 'PRODUCT' && body?.itemType !== 'MATERIAL') {
+      throw new BadRequestException('itemType phải là PRODUCT hoặc MATERIAL');
+    }
+    if (this.warehousesService) {
+      await this.warehousesService.assertActiveWarehouse(body.fromWh);
+      const toWh = await this.warehousesService.assertActiveWarehouse(body.toWh);
+      this.warehousesService.assertWarehouseAllowsItemType(toWh, body.itemType);
+    }
     return this.inventoryService.transferStock(
       body.itemType, body.itemId, body.quantity,
       body.fromWh, body.toWh, body.note,
@@ -168,8 +201,23 @@ export class InventoryController {
 
   @Perm('INVENTORY', 'view')
   @Get('goods-issue/unlinked/:pfoId')
-  async getUnlinkedIssues(@Param('pfoId') pfoId: string) {
-    return this.inventoryService.getUnlinkedIssues(Number(pfoId));
+  async getUnlinkedIssues(
+    @Param('pfoId') pfoId: string,
+    @Query('supplierId') supplierId?: string,
+  ) {
+    let parsedSupplierId: number | undefined;
+    if (supplierId !== undefined) {
+      if (typeof supplierId !== 'string') {
+        throw new BadRequestException('supplierId phải là số nguyên dương');
+      }
+      const trimmed = supplierId.trim();
+      const parsed = Number(trimmed);
+      if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(parsed) || parsed <= 0) {
+        throw new BadRequestException('supplierId phải là số nguyên dương');
+      }
+      parsedSupplierId = parsed;
+    }
+    return this.inventoryService.getUnlinkedIssues(Number(pfoId), parsedSupplierId);
   }
 
   @Perm('INVENTORY', 'create')
@@ -230,5 +278,42 @@ export class InventoryController {
     @Query('endDate') endDate?: string
   ) {
     return this.inventoryService.getSupplierStocks(Number(supplierId), startDate, endDate);
+  }
+
+  // ===========================================
+  // --- SALES RETURNS (NHẬP LẠI HÀNG KHÁCH TRẢ) ---
+  // ===========================================
+
+  @Perm('INVENTORY', 'view')
+  @RequirePermission('INVENTORY', 'can_view')
+  @CostVisible({ modules: ['INVENTORY', 'FINANCE'], keys: INVENTORY_RETURN_COST_KEYS })
+  @Get('sales-returns')
+  async listSalesReturns(
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    if (!this.salesReturnService) return [];
+    return this.salesReturnService.listAll({ status, search });
+  }
+
+  @Perm('INVENTORY', 'update')
+  @RequirePermission('INVENTORY', 'can_update')
+  @CostVisible({ modules: ['INVENTORY', 'FINANCE'], keys: INVENTORY_RETURN_COST_KEYS })
+  @Post('sales-returns/:id/receive')
+  async receiveSalesReturn(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReceiveSalesReturnDto,
+    @Req() req: any,
+  ) {
+    if (!this.salesReturnService) {
+      throw new BadRequestException('SalesReturnService chưa sẵn sàng');
+    }
+    const receiveKey =
+      (req.headers?.['x-client-request-id'] as string) || body?.receive_request_key;
+    return this.salesReturnService.receiveReturn(
+      id,
+      { ...body, receive_request_key: receiveKey },
+      req.user,
+    );
   }
 }

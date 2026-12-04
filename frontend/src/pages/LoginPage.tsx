@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Form, Input, Button, Card, Typography, message, Layout, Modal, Tag, Tooltip } from 'antd';
 import {
   UserOutlined,
@@ -17,10 +18,29 @@ const { Title, Text } = Typography;
 
 const LoginPage: React.FC = () => {
   const [form] = Form.useForm();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [demoModalOpen, setDemoModalOpen] = useState(false);
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
   const isDemo = useDemoMode();
+  const [resetAvailable, setResetAvailable] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get<{ available: boolean }>('/auth/password-reset-availability', { signal: controller.signal })
+      .then(({ data }) => setResetAvailable(data.available))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const prefilledEmail =
+      (location.state as any)?.email ||
+      new URLSearchParams(location.search).get('email');
+    if (prefilledEmail) {
+      form.setFieldsValue({ username: prefilledEmail });
+    }
+  }, [location, form]);
 
   useEffect(() => {
     if (isDemo) {
@@ -145,6 +165,12 @@ const LoginPage: React.FC = () => {
             >
               <Input.Password prefix={<LockOutlined style={{ color: brandColors.navy }} />} placeholder="Mật khẩu" />
             </Form.Item>
+
+            <div style={{ marginBottom: 16, textAlign: 'right' }}>
+              {resetAvailable
+                ? <Link to="/forgot-password">Quên mật khẩu?</Link>
+                : <Text type="secondary">Quên mật khẩu? Liên hệ quản trị.</Text>}
+            </div>
 
             <Form.Item style={{ marginBottom: 12 }}>
               <Button type="primary" htmlType="submit" block loading={loading} style={{ height: 46, fontWeight: 'bold', borderRadius: 8, background: brandColors.navy, borderColor: brandColors.navy }}>

@@ -181,6 +181,7 @@ export class HrService {
             return { message: 'Already checked out today', attendance };
         }
 
+        await this.assertPayrollOpen(attendance.employee_id, attendance.date);
         attendance.check_out = new Date();
 
         // Calculate work hours
@@ -192,8 +193,24 @@ export class HrService {
         return this.attendanceRepo.save(attendance);
     }
 
+    private async assertPayrollOpen(employeeId: number, start: Date | string, end: Date | string = start) {
+        // TypeORM returns date columns as YYYY-MM-DD strings.
+        const monthKey = (date: Date | string) => {
+            if (date instanceof Date) return date.getFullYear() * 12 + date.getMonth() + 1;
+            const [year, month] = date.split('-').map(Number);
+            return year * 12 + month;
+        };
+        const first = monthKey(start);
+        const last = monthKey(end);
+        const paid = await this.payslipRepo.find({ where: { employee_id: employeeId, is_paid: true } });
+        if (paid.some(({ month, year }) => year * 12 + month >= first && year * 12 + month <= last)) {
+            throw new ConflictException('Kỳ lương đã được thanh toán.');
+        }
+    }
+
     async createAttendance(data: Partial<Attendance>) {
-        const attendance = this.attendanceRepo.create(data);
+        const { id, ...fields } = data;
+        const attendance = this.attendanceRepo.create(fields);
         return this.attendanceRepo.save(attendance);
     }
 
@@ -202,11 +219,21 @@ export class HrService {
     }
 
     async updateAttendance(id: number, data: Partial<Attendance>) {
+        const attendance = await this.attendanceRepo.findOne({ where: { id } });
+        if (!attendance) throw new NotFoundException('Không tìm thấy chấm công.');
+        await this.assertPayrollOpen(attendance.employee_id, attendance.date);
+        const employeeId = data.employee_id ?? attendance.employee_id;
+        const date = data.date ?? attendance.date;
+        if (employeeId !== attendance.employee_id || date !== attendance.date) {
+            await this.assertPayrollOpen(employeeId, date);
+        }
         await this.attendanceRepo.update(id, data);
         return this.attendanceRepo.findOne({ where: { id }, relations: ['employee'] });
     }
 
     async deleteAttendance(id: number) {
+        const attendance = await this.attendanceRepo.findOne({ where: { id } });
+        if (attendance) await this.assertPayrollOpen(attendance.employee_id, attendance.date);
         return this.attendanceRepo.delete(id);
     }
 
@@ -237,7 +264,8 @@ export class HrService {
             data.days = Number(data.days);
             if (data.days < 0.5) data.days = 0.5; // Minimum 0.5 day
         }
-        const leave = this.leaveRepo.create(data);
+        const { id, ...fields } = data;
+        const leave = this.leaveRepo.create({ ...fields, status: LeaveStatus.PENDING });
         return this.leaveRepo.save(leave);
     }
 
@@ -245,7 +273,13 @@ export class HrService {
         const leave = await this.leaveRepo.findOne({ where: { id } });
         if (!leave) throw new NotFoundException('Leave request not found');
 
-        leave.status = approved ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
+        await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date);
+        const status = approved ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
+        if (leave.status === status) return leave;
+        if (leave.status !== LeaveStatus.PENDING) {
+            throw new ConflictException('Đơn nghỉ phép đã được xử lý.');
+        }
+        leave.status = status;
         leave.approved_by_id = approverId;
         leave.approved_at = new Date();
         if (!approved && rejectReason) leave.reject_reason = rejectReason;
@@ -254,6 +288,13 @@ export class HrService {
     }
 
     async deleteLeave(id: number) {
+        const leave = await this.leaveRepo.findOne({ where: { id } });
+        if (leave) {
+            if (leave.status !== LeaveStatus.PENDING) {
+                throw new ConflictException('Đơn nghỉ phép đã được xử lý.');
+            }
+            await this.assertPayrollOpen(leave.employee_id, leave.start_date, leave.end_date);
+        }
         return this.leaveRepo.delete(id);
     }
 
@@ -356,6 +397,7 @@ export class HrService {
     }
 
     async createPayslip(data: Partial<Payslip>) {
+        if (data.id != null) await this.assertPayslipEditable(data.id);
         // Fetch employee to check work shift type
         let calcType = AttendanceCalcType.DAILY;
         if (data.employee_id) {
@@ -428,10 +470,17 @@ export class HrService {
         return this.payslipRepo.save(payslip);
     }
 
+    private async assertPayslipEditable(id: number) {
+        const payslip = await this.payslipRepo.findOne({ where: { id } });
+        if (payslip?.is_paid) throw new ConflictException('Phiếu lương đã được thanh toán.');
+        return payslip;
+    }
+
     async updatePayslip(id: number, data: Partial<Payslip>) {
+        const existing = await this.assertPayslipEditable(id);
+        if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
         // Recalculate if salary data changed
         if (data.base_salary || data.actual_work_days) {
-            const existing = await this.payslipRepo.findOne({ where: { id } });
             const merged = { ...existing, ...data };
             return this.createPayslip({ ...merged, id });
         }
@@ -444,6 +493,7 @@ export class HrService {
     }
 
     async deletePayslip(id: number) {
+        await this.assertPayslipEditable(id);
         return this.payslipRepo.delete(id);
     }
 
@@ -554,7 +604,7 @@ export class HrService {
         return this.assessmentRepo.findOne({
             where: { candidate_id: candidateId },
             relations: ['candidate'],
-            order: { created_at: 'DESC' }
+            order: { created_at: 'DESC', id: 'DESC' }
         });
     }
 
@@ -585,19 +635,35 @@ export class HrService {
         return saved;
     }
 
-    async submitAssessment(token: string, answers: any[]) {
+    async submitAssessment(token: string, answers: { question: string; answer_text: string }[]) {
         const candidate = await this.getCandidateByToken(token);
         if (!candidate) throw new NotFoundException('Invalid token');
 
         const assessment = await this.getAssessmentByCandidate(candidate.id);
         if (!assessment) throw new NotFoundException('No pending assessment found');
 
-        assessment.answers_json = answers;
-        assessment.status = AssessmentStatus.SUBMITTED;
-        assessment.submitted_at = new Date();
-        await this.assessmentRepo.save(assessment);
+        if (assessment.status !== AssessmentStatus.PENDING) {
+            throw new ConflictException('Assessment is no longer pending');
+        }
+        const questions = assessment.questions_json;
+        if (!Array.isArray(questions) || answers.length !== questions.length ||
+            questions.some((question, index) => question?.question !== answers[index].question)) {
+            throw new BadRequestException('Answers must match the assessment questions');
+        }
+        const submission = await this.assessmentRepo.update({
+            id: assessment.id,
+            candidate_id: candidate.id,
+            status: AssessmentStatus.PENDING,
+        }, {
+            answers_json: answers,
+            status: AssessmentStatus.SUBMITTED,
+            submitted_at: new Date(),
+        });
+        if (submission.affected !== 1) {
+            throw new ConflictException('Assessment is no longer pending');
+        }
 
-        return this.evaluateAssessment(assessment.id); // Auto evaluate after submit
+        return { success: true, status: AssessmentStatus.SUBMITTED };
     }
 
     async evaluateAssessment(assessmentId: number) {
@@ -607,6 +673,14 @@ export class HrService {
         });
 
         if (!assessment) throw new NotFoundException('Assessment not found');
+        if (assessment.status === AssessmentStatus.PENDING) {
+            throw new ConflictException('Assessment has not been submitted');
+        }
+
+        if (!this.aiService) {
+            this.logger.debug('AI service not available, skipping evaluateAssessment');
+            return assessment;
+        }
 
         const job = assessment.candidate.job_post;
 
@@ -628,30 +702,47 @@ You MUST return ONLY a valid JSON object in this structure:
 }
 `;
 
-        if (!this.aiService) {
-            this.logger.debug('AI service not available, skipping evaluateAssessment');
-            return;
-        }
-
         const feedback = await this.aiService.evaluateAssessment(prompt);
-        
         if (feedback) {
+            await this.assessmentRepo.update(assessmentId, { ai_feedback: feedback });
             assessment.ai_feedback = feedback;
-            assessment.status = AssessmentStatus.EVALUATED;
-            await this.assessmentRepo.save(assessment);
-
-            const score = feedback?.score;
-            if (score !== undefined) {
-                // AI evaluation only stores score and marks as ASSESSED (pending HR review).
-                // AI NEVER autonomously schedules interviews or rejects candidates.
-                await this.candidateRepo.update(assessment.candidate_id, {
-                    overall_score: score,
-                    status: CandidateStatus.ASSESSED
-                });
-            }
         }
-        
         return assessment;
+    }
+
+    async confirmAssessment(assessmentId: number, score: number) {
+        if (!Number.isFinite(score) || score < 0 || score > 10) {
+            throw new BadRequestException('Official score must be a number between 0 and 10');
+        }
+        return this.assessmentRepo.manager.transaction(async manager => {
+            const assessments = manager.getRepository(Assessment);
+            const candidates = manager.getRepository(Candidate);
+            const assessment = await assessments.findOneBy({ id: assessmentId });
+            if (!assessment) throw new NotFoundException('Assessment not found');
+
+            const latest = await assessments.findOne({
+                where: { candidate_id: assessment.candidate_id },
+                order: { created_at: 'DESC', id: 'DESC' },
+            });
+            if (latest?.id !== assessmentId) {
+                throw new ConflictException('Only the latest assessment can be confirmed');
+            }
+            const confirmed = await assessments.update(
+                { id: assessmentId, status: AssessmentStatus.SUBMITTED },
+                { status: AssessmentStatus.EVALUATED },
+            );
+            if (confirmed.affected !== 1) {
+                throw new ConflictException('Assessment is no longer awaiting confirmation');
+            }
+            const updated = await candidates.update(
+                { id: assessment.candidate_id, status: CandidateStatus.ASSESSMENT_SENT },
+                { overall_score: score, status: CandidateStatus.ASSESSED },
+            );
+            if (updated.affected !== 1) {
+                throw new ConflictException('Candidate is no longer awaiting assessment');
+            }
+            return assessments.findOne({ where: { id: assessmentId }, relations: ['candidate'] });
+        });
     }
 
     async approveInterview(assessmentId: number, user: any, scheduleData?: any) {
@@ -688,10 +779,10 @@ You MUST return ONLY a valid JSON object in this structure:
 
         // Notify candidate of the scheduled interview
         const portalUrl = this.getCandidatePortalUrl(assessment.candidate.portal_token);
-        const score = assessment.candidate.overall_score ?? assessment.ai_feedback?.score ?? 0;
+        const score = assessment.candidate.overall_score;
         const html = `
             <h2>Chúc mừng ${assessment.candidate.name},</h2>
-            <p>Bài đánh giá của bạn (Điểm: ${score}/10) đã đạt yêu cầu!</p>
+            <p>Bài đánh giá của bạn${score == null ? '' : ` (Điểm: ${score}/10)`} đã đạt yêu cầu!</p>
             <p>Chúng tôi đã lên lịch phỏng vấn vào lúc <strong>${scheduledDate.toLocaleString('vi-VN')}</strong>.</p>
             <p>Vui lòng truy cập Portal Ứng Viên để xem chi tiết lịch hẹn phỏng vấn.</p>
             <a href="${portalUrl}" style="padding:10px 20px; background:#0056b3; color:white; text-decoration:none; border-radius:5px; display:inline-block; margin-top:10px;">Xem lịch phỏng vấn</a>
@@ -734,17 +825,12 @@ You MUST return ONLY a valid JSON object in this structure:
             status: CandidateStatus.REJECTED
         });
 
-        const feedback = assessment.ai_feedback;
-        const score = assessment.candidate.overall_score ?? feedback?.score ?? 0;
-        const pros = (feedback?.pros || []).map((p: string) => `<li>${p}</li>`).join('');
-        const cons = (feedback?.cons || []).map((c: string) => `<li>${c}</li>`).join('');
+        const score = assessment.candidate.overall_score;
 
         const html = `
             <h2>Chào ${assessment.candidate.name},</h2>
             <p>Cảm ơn bạn đã hoàn thành bài đánh giá năng lực tại ERP4U.</p>
-            <p>Sau khi xem xét kỹ lưỡng, kết quả bài test của bạn (Điểm: <strong>${score}/10</strong>) chưa đạt yêu cầu cho vị trí này.</p>
-            ${pros ? `<p><strong>Điểm mạnh:</strong></p><ul>${pros}</ul>` : ''}
-            ${cons ? `<p><strong>Cần cải thiện:</strong></p><ul>${cons}</ul>` : ''}
+            <p>Sau khi xem xét kỹ lưỡng, kết quả bài test của bạn${score == null ? '' : ` (Điểm: <strong>${score}/10</strong>)`} chưa đạt yêu cầu cho vị trí này.</p>
             <p>Chúng tôi hy vọng sẽ có cơ hội hợp tác cùng bạn trong tương lai. ERP4U luôn chào đón bạn ứng tuyển lại các vị trí phù hợp khác.</p>
             <p style="color:#888; font-size:12px; margin-top:20px;">Trân trọng,<br/>Phòng Nhân sự — ERP4U</p>
         `;
@@ -785,7 +871,15 @@ You MUST return ONLY a valid JSON object in this structure:
 
         return this.aiService.generateRecruitmentQuestions(
             candidate.job_post?.description || '',
-            candidate.cv_url || ''
+            candidate.cv_url || '',
+            {
+                name: candidate.name,
+                phone: candidate.phone || undefined,
+                email: candidate.email || undefined,
+                address: typeof candidate.extra_info?.address === 'string' ? candidate.extra_info.address : undefined,
+                cccd: typeof candidate.extra_info?.cccd === 'string' ? candidate.extra_info.cccd : undefined,
+                dateOfBirth: typeof candidate.extra_info?.date_of_birth === 'string' ? candidate.extra_info.date_of_birth : undefined,
+            },
         );
     }
 
@@ -797,6 +891,8 @@ You MUST return ONLY a valid JSON object in this structure:
     }
 
     async createInterview(data: Partial<Interview>) {
+        if (data?.candidate_id == null) throw new BadRequestException('candidate_id is required');
+
         const interview = this.interviewRepo.create(data);
         await this.candidateRepo.update(data.candidate_id, { status: CandidateStatus.INTERVIEW_SCHEDULED });
         const saved = await this.interviewRepo.save(interview);
@@ -949,14 +1045,17 @@ You MUST return ONLY a valid JSON object in this structure:
     }
 
     async submitEmployeeReview(id: number, answers: any) {
-        const review = await this.employeeReviewRepo.findOne({ where: { id }, relations: ['reviewee'] });
+        const review = await this.employeeReviewRepo.findOne({ where: { id }, relations: ['reviewee', 'campaign'] });
         if (!review) throw new NotFoundException('Review not found');
+        if (review.status === ReviewStatus.SUBMITTED || review.campaign?.status !== CampaignStatus.ACTIVE) {
+            throw new ConflictException('Bài đánh giá đã nộp hoặc chiến dịch chưa mở.');
+        }
 
         review.answers_json = answers;
         review.status = ReviewStatus.SUBMITTED;
         review.submitted_at = new Date();
 
-        // Use AI to generate feedback
+        // Submission is a user action; AI only supplies optional feedback.
         const isSelf = review.reviewer_id === review.reviewee_id;
         const prompt = `
         Bạn là một chuyên gia Nhân sự. Dựa vào các câu hỏi và câu trả lời đánh giá 360 độ sau đây của nhân viên ${review.reviewee.full_name} (${isSelf ? 'Tự đánh giá' : 'Đồng nghiệp đánh giá'}), hãy đưa ra:
@@ -971,15 +1070,17 @@ You MUST return ONLY a valid JSON object in this structure:
 
         if (!this.aiService) {
             this.logger.debug('AI service not available, using default review feedback');
-            review.ai_feedback = "Đã ghi nhận kết quả đánh giá.";
+            review.ai_feedback = 'Đã ghi nhận kết quả đánh giá.';
             return this.employeeReviewRepo.save(review);
         }
 
         try {
             const result = await this.aiService.evaluateAssessment(prompt);
-            review.ai_feedback = result?.feedback_markdown || "Đã ghi nhận kết quả đánh giá.";
+            review.ai_feedback = typeof result?.feedback_markdown === 'string' && result.feedback_markdown
+                ? result.feedback_markdown
+                : 'Đã ghi nhận kết quả đánh giá.';
         } catch (e) {
-            review.ai_feedback = "Đã ghi nhận kết quả đánh giá.";
+            review.ai_feedback = 'Đã ghi nhận kết quả đánh giá.';
         }
 
         return this.employeeReviewRepo.save(review);

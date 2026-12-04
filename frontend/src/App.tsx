@@ -1,5 +1,6 @@
+/// <reference types="vite/client" />
 // ERP4U Frontend Application
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Layout, Menu, theme, Button, Avatar, Dropdown, Modal, Form, Input, message, Alert, ConfigProvider } from 'antd';
 import { antdTheme, brandColors } from './theme/brand';
 import type { MenuProps } from 'antd';
@@ -15,6 +16,7 @@ import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
+import { isPublicAppRoute, readAppSession } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
 import PackageLockedPage from './pages/PackageLockedPage';
@@ -27,6 +29,8 @@ import LoadingDisplay from './components/LoadingDisplay';
 import CopilotPanel from './components/copilot/CopilotPanel';
 import AnnouncementBanner from './components/common/AnnouncementBanner'; // <--- Import Announcement Banner
 import { LanguageSwitcher } from './components/common/LanguageSwitcher';
+import { hasPermission } from './utils/permissions';
+import { allowedImportTypes } from './utils/importPermissions';
 
 ConfigProvider.config({
     holderRender: (children) => <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>,
@@ -60,7 +64,12 @@ const PriceListsPage = React.lazy(() => import('./pages/PriceListPage'));
 const UsersPage = React.lazy(() => import('./pages/UsersPage'));
 const UserGroupsPage = React.lazy(() => import('./pages/UserGroupsPage'));
 const LoginPage = React.lazy(() => import('./pages/LoginPage'));
+const PasswordResetPage = React.lazy(() => import('./pages/PasswordResetPage'));
+const ActivatePage = React.lazy(() => import('./pages/ActivatePage'));
 const InventoryPage = React.lazy(() => import('./pages/InventoryPage'));
+const WarehousesPage = React.lazy(() => import('./pages/inventory/WarehousesPage'));
+const OpeningStockPage = React.lazy(() => import('./pages/inventory/OpeningStockPage'));
+const StocktakePage = React.lazy(() => import('./pages/inventory/StocktakePage'));
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
 const DeliveriesManagementPage = React.lazy(() => import('./pages/DeliveriesManagementPage'));
 const FinancePage = React.lazy(() => import('./pages/FinancePage'));
@@ -70,7 +79,10 @@ const SalesPage = React.lazy(() => import('./pages/SalesPage'));
 const PosPage = React.lazy(() => import('./pages/PosPage')); // <--- MỚI
 const BodFollowUpPage = React.lazy(() => import('./pages/sales/BodFollowUpPage'));
 const HelpPage = React.lazy(() => import('./pages/HelpPage'));
-const DocsPage = React.lazy(() => import('./pages/DocsPage'));
+const ContextHelpButton = React.lazy(() => import('./components/help/ContextHelpButton'));
+const DocsPage = import.meta.env.DEV
+    ? React.lazy(() => import('./pages/DocsPage'))
+    : null;
 const SystemSettingsPage = React.lazy(() => import('./pages/SystemSettingsPage'));
 const ActivityLogPage = React.lazy(() => import('./pages/ActivityLogPage'));
 const DashboardPage = React.lazy(() => import('./pages/DashboardPage')); // <--- Import Dashboard
@@ -130,7 +142,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
     // Fetch alert summary for menu badge
     useEffect(() => {
-        if (!isAuthenticated || !isEnabled(PackageKey.AI)) return;
+        if (!isAuthenticated || (typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname)) || !isEnabled(PackageKey.AI)) return;
         const fetchAlertSummary = () => {
             api.get('/alerts/summary')
                 .then((res) => {
@@ -168,10 +180,13 @@ const AppShell: React.FC<AppShellProps> = ({
 
     const handleChangePass = async (values: any) => {
         try {
-            await api.post(`/users/${currentUser?.id}/change-password`, {
+            const res = await api.post(`/users/${currentUser?.id}/change-password`, {
                 current_password: values.current_password,
                 password: values.password,
             });
+            if (res?.data?.access_token) {
+                localStorage.setItem('token', res.data.access_token);
+            }
             message.success('Đổi mật khẩu thành công');
             setIsChangePassOpen(false);
             passForm.resetFields();
@@ -183,15 +198,14 @@ const AppShell: React.FC<AppShellProps> = ({
     // Mobile Logic
     const isMobile = useMobile();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const mobileMenuTrigger = useRef<HTMLButtonElement>(null);
 
     // Check Token & Load Permissions
     useEffect(() => {
-        const token = localStorage.getItem('token');
-        const userStr = localStorage.getItem('user');
-
-        if (token && userStr) {
+        const session = readAppSession(window.location.pathname, localStorage);
+        if (session) {
             try {
-                const user = JSON.parse(userStr);
+                const user = JSON.parse(session.user);
                 setIsAuthenticated(true);
                 setCurrentUser(user);
                 const perms = user.permissions || [];
@@ -228,11 +242,10 @@ const AppShell: React.FC<AppShellProps> = ({
     };
 
     const hasPerm = (moduleCode: string) => {
-        if (currentUser?.username === 'admin') return true;
-        const p = permissions.find((perm: any) => perm.module_code === moduleCode);
-        return !!(p && (p.can_view === true || p.can_view === 1));
+        return hasPermission(currentUser, moduleCode, 'view');
     };
 
+    const canImport = allowedImportTypes(module => hasPermission(currentUser, module, 'create')).length > 0;
     const menuItems = useMemo(() => {
         const items: MenuItem[] = [];
 
@@ -316,7 +329,7 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 3. Nhập liệu
-        if (hasPerm('PRODUCT') || hasPerm('INVENTORY') || hasPerm('SALES')) {
+        if (canImport && isRouteEnabled('/upload')) {
             items.push(getItem(<Link to="/upload">Nhập liệu (Excel)</Link>, 'upload', <CloudUploadOutlined />));
         }
 
@@ -327,6 +340,9 @@ const AppShell: React.FC<AppShellProps> = ({
             if (isRouteEnabled('/suppliers')) invChildren.push(getItem(<Link to="/suppliers">Nhà cung cấp (NPL)</Link>, 'supp'));
             if (isRouteEnabled('/manufacturers')) invChildren.push(getItem(<Link to="/manufacturers">Nhà gia công</Link>, 'manu'));
             if (isRouteEnabled('/inventory')) invChildren.push(getItem(<Link to="/inventory">Nhập xuất kho</Link>, '4'));
+            if (isRouteEnabled('/inventory/warehouses')) invChildren.push(getItem(<Link to="/inventory/warehouses">Danh mục kho</Link>, 'inv_warehouses'));
+            if (isRouteEnabled('/inventory/opening-stock')) invChildren.push(getItem(<Link to="/inventory/opening-stock">Tồn đầu kỳ</Link>, 'inv_opening_stock'));
+            if (isRouteEnabled('/inventory/stocktake')) invChildren.push(getItem(<Link to="/inventory/stocktake">Kiểm kê kho</Link>, 'inv_stocktake'));
             if (isRouteEnabled('/inventory/samples')) invChildren.push(getItem(<Link to="/inventory/samples">Kho hàng mẫu</Link>, 'inv_samples'));
             if (isRouteEnabled('/inventory/deliveries')) invChildren.push(getItem(<Link to="/inventory/deliveries">Giao nhận</Link>, 'inv_deliveries'));
             if (invChildren.length > 0) {
@@ -391,11 +407,11 @@ const AppShell: React.FC<AppShellProps> = ({
         // 8. Công việc & Hướng dẫn
         if (isAuthenticated) {
             items.push(getItem(<Link to="/workspace">Công việc chung</Link>, '/workspace', <CalendarOutlined />)); // <--- Unified Menu
-            if (isRouteEnabled('/projects')) {
+            if (hasPerm('PROJECTS') && isRouteEnabled('/projects')) {
                 items.push(getItem(<Link to="/projects">Quản lý Dự án</Link>, '/projects', <FolderOutlined />));
             }
             items.push(getItem(<Link to="/help">Hướng dẫn sử dụng</Link>, '/help', <QuestionCircleOutlined />));
-            if (currentUser?.username === 'admin') {
+            if (import.meta.env.DEV) {
                 items.push(getItem(<Link to="/docs">Dev Docs (Technical)</Link>, '/docs', <CodeOutlined />));
             }
             items.push(getItem(<Link to="/profile">Hồ sơ cá nhân</Link>, '/profile', <UserOutlined />));
@@ -460,7 +476,7 @@ const AppShell: React.FC<AppShellProps> = ({
                 );
             }
 
-            if (currentUser?.username === 'admin') {
+            if (hasPermission(currentUser, 'SYSTEM', 'view')) {
                 systemChildren.push(
                     getItem(<Link to="/system/rbac">🛡️ Nhật ký RBAC</Link>, 'sys_rbac', <SafetyCertificateOutlined />)
                 );
@@ -499,6 +515,9 @@ const AppShell: React.FC<AppShellProps> = ({
             )}
             <Routes>
                 <Route path="/login" element={!isAuthenticated ? <LoginPage /> : <Navigate to="/" />} />
+                <Route path="/forgot-password" element={<PasswordResetPage key="forgot" mode="forgot" />} />
+                <Route path="/reset-password" element={<PasswordResetPage key="reset" mode="reset" />} />
+                <Route path="/activate" element={<ActivatePage />} />
                 <Route path="/portal/quote/:uuid" element={<PortalQuotePage />} />
                 <Route path="/portal/po/:uuid" element={<PortalPurchasePage />} />
                 <Route path="/portal/recruitment/:token" element={<PortalRecruitmentPage />} />
@@ -528,6 +547,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                     title={<span style={{ fontWeight: 'bold', color: brandColors.navy }}>ERP4U</span>}
                                     placement="left"
                                     onClose={() => setMobileMenuOpen(false)}
+                                    afterOpenChange={open => {
+                                        if (!open) mobileMenuTrigger.current?.focus();
+                                    }}
                                     open={mobileMenuOpen}
                                     bodyStyle={{ padding: 0 }}
                                     width={260}
@@ -545,7 +567,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                 <Header style={{ padding: '0 24px', background: colorBgContainer, borderBottom: '1px solid rgba(39, 47, 114, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     {/* MOBILE BURGER TRIGGER */}
                                     {isMobile ? (
-                                        <Button type="text" icon={<MenuOutlined />} onClick={() => setMobileMenuOpen(true)} style={{ fontSize: '18px', width: 46, height: 46 }} />
+                                        <Button ref={mobileMenuTrigger} type="text" icon={<MenuOutlined />}
+                                            aria-label="Mở menu điều hướng" aria-expanded={mobileMenuOpen}
+                                            onClick={() => setMobileMenuOpen(true)} style={{ fontSize: '18px', width: 46, height: 46 }} />
                                     ) : (
                                         <div /> // Spacer if needed or just justify-end
                                     )}
@@ -556,6 +580,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                         <LanguageSwitcher />
                                         <div style={{ width: 10 }} />
                                         <HeaderNotifications />
+                                        <React.Suspense fallback={null}>
+                                            <ContextHelpButton user={currentUser} />
+                                        </React.Suspense>
                                         <div style={{ width: 20 }} />
                                         <Dropdown overlay={userMenu}>
                                             <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -574,7 +601,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     <Route path="/alerts" element={renderRoute('/alerts', <AlertsPage />)} />
                                                 )}
 
-                                                {(hasPerm('PRODUCT') || hasPerm('INVENTORY') || hasPerm('SALES')) && <Route path="/upload" element={renderRoute('/upload', <UploadPage />)} />}
+                                                {canImport && <Route path="/upload" element={renderRoute('/upload', <UploadPage />)} />}
 
                                                 {hasPerm('PRODUCT') && (
                                                     <>
@@ -592,6 +619,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/suppliers" element={renderRoute('/suppliers', <SuppliersPage />)} />
                                                         <Route path="/manufacturers" element={renderRoute('/manufacturers', <ManufacturersPage />)} />
                                                         <Route path="/inventory" element={renderRoute('/inventory', <InventoryPage />)} />
+                                                        <Route path="/inventory/warehouses" element={renderRoute('/inventory/warehouses', <WarehousesPage />)} />
+                                                        <Route path="/inventory/opening-stock" element={renderRoute('/inventory/opening-stock', <OpeningStockPage />)} />
+                                                        <Route path="/inventory/stocktake" element={renderRoute('/inventory/stocktake', <StocktakePage />)} />
                                                         <Route path="/inventory/samples" element={renderRoute('/inventory/samples', <SampleInventoryPage />)} />
                                                         <Route path="/inventory/deliveries" element={renderRoute('/inventory/deliveries', <DeliveriesManagementPage />)} />
                                                     </>
@@ -639,10 +669,12 @@ const AppShell: React.FC<AppShellProps> = ({
                                                 <Route path="/workspace" element={renderRoute('/workspace', <WorkSpacePage />)} />
                                                 <Route path="/tasks" element={renderRoute('/tasks', <TasksPage />)} />
                                                 <Route path="/workspace/discussions/:id" element={renderRoute('/workspace/discussions/:id', <DiscussionDetailPage />)} />
-                                                <Route path="/projects" element={renderRoute('/projects', <ProjectsPage />)} />
-                                                <Route path="/projects/:id" element={renderRoute('/projects/:id', <ProjectDetailPage />)} />
-                                                <Route path="/help" element={renderRoute('/help', <HelpPage />)} />
-                                                {currentUser?.username === 'admin' && (
+                                                {hasPerm('PROJECTS') && <>
+                                                    <Route path="/projects" element={renderRoute('/projects', <ProjectsPage />)} />
+                                                    <Route path="/projects/:id" element={renderRoute('/projects/:id', <ProjectDetailPage />)} />
+                                                </>}
+                                                <Route path="/help/:articleId?" element={renderRoute('/help', <HelpPage user={currentUser} />)} />
+                                                {import.meta.env.DEV && DocsPage && (
                                                     <Route path="/docs" element={renderRoute('/docs', <DocsPage />)} />
                                                 )}
                                                 <Route path="/profile" element={renderRoute('/profile', <ProfilePage />)} />
@@ -677,7 +709,7 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/announcements" element={renderRoute('/announcements', <AnnouncementsPage />)} />
                                                         <Route path="/system/logs" element={renderRoute('/system/logs', <ActivityLogPage />)} /> {/* <--- Activity Log Route */}
                                                         <Route path="/ai-dashboard" element={renderRoute('/ai-dashboard', <AiDashboardPage />)} />
-                                                        {currentUser?.username === 'admin' && (
+                                                        {hasPermission(currentUser, 'SYSTEM', 'view') && (
                                                             <Route path="/system/rbac" element={renderRoute('/system/rbac', <RbacLogPage />)} />
                                                         )}
                                                     </>
@@ -725,9 +757,15 @@ const AppShell: React.FC<AppShellProps> = ({
                     <Form.Item
                         name="password"
                         label="Mật khẩu mới"
+                        extra="Ít nhất 8 ký tự, tối đa 72 byte UTF-8."
                         rules={[
                             { required: true, message: 'Vui lòng nhập mật khẩu mới' },
                             { min: 8, message: 'Mật khẩu mới phải có ít nhất 8 ký tự' },
+                            {
+                                validator: (_, value: string | undefined) => !value || new TextEncoder().encode(value).length <= 72
+                                    ? Promise.resolve()
+                                    : Promise.reject(new Error('Mật khẩu mới không được vượt quá 72 byte UTF-8.')),
+                            },
                         ]}
                     >
                         <Input.Password placeholder="Nhập mật khẩu mới (tối thiểu 8 ký tự)..." />
@@ -739,21 +777,28 @@ const AppShell: React.FC<AppShellProps> = ({
 };
 
 const App: React.FC = () => {
-    // Initialize state synchronously to prevent route redirects on first render
-    const initialToken = localStorage.getItem('token');
-    const initialUserStr = localStorage.getItem('user');
-    const initialUser = initialUserStr ? JSON.parse(initialUserStr) : null;
+    const isPublicRoute = typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname);
+    // Initialize state synchronously from non-public sessions to prevent redirects on first render
+    const initialSession = typeof window !== 'undefined'
+        ? readAppSession(window.location.pathname, localStorage)
+        : null;
+    let initialUser: any = null;
+    if (initialSession) {
+        try {
+            initialUser = JSON.parse(initialSession.user);
+        } catch {
+            initialUser = null;
+        }
+    }
 
-    const [isAuthenticated, setIsAuthenticated] = useState(!!(initialToken && initialUser));
+    const [isAuthenticated, setIsAuthenticated] = useState(Boolean(initialUser));
     const [currentUser, setCurrentUser] = useState<any>(initialUser);
     const [permissions, setPermissions] = useState<any[]>(initialUser?.permissions || []);
 
-    const isPublicPortal = typeof window !== 'undefined' && window.location.pathname.startsWith('/portal/');
-
     return (
         <ConfigProvider theme={antdTheme}>
-            <EntitlementsProvider enabled={isAuthenticated && !isPublicPortal}>
-                <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicPortal}>
+            <EntitlementsProvider enabled={isAuthenticated && !isPublicRoute}>
+                <SubscriptionProvider isAuthenticated={isAuthenticated && !isPublicRoute}>
                     <AppShell
                         isAuthenticated={isAuthenticated}
                         setIsAuthenticated={setIsAuthenticated}

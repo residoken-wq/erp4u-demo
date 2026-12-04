@@ -6,6 +6,7 @@ import { GroupPermission } from '../../users/entities/group-permission.entity';
 import { TenantContext } from '../../common/tenancy/tenant-context';
 
 describe('PermissionCacheService (Multi-Tenant Cache)', () => {
+  let module: TestingModule;
   let service: PermissionCacheService;
   let permRepo: jest.Mocked<Repository<GroupPermission>>;
 
@@ -14,7 +15,7 @@ describe('PermissionCacheService (Multi-Tenant Cache)', () => {
       find: jest.fn(),
     } as any;
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         PermissionCacheService,
         {
@@ -27,8 +28,9 @@ describe('PermissionCacheService (Multi-Tenant Cache)', () => {
     service = module.get<PermissionCacheService>(PermissionCacheService);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     service.clearAll();
+    await module.close();
   });
 
   it('isolates cache entries by tenantId:groupId', async () => {

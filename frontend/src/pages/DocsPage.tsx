@@ -164,9 +164,9 @@ COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
                         <Card title="🔔 Real-time Notifications (Firebase)" style={{ marginBottom: 16 }}>
                             <Paragraph>
                                 <b>Backend:</b> <code>src/firebase/firebase.service.ts</code> - Firebase Admin SDK<br />
-                                <b>Frontend:</b> <code>src/utils/firebaseConfig.ts</code> + <code>HeaderNotifications.tsx</code><br />
-                                <b>Flow:</b> Backend writes to Firebase RTDB → Frontend subscribes with onValue()<br />
-                                <b>Fallback:</b> Polling every 30s if Firebase unavailable
+                                <b>Frontend:</b> <code>HeaderNotifications.tsx</code> (SSE / Polling fallback)<br />
+                                <b>Flow:</b> Real-time updates delivered via SSE / Polling fallback<br />
+                                <b>Fallback:</b> Polling every 30s if stream unavailable
                             </Paragraph>
                         </Card>
 
@@ -262,7 +262,7 @@ COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
                             <li><code>src/pages/</code>: Main pages (SalesPage, TasksPage, HRPage...)</li>
                             <li><code>src/components/</code>: Reusable components</li>
                             <li><code>src/utils/api.ts</code>: Axios instance with Auth interceptor</li>
-                            <li><code>src/utils/firebaseConfig.ts</code>: Firebase client config</li>
+                            <li><code>src/utils/permissions.ts</code>: RBAC permission helper</li>
                             <li><code>src/hooks/</code>: Custom hooks (useMobile, etc.)</li>
                         </ul>
 
@@ -309,11 +309,11 @@ DB_HOST=postgres_erp4u
 JWT_SECRET=super_secret_key`}
                         </pre>
 
-                        <Title level={4}>4. Firebase Setup</Title>
+                        <Title level={4}>4. Firebase Setup (Backend)</Title>
                         <ul>
                             <li>Place <code>firebase-service-account.json</code> in <code>src/firebase/</code></li>
                             <li>Ensure it's in <code>.gitignore</code></li>
-                            <li>Frontend: Set config in <code>firebaseConfig.ts</code></li>
+                            <li>Client: Notifications consume backend events (SSE / Polling)</li>
                         </ul>
                     </div>
                 );

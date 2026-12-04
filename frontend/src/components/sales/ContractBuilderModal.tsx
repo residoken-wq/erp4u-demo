@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import SafeHtml from '../common/SafeHtml';
 import { Modal, Form, Select, Button, Checkbox, Row, Col, Input, Divider, Card, AutoComplete, message, Spin } from 'antd';
@@ -143,18 +144,12 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     }, [open, initialData, templates]);
 
     const extractVarsFromTemplate = (content: string) => {
-        const matches = content.match(/\{\{([^\}]+)\}\}/g);
-        let extractedVars: string[] = [];
-        if (matches) {
-            extractedVars = matches.map((m: string) => m.replace('{{', '').replace('}}', '').trim());
-            extractedVars = [...new Set(extractedVars)]; // unique
-            extractedVars = extractedVars.filter(v => !BUILT_IN_VARS.includes(v)); // Keep only custom
-        }
+        const matches = content.matchAll(/\{\{([^}]+)\}\}/g);
+        const templateVars = new Set(Array.from(matches, match => match[1].trim()));
+        const extractedVars = [...templateVars].filter(key => !BUILT_IN_VARS.includes(key));
         setCustomVariables(extractedVars);
-
-        // Detect which text_content vars are in template
-        const allVarsInTemplate = matches ? matches.map((m: string) => m.replace('{{', '').replace('}}', '').trim()) : [];
-        setActiveTextContentVars(TEXT_CONTENT_KEYS.filter(k => allVarsInTemplate.includes(k)));
+        setActiveTextContentVars(TEXT_CONTENT_KEYS.filter(key => templateVars.has(key)));
+        return extractedVars;
     };
 
     const suggestions = useMemo(() => {
@@ -243,7 +238,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
         let content = template.content;
 
-        extractVarsFromTemplate(content);
+        const extractedVars = extractVarsFromTemplate(content);
 
         const data: any = {
             customer_name: initialData.customer?.name || '...',
@@ -451,7 +446,9 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
         setPreviewHtml(content);
     };
 
+    const { canCreate, canUpdate } = usePermission('SALES');
     const handleSave = async (createVersion: boolean = false) => {
+        if (!canUpdate || (createVersion && !canCreate)) return;
         try {
             setSaving(true);
             const values = form.getFieldsValue();
@@ -593,12 +590,12 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             footer={[
                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }} key="footer-group">
                     <div>
-                        <Button key="save_draft" type="default" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving}>
+                        {canUpdate && <Button key="save_draft" type="default" icon={<SaveOutlined />} onClick={() => handleSave(false)} loading={saving}>
                             Lưu Bản Nháp
-                        </Button>
-                        <Button key="save_version" type="dashed" icon={<FileSyncOutlined />} onClick={() => handleSave(true)} loading={saving} style={{ marginLeft: 8 }}>
+                        </Button>}
+                        {canUpdate && canCreate && <Button key="save_version" type="dashed" icon={<FileSyncOutlined />} onClick={() => handleSave(true)} loading={saving} style={{ marginLeft: 8 }}>
                             Lưu & Tạo Version
-                        </Button>
+                        </Button>}
                     </div>
                     <div>
                         <Button key="cancel" onClick={onCancel}>Đóng</Button>

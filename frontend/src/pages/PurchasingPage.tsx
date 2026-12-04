@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Card, Tabs, Space, Tooltip, Popconfirm, message, Modal, Descriptions, Divider, Input, Statistic, Row, Col, InputNumber, Select, DatePicker, Form, Alert, AutoComplete, Checkbox } from 'antd';
-import { ReloadOutlined, EyeOutlined, DeleteOutlined, SendOutlined, CheckCircleOutlined, ShopOutlined, ScissorOutlined, PrinterOutlined, SearchOutlined, DollarOutlined, CarOutlined, LinkOutlined, ImportOutlined, FileExcelOutlined } from '@ant-design/icons';
+import { ReloadOutlined, EyeOutlined, DeleteOutlined, SendOutlined, CheckCircleOutlined, ShopOutlined, ScissorOutlined, PrinterOutlined, SearchOutlined, DollarOutlined, CarOutlined, LinkOutlined, ImportOutlined, FileExcelOutlined, RollbackOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
@@ -8,6 +8,9 @@ import usePermission from '../hooks/usePermission';
 import OutsourcingMaterialIssueModal from '../components/purchasing/OutsourcingMaterialIssueModal';
 import POPayments from '../components/purchasing/POPayments';
 import POBtpTab from '../components/purchasing/POBtpTab';
+import CreatePurchaseReturnModal from '../components/purchasing/CreatePurchaseReturnModal';
+import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
+import { getVendorReturnBlockReason } from '../utils/stateGuards';
 import { handlePrintPO } from '../utils/printPurchasingTemplate';
 import { exportPOToExcel } from '../utils/exportPOToExcel';
 import useAiDraft from '../hooks/useAiDraft';
@@ -28,7 +31,10 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
-    const { canView: canViewDesign } = usePermission('DESIGN');
+    const { canView: canViewFinance } = usePermission('FINANCE');
+    const { canCreate: canCreateInventory, canView: canViewInventory } = usePermission('INVENTORY');
+    // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
+    const { canView: canViewDesign } = usePermission('PRODUCT');
 
     const [isAiDraftModalOpen, setIsAiDraftModalOpen] = useState(false);
     const [aiDraftData, setAiDraftData] = useState<any>(null);
@@ -97,6 +103,19 @@ const PurchasingPage: React.FC = () => {
     const [poReceipts, setPoReceipts] = useState<any[]>([]); // PNK history
     const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
     const [issueModalPO, setIssueModalPO] = useState<any>(null);
+    const [poReturnableInfo, setPoReturnableInfo] = useState<any>(null);
+    const [isCreateReturnOpen, setIsCreateReturnOpen] = useState(false);
+    const [returnReceiptId, setReturnReceiptId] = useState<number | null>(null);
+    const [poReturnRefresh, setPoReturnRefresh] = useState(0);
+
+    const loadPoReturnable = async (poId: number) => {
+        try {
+            const res = await api.get(`/inventory/purchase-returns/returnable/po/${poId}`);
+            setPoReturnableInfo(res.data);
+        } catch {
+            setPoReturnableInfo(null);
+        }
+    };
 
     const fetchData = async () => {
         setLoading(true);
@@ -120,11 +139,15 @@ const PurchasingPage: React.FC = () => {
 
     const handleStatusChange = async (id: number, status: string) => {
         try {
-            await api.put(`/purchasing/${id}/status`, { status });
-            message.success('Cập nhật trạng thái thành công');
+            await api.put(`/purchasing/${id}`, { status });
+            message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
             fetchData();
+            fetchRequirements();
             if (currentPO && currentPO.id === id) setCurrentPO({ ...currentPO, status });
-        } catch (e) { message.error('Lỗi cập nhật'); }
+        } catch (e: any) {
+            const errMsg = e?.response?.data?.message || 'Lỗi cập nhật';
+            message.error(errMsg);
+        }
     };
 
     const handleDelete = async (id: number) => {
@@ -455,6 +478,7 @@ const PurchasingPage: React.FC = () => {
                 }
 
                 fetchDeliveryMatrix(poDetail.id);
+                loadPoReturnable(poDetail.id);
                 return; // Early return — skip normal items/plan logic
             }
 
@@ -535,6 +559,7 @@ const PurchasingPage: React.FC = () => {
 
             // Fetch Delivery Matrix Progress
             fetchDeliveryMatrix(poDetail.id);
+            loadPoReturnable(poDetail.id);
         } catch (e) {
             message.error('Lỗi tải chi tiết PO');
             console.error('Error fetching PO detail', e);
@@ -568,6 +593,7 @@ const PurchasingPage: React.FC = () => {
     };
 
     const handleCreateMatrixReceipt = async () => {
+        if (!canCreateInventory) return;
         if (!currentPO) return;
         // Filter rows that have input
         const validRows = packingList.filter(r =>
@@ -607,7 +633,7 @@ const PurchasingPage: React.FC = () => {
             message.success('Đã tạo phiếu nhập kho (Draft)');
             // Clear inputs or Refresh
             fetchDeliveryMatrix(currentPO.id);
-        } catch (e) { message.error('Lỗi tạo phiếu nhập: ' + e); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi tạo phiếu nhập'); }
     };
 
     // ----------------------------------------
@@ -653,8 +679,21 @@ const PurchasingPage: React.FC = () => {
             title: '', key: 'act', align: 'right' as const,
             render: (r: any) => (
                 <Space>
-                    {r.type === 'OUTSOURCING' && (<Tooltip title="Xuất Kho NPL"><Button size="small" style={{ color: '#fa8c16', borderColor: '#fa8c16' }} icon={<CarOutlined />} onClick={() => { setIssueModalPO(r); setIsIssueModalOpen(true); }} /></Tooltip>)}
+                    {canCreateInventory && canViewInventory && r.type === 'OUTSOURCING' && (<Tooltip title="Xuất Kho NPL"><Button size="small" style={{ color: '#fa8c16', borderColor: '#fa8c16' }} icon={<CarOutlined />} onClick={() => { setIssueModalPO(r); setIsIssueModalOpen(true); }} /></Tooltip>)}
                     <Tooltip title="Xem"><Button size="small" icon={<EyeOutlined />} onClick={() => viewDetail(r)} /></Tooltip>
+                    {canUpdate && r.status !== 'CANCELLED' && (
+                        <Popconfirm
+                            title={`Hủy đơn mua hàng ${r.po_code}?`}
+                            okText="Hủy PO"
+                            cancelText="Đóng"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => handleStatusChange(r.id, 'CANCELLED')}
+                        >
+                            <Tooltip title="Hủy PO">
+                                <Button size="small" danger>Hủy</Button>
+                            </Tooltip>
+                        </Popconfirm>
+                    )}
                     {r.status === 'DRAFT' && canDelete && (<Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>)}
                 </Space>
             )
@@ -768,6 +807,7 @@ const PurchasingPage: React.FC = () => {
     }
 
     const handleSavePOChanges = async () => {
+        if (!canUpdate) return;
         const isPooled = currentPO?.type === 'POOLED';
         try {
             await api.put(`/purchasing/${currentPO.id}`, {
@@ -793,10 +833,14 @@ const PurchasingPage: React.FC = () => {
             
             updatedPO.total_amount = finalTotal;
             setCurrentPO(updatedPO);
-        } catch (e) { message.error('Lỗi lưu PO'); }
+        } catch (e: any) {
+            const errMsg = e?.response?.data?.message || 'Lỗi lưu PO';
+            message.error(errMsg);
+        }
     };
 
     const handleCreateReceipt = async () => {
+        if (!canCreateInventory) return;
         if (!currentPO) return;
         
         let receiptItems: any[] = [];
@@ -861,8 +905,8 @@ const PurchasingPage: React.FC = () => {
             });
             message.success('Đã tạo phiếu nhập kho nháp');
             setIsDetailOpen(false);
-        } catch (error) {
-            message.error('Lỗi tạo phiếu nhập kho');
+        } catch (error: any) {
+            message.error(error?.response?.data?.message || 'Lỗi tạo phiếu nhập kho');
         }
     };
 
@@ -949,14 +993,14 @@ const PurchasingPage: React.FC = () => {
                         </Space>
                     ) : (
                         <Space>
-                            <DocumentScanButton
+                            {canCreate && <DocumentScanButton
                                 kind="supplier_quote"
                                 moduleCode="PURCHASE"
                                 onSuccess={(scanRes) => {
                                     setAiScanData(scanRes);
                                     setIsAiScanModalOpen(true);
                                 }}
-                            />
+                            />}
                             {canCreate && (activeTab === 'REQ_NPL' || activeTab === 'REQ_GC') && <Button type="primary" onClick={handleCreatePooledPO} disabled={selectedReqs.length === 0}>+ Tạo PO Gộp ({selectedReqs.length})</Button>}
                             {canCreate && (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && <Button type="primary" onClick={handleCreatePooledPO} disabled={selectedMainRows.length === 0} icon={<LinkOutlined />}>Gộp PO ({selectedMainRows.length})</Button>}
                             {canDelete && (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && selectedMainRows.length > 0 && (
@@ -964,7 +1008,8 @@ const PurchasingPage: React.FC = () => {
                                     <Button danger icon={<DeleteOutlined />}>Xóa PO ({selectedMainRows.length})</Button>
                                 </Popconfirm>
                             )}
-                            {activeTab === 'POOLED' && <Popconfirm title="Xóa tất cả PO Gộp?" onConfirm={async () => {
+                            {activeTab === 'POOLED' && canDelete && <Popconfirm title="Xóa tất cả PO Gộp?" onConfirm={async () => {
+                                if (!canDelete) return;
                                 await api.delete(`/purchasing/pooled/all`);
                                 message.success('Đã xóa dữ liệu gộp');
                                 fetchData();
@@ -983,7 +1028,8 @@ const PurchasingPage: React.FC = () => {
                         { key: 'OUTSOURCING', label: isMobile ? 'GC' : 'Gia Công' },
                         { key: 'POOLED', label: isMobile ? 'Gộp' : 'PO Gộp' },
                         { key: 'REQ_NPL', label: isMobile ? 'NC NPL' : 'Tổng Hợp Nhu Cầu NPL' },
-                        { key: 'REQ_GC', label: isMobile ? 'NC GC' : 'Tổng Hợp Nhu Cầu GC' }
+                        { key: 'REQ_GC', label: isMobile ? 'NC GC' : 'Tổng Hợp Nhu Cầu GC' },
+                        { key: 'PURCHASE_RETURNS', label: isMobile ? 'Trả NCC' : 'Trả hàng NCC' }
                     ]} />
                     {(activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') && (
                         <div style={{ marginBottom: 16 }}>
@@ -992,7 +1038,13 @@ const PurchasingPage: React.FC = () => {
                     )}
                 </div>
 
-                {(activeTab === 'REQ_NPL' || activeTab === 'REQ_GC') ? (
+                {activeTab === 'PURCHASE_RETURNS' ? (
+                    <PurchaseReturnListPanel
+                        mode="PURCHASING"
+                        refreshTrigger={poReturnRefresh}
+                        onChanged={fetchData}
+                    />
+                ) : (activeTab === 'REQ_NPL' || activeTab === 'REQ_GC') ? (
                     (() => {
                         const supplierGroups: Record<string, any[]> = {};
                         let totalOverallAmount = 0;
@@ -1148,8 +1200,32 @@ const PurchasingPage: React.FC = () => {
                     <Button key="portal" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/po/${currentPO?.uuid}`); message.success('Đã copy link Portal NCC!'); }}>🔗 Copy Link Portal</Button>,
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
                     <Button key="export" icon={<FileExcelOutlined />} onClick={() => exportPOToExcel(currentPO, editingItems, packingList)} style={{ backgroundColor: '#107c41', color: 'white' }}>Xuất Excel</Button>,
-                    <Button key="receipt" icon={<ImportOutlined />} type="dashed" onClick={handleCreateReceipt}>Tạo Phiếu Kho</Button>,
-                    <Button key="save" type="primary" onClick={handleSavePOChanges}>Lưu Thay Đổi</Button>,
+                    canCreateInventory && (
+                        <Tooltip title={currentPO?.status === 'CANCELLED' || currentPO?.status === 'COMPLETED' ? `Không thể tạo phiếu nhập khi PO ở trạng thái ${currentPO.status}` : ''}>
+                            <Button
+                                key="receipt"
+                                icon={<ImportOutlined />}
+                                type="dashed"
+                                disabled={currentPO?.status === 'CANCELLED' || currentPO?.status === 'COMPLETED'}
+                                onClick={handleCreateReceipt}
+                            >
+                                Tạo Phiếu Kho
+                            </Button>
+                        </Tooltip>
+                    ),
+                    canUpdate && currentPO?.status !== 'CANCELLED' && (
+                        <Popconfirm
+                            key="cancel-po"
+                            title={`Xác nhận hủy đơn mua hàng ${currentPO?.po_code || ''}?`}
+                            okText="Hủy PO"
+                            cancelText="Đóng"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => handleStatusChange(currentPO.id, 'CANCELLED')}
+                        >
+                            <Button danger>Hủy PO</Button>
+                        </Popconfirm>
+                    ),
+                    canUpdate && <Button key="save" type="primary" onClick={handleSavePOChanges}>Lưu Thay Đổi</Button>,
                     <Button key="close" onClick={() => setIsDetailOpen(false)}>Đóng</Button>
                 ]}
             >
@@ -1661,7 +1737,39 @@ const PurchasingPage: React.FC = () => {
                                         Theo dõi tiến độ giao hàng và tạo phiếu nhập kho.
                                     </span>
                                     <Space>
-                                        <Button type="primary" ghost size="small" onClick={() => handleCreateMatrixReceipt()} loading={isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>
+                                        {canCreateInventory && <Button type="primary" ghost size="small" onClick={handleCreateMatrixReceipt} loading={isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>}
+                                        {(canCreate || canCreateInventory) && (() => {
+                                            const totalReturnable = (poReturnableInfo?.receipt_items || []).reduce(
+                                                (sum: number, it: any) => sum + Number(it.returnable_quantity || 0),
+                                                0,
+                                            );
+                                            const hasCompletedReceipt = poReturnableInfo
+                                                ? Boolean(poReturnableInfo.eligible)
+                                                : (poReceipts || []).some((r: any) => r.status === 'COMPLETED');
+                                            const blockReason =
+                                                getVendorReturnBlockReason(currentPO?.status, hasCompletedReceipt) ||
+                                                (poReturnableInfo && !poReturnableInfo.eligible
+                                                    ? poReturnableInfo.ineligible_reason
+                                                    : poReturnableInfo && totalReturnable <= 0
+                                                    ? 'Đã hết số lượng còn được trả trên các phiếu nhập kho'
+                                                    : null);
+                                            return (
+                                                <Tooltip title={blockReason || ''}>
+                                                    <Button
+                                                        danger
+                                                        size="small"
+                                                        icon={<RollbackOutlined />}
+                                                        disabled={Boolean(blockReason)}
+                                                        onClick={() => {
+                                                            setReturnReceiptId(null);
+                                                            setIsCreateReturnOpen(true);
+                                                        }}
+                                                    >
+                                                        {currentPO?.type === 'POOLED' ? 'Trả hàng theo PO con' : 'Trả hàng NCC'}
+                                                    </Button>
+                                                </Tooltip>
+                                            );
+                                        })()}
                                         {currentPO?.status !== 'DELIVERED' && (
                                             <Popconfirm title="Xác nhận đã giao đủ hàng?" onConfirm={() => handleStatusChange(currentPO.id, 'DELIVERED')}>
                                                 <Button type="primary" style={{ background: '#52c41a', borderColor: '#52c41a' }} size="small" icon={<CheckCircleOutlined />}>Đã giao đủ</Button>
@@ -1699,6 +1807,25 @@ const PurchasingPage: React.FC = () => {
                                                     } 
                                                 },
                                                 { title: 'Ghi chú', dataIndex: 'note' },
+                                                {
+                                                    title: 'Thao tác',
+                                                    width: 115,
+                                                    align: 'right' as const,
+                                                    render: (_: any, r: any) =>
+                                                        (canCreate || canCreateInventory) && r.status === 'COMPLETED' ? (
+                                                            <Button
+                                                                size="small"
+                                                                danger
+                                                                icon={<RollbackOutlined />}
+                                                                onClick={() => {
+                                                                    setReturnReceiptId(r.id);
+                                                                    setIsCreateReturnOpen(true);
+                                                                }}
+                                                            >
+                                                                Trả hàng
+                                                            </Button>
+                                                        ) : null,
+                                                },
                                             ]}
                                         />
                                     </div>
@@ -2009,8 +2136,8 @@ const PurchasingPage: React.FC = () => {
                             />
                         )
                     }] : []),
-                    // --- MỚI: Tab Lịch sử thanh toán ---
-                    {
+                    // --- MỚI: Tab Lịch sử thanh toán (chỉ hiện khi có quyền FINANCE:view) ---
+                    ...(canViewFinance ? [{
                         key: 'payment_history_tab',
                         label: (
                             <span>
@@ -2032,6 +2159,25 @@ const PurchasingPage: React.FC = () => {
                                             setCurrentPO(res.data);
                                         }).catch(console.error);
                                     }
+                                }}
+                            />
+                        )
+                    }] : []),
+                    {
+                        key: 'purchase_returns_tab',
+                        label: (
+                            <span>
+                                <RollbackOutlined /> Phiếu trả hàng NCC
+                            </span>
+                        ),
+                        children: (
+                            <PurchaseReturnListPanel
+                                mode="PURCHASING"
+                                poId={currentPO?.id}
+                                refreshTrigger={poReturnRefresh}
+                                onChanged={() => {
+                                    fetchData();
+                                    if (currentPO?.id) loadPoReturnable(currentPO.id);
                                 }}
                             />
                         )
@@ -2060,10 +2206,26 @@ const PurchasingPage: React.FC = () => {
 
             {/* MỚI: Modal Xuất Kho NPL Gia Công */}
             <OutsourcingMaterialIssueModal
-                open={isIssueModalOpen}
+                open={isIssueModalOpen && canViewInventory && canCreateInventory}
                 onClose={() => setIsIssueModalOpen(false)}
                 currentPO={issueModalPO}
                 onRefresh={fetchData}
+            />
+
+            <CreatePurchaseReturnModal
+                open={isCreateReturnOpen}
+                returnType="VENDOR_RETURN"
+                poId={currentPO?.id || null}
+                goodsReceiptId={returnReceiptId}
+                onClose={() => {
+                    setIsCreateReturnOpen(false);
+                    setReturnReceiptId(null);
+                }}
+                onSuccess={() => {
+                    setPoReturnRefresh((x) => x + 1);
+                    if (currentPO?.id) loadPoReturnable(currentPO.id);
+                    fetchData();
+                }}
             />
 
             {aiDraftData && (
@@ -2082,7 +2244,7 @@ const PurchasingPage: React.FC = () => {
 
             {aiScanData && (
                 <ScanReviewPurchaseOrderModal
-                    open={isAiScanModalOpen}
+                    open={isAiScanModalOpen && canCreate}
                     onClose={() => setIsAiScanModalOpen(false)}
                     scan={aiScanData}
                     suppliers={suppliers}

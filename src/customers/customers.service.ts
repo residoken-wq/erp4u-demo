@@ -1,6 +1,6 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { EntityManager, Repository, In } from 'typeorm';
 import { Customer, CustomerType } from './customer.entity';
 import { CustomerContact } from './customer-contact.entity';
 import { CustomerComment } from './customer-comment.entity';
@@ -12,7 +12,28 @@ import { SalesOrder } from '../sales/sales-order.entity';
 import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
+import { SystemService } from '../system/system.service';
+import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
+import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import * as crypto from 'crypto';
+
+export function normalizeCustomerPhone(phone?: string | null): string | null {
+    if (!phone) return null;
+    let p = String(phone).replace(/[\s.\-()]/g, '').trim();
+    if (!p) return null;
+    if (p.startsWith('+84')) {
+        p = '0' + p.slice(3);
+    } else if (p.startsWith('84') && p.length >= 11) {
+        p = '0' + p.slice(2);
+    }
+    return p;
+}
+
+export function normalizeCustomerEmail(email?: string | null): string | null {
+    if (!email) return null;
+    const cleaned = String(email).trim().toLowerCase();
+    return cleaned || null;
+}
 
 @Injectable()
 export class CustomersService {
@@ -29,31 +50,82 @@ export class CustomersService {
         private transRepo: Repository<Transaction>,
         @InjectRepository(PortalSession)
         private sessionRepo: Repository<PortalSession>,
+        @Optional()
+        private systemService?: SystemService,
     ) { }
 
     async create(data: any) {
+        const profile = pickCustomerProfileFields(data, { allowCode: true });
+        const safeContacts = pickCustomerContacts(data?.contacts);
+
         // Auto-generate customer code if not provided
-        if (!data.code) {
-            data.code = await this.generateCustomerCode();
+        if (!profile.code) {
+            profile.code = await this.generateCustomerCode();
         }
 
-        const existing = await this.customerRepo.findOne({ where: { code: data.code } });
-        if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + data.code);
+        const existing = await this.customerRepo.findOne({ where: { code: profile.code } });
+        if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + profile.code);
+
+        const normalizedPhone = normalizeCustomerPhone(profile.phone);
+        const normalizedEmail = normalizeCustomerEmail(profile.email);
+        if (profile.phone) profile.phone = normalizedPhone;
+        if (profile.email) profile.email = normalizedEmail;
+
+        const policy = await this.getDuplicatePolicy();
+
+        let existingPhone: Customer | null = null;
+        if (normalizedPhone) {
+            existingPhone = await this.customerRepo.findOne({ where: { phone: normalizedPhone } });
+            if (existingPhone && policy === 'block') {
+                throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${existingPhone.code}`);
+            }
+        }
+        let existingEmail: Customer | null = null;
+        if (normalizedEmail) {
+            existingEmail = await this.customerRepo.findOne({ where: { email: normalizedEmail } });
+            if (existingEmail && policy === 'block') {
+                throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${existingEmail.code}`);
+            }
+        }
 
         let parent = null;
-        if (data.parent_id) {
+        if (data?.parent_id) {
             parent = await this.customerRepo.findOne({ where: { id: data.parent_id } });
         }
 
         const customer = this.customerRepo.create({
-            ...data,
-            type: data.type || CustomerType.LEAD,
-            credit_limit: Number(data.credit_limit) || 0,
+            ...profile,
+            type: profile.type || CustomerType.LEAD,
+            credit_limit: Number(profile.credit_limit) || 0,
             current_debt: 0,
+            credit_balance: 0,
             parent: parent,
-            contacts: data.contacts?.map((c: any) => this.contactRepo.create(c) as unknown as CustomerContact) || []
+            contacts: safeContacts?.map((c) => this.contactRepo.create(c) as unknown as CustomerContact) || []
         });
-        return this.customerRepo.save(customer);
+        const saved = await this.customerRepo.save(customer);
+
+        const warnings: string[] = [];
+        if (existingPhone) {
+            warnings.push(`Số điện thoại đã tồn tại ở khách hàng: ${existingPhone.code}`);
+        }
+        if (existingEmail) {
+            warnings.push(`Email đã tồn tại ở khách hàng: ${existingEmail.code}`);
+        }
+        if (warnings.length > 0) {
+            (saved as any).warning = warnings.join('; ');
+            (saved as any).duplicate_codes = [existingPhone?.code, existingEmail?.code].filter(Boolean);
+        }
+
+        return saved;
+    }
+
+    private async getDuplicatePolicy(): Promise<string> {
+        try {
+            const val = await this.systemService?.getValue('CUSTOMER_DUPLICATE_POLICY');
+            return (val || 'warn').toLowerCase().trim();
+        } catch {
+            return 'warn';
+        }
     }
 
     // --- AUTO-GENERATE CUSTOMER CODE ---
@@ -122,21 +194,7 @@ export class CustomersService {
             }
         }
 
-        const paymentsMap = new Map<string, number>();
-        if (orderCodes.length > 0) {
-            const payments = await this.transRepo.find({
-                where: {
-                    reference_code: In(orderCodes),
-                    reference_type: 'SALES',
-                    status: 'COMPLETED'
-                },
-                select: ['reference_code', 'amount']
-            });
-            for (const p of payments) {
-                const current = paymentsMap.get(p.reference_code) || 0;
-                paymentsMap.set(p.reference_code, current + Number(p.amount || 0));
-            }
-        }
+        const paymentsMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
 
         // Fast in-memory calculation
         return customers.map((c) => {
@@ -147,7 +205,7 @@ export class CustomersService {
                 for (const order of c.orders) {
                     if (order.status !== 'CANCELLED' && order.status !== 'QUOTATION') {
                         revenue += Number(order.total_amount || 0);
-                        paid += paymentsMap.get(order.order_code) || 0;
+                        paid += paymentsMap.get(order.order_code)?.paid_amount || 0;
                     }
                 }
             }
@@ -238,26 +296,18 @@ export class CustomersService {
         if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
 
         const orderList = customer.orders || [];
+        const orderCodes = orderList.map((o: any) => o.order_code).filter(Boolean);
+        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
+        try {
+            paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+        } catch (e) {
+            paymentMap = new Map();
+        }
 
-        // Tính tiền đã thanh toán từ bảng Transaction cho từng đơn
-        const ordersWithPayment = await Promise.all(orderList.map(async (order: any) => {
-            let paid = 0;
-            try {
-                const payments = await this.transRepo.find({
-                    where: [
-                        { reference_code: order.order_code, type: 'INCOME', status: 'COMPLETED' },
-                        { reference_code: order.order_code, reference_type: 'SALES', status: 'COMPLETED' }
-                    ]
-                });
-                paid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-            } catch (e) {
-                paid = 0;
-            }
-            return {
-                ...order,
-                total_amount: Number(order.total_amount || 0),
-                paid_amount: paid
-            };
+        const ordersWithPayment = orderList.map((order: any) => ({
+            ...order,
+            total_amount: Number(order.total_amount || 0),
+            paid_amount: paymentMap.get(order.order_code)?.paid_amount || 0,
         }));
 
         // Sắp xếp đơn mới nhất lên đầu
@@ -271,7 +321,9 @@ export class CustomersService {
         const customer = await this.findOne(id);
         if (!customer) throw new NotFoundException();
 
-        const { contacts, parent_id, ...info } = data;
+        const parent_id = data?.parent_id;
+        const safeContacts = pickCustomerContacts(data?.contacts);
+        const info = pickCustomerProfileFields(data);
 
         if (parent_id) {
             if (parent_id === id) throw new BadRequestException('Khong the chon chinh minh lam cha');
@@ -280,9 +332,9 @@ export class CustomersService {
             customer.parent = null;
         }
 
-        if (contacts && Array.isArray(contacts)) {
+        if (safeContacts) {
             await this.contactRepo.delete({ customer: { id } });
-            customer.contacts = contacts.map((c: any) => this.contactRepo.create(c) as unknown as CustomerContact);
+            customer.contacts = safeContacts.map((c) => this.contactRepo.create(c) as unknown as CustomerContact);
         }
 
         // --- VALIDATION: potential_value > 0 khi chuyển sang QUALIFIED ---
@@ -293,25 +345,83 @@ export class CustomersService {
             }
         }
 
+        if (info.phone !== undefined) {
+            info.phone = normalizeCustomerPhone(info.phone);
+            if (info.phone) {
+                const dupPhone = await this.customerRepo.createQueryBuilder('c')
+                    .where('c.phone = :phone AND c.id != :id', { phone: info.phone, id })
+                    .getOne();
+                if (dupPhone) {
+                    const policy = await this.getDuplicatePolicy();
+                    if (policy === 'block') {
+                        throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${dupPhone.code}`);
+                    }
+                }
+            }
+        }
+
+        if (info.email !== undefined) {
+            info.email = normalizeCustomerEmail(info.email);
+            if (info.email) {
+                const dupEmail = await this.customerRepo.createQueryBuilder('c')
+                    .where('c.email = :email AND c.id != :id', { email: info.email, id })
+                    .getOne();
+                if (dupEmail) {
+                    const policy = await this.getDuplicatePolicy();
+                    if (policy === 'block') {
+                        throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${dupEmail.code}`);
+                    }
+                }
+            }
+        }
+
         Object.assign(customer, info);
         return this.customerRepo.save(customer);
     }
 
     async remove(id: number) {
         const customer = await this.findOne(id);
+        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
         return this.customerRepo.remove(customer);
     }
 
     async addHistory(id: number, note: string) {
         const customer = await this.findOne(id);
+        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
         const newLog = { date: new Date(), note: note, user: 'Admin' };
         if (!customer.history) customer.history = [];
         customer.history.unshift(newLog);
         return this.customerRepo.save(customer);
     }
 
+    async checkDuplicate(params: { phone?: string; email?: string; excludeId?: number }) {
+        const phone = normalizeCustomerPhone(params.phone);
+        const email = normalizeCustomerEmail(params.email);
+
+        if (phone) {
+            const query = this.customerRepo.createQueryBuilder('c').where('c.phone = :phone', { phone });
+            if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
+            const existing = await query.getOne();
+            if (existing) {
+                return { hasDuplicate: true, duplicateType: 'phone' as const, customer: { id: existing.id, code: existing.code } };
+            }
+        }
+        if (email) {
+            const query = this.customerRepo.createQueryBuilder('c').where('c.email = :email', { email });
+            if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
+            const existing = await query.getOne();
+            if (existing) {
+                return { hasDuplicate: true, duplicateType: 'email' as const, customer: { id: existing.id, code: existing.code } };
+            }
+        }
+        return { hasDuplicate: false };
+    }
+
     async convertToCustomer(id: number) {
-        return this.customerRepo.update(id, { type: CustomerType.CUSTOMER });
+        const customer = await this.customerRepo.findOne({ where: { id } });
+        if (!customer) throw new NotFoundException('Customer not found');
+        customer.type = CustomerType.CUSTOMER;
+        return this.customerRepo.save(customer);
     }
 
     async updateBodFollowUp(id: number, bodData: any) {
@@ -336,27 +446,27 @@ export class CustomersService {
         });
 
         // 2. Get ALL comments from all SOs (both STAFF and CUSTOMER types)
-        const soComments: any[] = [];
+        const soComments: (SalesComment & { source: string; order_code: string })[] = [];
         if (customer.orders && customer.orders.length > 0) {
-            for (const order of customer.orders) {
-                // Use TypeORM repository for cross-database compatibility
-                const comments = await this.commentRepo.manager
-                    .getRepository(SalesComment)
-                    .find({
-                        where: { order: { id: order.id } },
-                        order: { created_at: 'DESC' }
-                    });
+            const comments = await this.commentRepo.manager.getRepository(SalesComment)
+                .createQueryBuilder('comment')
+                .innerJoin('comment.order', 'sales_order')
+                .where('sales_order.customer_id = :customerId', { customerId })
+                .andWhere('comment.deleted_at IS NULL')
+                .orderBy('comment.created_at', 'DESC')
+                .getMany();
 
-                comments.forEach((c: any) => {
-                    // Filter out deleted comments
-                    if (!c.deleted_at) {
-                        soComments.push({
-                            ...c,
-                            source: 'SO',
-                            order_code: order.order_code
-                        });
-                    }
-                });
+            const commentsByOrder = new Map<number, SalesComment[]>();
+            for (const comment of comments) {
+                const orderComments = commentsByOrder.get(comment.order_id);
+                if (orderComments) orderComments.push(comment);
+                else commentsByOrder.set(comment.order_id, [comment]);
+            }
+            // Preserve the original order traversal for equal timestamps.
+            for (const order of customer.orders) {
+                for (const comment of commentsByOrder.get(order.id) ?? []) {
+                    soComments.push({ ...comment, source: 'SO', order_code: order.order_code });
+                }
             }
         }
 
@@ -424,35 +534,96 @@ export class CustomersService {
     }
 
     // --- CUSTOMER CREDIT LOGIC ---
-    async addCredit(customerId: number, amount: number, type: CreditTransactionType, note?: string, refCode?: string) {
-        const customer = await this.customerRepo.findOne({ where: { id: customerId } });
-        if (!customer) throw new NotFoundException('Customer not found');
-
-        const credit = this.creditRepo.create({
-            customer_id: customerId,
-            type,
-            amount: Number(amount),
-            note,
-            reference_code: refCode
-        });
-
-        await this.creditRepo.save(credit);
-
-        // Update balance
-        if (type === CreditTransactionType.ADD) {
-            customer.credit_balance = Number(customer.credit_balance || 0) + Number(amount);
-        } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
-            customer.credit_balance = Number(customer.credit_balance || 0) - Number(amount);
+    async addCredit(
+        customerId: number,
+        amount: number,
+        type: CreditTransactionType,
+        note?: string,
+        refCode?: string,
+        input?: EntityManager | {
+            salesOrderId?: number | null;
+            transactionId?: number | null;
+            reversedCreditId?: number | null;
+            idempotencyKey?: string | null;
+            createdBy?: string | null;
+            manager?: EntityManager;
+        },
+    ) {
+        const isManager = (value: typeof input): value is EntityManager =>
+            typeof (value as EntityManager | undefined)?.getRepository === 'function';
+        const options = isManager(input) ? { manager: input } : input;
+        const roundCurrency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+        const numericAmount = roundCurrency(Number(amount));
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+            throw new BadRequestException('Số tiền Credit phải lớn hơn 0');
         }
 
-        await this.customerRepo.save(customer);
-        return credit;
+        const run = async (manager?: EntityManager) => {
+            const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
+            const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo;
+
+            const customer = await customerRepo.findOne({
+                where: { id: Number(customerId) },
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+            });
+            if (!customer) throw new NotFoundException('Customer not found');
+
+            const idempotencyKey = options?.idempotencyKey ? String(options.idempotencyKey).trim() : null;
+            if (idempotencyKey) {
+                const existing = await creditRepo.findOne({
+                    where: { customer_id: customer.id, idempotency_key: idempotencyKey },
+                });
+                if (existing) return existing;
+            }
+
+            const currentBalance = Number(customer.credit_balance || 0);
+            if (
+                (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) &&
+                currentBalance < numericAmount - 0.001
+            ) {
+                throw new BadRequestException(
+                    `Số dư Credit hiện tại (${currentBalance.toLocaleString()}đ) không đủ để thực hiện giao dịch ${numericAmount.toLocaleString()}đ`,
+                );
+            }
+
+            const credit = creditRepo.create({
+                customer_id: customer.id,
+                type,
+                amount: numericAmount,
+                note,
+                reference_code: refCode,
+                sales_order_id: options?.salesOrderId ?? null,
+                transaction_id: options?.transactionId ?? null,
+                reversed_credit_id: options?.reversedCreditId ?? null,
+                idempotency_key: idempotencyKey,
+                created_by: options?.createdBy ?? null,
+            });
+
+            const savedCredit = await creditRepo.save(credit);
+
+            if (type === CreditTransactionType.ADD) {
+                customer.credit_balance = roundCurrency(currentBalance + numericAmount);
+            } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
+                customer.credit_balance = roundCurrency(Math.max(0, currentBalance - numericAmount));
+            }
+
+            await customerRepo.save(customer);
+            return savedCredit;
+        };
+
+        if (options?.manager) {
+            return run(options.manager);
+        }
+        if (typeof this.customerRepo?.manager?.transaction === 'function') {
+            return this.customerRepo.manager.transaction((manager) => run(manager));
+        }
+        return run(undefined);
     }
 
     async getCreditHistory(customerId: number) {
         return this.creditRepo.find({ 
             where: { customer_id: customerId },
-            order: { created_at: 'DESC' }
+            order: { created_at: 'DESC', id: 'DESC' }
         });
     }
 
@@ -474,32 +645,21 @@ export class CustomersService {
         const orderIds = allOrders.map(o => o.id);
         const orderCodes = allOrders.map(o => o.order_code).filter(Boolean);
 
-        let payments: Transaction[] = [];
+        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
         if (orderCodes.length > 0) {
             try {
-                payments = await this.transRepo.createQueryBuilder('t')
-                    .where('t.reference_code IN (:...orderCodes)', { orderCodes })
-                    .andWhere('t.status = :status', { status: 'COMPLETED' })
-                    .getMany();
+                paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
             } catch (e) {
-                payments = [];
+                paymentMap = new Map();
             }
         }
-
-        const paymentMap = new Map<string, number>();
-        payments.forEach(p => {
-            if (p.type === 'INCOME' || p.reference_type === 'SALES') {
-                const current = paymentMap.get(p.reference_code) || 0;
-                paymentMap.set(p.reference_code, current + Number(p.amount || 0));
-            }
-        });
 
         // Tally products purchased
         const productStatsMap = new Map<string, { product_id: number; name: string; sku: string; quantity: number; subtotal: number }>();
 
         allOrders.forEach(o => {
             const totalAmount = Number(o.total_amount || 0);
-            const paidAmount = paymentMap.get(o.order_code) || 0;
+            const paidAmount = paymentMap.get(o.order_code)?.paid_amount || 0;
             const remainingDebt = Math.max(0, totalAmount - paidAmount);
 
             const enrichedOrder = {

@@ -1,8 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress } from 'antd';
-import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined } from '@ant-design/icons';
+import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress, Tooltip } from 'antd';
+import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined, RollbackOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
+import {
+    getGoodsIssueParentBlockReason,
+    getGoodsIssueDeleteBlockReason,
+    canCreateMaterialReturnForIssue,
+    getMaterialReturnBlockReason,
+} from '../../utils/stateGuards';
+import CreatePurchaseReturnModal from './CreatePurchaseReturnModal';
 
 interface OutsourcingMaterialIssueModalProps {
     open: boolean;
@@ -12,6 +20,13 @@ interface OutsourcingMaterialIssueModalProps {
 }
 
 const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps> = ({ open, onClose, currentPO, onRefresh }) => {
+    const canUpdatePurchase = usePermission('PURCHASE', 'update');
+    const canCreatePurchase = usePermission('PURCHASE', 'create');
+    const canCreateInventory = usePermission('INVENTORY', 'create');
+    const canDeleteIssue = usePermission('INVENTORY', 'delete');
+    const canRequestMaterial = usePermission('PRODUCTION', 'create');
+    const canCreateMaterialReturn = canCreateInventory || canRequestMaterial || canCreatePurchase;
+    const [returnIssueId, setReturnIssueId] = useState<number | null>(null);
     const [materials, setMaterials] = useState<any[]>([]);
     const [issueHistory, setIssueHistory] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -65,6 +80,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleSaveConfig = async () => {
+        if (!canUpdatePurchase) return;
         if (!currentPO?.id) return;
         setLoading(true);
         try {
@@ -117,7 +133,10 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
         try {
             const pfoId = currentPO?.items?.[0]?.pfo_id || currentPO?.pfo_id;
             if (pfoId) {
-                const res = await api.get(`/inventory/goods-issue/unlinked/${pfoId}`);
+                const supplierId = currentPO?.supplier_id ?? currentPO?.supplier?.id;
+                const res = await api.get(`/inventory/goods-issue/unlinked/${pfoId}`, {
+                    params: supplierId ? { supplierId } : undefined,
+                });
                 setUnlinkedIssues(Array.isArray(res.data) ? res.data : []);
             }
         } catch (e) { console.error('Error fetching unlinked issues', e); }
@@ -147,7 +166,9 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                 material_categories: categoryMap,
                 updated_at: new Date().toISOString()
             };
-            api.put(`/purchasing/${currentPO.id}`, { outsourcing_delivery_info: deliveryInfo }).catch(() => {});
+            if (canUpdatePurchase) {
+                api.put(`/purchasing/${currentPO.id}`, { outsourcing_delivery_info: deliveryInfo }).catch(() => {});
+            }
 
             await api.post(`/inventory/goods-issue`, {
                 type: 'OUTSOURCING',
@@ -172,8 +193,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             setNote('');
             fetchIssueHistory();
             onRefresh?.();
-        } catch (e) {
-            message.error('Lỗi tạo phiếu xuất kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi tạo phiếu xuất kho');
         }
         setLoading(false);
     };
@@ -184,7 +205,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             message.success('Đã xác nhận xuất kho — Tồn kho đã cập nhật');
             fetchIssueHistory();
             onRefresh?.();
-        } catch (e) { message.error('Lỗi xác nhận'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi xác nhận'); }
     };
 
     const handleMarkDelivered = async (issueId: number) => {
@@ -192,7 +213,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             await api.post(`/inventory/goods-issue/${issueId}/delivered`);
             message.success('Đã đánh dấu giao xong');
             fetchIssueHistory();
-        } catch (e) { message.error('Lỗi cập nhật'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi cập nhật'); }
     };
 
     const handleDeleteIssue = async (issueId: number) => {
@@ -200,7 +221,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             await api.delete(`/inventory/goods-issue/${issueId}`);
             message.success('Đã xóa phiếu xuất kho');
             fetchIssueHistory();
-        } catch (e) { message.error('Lỗi xóa phiếu'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi xóa phiếu'); }
     };
 
     const handleLinkIssue = async () => {
@@ -213,8 +234,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             fetchIssueHistory();
             fetchUnlinkedIssues();
             onRefresh?.();
-        } catch (e) {
-            message.error('Lỗi liên kết phiếu xuất kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi liên kết phiếu xuất kho');
         }
         setLoading(false);
     };
@@ -228,6 +249,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleDeleteMaterial = async (record: any) => {
+        if (!canUpdatePurchase) return;
         const key = getMaterialKey(record);
         const updated = materials.filter(m => getMaterialKey(m) !== key);
         setMaterials(updated);
@@ -249,6 +271,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleFilterMixedInBtp = async () => {
+        if (!canUpdatePurchase) return;
         const mixedItems = materials.filter(m => m.mixed_in_btp);
         if (mixedItems.length === 0) {
             return message.info('Không có NPL nào thuộc công thức phối trộn BTP');
@@ -275,6 +298,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleResetExcludedMaterials = async () => {
+        if (!canUpdatePurchase) return;
         try {
             if (currentPO) currentPO.excluded_outsourcing_materials = [];
             await api.put(`/purchasing/${currentPO.id}`, { excluded_outsourcing_materials: [] });
@@ -287,6 +311,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     };
 
     const handleRequestMaterial = async () => {
+        if (!canRequestMaterial) return;
         if (!requestQty || requestQty <= 0) return message.warning('Vui lòng nhập số lượng hợp lệ');
         const pfoId = currentPO?.items?.[0]?.pfo_id || currentPO?.pfo_id;
         if (!pfoId) return message.error('Không tìm thấy thông tin Lệnh SX');
@@ -342,6 +367,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
         return '';
     };
 
+    const parentBlockReason = getGoodsIssueParentBlockReason(currentPO?.pfo?.status, currentPO?.status);
+
     return (
         <Modal
             title={
@@ -364,24 +391,26 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         <Select
                             key="link-select"
                             placeholder="Hoặc chọn PXK cũ để liên kết..."
-                            style={{ width: 280, textAlign: 'left' }}
+                            style={{ width: 320, textAlign: 'left' }}
                             allowClear
                             value={selectedUnlinkedIssue}
                             onChange={setSelectedUnlinkedIssue}
                         >
                             {unlinkedIssues.map(gi => (
                                 <Select.Option key={gi.id} value={gi.id}>
-                                    {gi.code} ({gi.items?.length || 0} NPL)
+                                    {gi.code} ({gi.items?.length || 0} NPL){gi.supplier?.name ? ` — ${gi.supplier.name}` : ''}
                                 </Select.Option>
                             ))}
                         </Select>
-                        <Button key="link-btn" onClick={handleLinkIssue} loading={loading} disabled={!selectedUnlinkedIssue}>
-                            Liên kết
-                        </Button>
+                        <Tooltip title={parentBlockReason || ''}>
+                            <Button key="link-btn" onClick={handleLinkIssue} loading={loading} disabled={!selectedUnlinkedIssue || Boolean(parentBlockReason)}>
+                                Liên kết
+                            </Button>
+                        </Tooltip>
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <Button key="close" onClick={onClose} size="large">Đóng</Button>
-                        <Button 
+                        {canUpdatePurchase && <Button
                             key="save" 
                             icon={<SaveOutlined />} 
                             onClick={handleSaveConfig} 
@@ -390,7 +419,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                             style={{ borderColor: '#272F72', color: '#272F72', fontWeight: 500 }}
                         >
                             Lưu Cấu Hình
-                        </Button>
+                        </Button>}
                         <Button key="create" type="primary" onClick={handleCreateIssue} loading={loading} icon={<PlusOutlined />} size="large">
                             Tạo Phiếu Xuất Kho
                         </Button>
@@ -404,7 +433,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                     📦 NPL cần giao cho Gia Công ({materials.length}):
                 </div>
                 <Space size={8}>
-                    <Button
+                    {canUpdatePurchase && <Button
                         size="small"
                         icon={<SaveOutlined />}
                         type="primary"
@@ -414,8 +443,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         style={{ fontSize: 12 }}
                     >
                         Lưu cấu hình NPL
-                    </Button>
-                    {materials.some(m => m.mixed_in_btp) && (
+                    </Button>}
+                    {canUpdatePurchase && materials.some(m => m.mixed_in_btp) && (
                         <Button
                             size="small"
                             type="primary"
@@ -426,7 +455,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                             🧹 Lọc bỏ {materials.filter(m => m.mixed_in_btp).length} NPL đã phối vào BTP
                         </Button>
                     )}
-                    {Array.isArray(currentPO?.excluded_outsourcing_materials) && currentPO.excluded_outsourcing_materials.length > 0 && (
+                    {canUpdatePurchase && Array.isArray(currentPO?.excluded_outsourcing_materials) && currentPO.excluded_outsourcing_materials.length > 0 && (
                         <Button
                             size="small"
                             onClick={handleResetExcludedMaterials}
@@ -521,7 +550,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                             const issued = totalIssued.get(key) || 0;
                             const needed = Number(r.quantity || 0);
                             const percent = needed > 0 ? Math.round((issued / needed) * 100) : 0;
-                            
+
                             return (
                                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                                     <span style={{ color: issued > 0 ? (percent >= 100 ? '#52c41a' : '#fa8c16') : '#999', fontWeight: 'bold' }}>
@@ -539,7 +568,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                 <span style={{ color: Number(v) < 0 ? '#cf1322' : '#389e0d', fontWeight: 600, fontSize: 14 }}>
                                     {Number(v || 0).toLocaleString('vi-VN')}
                                 </span>
-                                {Number(v || 0) < Number(r.quantity || 0) && (
+                                {canRequestMaterial && Number(v || 0) < Number(r.quantity || 0) && (
                                     <Button type="primary" danger size="small" style={{ padding: '0 8px', fontSize: 11, marginTop: 4, borderRadius: 4 }} onClick={() => {
                                         setRequestMaterial(r);
                                         setRequestQty(0);
@@ -591,7 +620,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         title: '',
                         width: 44,
                         align: 'center' as const,
-                        render: (_: any, r: any) => (
+                        render: (_: any, r: any) => canUpdatePurchase && (
                             <Popconfirm
                                 title="Xóa NPL này?"
                                 description="NPL này sẽ không được giao cho nhà GC trong PO này."
@@ -668,29 +697,62 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         { title: 'Xe', dataIndex: 'vehicle', width: 100, ellipsis: true },
                         { title: 'Ghi chú', dataIndex: 'note', ellipsis: true },
                         {
-                            title: '', key: 'act', width: 140, align: 'right' as const,
-                            render: (r: any) => (
-                                <Space size={4}>
-                                    {r.status === 'DRAFT' && (
-                                        <Popconfirm title="Xác nhận xuất kho? Tồn kho sẽ bị trừ." onConfirm={() => handleConfirmIssue(r.id)}>
-                                            <Button size="small" type="primary" icon={<CheckCircleOutlined />}>Xuất</Button>
-                                        </Popconfirm>
-                                    )}
-                                    {r.status === 'CONFIRMED' && (
-                                        <Button size="small" icon={<SendOutlined />} onClick={() => handleMarkDelivered(r.id)}>Đã giao</Button>
-                                    )}
-                                    <Popconfirm title="Xóa phiếu xuất kho này?" okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={() => handleDeleteIssue(r.id)}>
-                                        <Button size="small" danger icon={<DeleteOutlined />} />
-                                    </Popconfirm>
-                                </Space>
-                            )
+                            title: '', key: 'act', width: 215, align: 'right' as const,
+                            render: (r: any) => {
+                                const deleteBlockReason = getGoodsIssueDeleteBlockReason(r.status);
+                                const materialReturnBlockReason = getMaterialReturnBlockReason(r.status, r.type || 'OUTSOURCING');
+                                const allowReturn = canCreateMaterialReturn && canCreateMaterialReturnForIssue(r.status, r.type || 'OUTSOURCING');
+                                return (
+                                    <Space size={4}>
+                                        {r.status === 'DRAFT' && (
+                                            parentBlockReason ? (
+                                                <Tooltip title={parentBlockReason}>
+                                                    <Button size="small" type="primary" icon={<CheckCircleOutlined />} disabled>Xuất</Button>
+                                                </Tooltip>
+                                            ) : (
+                                                <Popconfirm title="Xác nhận xuất kho? Tồn kho sẽ bị trừ." onConfirm={() => handleConfirmIssue(r.id)}>
+                                                    <Button size="small" type="primary" icon={<CheckCircleOutlined />}>Xuất</Button>
+                                                </Popconfirm>
+                                            )
+                                        )}
+                                        {r.status === 'CONFIRMED' && (
+                                            <Tooltip title={parentBlockReason || ''}>
+                                                <Button size="small" icon={<SendOutlined />} disabled={Boolean(parentBlockReason)} onClick={() => handleMarkDelivered(r.id)}>Đã giao</Button>
+                                            </Tooltip>
+                                        )}
+                                        {allowReturn && (
+                                            <Tooltip title={materialReturnBlockReason || 'Lập phiếu nhập hoàn NPL gia công'}>
+                                                <Button
+                                                    size="small"
+                                                    icon={<RollbackOutlined />}
+                                                    style={{ color: '#722ed1', borderColor: '#722ed1' }}
+                                                    onClick={() => setReturnIssueId(r.id)}
+                                                >
+                                                    Hoàn NPL
+                                                </Button>
+                                            </Tooltip>
+                                        )}
+                                        {canDeleteIssue && (
+                                            deleteBlockReason ? (
+                                                <Tooltip title={deleteBlockReason}>
+                                                    <Button size="small" danger icon={<DeleteOutlined />} disabled />
+                                                </Tooltip>
+                                            ) : (
+                                                <Popconfirm title="Xóa phiếu xuất kho này?" okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={() => handleDeleteIssue(r.id)}>
+                                                    <Button size="small" danger icon={<DeleteOutlined />} />
+                                                </Popconfirm>
+                                            )
+                                        )}
+                                    </Space>
+                                );
+                            }
                         }
                     ]}
                 />
             )}
             <Modal
                 title="Yêu cầu bổ sung NPL"
-                open={requestModalVisible}
+                open={requestModalVisible && canRequestMaterial}
                 onOk={handleRequestMaterial}
                 onCancel={() => setRequestModalVisible(false)}
                 okText="Gửi yêu cầu"
@@ -708,7 +770,29 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                     <b>Ghi chú/Lý do:</b>
                     <Input.TextArea style={{ width: '100%', marginTop: 8 }} rows={3} value={requestNote} onChange={(e) => setRequestNote(e.target.value)} />
                 </div>
-            </Modal>
+                <CreatePurchaseReturnModal
+                open={Boolean(returnIssueId)}
+                returnType="OUTSOURCING_MATERIAL_RETURN"
+                goodsIssueId={returnIssueId}
+                onClose={() => setReturnIssueId(null)}
+                onSuccess={() => {
+                    fetchIssueHistory();
+                    fetchMaterials();
+                    onRefresh?.();
+                }}
+            />
+        </Modal>
+            <CreatePurchaseReturnModal
+                open={Boolean(returnIssueId)}
+                returnType="OUTSOURCING_MATERIAL_RETURN"
+                goodsIssueId={returnIssueId}
+                onClose={() => setReturnIssueId(null)}
+                onSuccess={() => {
+                    fetchIssueHistory();
+                    fetchMaterials();
+                    onRefresh?.();
+                }}
+            />
         </Modal>
     );
 };

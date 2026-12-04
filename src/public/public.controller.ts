@@ -4,11 +4,12 @@ import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpS
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Response } from 'express';
+import { isEmail } from 'class-validator';
 import { SystemConfig } from '../system/system-config.entity';
 import { SalesService } from '../sales/sales.service';
 import { SystemService } from '../system/system.service';
 import { HrService } from '../hr/hr.service';
-import { JobPostStatus } from '../hr/entities/job-post.entity';
+import { JobPost, JobPostStatus } from '../hr/entities/job-post.entity';
 import { DESIGN_ORDER_HOOKS, DesignOrderHooks } from '../common/extension-points';
 import { DemoModeService } from '../common/services/demo-mode.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
@@ -16,6 +17,13 @@ import { PackageKey } from '../common/packages/package.registry';
 import { handleProxyImage } from '../common/security/proxy-image.util';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
+import { toSafePortalPaymentDto } from '../finance/order-payment';
+import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
+
+function publicJob(job: JobPost) {
+    const { id, slug, title, department, location, description, salary_range, job_type, expires_at } = job;
+    return { id, slug, title, department, location, description, salary_range, job_type, expires_at };
+}
 
 @Controller('public')
 export class PublicController {
@@ -52,7 +60,7 @@ export class PublicController {
     async getPublicJobs() {
         // Return only published & show_on_website jobs
         const allJobs = await this.hrService.findAllJobs();
-        return allJobs.filter(job => job.status === JobPostStatus.PUBLISHED && job.show_on_website);
+        return allJobs.filter(job => job.status === JobPostStatus.PUBLISHED && job.show_on_website).map(publicJob);
     }
 
     @Public()
@@ -63,7 +71,7 @@ export class PublicController {
         if (!job || job.status !== JobPostStatus.PUBLISHED || !job.show_on_website) {
             throw new HttpException('Job not found', HttpStatus.NOT_FOUND);
         }
-        return job;
+        return publicJob(job);
     }
 
     @Public()
@@ -76,8 +84,21 @@ export class PublicController {
     })
     @Post('recruitment/apply')
     async applyJob(@Body() data: any) {
-        // data contains job_post_id, name, email, phone, cv_url, etc.
-        const candidate = await this.hrService.createCandidate(data);
+        const { name, email, job_post_id, phone, cv_url, extra_info } = data ?? {};
+        const jobId = typeof job_post_id === 'string' && /^\d+$/.test(job_post_id)
+            ? Number(job_post_id)
+            : job_post_id;
+        if (!Number.isSafeInteger(jobId) || jobId <= 0 ||
+            typeof name !== 'string' || !name.trim() || name.length > 250 ||
+            typeof email !== 'string' || email.length > 254 || !isEmail(email) ||
+            (phone != null && (typeof phone !== 'string' || phone.length > 64)) ||
+            (cv_url != null && (typeof cv_url !== 'string' || cv_url.length > 4096)) ||
+            (extra_info != null && JSON.stringify(extra_info).length > 16384)) {
+            throw new HttpException('Invalid job application', HttpStatus.BAD_REQUEST);
+        }
+        const candidate = await this.hrService.createCandidate({
+            name, email, job_post_id: jobId, phone, cv_url, extra_info,
+        });
 
         // TODO: Send email to candidate with portal_token here if SMTP is configured
 
@@ -104,11 +125,27 @@ export class PublicController {
         const assessment = await this.hrService.getAssessmentByCandidate(candidate.id);
         const interviews = await this.hrService.findInterviews(candidate.id);
 
+        const job = candidate.job_post;
+        const jobPost = job ? { title: job.title, job_type: job.job_type } : job;
         return {
-            candidate,
-            job_post: candidate.job_post,
-            assessment,
-            interviews
+            candidate: {
+                name: candidate.name,
+                email: candidate.email,
+                phone: candidate.phone,
+                status: candidate.status,
+                applied_at: candidate.applied_at,
+                job_post: jobPost,
+            },
+            job_post: jobPost,
+            assessment: assessment ? {
+                status: assessment.status,
+                questions_json: Array.isArray(assessment.questions_json)
+                    ? assessment.questions_json.map(item => ({ question: item?.question }))
+                    : [],
+            } : null,
+            interviews: interviews.map(({ id, scheduled_at, location, meeting_link, result_status }) => ({
+                id, scheduled_at, location, meeting_link, result_status,
+            })),
         };
     }
 
@@ -121,8 +158,16 @@ export class PublicController {
         windowMsGetter: (s) => s.getRecruitmentIpWindowMs(),
     })
     @Post('recruitment/portal/:token/submit-assessment')
-    async submitPortalAssessment(@Param('token') token: string, @Body() body: any) {
-        return this.hrService.submitAssessment(token, body.answers);
+    async submitPortalAssessment(@Param('token') token: string, @Body() body: unknown) {
+        const answers = (body as { answers?: unknown } | null)?.answers;
+        if (!Array.isArray(answers) || answers.length < 1 || answers.length > 100 ||
+            answers.some(answer => !answer ||
+                typeof answer.question !== 'string' || !answer.question.trim() || answer.question.length > 4000 ||
+                typeof answer.answer_text !== 'string' || !answer.answer_text.trim() || answer.answer_text.length > 10000)) {
+            throw new HttpException('Invalid assessment answers', HttpStatus.BAD_REQUEST);
+        }
+        await this.hrService.submitAssessment(token, answers.map(({ question, answer_text }) => ({ question, answer_text })));
+        return { success: true };
     }
 
     // ========================================
@@ -211,7 +256,6 @@ export class PublicController {
         if (!isRecentDuplicate) {
             const updatedLogs = [...currentLogs, newLog].slice(-50); // Keep last 50 views
             await this.salesService.updateViewLogs(quote.id, updatedLogs);
-            quote.portal_view_logs = updatedLogs; // return updated logs to frontend
         }
 
         const watermarkConfig = await this.configRepo.findOne({ where: { key: 'PORTAL_WATERMARK_IMAGE' } });
@@ -229,7 +273,7 @@ export class PublicController {
         const companyInfo = await this.systemService.getCompanyConfig();
 
         return {
-            ...quote,
+            ...this.toPublicQuote(quote),
             is_design_order: isDesignOrder,
             company_info: companyInfo,
             watermark_image: watermarkConfig?.value || '',
@@ -241,10 +285,85 @@ export class PublicController {
         };
     }
 
+    private toPublicQuote(quote: any) {
+        if (!quote) return quote;
+        const allowedKeys = [
+            'id', 'uuid', 'order_code', 'version', 'customer_name',
+            'vat_company_name', 'vat_tax_code', 'vat_address', 'vat_rate', 'vat_invoice_link', 'vat_email',
+            'delivery_date', 'shipping_address', 'receiver_name', 'receiver_phone',
+            'contact_name', 'contact_phone', 'shipping_carrier', 'tracking_code', 'shipping_fee',
+            'note', 'discount_rate', 'discount_amount', 'deposit_percent', 'deposit_amount',
+            'payment_note', 'paid_amount', 'payment_status', 'deposit_date',
+            'sample_image_url', 'sample_note', 'is_production_sample_approved', 'approved_sample_images',
+            'terms_content', 'require_invoice', 'vat_invoice_data',
+            'contract_html', 'contract_status', 'contract_variables',
+            'status', 'total_amount', 'order_date', 'updated_at', 'type',
+        ] as const;
+        const safeQuote: Record<string, any> = {};
+        for (const key of allowedKeys) {
+            if (quote[key] !== undefined) {
+                safeQuote[key] = quote[key];
+            }
+        }
+        if (quote.assigned_to !== undefined) {
+            safeQuote.assigned_to = quote.assigned_to
+                ? {
+                    id: quote.assigned_to.id,
+                    full_name: quote.assigned_to.full_name,
+                    phone: quote.assigned_to.phone ?? null,
+                    email: quote.assigned_to.email ?? null,
+                }
+                : null;
+        }
+        if (quote.customer !== undefined) {
+            safeQuote.customer = toSafeSalesCustomerDto(quote.customer);
+        }
+        if (Array.isArray(quote.items)) {
+            safeQuote.items = quote.items.map(({ internal_note, product, ...item }: any) => ({
+                ...item,
+                ...(product === undefined ? {} : {
+                    product: product && {
+                        name: product.name,
+                        unit: product.unit,
+                        image_url: product.image_url,
+                        customer_description: product.customer_description,
+                        product_type: product.product_type,
+                    },
+                }),
+            }));
+        }
+        if (Array.isArray(quote.comments)) {
+            safeQuote.comments = quote.comments
+                .filter((c: any) => !c?.deleted_at && (c?.sender_type === 'CUSTOMER' || (c?.comment_type === 'CUSTOMER' && c?.is_visible)))
+                .map(({ mentioned_user_ids, ...comment }: any) => comment);
+        }
+        if (Array.isArray(quote.deliveries)) {
+            safeQuote.deliveries = quote.deliveries.map((d: any) => ({
+                ...(d?.id !== undefined ? { id: d.id } : {}),
+                ...(d?.code !== undefined ? { code: d.code } : {}),
+                ...(d?.status !== undefined ? { status: d.status } : {}),
+                ...(d?.delivery_date !== undefined ? { delivery_date: d.delivery_date } : {}),
+                ...(d?.tracking_code !== undefined ? { tracking_code: d.tracking_code } : {}),
+                ...(d?.shipping_carrier !== undefined ? { shipping_carrier: d.shipping_carrier } : {}),
+                ...(d?.note !== undefined ? { note: d.note } : {}),
+                ...(d?.items !== undefined ? { items: d.items } : {}),
+            }));
+        }
+        if (Array.isArray(quote.payments)) {
+            safeQuote.payments = quote.payments.map((p: any) => toSafePortalPaymentDto(p));
+        }
+        return safeQuote;
+    }
+
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'quote:action:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('portal/quote/:uuid/action')
     async portalQuoteAction(@Param('uuid') uuid: string, @Body() body: any, @Req() req: any) {
+        if (body?.action !== 'ACCEPT' && body?.action !== 'REJECT') {
+            throw new HttpException('Invalid quote action', HttpStatus.BAD_REQUEST);
+        }
         const ip = req.headers['x-forwarded-for'] || req.connection?.remoteAddress;
         const userAgent = req.headers['user-agent'];
         const metadata = { ip, userAgent };
@@ -261,11 +380,13 @@ export class PublicController {
             }
         }
 
-        return this.salesService.customerAction(uuid, body.action, metadata);
+        return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata));
     }
 
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'quote:comment:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('portal/quote/:uuid/comment')
     portalAddComment(@Param('uuid') uuid: string, @Body() body: any) {
         return this.salesService.portalAddComment(uuid, body);
@@ -273,6 +394,8 @@ export class PublicController {
 
     @Public()
     @RequiresPackage(PackageKey.SALES)
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'quote:delete-comment:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Delete('portal/quote/:uuid/comment/:commentId')
     portalDeleteComment(@Param('uuid') uuid: string, @Param('commentId') commentId: number) {
         return this.salesService.portalDeleteComment(uuid, Number(commentId));

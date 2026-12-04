@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
 import { Row, Col, Card, Button, message, Spin, Tag, Space, Tooltip, Dropdown, MenuProps, Typography, Divider, Empty, Badge } from 'antd';
 import {
@@ -60,6 +61,7 @@ const NOTE_TEMPLATES = {
 };
 
 export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ customerId, customerName }) => {
+    const canUpdate = usePermission('SALES', 'update');
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [aiLoading, setAiLoading] = useState(false);
@@ -91,6 +93,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
 
     // Save notes
     const handleSaveNotes = async () => {
+        if (!canUpdate) return;
         if (!customerId) return;
         setSaving(true);
         try {
@@ -382,7 +385,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                             Mẫu ghi chú
                                         </Button>
                                     </Dropdown>
-                                    <Button
+                                    {canUpdate && <Button
                                         type="primary"
                                         size="small"
                                         icon={<SaveOutlined />}
@@ -391,7 +394,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                         style={{ background: '#272F72', borderColor: '#272F72' }}
                                     >
                                         Lưu ghi chú
-                                    </Button>
+                                    </Button>}
                                 </Space>
                             }
                         >

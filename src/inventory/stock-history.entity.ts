@@ -6,7 +6,7 @@ export class StockHistory {
   id: number;
 
   @Column()
-  type: 'IMPORT' | 'EXPORT'; 
+  type: 'IMPORT' | 'EXPORT' | 'OPENING'; 
 
   @Column()
   item_type: 'PRODUCT' | 'MATERIAL'; 

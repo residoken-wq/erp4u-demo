@@ -2,12 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Steps, InputNumber, Row, Col, Checkbox, Popconfirm, Typography } from 'antd';
 import { ReloadOutlined, ExperimentOutlined, NodeIndexOutlined, DeleteOutlined, PlusOutlined, SaveOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 
 const { Text } = Typography;
 
 const ProductionRoutePage: React.FC = () => {
+  const canUpdate = usePermission('PRODUCT', 'update');
   const { canViewCost } = usePermission(['PRODUCTION', 'PRODUCT', 'FINANCE']);
   const [products, setProducts] = useState<any[]>([]);
+  const [supplierError, setSupplierError] = useState(false);
   const [manufacturers, setManufacturers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   
@@ -25,14 +28,18 @@ const ProductionRoutePage: React.FC = () => {
         const prods = Array.isArray(resProd.data) ? resProd.data.filter((p:any) => !p.category?.includes('Combo')) : [];
         setProducts(prods);
 
-        const resSupp = await api.get('/lookups/suppliers');
-        const manu = Array.isArray(resSupp.data) ? resSupp.data.filter((s:any) => s.type !== 'MATERIAL') : [];
-        setManufacturers(manu.map((m:any) => ({ label: m.name, value: m.id })));
+
     } catch(e) {}
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+      fetchData();
+      api.get('/lookups/suppliers').then(({ data }) => {
+          const suppliers = Array.isArray(data) ? data : [];
+          setManufacturers(suppliers.filter(s => s.type !== 'MATERIAL').map(s => ({ label: s.name, value: s.id })));
+      }).catch(() => setSupplierError(true));
+  }, []);
 
   // 2. Open Config
   const handleConfig = async (product: any) => {
@@ -43,7 +50,7 @@ const ProductionRoutePage: React.FC = () => {
           let routings = res.data;
           
           // Nếu chưa có, gợi ý quy trình chuẩn 5 bước
-          if (!routings || routings.length === 0) {
+          if (canUpdate && (!routings || routings.length === 0)) {
               routings = [
                   { step_name: '1. Nối vải', is_required: true, cost: 0 },
                   { step_name: '2. Chần gòn', is_required: true, cost: 0 },
@@ -53,13 +60,14 @@ const ProductionRoutePage: React.FC = () => {
               ];
           }
           
-          form.setFieldsValue({ routings });
+          form.setFieldsValue({ routings: routings || [] });
           setIsModalOpen(true);
       } catch(e) { message.error('Lỗi tải quy trình'); }
   };
 
   // 3. Save Routing
   const handleSave = async (values: any) => {
+      if (!canUpdate) return;
       try {
           const routings = (values.routings || []).map((r: any) => {
               if (!canViewCost) {
@@ -71,10 +79,6 @@ const ProductionRoutePage: React.FC = () => {
           await api.post(`/products/${currentProduct.id}/routings`, routings);
           message.success('Đã lưu quy trình sản xuất');
           setIsModalOpen(false);
-          // Gọi API tính lại giá vốn để update cost_price nếu có quyền
-          if (canViewCost) {
-              await api.get(`/products/calculate-cost/${currentProduct.sku}`);
-          }
       } catch(e) { message.error('Lỗi lưu'); }
   };
 
@@ -93,19 +97,21 @@ const ProductionRoutePage: React.FC = () => {
       },
       { 
           title: 'Hành động', key: 'act', align: 'right' as const, width: 120,
-          render: (_:any, r:any) => <Button type="primary" size="small" icon={<NodeIndexOutlined />} onClick={()=>handleConfig(r)}>Cấu hình</Button>
+          render: (_:any, r:any) => <Button type="primary" size="small" icon={<NodeIndexOutlined />} onClick={()=>handleConfig(r)}>{canUpdate ? "Cấu hình" : "Xem"}</Button>
       }
   ];
 
   return (
     <div>
         <Card title="Định Nghĩa Quy Trình Sản Xuất (Routing)" extra={<Button icon={<ReloadOutlined />} onClick={fetchData} />}>
+            {!canUpdate && <p>Cần quyền PRODUCT:update để sửa quy trình.</p>}
             <Table dataSource={products} columns={columns} rowKey="id" loading={loading} />
         </Card>
 
-        <Modal title={`Cấu hình công đoạn: ${currentProduct?.name}`} open={isModalOpen} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()} width={800}>
-            <Form form={form} layout="vertical" onFinish={handleSave}>
+        <Modal title={`Cấu hình công đoạn: ${currentProduct?.name}`} open={isModalOpen} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()} footer={canUpdate ? undefined : null} width={800}>
+            <Form form={form} layout="vertical" disabled={!canUpdate} onFinish={handleSave}>
                 <div style={{background: '#e6f7ff', padding: '10px', marginBottom: 15, borderRadius: 4, border: '1px solid #91d5ff'}}>
+                    {supplierError && <p>Lỗi tải danh sách nhà gia công.</p>}
                     <ExperimentOutlined /> Tích chọn <b>Bắt buộc</b> nếu công đoạn đó không thể bỏ qua. Chọn <b>Nhà gia công</b> mặc định để hệ thống tự động gán khi tạo Lệnh SX.
                 </div>
 
@@ -116,7 +122,7 @@ const ProductionRoutePage: React.FC = () => {
                                 <Row key={key} gutter={8} align="middle" style={{marginBottom: 10, borderBottom:'1px dashed #f0f0f0', paddingBottom: 10}}>
                                     <Col span={1}><Form.Item {...restField} name={[name, 'is_required']} valuePropName="checked" noStyle><Checkbox /></Form.Item></Col>
                                     <Col span={8}><Form.Item {...restField} name={[name, 'step_name']} noStyle rules={[{required:true}]}><Input placeholder="Tên công đoạn" /></Form.Item></Col>
-                                    <Col span={8}><Form.Item {...restField} name={[name, 'supplier_id']} noStyle><Select placeholder="Đơn vị gia công (Mặc định)" allowClear options={manufacturers} /></Form.Item></Col>
+                                    <Col span={8}><Form.Item {...restField} name={[name, 'supplier_id']} noStyle><Select placeholder="Đơn vị gia công (Mặc định)" disabled={supplierError} allowClear options={manufacturers} /></Form.Item></Col>
                                     <Col span={5}>
                                         {canViewCost ? (
                                             <Form.Item {...restField} name={[name, 'cost']} noStyle><InputNumber placeholder="Đơn giá" style={{width:'100%'}} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} addonAfter="₫" /></Form.Item>
@@ -124,10 +130,10 @@ const ProductionRoutePage: React.FC = () => {
                                             <div style={{ textAlign: 'center', color: '#999' }}>—</div>
                                         )}
                                     </Col>
-                                    <Col span={2}><DeleteOutlined onClick={() => remove(name)} style={{color:'red', cursor:'pointer'}} /></Col>
+                                    <Col span={2}>{canUpdate && <DeleteOutlined onClick={() => remove(name)} style={{color:'red', cursor:'pointer'}} />}</Col>
                                 </Row>
                             ))}
-                            <Button type="dashed" onClick={() => add()} block icon={<PlusOutlined />}>Thêm công đoạn tùy chỉnh</Button>
+                            {canUpdate && <Button type="dashed" onClick={() => add()} block icon={<PlusOutlined />}>Thêm công đoạn tùy chỉnh</Button>}
                         </div>
                     )}
                 </Form.List>

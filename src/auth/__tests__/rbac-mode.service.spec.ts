@@ -9,6 +9,7 @@ import { PermissionCacheService } from '../permission-cache.service';
 import { TenantContext } from '../../common/tenancy/tenant-context';
 
 describe('RbacModeService', () => {
+  let module: TestingModule;
   let service: RbacModeService;
   let configRepo: jest.Mocked<Repository<SystemConfig>>;
   let activityLogRepo: jest.Mocked<Repository<ActivityLog>>;
@@ -34,7 +35,7 @@ describe('RbacModeService', () => {
       hasAny: jest.fn().mockResolvedValue(false),
     } as any;
 
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       providers: [
         RbacModeService,
         {
@@ -55,7 +56,8 @@ describe('RbacModeService', () => {
     service = module.get<RbacModeService>(RbacModeService);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await module.close();
     if (originalEnv !== undefined) {
       process.env.RBAC_FORCE_MODE = originalEnv;
     } else {
@@ -133,10 +135,13 @@ describe('RbacModeService', () => {
     );
   });
 
-  it('allows admin (exact username admin) to setMode and records ActivityLog', async () => {
+  it('allows admin with SYSTEM:update to setMode and records ActivityLog', async () => {
     configRepo.findOne.mockResolvedValue({ key: 'RBAC_MODE', value: 'SHADOW' } as any);
 
-    const result = await service.setMode('ENFORCE', { username: 'admin', id: 1 });
+    permCacheService.hasAny.mockImplementation(async (groupId, perms) =>
+      groupId === 1 && perms.some(({ module, action }) => module === 'SYSTEM' && action === 'update'),
+    );
+    const result = await service.setMode('ENFORCE', { username: 'admin', id: 1, groupId: 1 });
     expect(result).toBe('ENFORCE');
     expect(configRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'RBAC_MODE', value: 'ENFORCE' }),

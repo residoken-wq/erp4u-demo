@@ -9,8 +9,10 @@ import isBetween from 'dayjs/plugin/isBetween';
 import QuickTaskModal from '../components/QuickTaskModal';
 import SalesOrderDetail from '../components/SalesOrderDetail';
 import { SalesKpiDashboard } from '../components/sales/SalesKpiDashboard';
+import SalesReturnListPanel from '../components/sales/SalesReturnListPanel';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 
 dayjs.extend(isBetween);
 
@@ -296,8 +298,8 @@ const SalesPage: React.FC = () => {
             ) : '-'
         },
         {
-            title: 'Trạng Thái', dataIndex: 'status', align: 'center' as const, width: 120,
-            render: (t: any) => {
+            title: 'Trạng Thái', dataIndex: 'status', align: 'center' as const, width: 150,
+            render: (t: any, r: any) => {
                 let color = 'default';
                 let label = t;
                 if (t === 'QUOTATION') { color = 'orange'; label = 'Báo Giá'; }
@@ -309,8 +311,15 @@ const SalesPage: React.FC = () => {
                 if (t === 'MANUFACTURING_COMPLETED') { color = 'gold'; label = 'Xong SX'; }
                 if (t === 'COMPLETED') { color = 'success'; label = 'Hoàn Thành'; }
                 if (t === 'DELIVERED') { color = 'geekblue'; label = 'Đã Giao'; }
+                if (t === 'PARTIAL_DELIVERY') { color = 'cyan'; label = 'Giao 1 Phần'; }
                 if (t === 'CANCELLED') { color = 'error'; label = 'Hủy'; }
-                return <Tag color={color}>{label}</Tag>
+                const retTag = getOrderReturnProgressTag(r?.return_progress_status);
+                return (
+                    <Space direction="vertical" size={2} align="center">
+                        <Tag color={color} style={{ margin: 0 }}>{label}</Tag>
+                        {retTag && <Tag color={retTag.color} style={{ margin: 0, fontSize: 11 }}>{retTag.label}</Tag>}
+                    </Space>
+                );
             }
         },
         {
@@ -495,12 +504,14 @@ const SalesPage: React.FC = () => {
                         { key: 'DELIVERED', label: 'Đã Giao' },
                         { key: 'COMPLETED', label: 'Hoàn Thành' },
                         { key: 'QUOTATION', label: 'Báo Giá (Draft)' },
+                        { key: 'SALES_RETURNS', label: '↩️ Phiếu trả hàng' },
                     ]}
                     style={{ marginBottom: 16 }}
                 />
 
-                {/* MOBILE LIST VIEW */}
-                {isMobile ? (
+                {activeTab === 'SALES_RETURNS' ? (
+                    <SalesReturnListPanel onChanged={fetchData} />
+                ) : isMobile ? (
                     <List
                         dataSource={filteredData}
                         loading={loading}
@@ -532,6 +543,10 @@ const SalesPage: React.FC = () => {
                                                 <div style={{ fontSize: 13, color: '#333' }}>{r.customer?.name || r.customer_name || '-'}</div>
                                             </div>
                                             <Tag color={color}>{label}</Tag>
+                                            {(() => {
+                                                const retTag = getOrderReturnProgressTag(r?.return_progress_status);
+                                                return retTag ? <Tag color={retTag.color}>{retTag.label}</Tag> : null;
+                                            })()}
                                         </div>
                                         <div onClick={() => openDetailModal(r)}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>

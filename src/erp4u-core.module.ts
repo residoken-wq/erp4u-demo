@@ -41,6 +41,7 @@ import { MarketingModule } from './marketing/marketing.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
 import { QCModule } from './qc/qc.module';
 import { ShippingModule } from './shipping/shipping.module';
+import { HelpModule } from './help/help.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { CommonModule } from './common/common.module';
 import { CostVisibilityInterceptor } from './auth/cost-visibility';
@@ -243,6 +244,7 @@ export class Erp4uCoreModule implements OnModuleInit {
         AnalyticsModule, // Website Analytics tracking
         QCModule, // Quality Control module
         ShippingModule, // Shipping & GHTK carrier integration
+        HelpModule, // Help feedback and knowledge hub
         TypeOrmModule.forFeature([User]), // Needed for ActivityInterceptor
         ...plugins,
       ],

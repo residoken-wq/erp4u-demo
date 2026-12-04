@@ -1,144 +1,180 @@
-import { HelpTopic } from './types';
+import type { HelpTopic } from './types';
+import { SALES_ARTICLES } from './articles/sales.ts';
+import { PackageKey } from '../../config/packages.ts';
+import { GETTING_STARTED_ARTICLES } from './articles/gettingStarted.ts';
+import { CORE_ARTICLES } from './articles/core.ts';
+import { PROJECTS_ARTICLES } from './articles/projects.ts';
+import { INVENTORY_ARTICLES } from './articles/inventory.ts';
+import { FINANCE_ARTICLES } from './articles/finance.ts';
+import { PRODUCTION_ARTICLES } from './articles/production.ts';
+import { MARKETING_ARTICLES } from './articles/marketing.ts';
+import { PROCESS_ARTICLES } from './articles/processes.ts';
+import { FAQ_ARTICLES } from './articles/faq.ts';
+import { ADMIN_ARTICLES } from './articles/admin.ts';
+import { GLOSSARY_ARTICLES } from './articles/glossary.ts';
+import { HR_ARTICLES } from './articles/hr.ts';
+import { DESIGN_ARTICLES } from './articles/design.ts';
+import { WEBSITE_ARTICLES } from './articles/website.ts';
+import { AI_ARTICLES } from './articles/ai.ts';
+import { ROLE_ARTICLES } from './articles/roles.ts';
+import { INDUSTRY_ARTICLES } from './articles/industries.ts';
 
 export const HELP_TOPICS: HelpTopic[] = [
+    ...PROCESS_ARTICLES,
+    ...FAQ_ARTICLES,
+    ...ADMIN_ARTICLES,
+    ...GLOSSARY_ARTICLES,
+    ...INVENTORY_ARTICLES,
+    ...PRODUCTION_ARTICLES,
     // ----------------------------------------------------
     // GIỚI THIỆU CHUNG
     // ----------------------------------------------------
     {
-        id: 'intro',
-        title: 'Tổng Quan Hệ Thống & Luồng Vận Hành Khép Kín (Overall Workflow)',
+        id: 'GS-001',
+        legacyId: 'intro',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE],
+        permissions: [],
+        audience: ['Người dùng mới'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'docs/knowledge-hub/DECISIONS.md:23',
+            'frontend/src/config/packages.ts:49',
+            'frontend/src/config/packages.ts:66',
+            'frontend/src/config/packages.ts:73',
+            'frontend/src/config/packages.ts:82',
+            'frontend/src/config/packages.ts:85',
+            'frontend/src/App.tsx:171',
+            'frontend/src/App.tsx:348',
+            'frontend/src/App.tsx:349',
+            'frontend/src/App.tsx:350',
+            'src/inventory/inventory-vouchers.controller.ts:147',
+            'frontend/src/App.tsx:363',
+            'frontend/src/App.tsx:378',
+            'frontend/src/App.tsx:381',
+            'frontend/src/App.tsx:419',
+            'frontend/src/App.tsx:685',
+            'frontend/src/pages/HelpPage.tsx:156',
+        ],
+        related: ['SAL-006', 'PRD-001', 'INV-001', 'INV-004'],
+        title: 'Bắt đầu sử dụng ERP4U Core',
         category: 'ALL',
         categoryName: 'Tổng Quan',
-        tags: ['Bắt đầu', 'SOP', 'Tổng quan', 'Luồng dữ liệu'],
-        summary: 'Giới thiệu kiến trúc vận hành xuyên suốt của ERP4U từ giai đoạn tiếp nhận Lead, tạo Báo giá, phân tích MRP, Mua hàng, Sản xuất đến Giao hàng và Kế toán.',
-        estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        tags: ['Bắt đầu', 'Core', 'Hướng dẫn'],
+        summary: 'Tìm hướng dẫn và xác định màn hình phù hợp với công việc. Đợt hướng dẫn Core P0 gồm Bắt đầu, Bán hàng, Mua hàng, Kho và Sản xuất.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '03/12/2026',
         isFeatured: true,
         steps: [
+            // TODO(KH-014 screenshot): GS-001-step-01-vi.webp — /help, người dùng mới đã đăng nhập
             {
-                title: '1. Kinh Doanh (Sales CRM)',
-                description: 'Tiếp nhận yêu cầu từ thị trường -> Tạo Báo giá (Quote) -> Khách hàng chốt đơn -> Chuyển thành Đơn hàng bán (Sales Order - SO).',
-                tip: 'Có thể tùy biến đơn giá và upload ảnh mẫu trực tiếp mà không cần sinh SKU mới.'
+                title: '1. Mở “Hướng dẫn sử dụng”',
+                description: 'Đăng nhập bằng tài khoản được cấp, mở “Hướng dẫn sử dụng” (/help) và chọn “Tài Liệu Hướng Dẫn (Docs & SOP)”. Màn hình này thuộc CORE.',
             },
             {
-                title: '2. Kế Hoạch Sản Xuất (Planning & MRP)',
-                description: 'Tổng hợp các SO đã chốt -> Chạy phân tích MRP -> Bóc tách Định mức (BOM), đối chiếu Tồn kho thực tế -> Xác định nhu cầu Nguyên phụ liệu (NPL) & Gia công ngoài.',
-                tip: 'Hệ thống tự động tính cả tồn kho gửi tại xưởng gia công ngoài.'
+                title: '2. Chọn màn hình theo công việc',
+                description: 'Bán hàng dùng “Đơn Hàng (SO)” (/orders, SALES). Mua hàng dùng “Đơn Mua Hàng & GC” (/purchasing, INVENTORY). Kho dùng “Nhập xuất kho” (/inventory, INVENTORY). Sản xuất dùng “Lập Kế Hoạch SX” (/planning, PRODUCTION).',
+                tip: 'Nếu thiếu mục cần dùng, hỏi quản trị viên về gói đang bật và quyền xem tương ứng: SALES, PURCHASE, INVENTORY hoặc PRODUCTION.',
             },
             {
-                title: '3. Mua Hàng & Gia Công (Purchasing)',
-                description: 'Tạo Đơn mua hàng (PO NPL) từ yêu cầu của bộ phận Kế hoạch -> Gửi cho Nhà cung cấp; Tạo PO Gia công giao xưởng.',
-                warning: 'Cần kiểm tra kỹ giá thỏa thuận và thời hạn giao hàng cam kết.'
+                title: '3. Chọn bài để thực hành',
+                description: 'Bắt đầu với “Tạo đơn hàng bán đầu tiên” hoặc “Thêm nguyên phụ liệu vào BOM sản phẩm”. Việc mở hướng dẫn và xem menu không tạo chứng từ.',
             },
             {
-                title: '4. Kho Vận (Inventory)',
-                description: 'Nhập kho NPL (GRN) theo đơn vị mua hàng (hệ thống tự quy đổi) -> Soạn hàng & Xuất kho NPL cho Xưởng sản xuất hoặc xuất Thành phẩm giao khách.',
-                tip: 'Hệ thống hỗ trợ kiểm tra tồn kho Live tại xưởng đối tác.'
+                title: '4. Kiểm tra trước khi vận hành kho',
+                description: 'Với gói INVENTORY, rà danh sách kho đang hoạt động trong “Danh mục kho”. Chuẩn bị số liệu và đối chiếu phiếu trong “Tồn đầu kỳ” cho các mã hàng chưa phát sinh giao dịch và có tồn bằng 0 tại kho. Kiểm tra quyền chốt trước khi bàn giao.',
             },
-            {
-                title: '5. Sản Xuất & Gia Công (Production & Print)',
-                description: 'Nhận NPL -> Thực hiện công đoạn (Cắt, In lụa/In nhiệt, Thêu, May, Ủi, Đóng gói) -> Kiểm tra chất lượng QC -> Nhập kho Thành phẩm.',
-                tip: 'Sử dụng công cụ 2D Nesting để tối ưu sơ đồ cắt rập vải.'
-            },
-            {
-                title: '6. Giao Hàng (Logistics)',
-                description: 'Đóng gói thành phẩm -> In phiếu giao hàng (Delivery Note) -> Bàn giao cho đối tác vận chuyển hoặc giao trực tiếp cho khách.',
-            },
-            {
-                title: '7. Tài Chính & Kế Toán (Finance)',
-                description: 'Xuất hóa đơn điện tử EasyInvoice -> Tự động hạch toán chi phí xuất kho vào Lợi nhuận đơn hàng (SO Profit) -> Theo dõi công nợ -> Thu tiền (Payment).',
-                tip: 'Hệ thống tự ghi nhận credit dư tiền nếu khách chuyển khoản thừa.'
-            }
-        ]
+        ],
     },
+
+    ...GETTING_STARTED_ARTICLES,
 
     // ----------------------------------------------------
     // PHÂN HỆ THIẾT KẾ (MỚI)
     // ----------------------------------------------------
     {
         id: 'designs-guide',
-        title: 'Quản Lý Thiết Kế In Ấn & Thêu (Design Management Workflow)',
+        title: 'Phạm vi tính năng Thiết kế in/thêu',
         category: 'DESIGN',
-        categoryName: 'Thiết Kế & Sáng Tạo',
-        tags: ['Thiết kế', 'In ấn', 'Thêu', 'Mockup', 'Duyệt mẫu', 'Mới'],
-        summary: 'Quy trình toàn diện từ khi tiếp nhận file mẫu, phân loại công nghệ in thêu, upload file vector gốc, chia sẻ link portal cho khách duyệt đến kết nối Lệnh sản xuất.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        isFeatured: true,
-        deepLink: {
-            label: 'Mở Quản Lý Thiết Kế',
-            path: '/designs'
-        },
+        categoryName: 'Thiết Kế & In Thêu',
+        tags: ['Thiết kế', 'In ấn', 'Thêu'],
+        summary: 'Các thao tác quản lý đơn thiết kế dùng API của gói Thiết kế in/thêu trên Cloud Premium.',
+        estimatedReadTime: '1 phút',
+        updatedAt: '30/11/2026',
+        type: 'reference',
+        status: 'review',
+        packages: [PackageKey.DESIGN],
+        permissions: [{ module: 'PRODUCT', action: 'view' }],
+        audience: ['Nhân viên phụ trách thiết kế'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:393',
+            'frontend/src/App.tsx:659',
+            'frontend/src/pages/DesignManagementPage.tsx:18',
+            'frontend/src/components/designs/DesignOrderList.tsx:34',
+        ],
+        related: ['DES-001', 'DES-012'],
+        deepLink: { label: 'Thiết kế In ấn & Thêu', path: '/designs' },
         steps: [
-            {
-                title: 'Bước 1: Khởi tạo Hồ sơ Thiết kế',
-                description: 'Tại menu Sản xuất (MRP) -> Thiết kế In ấn & Thêu (/designs), nhấn nút "Thêm Thiết Kế". Nhập mã thiết kế, tên mẫu, và liên kết với Khách hàng hoặc Đơn hàng SO tương ứng.',
-                tip: 'Nên đặt tên gợi nhớ theo định dạng: [Tên KH] - [Tên Sản Phẩm] - [Vị trí in/thêu].'
-            },
-            {
-                title: 'Bước 2: Phân loại Công nghệ Gia công',
-                description: 'Chọn công nghệ áp dụng: In lụa (Screen Print), In chuyển nhiệt (Decal), In kỹ thuật số (DTG) hoặc Thêu vi tính. Nhập kích thước vùng in thực tế (VD: 25cm x 30cm) và số lượng màu.',
-            },
-            {
-                title: 'Bước 3: Tải lên File Gốc & Mockup Preview',
-                description: 'Upload file vector gốc độ nét cao (hỗ trợ .AI, .CDR, .EPS, .PDF, .SVG) để chuyển xưởng in. Đồng thời tải lên file ảnh Mockup 3D trực quan (.PNG, .JPG) mô phỏng vị trí in trên áo/sản phẩm.',
-                warning: 'File vector cần convert font chữ thành outline để tránh lỗi mất font khi mở máy xưởng.'
-            },
-            {
-                title: 'Bước 4: Gửi Link Duyệt Mẫu cho Khách Hàng',
-                description: 'Nhấn nút "Tạo Link Portal". Hệ thống sinh link duyệt trực tuyến an toàn. Khách hàng có thể mở link trên điện thoại, phóng to kiểm tra market, gõ phản hồi hoặc ký duyệt số.',
-                tip: 'Trạng thái sẽ tự động đổi sang "APPROVED" ngay khi khách nhấn Duyệt.'
-            },
-            {
-                title: 'Bước 5: Chuyển Sang Sản Xuất',
-                description: 'Khi mẫu đã duyệt, hồ sơ thiết kế được khóa lại. Bộ phận Kế hoạch (Planning) và Báo cáo Gia công In (/print-production) có thể trích xuất trực tiếp file gốc và thông số để vận hành.',
-            }
-        ]
+            { title: 'Kiểm tra phạm vi triển khai', description: 'Menu “Thiết kế In ấn & Thêu” có chỉ dấu Cloud khi gói chưa được cài. Danh sách “Đơn Thiết Kế” gọi API của Cloud Premium.' },
+        ],
     },
 
     // ----------------------------------------------------
     // PHÂN HỆ SẢN XUẤT: 2D NESTING (MỚI)
     // ----------------------------------------------------
     {
-        id: 'mrp-nesting',
-        title: 'Công Cụ Xếp Sơ Đồ Cắt 2D Nesting (Fabric Pattern Packing)',
+        id: 'PRD-010',
+        legacyId: 'mrp-nesting',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE],
+        permissions: [
+            { module: 'PRODUCT', action: 'view' },
+            { module: 'PRODUCT', action: 'update' },
+        ],
+        audience: ["Nhân viên kỹ thuật rập"],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:614',
+            'frontend/src/pages/ProductsPage.tsx:757',
+            'frontend/src/pages/ProductsPage.tsx:1355',
+            'frontend/src/components/products/ProductPatternTab.tsx:140',
+            'frontend/src/components/products/ProductPatternTab.tsx:160',
+            'frontend/src/components/products/ProductPatternTab.tsx:188',
+            'frontend/src/components/products/ProductPatternTab.tsx:221',
+            'frontend/src/components/products/ProductPatternTab.tsx:259',
+            'frontend/src/components/products/ProductPatternTab.tsx:268',
+            'frontend/src/components/products/ProductPatternTab.tsx:276',
+            'frontend/src/components/products/ProductPatternTab.tsx:283',
+            'src/products/products.controller.ts:189',
+            'src/products/products.controller.ts:191',
+        ],
+        related: ['PRD-001'],
+        title: "Lưu rập cắt và ước tính định mức vải",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['Nesting', 'Xếp sơ đồ', 'Cắt vải', 'Định mức', 'Mới'],
-        summary: 'Hướng dẫn sử dụng công cụ Canvas 2D tương tác để bố trí các chi tiết rập lên khổ vải, tối ưu hóa định mức tiêu hao nguyên vật liệu và xuất ảnh sơ đồ kỹ thuật cho xưởng cắt.',
-        estimatedReadTime: '6 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        isFeatured: true,
-        deepLink: {
-            label: 'Xem trong Lập Kế Hoạch',
-            path: '/planning'
-        },
+        tags: ["Sản xuất","Sản phẩm (Lẻ)"],
+        summary: "Lưu kích thước các tấm rập và định mức vải ước tính cho Sản phẩm Test 01.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở Sản phẩm (Lẻ)", path: '/products' },
         steps: [
             {
-                title: 'Bước 1: Khởi động công cụ Nesting',
-                description: 'Từ màn hình Lập Kế Hoạch Sản Xuất (Planning), tại bảng phân tích chi tiết bán thành phẩm, nhấn nút "Xếp Sơ Đồ 2D" ở thanh công cụ phía trên.',
+                title: "1. Mở thông tin rập",
+                description: "Trong “Sản phẩm (Lẻ)”, mở biểu tượng bút chì trên dòng Sản phẩm Test 01, chọn “Sơ đồ & Định mức” rồi đến “Sơ đồ Rập (Marker)”.",
+            },
+            // TODO(KH-014 screenshot): PRD-010-step-02-vi.png — /products, Nhân viên kỹ thuật rập
+            {
+                title: "2. Nhập chi tiết và tính định mức",
+                description: "Nhập “Khổ vải (cm)” lớn hơn 0. Bấm “Thêm chi tiết”, nhập “Tên chi tiết”, “Dài (cm)”, “Rộng (cm)” và “Số lượng”. Bấm “Tự động tính từ chi tiết” để xem định mức ước tính.",
             },
             {
-                title: 'Bước 2: Thiết lập Thông số Khổ vải',
-                description: 'Nhập chiều rộng khổ vải thực tế (ví dụ: 160 cm, trừ biên an toàn 2 cm còn 158 cm). Nhập khoảng cách an toàn giữa các chi tiết (Gap spacing: thường là 0.5 - 1 cm).',
-                tip: 'Trừ biên an toàn đúng giúp tránh tình trạng mép vải xơ làm hỏng chi tiết thành phẩm.'
+                title: "3. Lưu và đối chiếu",
+                description: "Bấm “Lưu Thông Tin Rập”. Khi thấy “Lưu sơ đồ rập thành công”, mở lại tab để đối chiếu thông số đã lưu. Nếu gặp “Lỗi khi lưu”, kiểm tra lại các trường và dữ liệu đã ghi.",
             },
-            {
-                title: 'Bước 3: Tự động xếp tối ưu (Auto Nesting)',
-                description: 'Bấm nút "Chạy Xếp Tự Động". Thuật toán hình học sẽ tính toán và sắp xếp sơ bộ các mảnh chi tiết rập vào diện tích vải nhỏ nhất.',
-            },
-            {
-                title: 'Bước 4: Tinh chỉnh thủ công trực quan trên Canvas',
-                description: 'Nhấp chọn từng chi tiết trên Canvas: Kéo chuột để di chuyển đến vị trí mong muốn; dùng nút Xoay 90° hoặc 180° để lồng ghép các đường cong rập khít vào nhau.',
-                warning: 'Đối với vải có tuyết hoặc họa tiết một chiều, không được xoay chi tiết ngược hướng canh sợi.'
-            },
-            {
-                title: 'Bước 5: Kiểm tra Hiệu suất & Xuất file',
-                description: 'Quan sát thanh thống kê: % Diện tích hữu dụng (Efficiency) và Độ dài sơ đồ (Length m). Sau khi đạt định mức tốt nhất, nhấn "Xuất Ảnh Sơ Đồ" để lưu file PNG độ nét cao đính kèm PO cắt.',
-            }
-        ]
+        ],
     },
 
     // ----------------------------------------------------
@@ -174,135 +210,180 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     {
-        id: 'qc-guide',
-        title: 'Phân Hệ Kiểm Tra Chất Lượng (Quality Control - QC)',
+        id: 'PRD-025',
+        legacyId: 'qc-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'create' },
+            { module: 'PURCHASE', action: 'view' },
+        ],
+        audience: ["Nhân viên kiểm tra chất lượng"],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:669',
+            'frontend/src/pages/QCPage.tsx:65',
+            'frontend/src/pages/QCPage.tsx:94',
+            'frontend/src/pages/QCPage.tsx:110',
+            'frontend/src/pages/QCPage.tsx:171',
+            'frontend/src/pages/QCPage.tsx:221',
+            'frontend/src/pages/QCPage.tsx:292',
+            'frontend/src/pages/QCPage.tsx:346',
+            'frontend/src/pages/QCPage.tsx:404',
+            'frontend/src/pages/QCPage.tsx:437',
+            'frontend/src/pages/QCPage.tsx:582',
+            'src/qc/qc.controller.ts:9',
+            'src/qc/qc.controller.ts:15',
+            'src/qc/qc.controller.ts:21',
+            'src/qc/qc.controller.ts:49',
+            'src/qc/qc.controller.ts:56',
+            'src/qc/qc.controller.ts:62',
+            'src/purchasing/purchasing.controller.ts:28',
+            'src/qc/qc.service.ts:105',
+        ],
+        related: ['PRD-022', 'PRD-023', 'PRD-024', 'PRD-026'],
+        title: "Tạo và hoàn thành phiếu QC nghiệm thu",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['QC', 'Kiểm tra', 'Chất lượng', 'Lỗi', 'Đạt chuẩn', 'Mới'],
-        summary: 'Quy trình kiểm định chất lượng 3 lớp: Kiểm tra NPL đầu vào (IQC), Kiểm tra công đoạn sản xuất (PQC) và Kiểm tra đóng gói xuất xưởng (OQC).',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        deepLink: {
-            label: 'Mở Phân Hệ QC',
-            path: '/qc'
-        },
+        tags: ["Sản xuất","Kiểm Tra Chất Lượng"],
+        summary: "Ghi nhận kết quả nghiệm thu thành phẩm hoặc hàng gia công trên phiếu QC. Xem PRD-023 và PRD-024 để ghi QC đầu mẫu hoặc QC giữa công đoạn trên PFO.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở Kiểm Tra Chất Lượng", path: '/qc' },
         steps: [
             {
-                title: 'Bước 1: Tạo Phiếu Kiểm Định QC',
-                description: 'Tại menu Sản xuất -> Kiểm Tra Chất Lượng (/qc), bấm "Tạo Phiếu Kiểm Tra". Chọn loại kiểm định: Đầu vào NPL, Sau in/thêu, Sau may hoặc Thành phẩm xuất xưởng.',
+                title: "1. Tạo phiếu QC",
+                description: "Vào “Kiểm Tra Chất Lượng” → “Tạo Phiếu QC”. Chọn “Loại kiểm tra”, ví dụ “✅ Thành phẩm” hoặc “🏭 Hàng gia công”. Nhập “Tổng SL kiểm” từ 1 trở lên. Có thể liên kết PO để điền sẵn nhà cung cấp và số lượng. Bấm “Tạo Phiếu”.",
             },
             {
-                title: 'Bước 2: Lấy mẫu & Nhập kết quả',
-                description: 'Áp dụng quy chuẩn lấy mẫu AQL hoặc kiểm 100%. Nhập: Số lượng lấy mẫu, Số lượng đạt (Pass), Số lượng lỗi (Defect).',
+                title: "2. Bắt đầu kiểm tra",
+                description: "Trong “📋 Danh sách Phiếu QC”, mở biểu tượng con mắt ở dòng phiếu vừa tạo. Bấm “🔍 Bắt đầu Kiểm Tra”. Khi phiếu đang kiểm, có thể ghi lỗi bằng “+ Thêm Lỗi”.",
             },
+            // TODO(KH-014 screenshot): PRD-025-step-03-vi.png — /qc, Nhân viên kiểm tra chất lượng
             {
-                title: 'Bước 3: Phân loại Lỗi & Chụp ảnh minh chứng',
-                description: 'Chọn danh mục lỗi (Lỗi đường may, Lỗi màu sắc, Lỗi quy cách kích thước). Upload ảnh chụp vị trí lỗi để đối chất với xưởng gia công.',
+                title: "3. Hoàn thành phiếu và đối chiếu kết quả",
+                description: "Bấm “✅ Hoàn thành”. Kiểm tra “SL đã kiểm” và “SL đạt” (bắt buộc, tối thiểu 0), bổ sung “Biện pháp khắc phục” nếu cần và chọn “Xác nhận”. Mở lại chi tiết để đối chiếu kết quả PASSED, CONDITIONAL hoặc FAILED. Nếu gặp “Lỗi hoàn thành”, kiểm tra trạng thái phiếu trước khi xác nhận lại.",
             },
-            {
-                title: 'Bước 4: Kết luận & Phê duyệt',
-                description: 'Đánh giá kết luận: Chấp nhận toàn bộ (Accept), Chấp nhận có điều kiện, hoặc Từ chối trả hàng (Reject). Lô hàng chỉ được phép nhập kho thành phẩm khi đạt kết luận QC.',
-            }
-        ]
+        ],
     },
 
     // ----------------------------------------------------
     // PHÂN HỆ BÁN HÀNG & HÓA ĐƠN
     // ----------------------------------------------------
     {
-        id: 'sales-easyinvoice',
-        title: 'Xuất Hóa Đơn Điện Tử VAT Tự Động (Tích Hợp EasyInvoice)',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & Kế Toán',
-        tags: ['EasyInvoice', 'Hóa đơn đỏ', 'VAT', 'Thuế', 'Tự động'],
-        summary: 'Quy trình 5 bước đồng bộ đơn hàng ERP4U sang cổng phần mềm EasyInvoice, tự động tính thuế suất 8%/10%, xem trước bản nháp và phát hành ký số.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isFeatured: true,
-        deepLink: {
-            label: 'Xem Danh Sách Đơn Hàng',
-            path: '/orders'
-        },
+        id: "SAL-023",
+        legacyId: "sales-easyinvoice",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"}],
+        audience: ["Nhân viên bán hàng","Kế toán"],
+        verifiedAt: {"sha":"4a4ed4f","date":"2026-12-04"},
+        evidence: [
+            "frontend/src/components/SalesOrderDetail.tsx:2388",
+            "src/sales/sales.service.ts:4121",
+            "frontend/src/components/SalesOrderDetail.tsx:2001",
+            "frontend/src/components/SalesOrderDetail.tsx:2020",
+            "frontend/src/App.tsx:644",
+            "frontend/src/pages/SalesPage.tsx:177",
+            "frontend/src/pages/SalesPage.tsx:358",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/components/SalesOrderDetail.tsx:316",
+            "frontend/src/components/SalesOrderDetail.tsx:320",
+            "frontend/src/components/SalesOrderDetail.tsx:330",
+            "frontend/src/components/SalesOrderDetail.tsx:1780",
+            "frontend/src/components/SalesOrderDetail.tsx:1885",
+            "frontend/src/components/SalesOrderDetail.tsx:1914",
+            "frontend/src/components/SalesOrderDetail.tsx:2381",
+            "src/sales/sales.controller.ts:177",
+            "src/sales/sales.controller.ts:198",
+            "src/sales/sales.controller.ts:179",
+            "src/sales/sales.controller.ts:204",
+            "src/sales/sales.controller.ts:205",
+        ],
+        related: ["SAL-019","SAL-022","ADM-021","FAQ-035"],
+        title: "Tạo và kiểm tra hóa đơn nháp EasyInvoice",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Tạo và kiểm tra hóa đơn nháp EasyInvoice","Đơn Hàng (SO)"],
+        summary: "Chuẩn bị SO có dữ liệu xuất hóa đơn và tích hợp EasyInvoice thử đã cấu hình.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "02/12/2026",
+        deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-023-step-01-vi.png — /orders, Kế toán (SALES:view, FINANCE:update)
             {
-                title: 'Bước 1: Kiểm tra thông tin pháp nhân đơn vị mua',
-                description: 'Tại SO Detail (Tab Hợp đồng & Hóa đơn), kiểm tra các trường "Tên đơn vị (Xuất HĐ)", "MST", "Địa chỉ". Hệ thống tự động ưu tiên lấy tên công ty pháp nhân thay vì tên người liên hệ.',
-                tip: 'Nút kiểm tra MST nhanh sẽ tra cứu dữ liệu từ cổng thông tin Tổng cục Thuế để xác thực doanh nghiệp còn hoạt động.'
+                title: "1. Mở vùng hóa đơn",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “2. Hợp đồng & Hóa đơn” rồi tìm “Tích Hợp EasyInvoice”. Khi mở tab, hệ thống chỉ đọc dữ liệu đã lưu để hiển thị (không tự ghi đè trạng thái). Nút tạo, gửi email, xóa hóa đơn nháp và nút đồng bộ trạng thái hiện với người có quyền SALES:update hoặc FINANCE:update (Kế toán); nút tạo/gửi/xóa không hiện với đơn đã hủy.",
             },
             {
-                title: 'Bước 2: Tạo Hóa đơn nháp (Draft)',
-                description: 'Nhấn nút "Tạo Hóa Đơn Nháp". Hệ thống gọi API truyền toàn bộ dòng sản phẩm, đơn giá thỏa thuận và thuế suất sang EasyInvoice dưới dạng hóa đơn chờ phát hành.',
+                title: "2. Kiểm tra dòng xuất",
+                description: "Chọn “Tạo Hóa Đơn Nháp” hoặc “+ Tạo Thêm Hóa Đơn Nháp”. Kiểm tra sản phẩm và số lượng trong hộp thoại rồi chọn “Xác nhận Tạo HĐ”.",
             },
             {
-                title: 'Bước 3: Tải/Xem trước Hóa đơn PDF',
-                description: 'Sau khi tạo nháp thành công, hệ thống hiển thị nút "Xem Hóa Đơn". Bạn có thể tải file PDF nháp gửi khách hàng kiểm tra tên hàng, số lượng và tổng tiền trước khi ký số.',
+                title: "3. Kiểm tra và đồng bộ trạng thái hóa đơn",
+                description: "Khi thấy “Đã tạo hóa đơn nháp thành công!”, kiểm tra hóa đơn vừa tạo trong vùng tích hợp. Dùng “Kiểm tra trạng thái HĐ này” hoặc “Đồng bộ tất cả trạng thái” (cần SALES:update hoặc FINANCE:update) để gọi EasyInvoice và lưu trạng thái mới nhất vào đơn hàng. Nếu có liên kết, dùng “Mở Portal EasyInvoice” để xem trên hệ thống hóa đơn. Với đơn đã hủy có hóa đơn trước đó, thao tác đồng bộ chỉ cập nhật trạng thái hủy hóa đơn nếu có.",
+                warning: "“Lỗi khi tạo hóa đơn nháp” có thể đi kèm thông báo trả về từ máy chủ. Nếu chỉ mở tab mà chưa bấm nút đồng bộ, trạng thái trên đơn chưa được cập nhật từ EasyInvoice.",
             },
-            {
-                title: 'Bước 4: Ký số và Phát hành chính thức',
-                description: 'Kế toán đăng nhập vào Portal EasyInvoice (bằng USB Token hoặc HSM) để thực hiện thao tác Ký số và cấp Số hóa đơn chính thức.',
-                warning: 'Đảm bảo USB Token chữ ký số còn hạn sử dụng và đã cắm vào máy tính kế toán.'
-            },
-            {
-                title: 'Bước 5: Cập nhật Trạng thái trên ERP',
-                description: 'Trạng thái hóa đơn (Đã phát hành / Đã gửi khách) tự động cập nhật về ERP4U. Có thể bấm "Gửi Email" để gửi hóa đơn điện tử chính thức kèm mã tra cứu cho khách hàng.',
-            }
-        ]
+        ],
     },
     {
-        id: 'sales-order-detail-full-guide',
-        title: 'Cẩm Nang Chi Tiết Đơn Hàng (SO Detail): Toàn Bộ 9 Tab & Chức Năng Nút Thao Tác',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & CRM',
-        tags: ['SO Detail', 'Chi tiết đơn hàng', '9 Tab', 'Thao tác', 'Báo giá', 'Nút bấm', 'Mới'],
-        summary: 'Hướng dẫn toàn diện về cấu trúc giao diện Chi Tiết Đơn Hàng (SO Detail): Chức năng chuyên sâu của 9 Tab nghiệp vụ (Thông tin SP, Hợp đồng & Hóa đơn, Thanh toán, Giao hàng, Trao đổi, Checklist, Mẫu SX, Lịch sử báo giá, Lịch sử hoạt động) và ý nghĩa từng nút hành động.',
-        estimatedReadTime: '8 phút',
-        updatedAt: '17/09/2026',
-        isNew: true,
-        isFeatured: true,
-        deepLink: {
-            label: 'Xem Danh Sách Đơn Hàng',
-            path: '/orders'
-        },
+        id: "SAL-007",
+        legacyId: "sales-order-detail-full-guide",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"update"}],
+        audience: ["Nhân viên bán hàng"],
+        verifiedAt: {"sha":"4a4ed4f","date":"2026-12-04"},
+        evidence: [
+            "src/sales/sales.service.ts:1492",
+            "src/sales/sales.service.ts:1536",
+            "frontend/src/App.tsx:657",
+            "frontend/src/pages/SalesPage.tsx:177",
+            "frontend/src/pages/SalesPage.tsx:358",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/components/SalesOrderDetail.tsx:1124",
+            "frontend/src/components/SalesOrderDetail.tsx:1132",
+            "frontend/src/components/SalesOrderDetail.tsx:1294",
+            "frontend/src/components/SalesOrderDetail.tsx:1435",
+            "frontend/src/components/SalesOrderDetail.tsx:1443",
+            "frontend/src/components/SalesOrderDetail.tsx:1468",
+            "frontend/src/components/SalesOrderDetail.tsx:1472",
+            "frontend/src/components/SalesOrderDetail.tsx:1574",
+            "frontend/src/components/SalesOrderDetail.tsx:1587",
+            "src/sales/sales.controller.ts:306",
+            "src/sales/sales.controller.ts:321",
+            "src/sales/sales.service.ts:1420",
+            "src/sales/sales.service.ts:1483",
+        ],
+        related: ["SAL-010","SAL-021","SAL-022"],
+        title: "Sửa thông tin và dòng sản phẩm trên đơn hàng",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Sửa thông tin và dòng sản phẩm trên đơn hàng","Đơn Hàng (SO)"],
+        summary: "Cập nhật một đơn đã lưu. Dùng đơn thử của Khách hàng Test 01.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "02/12/2026",
+        deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-007-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
             {
-                title: '1. Vòng Đời Trạng Thái Đơn Hàng (Order Lifecycle)',
-                description: 'Đơn hàng trải qua các trạng thái: Báo giá (QUOTATION) -> Xác nhận đơn (SO_PENDING) -> Đã đặt cọc (DEPOSITED) -> Đã duyệt mẫu SX (SAMPLE_APPROVED) -> Đang sản xuất (IN_PRODUCTION) -> Giao 1 phần (PARTIAL_DELIVERY) -> Đã giao hàng (DELIVERED) -> Hoàn tất (COMPLETED). Nếu có sự cố, đơn có thể chuyển sang Đã hủy (CANCELLED).',
-                tip: 'Trạng thái đơn hàng sẽ quyết định những thao tác nào được phép thực hiện (ví dụ: chỉ đơn SO_PENDING mới được xóa; đơn đã hoàn tất không thể hủy).'
+                title: "1. Mở chi tiết đơn",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Vào “1. Thông tin & Sản phẩm” (màn hình nhỏ: “1. SP”).",
             },
             {
-                title: '2. Tab 1: 1. Thông tin & Sản phẩm',
-                description: 'Quản lý thông tin chung: Khách hàng, Ngày đặt, Ngày giao dự kiến, Nhân sự phụ trách (assigned_to), Công tắc "Lấy hóa đơn VAT", Checkbox "Đã duyệt mẫu SX". Nhập Ghi chú nội bộ hiển thị trên Portal và Chọn mẫu Điều khoản & Quy định báo giá. Bảng sản phẩm hỗ trợ: gõ SKU tìm kiếm, tùy biến đơn giá bán sỉ/lẻ, chỉnh sửa ô Mô tả VAT riêng, tải ảnh mẫu thực tế và tính năng "Copy từ Báo giá / Đơn cũ". Phía dưới tự động tính: Tổng tiền hàng, Giảm giá (% hoặc VNĐ), Thuế VAT, Phí ship, và Yêu cầu đặt cọc.',
-                tip: 'Sử dụng nút "Copy từ Báo giá cũ" ở đầu bảng sản phẩm giúp nhân viên sale tái sử dụng đơn giá và quy cách sản phẩm cực kỳ nhanh chóng.'
+                title: "2. Sửa thông tin",
+                description: "Chỉnh các trường cần cập nhật như “Khách hàng”, “Ngày đặt” hoặc các dòng sản phẩm. Kiểm tra lại số lượng và đơn giá trước khi lưu.",
             },
             {
-                title: '3. Tab 2: 2. Hợp đồng & Hóa đơn',
-                description: 'Phân hệ pháp lý và hóa đơn: Cung cấp nút "Đồng bộ pháp nhân từ KH" để tự động điền Tên đơn vị, MST, Địa chỉ xuất hóa đơn. Tích hợp nút "Tra cứu MST" kiểm tra trực tiếp trạng thái doanh nghiệp từ cơ quan thuế. Nút "Tạo / Chỉnh Sửa Hợp Đồng" mở trình soạn thảo hợp đồng kinh tế theo mẫu có sẵn, hỗ trợ "In Hợp Đồng" và "Tải PDF HĐ". Phía dưới là phân hệ tích hợp EasyInvoice hỗ trợ tạo Hóa đơn nháp nhiều đợt, Đồng bộ trạng thái ký số, Xem/Tải PDF hóa đơn và Gửi email hóa đơn cho khách.',
-                warning: 'Cần kiểm tra chính xác MST trước khi nhấn "Tạo Hóa Đơn Nháp" để tránh sai sót dữ liệu thuế.'
+                title: "3. Lưu và đối chiếu",
+                description: "Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau “Cập nhật thành công”, mở lại đơn để kiểm tra. Khi thay SKU hoặc số lượng của mặt hàng đã giữ kho, đối chiếu lại thông tin giữ kho trong “4. Giao hàng”.",
+                warning: "Khi gặp “Lỗi lưu đơn hàng”, kiểm tra quyền SALES:update và dữ liệu biểu mẫu trước khi thử lại. Khi đơn đã hoàn thành hoặc đã hủy, hệ thống khóa chỉnh sửa/xóa phiếu giao hàng và giao dịch tài chính liên quan.",
             },
-            {
-                title: '4. Tab 3: 3. Thanh toán & In Mẫu Đề Nghị Thanh Toán (DNTT)',
-                description: 'Theo dõi tài chính đơn hàng: Thanh số liệu thống kê thời gian thực gồm Tổng tiền, Đã thanh toán, Còn lại. Bảng lịch sử thanh toán ghi nhận các đợt [ĐẶT CỌC], [THANH TOÁN], [TẤT TOÁN] (hỗ trợ tạo đợt nháp DRAFT hoặc ghi nhận COMPLETED, tự động xử lý tiền dư sang Credit khách hàng hoặc Hoàn tiền). Nút "Xem QR" tạo mã VietQR động theo số tiền từng đợt kèm STK công ty. Tải lên và lưu chứng từ chuyển khoản (ủy nhiệm chi). ĐẶC BIỆT: Chức năng "In ĐNTT" và "DNTT PDF" cho phép xuất Giấy Đề Nghị Thanh Toán với 2 mẫu chuyên nghiệp: Mẫu 1 (PDF có mộc tròn đỏ và chữ ký giám đốc) và Mẫu 2 (In DNTT để ký sống).',
-                tip: 'Bạn có thể in Giấy đề nghị thanh toán ngay trong Modal tạo đợt thanh toán bằng nút "In Mẫu ĐNTT" hoặc in từ từng dòng trong bảng lịch sử.'
-            },
-            {
-                title: '5. Tab 4: 4. Giao hàng & Logistics',
-                description: 'Quản lý giao nhận hàng hóa: Lấy danh sách địa chỉ/chi nhánh giao hàng từ hồ sơ khách hàng. Quản lý việc lập các đợt giao hàng từng phần (Partial Deliveries), tạo phiếu giao hàng / phiếu xuất kho (Delivery Note). Hỗ trợ liên kết đẩy đơn hãng vận chuyển (GHTK), in trực tiếp nhãn bưu gửi PDF và theo dõi hành trình đơn giao hàng thời gian thực.',
-            },
-            {
-                title: '6. Tab 5 & Tab 6: 5. Trao đổi & 6. Checklist',
-                description: 'Tab Trao đổi: Kênh chat nội bộ gắn liền với từng đơn hàng, hỗ trợ gắn thẻ @nhân_sự để thông báo, đính kèm ảnh và tài liệu trao đổi giữa Sales, Kế toán và Xưởng sản xuất. Tab Checklist: Danh sách các mốc kiểm soát quy trình chuẩn (Checklist SOP) từ tiếp nhận đơn, chuẩn bị NPL, tiến độ may/in đến đóng gói và đối soát công nợ.',
-            },
-            {
-                title: '7. Tab 7, Tab 8 & Tab 9: 7. Mẫu SX, 8. Lịch sử Báo giá & 9. Lịch sử hoạt động',
-                description: 'Tab Mẫu SX: Quản lý hồ sơ ảnh mẫu thực tế, market in/thêu, thực hiện xác nhận "Đã duyệt mẫu sản xuất" trước khi chuyển xưởng chạy số lượng lớn. Tab Lịch sử Báo giá: Lưu trữ các phiên bản báo giá (v1, v2, v3...) giúp sales dễ dàng đối chiếu khi khách yêu cầu thay đổi số lượng hoặc cấu hình sản phẩm. Tab Lịch sử hoạt động: Nhật ký kiểm toán (Audit Trail) ghi nhận chi tiết thời gian và nhân viên đã thực hiện chỉnh sửa dữ liệu, đổi trạng thái hoặc thu tiền trên đơn.',
-            },
-            {
-                title: '8. Chi Tiết Chức Năng Từng Nút Thao Tác (Action Buttons)',
-                description: 'Hệ thống các nút thao tác tại thanh tiêu đề và thanh công cụ phía dưới Drawer SO Detail: \n• "Lưu Thông Tin": Lưu toàn bộ các thay đổi về sản phẩm, đơn giá, địa chỉ giao hàng và điều khoản.\n• "Tạo Version Mới" (Báo giá): Nhân bản báo giá thành phiên bản tiếp theo (v2, v3...) mà không làm mất lịch sử cũ.\n• "Xóa Báo Giá / Xóa Đơn Hàng": Xóa đơn khi đơn còn ở trạng thái sơ khởi (SO_PENDING) hoặc báo giá nháp.\n• "Lịch Sử Phiên Bản": Mở cửa sổ so sánh giữa các phiên bản báo giá trước đây.\n• "Copy Báo Giá Cũ": Mở bộ lọc tìm kiếm đơn cũ và sao chép danh mục sản phẩm vào đơn hiện tại.\n• "Gửi ZNS Xác Nhận": Gửi tin nhắn thông báo xác nhận đơn tự động qua Zalo Official Account (ZNS) đến số điện thoại khách hàng.\n• "Hủy Đơn": Mở modal bắt buộc nhập lý do hủy và chuyển trạng thái đơn hàng sang CANCELLED.\n• "Tạo Dự Án": Chuyển giao thông tin đơn hàng sang phân hệ Kế hoạch & Sản xuất để lập tiến độ gia công.\n• "Giữ Kho (Book)": Khóa và giữ trước số lượng nguyên phụ liệu tồn kho dành riêng cho đơn hàng này để tránh bị xuất nhầm cho đơn khác.\n• "Hoàn Tất Đơn Hàng": Xác nhận đóng đơn hàng sau khi đã giao đủ hàng và thu đủ tiền.',
-                warning: 'Thao tác "Hủy Đơn" và "Xóa Đơn" cần được thực hiện cẩn trọng vì sẽ ảnh hưởng đến kế hoạch vật tư liên quan.'
-            }
-        ]
+        ],
     },
     {
         id: 'sales-payment-request-guide',
@@ -331,7 +412,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: 'Bước 3: In Mẫu 1 = DNTT PDF (Có Dấu Mộc Tròn & Chữ Ký Giám Đốc)',
-                description: 'Nhấn nút "DNTT PDF" (hoặc chọn trong menu In ĐNTT -> "Mẫu 1: DNTT PDF"). Hệ thống hiển thị bản xem trước chuẩn định dạng A4 dọc gồm: \n• Quốc hiệu tiêu ngữ và thông tin đơn vị bên bán (Công ty TNHH Sản Xuất Mẫu).\n• Tên đơn vị bên mua (Kính gửi) và Họ tên nhân viên đề nghị.\n• Nội dung thanh toán, Số tiền bằng số và Số tiền bằng chữ chuẩn xác (VD: "Mười một triệu tám trăm mười hai ngàn năm trăm đồng./").\n• Thông tin tài khoản ngân hàng nhận tiền (ACB - STK: 0000000000).\n• Bên phải có sẵn Con dấu tròn đỏ và Chữ ký số của Giám đốc (Đại Diện Giám Đốc); Bên trái người đề nghị để trống chữ ký (chỉ hiển thị họ tên nhân viên).\n• Trình duyệt tự động mở hộp thoại in, bạn có thể bấm "Lưu dưới dạng PDF" (Save as PDF) để gửi file qua Zalo/Email cho khách.',
+                description: 'Nhấn nút "DNTT PDF" (hoặc chọn trong menu In ĐNTT -> "Mẫu 1: DNTT PDF"). Hệ thống hiển thị bản xem trước chuẩn định dạng A4 dọc gồm: \n• Quốc hiệu tiêu ngữ và thông tin đơn vị bên bán (Công ty TNHH CONIX ERP4U).\n• Tên đơn vị bên mua (Kính gửi) và Họ tên nhân viên đề nghị.\n• Nội dung thanh toán, Số tiền bằng số và Số tiền bằng chữ chuẩn xác (VD: "Mười một triệu tám trăm mười hai ngàn năm trăm đồng./").\n• Thông tin tài khoản ngân hàng nhận tiền (Ngân hàng Test - STK: 0000000001 (số tài khoản mẫu)).\n• Bên phải có sẵn Con dấu tròn đỏ và Chữ ký số của Giám đốc (Đại Diện Giám Đốc); Bên trái người đề nghị để trống chữ ký (chỉ hiển thị họ tên nhân viên).\n• Trình duyệt tự động mở hộp thoại in, bạn có thể bấm "Lưu dưới dạng PDF" (Save as PDF) để gửi file qua Zalo/Email cho khách.',
                 tip: 'Mẫu 1 cực kỳ thích hợp cho các giao dịch trực tuyến, chốt hợp đồng từ xa mà không cần in giấy gửi bưu điện.'
             },
             {
@@ -345,65 +426,129 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     {
-        id: 'sales-process',
-        title: 'Quy Trình Phối Kết Hợp Bán Hàng Sỉ (Wholesale Workflow)',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & CRM',
-        tags: ['Quy trình bán hàng', 'Wholesale', 'Pre-Sales', 'SOP'],
-        summary: 'Quy trình tương tác chặt chẽ 3 bên: Sales Team tiếp nhận Lead, Purchasing Team kiểm tra nguồn cung NPL, và Production Team kiểm tra công suất xưởng.',
-        estimatedReadTime: '6 phút',
-        updatedAt: '14/09/2026',
+        id: "SAL-005",
+        legacyId: "sales-process",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"},{"module":"SALES","action":"update"}],
+        audience: ["Nhân viên bán hàng"],
+        verifiedAt: {"sha":"4a4ed4f","date":"2026-12-04"},
+        evidence: [
+            "frontend/src/App.tsx:632",
+            "frontend/src/pages/CrmPage.tsx:806",
+            "frontend/src/pages/CrmPage.tsx:873",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/pages/CrmPage.tsx:388",
+            "frontend/src/pages/CrmPage.tsx:389",
+            "frontend/src/pages/CrmPage.tsx:574",
+            "frontend/src/pages/CrmPage.tsx:880",
+            "frontend/src/App.tsx:637",
+            "src/sales/sales.controller.ts:322",
+            "src/sales/sales.controller.ts:323",
+            "src/sales/sales.service.ts:1706",
+            "src/sales/sales.service.ts:1710",
+            "src/sales/sales.service.ts:1716",
+            "src/sales/sales.service.ts:1720",
+            "src/sales/sales.service.ts:1727",
+        ],
+        related: ["SAL-004","SAL-010"],
+        title: "Chuyển báo giá thành đơn hàng bán",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Chuyển báo giá thành đơn hàng bán","Leads & Báo giá"],
+        summary: "Chốt nội bộ một báo giá đang ở trạng thái QUOTATION.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "30/11/2026",
+        deepLink: {"label":"Mở Leads & Báo giá","path":"/sales"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-005-step-01-vi.png — /sales, Nhân viên bán hàng (SALES:view, SALES:create, SALES:update)
             {
-                title: 'Giai đoạn 1: Chăm sóc Lead & Tư vấn giải pháp',
-                description: 'Sales Team tiếp nhận nhu cầu từ khách hàng sỉ, trao đổi quy cách sản phẩm, phối hợp với Kho để kiểm tra số lượng tồn sẵn có và gửi Báo giá khả thi.',
+                title: "1. Chọn báo giá để chốt",
+                description: "Vào “Bán hàng (CRM)” → “Leads & Báo giá” → “Báo Giá”. Chọn nút dấu tích trên dòng báo giá.",
             },
             {
-                title: 'Giai đoạn 2: Chốt Đơn hàng & Lập Kế hoạch',
-                description: 'Sau khi khách duyệt mẫu và ký hợp đồng: Sales tạo Đơn hàng (SO) -> Purchasing nhận BOM tạo PO mua NPL -> Production tiếp nhận KHSX lên lịch gia công chi tiết.',
+                title: "2. Xác nhận",
+                description: "Trong “Xác nhận chốt đơn?”, chọn “Chốt” trên máy tính. Khi thấy “Đã chốt báo giá!”, mở “Đơn Hàng (SO)” và kiểm tra đơn mới ở trạng thái SO_PENDING.",
+                warning: "Máy chủ chỉ chuyển báo giá ở trạng thái QUOTATION. Nếu báo giá vừa được duyệt trên Portal, kiểm tra danh sách SO trước khi thử lại.",
             },
-            {
-                title: 'Giai đoạn 3: Giao hàng & Chăm sóc sau bán',
-                description: 'Production đóng gói thành phẩm -> Sales phối hợp bàn giao, lập biên bản thanh lý hợp đồng, ghi nhận đánh giá của khách hàng và định kỳ chăm sóc tái đặt hàng.',
-            }
-        ]
+        ],
     },
     {
-        id: 'sales-create',
-        title: 'Tạo Đơn Hàng Mới & Tùy Biến Sản Phẩm (Custom Variants)',
+        id: 'SAL-006',
+        legacyId: 'sales-create',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.SALES],
+        permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
+        audience: ['Nhân viên bán hàng'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:360',
+            'frontend/src/App.tsx:363',
+            'frontend/src/App.tsx:371',
+            'frontend/src/App.tsx:642',
+            'frontend/src/App.tsx:646',
+            'frontend/src/pages/SalesPage.tsx:44',
+            'frontend/src/pages/SalesPage.tsx:306',
+            'frontend/src/pages/SalesPage.tsx:468',
+            'frontend/src/pages/SalesPage.tsx:485',
+            'frontend/src/pages/SalesPage.tsx:486',
+            'frontend/src/components/SalesOrderDetail.tsx:1103',
+            'frontend/src/components/SalesOrderDetail.tsx:1108',
+            'frontend/src/components/SalesOrderDetail.tsx:1264',
+            'frontend/src/components/SalesOrderDetail.tsx:1265',
+            'frontend/src/components/SalesOrderDetail.tsx:1406',
+            'frontend/src/components/SalesOrderDetail.tsx:1537',
+            'frontend/src/components/SalesOrderDetail.tsx:1550',
+            'frontend/src/components/sales/SalesOrderItemsTable.tsx:214',
+            'frontend/src/components/sales/SalesOrderItemsTable.tsx:295',
+            'frontend/src/components/sales/SalesOrderItemsTable.tsx:331',
+            'src/sales/sales.controller.ts:12',
+            'src/sales/sales.controller.ts:13',
+            'src/sales/sales.controller.ts:287',
+            'src/sales/sales.controller.ts:292',
+            'src/sales/sales.service.ts:278',
+            'src/sales/sales.service.ts:280',
+            'src/sales/sales.service.ts:904',
+            'src/sales/sales.service.ts:1710',
+            'src/sales/sales.service.ts:1746',
+            'src/sales/sales.service.ts:2101',
+        ],
+        related: ['GS-001', 'GS-008', 'GS-009', 'SAL-016'],
+        title: 'Tạo đơn hàng bán đầu tiên',
         category: 'SALES',
         categoryName: 'Bán Hàng & CRM',
-        tags: ['Tạo đơn', 'Báo giá', 'SO', 'Variants', 'Ảnh mẫu'],
-        summary: 'Cách tạo Báo giá/SO mới, tìm kiếm khách hàng nhanh và mẹo bán sản phẩm tùy biến quy cách riêng cho từng khách mà không cần tạo mã SKU mới trong kho.',
+        tags: ['Tạo đơn', 'SO', 'Bán hàng'],
+        summary: 'Tạo trực tiếp đơn hàng bán (SO) từ danh sách đơn. Chuẩn bị một khách hàng và sản phẩm có sẵn, ví dụ Khách hàng Test 01 và Sản phẩm Test 01 trên môi trường thử.',
         estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        updatedAt: '30/11/2026',
         deepLink: {
-            label: 'Tạo Báo Giá Mới',
-            path: '/sales'
+            label: 'Mở Đơn Hàng (SO)',
+            path: '/orders',
         },
         steps: [
+            // TODO(KH-014 screenshot): SAL-006-step-01-vi.png — /orders, nhân viên SALES:view và SALES:create
             {
-                title: 'Bước 1: Truy cập giao diện tạo đơn',
-                description: 'Vào menu Bán hàng (CRM) -> Sales Orders. Nhấn nút "Thêm Mới" ở góc trên bên phải.',
+                title: '1. Mở “Đơn Hàng (SO)” và chọn “Tạo Đơn Mới”',
+                description: 'Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)” (/orders). Chọn “Tạo Đơn Mới” trên máy tính hoặc “Tạo” trên màn hình nhỏ.',
+                tip: 'Nếu nút không hiện, kiểm tra quyền SALES:create và quyền SALES:view để vào menu.',
+            },
+            // TODO(KH-014 screenshot): SAL-006-step-02-vi.png — /orders, nhân viên SALES:view và SALES:create
+            {
+                title: '2. Chọn “Khách hàng” và thêm sản phẩm',
+                description: 'Chọn khách đã có trong trường “Khách hàng”. Nhấn “+ Thêm sản phẩm” trên máy tính hoặc “Thêm sản phẩm” trên màn hình nhỏ. Tại “Chọn SP (Tìm tên hoặc mã SKU)”, chọn sản phẩm rồi kiểm tra số lượng và “Đơn giá”.',
             },
             {
-                title: 'Bước 2: Điền thông tin Khách hàng',
-                description: 'Tìm kiếm khách hàng bằng Tên hoặc Số điện thoại. Nếu là khách mới, nhấn icon (+) để tạo nhanh khách hàng kèm MST và địa chỉ xuất hóa đơn.',
+                title: '3. Chọn “Lưu Thông Tin” và kiểm tra kết quả',
+                description: 'Chọn “Lưu Thông Tin” (màn hình nhỏ: “Lưu”). Sau thông báo “Tạo đơn hàng thành công”, kiểm tra đơn “Mới” (SO_PENDING) trong danh sách. Máy chủ khởi tạo số tiền đã thu bằng 0 và trạng thái thanh toán UNPAID, bỏ qua trạng thái và số tiền đã thu gửi trong yêu cầu tạo.',
+                tip: 'Nếu gặp “Lỗi lưu đơn hàng”, kiểm tra quyền và dữ liệu đã chọn. Dùng “Đóng” để thoát form trước khi lưu.',
             },
             {
-                title: 'Bước 3: Thêm sản phẩm & Tùy biến linh hoạt',
-                description: 'Gõ SKU hoặc tên sản phẩm. Bạn có thể sửa trực tiếp Đơn giá bán thỏa thuận, sửa ô "Mô tả VAT" để hiển thị đúng nội dung yêu cầu của khách, và bấm icon máy ảnh để upload ảnh mẫu riêng.',
-                tip: 'Tính năng này giúp báo giá cho các đơn hàng may/in theo yêu cầu cực kỳ nhanh gọn mà không làm rác danh mục SKU kho.'
+                title: '4. Đối chiếu các nhánh xử lý',
+                description: 'Yêu cầu tạo báo giá khởi tạo QUOTATION. Khi chuyển báo giá, chấp nhận đưa về SO_PENDING và từ chối đưa về CANCELLED. Duyệt mẫu có thể đưa SO_PENDING sang SAMPLE_APPROVED. Phiếu giao có trạng thái riêng PENDING_EXPORT khi tạo theo mặc định. Bán tại quầy dùng màn hình “Bán Lẻ (POS)” (/sales/pos), xem bài liên quan.',
             },
-            {
-                title: 'Bước 4: Cấu hình Thuế & Thanh toán',
-                description: 'Chọn mức thuế GTGT (8% hoặc 10%) và phương thức thanh toán. Hệ thống tự động tính Tiền hàng, Tiền thuế và Tổng tiền bằng chữ.',
-            },
-            {
-                title: 'Bước 5: Lưu & Gửi link cho khách',
-                description: 'Nhấn "Lưu". Bạn có thể sao chép link Customer Portal để gửi qua Zalo/Email cho khách xem báo giá trực tuyến.',
-            }
-        ]
+        ],
     },
     {
         id: 'internal-sales',
@@ -430,275 +575,660 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
     },
     {
-        id: 'sales-pos',
-        title: 'Bán Lẻ POS & Quản Lý Cửa Hàng (Point of Sale)',
-        category: 'SALES',
-        categoryName: 'Bán Hàng & CRM',
-        tags: ['POS', 'Bán lẻ', 'Thu ngân', 'Mã vạch', 'In bill'],
-        summary: 'Giao diện thu ngân cảm ứng, tìm kiếm nhanh qua Barcode/mã vạch, tự động áp dụng chính sách khuyến mãi và in hóa đơn nhiệt 80mm.',
-        estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
-        isNew: true,
-        deepLink: {
-            label: 'Mở Màn Hình POS',
-            path: '/pos'
-        },
+        id: "SAL-016",
+        legacyId: "sales-pos",
+        type: "howto",
+        status: "review",
+        packages: [PackageKey.CORE, PackageKey.SALES],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
+        audience: ["Nhân viên bán hàng"],
+        verifiedAt: {"sha":"4a4ed4f","date":"2026-12-04"},
+        evidence: [
+            "frontend/src/pages/PosPage.tsx:89",
+            "frontend/src/pages/PosPage.tsx:660",
+            "src/products/products.controller.ts:67",
+            "src/customers/customers.controller.ts:67",
+            "src/sales/sales.service.ts:322",
+            "frontend/src/App.tsx:653",
+            "src/sales/sales.controller.ts:13",
+            "frontend/src/pages/SalesPage.tsx:485",
+            "frontend/src/pages/PosPage.tsx:129",
+            "frontend/src/pages/PosPage.tsx:150",
+            "frontend/src/pages/PosPage.tsx:169",
+            "frontend/src/pages/PosPage.tsx:204",
+            "frontend/src/pages/PosPage.tsx:207",
+            "frontend/src/pages/PosPage.tsx:219",
+            "frontend/src/pages/PosPage.tsx:329",
+            "frontend/src/pages/PosPage.tsx:585",
+            "frontend/src/pages/PosPage.tsx:604",
+            "src/sales/sales.controller.ts:25",
+            "src/sales/sales.controller.ts:26",
+        ],
+        related: ["SAL-006","SAL-010"],
+        title: "Thanh toán bán lẻ tại POS",
+        category: "SALES",
+        categoryName: "Bán Hàng & CRM",
+        tags: ["Thanh toán bán lẻ tại POS","Bán Lẻ (POS)"],
+        summary: "Chuẩn bị một sản phẩm còn tồn kho và chọn đúng phương thức thanh toán tại quầy.",
+        estimatedReadTime: "3 phút",
+        updatedAt: "30/11/2026",
+        deepLink: {"label":"Mở Bán Lẻ (POS)","path":"/sales/pos"},
         steps: [
+            // TODO(KH-014 screenshot): SAL-016-step-01-vi.png — /sales/pos, Nhân viên bán hàng (SALES:view, SALES:create)
             {
-                title: 'Bước 1: Khởi động ca bán hàng POS',
-                description: 'Mở menu Bán Hàng -> Bán Lẻ (POS) (/pos). Thu ngân kiểm tra số dư đầu ca tiền mặt trong két.',
+                title: "1. Mở quầy bán lẻ",
+                description: "Vào “Đơn Hàng (SO)” và chọn “Bán Lẻ (POS)”.",
             },
             {
-                title: 'Bước 2: Quét mã vạch hoặc chọn sản phẩm',
-                description: 'Dùng máy quét Barcode quét mã sản phẩm hoặc tìm nhanh theo tên trên màn hình cảm ứng.',
+                title: "2. Thêm sản phẩm",
+                description: "Chọn sản phẩm còn hàng bằng “Thêm” trên máy tính hoặc tìm theo tên/SKU trong “Tìm & Thêm nhanh (Tên/SKU)...” trên màn hình nhỏ. Kiểm tra số lượng trong giỏ.",
+                warning: "Khi số lượng vượt tồn kho khả dụng, giảm số lượng hoặc chọn sản phẩm khác.",
             },
             {
-                title: 'Bước 3: Áp dụng khuyến mãi & Thanh toán',
-                description: 'Hệ thống tự nhận diện các chương trình giảm giá đang chạy. Chọn hình thức: Tiền mặt, Chuyển khoản VietQR động hoặc Thẻ.',
+                title: "3. Thanh toán",
+                description: "Kiểm tra tổng tiền và phương thức thanh toán rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
             },
-            {
-                title: 'Bước 4: In hóa đơn & Trừ kho tự động',
-                description: 'Hệ thống tự động kích hoạt máy in bill nhiệt 80mm và lập tức giảm tồn kho khả dụng tại cửa hàng.',
-            }
-        ]
+        ],
     },
 
     // ----------------------------------------------------
     // PHÂN HỆ TÀI CHÍNH & KẾ TOÁN
     // ----------------------------------------------------
     {
-        id: 'finance-so-profit',
-        title: 'Tính Toán Lợi Nhuận Đơn Hàng (SO Profit) & Chi Phí Thực Tế',
+        id: 'FIN-020',
+        legacyId: 'finance-so-profit',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.FINANCE],
+        permissions: [{ module: 'FINANCE', action: 'view' }],
+        audience: ['Nhân viên phụ trách thu chi và công nợ'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:410',
+            'frontend/src/App.tsx:675',
+            'frontend/src/config/packages.ts:96',
+            'src/finance/finance.controller.ts:13',
+            'frontend/src/pages/FinancePage.tsx:179',
+            'frontend/src/pages/FinancePage.tsx:611',
+            'frontend/src/pages/FinancePage.tsx:644',
+            'frontend/src/pages/FinancePage.tsx:665',
+            'frontend/src/pages/FinancePage.tsx:683',
+            'frontend/src/pages/FinancePage.tsx:1266',
+            'frontend/src/pages/FinancePage.tsx:1312',
+            'frontend/src/pages/FinancePage.tsx:1323',
+            'src/finance/finance.controller.ts:85',
+            'src/finance/finance.service.ts:897',
+            'src/finance/finance.service.ts:914',
+            'src/finance/finance.service.ts:595',
+            'src/finance/finance.service.ts:939',
+            'src/finance/finance.service.ts:1002',
+            'src/finance/finance.service.ts:1032',
+            'src/finance/finance.service.ts:1037',
+            'src/finance/finance.service.ts:1041',
+            'src/finance/finance.service.ts:1046',
+        ],
+        related: ['FIN-018', 'FIN-021'],
+        title: 'Xem chi phí dự kiến và lợi nhuận đơn bán',
         category: 'FINANCE',
-        categoryName: 'Tài Chính & Kế Toán',
-        tags: ['Lợi nhuận', 'SO Profit', 'Chi phí', 'COGS', 'Hạch toán'],
-        summary: 'Cơ chế tự động phân bổ chi phí nguyên vật liệu xuất kho và giá vốn hàng bán trực tiếp vào từng đơn hàng bán để đo lường tỷ suất lợi nhuận thực tế.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        isFeatured: true,
-        deepLink: {
-            label: 'Mở Báo Cáo Tài Chính',
-            path: '/finance'
-        },
+        categoryName: 'Tài Chính & Thu Chi',
+        tags: ['Tài chính', 'Xem chi phí dự kiến và lợi nhuận đơn bán'],
+        summary: 'Xem các khoản thu chi theo SO và so với chi phí dự kiến của đơn.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '04/12/2026',
+        deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
-                title: '1. Xuất NPL cho Kế hoạch Sản xuất (GOODS_ISSUE_NPL)',
-                description: 'Khi KHSX xuất kho nguyên phụ liệu, hệ thống tính tổng giá trị NPL theo cost_price và tự động chia tỷ lệ để phân bổ chi phí này cho các Đơn hàng (SO) nằm trong đợt sản xuất.',
+                title: '1. Mở Lợi Nhuận SO',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance), chọn tháng theo ngày đơn, rồi mở “Lợi Nhuận SO”. Tìm Test-SO-01 trong cột “Mã SO”. Báo giá và đơn đã hủy bị loại khỏi danh sách.',
+            },
+            // TODO(KH-014 screenshot): FIN-020-step-02-vi.png — /finance, nhân viên FINANCE:view
+            {
+                title: '2. Xem chi phí dự kiến',
+                description: 'Xem “Tổng Chi Dự Kiến” và mở chi tiết ở dòng đơn để xem phần nguyên phụ liệu, hàng có sẵn, gia công và vận chuyển. “LN Dự kiến” lấy doanh thu sau trả hàng trừ chi phí dự kiến sau đảo giá vốn. Doanh thu sau trả hàng là tổng tiền đơn trừ giá trị hàng trả. Chi phí dự kiến sau đảo giá vốn là tổng chi phí dự kiến trừ phần giá vốn đã đảo. Hai khoản sau điều chỉnh đều có mức tối thiểu là 0.',
             },
             {
-                title: '2. Xuất kho Bán hàng / Giao hàng (GOODS_ISSUE_PRODUCT)',
-                description: 'Khi xuất kho giao sản phẩm cho khách, hệ thống tính Giá vốn hàng bán (COGS) dựa trên giá thành sản xuất và phân bổ 100% vào SO tương ứng.',
+                title: '3. Đối chiếu lợi nhuận thực tế',
+                description: 'So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Hệ thống chỉ tính các giao dịch có trạng thái “Hoàn tất” (COMPLETED). Lợi nhuận là thực thu trừ thực chi. “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.',
+                warning: 'Phiếu nháp (DRAFT) chưa được tính vào “Thực thu”, “Thực chi” và lợi nhuận đơn bán; cần duyệt hoàn tất nếu muốn phản ánh vào số liệu.',
             },
-            {
-                title: '3. Xem Báo Cáo Lợi Nhuận SO thời gian thực',
-                description: 'Tại chi tiết đơn hàng hoặc phân hệ Tài chính, xem biểu đồ Doanh thu trừ Tổng chi phí (NPL + Gia công + Vận chuyển) để nắm chính xác % Biên lợi nhuận (Profit Margin).',
-            }
-        ]
+        ],
     },
     {
-        id: 'finance-guide',
-        title: 'Quản Lý Thu Chi, Hạch Toán & Sổ Quỹ Tiền Mặt',
+        id: 'FIN-003',
+        legacyId: 'finance-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.FINANCE],
+        permissions: [{ module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }],
+        audience: ['Nhân viên phụ trách thu chi và công nợ'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:410',
+            'frontend/src/App.tsx:675',
+            'frontend/src/config/packages.ts:96',
+            'src/finance/finance.controller.ts:13',
+            'frontend/src/pages/FinancePage.tsx:193',
+            'frontend/src/pages/FinancePage.tsx:932',
+            'frontend/src/pages/FinancePage.tsx:951',
+            'frontend/src/pages/FinancePage.tsx:1039',
+            'frontend/src/pages/FinancePage.tsx:1561',
+            'frontend/src/pages/FinancePage.tsx:1585',
+            'frontend/src/pages/FinancePage.tsx:1609',
+            'frontend/src/pages/FinancePage.tsx:1632',
+            'frontend/src/pages/FinancePage.tsx:1685',
+            'frontend/src/pages/FinancePage.tsx:1705',
+            'frontend/src/pages/FinancePage.tsx:1793',
+            'src/finance/finance.controller.ts:33',
+            'src/finance/finance.controller.ts:44',
+            'src/finance/finance.service.ts:280',
+            'src/finance/transaction.entity.ts:17',
+            'src/lookups/lookups.controller.ts:24',
+            'src/lookups/lookups.controller.ts:29',
+        ],
+        related: ['FIN-001', 'FIN-006', 'FIN-015', 'FIN-021'],
+        title: 'Lập phiếu thu và phiếu chi',
         category: 'FINANCE',
-        categoryName: 'Tài Chính & Kế Toán',
-        tags: ['Thu chi', 'Sổ quỹ', 'Hạch toán', 'Báo cáo tài chính'],
-        summary: 'Theo dõi dòng tiền vào/ra, hạch toán hóa đơn chứng từ kế toán thuế và xem báo cáo tài chính tổng hợp theo tháng/năm.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        deepLink: {
-            label: 'Vào Quản Lý Thu Chi',
-            path: '/finance'
-        },
-        steps: [
-            {
-                title: 'Quản lý Phiếu Thu (Income)',
-                description: 'Tự động sinh khi khách thanh toán SO, hoặc tạo thủ công cho các khoản thu khác (thanh lý tài sản, thu hồi nợ...).',
-            },
-            {
-                title: 'Quản lý Phiếu Chi (Expense)',
-                description: 'Tự động sinh khi thanh toán PO mua hàng/gia công, hoặc tạo phiếu chi nội bộ (tiền điện, tiền thuê xưởng, tiếp khách...).',
-            },
-            {
-                title: 'Quy trình Hạch toán Kế toán',
-                description: 'Kế toán kiểm tra giao dịch -> Nhấn "Hạch toán" -> Nhập Số hóa đơn/chứng từ đính kèm -> Giao dịch chuyển sang trạng thái "Đã HT".',
-            },
-            {
-                title: 'Báo Cáo Tài Chính Tổng Hợp',
-                description: 'Tab Báo Cáo Tài Chính tổng hợp mọi giao dịch ĐÃ HẠCH TOÁN, tự động tính Doanh thu thuần, Tổng chi phí và Lợi nhuận ròng theo từng kỳ.',
-            }
-        ]
-    },
-    {
-        id: 'finance-supplier-payment',
-        title: 'Quản Lý Công Nợ & Thanh Toán Gộp PO Đối Tác (Bulk Payment)',
-        category: 'FINANCE',
-        categoryName: 'Tài Chính & Kế Toán',
-        tags: ['Công nợ', 'Thanh toán gộp', 'Nhà cung cấp', 'PO'],
-        summary: 'Cách gom nhiều đơn đặt hàng (PO NPL hoặc PO Gia công) của cùng một nhà cung cấp để thanh toán một lần và theo dõi số dư công nợ tự động.',
+        categoryName: 'Tài Chính & Thu Chi',
+        tags: ['Tài chính', 'Lập phiếu thu và phiếu chi'],
+        summary: 'Ghi giao dịch trực tiếp trong Tài chính. Chuẩn bị danh mục Thu hoặc Chi và thông tin người nộp hoặc người nhận.',
         estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        updatedAt: '02/12/2026',
+        deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
-                title: 'Bước 1: Theo dõi công nợ Real-time',
-                description: 'Vào danh mục Nhà Cung Cấp / Nhà Gia Công, chuyển sang tab Công Nợ để xem số tiền đang nợ từng đối tác.',
+                title: '1. Mở form lập phiếu',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance). Ở tab “Thu” bấm “Tạo Phiếu Thu”, hoặc ở tab “Chi” bấm “Tạo Phiếu Chi”. Kiểm tra “Loại phiếu” trong “Lập Phiếu Thu / Chi”.',
+            },
+            // TODO(KH-014 screenshot): FIN-003-step-02-vi.png — /finance, nhân viên FINANCE:view, FINANCE:create
+            {
+                title: '2. Chọn đối tác',
+                description: 'Với phiếu thu, dùng “Chọn khách hàng từ hệ thống” hoặc bật “Khách lẻ / Vãng lai” và nhập “Tên khách hàng”. Với phiếu chi, dùng “Chọn Nhà Cung Cấp / NGC” hoặc bật “Chi khác / Nội bộ (Không có NCC)” và nhập “Tên đơn vị / Người nhận”.',
             },
             {
-                title: 'Bước 2: Thanh toán gộp nhiều đơn',
-                description: 'Bấm nút "Thanh Toán". Chọn danh sách các PO cần chi trả và nhập số tiền thanh toán cho từng PO.',
+                title: '3. Điền nội dung',
+                description: 'Chọn “Ngày giao dịch” (DD/MM/YYYY), nhập “Số tiền” bằng đồng và điền “Chọn Danh mục (Lọc theo Loại phiếu)”. Ba trường này bắt buộc. Có thể thêm “Diễn giải / Lý do” và “Mã tham chiếu (SO, PO, Hợp đồng...)”.',
             },
             {
-                title: 'Bước 3: Tự động sinh Phiếu Chi gộp',
-                description: 'Hệ thống tự tạo 1 Phiếu Chi liên kết với các PO này và cập nhật số tiền đã trả cho mỗi PO tương ứng.',
-            }
-        ]
+                title: '4. Lưu Phiếu và quy tắc sửa/xóa',
+                description: 'Bấm “Lưu Phiếu”. Khi thấy “Đã lưu giao dịch”, kiểm tra phiếu trong tab cùng loại và tháng giao dịch. Phiếu tạo theo luồng này mặc định là COMPLETED.',
+                tip: 'Nếu hiện “Lỗi lưu”, kiểm tra trường bắt buộc và danh mục cùng loại. Để cập nhật trạng thái thanh toán SO, dùng luồng thu trên đơn ở bài liên quan.',
+                warning: 'Giao dịch gắn với SO/PO đã hủy bị khóa sửa, duyệt và xóa. Giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành chỉ sửa được ghi chú/diễn giải/đính kèm — nếu sai số liệu cần lập bút toán điều chỉnh mới.',
+            },
+        ],
+    },
+    {
+        id: 'FIN-013',
+        legacyId: 'finance-supplier-payment',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.INVENTORY, PackageKey.FINANCE],
+        permissions: [{ module: 'PURCHASE', action: 'view' }, { module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }],
+        audience: ['Nhân viên phụ trách thu chi và công nợ'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:381',
+            'frontend/src/App.tsx:654',
+            'frontend/src/config/packages.ts:82',
+            'src/finance/finance.controller.ts:13',
+            'frontend/src/pages/PurchasingPage.tsx:399',
+            'frontend/src/pages/PurchasingPage.tsx:2144',
+            'frontend/src/components/purchasing/POPayments.tsx:48',
+            'frontend/src/components/purchasing/POPayments.tsx:52',
+            'frontend/src/components/purchasing/POPayments.tsx:190',
+            'frontend/src/components/purchasing/POPayments.tsx:201',
+            'frontend/src/components/purchasing/POPayments.tsx:520',
+            'frontend/src/components/purchasing/POPayments.tsx:557',
+            'frontend/src/components/purchasing/POPayments.tsx:594',
+            'frontend/src/components/purchasing/POPayments.tsx:600',
+            'src/purchasing/purchasing.controller.ts:15',
+            'src/purchasing/purchasing.controller.ts:47',
+            'src/finance/finance.controller.ts:94',
+            'src/finance/finance.controller.ts:120',
+            'src/finance/finance.controller.ts:128',
+            'src/finance/finance.service.ts:475',
+            'frontend/src/App.tsx:346',
+            'frontend/src/App.tsx:628',
+            'frontend/src/pages/SuppliersPage.tsx:411',
+            'frontend/src/pages/SuppliersPage.tsx:525',
+            'frontend/src/pages/SuppliersPage.tsx:741',
+            'frontend/src/pages/SuppliersPage.tsx:771',
+            'frontend/src/pages/SuppliersPage.tsx:821',
+            'src/suppliers/suppliers.controller.ts:24',
+            'frontend/src/pages/PurchasingPage.tsx:671',
+        ],
+        related: ['FIN-008', 'FIN-016'],
+        title: 'Ghi nhận thanh toán PO và đối chiếu lịch sử',
+        category: 'FINANCE',
+        categoryName: 'Tài Chính & Thu Chi',
+        tags: ['Tài chính', 'Ghi nhận thanh toán PO và đối chiếu lịch sử'],
+        summary: 'Ghi nhận chi tiền cho một PO hoặc phân bổ một khoản chi cho nhiều PO cùng nhà cung cấp.',
+        estimatedReadTime: '5 phút',
+        updatedAt: '02/12/2026',
+        deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
+        steps: [
+            {
+                title: '1. Mở lịch sử thanh toán PO',
+                description: 'Vào “Đơn Mua Hàng & GC” (/purchasing), mở PO Test-PO-01 và chọn “Lịch sử thanh toán”.',
+            },
+            {
+                title: '2. Đối chiếu số đã trả',
+                description: 'So “Tổng tiền đơn hàng (PO)”, “Đã thanh toán” và “Còn lại cần thanh toán” với “Lịch sử các lần chi tiền thanh toán”. Khi có khoản phân bổ từ PO gộp, xem cột “Nguồn”.',
+            },
+            // TODO(KH-014 screenshot): FIN-013-step-03-vi.png — /purchasing, nhân viên PURCHASE:view, FINANCE:view, FINANCE:create
+            {
+                title: '3. Ghi nhận chi cho một PO',
+                description: 'Chọn “Thêm thanh toán”. “Ngày thanh toán” mặc định hôm nay. “Số tiền chi (₫)” mặc định là số còn lại nếu dương và phải lớn hơn 0. Chọn “Phân loại”, có thể nhập hóa đơn, ghi chú và chứng từ. Bấm “Xác nhận chi tiền” rồi kiểm tra dòng mới trong lịch sử.',
+                tip: 'Nếu có “Lỗi khi ghi nhận thanh toán”, kiểm tra lịch sử và quyền trước khi thử lại.',
+                warning: 'Khi PO đã hủy (CANCELLED), không thể sửa, duyệt hay xóa giao dịch liên quan. Khi PO đã hoàn thành (COMPLETED) hoặc giao dịch đã hạch toán, không sửa số tiền hay xóa giao dịch mà phải lập bút toán điều chỉnh.',
+            },
+            // TODO(KH-014 screenshot): FIN-013-step-04-vi.png — /suppliers, nhân viên PURCHASE:view, FINANCE:view, FINANCE:create
+            {
+                title: '4. Phân bổ chi cho nhiều PO',
+                description: 'Vào “Nhà cung cấp (NPL)” (/suppliers), mở “Quản Lý Công Nợ” và bấm “Thanh Toán” ở Công ty Test 01. Chọn các PO, rà soát “Số tiền trả” của từng PO và “Ngày thanh toán”. Mỗi dòng chọn ban đầu lấy số còn nợ, cần ít nhất một phân bổ dương. Bấm “Thanh Toán” kèm số PO đã chọn.',
+            },
+            {
+                title: '5. Xác nhận phân bổ',
+                description: 'Khi thấy “Thanh toán thành công”, kiểm tra số đã trả và lịch sử trên từng PO. Backend lưu một phiếu chi kèm danh sách phân bổ. Nếu hiện “Lỗi thanh toán”, kiểm tra lại lịch sử trước khi gửi lần nữa.',
+            },
+        ],
     },
 
     // ----------------------------------------------------
     // PHÂN HỆ KHO VẬN
     // ----------------------------------------------------
     {
-        id: 'inventory-guide',
-        title: 'Quản Lý Kho & Quy Đổi Đơn Vị Tính (Unit Conversion)',
+        id: 'INV-002',
+        legacyId: 'inventory-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.INVENTORY],
+        permissions: [
+            { module: 'INVENTORY', action: 'view' },
+            { module: 'INVENTORY', action: 'create' },
+            { module: 'INVENTORY', action: 'update' },
+        ],
+        audience: ['Nhân viên danh mục kho'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/pages/MaterialsPage.tsx:26',
+            'frontend/src/pages/MaterialsPage.tsx:46',
+            'frontend/src/pages/MaterialsPage.tsx:49',
+            'frontend/src/pages/MaterialsPage.tsx:151',
+            'frontend/src/pages/MaterialsPage.tsx:177',
+            'frontend/src/pages/MaterialsPage.tsx:200',
+            'frontend/src/pages/MaterialsPage.tsx:207',
+            'frontend/src/pages/MaterialsPage.tsx:216',
+            'frontend/src/pages/MaterialsPage.tsx:218',
+            'frontend/src/pages/MaterialsPage.tsx:229',
+            'frontend/src/pages/MaterialsPage.tsx:231',
+            'frontend/src/App.tsx:342',
+            'frontend/src/App.tsx:627',
+            'src/materials/materials.controller.ts:9',
+            'src/materials/materials.controller.ts:21',
+            'src/materials/materials.controller.ts:25',
+        ],
+        related: ['INV-005', 'INV-022'],
+        title: 'Thêm nguyên liệu và cấu hình đơn vị tính',
         category: 'INVENTORY',
         categoryName: 'Kho Vận & Nhà Cung Cấp',
-        tags: ['Kho', 'Đơn vị tính', 'Quy đổi', 'Base Unit', 'Factor'],
-        summary: 'Nguyên lý quản lý kho đa đơn vị tính: Nhập kho theo quy cách mua hàng (Cây, Cuộn, Thùng) và tự động quy đổi về đơn vị cơ sở (Mét, Cái, Gram) để phục vụ sản xuất.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
-        deepLink: {
-            label: 'Mở Danh Mục Nguyên Liệu',
-            path: '/materials'
-        },
+        tags: ['Kho', 'Nguyên liệu'],
+        summary: 'Mở danh mục nguyên liệu. Kiểm tra quy đổi sau khi lưu.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: 'Nguyên liệu', path: '/materials' },
         steps: [
+            // TODO(KH-014 screenshot): INV-002-step-01-vi.png — /materials, Nhân viên danh mục kho
             {
-                title: '1. Đơn vị Cơ sở (Base Unit)',
-                description: 'Là đơn vị nhỏ nhất dùng để tính toán tồn kho và cấu thành Định mức BOM (Ví dụ: Mét, Gram, Cái).',
+                title: '1. Mở danh mục nguyên liệu',
+                description: 'Chọn “Nguyên liệu” và dùng “Tìm kiếm Mã hoặc Tên...” để kiểm tra mã. Chọn “Thêm Mới” để tạo hoặc “Sửa” trên dòng có sẵn để cập nhật.',
             },
             {
-                title: '2. Đơn vị Mua (Purchase Unit) & Hệ số Quy đổi (Factor)',
-                description: 'Là đơn vị khi đặt hàng từ nhà cung cấp (Ví dụ: Cây vải, Bao gòn). Hệ số quy đổi là tỷ lệ giữa 2 đơn vị (Ví dụ: 1 Cây vải = 50 Mét -> Factor = 50).',
+                title: '2. Nhập thông tin và đơn vị',
+                description: 'Điền “Mã VL”, “Tên Nguyên Liệu” và “ĐVT Kho (Gốc)” bắt buộc. Ví dụ dùng NPL-TEST-01, Vải Test 01 và m. “ĐVT Mua” và “Hệ số” là tùy chọn. Form thêm mới mặc định hệ số 1. Nếu mua theo cây 50 m, nhập cây và 50.',
             },
             {
-                title: '3. Công thức nhập xuất kho chuẩn hóa',
-                description: 'Số lượng Tồn kho thực tế (Base) = Số lượng Nhập (Mua) x Hệ số quy đổi. Đơn giá cơ sở = Đơn giá mua / Hệ số quy đổi.',
-            }
-        ]
+                title: '3. Kiểm tra quy đổi sau khi lưu',
+                description: 'Tìm lại mã trên “Danh Sách Tồn Kho”. Nếu có đơn vị mua và hệ số lớn hơn 1, mở “Cấu Hình Quy Đổi” và đối chiếu 1 cây tương ứng 50 m.',
+            },
+        ],
     },
     {
-        id: 'supplier-stock',
-        title: 'Quản Lý Tồn Kho NPL Tại Xưởng Gia Công Ngoài',
+        id: 'INV-015',
+        legacyId: 'supplier-stock',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
+        permissions: [
+            { module: 'PURCHASE', action: 'view' },
+            { module: 'INVENTORY', action: 'view' },
+            { module: 'INVENTORY', action: 'create' },
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'create' },
+        ],
+        audience: ['Nhân viên mua hàng, kho và kế hoạch'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:378',
+            'frontend/src/App.tsx:666',
+            'frontend/src/pages/PlanningPage.tsx:263',
+            'frontend/src/pages/PlanningPage.tsx:267',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:602',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:686',
+            'frontend/src/components/planning/MaterialMatrix.tsx:264',
+            'src/planning/planning.controller.ts:13',
+            'src/planning/planning.controller.ts:136',
+            'src/planning/planning.controller.ts:162',
+            'src/planning/pfo-sourcing.service.ts:136',
+            'src/planning/pfo-sourcing.service.ts:149',
+            'src/planning/pfo-sourcing.service.ts:182',
+            'src/planning/pfo-sourcing.service.ts:188',
+            'frontend/src/App.tsx:348',
+            'frontend/src/App.tsx:381',
+            'frontend/src/App.tsx:630',
+            'frontend/src/App.tsx:654',
+            'frontend/src/pages/PurchasingPage.tsx:682',
+            'frontend/src/pages/PurchasingPage.tsx:1028',
+            'frontend/src/pages/PurchasingPage.tsx:2208',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:146',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:170',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:173',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:189',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:424',
+            'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:599',
+            'frontend/src/pages/InventoryPage.tsx:594',
+            'frontend/src/pages/InventoryPage.tsx:1091',
+            'frontend/src/pages/InventoryPage.tsx:1135',
+            'frontend/src/pages/InventoryPage.tsx:1164',
+            'frontend/src/pages/InventoryPage.tsx:1190',
+            'frontend/src/pages/InventoryPage.tsx:1197',
+            'frontend/src/pages/InventoryPage.tsx:1945',
+            'frontend/src/pages/InventoryPage.tsx:1982',
+            'src/inventory/inventory.controller.ts:28',
+            'src/inventory/inventory.controller.ts:204',
+            'src/inventory/inventory.controller.ts:245',
+            'src/inventory/inventory.controller.ts:260',
+            'src/inventory/inventory.controller.ts:266',
+            'src/purchasing/purchasing.controller.ts:15',
+            'src/purchasing/purchasing.controller.ts:28',
+            'src/purchasing/purchasing.controller.ts:86',
+            'src/inventory/inventory.service.ts:1821',
+            'src/inventory/inventory.service.ts:1685',
+            'src/inventory/inventory.service.ts:1696',
+            'src/inventory/inventory.service.ts:1768',
+            'src/inventory/inventory.service.ts:1863',
+        ],
+        related: ['INV-009', 'INV-018', 'INV-022'],
+        title: 'Xuất NPL cho sản xuất hoặc gia công',
         category: 'INVENTORY',
         categoryName: 'Kho Vận & Nhà Cung Cấp',
-        tags: ['Kho gia công', 'Tồn kho xưởng ngoài', 'NPL', 'Gửi hàng'],
-        summary: 'Kiểm soát số lượng vải và nguyên phụ liệu đang gửi tại các xưởng may/in gia công ngoài, tự động trừ tồn kho theo định mức khi xưởng giao thành phẩm.',
+        tags: ['Kho', 'Đơn Mua Hàng & GC'],
+        summary: 'Lập phiếu xuất nháp. Ghi nhận bàn giao.',
         estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        updatedAt: '02/12/2026',
+        deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
+            // TODO(KH-014 screenshot): INV-015-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
-                title: '1. Xuất NPL sang xưởng gia công',
-                description: 'Tạo phiếu xuất kho NPL kèm nhãn chỉ định Xưởng gia công tiếp nhận. Số dư live của xưởng lập tức tăng tương ứng.',
+                title: '1. Lập phiếu xuất nháp',
+                description: 'Trong “Gia Công” (di động: “GC”), chọn “Xuất Kho NPL” trên PO gia công. Nhập lượng cần xuất ở các dòng Vải Test 01, rồi chọn “Tạo Phiếu Xuất Kho”. Cần ít nhất một dòng có lượng xuất dương.',
+            },
+            // TODO(KH-014 screenshot): INV-015-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
+            {
+                title: '2. Xác nhận lượng thực cấp',
+                description: 'Trong “Nhập xuất kho” → “Phiếu Xuất NPL (Gia Công)”, chọn “Xác nhận xuất”. Đối chiếu “SL Yêu cầu”, nhập “Thực cấp”, kiểm tra “Nhà gia công” rồi chọn “Xác nhận”. Phiếu chuyển “Đã duyệt (Chờ giao)” (CONFIRMED). Với dòng NPL có nhà gia công, hệ thống trừ kho NPL và cộng tồn tại nhà gia công khi xác nhận. Sau khi xác nhận, không thể đổi PFO, PO hoặc nhà gia công trên phiếu.',
+                warning: 'Hệ thống khóa sửa liên kết, xác nhận xuất và đánh dấu đã giao khi lệnh sản xuất (PFO) đã qua giai đoạn sản xuất (READY_TO_SHIP, RECEIVING, RECONCILIATION, CLOSED) hoặc PO liên kết đang ở DRAFT, COMPLETED hoặc CANCELLED.',
             },
             {
-                title: '2. Nhập thành phẩm & Trừ kho tự động',
-                description: 'Khi xưởng giao thành phẩm, hệ thống căn cứ theo định mức BOM để tự động trừ số lượng NPL tương ứng mà xưởng đang nắm giữ.',
+                title: '3. Ghi nhận bàn giao và lưu ý khóa xóa',
+                description: 'Sau khi giao hàng thực tế, bấm “Đã giao NCC” trên phiếu đã duyệt. Phiếu chuyển DELIVERED. Nếu báo “Phiếu đã xử lý” khi xác nhận xuất, tải lại để kiểm tra trạng thái.',
+                warning: 'Vì sao không xóa được phiếu xuất NPL? Phiếu đã xác nhận (CONFIRMED) hoặc đã giao (DELIVERED) đã trừ tồn kho và cộng tồn NCC nên bị khóa xóa; chỉ phiếu nháp (DRAFT) mới xóa được, nếu xuất sai phải lập phiếu nhập hoàn trả NPL.',
             },
+            // TODO(KH-014 screenshot): INV-015-step-04-vi.png — /planning, nhân viên kế hoạch PRODUCTION:view/create
             {
-                title: '3. Bù trừ hao hụt & Kiểm kê',
-                description: 'Nếu thực tế xưởng tiêu hao nhiều hơn định mức, lập Phiếu Điều Chỉnh Kho hoặc Phiếu Bù NPL để đồng bộ với số liệu kiểm kê tại xưởng.',
-            }
-        ]
+                title: '4. Tạo phiếu xuất từ nhu cầu của lệnh sản xuất',
+                description: 'Trong “Lập Kế Hoạch SX”, mở lệnh có nhu cầu dùng Vải Test 01 từ tồn kho. Vào “Nhu cầu NPL” và chọn “Tạo PO Vật Tư”. Nếu còn lượng NPL lấy từ kho chưa xuất, hệ thống tạo phiếu PRODUCTION ở trạng thái DRAFT. Lấy mã phiếu trong “PXK NPL” rồi xác nhận lượng thực cấp theo bước 2.',
+                warning: 'Kiểm tra các phiếu nháp của lệnh trước khi tạo lại. Thao tác này còn có thể cập nhật chứng từ mua hoặc gia công của lệnh.',
+            },
+        ],
     },
 
     // ----------------------------------------------------
     // PHÂN HỆ SẢN XUẤT: MRP
     // ----------------------------------------------------
     {
-        id: 'mrp-guide',
-        title: 'SOP: Lập Kế Hoạch Sản Xuất & Chạy Phân Tích MRP',
+        id: 'PRD-001',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'PRODUCT', action: 'view' },
+            { module: 'PRODUCT', action: 'update' },
+            { module: 'INVENTORY', action: 'view' },
+        ],
+        audience: ['Nhân viên quản lý dữ liệu sản phẩm'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:309',
+            'frontend/src/App.tsx:311',
+            'frontend/src/App.tsx:313',
+            'frontend/src/App.tsx:378',
+            'frontend/src/App.tsx:614',
+            'frontend/src/App.tsx:666',
+            'frontend/src/pages/ProductsPage.tsx:159',
+            'frontend/src/pages/ProductsPage.tsx:757',
+            'frontend/src/pages/ProductsPage.tsx:1325',
+            'frontend/src/components/products/ProductBOMTab.tsx:64',
+            'frontend/src/components/products/ProductBOMTab.tsx:68',
+            'frontend/src/components/products/ProductBOMTab.tsx:82',
+            'frontend/src/components/products/ProductBOMTab.tsx:142',
+            'frontend/src/components/products/ProductBOMTab.tsx:148',
+            'frontend/src/components/products/ProductBOMTab.tsx:150',
+            'frontend/src/components/products/ProductBOMTab.tsx:154',
+            'frontend/src/components/products/ProductBOMTab.tsx:155',
+            'frontend/src/components/products/ProductBOMTab.tsx:157',
+            'src/materials/materials.controller.ts:9',
+            'src/materials/materials.controller.ts:17',
+            'src/products/products.controller.ts:14',
+            'src/products/products.controller.ts:210',
+            'src/products/products.controller.ts:233',
+            'src/planning/planning.controller.ts:13',
+            'src/planning/planning.controller.ts:67',
+        ],
+        related: ['GS-001', 'PRD-011'],
+        title: 'Thêm nguyên phụ liệu vào BOM sản phẩm',
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['MRP', 'Kế hoạch', 'BOM', 'Cần mua', 'Gia công ngoài'],
-        summary: 'Quy trình gom các Đơn hàng (SO) cần sản xuất, tự động bóc tách BOM, kiểm tra tồn kho sẵn có và tự sinh PO Mua NPL & PO Gia Công.',
-        estimatedReadTime: '6 phút',
-        updatedAt: '14/09/2026',
+        tags: ['BOM', 'Định mức', 'NPL', 'Sản phẩm'],
+        summary: 'Thêm một dòng nguyên phụ liệu (NPL) vào định mức (BOM) của sản phẩm đã có, ví dụ NPL Test 01.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
         deepLink: {
-            label: 'Mở Lập Kế Hoạch (MRP)',
-            path: '/planning'
+            label: 'Mở Sản phẩm (Lẻ)',
+            path: '/products',
         },
         steps: [
+            // TODO(KH-014 screenshot): PRD-001-step-01-vi.png — /products, nhân viên PRODUCT:view/update và INVENTORY:view
             {
-                title: 'Bước 1: Chọn các Đơn hàng cần sản xuất',
-                description: 'Tại màn hình Lập Kế Hoạch, chọn các SO ở trạng thái đã chốt để đưa vào đợt phân tích MRP tập trung.',
+                title: '1. Mở “Sản phẩm (Lẻ)” và chọn “BOM (Nguyên liệu)”',
+                description: 'Vào “Quản lý sản phẩm” → “Sản phẩm (Lẻ)” (/products). Bấm biểu tượng bút chì trên dòng sản phẩm có sẵn rồi mở tab “BOM (Nguyên liệu)”. Cần CORE và PRODUCT:view để vào menu, PRODUCT:update để sửa và lưu BOM.',
+            },
+            // TODO(KH-014 screenshot): PRD-001-step-02-vi.png — /products, nhân viên PRODUCT:view/update và INVENTORY:view
+            {
+                title: '2. Điền biểu mẫu “Thêm NPL”',
+                description: 'Bắt buộc chọn “Nguyên Vật Liệu” và nhập “Số lượng” (tối thiểu 0 trên form). Có thể nhập “Hao hụt (%)” từ 0 đến 100. Danh mục NPL cần gói INVENTORY và quyền xem INVENTORY:view hoặc PURCHASE:view.',
+                tip: 'Nếu danh sách trống, kiểm tra quyền xem danh mục và xác nhận NPL đã có.',
             },
             {
-                title: 'Bước 2: Chạy tính toán tự động',
-                description: 'Hệ thống bóc tách định mức BOM của từng sản phẩm, đối chiếu Tồn kho thực tế (bao gồm cả tồn tại nhà máy và tồn tại xưởng đối tác).',
+                title: '3. Chọn “Thêm” và kiểm tra BOM',
+                description: '“Thêm” lưu ngay qua API sản phẩm. Chờ “Đã lưu BOM” rồi mở lại sản phẩm để đối chiếu dòng NPL. Nếu thêm nhầm, dùng biểu tượng thùng rác và xác nhận “Xóa?” để lưu lại danh sách.',
+                warning: 'Nếu gặp “Lỗi lưu BOM”, mở lại sản phẩm để kiểm tra dữ liệu đã lưu trước khi thử lại.',
             },
             {
-                title: 'Bước 3: Rà soát Bảng khuyến nghị Cần Mua & Cần Gia Công',
-                description: 'Hệ thống tính chính xác số lượng NPL Cần Mua (đã trừ tồn kho an toàn) và các công đoạn cần thuê ngoài.',
+                title: '4. Chuyển sang “Lập Kế Hoạch SX” khi cần',
+                description: 'Thêm NPL cập nhật định mức sản phẩm. Tạo kế hoạch là thao tác riêng tại /planning, cần gói PRODUCTION và quyền PRODUCTION:create cho bước tạo. Xem bài lập kế hoạch MRP để tiếp tục.',
             },
-            {
-                title: 'Bước 4: Tự động sinh PO tập trung',
-                description: 'Nhấn nút "Tạo PO Tập Trung". Hệ thống tự động sinh các Đơn mua hàng PO NPL và PO Gia Công để bộ phận Mua hàng xử lý tiếp.',
-            }
-        ]
+        ],
     },
     {
-        id: 'mrp-tracking',
-        title: 'Theo Dõi Tiến Độ Kế Hoạch Sản Xuất & Lịch Sử Phiên Bản',
+        id: 'PRD-011',
+        legacyId: 'mrp-guide',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+            { module: 'PRODUCTION', action: 'create' },
+        ],
+        audience: ["Nhân viên kế hoạch"],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:666',
+            'frontend/src/pages/PlanningPage.tsx:79',
+            'frontend/src/pages/PlanningPage.tsx:147',
+            'frontend/src/pages/PlanningPage.tsx:406',
+            'frontend/src/pages/PlanningPage.tsx:429',
+            'frontend/src/pages/PlanningPage.tsx:496',
+            'frontend/src/components/planning/PendingOrdersTab.tsx:399',
+            'src/planning/planning.controller.ts:61',
+            'src/planning/planning.controller.ts:62',
+            'src/planning/planning.controller.ts:67',
+            'src/planning/planning.controller.ts:68',
+            'src/planning/planning.controller.ts:70',
+        ],
+        related: ['PRD-002', 'PRD-015', 'PRD-016', 'PRD-017'],
+        title: "Phát hành kế hoạch sản xuất từ một đơn bán",
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
-        tags: ['Tiến độ', 'Pipeline', 'Lịch sử', 'BOD FollowUp'],
-        summary: 'Quản lý trạng thái từng công đoạn sản xuất (Pipeline), lưu trữ Snapshot các phiên bản tính toán và đồng bộ dữ liệu sang BOD FollowUp của Đơn hàng.',
-        estimatedReadTime: '5 phút',
-        updatedAt: '14/09/2026',
+        tags: ["Sản xuất","Lập Kế Hoạch SX"],
+        summary: "Tạo lệnh kế hoạch sản xuất (PFO) từ một đơn bán có trong danh sách cần lập kế hoạch.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '30/11/2026',
+        deepLink: { label: "Mở Lập Kế Hoạch SX", path: '/planning' },
         steps: [
             {
-                title: '1. Theo dõi Pipeline công đoạn',
-                description: 'Cập nhật trạng thái từng công đoạn (Chờ NPL -> Cắt -> In/Thêu -> May -> Đóng gói) trực tiếp trên thanh tiến độ.',
+                title: "1. Chọn đơn cần lập kế hoạch",
+                description: "Trong “Lập Kế Hoạch SX”, mở “Danh sách cần lập KHSX”, chọn một đơn của Khách hàng Test 01 rồi bấm “Lập Kế Hoạch (1)”. Nếu chọn nhiều đơn, màn hình báo “Hiện tại 1 PFO chỉ link 1 Sales Order”.",
+            },
+            // TODO(KH-014 screenshot): PRD-011-step-02-vi.png — /planning, Nhân viên kế hoạch
+            {
+                title: "2. Điền và phát hành PFO",
+                description: "Trong “Phát hành Lệnh SX (PFO)”, kiểm tra “Mã PFO” và “Tên Lệnh” điền sẵn. Chọn “Thời Gian (Planned Start - End)” và xác nhận. Cả ba trường bắt buộc.",
             },
             {
-                title: '2. Lịch sử phiên bản (Version History)',
-                description: 'Mỗi lần lưu kết quả hoặc tính lại, hệ thống tự động lưu 1 bản Snapshot. Người dùng có thể xem lại hoặc so sánh sự thay đổi định mức.',
+                title: "3. Kiểm tra PFO vừa phát hành",
+                description: "Khi có thông báo “Đã phát hành Lệnh SX (PFO)”, tìm lệnh ở “Kanban Theo Dõi (PFO)”. API cũng chạy tính nhu cầu vật tư khi tạo. Nếu có “Lỗi phát hành PFO”, đối chiếu danh sách trước khi gửi lại.",
+                tip: "Để tạo lệnh sản xuất gắn với kế hoạch vừa phát hành, mở chi tiết PFO và chọn “Tạo Lệnh SX”. Xem hướng dẫn PRD-015.",
+            },
+        ],
+    },
+    {
+        id: 'PRD-017',
+        legacyId: 'mrp-tracking',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE, PackageKey.PRODUCTION],
+        permissions: [
+            { module: 'PRODUCTION', action: 'view' },
+        ],
+        audience: ["Nhân viên theo dõi sản xuất"],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:666',
+            'frontend/src/pages/PlanningPage.tsx:80',
+            'frontend/src/pages/PlanningPage.tsx:157',
+            'frontend/src/pages/PlanningPage.tsx:429',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:43',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:492',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:511',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:548',
+            'frontend/src/components/planning/PfoGanttChart.tsx:38',
+            'frontend/src/components/planning/PfoGanttChart.tsx:89',
+            'src/planning/planning.controller.ts:33',
+            'src/planning/planning.controller.ts:89',
+            'src/planning/planning.controller.ts:168',
+            'src/planning/planning.controller.ts:174',
+        ],
+        related: ['PRD-011', 'PRD-030'],
+        title: "Theo dõi tiến độ PFO và đối chiếu chi phí",
+        category: 'PRODUCTION',
+        categoryName: 'Sản Xuất & MRP',
+        tags: ["Sản xuất","Lập Kế Hoạch SX"],
+        summary: "Xem lịch PFO và đối chiếu dự tính theo BOM với chi phí ghi nhận trong chi tiết lệnh.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '02/12/2026',
+        deepLink: { label: "Mở Lập Kế Hoạch SX", path: '/planning' },
+        steps: [
+            {
+                title: "1. Tìm lệnh đang theo dõi",
+                description: "Mở “Lập Kế Hoạch SX” → “Kanban Theo Dõi (PFO)”. Mở PFO-TEST-01 và đọc trạng thái ở đầu chi tiết.",
             },
             {
-                title: '3. Đồng bộ BOD FollowUp',
-                description: 'Bấm nút "Sync BOD" để cập nhật nhanh tiến độ NPL và Sản xuất vào màn hình giám sát BOD của Đơn hàng mà không ghi đè ghi chú cũ.',
-            }
-        ]
+                title: "2. Xem lịch",
+                description: "Mở “Gantt Chart” để xem “Biểu đồ Gantt Tiến độ” và các mốc có dữ liệu, ví dụ PO NPL gắn với lệnh.",
+            },
+            // TODO(KH-014 screenshot): PRD-017-step-03-vi.png — /planning, Nhân viên theo dõi sản xuất
+            {
+                title: "3. Đối chiếu chi phí",
+                description: "So sánh “Dự Tính Chi Phí Theo BOM” với “Chi Phí Thực Tế (Từ PO)”, theo nhóm NPL, gia công và vận chuyển. Kiểm tra cả “CP NPL (Từ kho)” trong thẻ thực tế. Nếu thấy “—”, kiểm tra quyền xem giá vốn của nhóm.",
+                warning: "Khi lệnh PFO chuyển qua giai đoạn sản xuất (READY_TO_SHIP, RECEIVING, RECONCILIATION, CLOSED), các phiếu xuất NPL liên kết với lệnh sẽ bị khóa sửa liên kết, xác nhận xuất và đánh dấu đã giao; chỉ phiếu nháp mới xóa được.",
+            },
+        ],
     },
 
     // ----------------------------------------------------
     // PHÂN HỆ NHÂN SỰ (HR)
     // ----------------------------------------------------
     {
-        id: 'hr-overview',
-        title: 'Tổng Quan Phân Hệ Nhân Sự, Chấm Công & Tiền Lương (HR)',
+        id: "hr-overview",
+        title: "Tìm các chức năng chấm công, nghỉ phép và lương",
         category: 'HR',
         categoryName: 'Nhân Sự & Vận Hành',
-        tags: ['HR', 'Chấm công', 'Nghỉ phép', 'Phiếu lương', 'Hồ sơ'],
-        summary: 'Toàn bộ quy trình nhân sự: Chấm công định vị GPS/IP, gửi đơn xin nghỉ phép trực tuyến, theo dõi hạn ngạch ngày phép và tra cứu phiếu lương bảo mật.',
-        estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
-        deepLink: {
-            label: 'Mở Phân Hệ Nhân Sự',
-            path: '/hr'
-        },
+        tags: ["Tìm các chức năng chấm công, nghỉ phép và lương", 'HR'],
+        summary: "Mở các thẻ quản lý chấm công, nghỉ phép và phiếu lương trong phân hệ Nhân sự.",
+        estimatedReadTime: '2 phút',
+        updatedAt: '30/11/2026',
+        type: 'reference',
+        status: 'review',
+        packages: [PackageKey.HR],
+        permissions: [{ module: 'HR', action: 'view' }],
+        audience: ['Nhân viên phụ trách nhân sự'],
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        evidence: [
+            'frontend/src/App.tsx:428',
+            'frontend/src/App.tsx:692',
+            'frontend/src/pages/HRPage.tsx:44',
+            'frontend/src/pages/HRPage.tsx:74',
+            'frontend/src/pages/HRPage.tsx:81',
+            'frontend/src/pages/HRPage.tsx:95',
+            'frontend/src/pages/HRPage.tsx:126',
+            'frontend/src/pages/HRPage.tsx:130',
+            'frontend/src/pages/HRPage.tsx:138',
+            'src/hr/hr.controller.ts:12',
+            'src/hr/hr.controller.ts:48',
+            'src/hr/hr.controller.ts:91',
+            'src/hr/hr.controller.ts:142',
+            'src/hr/hr.controller.ts:243',
+        ],
+        deepLink: { label: 'Nhân sự (HR)', path: '/hr' },
+        related: ["HR-007", "HR-010", "HR-019"],
         steps: [
-            {
-                title: '1. Chấm công hàng ngày (Attendance)',
-                description: 'Nhân viên đăng nhập trên máy tính hoặc điện thoại, nhấn "Chấm công vào ca" / "Chấm công tan ca" kèm xác thực vị trí.',
-            },
-            {
-                title: '2. Quản lý nghỉ phép (Leave Request)',
-                description: 'Tạo đơn xin nghỉ (phép năm, ốm đau, việc riêng). Quản lý phòng ban nhận thông báo và duyệt trực tuyến trong 1 chạm.',
-            },
-            {
-                title: '3. Tra cứu phiếu lương cá nhân (Payslip)',
-                description: 'Vào tab Phiếu Lương để xem chi tiết lương cơ bản, phụ cấp, thưởng KPI, các khoản khấu trừ bảo hiểm và thực nhận.',
-            }
-        ]
-    }
+            // TODO(KH-014 screenshot): hr-overview-step-01-vi.png — /hr, nhóm HR:view
+            { title: "Chọn thẻ nghiệp vụ", description: "Mở “Nhân sự (HR)” rồi chọn “Chấm công”, “Nghỉ phép” hoặc “Lương”. Trên màn hình nhỏ, các thẻ có thể chỉ hiện biểu tượng đồng hồ, lịch hoặc ký hiệu đô la." },
+            // TODO(KH-014 screenshot): hr-overview-step-02-vi.png — /hr, nhóm HR:view
+            { title: "Kiểm tra dữ liệu của thẻ", description: "Trong “Chấm công”, chọn nhân viên để xem bản ghi. Trong “Nghỉ phép”, xem danh sách đơn. Trong “Lương”, xem danh sách phiếu. Các bài liên quan trình bày thao tác cần quyền nhóm bổ sung." },
+        ],
+    },
+    ...SALES_ARTICLES,
+    ...CORE_ARTICLES,
+    ...FINANCE_ARTICLES,
+    ...HR_ARTICLES,
+    ...DESIGN_ARTICLES,
+    ...PROJECTS_ARTICLES,
+    ...MARKETING_ARTICLES,
+    ...WEBSITE_ARTICLES,
+    ...AI_ARTICLES,
+    ...ROLE_ARTICLES,
+    ...INDUSTRY_ARTICLES,
 ];
 
 export const ROLE_FILTERS = [

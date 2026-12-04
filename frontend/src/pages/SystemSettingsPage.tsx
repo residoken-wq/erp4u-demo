@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { 
     Card, Form, Input, InputNumber, Button, Switch, message, Spin, Row, Col, 
@@ -14,7 +15,6 @@ import {
     SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
-import { SketchPicker } from 'react-color';
 import { getVietQRBankCode } from '../utils/vietqr';
 import ReactQuill from 'react-quill';
 import { API_URL } from '../config';
@@ -25,11 +25,62 @@ import { ZnsConfigTab } from '../components/settings/ZnsConfigTab';
 import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
+import { usePermission } from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import { getAiAdminSettings, AiAdminSettings } from '../components/copilot/voice/voiceApi';
+import { canAccessAiAdminSettings } from '../components/copilot/voice/voiceStateMachine';
 
 const { Title, Text, Paragraph } = Typography;
 
 const SystemSettingsPage: React.FC = () => {
-    const [activeTab, setActiveTab] = useState('company');
+    const { search } = useLocation();
+    const requestedTab = new URLSearchParams(search).get('tab');
+    const [activeTab, setActiveTab] = useState(requestedTab === 'email' ? 'email' : 'company');
+
+    useEffect(() => {
+        if (requestedTab === 'email' || requestedTab === 'company') setActiveTab(requestedTab);
+    }, [requestedTab]);
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const { isEnabled } = useEntitlements();
+    const isAiPackageEnabled = isEnabled(PackageKey.AI);
+    const [aiSettingsProbe, setAiSettingsProbe] = useState<AiAdminSettings | null>(null);
+    const [aiSettingsAvailable, setAiSettingsAvailable] = useState<boolean>(false);
+
+    useEffect(() => {
+        if (!canUpdateSystem || !isAiPackageEnabled) {
+            setAiSettingsProbe(null);
+            setAiSettingsAvailable(false);
+            return;
+        }
+        let active = true;
+        getAiAdminSettings()
+            .then((data) => {
+                if (!active) return;
+                setAiSettingsProbe(data);
+                setAiSettingsAvailable(data.available);
+            })
+            .catch(() => {
+                if (!active) return;
+                setAiSettingsProbe(null);
+                setAiSettingsAvailable(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [canUpdateSystem, isAiPackageEnabled]);
+
+    const showAiSettingsTab = canAccessAiAdminSettings({
+        canUpdateSystem,
+        isAiPackageEnabled,
+        available: aiSettingsAvailable,
+    });
+
+    useEffect(() => {
+        if (!showAiSettingsTab && activeTab === 'ai_voice') {
+            setActiveTab('company');
+        }
+    }, [showAiSettingsTab, activeTab]);
 
     return (
         <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 40 }}>
@@ -199,16 +250,24 @@ const SystemSettingsPage: React.FC = () => {
                             ),
                             children: <div style={{ padding: '24px 32px' }}><AlertAdminSettingsTab /></div>
                         },
-                        {
-                            key: 'ai_voice',
-                            label: (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                                    <AudioOutlined style={{ fontSize: 16 }} />
-                                    <span>Giọng Nói AI (Copilot Voice)</span>
-                                </div>
-                            ),
-                            children: <div style={{ padding: '24px 32px' }}><AiVoiceAdminSettingsTab /></div>
-                        },
+                        ...(showAiSettingsTab
+                            ? [
+                                {
+                                    key: 'ai_voice',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <AudioOutlined style={{ fontSize: 16 }} />
+                                            <span>Cài Đặt AI (Voice & OCR)</span>
+                                        </div>
+                                    ),
+                                    children: (
+                                        <div style={{ padding: '24px 32px' }}>
+                                            <AiVoiceAdminSettingsTab prefetchedSettings={aiSettingsProbe} />
+                                        </div>
+                                    ),
+                                },
+                            ]
+                            : []),
                         {
                             key: 'api_keys',
                             label: (
@@ -234,9 +293,9 @@ const CompanyConfigTab: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [bankValues, setBankValues] = useState<{ bank: string, account: string, holder: string }>({
-        bank: 'ACB - TP.HCM',
-        account: '0000000000',
-        holder: 'CTY TNHH SAN XUAT MAU'
+        bank: '',
+        account: '',
+        holder: ''
     });
 
     const fetchCompanyInfo = async () => {
@@ -246,9 +305,9 @@ const CompanyConfigTab: React.FC = () => {
             form.setFieldsValue(res.data);
             if (res.data) {
                 setBankValues({
-                    bank: res.data.COMPANY_BANK_NAME || 'ACB - TP.HCM',
-                    account: res.data.COMPANY_BANK_ACCOUNT || '0000000000',
-                    holder: res.data.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU'
+                    bank: res.data.COMPANY_BANK_NAME || '',
+                    account: res.data.COMPANY_BANK_ACCOUNT || '',
+                    holder: res.data.COMPANY_BANK_HOLDER || ''
                 });
             }
         } catch (e) {
@@ -305,7 +364,7 @@ const CompanyConfigTab: React.FC = () => {
                                 </Col>
                                 <Col span={12}>
                                     <Form.Item name="COMPANY_TAX_CODE" label="Mã Số Thuế (MST)">
-                                        <Input placeholder="VD: 0000000000" />
+                                        <Input placeholder="VD: 0123456789" />
                                     </Form.Item>
                                 </Col>
                                 <Col span={12}>
@@ -349,7 +408,7 @@ const CompanyConfigTab: React.FC = () => {
                                 <Col span={12}>
                                     <Form.Item name="COMPANY_BANK_ACCOUNT" label="Số Tài Khoản">
                                         <Input 
-                                            placeholder="VD: 0000000000" 
+                                            placeholder="VD: 1234567890" 
                                             onChange={(e) => setBankValues(prev => ({ ...prev, account: e.target.value }))}
                                         />
                                     </Form.Item>
@@ -357,7 +416,7 @@ const CompanyConfigTab: React.FC = () => {
                                 <Col span={24}>
                                     <Form.Item name="COMPANY_BANK_HOLDER" label="Tên Chủ Tài Khoản (In hoa không dấu)">
                                         <Input 
-                                            placeholder="VD: CTY TNHH SAN XUAT MAU" 
+                                            placeholder="VD: CONIX ERP4U J.S.C" 
                                             onChange={(e) => setBankValues(prev => ({ ...prev, holder: e.target.value }))}
                                         />
                                     </Form.Item>
@@ -483,6 +542,15 @@ const PrintBrandingTab: React.FC = () => {
     };
 
     const handleUploadImage = async (file: File, targetConfigKey: string, setLocalState: (url: string) => void) => {
+        if (!file.type.startsWith('image/')) {
+            message.error('Vui lòng chỉ tải lên file hình ảnh (PNG, JPG, WEBP, SVG)!');
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            message.error('Kích thước file ảnh không được vượt quá 5MB!');
+            return;
+        }
+
         const formData = new FormData();
         formData.append('file', file);
         formData.append('source', 'erp');
@@ -2491,6 +2559,10 @@ const OperationsConfigTab: React.FC = () => {
                 <NumberConfigItem label="Ngưỡng cảnh báo quỹ thấp (VNĐ)" configKey="CASH_FLOW_THRESHOLD" defaultValue={50000000} />
             </Card>
 
+            <Card title="🔄 Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+                <NumberConfigItem label="Thời hạn cho phép khách trả hàng (ngày)" configKey="SALES_RETURN_WINDOW_DAYS" defaultValue={30} unit="ngày" />
+            </Card>
+
             <Card title="📁 Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
                 <LinkConfigItem label="Folder Ảnh Sản Phẩm (Google Drive)" configKey="SALES_SHARED_DRIVE_LINK" placeholder="https://drive.google.com/..." />
             </Card>
@@ -2837,7 +2909,7 @@ const LinkConfigItem = ({ label, configKey, placeholder }: { label: string, conf
     );
 };
 
-const NumberConfigItem = ({ label, configKey, defaultValue }: { label: string, configKey: string, defaultValue: number }) => {
+const NumberConfigItem = ({ label, configKey, defaultValue, unit = 'VNĐ' }: { label: string, configKey: string, defaultValue: number, unit?: string }) => {
     const [val, setVal] = useState<number>(defaultValue);
     const [loading, setLoading] = useState(false);
 
@@ -2871,7 +2943,7 @@ const NumberConfigItem = ({ label, configKey, defaultValue }: { label: string, c
                     parser={(v) => Number(v?.replace(/,/g, '') || defaultValue)}
                     min={0}
                 />
-                <span style={{ color: '#888' }}>VNĐ</span>
+                <span style={{ color: '#888' }}>{unit}</span>
                 <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Lưu</Button>
             </div>
         </Form.Item>

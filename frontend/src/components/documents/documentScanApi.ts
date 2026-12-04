@@ -1,5 +1,13 @@
 import api from '../../utils/api';
-import { mapScanErrorCode } from './documentScanTransformers';
+import { fetchWithAuth, getApiBaseUrl } from '../copilot/copilotApi';
+import { mapScanErrorCode, type ScanWarningItem } from './documentScanTransformers';
+
+export interface DocumentOcrConfig {
+  enabled: boolean;
+  xml_local_enabled: boolean;
+  consent_notice?: string;
+  available?: boolean;
+}
 
 export interface DocumentScanResponse {
   id: string;
@@ -13,7 +21,7 @@ export interface DocumentScanResponse {
   sha256: string;
   extracted?: Record<string, any> | null;
   field_confidence?: Record<string, any> | null;
-  warnings?: Array<Record<string, any>> | null;
+  warnings?: ScanWarningItem[] | null;
   suggestions?: Record<string, any> | null;
   error_code?: string | null;
   result_type?: string | null;
@@ -25,6 +33,33 @@ export interface DocumentScanResponse {
 export interface DocumentScanByRefResponse {
   id: string;
   expires_at: string;
+}
+
+/**
+ * Lấy cấu hình OCR chứng từ của tenant (GET /api/ai/documents/config).
+ * Trả available: false khi 404/402 (core demo chưa có gói AI) để UI tự ẩn mà không báo lỗi.
+ */
+export async function getDocumentOcrConfig(
+  baseUrl: string = getApiBaseUrl(),
+): Promise<DocumentOcrConfig> {
+  try {
+    const res = await fetchWithAuth(`${baseUrl}/ai/documents/config`);
+    if (!res.ok) {
+      if (res.status === 404 || res.status === 402) {
+        return { enabled: false, xml_local_enabled: false, available: false };
+      }
+      return { enabled: false, xml_local_enabled: true, available: true };
+    }
+    const data = await res.json();
+    return {
+      enabled: data?.enabled === true,
+      xml_local_enabled: data?.xml_local_enabled !== false,
+      consent_notice: typeof data?.consent_notice === 'string' ? data.consent_notice : undefined,
+      available: true,
+    };
+  } catch {
+    return { enabled: false, xml_local_enabled: false, available: false };
+  }
 }
 
 /**

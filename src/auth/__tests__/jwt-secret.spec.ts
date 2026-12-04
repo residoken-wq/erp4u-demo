@@ -37,6 +37,12 @@ describe('JWT Secret Security (SEC-1)', () => {
       }),
     };
 
+    const mockSessionUsers = {
+      resolveSessionUser: jest.fn().mockResolvedValue({
+        id: 1, userId: 1, username: 'admin', full_name: 'Admin User', groupId: 1,
+      }),
+    };
+    jwtStrategy = new JwtStrategy(mockSessionUsers as any);
     authService = new AuthService(mockUsersService as any, jwtService);
 
     const reflector = new Reflector();
@@ -50,12 +56,8 @@ describe('JWT Secret Security (SEC-1)', () => {
       mockRbacModeService as any,
       mockAccessLogService as any,
       mockPermCacheService as any,
+      jwtStrategy,
     );
-
-    const mockConfigService = {
-      get: jest.fn().mockImplementation((key: string) => process.env[key]),
-    };
-    jwtStrategy = new JwtStrategy(mockConfigService as any);
   });
 
   afterAll(() => {
@@ -140,13 +142,12 @@ describe('JWT Secret Security (SEC-1)', () => {
 
     // Authenticate via passport JwtStrategy
     const mockReq = { headers: { authorization: `Bearer ${validToken}` } };
-    let authenticatedUser: any = null;
-    (jwtStrategy as any).success = (user: any) => { authenticatedUser = user; };
-    (jwtStrategy as any).fail = () => { authenticatedUser = null; };
-    (jwtStrategy as any).error = () => { authenticatedUser = null; };
-    (jwtStrategy as any).authenticate(mockReq);
-
-    const validatedUser = await jwtStrategy.validate(decoded);
+    const validatedUser = await new Promise((resolve, reject) => {
+      (jwtStrategy as any).success = resolve;
+      (jwtStrategy as any).error = reject;
+      (jwtStrategy as any).fail = reject;
+      (jwtStrategy as any).authenticate(mockReq);
+    });
     expect(validatedUser).toEqual({
       id: 1,
       userId: 1,

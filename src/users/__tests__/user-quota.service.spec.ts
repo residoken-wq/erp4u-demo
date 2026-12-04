@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { UserQuotaService } from '../user-quota.service';
 import { PackageKey } from '../../common/packages/package.registry';
 import { UsersService } from '../users.service';
+import { USER_QUOTA_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
 
 describe('UserQuotaService', () => {
   let mockUserRepo: any;
@@ -162,7 +163,17 @@ describe('UserQuotaService', () => {
       );
     });
 
-    it('blocks createUser when quota is reached', async () => {
+    it('locks quota writes per schema before checking whether createUser exceeds quota', async () => {
+      const manager = {
+        query: jest.fn().mockResolvedValue([]),
+        getRepository: jest.fn().mockReturnValue(mockUserRepo),
+      };
+      Object.assign(usersService, {
+        dataSource: {
+          options: { type: 'postgres' },
+          transaction: async (execute: (tx: typeof manager) => Promise<unknown>) => execute(manager),
+        },
+      });
       mockEntitlementProvider.getLimits.mockResolvedValue({ max_users: 2 });
       mockUserRepo.count.mockResolvedValue(2);
 
@@ -173,6 +184,10 @@ describe('UserQuotaService', () => {
           full_name: 'New User',
         }),
       ).rejects.toThrow(ForbiddenException);
+      expect(manager.query).toHaveBeenCalledWith(
+        "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+        [USER_QUOTA_LOCK_NAMESPACE, 'user_quota'],
+      );
       expect(mockUserRepo.save).not.toHaveBeenCalled();
     });
 
@@ -210,7 +225,11 @@ describe('UserQuotaService', () => {
         .mockResolvedValueOnce({ id: 10, username: 'active_user', is_active: false });
 
       const updated: any = await usersService.updateUser(10, { is_active: false });
-      expect(mockUserRepo.update).toHaveBeenCalledWith(10, { is_active: false });
+      expect(mockUserRepo.update).toHaveBeenCalledWith(10, {
+        is_active: false,
+        password_reset_hash: null,
+        password_reset_expires_at: null,
+      });
       expect(updated.is_active).toBe(false);
     });
 

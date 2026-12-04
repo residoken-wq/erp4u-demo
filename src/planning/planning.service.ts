@@ -1,17 +1,24 @@
-import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus } from '../sales/delivery-status';
+import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
+import { Injectable, BadRequestException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { SalesOrderItem, BookingStatus } from '../sales/sales-order-item.entity';
+import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
 import { MaterialsService } from '../materials/materials.service';
 import { PurchaseOrder, POType, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { InventoryService } from '../inventory/inventory.service';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 // import { MrpCalculationService } from './mrp-calculation.service';
 import { GanttService } from './gantt.service';
 import { WorkOrder, WorkOrderStatus } from '../production/work-order.entity';
+// Phiếu xuất NPL thuộc gói INVENTORY — truy vấn theo tên entity để không import chéo gói (module-boundaries).
+const GOODS_ISSUE_ENTITY = 'GoodsIssue';
+const GOODS_ISSUE_DRAFT = 'DRAFT';
 
 import { PfoQcRecord } from './pfo-qc-record.entity';
 
@@ -29,6 +36,7 @@ export class PlanningService {
         private materialsService: MaterialsService,
         @Inject(forwardRef(() => InventoryService)) private inventoryService: InventoryService,
         private ganttService: GanttService,
+        @Optional() @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturnsService?: PurchaseReturnsService,
     ) { }
 
     async getSuggestion() {
@@ -408,15 +416,72 @@ export class PlanningService {
     // --- MỚI: PLAN LIFECYCLE MANAGEMENT ---
     // =============================================
 
+    private static readonly POST_PRODUCTION_PFO_STATUSES: PfoStatus[] = [
+        PfoStatus.READY_TO_SHIP,
+        PfoStatus.RECEIVING,
+        PfoStatus.RECONCILIATION,
+        PfoStatus.CLOSED,
+    ];
+
+    private static readonly PRE_READY_TO_SHIP_PFO_STATUSES: PfoStatus[] = [
+        PfoStatus.DRAFT,
+        PfoStatus.PENDING_APPROVAL,
+        PfoStatus.WAITING_VENDOR,
+        PfoStatus.MATERIAL_PREP,
+        PfoStatus.IN_PRODUCTION,
+        PfoStatus.QC,
+    ];
+
+    private async findDraftGoodsIssuesForPfo(planId: number): Promise<any[]> {
+        const giRepo = this.planRepo?.manager?.getRepository?.<any>(GOODS_ISSUE_ENTITY);
+        if (!giRepo || typeof giRepo.find !== 'function') return [];
+
+        const pos = await this.poRepo.find({ where: { pfo_id: planId } });
+        const poIds = new Set<number>();
+        for (const po of pos || []) {
+            if (po?.id) poIds.add(po.id);
+            if (po?.parent_po_id) poIds.add(po.parent_po_id);
+        }
+
+        const where: any[] = [{ pfo_id: planId, status: GOODS_ISSUE_DRAFT }];
+        if (poIds.size > 0) {
+            where.push({ po_id: In(Array.from(poIds)), status: GOODS_ISSUE_DRAFT });
+        }
+
+        const drafts = await giRepo.find({ where });
+        const seen = new Set<number>();
+        return (drafts || []).filter(gi => {
+            if (gi.id == null) return true;
+            if (seen.has(gi.id)) return false;
+            seen.add(gi.id);
+            return true;
+        });
+    }
+
     // Cập nhật status plan thủ công
     async updatePfoStatus(planId: number, status: string) {
+        if (!status || !Object.values(PfoStatus).includes(status as PfoStatus)) {
+            throw new BadRequestException(`Trạng thái Lệnh SX (PFO) không hợp lệ: ${status}`);
+        }
+
         const plan = await this.planRepo.findOne({ 
             where: { id: planId },
             relations: ['sales_order', 'sales_order.customer', 'milestones', 'material_requirements']
         });
         if (!plan) throw new NotFoundException('Kế hoạch không tồn tại');
 
-        plan.status = status as PfoStatus;
+        const targetStatus = status as PfoStatus;
+        if (PlanningService.POST_PRODUCTION_PFO_STATUSES.includes(targetStatus)) {
+            const draftIssues = await this.findDraftGoodsIssuesForPfo(planId);
+            if (draftIssues.length > 0) {
+                const codes = draftIssues.map(gi => gi.code).filter(Boolean).join(', ');
+                throw new BadRequestException(
+                    `Không thể chuyển Lệnh SX sang ${targetStatus}: còn phiếu xuất NPL nháp${codes ? ` (${codes})` : ''} gắn Lệnh SX — vui lòng xác nhận hoặc xóa phiếu nháp trước.`
+                );
+            }
+        }
+
+        plan.status = targetStatus;
         return this.planRepo.save(plan);
     }
 
@@ -446,23 +511,41 @@ export class PlanningService {
             const plan = await this.planRepo.findOne({ where: { id: planId } });
             if (!plan) return;
 
-            // Lấy tất cả PO thuộc plan này
+            // Không lùi trạng thái khi PFO đã ở READY_TO_SHIP / RECEIVING / RECONCILIATION / CLOSED
+            if (!PlanningService.PRE_READY_TO_SHIP_PFO_STATUSES.includes(plan.status)) {
+                return;
+            }
+
+            // Lấy tất cả PO thuộc plan này (bỏ qua PO đã hủy)
             const pos = await this.poRepo.find({ where: { pfo_id: planId } });
-            if (pos.length === 0) return;
+            const activePos = pos.filter(po => po.status !== POStatus.CANCELLED);
+            if (activePos.length === 0) return;
 
-            const allPosDelivered = pos.every(
-                po => ['DELIVERED', 'COMPLETED'].includes(po.status)
+            const allPosDelivered = activePos.every(
+                po => [POStatus.DELIVERED, POStatus.COMPLETED].includes(po.status)
             );
-            const anyPoOrdered = pos.some(
-                po => ['ORDERED', 'PARTIAL_DELIVERED', 'DELIVERED', 'COMPLETED', 'CONFIRMED'].includes(po.status)
+            const anyPoOrdered = activePos.some(
+                po => [POStatus.ORDERED, POStatus.PARTIAL_DELIVERED, POStatus.DELIVERED, POStatus.COMPLETED, POStatus.CONFIRMED].includes(po.status)
             );
 
-            // Auto-transition logic
-            if (allPosDelivered && plan.status !== PfoStatus.READY_TO_SHIP) {
-                // Tất cả PO đã giao đủ → Có thể chuyển Plan sang READY_TO_SHIP
-                // Nhưng cần kiểm tra thêm ProductionOrder nếu có
-                plan.status = PfoStatus.READY_TO_SHIP;
-                await this.planRepo.save(plan);
+            let hasPendingReturn = false;
+            if (
+                allPosDelivered &&
+                this.purchaseReturnsService &&
+                typeof this.purchaseReturnsService.hasOpenReturnsForPos === 'function'
+            ) {
+                hasPendingReturn = await this.purchaseReturnsService.hasOpenReturnsForPos(
+                    pos.map(p => p.id),
+                );
+            }
+
+            // Auto-transition logic: chỉ tiến khi hợp lệ, không lùi trạng thái
+            if (allPosDelivered && !hasPendingReturn) {
+                const draftIssues = await this.findDraftGoodsIssuesForPfo(planId);
+                if (draftIssues.length === 0 && plan.status !== PfoStatus.READY_TO_SHIP) {
+                    plan.status = PfoStatus.READY_TO_SHIP;
+                    await this.planRepo.save(plan);
+                }
             } else if (anyPoOrdered && plan.status === PfoStatus.DRAFT) {
                 // Có ít nhất 1 PO đã order → Plan chuyển sang IN_PRODUCTION
                 plan.status = PfoStatus.IN_PRODUCTION;
@@ -474,96 +557,190 @@ export class PlanningService {
     }
 
     async confirmBookings(planId: number, itemIds?: number[]) {
-        const plan = await this.planRepo.findOne({
-            where: { id: planId },
-            relations: ['sales_order', 'sales_order.items', 'sales_order.items.product']
-        });
-        if (!plan) throw new NotFoundException('Kế hoạch không tồn tại');
+        const confirmedCount = await this.orderItemRepo.manager.transaction(async manager => {
+            const plan = await manager.getRepository(ProductionFulfillmentOrder).findOne({
+                where: { id: planId },
+                relations: ['sales_order'],
+            });
+            if (!plan) throw new NotFoundException('Kế hoạch không tồn tại');
 
-        // Fetch real stock for partial booking calculation
-        const allStocks = await this.inventoryService.getAllStocks();
-        const stockMap = new Map<number, number>();
-        for (const s of allStocks) {
-            if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
-                const key = Number(s.item_id);
-                stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+            const orderId = plan.sales_order_id ?? plan.sales_order?.id;
+            if (!orderId) return 0;
+
+            // Lock SalesOrder first (without relations) in the same order as revertBooking and confirmStockExport.
+            const order = await manager.getRepository(SalesOrder).findOneOrFail({
+                where: { id: orderId },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
+                throw new BadRequestException(
+                    order.status === SalesOrderStatus.CANCELLED
+                        ? 'Không thể duyệt giữ hàng: đơn hàng đã bị hủy (CANCELLED)'
+                        : 'Không thể duyệt giữ hàng: đơn hàng đã hoàn thành (COMPLETED)',
+                );
             }
-        }
 
-        let confirmedCount = 0;
-        for (const order of (plan.sales_order ? [plan.sales_order] : [])) {
-            for (const item of order.items) {
-                if ((item as any).booking_status === 'TEMPORARY') {
-                    // Nếu có truyền itemIds thì kiểm tra xem item.id có trong mảng không
-                    if (!itemIds || itemIds.includes(item.id)) {
-                        
-                        // --- MỚI: Tính toán số lượng có thể book một phần ---
-                        const product = item.product;
-                        let actualBookedQty = 0;
-                        const requestedQty = Number(item.quantity);
+            const itemsRepo = manager.getRepository(SalesOrderItem);
+            const orderItems = await itemsRepo.find({
+                where: { order_id: orderId },
+                relations: ['product', 'product.components', 'product.components.child_product'],
+                order: { position: 'ASC', id: 'ASC' },
+            });
 
-                        if (product) {
-                            let availableStock = 0;
-                            if (product.product_type === 'COMBO') {
-                                const components = await this.productsService.getComboComponents(product.sku);
-                                let minAvailable = Infinity;
-                                for (const c of components) {
-                                    if (c.child_product) {
-                                        const childStock = stockMap.get(c.child_product.id) || 0;
-                                        const childApproved = Number(c.child_product.approved_booking_stock || 0);
-                                        const childAvailable = Math.max(0, childStock - childApproved);
-                                        const possible = Math.floor(childAvailable / Number(c.quantity));
-                                        if (possible < minAvailable) minAvailable = possible;
-                                    }
-                                }
-                                availableStock = minAvailable === Infinity ? 0 : minAvailable;
-                            } else {
-                                const realStock = stockMap.get(product.id) || 0;
-                                const approvedBooking = Number(product.approved_booking_stock || 0);
-                                availableStock = Math.max(0, realStock - approvedBooking);
-                            }
+            const targets = orderItems.filter(
+                item => item.booking_status === BookingStatus.TEMPORARY && (!itemIds || itemIds.includes(item.id)),
+            );
+            if (targets.length === 0) return 0;
 
-                            // Book số lượng nhỏ hơn hoặc bằng tồn kho khả dụng
-                            actualBookedQty = Math.min(requestedQty, availableStock);
+            const deliveries = manager.getRepository<SalesOrder['deliveries'][number]>('SalesDelivery');
+            const exports = await deliveries.find({
+                where: { order_id: orderId, status: In(EXPORTED_DELIVERY_STATUSES) },
+                relations: ['items'],
+            });
+            const openByLine = this.inventoryService?.getOpenDeliveryQuantities
+                ? await this.inventoryService.getOpenDeliveryQuantities(manager, orderId, orderItems, exports)
+                : getOpenDeliveryQuantities(orderItems, exports);
 
-                            if (product.product_type === 'COMBO') {
-                                const components = await this.productsService.getComboComponents(product.sku);
-                                for (const comp of components) {
-                                    if (comp.child_product) {
-                                        const approvedQty = actualBookedQty * Number(comp.quantity);
-                                        comp.child_product.approved_booking_stock = Number(comp.child_product.approved_booking_stock || 0) + approvedQty;
-                                        await this.productsService.update(comp.child_product.id, { approved_booking_stock: comp.child_product.approved_booking_stock } as any);
-                                        // Update memory stock for next item
-                                        const curStock = stockMap.get(comp.child_product.id) || 0;
-                                        stockMap.set(comp.child_product.id, curStock - approvedQty);
-                                    }
-                                }
-                            } else {
-                                product.approved_booking_stock = Number(product.approved_booking_stock || 0) + actualBookedQty;
-                                await this.productsService.update(product.id, { approved_booking_stock: product.approved_booking_stock } as any);
-                                // Update memory stock for next item
-                                const curStock = stockMap.get(product.id) || 0;
-                                stockMap.set(product.id, curStock - actualBookedQty);
-                            }
-                        }
-
-                        await this.orderItemRepo.manager.update('SalesOrderItem', item.id, {
-                            booking_status: 'CONFIRMED',
-                            booking_expires_at: null,
-                            booked_quantity: actualBookedQty // Lưu số lượng thực tế book được
-                        });
-
-                        confirmedCount++;
+            // Collect and lock affected Product rows in ascending ID order to avoid deadlocks and lost updates.
+            const productIds = new Set<number>();
+            for (const item of targets) {
+                const product = item.product;
+                if (!product) continue;
+                if (product.product_type === 'COMBO') {
+                    for (const comp of product.components ?? []) {
+                        if (comp.child_product) productIds.add(comp.child_product.id);
                     }
+                } else {
+                    productIds.add(product.id);
                 }
             }
-        }
+
+            const productRepo = manager.getRepository(Product);
+            const lockedProducts = new Map<number, Product>();
+            for (const productId of [...productIds].sort((a, b) => a - b)) {
+                const locked = await productRepo.findOne({
+                    where: { id: productId },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (locked) lockedProducts.set(productId, locked);
+            }
+
+            // Fetch real stock inside the transaction after acquiring locks.
+            const allStocks = await this.inventoryService.getProductStocks([...lockedProducts.keys()], manager);
+            const stockMap = new Map<number, number>();
+            for (const s of allStocks) {
+                if (s.item_type === 'PRODUCT' && s.warehouse_code !== 'KHO_MAU') {
+                    const key = Number(s.item_id);
+                    stockMap.set(key, (stockMap.get(key) || 0) + Number(s.quantity));
+                }
+            }
+
+            let count = 0;
+            for (const item of targets) {
+                const product = item.product;
+                const previousBookedQty = Number(item.booked_quantity || 0);
+                // Re-confirming a reverted line uses the booked_quantity already held in booking_stock.
+                const openQty = openByLine.get(item) ?? 0;
+                const requestedQty = previousBookedQty > 0 ? Math.min(previousBookedQty, openQty) : openQty;
+                let actualBookedQty = 0;
+
+                if (product) {
+                    if (product.product_type === 'COMBO') {
+                        const components = product.components ?? [];
+                        let minAvailable = Infinity;
+                        for (const c of components) {
+                            if (c.child_product) {
+                                const lockedChild = lockedProducts.get(c.child_product.id) ?? c.child_product;
+                                const childStock = stockMap.get(c.child_product.id) || 0;
+                                const childApproved = Number(lockedChild.approved_booking_stock || 0);
+                                const childAvailable = Math.max(0, childStock - childApproved);
+                                const possible = Math.floor(childAvailable / Number(c.quantity));
+                                if (possible < minAvailable) minAvailable = possible;
+                            }
+                        }
+                        const availableStock = minAvailable === Infinity ? 0 : minAvailable;
+                        actualBookedQty = Math.min(requestedQty, availableStock);
+                        const bookingDelta = actualBookedQty - previousBookedQty;
+
+                        const updates = components
+                            .filter(comp => comp.child_product)
+                            .map(comp => ({
+                                id: comp.child_product.id,
+                                approvedDelta: actualBookedQty * Number(comp.quantity),
+                                bookingDelta: bookingDelta * Number(comp.quantity),
+                            }))
+                            .sort((a, b) => a.id - b.id);
+
+                        for (const u of updates) {
+                            if (u.approvedDelta > 0 || u.bookingDelta !== 0) {
+                                await this.applyAtomicBookingApproval(productRepo, u.id, u.approvedDelta, u.bookingDelta);
+                            }
+                            const lockedChild = lockedProducts.get(u.id);
+                            if (lockedChild) {
+                                lockedChild.approved_booking_stock = Number(lockedChild.approved_booking_stock || 0) + u.approvedDelta;
+                                lockedChild.booking_stock = Math.max(0, Number(lockedChild.booking_stock || 0) + u.bookingDelta);
+                            }
+                        }
+                    } else {
+                        const lockedProduct = lockedProducts.get(product.id) ?? product;
+                        const realStock = stockMap.get(product.id) || 0;
+                        const approvedBooking = Number(lockedProduct.approved_booking_stock || 0);
+                        const availableStock = Math.max(0, realStock - approvedBooking);
+                        actualBookedQty = Math.min(requestedQty, availableStock);
+                        const bookingDelta = actualBookedQty - previousBookedQty;
+
+                        if (actualBookedQty > 0 || bookingDelta !== 0) {
+                            await this.applyAtomicBookingApproval(productRepo, product.id, actualBookedQty, bookingDelta);
+                        }
+                        if (lockedProduct) {
+                            lockedProduct.approved_booking_stock = Number(lockedProduct.approved_booking_stock || 0) + actualBookedQty;
+                            lockedProduct.booking_stock = Math.max(0, Number(lockedProduct.booking_stock || 0) + bookingDelta);
+                        }
+                    }
+                }
+
+                await itemsRepo.update(item.id, {
+                    booking_status: BookingStatus.CONFIRMED,
+                    booking_expires_at: null,
+                    booked_quantity: actualBookedQty,
+                });
+                count++;
+            }
+
+            return count;
+        });
 
         if (confirmedCount > 0) {
             await this.invalidateAnalysisCache(planId);
         }
 
         return { message: `Đã xác nhận ${confirmedCount} mục giữ chỗ.` };
+    }
+
+    private async applyAtomicBookingApproval(
+        productRepo: Repository<Product>,
+        productId: number,
+        approvedDelta: number,
+        bookingDelta: number,
+    ) {
+        const setFields: Record<string, any> = {};
+        const params: Record<string, number> = { id: productId };
+        if (approvedDelta > 0) {
+            setFields.approved_booking_stock = () => 'COALESCE(approved_booking_stock, 0) + :approvedDelta';
+            params.approvedDelta = approvedDelta;
+        }
+        if (bookingDelta > 0) {
+            setFields.booking_stock = () => 'COALESCE(booking_stock, 0) + :bookingDelta';
+            params.bookingDelta = bookingDelta;
+        } else if (bookingDelta < 0) {
+            setFields.booking_stock = () => 'GREATEST(0, COALESCE(booking_stock, 0) - :bookingRelease)';
+            params.bookingRelease = Math.abs(bookingDelta);
+        }
+        if (Object.keys(setFields).length === 0) return;
+        await productRepo.createQueryBuilder().update()
+            .set(setFields)
+            .where('id = :id', params)
+            .execute();
     }
 
     // --- Lấy booking items kèm thông tin tồn kho cho BookingApprovalModal ---
@@ -660,56 +837,65 @@ export class PlanningService {
 
     // --- MỚI: Revert Booking (CONFIRMED → TEMPORARY) ---
     async revertBooking(itemId: number) {
-        const item = await this.orderItemRepo.findOne({
-            where: { id: itemId },
-            relations: ['product', 'order', 'order.deliveries', 'order.deliveries.items', 'order.production_plan']
+        const item = await this.orderItemRepo.manager.transaction(async manager => {
+            const items = manager.getRepository(SalesOrderItem);
+            const entry = await items.findOneBy({ id: itemId });
+            if (!entry) throw new NotFoundException('Booking không tồn tại');
+
+            // Share the order lock used by confirmStockExport before checking delivery status.
+            const order = await manager.getRepository(SalesOrder).findOneOrFail({
+                where: { id: entry.order_id }, lock: { mode: 'pessimistic_write' },
+            });
+            if (order.status === SalesOrderStatus.CANCELLED || order.status === SalesOrderStatus.COMPLETED) {
+                throw new BadRequestException(
+                    order.status === SalesOrderStatus.CANCELLED
+                        ? 'Không thể hoàn tác booking: đơn hàng đã bị hủy (CANCELLED)'
+                        : 'Không thể hoàn tác booking: đơn hàng đã hoàn thành (COMPLETED)',
+                );
+            }
+            const booking = await items.findOne({
+                where: { id: itemId },
+                relations: ['product', 'product.components', 'product.components.child_product',
+                    'order', 'order.deliveries', 'order.deliveries.items', 'order.production_plan'],
+            });
+            if (!booking) throw new NotFoundException('Booking không tồn tại');
+            if (booking.booking_status !== BookingStatus.CONFIRMED) {
+                throw new BadRequestException('Chỉ có thể hoàn tác booking đã duyệt');
+            }
+            const hasExport = booking.order?.deliveries?.some(delivery =>
+                isExportedDeliveryStatus(delivery.status) &&
+                delivery.items?.some(line => line.sku === booking.sku && Number(line.quantity) > 0));
+            if (hasExport) {
+                throw new BadRequestException(`Sản phẩm ${booking.sku} đã xuất kho, không thể hoàn tác booking`);
+            }
+
+            const product = booking.product;
+            const quantity = Number(booking.booked_quantity || 0);
+            const stockItems = product?.product_type === 'COMBO'
+                ? (product.components ?? []).flatMap(component => component.child_product
+                    ? [{ id: component.child_product.id, quantity: quantity * Number(component.quantity) }]
+                    : [])
+                : product ? [{ id: product.id, quantity }] : [];
+            stockItems.sort((a, b) => a.id - b.id);
+            for (const stockItem of stockItems) {
+                await manager.getRepository(Product).createQueryBuilder().update()
+                    .set({ approved_booking_stock: () => 'GREATEST(0, COALESCE(approved_booking_stock, 0) - :quantity)' })
+                    .where('id = :id', stockItem)
+                    .execute();
+            }
+
+            const expires = new Date();
+            expires.setDate(expires.getDate() + 5);
+            await items.update(itemId, {
+                booking_status: BookingStatus.TEMPORARY,
+                booking_expires_at: expires,
+            });
+            return booking;
         });
-        if (!item) throw new NotFoundException('Booking item không tồn tại');
-        if (item.booking_status !== BookingStatus.CONFIRMED) {
-            throw new BadRequestException('Chỉ có thể revert booking đã duyệt (CONFIRMED)');
-        }
 
-        // Kiểm tra đã xuất kho chưa
-        const deliveries = item.order?.deliveries || [];
-        for (const delivery of deliveries) {
-            if (delivery.status === 'SHIPPED') {
-                const deliveredItem = delivery.items?.find((di: any) => di.sku === item.sku);
-                if (deliveredItem && Number(deliveredItem.quantity) > 0) {
-                    throw new BadRequestException(`Sản phẩm ${item.sku} đã xuất kho, không thể revert booking`);
-                }
-            }
-        }
-
-        // Trừ approved_booking_stock
-        const product = item.product;
-        if (product) {
-            const bookedQty = Number(item.booked_quantity || 0);
-            if (product.product_type === 'COMBO') {
-                const components = await this.productsService.getComboComponents(product.sku);
-                for (const comp of components) {
-                    if (comp.child_product) {
-                        const revertQty = bookedQty * Number(comp.quantity);
-                        comp.child_product.approved_booking_stock = Math.max(0, Number(comp.child_product.approved_booking_stock || 0) - revertQty);
-                        await this.productsService.update(comp.child_product.id, { approved_booking_stock: comp.child_product.approved_booking_stock } as any);
-                    }
-                }
-            } else {
-                product.approved_booking_stock = Math.max(0, Number(product.approved_booking_stock || 0) - bookedQty);
-                await this.productsService.update(product.id, { approved_booking_stock: product.approved_booking_stock } as any);
-            }
-        }
-
-        // Chuyển trạng thái về TEMPORARY với thời hạn 5 ngày mới
-        const expires = new Date();
-        expires.setDate(expires.getDate() + 5);
-        item.booking_status = BookingStatus.TEMPORARY;
-        item.booking_expires_at = expires;
-        await this.orderItemRepo.save(item);
-
-        if (item.order && item.order.production_plan) {
+        if (item.order?.production_plan) {
             await this.invalidateAnalysisCache(item.order.production_plan.id);
         }
-
         return { message: `Đã chuyển booking ${item.sku} về trạng thái chờ duyệt` };
     }
 

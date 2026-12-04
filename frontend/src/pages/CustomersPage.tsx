@@ -107,6 +107,7 @@ const CustomersPage: React.FC = () => {
 
     // Save
     const handleSave = async (values: any) => {
+        if (!(editingItem ? canUpdate : canCreate)) return;
         try {
             if (isAiDraft && aiDraft?.kind === 'lead') {
                 const res = await confirmAiDraft(values);
@@ -133,11 +134,13 @@ const CustomersPage: React.FC = () => {
 
     // Delete
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try { await api.delete(`/customers/${id}`); message.success('Đã xóa'); fetchData(); }
         catch (e) { message.error('Không thể xóa (KH đã có dữ liệu ràng buộc)'); }
     };
 
     const handleImpersonate = async (id: number) => {
+        if (!canUpdate) return;
         try {
             const res = await api.post(`/customers/${id}/impersonate`);
             const { token, slug } = res.data;
@@ -226,9 +229,11 @@ const CustomersPage: React.FC = () => {
                             }}
                         />
                     </Tooltip>
-                    <Tooltip title="View Portal (Impersonate)">
-                        <Button icon={<UserOutlined />} size="small" onClick={() => handleImpersonate(r.id)} />
-                    </Tooltip>
+                    {canUpdate && (
+                        <Tooltip title="View Portal (Impersonate)">
+                            <Button icon={<UserOutlined />} size="small" onClick={() => handleImpersonate(r.id)} />
+                        </Tooltip>
+                    )}
                     {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => {
                         setEditingItem(r);
                         form.setFieldsValue({

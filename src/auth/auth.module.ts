@@ -9,7 +9,6 @@ import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
 import { JwtStrategy } from './jwt.strategy';
 import { PermissionsGuard } from './permissions.guard';
-import { SuperAdminGuard } from './super-admin.guard';
 import { RbacGuard } from './rbac.guard';
 import { RbacModeService } from './rbac-mode.service';
 import { RbacAccessLogService } from './rbac-access-log.service';
@@ -24,6 +23,10 @@ import { RbacAccessLog } from './entities/rbac-access-log.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { getJwtSecret } from '../common/security/secrets';
 import { CostVisibilityInterceptor } from './cost-visibility';
+import { PasswordResetController } from './password-reset.controller';
+import { PasswordResetService } from './password-reset.service';
+import { EmailService } from '../common/services/email.service';
+import { DemoModeService } from '../common/services/demo-mode.service';
 
 @Module({
   imports: [
@@ -46,9 +49,11 @@ import { CostVisibilityInterceptor } from './cost-visibility';
   ],
   providers: [
     AuthService,
+    PasswordResetService,
+    EmailService,
+    DemoModeService,
     JwtStrategy,
     PermissionsGuard,
-    SuperAdminGuard,
     RbacModeService,
     PermissionCacheService,
     RbacAccessLogService,
@@ -60,14 +65,13 @@ import { CostVisibilityInterceptor } from './cost-visibility';
       useClass: RbacGuard,
     },
   ],
-  controllers: [AuthController, RbacController],
+  controllers: [AuthController, PasswordResetController, RbacController],
   exports: [
     AuthService,
     JwtStrategy,
     PassportModule,
     JwtModule,
     PermissionsGuard,
-    SuperAdminGuard,
     RbacModeService,
     PermissionCacheService,
     RbacAccessLogService,

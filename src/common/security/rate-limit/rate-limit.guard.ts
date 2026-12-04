@@ -83,8 +83,9 @@ export class LoginRateLimitGuard implements CanActivate {
     const res = context.switchToHttp().getResponse();
 
     const ip = this.rateLimitService.getClientIp(req);
+    const rawIdentifier = req.body?.username ?? req.body?.email;
     const username = this.rateLimitService.normalizeIdentifier(
-      req.body?.username,
+      rawIdentifier,
     );
 
     // 1. Check IP general limit

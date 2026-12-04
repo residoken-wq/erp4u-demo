@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Typography, Tag, Card, Divider, Alert, Button, Space, message, Tooltip } from 'antd';
+import { Breadcrumb, Typography, Tag, Card, Divider, Alert, Button, Space, message, Tooltip } from 'antd';
 import {
     ClockCircleOutlined,
     CalendarOutlined,
@@ -14,46 +14,85 @@ import {
     CheckCircleFilled
 } from '@ant-design/icons';
 import { HelpTopic } from '../../data/help/types';
-import { useNavigate } from 'react-router-dom';
+import { getHelpSections } from '../../utils/helpToc';
+import { Link, useNavigate } from 'react-router-dom';
+import { helpArticlePath } from '../../utils/helpSearch';
+import api from '../../utils/api';
+import { submitHelpFeedback, type FeedbackSessionMap } from '../../utils/helpFeedback';
 import { MediaViewerModal } from './MediaViewerModal';
 
 const { Title, Paragraph, Text } = Typography;
 
 interface HelpDocReaderProps {
     topic: HelpTopic;
+    relatedTopics: HelpTopic[];
     onAskAiAboutTopic?: (topicTitle: string) => void;
 }
 
 export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
     topic,
+    relatedTopics,
     onAskAiAboutTopic
 }) => {
     const navigate = useNavigate();
     const [isVideoOpen, setIsVideoOpen] = useState(false);
-    const [feedback, setFeedback] = useState<'LIKED' | 'DISLIKED' | null>(null);
+    const sections = getHelpSections(topic);
+    const [sessionFeedback, setSessionFeedback] = useState<FeedbackSessionMap>({});
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const handleCopyLink = () => {
-        navigator.clipboard.writeText(window.location.href);
+    const handleCopyLink = async () => {
+        try {
+            await navigator.clipboard.writeText(new URL(helpArticlePath(topic.id), window.location.origin).href);
+        } catch {
+            message.error('Không thể sao chép liên kết.');
+            return;
+        }
         message.success('Đã sao chép liên kết bài viết vào bộ nhớ tạm!');
     };
 
-    const handleFeedback = (type: 'LIKED' | 'DISLIKED') => {
-        setFeedback(type);
-        if (type === 'LIKED') {
-            message.success('Cảm ơn bạn đã phản hồi tích cực!');
-        } else {
-            message.info('Cảm ơn bạn! Chúng tôi sẽ tiếp tục cải thiện nội dung hướng dẫn này.');
+    const handleFeedback = async (type: 'LIKED' | 'DISLIKED') => {
+        const kind = type === 'LIKED' ? 'up' : 'down';
+        if (sessionFeedback[topic.id] || isSubmitting) {
+            return;
+        }
+        setIsSubmitting(true);
+        try {
+            const res = await submitHelpFeedback(api, topic.id, kind, sessionFeedback);
+            if (res.success) {
+                setSessionFeedback(res.nextMap);
+                if (kind === 'up') {
+                    message.success('Cảm ơn bạn đã phản hồi tích cực!');
+                } else {
+                    message.info('Cảm ơn bạn! Chúng tôi sẽ tiếp tục cải thiện nội dung hướng dẫn này.');
+                }
+            } else if (res.error) {
+                message.warning('Không thể gửi phản hồi lúc này. Vui lòng thử lại sau.');
+            }
+        } catch {
+            message.warning('Không thể gửi phản hồi lúc này. Vui lòng thử lại sau.');
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
     return (
-        <div style={{ maxWidth: 960, margin: '0 auto' }}>
+        <article style={{ maxWidth: 960, minWidth: 0, margin: '0 auto', overflowWrap: 'anywhere' }}>
+            <Breadcrumb
+                style={{ marginBottom: 16 }}
+                items={[
+                    { title: <Link to="/help">Hướng dẫn</Link> },
+                    { title: topic.categoryName },
+                    { title: topic.title }
+                ]}
+            />
             {/* Header Metadata */}
             <div style={{ marginBottom: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
                     <Tag color="blue" style={{ borderRadius: 4, padding: '2px 8px', fontSize: 12 }}>
                         {topic.categoryName}
                     </Tag>
+                    {topic.status === 'draft' && <Tag color="orange">Bản nháp</Tag>}
+                    {topic.status === 'review' && <Tag color="blue">Đang duyệt</Tag>}
                     {topic.isNew && (
                         <Tag color="green" style={{ borderRadius: 4, padding: '2px 8px', fontSize: 12 }}>
                             Mới ra mắt
@@ -71,7 +110,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                 </Title>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, color: '#64748b', fontSize: 13, borderBottom: '1px solid #f1f5f9', paddingBottom: 16 }}>
-                    <Space size="middle">
+                    <Space size="middle" wrap>
                         <span>
                             <ClockCircleOutlined style={{ marginRight: 6 }} />
                             Thời lượng đọc: <strong>{topic.estimatedReadTime}</strong>
@@ -82,7 +121,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         </span>
                     </Space>
 
-                    <Space>
+                    <Space wrap>
                         <Tooltip title="Chia sẻ liên kết">
                             <Button size="small" icon={<ShareAltOutlined />} onClick={handleCopyLink}>
                                 Chia sẻ
@@ -106,7 +145,6 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
             {/* Video Banner if topic has video */}
             {(topic.youtubeId || topic.videoUrl) && (
                 <div
-                    onClick={() => setIsVideoOpen(true)}
                     style={{
                         background: 'linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%)',
                         border: '1px solid #fecdd3',
@@ -115,8 +153,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         marginBottom: 24,
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'space-between',
-                        cursor: 'pointer',
+                        justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
                         boxShadow: '0 2px 8px rgba(239, 68, 68, 0.08)',
                         transition: 'all 0.2s ease'
                     }}
@@ -150,6 +187,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     <Button
                         type="primary"
                         danger
+                        onClick={() => setIsVideoOpen(true)}
                         style={{ borderRadius: 8, fontWeight: 600 }}
                     >
                         Xem Video
@@ -173,23 +211,34 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                 <strong>Tóm lược: </strong> {topic.summary}
             </div>
 
+            {sections.length >= 2 && (
+                <nav aria-label="Mục lục" style={{ marginBottom: 24 }}>
+                    <strong>Mục lục</strong>
+                    <ol>
+                        {sections.map(({ step, anchor }) => (
+                            <li key={anchor}><a href={`#${encodeURIComponent(anchor)}`}>{step.title}</a></li>
+                        ))}
+                    </ol>
+                </nav>
+            )}
+
             {/* Steps Content */}
-            {topic.steps && topic.steps.length > 0 && (
+            {sections.length > 0 && (
                 <div style={{ marginBottom: 32 }}>
-                    <Title level={4} style={{ color: '#0f172a', marginBottom: 20 }}>
+                    <Title level={3} style={{ color: '#0f172a', marginBottom: 20 }}>
                         📋 Các bước thực hiện chi tiết
                     </Title>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                        {topic.steps.map((step, idx) => (
+                        {sections.map(({ step, anchor }, idx) => (
                             <Card
-                                key={idx}
+                                key={anchor}
                                 style={{
                                     borderRadius: 12,
                                     border: '1px solid #e2e8f0',
                                     boxShadow: '0 1px 4px rgba(0, 0, 0, 0.03)'
                                 }}
-                                bodyStyle={{ padding: 20 }}
+                                bodyStyle={{ padding: 'clamp(12px, 4vw, 20px)' }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
                                     <div
@@ -210,10 +259,10 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                                         {idx + 1}
                                     </div>
 
-                                    <div style={{ flex: 1 }}>
-                                        <div style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 8 }}>
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <h4 id={anchor} tabIndex={-1} style={{ scrollMarginTop: 16, fontSize: 16, fontWeight: 700, color: '#0f172a', margin: '0 0 8px' }}>
                                             {step.title}
-                                        </div>
+                                        </h4>
 
                                         <div style={{ fontSize: 14, color: '#475569', lineHeight: 1.6, marginBottom: step.tip || step.warning ? 12 : 0 }}>
                                             {typeof step.description === 'string' ? (
@@ -222,6 +271,15 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                                                 step.description
                                             )}
                                         </div>
+
+                                        {step.image && (
+                                            <img
+                                                src={step.image}
+                                                alt={`Ảnh minh họa bước ${idx + 1}: ${step.title}`}
+                                                loading="lazy"
+                                                style={{ display: 'block', maxWidth: '100%', height: 'auto', marginTop: 12 }}
+                                            />
+                                        )}
 
                                         {step.tip && (
                                             <Alert
@@ -252,7 +310,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
 
             {/* Custom Content Renderer (if any) */}
             {topic.contentRenderer && (
-                <div style={{ marginBottom: 32 }}>
+                <div style={{ marginBottom: 32, overflowX: 'auto' }}>
                     {topic.contentRenderer()}
                 </div>
             )}
@@ -264,10 +322,10 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                         background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                         border: '1px solid #bfdbfe',
                         borderRadius: 12,
-                        padding: '18px 24px',
+                        padding: '18px clamp(12px, 4vw, 24px)',
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'space-between',
+                        justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
                         marginBottom: 32
                     }}
                 >
@@ -283,10 +341,13 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     <Button
                         type="primary"
                         icon={<ArrowRightOutlined />}
-                        onClick={() => navigate(topic.deepLink!.path)}
+                        onClick={() => navigate(topic.deepLink!.fallbackPath ?? topic.deepLink!.path)}
                         style={{
                             background: '#2563eb',
                             borderColor: '#2563eb',
+                            maxWidth: '100%',
+                            height: 'auto',
+                            whiteSpace: 'normal',
                             borderRadius: 8,
                             fontWeight: 600
                         }}
@@ -299,43 +360,65 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
             <Divider style={{ margin: '28px 0' }} />
 
             {/* Helpful Feedback Section */}
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    background: '#f8fafc',
-                    padding: '16px 20px',
-                    borderRadius: 10,
-                    border: '1px solid #f1f5f9'
-                }}
-            >
-                <div>
-                    <span style={{ fontWeight: 600, color: '#334155', fontSize: 14 }}>
-                        Tài liệu này có giải đáp được thắc mắc của bạn không?
-                    </span>
-                </div>
+            {(() => {
+                const currentFeedback = sessionFeedback[topic.id] || null;
+                const isAlreadySubmitted = Boolean(currentFeedback);
+                return (
+                    <div
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
+                            background: '#f8fafc',
+                            padding: '16px 20px',
+                            borderRadius: 10,
+                            border: '1px solid #f1f5f9'
+                        }}
+                    >
+                        <div>
+                            <span style={{ fontWeight: 600, color: '#334155', fontSize: 14 }}>
+                                {isAlreadySubmitted
+                                    ? 'Bạn đã gửi phản hồi cho bài viết này. Cảm ơn ý kiến của bạn!'
+                                    : 'Tài liệu này có giải đáp được thắc mắc của bạn không?'}
+                            </span>
+                        </div>
 
-                <Space>
-                    <Button
-                        icon={<LikeOutlined />}
-                        type={feedback === 'LIKED' ? 'primary' : 'default'}
-                        onClick={() => handleFeedback('LIKED')}
-                        style={{ borderRadius: 6 }}
-                    >
-                        Hữu ích
-                    </Button>
-                    <Button
-                        icon={<DislikeOutlined />}
-                        type={feedback === 'DISLIKED' ? 'primary' : 'default'}
-                        danger={feedback === 'DISLIKED'}
-                        onClick={() => handleFeedback('DISLIKED')}
-                        style={{ borderRadius: 6 }}
-                    >
-                        Cần bổ sung
-                    </Button>
-                </Space>
-            </div>
+                        <Space wrap>
+                            <Button
+                                icon={<LikeOutlined />}
+                                type={currentFeedback === 'up' ? 'primary' : 'default'}
+                                disabled={isAlreadySubmitted || isSubmitting}
+                                loading={isSubmitting && !isAlreadySubmitted}
+                                onClick={() => handleFeedback('LIKED')}
+                                style={{ borderRadius: 6 }}
+                            >
+                                Hữu ích
+                            </Button>
+                            <Button
+                                icon={<DislikeOutlined />}
+                                type={currentFeedback === 'down' ? 'primary' : 'default'}
+                                danger={currentFeedback === 'down'}
+                                disabled={isAlreadySubmitted || isSubmitting}
+                                onClick={() => handleFeedback('DISLIKED')}
+                                style={{ borderRadius: 6 }}
+                            >
+                                Cần bổ sung
+                            </Button>
+                        </Space>
+                    </div>
+                );
+            })()}
+
+            {relatedTopics.length > 0 && (
+                <section aria-labelledby="help-related-title">
+                    <Title level={3} id="help-related-title">Bài liên quan</Title>
+                    <ul>
+                        {relatedTopics.map(related => (
+                            <li key={related.id}><Link to={helpArticlePath(related.id)}>{related.title}</Link></li>
+                        ))}
+                    </ul>
+                </section>
+            )}
 
             {/* Video Modal Player */}
             {(topic.youtubeId || topic.videoUrl) && (
@@ -349,6 +432,6 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     deepLink={topic.deepLink}
                 />
             )}
-        </div>
+        </article>
     );
 };

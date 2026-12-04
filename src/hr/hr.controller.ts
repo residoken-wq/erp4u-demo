@@ -400,6 +400,13 @@ export class HrController {
         return this.hrService.evaluateAssessment(+id);
     }
 
+    @Put('recruitment/assessments/:id')
+    @RequirePermission('HR', 'can_update')
+    @Perm('HR', 'update')
+    confirmAssessment(@Param('id') id: string, @Body('overall_score') score: number) {
+        return this.hrService.confirmAssessment(+id, score);
+    }
+
     @Post(['recruitment/assessments/:id/approve-interview', 'assessments/:id/approve-interview'])
     @RequirePermission('HR', 'can_update')
     @Perm('HR', 'update')

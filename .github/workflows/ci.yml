@@ -72,6 +72,11 @@ jobs:
       - name: Run Backend Build
         run: npm run build
 
+      - name: Setup Node.js 24.x for frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
       - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm ci
@@ -79,6 +84,17 @@ jobs:
       - name: Audit Frontend Dependencies (Production)
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=critical
+
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Run Frontend Tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Validate Knowledge Hub Registry & Coverage
+        run: node scripts/kh-validate.mjs
 
       - name: Run Frontend Build
         run: |

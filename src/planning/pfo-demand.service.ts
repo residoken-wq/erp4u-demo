@@ -1,3 +1,4 @@
+import { isExportedDeliveryStatus } from '../sales/delivery-status';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Not, IsNull } from 'typeorm';
@@ -35,17 +36,16 @@ export class PfoDemandService {
         const filteredOrders = orders.filter(o => {
             if (o.pfos && o.pfos.length > 0) return false;
             
-            // Check if all items are fully delivered (SHIPPED)
+            // Check if all items are fully exported
             if (o.items && o.items.length > 0) {
                 let allDelivered = true;
                 for (const item of o.items) {
                     let deliveredQty = 0;
                     if (o.deliveries) {
                         for (const d of o.deliveries) {
-                            if (d.status === 'SHIPPED' && d.items) {
-                                const dItem = d.items.find((di: any) => di.sku === item.sku);
-                                if (dItem) {
-                                    deliveredQty += Number(dItem.quantity);
+                            if (isExportedDeliveryStatus(d.status) && d.items) {
+                                for (const deliveryItem of d.items) {
+                                    if (deliveryItem.sku === item.sku) deliveredQty += Number(deliveryItem.quantity);
                                 }
                             }
                         }

@@ -22,6 +22,7 @@ import {
   TransformedExpenseTransaction,
   safeString,
 } from './documentScanTransformers';
+import CashAccountSelect from '../finance/CashAccountSelect';
 
 const { Text } = Typography;
 
@@ -86,6 +87,7 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
       const payload = {
         type: 'EXPENSE',
         amount: amount,
+        cash_account_id: values.cash_account_id ? Number(values.cash_account_id) : undefined,
         partner_name: safeString(values.partner_name),
         supplier_id: values.supplier_id ? Number(values.supplier_id) : undefined,
         category_id: values.category_id ? Number(values.category_id) : undefined,
@@ -214,9 +216,19 @@ export const ScanReviewExpenseModal: React.FC<ScanReviewExpenseModalProps> = ({
             </Form.Item>
           </div>
 
-          <Form.Item label="Ký hiệu & Số HĐ VAT" name="vat_invoice_code">
-            <Input placeholder="VD: 1C26TAA-00000123" />
-          </Form.Item>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <Form.Item
+              label="Quỹ / Tài khoản chi"
+              name="cash_account_id"
+              rules={[{ required: true, message: 'Vui lòng chọn quỹ/tài khoản chi' }]}
+            >
+              <CashAccountSelect autoSelectDefault />
+            </Form.Item>
+
+            <Form.Item label="Ký hiệu & Số HĐ VAT" name="vat_invoice_code">
+              <Input placeholder="VD: 1C26TAA-00000123" />
+            </Form.Item>
+          </div>
 
           <Form.Item label="Nội dung diễn giải" name="description" rules={[{ required: true, message: 'Vui lòng nhập diễn giải' }]}>
             <Input.TextArea rows={3} placeholder="Diễn giải nội dung chi phí..." />

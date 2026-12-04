@@ -12,8 +12,10 @@ import { Category } from '../../categories/category.entity';
 import { Material } from '../../materials/material.entity';
 import { Project } from '../../projects/entities/project.entity';
 import { Task } from '../../tasks/task.entity';
+import { Warehouse } from '../../inventory/entities/warehouse.entity';
 
 describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => {
+  let module: TestingModule;
   let service: LookupsService;
 
   const createMockQueryBuilder = (result: any[]) => {
@@ -22,6 +24,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
       getMany: jest.fn().mockResolvedValue(result),
     };
@@ -37,6 +40,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
   let mockMaterialRepo: any;
   let mockProjectRepo: any;
   let mockTaskRepo: any;
+  let mockWarehouseRepo: any;
 
   beforeEach(async () => {
     mockUserRepo = {
@@ -50,7 +54,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     mockProductRepo = {
       createQueryBuilder: jest.fn().mockReturnValue(
         createMockQueryBuilder([
-          { id: 10, sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái' },
+          { id: 10, sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái', category: 'Áo thun' },
         ]),
       ),
     };
@@ -90,7 +94,7 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     mockMaterialRepo = {
       createQueryBuilder: jest.fn().mockReturnValue(
         createMockQueryBuilder([
-          { id: 60, code: 'NPL-001', name: 'Vải cotton 100%', unit: 'mét' },
+          { id: 60, code: 'NPL-001', name: 'Vải cotton 100%', unit: 'mét', category: 'Vải chính' },
         ]),
       ),
     };
@@ -120,7 +124,18 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
       ),
     };
 
-    const module: TestingModule = await Test.createTestingModule({
+    mockWarehouseRepo = {
+      createQueryBuilder: jest.fn().mockReturnValue(
+        createMockQueryBuilder([
+          { id: 1, code: 'KHO_TP', name: 'Kho Thành Phẩm', type: 'FINISHED_GOODS', allowed_types: ['PRODUCT'], color: 'green', is_system: true, is_active: true },
+          { id: 2, code: 'KHO_BTP', name: 'Kho Bán Thành Phẩm', type: 'SEMI_FINISHED', allowed_types: ['PRODUCT'], color: 'orange', is_system: true, is_active: true },
+          { id: 3, code: 'KHO_NPL', name: 'Kho Nguyên Phụ Liệu', type: 'RAW_MATERIAL', allowed_types: ['MATERIAL'], color: 'blue', is_system: true, is_active: true },
+          { id: 4, code: 'KHO_LOI', name: 'Kho Hàng Lỗi', type: 'DEFECTIVE', allowed_types: ['PRODUCT'], color: 'red', is_system: true, is_active: true },
+        ]),
+      ),
+    };
+
+    module = await Test.createTestingModule({
       providers: [
         LookupsService,
         { provide: getRepositoryToken(User), useValue: mockUserRepo },
@@ -132,10 +147,15 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
         { provide: getRepositoryToken(Material), useValue: mockMaterialRepo },
         { provide: getRepositoryToken(Project), useValue: mockProjectRepo },
         { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
+        { provide: getRepositoryToken(Warehouse), useValue: mockWarehouseRepo },
       ],
     }).compile();
 
     service = module.get<LookupsService>(LookupsService);
+  });
+
+  afterEach(async () => {
+    await module.close();
   });
 
   it('getUsers returns only allowed fields (id, full_name, username)', async () => {
@@ -147,14 +167,23 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     expect((res[0] as any).group_id).toBeUndefined();
   });
 
-  it('getProducts returns only allowed fields (id, code, sku, name, unit) without cost/price', async () => {
+  it('getProducts returns only allowed fields (id, code, sku, name, unit, category) without cost/price', async () => {
     const res = await service.getProducts();
     expect(res).toEqual([
-      { id: 10, code: 'SP-001', sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái' },
+      { id: 10, code: 'SP-001', sku: 'SP-001', name: 'Sản phẩm mẫu 01', unit: 'cái', category: 'Áo thun' },
     ]);
     expect((res[0] as any).base_price).toBeUndefined();
     expect((res[0] as any).cost_price).toBeUndefined();
     expect((res[0] as any).profit_margin).toBeUndefined();
+  });
+
+  it('getMaterials returns category alongside id, code, name, unit without cost fields', async () => {
+    const res = await service.getMaterials();
+    expect(res).toEqual([
+      { id: 60, code: 'NPL-001', name: 'Vải cotton 100%', unit: 'mét', category: 'Vải chính' },
+    ]);
+    expect((res[0] as any).cost_price).toBeUndefined();
+    expect((res[0] as any).cost_per_unit).toBeUndefined();
   });
 
   it('getCustomers returns only allowed fields (id, code, name) without debt/credit', async () => {
@@ -175,13 +204,32 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
     expect((res[0] as any).debt).toBeUndefined();
   });
 
-  it('getWarehouses returns static allowed warehouses with optional q filtering', async () => {
+  it('getWarehouses returns dynamic active warehouses from catalog with optional q filtering', async () => {
     const res = await service.getWarehouses();
     expect(res.length).toBe(4);
     expect(res.map((w) => w.id)).toEqual(['KHO_TP', 'KHO_BTP', 'KHO_NPL', 'KHO_LOI']);
+    expect(res[0]).toMatchObject({ id: 'KHO_TP', code: 'KHO_TP', name: 'Kho Thành Phẩm', is_system: true, is_active: true });
 
+    const filteredQb = createMockQueryBuilder([
+      { id: 3, code: 'KHO_NPL', name: 'Kho Nguyên Phụ Liệu', type: 'RAW_MATERIAL', allowed_types: ['MATERIAL'], color: 'blue', is_system: true, is_active: true },
+    ]);
+    mockWarehouseRepo.createQueryBuilder.mockReturnValueOnce(filteredQb);
     const filtered = await service.getWarehouses('nguyên phụ liệu');
-    expect(filtered).toEqual([{ id: 'KHO_NPL', name: 'Kho nguyên phụ liệu' }]);
+    expect(filtered).toEqual([
+      {
+        id: 'KHO_NPL',
+        code: 'KHO_NPL',
+        name: 'Kho Nguyên Phụ Liệu',
+        type: 'RAW_MATERIAL',
+        allowed_types: ['MATERIAL'],
+        color: 'blue',
+        is_system: true,
+        is_active: true,
+      },
+    ]);
+    expect(filteredQb.andWhere).toHaveBeenCalledWith('(w.name ILIKE :q OR w.code ILIKE :q)', {
+      q: '%nguyên phụ liệu%',
+    });
   });
 
   it('getEmployees returns only id, code, full_name without salary/PII', async () => {

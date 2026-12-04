@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useState, useEffect } from 'react';
 import { Card, Table, Button, Input, InputNumber, Select, Space, Tag, Typography, Row, Col, Popconfirm, message, Alert, Tooltip, Divider } from 'antd';
 import { PlusOutlined, DeleteOutlined, CopyOutlined, SaveOutlined, ArrowRightOutlined, ExperimentOutlined, CheckCircleOutlined } from '@ant-design/icons';
@@ -370,7 +371,9 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
         });
     };
 
+    const canUpdatePurchase = usePermission('PURCHASE', 'update');
     const handleSaveBtpList = async () => {
+        if (!canUpdatePurchase) return;
         setSaving(true);
         try {
             await api.put(`/purchasing/${currentPO.id}`, {
@@ -439,7 +442,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                         </Button>
                     )}
                 </Space>
-                <Button 
+                {canUpdatePurchase && <Button
                     type="primary" 
                     icon={<SaveOutlined />} 
                     loading={saving} 
@@ -447,7 +450,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                     style={{ background: '#722ed1', borderColor: '#722ed1', fontWeight: 600 }}
                 >
                     Lưu Bán Thành Phẩm ({btpList.length})
-                </Button>
+                </Button>}
             </div>
 
             {/* Empty state */}

@@ -350,3 +350,129 @@ export function markPermissionDeniedInSession(): void {
   } catch {}
 }
 
+export interface VoiceConfigLike {
+  enabled: boolean;
+  provider?: VoiceProvider;
+  max_seconds?: number;
+  consent_notice?: string;
+  available?: boolean;
+}
+
+export interface VoiceButtonState {
+  visible: boolean;
+  disabled: boolean;
+  effectiveProvider: VoiceProvider;
+  tooltip: string;
+  reason: 'ready' | 'loading' | 'unavailable' | 'disabled_by_admin' | 'unsupported';
+  consentNotice?: string;
+}
+
+/**
+ * Pure helper resolving voice mic button visibility, disabled state, tooltip,
+ * effective provider, and consent notice from backend voice config.
+ */
+export function resolveVoiceButtonState(params: {
+  config: VoiceConfigLike | null;
+  loading?: boolean;
+  mode: 'browser' | 'copilot';
+  isBrowserSpeechSupported: boolean;
+  isMediaRecorderSupported: boolean;
+  isListening?: boolean;
+}): VoiceButtonState {
+  const {
+    config,
+    loading = false,
+    mode,
+    isBrowserSpeechSupported: browserSupported,
+    isMediaRecorderSupported: mediaSupported,
+    isListening = false,
+  } = params;
+
+  const fallbackProvider: VoiceProvider = mode === 'browser' ? 'browser' : 'gemini';
+
+  if (loading) {
+    return {
+      visible: false,
+      disabled: true,
+      effectiveProvider: fallbackProvider,
+      tooltip: '',
+      reason: 'loading',
+    };
+  }
+
+  if (!config || config.available === false) {
+    return {
+      visible: false,
+      disabled: true,
+      effectiveProvider: fallbackProvider,
+      tooltip: '',
+      reason: 'unavailable',
+    };
+  }
+
+  const effectiveProvider: VoiceProvider =
+    mode === 'browser'
+      ? 'browser'
+      : config.provider === 'browser' && browserSupported
+        ? 'browser'
+        : 'gemini';
+
+  const configProvider: VoiceProvider = config.provider === 'browser' ? 'browser' : 'gemini';
+  const rawNotice = typeof config.consent_notice === 'string' ? config.consent_notice.trim() : '';
+  const consentNotice =
+    rawNotice && effectiveProvider === configProvider ? rawNotice : undefined;
+
+  if (config.enabled !== true) {
+    return {
+      visible: mode === 'browser',
+      disabled: true,
+      effectiveProvider,
+      tooltip: 'Quản trị viên chưa bật tính năng nhập giọng nói',
+      reason: 'disabled_by_admin',
+      consentNotice,
+    };
+  }
+
+  if (mode === 'copilot' && !mediaSupported && !browserSupported) {
+    return {
+      visible: false,
+      disabled: true,
+      effectiveProvider,
+      tooltip: 'Trình duyệt không hỗ trợ ghi âm',
+      reason: 'unsupported',
+      consentNotice,
+    };
+  }
+
+  return {
+    visible: true,
+    disabled: false,
+    effectiveProvider,
+    tooltip:
+      mode === 'browser'
+        ? isListening
+          ? 'Dừng nhận dạng giọng nói'
+          : 'Nhập bằng giọng nói'
+        : isListening
+          ? 'Đang ghi âm...'
+          : 'Nhập bằng giọng nói (Micro)',
+    reason: 'ready',
+    consentNotice,
+  };
+}
+
+/**
+ * Pure helper checking whether tenant AI admin settings should be shown.
+ */
+export function canAccessAiAdminSettings(params: {
+  canUpdateSystem: boolean;
+  isAiPackageEnabled: boolean;
+  available?: boolean;
+}): boolean {
+  if (!params.canUpdateSystem || !params.isAiPackageEnabled) {
+    return false;
+  }
+  return params.available !== false;
+}
+
+
