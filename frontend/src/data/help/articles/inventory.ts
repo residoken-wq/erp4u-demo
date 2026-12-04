@@ -969,7 +969,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.INVENTORY],
         permissions: [],
         audience: ['Mua hàng', 'Sản xuất', 'Kho', 'Kế toán'],
-        verifiedAt: { sha: '62cedd6', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/pages/PurchasingPage.tsx:1723',
             'frontend/src/pages/InventoryPage.tsx:1102',
@@ -979,6 +979,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'src/inventory/purchase-returns.controller.ts:197',
             'src/inventory/purchase-returns.controller.ts:204',
             'src/inventory/purchase-returns.controller.ts:222',
+            'src/finance/finance.service.ts:203',
+            'src/finance/finance.service.ts:653',
+            'src/finance/finance.service.ts:714',
+            'src/inventory/purchase-returns.service.ts:3040',
         ],
         related: ['INV-022'],
         title: 'Trả hàng nhà cung cấp và nhập hoàn NPL gia công',
@@ -987,7 +991,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Trả hàng nhà cung cấp', 'Trả hàng NCC', 'Hoàn NPL', 'PO gộp', 'Cấn trừ công nợ'],
         summary: 'Mua hàng lập phiếu, Kho xác nhận thực xuất hoặc thực nhập, rồi Kế toán chốt tất toán.',
         estimatedReadTime: '5 phút',
-        updatedAt: '03/12/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: 'Mở Kho', path: '/inventory' },
         steps: [
             {
@@ -1006,6 +1010,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '4. Kế toán chốt tất toán',
                 description: 'Trong Kế toán, mở tab “Trả hàng NCC” và chọn phiếu Kho đã xác nhận. Với PTN, đối chiếu giá trị hàng trả, VAT và phân bổ theo từng PO con nếu có. Nhập tay cước vận chuyển NCC đồng ý bù, mặc định là 0. Chọn “Cấn trừ công nợ” hoặc “Tạo phiếu thu NCC hoàn tiền” khi có phần đã trả vượt. Khi tiền về, duyệt phiếu thu đang ở trạng thái nháp. Với PHN, chọn “Nhập hoàn NPL (điều chỉnh chi phí)” để ghi giảm chi phí NPL đã xuất.',
+                warning: 'Bút toán điều chỉnh công nợ và áp Credit NCC đã ghi sổ là bất biến. Tài chính chặn sửa hoặc xóa trực tiếp. Khi cần đảo bút toán, xử lý qua luồng trả hàng. Số tiền áp Credit bị giới hạn bởi số dư Credit của NCC, nên số dư không thể âm khi cấn trừ.',
             },
             {
                 title: 'FAQ · Có thể trả một phần hoặc trả trên PO đã hoàn tất?',
@@ -1264,7 +1269,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             { module: 'FINANCE', action: 'update' },
         ],
         audience: ['Kinh doanh', 'Thu ngân POS', 'Quản lý bán hàng', 'Nhân viên kho', 'Kế toán'],
-        verifiedAt: { sha: '34965089dd328a994b72be59b3405169173b1792', date: '2026-12-02' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:604',
             'frontend/src/App.tsx:613',
@@ -1327,6 +1332,11 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:288',
             'src/finance/finance.controller.ts:148',
             'src/finance/finance.controller.ts:168',
+            'src/sales/sales-return.service.ts:2878',
+            'src/sales/sales-return.service.ts:2899',
+            'src/sales/sales-return.service.ts:2909',
+            'src/finance/accounting-periods.service.ts:230',
+            'src/finance/accounting-periods.service.ts:236',
         ],
         related: ['INV-005', 'INV-025'],
         title: 'Xử lý khách trả hàng từ đơn bán đến quyết toán',
@@ -1335,7 +1345,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['trả hàng', 'tra hang', 'khách trả hàng', 'POS', 'hoàn tiền', 'ghi có', 'VAT'],
         summary: 'Lập phiếu từ đơn bán, phiếu giao hoặc POS. Theo dõi duyệt, nhập thực nhận, cấn trừ công nợ, hoàn tiền hoặc ghi có và xử lý VAT.',
         estimatedReadTime: '7 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             {
@@ -1366,6 +1376,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '6. Kế toán đối chiếu VAT và kiểm tra trạng thái',
                 description: 'Trong “Xử lý Kế toán”, đối chiếu từng hóa đơn gốc và phần VAT trả lại. Với hóa đơn đã phát hành, lập chứng từ trên EasyInvoice, rồi chọn “Hóa đơn điều chỉnh” hoặc “Hóa đơn thay thế”, nhập số hóa đơn mới hoặc Ikey và bấm “Xác nhận xử lý VAT”. Nếu dùng “Tra cứu trạng thái EasyInvoice”, nhập Ikey để tra cứu. Với bản nháp, chọn “Xóa hóa đơn nháp” hoặc “Lập lại nháp theo SL còn lại”. Dùng “Không áp dụng” khi đã đối soát và xác định mục VAT đó không áp dụng.',
+                warning: 'Hệ thống chặn xóa hoặc lập lại hóa đơn VAT nháp nếu ngày thao tác hoặc ngày hóa đơn được ghi nhận thuộc kỳ đã khóa. Thông báo khi xóa là “Kỳ kế toán {YYYY-MM} đã khóa — không thể xóa hóa đơn VAT nháp ngày {YYYY-MM-DD}. Vui lòng lập bút toán điều chỉnh vào kỳ đang mở.” Khi lập lại, thông báo dùng cụm “lập lại hóa đơn VAT nháp” cho thao tác tương ứng.',
                 tip: 'Phiếu chuyển sang Hoàn tất (COMPLETED) khi đã quyết toán và xử lý xong VAT. Nếu VAT còn chờ đồng bộ (WAITING_SYNC), đối chiếu trạng thái EasyInvoice và xử lý lại mục VAT trên phiếu.',
             },
             {
