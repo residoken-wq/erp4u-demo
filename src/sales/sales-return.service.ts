@@ -2484,7 +2484,12 @@ export class SalesReturnService {
         throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
       }
 
-      // Consistent lock order: SalesOrder -> SalesReturn
+      const refundDate = new Date().toISOString().split('T')[0];
+      if (dto?.settlement_type === 'REFUND') {
+        await this.financeService?.lockTransactionPeriod(refundDate, manager);
+      }
+
+      // Consistent lock order: AccountingPeriod -> SalesOrder -> SalesReturn
       const order = await orderRepo.findOne({
         where: { id: initialRet.sales_order_id },
         lock: { mode: 'pessimistic_write' },
@@ -2657,14 +2662,13 @@ export class SalesReturnService {
             );
           }
 
-          const todayStr = now.toISOString().split('T')[0];
           const toSave: SalesReturnSettlement[] = [];
 
           for (let idx = 0; idx < slices.length; idx++) {
             const slice = slices[idx];
             const refundTx = await this.financeService.createTransaction(
               {
-                date: todayStr,
+                date: refundDate,
                 type: 'EXPENSE',
                 status: 'COMPLETED',
                 amount: slice.amount,

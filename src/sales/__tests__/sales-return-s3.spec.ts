@@ -42,6 +42,9 @@ function matchesWhere(row: any, where: any): boolean {
       if (op._type === 'not' && op._value && op._value._type === 'in') {
         return !op._value._value.includes(row[key]);
       }
+      if (op._type === 'raw' && key === 'allocations') {
+        return row.allocations?.some((split: any) => op._objectLiteralParameters.orderCodes.includes(split.refCode));
+      }
       if (op._type === 'like' && typeof op._value === 'string') {
         const prefix = op._value.replace(/%$/g, '');
         return String(row[key] || '').startsWith(prefix);
@@ -507,11 +510,39 @@ function createAccountingHarness() {
     customersService,
     sourceService,
     easyInvoiceService,
-    repos: { transRepo, settlementRepo, vatLinkRepo },
+    repos: { orderRepo, transRepo, settlementRepo, vatLinkRepo },
   };
 }
 
 describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundation', () => {
+  it('shows allocated receipts, return refunds and signed credit entries through the portal DTO', async () => {
+    const h = createAccountingHarness();
+    h.state.orders.push({ id: 1, uuid: 'portal-demo', order_code: 'SO-DEMO', items: [], total_amount: 100 });
+    const entry = { status: 'COMPLETED', date: '2026-12-02', description: 'Demo internal note', cash_account_id: 7 };
+    h.state.transactions.push(
+      { ...entry, id: 1, type: 'INCOME', reference_type: 'SALES', reference_code: 'SO-OTHER', amount: 110,
+        allocations: [{ refCode: 'SO-OTHER', amount: 10 }, { refCode: 'SO-DEMO', amount: 100 }] },
+      { ...entry, id: 2, type: 'EXPENSE', reference_type: 'SALES_RETURN_REFUND', reference_code: 'SO-DEMO', amount: 20 },
+      { ...entry, id: 3, type: 'INCOME', reference_type: 'CUSTOMER_CREDIT_OFFSET', reference_code: 'SO-DEMO', amount: 10 },
+      { ...entry, id: 4, type: 'INCOME', reference_type: 'CUSTOMER_CREDIT_OFFSET_REVERSAL', reference_code: 'SO-DEMO', amount: -10 },
+      { ...entry, id: 5, type: 'INCOME', reference_type: 'SALES_RETURN_COGS_REVERSAL', reference_code: 'SO-DEMO', amount: 9 },
+    );
+
+    const { payments } = await h.salesService.getQuoteByUuid('portal-demo');
+    expect(payments.map(({ id, amount, payment_kind }) => ({ id, amount, payment_kind })))
+      .toEqual([
+        { id: 1, amount: 100, payment_kind: 'PAYMENT' },
+        { id: 2, amount: 20, payment_kind: 'REFUND' },
+        { id: 3, amount: 10, payment_kind: 'PAYMENT' },
+        { id: 4, amount: -10, payment_kind: 'PAYMENT' },
+      ]);
+    for (const payment of payments) {
+      expect(payment).not.toHaveProperty('description');
+      expect(payment).not.toHaveProperty('cash_account_id');
+      expect(payment).not.toHaveProperty('allocations');
+    }
+  });
+
   it('allocates discount & VAT proportionally with cumulative remainder on final return (no rounding drift)', async () => {
     const h = createAccountingHarness();
     h.state.customers.push({ id: 10, name: 'Khách hàng Demo 01', credit_balance: 0 });
@@ -685,6 +716,8 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
       h.returnService.settleReturn(r2.id, { settlement_type: 'REFUND', amount: 250000 }),
     ).rejects.toThrow(BadRequestException);
 
+    const periodLock = jest.spyOn(h.financeService, 'lockTransactionPeriod');
+    h.repos.orderRepo.findOne.mockClear();
     const settled2 = await h.returnService.settleReturn(r2.id, {
       settlement_type: 'REFUND',
       amount: 200000,
@@ -693,6 +726,11 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(settled2.settled_amount).toBe(200000);
 
     // Order net paid is now 400k - 200k = 200k; net order total = 1,000k - 800k = 200k -> PAID!
+    const orderLock = h.repos.orderRepo.findOne.mock.calls.findIndex(([query]) => query?.lock);
+    expect(orderLock).toBeGreaterThanOrEqual(0);
+    expect(periodLock.mock.invocationCallOrder[0]).toBeLessThan(
+      h.repos.orderRepo.findOne.mock.invocationCallOrder[orderLock],
+    );
     expect(h.state.orders[0].payment_status).toBe(PaymentStatus.PAID);
   });
 

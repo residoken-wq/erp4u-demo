@@ -1,5 +1,5 @@
 import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { findOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -1920,20 +1920,18 @@ export class SalesService {
         }
 
         // Fetch Payments manually and return safe DTOs only (no internal cash account, notes or attachments)
-        const transactions = await this.transRepo.find({
-            where: [
-                { reference_code: order.order_code, reference_type: 'SALES' },
-                { reference_code: order.order_code, reference_type: 'SALES_REFUND' },
-            ],
-            order: { date: 'DESC' }
-        });
+        const transactions = await findPortalOrderPayments(this.transRepo, order.order_code);
+        const payments = transactions
+            .map(t => ({ ...t, amount: getOrderAllocatedAmount(t, order.order_code) }))
+            .filter(t => t.amount !== 0)
+            .map(toSafePortalPaymentDto);
 
         const info = await this.calculatePaymentInfo(order.order_code);
         return {
             ...order,
             paid_amount: info.paid_amount,
             payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
-            payments: transactions.map((t) => toSafePortalPaymentDto(t)),
+            payments,
             deposit_date: info.deposit_date,
         };
     }

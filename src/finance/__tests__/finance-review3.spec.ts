@@ -698,7 +698,9 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
         create: jest.fn((d: any) => ({ ...d })),
         save: jest.fn(async (d: any) => {
           const row = { id: nextTxId++, status: 'COMPLETED', ...d };
-          savedTxs.push(row);
+          const existing = savedTxs.findIndex(t => t.id === row.id);
+          if (existing < 0) savedTxs.push(row);
+          else savedTxs[existing] = row;
           return row;
         }),
         findOne: jest.fn(async ({ where }: any) => savedTxs.find((t) => t.id === where.id) ?? null),
@@ -717,6 +719,24 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
         },
       };
       const finance = new FinanceService(transRepo, {} as any, {} as any, {} as any, purchasing, {} as any, {} as any);
+
+      child1.total_amount = child2.total_amount = 50;
+      parentPo.total_amount = 100;
+      const draft = await finance.createBulkPoPayment({
+        allocations: [{ po_id: 1, amount: 1 }],
+        amount: 1,
+        date: '2026-12-02',
+        status: 'DRAFT',
+      });
+      await finance.approveTransaction(draft.id, {});
+      expect(savedTxs.find(t => t.id === draft.id).allocations[0].child_allocations)
+        .toEqual([
+          { po_id: 2, poCode: 'PO-H-1', amount: 0.5 },
+          { po_id: 3, poCode: 'PO-H-2', amount: 0.5 },
+        ]);
+      expect([parentPo.paid_amount, child1.paid_amount, child2.paid_amount]).toEqual([1, 0.5, 0.5]);
+      await finance.deleteTransaction(draft.id);
+      expect([parentPo.paid_amount, child1.paid_amount, child2.paid_amount]).toEqual([0, 0, 0]);
 
       // 1. Apply 1.02
       const tx1 = await finance.createBulkPoPayment({
