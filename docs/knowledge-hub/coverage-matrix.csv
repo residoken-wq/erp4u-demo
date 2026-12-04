@@ -89,7 +89,7 @@
 "INV-021","P0","","","","unsupported","Không tìm thấy màn hình lập/chốt phiếu kiểm kê. INV-022 ghi điều chỉnh theo chênh lệch đã xác định."
 "INV-022","P0","FEAT-INVENTORY-INVENTORY-POST-ADJUST","INV-022","INV-022","review","Bản review. Chờ ảnh KH-014 và QA theo vai trò."
 "INV-023","P0","","","","unsupported","Không tìm thấy route, API hoặc biểu mẫu trả hàng nhà cung cấp trong Core."
-"INV-024","P0","","","","unsupported","Không tìm thấy route, API hoặc biểu mẫu khách trả hàng trong Core."
+"INV-024","P0","FEAT-SALES-ROUTE-SALES-POS","INV-024","INV-024","review","Bản review. Đối chiếu mã nguồn phiếu trả hàng. Chờ QA theo vai trò."
 "INV-025","P0","FEAT-INVENTORY-SHIPPING-GET-DELIVERIES","INV-025","INV-025","review","Bản review. Chờ ảnh KH-014 và QA theo vai trò."
 "INV-026","P0","FEAT-INVENTORY-SHIPPING-POST-DELIVERY-DELIVERYID-PUSH-GHTK","INV-026","INV-026","review","Bản review. Chờ ảnh KH-014 và QA theo vai trò."
 "INV-027","P0","FEAT-INVENTORY-SHIPPING-POST-DELIVERY-DELIVERYID-PUSH-LALAMOVE","INV-027","INV-027","review","Bản review. Chờ ảnh KH-014 và QA theo vai trò."
