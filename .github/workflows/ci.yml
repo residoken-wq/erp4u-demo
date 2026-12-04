@@ -375,7 +375,7 @@ jobs:
 
       - name: Build and push Docker image (API runtime)
         id: build-api
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
@@ -400,7 +400,7 @@ jobs:
 
       - name: Build and push Docker image (API tools)
         id: build-tools
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
@@ -424,7 +424,7 @@ jobs:
 
       - name: Build and push Docker image (Web frontend)
         id: build-web
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
