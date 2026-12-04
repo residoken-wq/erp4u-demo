@@ -9,7 +9,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }, { module: 'MARKETING', action: 'create' }],
         audience: ["Nhân viên marketing"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:169',
             'frontend/src/App.tsx:451',
@@ -61,7 +61,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }],
         audience: ["Nhân viên marketing"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:169',
             'frontend/src/App.tsx:451',
@@ -106,7 +106,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }],
         audience: ["Nhân viên quản lý kênh dùng Omnichannel Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:703',
             'frontend/src/pages/SocialChannelsPage.tsx:36',
@@ -144,7 +144,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }],
         audience: ["Nhân viên theo dõi đơn dùng Omnichannel Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:704',
             'frontend/src/pages/SocialOrdersPage.tsx:168',

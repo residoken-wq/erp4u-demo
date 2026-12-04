@@ -9,7 +9,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'create' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',
@@ -56,7 +56,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'update' }],
         audience: ["Người quản lý dự án"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',
@@ -101,7 +101,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',
@@ -144,7 +144,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'create' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',
@@ -188,7 +188,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',
@@ -236,7 +236,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ["Người dùng tạo công việc"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:669',
             'frontend/src/pages/WorkSpacePage.tsx:35',
@@ -279,7 +279,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',
@@ -326,7 +326,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',
@@ -370,7 +370,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'update' }],
         audience: ["Người quản lý dự án"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:411',
             'frontend/src/App.tsx:673',

@@ -19,7 +19,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', action: 'create' },
         ],
         audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:389',
             'frontend/src/App.tsx:652',
@@ -78,7 +78,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', action: 'update' },
         ],
         audience: ['Nhân viên thiết kế'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:389',
             'frontend/src/App.tsx:652',
@@ -124,7 +124,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', action: 'update' },
         ],
         audience: ['Nhân viên thiết kế', 'Kỹ thuật xưởng in/thêu'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:389',
             'frontend/src/App.tsx:652',
@@ -173,7 +173,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', action: 'update' },
         ],
         audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:389',
             'frontend/src/App.tsx:652',
@@ -217,7 +217,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', action: 'update' },
         ],
         audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:389',
             'frontend/src/App.tsx:652',
@@ -262,7 +262,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', action: 'update' },
         ],
         audience: ['Nhân viên thiết kế', 'Quản lý xưởng in'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:389',
             'frontend/src/App.tsx:652',
@@ -306,7 +306,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', action: 'view' },
         ],
         audience: ['Nhân viên phụ trách thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:389',
             'frontend/src/App.tsx:652',
