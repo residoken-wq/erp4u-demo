@@ -81,7 +81,7 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
 
             {!result ? (
                 <Dragger
-                    accept=".xlsx, .xls"
+                    accept=".xlsx"
                     showUploadList={false}
                     beforeUpload={(file) => { handleUpload(file); return false; }}
                     disabled={uploading}
@@ -91,7 +91,7 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
                         <InboxOutlined style={{ color: '#272F72' }} />
                     </p>
                     <p className="ant-upload-text">Kéo thả file vào đây hoặc click để chọn file</p>
-                    <p className="ant-upload-hint">Chỉ hỗ trợ file Excel (.xlsx, .xls)</p>
+                    <p className="ant-upload-hint">Chỉ hỗ trợ .xlsx (Excel 2007+). File .xls hãy mở và Lưu thành .xlsx</p>
                 </Dragger>
             ) : (
                 <div>

@@ -3,7 +3,7 @@ import { Injectable, BadRequestException, Inject } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Readable } from 'stream';
-import * as XLSX from 'xlsx';
+import * as ExcelJS from 'exceljs';
 import { MaterialsService } from '../materials/materials.service';
 import { ProductsService } from '../products/products.service';
 import { SalesService } from '../sales/sales.service';
@@ -27,6 +27,17 @@ async function streamToBuffer(stream: Readable): Promise<Buffer> {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks);
+}
+
+export const DEFAULT_IMPORT_MAX_ROWS = 5000;
+
+export function getImportMaxRows(): number {
+  const envVal = process.env.IMPORT_MAX_ROWS;
+  if (envVal) {
+    const parsed = parseInt(envVal, 10);
+    if (!isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return DEFAULT_IMPORT_MAX_ROWS;
 }
 
 @Injectable()
@@ -522,10 +533,87 @@ export class UploadService {
     return { processed, skipped, errors };
   }
 
+  private async parseExcelSheet(buffer: Buffer): Promise<Record<string, any>[]> {
+    if (
+      !buffer ||
+      !Buffer.isBuffer(buffer) ||
+      buffer.length < 4 ||
+      buffer[0] !== 0x50 ||
+      buffer[1] !== 0x4b ||
+      buffer[2] !== 0x03 ||
+      buffer[3] !== 0x04
+    ) {
+      throw new BadRequestException(
+        'Chỉ hỗ trợ .xlsx (Excel 2007+). File .xls hãy mở và Lưu thành .xlsx',
+      );
+    }
+
+    const workbook = new ExcelJS.Workbook();
+    try {
+      await workbook.xlsx.load(buffer as any);
+    } catch (err: any) {
+      console.error('Lỗi khi đọc file Excel:', err?.message || err);
+      throw new BadRequestException('File Excel không hợp lệ hoặc bị lỗi.');
+    }
+    const worksheet = workbook.worksheets[0];
+    if (!worksheet) return [];
+
+    const maxRows = getImportMaxRows();
+    if (worksheet.rowCount - 1 > maxRows) {
+      throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
+    }
+
+    const headers: { col: number; name: string }[] = [];
+    const headerRow = worksheet.getRow(1);
+    headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+      const val = cell.value != null ? String(cell.value).trim() : '';
+      if (val) {
+        headers.push({ col: colNumber, name: val });
+      }
+    });
+
+    const rows: Record<string, any>[] = [];
+    for (let r = 2; r <= worksheet.rowCount; r++) {
+      const row = worksheet.getRow(r);
+      const rowObj: Record<string, any> = {};
+      let hasValue = false;
+      for (const h of headers) {
+        const cell = row.getCell(h.col);
+        let val: any = cell.value;
+        if (val !== null && val !== undefined) {
+          if (typeof val === 'object' && !(val instanceof Date)) {
+            if ('error' in val) {
+              val = null;
+            } else if ('result' in val) {
+              val = (val as any).result;
+              if (val && typeof val === 'object' && 'error' in val) {
+                val = null;
+              }
+            } else if ('richText' in val && Array.isArray((val as any).richText)) {
+              val = (val as any).richText.map((item: any) => item.text || '').join('');
+            } else if ('text' in val) {
+              val = (val as any).text;
+            }
+          }
+          if (val !== null && val !== undefined && val !== '') {
+            rowObj[h.name] = val;
+            hasValue = true;
+          }
+        }
+      }
+      if (hasValue) {
+        if (rows.length >= maxRows) {
+          throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
+        }
+        rows.push(rowObj);
+      }
+    }
+    return rows;
+  }
+
   // 1. IMPORT NGUYEN LIEU
   async importMaterials(buffer: Buffer, canWriteCost = true) {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
-    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+    const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     let rowIdx = 1;
@@ -578,8 +666,7 @@ export class UploadService {
 
   // 2. IMPORT SAN PHAM
   async importProducts(buffer: Buffer, canWriteCost = true) {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
-    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+    const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     let rowIdx = 1;
@@ -656,8 +743,7 @@ export class UploadService {
 
   // 3. IMPORT BOM
   async importBoms(buffer: Buffer) {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
-    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+    const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     let rowIdx = 1;
@@ -716,8 +802,7 @@ export class UploadService {
 
   // 4. IMPORT COMBOS
   async importCombos(buffer: Buffer) {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
-    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+    const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     let rowIdx = 1;
@@ -774,8 +859,7 @@ export class UploadService {
 
   // 5. IMPORT CUSTOMERS (CRM)
   async importCustomers(buffer: Buffer) {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
-    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+    const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     const warnings: any[] = [];
@@ -894,8 +978,7 @@ export class UploadService {
 
   // 6. IMPORT SUPPLIERS
   async importSuppliers(buffer: Buffer) {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
-    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+    const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
     let rowIdx = 1;
@@ -945,8 +1028,7 @@ export class UploadService {
 
   // 7. IMPORT SALES ORDERS
   async importSalesOrders(buffer: Buffer) {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
-    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+    const data = await this.parseExcelSheet(buffer);
     const ordersMap = new Map();
     const errors: any[] = [];
     let count = 0;
@@ -1049,7 +1131,7 @@ export class UploadService {
   }
 
   // 8. TEMPLATES
-  getTemplate(type: string, options?: { canViewCost?: boolean; canViewPurchaseCost?: boolean }): Buffer {
+  async getTemplate(type: string, options?: { canViewCost?: boolean; canViewPurchaseCost?: boolean }): Promise<Buffer> {
     let headers: string[] = [];
     let sampleData: any[] = [];
 
@@ -1271,7 +1353,13 @@ export class UploadService {
       throw new BadRequestException('Loại template không hợp lệ: ' + type);
     }
 
-    const ws = XLSX.utils.json_to_sheet(sampleData, { header: headers });
-    return XLSX.write({ Sheets: { Sheet1: ws }, SheetNames: ['Sheet1'] }, { type: 'buffer', bookType: 'xlsx' });
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Sheet1');
+    worksheet.columns = headers.map(header => ({ header, key: header }));
+    for (const row of sampleData) {
+      worksheet.addRow(row);
+    }
+    const arrayBuffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(arrayBuffer);
   }
 }

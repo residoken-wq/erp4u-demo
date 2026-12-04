@@ -1,5 +1,5 @@
 import { UploadService } from '../upload.service';
-import * as XLSX from 'xlsx';
+import * as ExcelJS from 'exceljs';
 
 describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
   let service: UploadService;
@@ -35,11 +35,14 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
     );
   });
 
-  function createWorkbookBuffer(rows: any[]): Buffer {
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Customers');
-    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  async function createWorkbookBuffer(rows: any[]): Promise<Buffer> {
+    const headers: string[] = [];
+    for (const row of rows) for (const key of Object.keys(row)) if (!headers.includes(key)) headers.push(key);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Customers');
+    ws.addRow(headers);
+    for (const row of rows) ws.addRow(headers.map((h) => row[h] ?? null));
+    return Buffer.from(await wb.xlsx.writeBuffer());
   }
 
   it('normalizes phone and email and imports with warnings in warn mode', async () => {
@@ -60,7 +63,7 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
       },
     ];
 
-    const buf = createWorkbookBuffer(rows);
+    const buf = await createWorkbookBuffer(rows);
     const result = await service.importCustomers(buf);
 
     expect(result.count).toBe(1);
@@ -114,7 +117,7 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
       },
     ];
 
-    const buf = createWorkbookBuffer(rows);
+    const buf = await createWorkbookBuffer(rows);
     const result = await service.importCustomers(buf);
 
     // Row 1 should be skipped with error reported, Row 2 should be imported successfully
