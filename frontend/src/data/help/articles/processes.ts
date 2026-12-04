@@ -325,7 +325,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }, { module: 'SALES', action: 'view' }],
         audience: ['Kế toán có quyền xem Tài chính', 'Kế toán ghi thu', 'Kế toán đối chiếu'],
-        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:666',
             'frontend/src/pages/FinancePage.tsx:1500',
@@ -339,9 +339,12 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/finance/cash-flow.controller.ts:46',
             'src/finance/cash-flow.service.ts:209',
             'src/finance/cash-flow.service.ts:221',
+            'src/finance/cash-flow.service.ts:239',
             'frontend/src/App.tsx:637',
             'frontend/src/components/SalesOrderDetail.tsx:2021',
             'frontend/src/components/sales/SalesPayments.tsx:154',
+            'frontend/src/components/sales/SalesPayments.tsx:159',
+            'frontend/src/components/sales/SalesPayments.tsx:479',
             'frontend/src/components/sales/SalesPayments.tsx:191',
             'frontend/src/components/sales/SalesPayments.tsx:528',
             'frontend/src/components/sales/SalesPayments.tsx:545',
@@ -364,7 +367,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-005-step-01-vi.png — /finance, Kế toán có quyền xem Tài chính
             {
                 title: '1. Xác định khoản phải thu',
-                description: 'Vào “Tài chính (Thu/Chi)” (/finance), mở tab “Dòng tiền” (cùng nhóm quyền FINANCE:view với “Sổ quỹ” và “Quỹ & Phân bổ”) và kiểm tra bảng phải thu. Đối chiếu khách hàng, giá trị đơn và số còn phải thu. Nếu đơn không nằm trong nhóm hiển thị đầu, dùng “Xem tất cả” khi có nút.',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance), mở tab “Dòng tiền” (cùng nhóm quyền FINANCE:view với “Sổ quỹ” và “Quỹ & Phân bổ”) và kiểm tra bảng phải thu. Bảng cộng theo khách hàng số còn phải thu của các SO chưa thanh toán hoặc thanh toán một phần. Mỗi SO trong bảng được tính bằng tổng tiền đơn gốc trừ số đã thanh toán, chưa trừ riêng giá trị hàng trả. Nếu đơn không nằm trong nhóm hiển thị đầu, dùng “Xem tất cả” khi có nút.',
             },
             // TODO(KH-014 screenshot): BP-005-step-02-vi.png — /orders, Kế toán ghi thu
             {
@@ -376,7 +379,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Kiểm tra số dư sau khi thu',
                 description: 'Mở lại “Dòng tiền” (hoặc kiểm tra phát sinh theo quỹ/tài khoản tại “Sổ quỹ” và “Quỹ & Phân bổ” theo FIN-002) và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
-                warning: 'Nếu chưa thấy kết quả, đối chiếu trạng thái giao dịch trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
+                warning: 'Với SO có hàng trả, “Còn lại” ở tab “3. Thanh toán” đã trừ giá trị hàng trả nên có thể lệch với bảng phải thu trong “Dòng tiền”. Đối chiếu theo từng mã SO, kiểm tra giá trị hàng trả và “Lịch sử thanh toán” trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
     },

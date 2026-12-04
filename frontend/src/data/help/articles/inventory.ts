@@ -451,7 +451,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             { module: 'INVENTORY', action: 'create' },
         ],
         audience: ['Nhân viên mua hàng và kho'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:348',
             'frontend/src/App.tsx:381',
@@ -479,7 +479,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.controller.ts:140',
             'src/purchasing/purchasing.controller.ts:15',
             'src/purchasing/purchasing.controller.ts:47',
+            'src/inventory/inventory.service.ts:1026',
+            'src/inventory/inventory.service.ts:1043',
             'src/inventory/inventory.service.ts:1045',
+            'src/inventory/inventory.service.ts:1050',
             'src/inventory/inventory.service.ts:1284',
             'src/inventory/inventory.service.ts:1380',
             'src/inventory/inventory.service.ts:1391',
@@ -533,7 +536,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Tạo phiếu nhập nháp từ PO. Xác nhận nhập kho và theo dõi phần còn lại.',
         estimatedReadTime: '3 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): INV-013-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
@@ -548,7 +551,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Xác nhận nhập kho và theo dõi phần còn lại',
-                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. Backend tính ngưỡng giao đủ từ 95% trên từng dòng PO. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác.',
+                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO đạt ngưỡng giao đủ khi lượng nhập ròng của mỗi dòng đạt ít nhất 95% số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 95 m và đã xuất trả 5 m thì còn 90 m nhập ròng, dưới ngưỡng 95%. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác.',
                 warning: 'Vì sao nút Nhập Kho bị khóa hoặc báo lỗi? Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Riêng phiếu nhập nháp (DRAFT) chưa cộng tồn kho nên vẫn xóa/hủy được kể cả khi PO đã đóng hoặc hủy để dọn phiếu treo.',
             },
         ],

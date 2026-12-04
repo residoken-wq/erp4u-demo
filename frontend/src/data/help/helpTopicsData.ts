@@ -642,7 +642,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
-        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:410',
             'frontend/src/App.tsx:675',
@@ -662,6 +662,9 @@ export const HELP_TOPICS: HelpTopic[] = [
             'src/finance/finance.service.ts:595',
             'src/finance/finance.service.ts:939',
             'src/finance/finance.service.ts:1002',
+            'src/finance/finance.service.ts:1032',
+            'src/finance/finance.service.ts:1037',
+            'src/finance/finance.service.ts:1041',
             'src/finance/finance.service.ts:1046',
         ],
         related: ['FIN-018', 'FIN-021'],
@@ -681,7 +684,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): FIN-020-step-02-vi.png — /finance, nhân viên FINANCE:view
             {
                 title: '2. Xem chi phí dự kiến',
-                description: 'Xem “Tổng Chi Dự Kiến” và mở chi tiết ở dòng đơn để xem phần nguyên phụ liệu, hàng có sẵn, gia công và vận chuyển. “LN Dự kiến” lấy tổng tiền đơn trừ tổng chi phí dự kiến.',
+                description: 'Xem “Tổng Chi Dự Kiến” và mở chi tiết ở dòng đơn để xem phần nguyên phụ liệu, hàng có sẵn, gia công và vận chuyển. “LN Dự kiến” lấy doanh thu sau trả hàng trừ chi phí dự kiến sau đảo giá vốn. Doanh thu sau trả hàng là tổng tiền đơn trừ giá trị hàng trả. Chi phí dự kiến sau đảo giá vốn là tổng chi phí dự kiến trừ phần giá vốn đã đảo. Hai khoản sau điều chỉnh đều có mức tối thiểu là 0.',
             },
             {
                 title: '3. Đối chiếu lợi nhuận thực tế',
