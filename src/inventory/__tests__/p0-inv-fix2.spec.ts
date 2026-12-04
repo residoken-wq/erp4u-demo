@@ -989,6 +989,36 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
   // C8 & C9: Idempotent confirmReceipt & confirmGoodsIssue under pessimistic lock
   // ---------------------------------------------------------------------------
   describe('C8 & C9: Transactional locking & idempotent confirmation', () => {
+    it('locks receipt product masters and stock by ascending id before writing', async () => {
+      const events: string[] = [];
+      const receipt = {
+        id: 10,
+        status: GoodsReceiptStatus.DRAFT,
+        items: [{ id: 1, product_id: 20, quantity: 1 }, { id: 2, product_id: 10, quantity: 1 }],
+      };
+      const repos: Record<string, unknown> = {
+        GoodsReceipt: { findOne: jest.fn().mockResolvedValue(receipt), save: jest.fn() },
+        GoodsReceiptItem: { save: jest.fn(async () => { events.push('saveItem'); }) },
+        Product: { findOne: jest.fn(async ({ where: { id }, lock }) => {
+          if (lock) events.push(`product:${id}`);
+          return { id };
+        }) },
+        InventoryStock: { findOne: jest.fn(async ({ where, lock }) => {
+          if (lock) events.push(`stock:${where.item_id}`);
+          return null;
+        }) },
+      };
+      const manager = { getRepository: entity => repos[entity.name] } as any;
+      const service: InventoryService = Object.create(InventoryService.prototype);
+      service.adjustStock = jest.fn(async (_kind, _type, id) => {
+        events.push(`import:${id}`);
+      }) as any;
+
+      await service.confirmReceipt(10, { items: [{ id: 1, quantity: 2 }] }, 'KHO_NPL', 'Demo', manager);
+
+      expect(events).toEqual(['product:10', 'product:20', 'stock:10', 'stock:20', 'saveItem', 'import:10', 'import:20']);
+    });
+
     it('C8: second confirmReceipt sees COMPLETED after locking header and aborts without double stock/debt', async () => {
       const state = {
         receipt: {

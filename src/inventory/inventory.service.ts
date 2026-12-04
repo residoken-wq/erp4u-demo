@@ -204,7 +204,7 @@ export class InventoryService {
     return Boolean(note && pattern && new RegExp(pattern, 'i').test(note));
   }
 
-  private async assertWarehouseInTx(
+  async assertWarehouseInTx(
     warehouseCode: string,
     itemType?: 'PRODUCT' | 'MATERIAL',
     manager?: EntityManager,
@@ -256,6 +256,10 @@ export class InventoryService {
    * Khoá các bản ghi master theo thứ tự cố định (MATERIAL trước PRODUCT, id tăng dần)
    * để đảm bảo thứ tự khoá thống nhất (Master -> InventoryStock) và tránh deadlock.
    */
+  async lockStocksInOrder(targets: StockLockTarget[], manager: EntityManager) {
+    return lockStocksInOrder(targets, manager);
+  }
+
   async lockMastersInOrder(
     targets: Array<{ itemType: 'PRODUCT' | 'MATERIAL'; itemId: number }>,
     manager: EntityManager,
@@ -718,6 +722,17 @@ export class InventoryService {
     PfoStatus.MATERIAL_PREP,
   ];
 
+  async getOpenDeliveryQuantities(
+    manager: EntityManager,
+    orderId: number,
+    orderItems: SalesOrderItem[],
+    exports: SalesDelivery[],
+  ) {
+    return this.salesReturnSourceService
+      ? this.salesReturnSourceService.getOpenDeliveryQuantities(manager, orderId, orderItems, exports)
+      : getOpenDeliveryQuantities(orderItems, exports);
+  }
+
   async confirmReceipt(
     id: number,
     data?: { items?: any[], actual_receive_date?: string, shipping_fee?: number, delivery_note_url?: string },
@@ -781,25 +796,6 @@ export class InventoryService {
       }
     }
 
-    // Cập nhật thông tin phiếu nếu có
-    if (data) {
-      if (data.actual_receive_date) receipt.actual_receive_date = data.actual_receive_date;
-      if (data.shipping_fee !== undefined) receipt.shipping_fee = data.shipping_fee;
-      if (data.delivery_note_url !== undefined) receipt.delivery_note_url = data.delivery_note_url;
-
-      // Cập nhật số lượng item
-      if (data.items && data.items.length > 0) {
-        for (const inputItem of data.items) {
-          const matchedItem = (receipt.items || []).find(i => i.id === inputItem.id);
-          if (matchedItem) {
-            matchedItem.quantity = inputItem.quantity;
-            await receiptItemRepo.save(matchedItem);
-          }
-        }
-      }
-      await receiptRepo.save(receipt);
-    }
-
     const sortedItems = [...(receipt.items || [])].sort((a, b) => {
       const typeA = a.material_id ? 'MATERIAL' : 'PRODUCT';
       const typeB = b.material_id ? 'MATERIAL' : 'PRODUCT';
@@ -834,6 +830,25 @@ export class InventoryService {
       }
       await this.lockMastersInOrder(masterTargets, manager);
       await lockStocksInOrder(stockTargets, manager);
+    }
+
+    // Cập nhật thông tin phiếu nếu có
+    if (data) {
+      if (data.actual_receive_date) receipt.actual_receive_date = data.actual_receive_date;
+      if (data.shipping_fee !== undefined) receipt.shipping_fee = data.shipping_fee;
+      if (data.delivery_note_url !== undefined) receipt.delivery_note_url = data.delivery_note_url;
+
+      // Cập nhật số lượng item
+      if (data.items && data.items.length > 0) {
+        for (const inputItem of data.items) {
+          const matchedItem = (receipt.items || []).find(i => i.id === inputItem.id);
+          if (matchedItem) {
+            matchedItem.quantity = inputItem.quantity;
+            await receiptItemRepo.save(matchedItem);
+          }
+        }
+      }
+      await receiptRepo.save(receipt);
     }
 
     // 1. Loop items and import to stock
@@ -1058,9 +1073,7 @@ export class InventoryService {
         where: { order_id: order.id, status: In(EXPORTED_DELIVERY_STATUSES), id: Not(deliveryId) },
         relations: ['items'],
       });
-      const openByLine = this.salesReturnSourceService?.getOpenDeliveryQuantities
-        ? await this.salesReturnSourceService.getOpenDeliveryQuantities(manager, order.id, orderItems, priorExports)
-        : getOpenDeliveryQuantities(orderItems, priorExports);
+      const openByLine = await this.getOpenDeliveryQuantities(manager, order.id, orderItems, priorExports);
 
       // C6: Resolve toàn bộ SKU / thành phần combo trước và khoá Master + InventoryStock theo thứ tự chuẩn
       const resolvedLines: Array<{
@@ -2124,6 +2137,19 @@ export class InventoryService {
     }
 
     const issueMap = new Map<number, GoodsIssue>(lockedIssues.map((g) => [g.id, g]));
+    for (const item of lockedItems) {
+      const issue = issueMap.get(item.issue_id);
+      if (
+        issue?.production_order_id != null &&
+        Number(issue.production_order_id) === Number(params.productionOrderId) &&
+        [GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED].includes(issue.status) &&
+        item.material_id != null &&
+        Number(item.quantity) > 0 &&
+        !this.isIssueItemEligibleForOrderSupplier(issue, item, params.assignedSupplierId)
+      ) {
+        throw new BadRequestException('Lệnh sản xuất đã được cấp NPL cho kho hoặc nhà cung cấp khác. Vui lòng xử lý lượng NPL đã xuất trước khi tiếp tục.');
+      }
+    }
     const allocRepo = this.getOptionalRepo<ProductionOrderIssueAllocation>(
       ProductionOrderIssueAllocation,
       manager,

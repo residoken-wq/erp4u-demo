@@ -465,6 +465,23 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       return { svc, events, products, orderState, txItemRepo, prodSvc };
     }
 
+    it('rejecting a quote locks the order and releases freshly confirmed bookings', async () => {
+      const { svc, events, products, orderState, txItemRepo } = createTxSalesService();
+      const currentItems = orderState.items;
+      const quote = { ...orderState, status: SalesOrderStatus.QUOTATION, items: [] };
+      jest.spyOn((svc as any).orderRepo, 'findOne').mockResolvedValueOnce(quote);
+      products.get(20).approved_booking_stock = 5;
+      txItemRepo.find.mockImplementationOnce(async () => {
+        events.push('readItems');
+        return currentItems;
+      });
+
+      await expect(svc.convertQuoteToSo(77, false)).resolves.toMatchObject({ status: SalesOrderStatus.CANCELLED });
+
+      expect(events).toEqual(['lockOrder:77', 'readItems', 'lockProduct:10', 'lockProduct:20', 'dec:10:3', 'dec:20:5']);
+      expect(products.get(20).approved_booking_stock).toBe(0);
+    });
+
     it('cancelOrder locks and decrements products in ascending ID order inside transaction', async () => {
       const { svc, events, products, prodSvc } = createTxSalesService();
       products.get(20).approved_booking_stock = 5;

@@ -458,6 +458,29 @@ export class SalesService {
                 customerId = null;
             }
 
+            const comboComponents = new Map<string, Awaited<ReturnType<ProductsService['getComboComponents']>>>();
+            const stockProductIds = new Set<number>();
+            for (const { product } of orderItemsData) {
+                if (product.product_type !== 'COMBO') {
+                    stockProductIds.add(product.id);
+                    continue;
+                }
+                if (!comboComponents.has(product.sku)) {
+                    comboComponents.set(product.sku, await this.productsService.getComboComponents(product.sku));
+                }
+                for (const component of comboComponents.get(product.sku) ?? []) {
+                    if (component.child_product) stockProductIds.add(component.child_product.id);
+                }
+            }
+            if (stockProductIds.size > 0) {
+                await this.inventoryService.assertWarehouseInTx?.('KHO_TP', 'PRODUCT', manager);
+            }
+            await this.lockProductsAscending(manager, stockProductIds);
+            await this.inventoryService.lockStocksInOrder?.(
+                Array.from(stockProductIds, itemId => ({ warehouseCode: 'KHO_TP', itemType: 'PRODUCT', itemId })),
+                manager,
+            );
+
             const posExportComponentsByIdx: ExportComponentSnapshotInput[][] = [];
             // Deduct stock in KHO_TP and check available stock (physical - approved_booking_stock - non-expired TEMPORARY bookings)
             const tempBookingsMap = allowNegative
@@ -485,7 +508,7 @@ export class SalesService {
                 const prod = itemData.product;
                 const capturedComponents: ExportComponentSnapshotInput[] = [];
                 if (prod.product_type === 'COMBO') {
-                    const components = await this.productsService.getComboComponents(prod.sku);
+                    const components = comboComponents.get(prod.sku) ?? [];
                     for (const comp of components) {
                         if (comp.child_product) {
                             const reqQty = itemData.quantity * Number(comp.quantity);
@@ -738,11 +761,23 @@ export class SalesService {
 
     // --- REVERT BOOKED INVENTORY ---
     private async releaseOrderBookings(order: SalesOrder, manager?: EntityManager): Promise<void> {
-        if (!order.items || order.items.length === 0) return;
         if (!manager && this.dataSource?.transaction) {
-            await this.dataSource.transaction(txManager => this.releaseOrderBookings(order, txManager));
+            await this.dataSource.transaction(async txManager => {
+                const lockedOrder = await txManager.getRepository(SalesOrder).findOne({
+                    where: { id: order.id },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (!lockedOrder) return;
+
+                lockedOrder.items = await txManager.getRepository(SalesOrderItem).find({
+                    where: { order_id: order.id },
+                    relations: ['product'],
+                });
+                await this.releaseOrderBookings(lockedOrder, txManager);
+            });
             return;
         }
+        if (!order.items || order.items.length === 0) return;
 
         const releases: Array<{ productId: number; product: Product; quantity: number; isConfirmed: boolean }> = [];
         const itemsToClear: SalesOrderItem[] = [];
@@ -1514,7 +1549,10 @@ export class SalesService {
         }
 
         order.status = accepted ? SalesOrderStatus.SO_PENDING : SalesOrderStatus.CANCELLED;
-        const saved = await this.orderRepo.save(order);
+        // A rejected quote only changes the header before its current bookings are released.
+        const saved = accepted
+            ? await this.orderRepo.save(order)
+            : Object.assign(order, await this.orderRepo.save({ id: order.id, status: order.status }));
         if (accepted) {
             await this.applyChecklistStage(saved.id, saved.status);
             // Convert customer from LEAD to CUSTOMER if applicable
