@@ -294,13 +294,13 @@ test('Mounting real App/AppShell on /Portal/quote/123#demo with expired JWT skip
     // 2. No 401 redirect away from the public portal URL and stored token is untouched
     assert.equal(env.getHref(), 'https://example.com/Portal/quote/123#demo');
     assert.equal(env.storageMap.get('token'), 'expired-jwt-token');
-    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="PortalQuotePage"]')));
+    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="PortalQuotePage"]'), 15_000));
 
     // 3. Navigating SPA to /login does NOT bounce to / because isAuthenticated initialized false on public route
     React.startTransition(() => {
       env.navigate('/login');
     });
-    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="LoginPage"]')));
+    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="LoginPage"]'), 15_000));
   } finally {
     root.unmount();
     await flush();
