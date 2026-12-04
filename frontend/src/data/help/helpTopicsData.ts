@@ -642,7 +642,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
-        verifiedAt: { sha: 'e2fbfc4', date: '2026-12-03' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:410',
             'frontend/src/App.tsx:675',
@@ -658,6 +658,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             'frontend/src/pages/FinancePage.tsx:1285',
             'src/finance/finance.controller.ts:75',
             'src/finance/finance.service.ts:635',
+            'src/finance/finance.service.ts:652',
             'src/finance/finance.service.ts:397',
             'src/finance/finance.service.ts:668',
             'src/finance/finance.service.ts:713',
@@ -670,7 +671,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ['Tài chính', 'Xem chi phí dự kiến và lợi nhuận đơn bán'],
         summary: 'Xem các khoản thu chi theo SO và so với chi phí dự kiến của đơn.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -684,8 +685,8 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: '3. Đối chiếu lợi nhuận thực tế',
-                description: 'So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Lợi nhuận là thực thu trừ thực chi. “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.',
-                warning: 'Danh sách lợi nhuận lấy giao dịch đã liên kết theo phân bổ hoặc mã tham chiếu và không lọc theo trạng thái giao dịch. Kiểm tra phiếu nháp nếu số khác bảng Dòng tiền.',
+                description: 'So “Thực thu”, “Thực chi” và các giao dịch phân bổ cho SO. Hệ thống chỉ tính các giao dịch có trạng thái “Hoàn tất” (COMPLETED). Lợi nhuận là thực thu trừ thực chi. “Biên LN (%)” lấy lợi nhuận chia thực thu, nhân 100 khi thực thu dương.',
+                warning: 'Phiếu nháp (DRAFT) chưa được tính vào “Thực thu”, “Thực chi” và lợi nhuận đơn bán; cần duyệt hoàn tất nếu muốn phản ánh vào số liệu.',
             },
         ],
     },
