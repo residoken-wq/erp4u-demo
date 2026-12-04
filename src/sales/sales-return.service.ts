@@ -1560,7 +1560,11 @@ export class SalesReturnService {
         throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
       }
 
-      // Consistent lock order: SalesOrder -> SalesIssueAllocation -> SalesReturn -> InventoryStock (inside adjustStock)
+      // Khoá kỳ kế toán (ngày ghi đảo giá vốn) trước SO, cùng thứ tự với luồng ghi thu.
+      const cogsReversalDate = new Date().toISOString().split('T')[0];
+      await this.financeService?.lockTransactionPeriod(cogsReversalDate, manager);
+
+      // Consistent lock order: AccountingPeriod -> SalesOrder -> SalesIssueAllocation -> SalesReturn -> InventoryStock
       const order = await orderRepo.findOne({
         where: { id: initialHeader.sales_order_id },
         lock: { mode: 'pessimistic_write' },
@@ -1896,7 +1900,7 @@ export class SalesReturnService {
       if (totalReversedCost > 0 && this.financeService) {
         await this.financeService.createTransaction(
           {
-            date: new Date().toISOString().split('T')[0],
+            date: cogsReversalDate,
             type: 'INCOME',
             status: 'COMPLETED',
             amount: totalReversedCost,

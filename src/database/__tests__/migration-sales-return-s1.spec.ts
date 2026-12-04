@@ -30,7 +30,10 @@ describe('Migration 1795318010000 (SalesReturnSourcesAndLedger)', () => {
     for (const tableName of targetTables) {
       const meta = ds.getMetadata(tableName);
       const table = Table.create(meta, ds.driver);
-      for (const fk of meta.foreignKeys) {
+      // FK tới sales_returns / sales_return_items do migration 1795318020000 thêm sau.
+      for (const fk of meta.foreignKeys.filter(
+        (f) => !['sales_returns', 'sales_return_items'].includes(f.referencedTablePath),
+      )) {
         await schemaQr.createForeignKey(table, TableForeignKey.create(fk, ds.driver));
       }
     }

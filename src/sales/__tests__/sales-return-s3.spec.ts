@@ -706,7 +706,16 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
       items: [{ issue_group_key: 'DELIVERY:2:ITEM:1:SOI:21', requested_quantity: 5 }],
     });
     await h.returnService.approveReturn(2, r2.id, {});
+    const receivePeriodLock = jest.spyOn(h.financeService, 'lockTransactionPeriod');
+    h.repos.orderRepo.findOne.mockClear();
     await h.returnService.receiveReturn(r2.id, {});
+    // Nhận hàng (đảo giá vốn) cũng khoá kỳ trước SO
+    const receiveOrderLock = h.repos.orderRepo.findOne.mock.calls.findIndex(([query]) => query?.lock);
+    expect(receiveOrderLock).toBeGreaterThanOrEqual(0);
+    expect(receivePeriodLock.mock.invocationCallOrder[0]).toBeLessThan(
+      h.repos.orderRepo.findOne.mock.invocationCallOrder[receiveOrderLock],
+    );
+    receivePeriodLock.mockRestore();
 
     const sum2 = await h.returnService.getAccountingSummary(r2.id);
     expect(sum2.receivable_offset_amount).toBe(300000);
