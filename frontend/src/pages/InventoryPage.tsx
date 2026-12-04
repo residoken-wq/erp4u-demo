@@ -3,27 +3,38 @@ import { Table, Button, message, Card, Modal, Form, Input, Select, InputNumber, 
 import {
     ReloadOutlined, SwapOutlined, HistoryOutlined,
     AppstoreOutlined, ArrowUpOutlined, ArrowDownOutlined,
-    InboxOutlined, ShopOutlined, AlertOutlined, CheckCircleOutlined, CarOutlined, PlusOutlined, EditOutlined, DeleteOutlined, InfoCircleOutlined
+    InboxOutlined, ShopOutlined, AlertOutlined, CheckCircleOutlined, CarOutlined, PlusOutlined, EditOutlined, DeleteOutlined, InfoCircleOutlined, RollbackOutlined
 } from '@ant-design/icons';
+import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
+import { Link } from 'react-router-dom';
 import useMobile from '../hooks/useMobile';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewGoodsReceiptModal from '../components/documents/ScanReviewGoodsReceiptModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
+import InventorySalesReturnsTab from '../components/inventory/InventorySalesReturnsTab';
+import CreatePurchaseReturnModal from '../components/purchasing/CreatePurchaseReturnModal';
+import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import useAiScan from '../hooks/useAiScan';
 import usePermission from '../hooks/usePermission';
+import {
+    getGoodsReceiptConfirmBlockReason,
+    getGoodsIssueParentBlockReason,
+    getGoodsIssueDeleteBlockReason,
+    canCreateMaterialReturnForIssue,
+} from '../utils/stateGuards';
 
 
 const { Option } = Select;
 
-// ĐỊNH NGHĨA 4 KHO & QUY ĐỊNH LOẠI HÀNG CHO TỪNG KHO
-const WAREHOUSES = [
-    { code: 'KHO_TP', name: '1. Kho Thành Phẩm', color: 'green', allowedTypes: ['PRODUCT'] },
-    { code: 'KHO_BTP', name: '2. Kho Bán Thành Phẩm', color: 'orange', allowedTypes: ['PRODUCT'] }, // BTP thường là SP dở dang
-    { code: 'KHO_NPL', name: '3. Kho Nguyên Phụ Liệu', color: 'blue', allowedTypes: ['MATERIAL'] }, // Kho này chỉ chứa NL
-    { code: 'KHO_LOI', name: '4. Kho Hàng Lỗi', color: 'red', allowedTypes: ['PRODUCT'] }, // Hàng lỗi trả về thường là SP
-    { code: 'KHO_THANH_LY', name: '5. Kho Thanh Lý', color: 'gray', allowedTypes: ['PRODUCT', 'MATERIAL'] }, // Hàng chờ thanh lý
+// ĐỊNH NGHĨA MẶC ĐỊNH KHI CHƯA TẢI DANH MỤC KHO TỪ API
+const DEFAULT_WAREHOUSES = [
+    { code: 'KHO_TP', name: 'Kho Thành Phẩm', color: 'green', allowedTypes: ['PRODUCT'], is_active: true, is_system: true, type: 'FINISHED_GOODS' },
+    { code: 'KHO_BTP', name: 'Kho Bán Thành Phẩm', color: 'orange', allowedTypes: ['PRODUCT'], is_active: true, is_system: true, type: 'SEMI_FINISHED' },
+    { code: 'KHO_NPL', name: 'Kho Nguyên Phụ Liệu', color: 'blue', allowedTypes: ['MATERIAL'], is_active: true, is_system: true, type: 'RAW_MATERIAL' },
+    { code: 'KHO_LOI', name: 'Kho Hàng Lỗi', color: 'red', allowedTypes: ['PRODUCT'], is_active: true, is_system: true, type: 'DEFECTIVE' },
+    { code: 'KHO_THANH_LY', name: 'Kho Thanh Lý', color: 'gray', allowedTypes: ['PRODUCT', 'MATERIAL'], is_active: true, is_system: true, type: 'LIQUIDATION' },
 ];
 
 const InventoryPage: React.FC = () => {
@@ -44,6 +55,7 @@ const InventoryPage: React.FC = () => {
     const [products, setProducts] = useState<any[]>([]);
     const [materials, setMaterials] = useState<any[]>([]);
     const [stocks, setStocks] = useState<any[]>([]); // Dữ liệu tồn chi tiết
+    const [warehouses, setWarehouses] = useState<any[]>(DEFAULT_WAREHOUSES);
     const [history, setHistory] = useState<any[]>([]);
     const [pendingReceipts, setPendingReceipts] = useState<any[]>([]);
     const [pendingDeliveries, setPendingDeliveries] = useState<any[]>([]); // <--- New State: Pending Export Requests
@@ -57,7 +69,11 @@ const InventoryPage: React.FC = () => {
 
     const [searchText, setSearchText] = useState('');
 
-    const [activeTab, setActiveTab] = useState('ALL_STOCKS'); // Tab chính
+    const [searchParams] = useSearchParams();
+    const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'ALL_STOCKS'); // Tab chính
+    const [pendingSalesReturnsCount, setPendingSalesReturnsCount] = useState(0);
+    const [pendingPurchaseReturnsCount, setPendingPurchaseReturnsCount] = useState(0);
+    const [returnIssueId, setReturnIssueId] = useState<number | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     // --- STATE ---
@@ -105,13 +121,15 @@ const InventoryPage: React.FC = () => {
     const itemType = Form.useWatch('itemType', form);
 
     const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
-    const { canView: canViewPurchasing } = usePermission('PURCHASE');
-    const { canView: canViewPlanning } = usePermission('PRODUCTION');
+    const { canView: canViewPurchasing, canCreate: canCreatePurchase } = usePermission('PURCHASE');
+    const { canView: canViewPlanning, canCreate: canCreateProduction } = usePermission('PRODUCTION');
+    const [purchaseLookupError, setPurchaseLookupError] = useState('');
+    const [planningLookupError, setPlanningLookupError] = useState('');
 
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes, poRes, pfoRes] = await Promise.all([
+            const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes, srRes, prRes, whRes] = await Promise.all([
                 api.get('/products').catch(() => ({ data: [] })),
                 api.get('/materials').catch(() => ({ data: [] })),
                 api.get('/inventory/stocks'),
@@ -122,8 +140,9 @@ const InventoryPage: React.FC = () => {
                 api.get('/inventory/shipping-carriers').catch(() => ({ data: [] })),
                 api.get('/inventory/goods-issue').catch(() => ({ data: [] })),
                 api.get('/lookups/suppliers').catch(() => ({ data: [] })),
-                canViewPurchasing ? api.get('/purchasing').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
-                canViewPlanning ? api.get('/planning').catch(() => ({ data: [] })) : Promise.resolve({ data: [] })
+                api.get('/inventory/sales-returns?status=APPROVED').catch(() => ({ data: [] })),
+                api.get('/inventory/purchase-returns?status=PENDING_STOCK').catch(() => ({ data: [] })),
+                api.get('/inventory/warehouses').catch(() => ({ data: [] })),
             ]);
             setProducts(pRes.data);
             setMaterials(mRes.data);
@@ -135,8 +154,21 @@ const InventoryPage: React.FC = () => {
             setShippingCarriers(cRes.data || []);
             setGoodsIssues(giRes.data || []);
             setSuppliers(supRes.data || []);
-            setPurchaseOrders(poRes.data || []);
-            setProductionPlans(pfoRes.data || []);
+            setPendingSalesReturnsCount(Array.isArray(srRes.data) ? srRes.data.length : 0);
+            setPendingPurchaseReturnsCount(Array.isArray(prRes.data) ? prRes.data.length : 0);
+            if (Array.isArray(whRes.data) && whRes.data.length > 0) {
+                setWarehouses(
+                    whRes.data
+                        .filter((w: any) => w.type !== 'SAMPLE' && w.code !== 'KHO_MAU')
+                        .map((w: any) => ({
+                            ...w,
+                            color: w.color || 'geekblue',
+                            allowedTypes: Array.isArray(w.allowed_types) && w.allowed_types.length > 0
+                                ? w.allowed_types
+                                : ['PRODUCT', 'MATERIAL'],
+                        })),
+                );
+            }
         } catch (error) {
             message.error('Đã xảy ra lỗi khi tải dữ liệu');
         } finally {
@@ -147,6 +179,32 @@ const InventoryPage: React.FC = () => {
     useEffect(() => {
         fetchData();
     }, []);
+
+    useEffect(() => {
+        setPurchaseOrders([]);
+        setPurchaseLookupError('');
+        if (!canViewPurchasing) return;
+        let active = true;
+        api.get('/purchasing').then(({ data }) => {
+            if (active) setPurchaseOrders(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setPurchaseLookupError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để tra cứu PO.' : 'Lỗi tải PO.');
+        });
+        return () => { active = false; };
+    }, [canViewPurchasing]);
+
+    useEffect(() => {
+        setProductionPlans([]);
+        setPlanningLookupError('');
+        if (!canViewPlanning) return;
+        let active = true;
+        api.get('/planning').then(({ data }) => {
+            if (active) setProductionPlans(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setPlanningLookupError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');
+        });
+        return () => { active = false; };
+    }, [canViewPlanning]);
 
     const handleAdjust = async (values: any) => {
         try {
@@ -291,8 +349,8 @@ const InventoryPage: React.FC = () => {
             message.success('Đã nhập kho thành công');
             setIsConfirmReceiptModalOpen(false);
             fetchData();
-        } catch (e) {
-            message.error('Lỗi nhập kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi nhập kho');
         }
     };
 
@@ -301,8 +359,8 @@ const InventoryPage: React.FC = () => {
             await api.delete(`/inventory/goods-receipt/${id}`);
             message.success('Đã hủy phiếu nhập');
             fetchData();
-        } catch (e) {
-            message.error('Lỗi hủy phiếu nhập');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi hủy phiếu nhập');
         }
     };
 
@@ -312,8 +370,8 @@ const InventoryPage: React.FC = () => {
             await api.post(`/inventory/deliveries/${id}/confirm`, { warehouse: 'KHO_TP' });
             message.success('Đã xác nhận xuất kho');
             fetchData();
-        } catch (e) {
-            message.error('Lỗi xác nhận xuất kho');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi xác nhận xuất kho');
         }
     };
 
@@ -493,6 +551,13 @@ const InventoryPage: React.FC = () => {
         };
     };
 
+    const getGiParentBlockReason = (r: any): string | null => {
+        const po = r?.purchase_order || purchaseOrders.find((p: any) => p.id === r?.po_id);
+        const pfoId = r?.pfo_id || po?.pfo_id;
+        const pfo = (pfoId ? productionPlans.find((p: any) => p.id === pfoId) : null) || po?.pfo;
+        return getGoodsIssueParentBlockReason(pfo?.status, po?.status);
+    };
+
     const openConfirmGiModal = (record: any) => {
         setSelectedGiForConfirm(record);
         setConfirmGiItems(record.items.map((i: any) => ({
@@ -633,11 +698,24 @@ const InventoryPage: React.FC = () => {
         return data;
     }, [masterData, searchText, showNegativeOnly]);
 
+    const activeWarehouses = useMemo(
+        () => warehouses.filter(w => w.is_active !== false),
+        [warehouses],
+    );
+
+    const visibleTabWarehouses = useMemo(() => {
+        return warehouses.filter(w => {
+            if (w.is_active !== false) return true;
+            return stocks.some(s => s.warehouse_code === w.code && Number(s.quantity || 0) !== 0);
+        });
+    }, [warehouses, stocks]);
+
     // --- HÀM LỌC DATA THEO KHO ---
     const getDataByWarehouse = (whCode: string) => {
-        const whConfig = WAREHOUSES.find(w => w.code === whCode);
+        const whConfig = warehouses.find(w => w.code === whCode);
         if (!whConfig) return [];
-        let data = filteredMasterData.filter(item => whConfig.allowedTypes.includes(item.item_type));
+        const allowed = whConfig.allowedTypes || ['PRODUCT', 'MATERIAL'];
+        let data = filteredMasterData.filter(item => allowed.includes(item.item_type));
 
         // Fix: Đối với Kho Lỗi, Kho Thanh Lý, Kho BTP, chỉ hiển thị những sản phẩm có tồn kho khác 0
         if (whCode === 'KHO_LOI' || whCode === 'KHO_THANH_LY' || whCode === 'KHO_BTP') {
@@ -669,7 +747,7 @@ const InventoryPage: React.FC = () => {
         } },
         { title: 'ĐVT', dataIndex: 'unit', align: 'center' as const, width: 80 },
         {
-            title: whCode ? `Tồn ${WAREHOUSES.find(w => w.code === whCode)?.name}` : 'Tổng Tồn Hệ Thống',
+            title: whCode ? `Tồn ${warehouses.find(w => w.code === whCode)?.name || whCode}` : 'Tổng Tồn Hệ Thống',
             key: 'qty', align: 'right' as const, width: 150,
             render: (_: any, r: any) => {
                 const qty = whCode
@@ -681,7 +759,7 @@ const InventoryPage: React.FC = () => {
         },
         {
             title: '', key: 'action', align: 'center' as const, width: 180,
-            render: (_: any, r: any) => (
+            render: (_: any, r: any) => canCreate && (
                 <Space>
                     <Button size="small" icon={<SwapOutlined />} onClick={() => {
                         form.setFieldsValue({
@@ -717,10 +795,18 @@ const InventoryPage: React.FC = () => {
 
     const historyColumns = [
         { title: 'Thời gian', dataIndex: 'created_at', width: 140, render: (t: any) => <span style={{ fontSize: 12 }}>{dayjs(t).format('DD/MM/YY HH:mm')}</span> },
-        { title: 'Kho', dataIndex: 'warehouse', width: 120, render: (w: string) => { const wh = WAREHOUSES.find(x => x.code === w); return <Tag color={wh?.color}>{wh?.name || w}</Tag> } },
-        { title: 'GD', dataIndex: 'type', width: 80, render: (t: string) => t === 'IMPORT' ? <span style={{ color: 'green' }}><ArrowDownOutlined /> Nhập</span> : <span style={{ color: 'red' }}><ArrowUpOutlined /> Xuất</span> },
+        { title: 'Kho', dataIndex: 'warehouse', width: 120, render: (w: string) => { const wh = warehouses.find(x => x.code === w); return <Tag color={wh?.color}>{wh?.name || w}</Tag> } },
+        {
+            title: 'GD', dataIndex: 'type', width: 105,
+            render: (t: string) => {
+                if (t === 'OPENING') return <Tag color="purple">Tồn đầu kỳ</Tag>;
+                return t === 'IMPORT'
+                    ? <span style={{ color: 'green' }}><ArrowDownOutlined /> Nhập</span>
+                    : <span style={{ color: 'red' }}><ArrowUpOutlined /> Xuất</span>;
+            }
+        },
         { title: 'Mã Hàng', dataIndex: 'item_code', width: 120, render: (t: any) => <b>{t}</b> },
-        { title: 'SL', dataIndex: 'quantity', align: 'right' as const, width: 80, render: (v: any, r: any) => <b style={{ color: r.type === 'IMPORT' ? 'green' : 'red' }}>{r.type === 'IMPORT' ? '+' : '-'}{Number(v).toLocaleString()}</b> },
+        { title: 'SL', dataIndex: 'quantity', align: 'right' as const, width: 80, render: (v: any, r: any) => <b style={{ color: r.type === 'EXPORT' ? 'red' : 'green' }}>{r.type === 'EXPORT' ? '-' : '+'}{Number(v).toLocaleString()}</b> },
         { title: 'Tồn sau', dataIndex: 'balance_after', align: 'right' as const, width: 80, render: (v: any) => Number(v).toLocaleString() },
         { title: 'Ref', dataIndex: 'reference_code', render: (t: any) => <Tag>{t}</Tag> },
         { title: 'Người Cập Nhật', dataIndex: 'updated_by', width: 130, render: (t: any) => t ? <Tag color="blue">{t}</Tag> : '-' },
@@ -752,16 +838,16 @@ const InventoryPage: React.FC = () => {
             {/* --- DASHBOARD MINI - HORIZONTAL SCROLL ON MOBILE --- */}
             <div style={{ overflowX: isMobile ? 'auto' : 'visible', marginBottom: 16 }}>
                 <Row gutter={[isMobile ? 8 : 16, 8]} wrap={!isMobile} style={{ flexWrap: isMobile ? 'nowrap' : 'wrap', minWidth: isMobile ? 700 : 'auto' }}>
-                    {WAREHOUSES.map(wh => {
+                    {activeWarehouses.map(wh => {
                         const whData = getDataByWarehouse(wh.code);
                         const totalInWh = whData.reduce((sum, item) => sum + getStockQty(item.item_type, item.id, wh.code), 0);
                         return (
                             <Col flex={isMobile ? '140px' : 1} key={wh.code}>
-                                <Card size="small" bodyStyle={{ padding: isMobile ? 8 : 12 }} style={{ borderTop: `3px solid ${wh.color}` }}>
+                                <Card size="small" bodyStyle={{ padding: isMobile ? 8 : 12 }} style={{ borderTop: `3px solid ${wh.color || 'geekblue'}` }}>
                                     <Statistic
                                         title={<span style={{ fontSize: isMobile ? 11 : 14 }}>{wh.name.split('.')[1] || wh.name}</span>}
                                         value={totalInWh}
-                                        valueStyle={{ color: wh.color, fontSize: isMobile ? 16 : 24 }}
+                                        valueStyle={{ color: wh.color || '#272F72', fontSize: isMobile ? 16 : 24 }}
                                         prefix={<AppstoreOutlined />}
                                         suffix="đv"
                                     />
@@ -804,7 +890,7 @@ const InventoryPage: React.FC = () => {
                                 <span style={{ color: showNegativeOnly ? 'red' : 'inherit' }}>Chỉ hiện tồn âm</span>
                             </Checkbox>
                             <Divider type="vertical" />
-                            <DocumentScanButton
+                            {canCreate && <DocumentScanButton
                                 kind="delivery_note"
                                 moduleCode="INVENTORY"
                                 buttonText="Quét Phiếu Giao Hàng"
@@ -812,10 +898,13 @@ const InventoryPage: React.FC = () => {
                                     setAiScanData(scanRes);
                                     setIsAiScanModalOpen(true);
                                 }}
-                            />
-                            <Button type="primary" icon={<SwapOutlined />} onClick={() => { form.resetFields(); setIsModalOpen(true) }}>Điều Chỉnh Kho</Button>
+                            />}
+                            <Link to="/inventory/warehouses"><Button>Danh mục kho</Button></Link>
+                            <Link to="/inventory/opening-stock"><Button>Tồn đầu kỳ</Button></Link>
+                            <Link to="/inventory/stocktake"><Button>Kiểm kê kho</Button></Link>
+                            {canCreate && <Button type="primary" icon={<SwapOutlined />} onClick={() => { form.resetFields(); setIsModalOpen(true) }}>Điều Chỉnh Kho</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
-                            <Button type="text" danger icon={<AlertOutlined />} onClick={() => setIsResetModalOpen(true)} title="Admin Reset System" />
+                            {canDelete && <Button type="text" danger icon={<AlertOutlined />} onClick={() => setIsResetModalOpen(true)} title="Admin Reset System" />}
                         </Space>
                     )
                 }
@@ -827,8 +916,16 @@ const InventoryPage: React.FC = () => {
                     </Tabs.TabPane>
 
                     {/* CÁC TAB KHO CON: LỌC THEO LOGIC */}
-                    {WAREHOUSES.map(wh => (
-                        <Tabs.TabPane tab={<span style={{ color: wh.color }}>{wh.name}</span>} key={wh.code}>
+                    {visibleTabWarehouses.map(wh => (
+                        <Tabs.TabPane
+                            tab={
+                                <span style={{ color: wh.color || undefined }}>
+                                    {wh.name}
+                                    {wh.is_active === false && <Tag color="default" style={{ marginLeft: 6 }}>Ngừng dùng</Tag>}
+                                </span>
+                            }
+                            key={wh.code}
+                        >
                             <Table
                                 dataSource={getDataByWarehouse(wh.code)} // <--- LỌC DỮ LIỆU Ở ĐÂY
                                 columns={getStockColumns(wh.code)}
@@ -901,7 +998,7 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Ngày giao', dataIndex: 'delivery_date', render: (t: any) => dayjs(t).format('DD/MM/YYYY') },
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
-                                    title: 'Thao tác', render: (r: any) => (
+                                    title: 'Thao tác', render: (r: any) => canCreate && (
                                         <Popconfirm title="Xác nhận đủ hàng và xuất kho?" onConfirm={() => handleConfirmExport(r.id)}>
                                             <Button type="primary" danger size="small" icon={<CheckCircleOutlined />}>Xuất Kho</Button>
                                         </Popconfirm>
@@ -994,44 +1091,93 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Ngày tạo', dataIndex: 'created_at', render: (t: any) => dayjs(t).format('DD/MM/YY HH:mm') },
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
-                                    title: 'Thao tác', render: (r: any) => (
-                                        <Space>
-                                            {r.status === 'DRAFT' && (
-                                                <Button type="primary" size="small" icon={<CheckCircleOutlined />} onClick={() => openConfirmGiModal(r)}>Xác nhận xuất</Button>
-                                            )}
-                                            {canUpdate && <Button size="small" icon={<EditOutlined />} onClick={() => openEditGiModal(r)}>Sửa</Button>}
-                                            {r.status === 'CONFIRMED' && (
-                                                <Popconfirm title="Đã giao đến NCC thành công?" onConfirm={async () => {
-                                                    try {
-                                                        await api.post(`/inventory/goods-issue/${r.id}/delivered`);
-                                                        message.success('Đã xác nhận giao hàng!');
-                                                        fetchData();
-                                                    } catch (e: any) {
-                                                        message.error(e.response?.data?.message || 'Lỗi xác nhận');
-                                                    }
-                                                }}>
-                                                    <Button style={{backgroundColor:'#52c41a', color:'#fff'}} size="small" icon={<CarOutlined />}>Đã giao NCC</Button>
-                                                </Popconfirm>
-                                            )}
-                                            {canDelete && <Popconfirm
-                                                title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
-                                                okText="Xóa"
-                                                cancelText="Hủy"
-                                                okButtonProps={{ danger: true }}
-                                                onConfirm={async () => {
-                                                    try {
-                                                        await api.delete(`/inventory/goods-issue/${r.id}`);
-                                                        message.success('Đã xóa phiếu xuất kho thành công');
-                                                        fetchData();
-                                                    } catch (e: any) {
-                                                        message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
-                                                    }
-                                                }}
-                                            >
-                                                <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
-                                            </Popconfirm>}
-                                        </Space>
-                                    )
+                                    title: 'Thao tác', render: (r: any) => {
+                                        const parentBlockReason = getGiParentBlockReason(r);
+                                        const deleteBlockReason = getGoodsIssueDeleteBlockReason(r.status);
+                                        return (
+                                            <Space>
+                                                {canCreate && r.status === 'DRAFT' && (
+                                                    <Tooltip title={parentBlockReason || ''}>
+                                                        <Button
+                                                            type="primary"
+                                                            size="small"
+                                                            icon={<CheckCircleOutlined />}
+                                                            disabled={Boolean(parentBlockReason)}
+                                                            onClick={() => openConfirmGiModal(r)}
+                                                        >
+                                                            Xác nhận xuất
+                                                        </Button>
+                                                    </Tooltip>
+                                                )}
+                                                {canCreate && (
+                                                    <Tooltip title={parentBlockReason || ''}>
+                                                        <Button
+                                                            size="small"
+                                                            icon={<EditOutlined />}
+                                                            disabled={Boolean(parentBlockReason)}
+                                                            onClick={() => openEditGiModal(r)}
+                                                        >
+                                                            Sửa
+                                                        </Button>
+                                                    </Tooltip>
+                                                )}
+                                                {canCreate && r.status === 'CONFIRMED' && (
+                                                    parentBlockReason ? (
+                                                        <Tooltip title={parentBlockReason}>
+                                                            <Button size="small" icon={<CarOutlined />} disabled>Đã giao NCC</Button>
+                                                        </Tooltip>
+                                                    ) : (
+                                                        <Popconfirm title="Đã giao đến NCC thành công?" onConfirm={async () => {
+                                                            try {
+                                                                await api.post(`/inventory/goods-issue/${r.id}/delivered`);
+                                                                message.success('Đã xác nhận giao hàng!');
+                                                                fetchData();
+                                                            } catch (e: any) {
+                                                                message.error(e.response?.data?.message || 'Lỗi xác nhận');
+                                                            }
+                                                        }}>
+                                                            <Button style={{backgroundColor:'#52c41a', color:'#fff'}} size="small" icon={<CarOutlined />}>Đã giao NCC</Button>
+                                                        </Popconfirm>
+                                                    )
+                                                )}
+                                                {(canCreate || canCreateProduction || canCreatePurchase) && canCreateMaterialReturnForIssue(r.status, r.type || 'OUTSOURCING') && (
+                                                    <Button
+                                                        size="small"
+                                                        icon={<RollbackOutlined />}
+                                                        style={{ color: '#722ed1', borderColor: '#722ed1' }}
+                                                        onClick={() => setReturnIssueId(r.id)}
+                                                    >
+                                                        Hoàn NPL
+                                                    </Button>
+                                                )}
+                                                {canDelete && (
+                                                    deleteBlockReason ? (
+                                                        <Tooltip title={deleteBlockReason}>
+                                                            <Button size="small" danger icon={<DeleteOutlined />} disabled>Xóa</Button>
+                                                        </Tooltip>
+                                                    ) : (
+                                                        <Popconfirm
+                                                            title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
+                                                            okText="Xóa"
+                                                            cancelText="Hủy"
+                                                            okButtonProps={{ danger: true }}
+                                                            onConfirm={async () => {
+                                                                try {
+                                                                    await api.delete(`/inventory/goods-issue/${r.id}`);
+                                                                    message.success('Đã xóa phiếu xuất kho thành công');
+                                                                    fetchData();
+                                                                } catch (e: any) {
+                                                                    message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
+                                                                }
+                                                            }}
+                                                        >
+                                                            <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
+                                                        </Popconfirm>
+                                                    )
+                                                )}
+                                            </Space>
+                                        );
+                                    }
                                 }
                             ]}
                         />
@@ -1375,18 +1521,43 @@ const InventoryPage: React.FC = () => {
                                 {
                                     title: 'Thao tác', 
                                     width: 170,
-                                    render: (r: any) => (
-                                        <Space>
-                                            <Button type="primary" size="small" icon={<CheckCircleOutlined />} onClick={() => openConfirmReceiptModal(r)}>Nhập Kho</Button>
-                                            <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
-                                                <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
-                                            </Popconfirm>
-                                            <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
-                                        </Space>
-                                    )
+                                    render: (r: any) => {
+                                        const confirmBlockReason = getGoodsReceiptConfirmBlockReason(r.purchase_order?.status);
+                                        return (
+                                            <Space>
+                                                {canCreate && (
+                                                    <Tooltip title={confirmBlockReason || ''}>
+                                                        <Button
+                                                            type="primary"
+                                                            size="small"
+                                                            icon={<CheckCircleOutlined />}
+                                                            disabled={Boolean(confirmBlockReason)}
+                                                            onClick={() => openConfirmReceiptModal(r)}
+                                                        >
+                                                            Nhập Kho
+                                                        </Button>
+                                                    </Tooltip>
+                                                )}
+                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
+                                                    <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
+                                                </Popconfirm>}
+                                                <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
+                                            </Space>
+                                        );
+                                    }
                                 }
                             ]}
                         />
+                    </Tabs.TabPane>
+
+                    {/* TAB NHẬP LẠI HÀNG KHÁCH TRẢ */}
+                    <Tabs.TabPane tab={<span><RollbackOutlined /> Hàng Khách Trả <Badge count={pendingSalesReturnsCount} offset={[5, 0]} /></span>} key="SALES_RETURNS">
+                        <InventorySalesReturnsTab onSuccess={fetchData} onPendingCountChange={setPendingSalesReturnsCount} />
+                    </Tabs.TabPane>
+
+                    {/* TAB TRẢ HÀNG NCC / NHẬP HOÀN NPL */}
+                    <Tabs.TabPane tab={<span><RollbackOutlined /> Trả hàng NCC / Hoàn NPL <Badge count={pendingPurchaseReturnsCount} offset={[5, 0]} /></span>} key="PURCHASE_RETURNS">
+                        <PurchaseReturnListPanel mode="INVENTORY" onChanged={fetchData} onPendingCountChange={setPendingPurchaseReturnsCount} />
                     </Tabs.TabPane>
 
                     {/* TAB ĐƠN VỊ VẬN CHUYỂN */}
@@ -1425,8 +1596,8 @@ const InventoryPage: React.FC = () => {
                 <Form form={form} layout="vertical" onFinish={handleAdjust} initialValues={{ type: 'IMPORT', itemType: 'PRODUCT', warehouse: 'KHO_TP', quantity: 1 }}>
 
                     <Form.Item name="warehouse" label="Chọn Kho tác động" rules={[{ required: true }]}>
-                        <Select>
-                            {WAREHOUSES.map(w => <Option key={w.code} value={w.code}>{w.name}</Option>)}
+                        <Select showSearch optionFilterProp="children">
+                            {activeWarehouses.map(w => <Option key={w.code} value={w.code}>{w.code} - {w.name}</Option>)}
                         </Select>
                     </Form.Item>
 
@@ -1495,12 +1666,12 @@ const InventoryPage: React.FC = () => {
                     <Row gutter={16}>
                         <Col span={12}>
                             <Form.Item label="Từ Kho">
-                                <Input value={WAREHOUSES.find(w => w.code === transferTarget?.fromWh)?.name} disabled style={{ color: 'red', fontWeight: 'bold' }} />
+                                <Input value={warehouses.find(w => w.code === transferTarget?.fromWh)?.name || transferTarget?.fromWh} disabled style={{ color: 'red', fontWeight: 'bold' }} />
                             </Form.Item>
                         </Col>
                         <Col span={12}>
                             <Form.Item label="Đến Kho">
-                                <Input value={WAREHOUSES.find(w => w.code === transferTarget?.toWh)?.name} disabled style={{ color: 'green', fontWeight: 'bold' }} />
+                                <Input value={warehouses.find(w => w.code === transferTarget?.toWh)?.name || transferTarget?.toWh} disabled style={{ color: 'green', fontWeight: 'bold' }} />
                             </Form.Item>
                         </Col>
                     </Row>
@@ -1621,10 +1792,10 @@ const InventoryPage: React.FC = () => {
                         </Col>
                         <Col span={12}>
                             <Form.Item name="shipping_fee" label="Phí vận chuyển (VND)">
-                                <InputNumber
+                                <InputNumber<number | string>
                                     style={{ width: '100%' }}
                                     formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                    parser={value => value?.replace(/\$\s?|(,*)/g, '') as unknown as number}
+                                    parser={value => (value ?? '').replace(/\$\s?|,/g, '')}
                                     min={0}
                                 />
                             </Form.Item>
@@ -1832,11 +2003,13 @@ const InventoryPage: React.FC = () => {
                 okText="Lưu thay đổi"
                 cancelText="Hủy"
             >
+                {(!canViewPurchasing || purchaseLookupError) && <p>{purchaseLookupError || 'Cần quyền PURCHASE:view để tra cứu PO.'}</p>}
+                {(!canViewPlanning || planningLookupError) && <p>{planningLookupError || 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.'}</p>}
                 <Form form={editGiForm} layout="vertical">
                     <Row gutter={16}>
                         <Col span={8}>
                             <Form.Item name="pfo_id" label="Lệnh SX (PFO)">
-                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn Lệnh SX">
+                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn Lệnh SX" disabled={!canViewPlanning || !!planningLookupError || selectedGiForEdit?.status !== 'DRAFT'}>
                                     {productionPlans.map(p => {
                                         const custName = p.sales_order?.customer?.name || p.sales_order?.customer_name || '';
                                         return <Option key={p.id} value={p.id}>{p.code}{custName ? ` - ${custName}` : ''}</Option>;
@@ -1857,6 +2030,7 @@ const InventoryPage: React.FC = () => {
                                     allowClear 
                                     optionFilterProp="children" 
                                     placeholder="Chọn PO"
+                                    disabled={!canViewPurchasing || !!purchaseLookupError || selectedGiForEdit?.status !== 'DRAFT'}
                                     onChange={(val) => {
                                         if (val) {
                                             const po = purchaseOrders.find(p => p.id === val);
@@ -1885,7 +2059,7 @@ const InventoryPage: React.FC = () => {
                         </Col>
                         <Col span={8}>
                             <Form.Item name="supplier_id" label="Nhà Gia công (Mặc định)">
-                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn NGC">
+                                <Select showSearch allowClear optionFilterProp="children" placeholder="Chọn NGC" disabled={selectedGiForEdit?.status !== 'DRAFT'}>
                                     {suppliers.map(s => <Option key={s.id} value={s.id}>{s.name || s.supplier_name}</Option>)}
                                 </Select>
                             </Form.Item>
@@ -1989,6 +2163,14 @@ const InventoryPage: React.FC = () => {
                     }}
                 />
             )}
+
+            <CreatePurchaseReturnModal
+                open={Boolean(returnIssueId)}
+                returnType="OUTSOURCING_MATERIAL_RETURN"
+                goodsIssueId={returnIssueId}
+                onClose={() => setReturnIssueId(null)}
+                onSuccess={fetchData}
+            />
         </div>
     );
 };

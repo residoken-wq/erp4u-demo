@@ -1,15 +1,28 @@
 import { Public } from '../auth/public.decorator';
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException } from '@nestjs/common';
 import { SystemService } from './system.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm, AnyPerm, AuthOnly } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
+import { isSecretConfigKey } from '../common/tenancy/tenant-config.service';
 
 @Controller('system')
 @CorePackage()
 export class SystemController {
     constructor(private readonly s: SystemService) { }
+
+    @AnyPerm(['SYSTEM', 'view'], ['SYSTEM', 'update'])
+    @Get('setup-checklist')
+    getSetupChecklist() {
+        return this.s.getSetupChecklist();
+    }
+
+    @Perm('SYSTEM', 'update')
+    @Patch('setup-checklist/:step')
+    saveSetupConfirmation(@Param('step') step: string, @Body('done') done: unknown, @Req() req: { user: { id: number } }) {
+        return this.s.saveSetupConfirmation(step, done, req.user.id);
+    }
 
     @Perm('SYSTEM', 'view')
     @Get('smtp')
@@ -94,9 +107,13 @@ export class SystemController {
         return this.s.revokeApiToken(id);
     }
 
-    @Public()
+    @AuthOnly()
+    @UseGuards(JwtAuthGuard)
     @Get('config/:key')
     async getConfig(@Param('key') key: string) {
+        if (isSecretConfigKey(key)) {
+            throw new NotFoundException('Configuration not found');
+        }
         const val = await this.s.getValue(key);
         return { key, value: val };
     }

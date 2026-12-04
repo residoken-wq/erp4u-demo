@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 // src/components/products/ProductBOMTab.tsx
 
 import React, { useMemo } from 'react';
@@ -27,9 +28,11 @@ const calculateItemCost = (record: any): number | null => {
 };
 
 const ProductBOMTab: React.FC<ProductBOMTabProps> = ({ editingItem, boms, materials, fetchDetailData, setBoms }) => {
+    const canWriteProduct = usePermission('PRODUCT', 'update');
     const [bomForm] = Form.useForm();
 
     const handleSaveBOM = async (values: any) => {
+        if (!canWriteProduct) return;
         try {
             // Lấy ID cao nhất để tránh trùng lặp tạm thời
             const maxId = Math.max(0, ...boms.map(b => b.id || 0));
@@ -66,6 +69,7 @@ const ProductBOMTab: React.FC<ProductBOMTabProps> = ({ editingItem, boms, materi
     };
     
     const handleRemoveBOM = async (idToRemove: number) => {
+        if (!canWriteProduct) return;
         const updatedBoms = boms.filter(b => b.id !== idToRemove);
         setBoms(updatedBoms);
 
@@ -135,7 +139,7 @@ const ProductBOMTab: React.FC<ProductBOMTabProps> = ({ editingItem, boms, materi
         },
         // ----------------------------
         
-        { title: '', key: 'action', width: 70, align: 'center' as const, render: (r:any) => (<Popconfirm title="Xóa?" onConfirm={() => handleRemoveBOM(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>) },
+        { title: '', key: 'action', width: 70, align: 'center' as const, render: (r:any) => canWriteProduct && (<Popconfirm title="Xóa?" onConfirm={() => handleRemoveBOM(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>) },
     ];
 
     return (
@@ -150,7 +154,7 @@ const ProductBOMTab: React.FC<ProductBOMTabProps> = ({ editingItem, boms, materi
                             <Col span={12}><Form.Item name="quantity" label="Số lượng" rules={[{required:true}]}><InputNumber style={{width:'100%'}} min={0} /></Form.Item></Col>
                             <Col span={12}><Form.Item name="waste_percent" label="Hao hụt (%)"><InputNumber style={{width:'100%'}} min={0} max={100}/></Form.Item></Col>
                         </Row>
-                        <Button type="primary" htmlType="submit" block><PlusOutlined /> Thêm</Button>
+                        {canWriteProduct && <Button type="primary" htmlType="submit" block><PlusOutlined /> Thêm</Button>}
                     </Form>
                 </Card>
             </Col>

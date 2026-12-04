@@ -39,10 +39,14 @@ api.interceptors.response.use(
             // Token expired or invalid
             handleUnauthorized();
         }
-        if (error.response?.status === 402 && error.response?.data?.code === 'PACKAGE_REQUIRED') {
-            const pkgLabel = getPackageLabel(error.response?.data?.package);
+        if (error.response?.status === 402) {
+            const rawPkg = error.response?.data?.package || error.response?.data?.requiredPackage;
+            const pkgLabel = rawPkg ? getPackageLabel(rawPkg) : '';
+            const msg = pkgLabel
+                ? `Tính năng thuộc gói ${pkgLabel} chưa được kích hoạt. Liên hệ quản trị viên để nâng cấp.`
+                : (error.response?.data?.message || 'Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.');
             import('antd').then(({ message }) =>
-                message.warning(`Tính năng thuộc gói ${pkgLabel} chưa được kích hoạt. Liên hệ quản trị viên để nâng cấp.`)
+                message.warning(msg)
             );
         }
         if (error.response?.status === 403) {
@@ -50,7 +54,7 @@ api.interceptors.response.use(
             const now = Date.now();
             if (now - last403ToastTime > THROTTLE_403_MS) {
                 last403ToastTime = now;
-                const msg = error.response?.data?.message || 'Bạn không có quyền thực hiện thao tác này.';
+                const msg = error.response?.data?.message || 'Bạn không có quyền thực hiện thao tác này. Vui lòng liên hệ Quản trị viên tenant.';
                 import('antd').then(({ message }) => message.error(msg));
             }
         }

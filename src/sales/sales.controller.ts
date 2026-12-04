@@ -1,12 +1,13 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, Req, UseGuards, Res } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { RequirePermission, Perm } from '../auth/permissions.decorator';
+import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { PosCheckoutDto } from './dto/pos-checkout.dto';
 
 @Controller('sales')
 @RequiresPackage(PackageKey.SALES)
@@ -20,6 +21,14 @@ export class SalesController {
     // ============================================================
     // 1. CÁC API TĨNH (STATIC ROUTES) - ĐẶT LÊN ĐẦU ĐỂ TRÁNH CONFLICT
     // ============================================================
+
+    @Perm('SALES', 'create')
+    @Post('pos/checkout')
+    @RequirePermission('SALES', 'can_create')
+    posCheckout(@Body() body: PosCheckoutDto, @Req() req: any) {
+        const clientRequestId = (req.headers['x-client-request-id'] as string) || body.client_request_id;
+        return this.s.posCheckout(body, req.user, clientRequestId);
+    }
 
     @Perm('SALES', 'create')
     @Post('price-lists')
@@ -63,9 +72,9 @@ export class SalesController {
         });
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post('analytics/push-reminder')
-    @RequirePermission('SALES', 'can_view')
+    @RequirePermission('SALES', 'can_update')
     pushReminder(@Body() body: any) {
         return this.s.sendPushReminder(body);
     }
@@ -169,18 +178,25 @@ export class SalesController {
     @Put('delivery/:deliveryId')
     updateDelivery(@Param('deliveryId') deliveryId: number, @Body() b: any) { return this.s.updateDelivery(deliveryId, b); }
 
-    @Perm('SALES', 'view')
+    @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get(':code/payments')
     getPayments(@Param('code') code: string) { return this.s.getPaymentHistory(code); }
 
-    @Perm('SALES', 'view')
+    @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get(':code/payment-history')
     getPaymentHistory(@Param('code') code: string) { return this.s.getPaymentHistory(code); }
 
+    @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
+    @Get(':code/payment-summary')
+    getPaymentSummary(@Param('code') code: string) { return this.s.getPaymentSummary(code); }
+
     // --- EASYINVOICE APIS ---
-    @Perm('SALES', 'update')
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Post(':id/issue-vat-invoice')
-    @RequirePermission('SALES', 'can_update')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     issueVatInvoice(@Param('id') id: number, @Body() body?: { items?: any[] }) {
         return this.s.issueVatInvoice(Number(id), body);
     }
@@ -192,6 +208,13 @@ export class SalesController {
         return this.s.getVatInvoiceStatus(Number(id), ikey);
     }
 
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
+    @Post(':id/vat-invoice-status/sync')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
+    syncVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
+        return this.s.syncVatInvoiceStatus(Number(id), ikey);
+    }
+
     @Perm('SALES', 'view')
     @Get(':id/vat-invoice-preview')
     @RequirePermission('SALES', 'can_view')
@@ -199,16 +222,16 @@ export class SalesController {
         return this.s.previewVatInvoice(Number(id), ikey);
     }
 
-    @Perm('SALES', 'update')
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Post(':id/vat-invoice-email')
-    @RequirePermission('SALES', 'can_update')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     sendVatInvoiceEmail(@Param('id') id: number, @Body() body: { email: string; ikey?: string }) {
         return this.s.sendVatInvoiceEmail(Number(id), body.email, body.ikey);
     }
 
-    @Perm('SALES', 'update')
+    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Delete(':id/vat-invoice/:ikey')
-    @RequirePermission('SALES', 'can_update')
+    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     deleteDraftVatInvoice(@Param('id') id: number, @Param('ikey') ikey: string) {
         return this.s.deleteDraftVatInvoice(Number(id), ikey);
     }
@@ -287,6 +310,13 @@ export class SalesController {
     update(@Param('id') id: number, @Body() b: any) {
         return this.s.update(Number(id), b);
     }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/confirm')
+    confirmOrder(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+        return this.s.confirmOrder(id, req.user);
+    }
     // ------------------------------------------
 
     @Perm('SALES', 'create')
@@ -363,39 +393,51 @@ export class SalesController {
     @Get(':id/checklist')
     getChecklist(@Param('id') id: number) { return this.s.getChecklist(id); }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/init')
-    initChecklist(@Param('id') id: number, @Body() body: any) {
-        return this.s.initChecklist(id, body.status || 'QUOTATION');
+    @RequirePermission('SALES', 'can_update')
+    initChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
+        return this.s.initChecklist(id, status);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/toggle/:itemId')
-    toggleChecklistItem(@Param('id') id: number, @Param('itemId') itemId: number, @Body() body: any) {
-        return this.s.toggleChecklistItem(itemId, body.username);
+    @RequirePermission('SALES', 'can_update')
+    toggleChecklistItem(
+        @Param('id', ParseIntPipe) id: number,
+        @Param('itemId', ParseIntPipe) itemId: number,
+        @Req() req: any,
+    ) {
+        return this.s.toggleChecklistItem(id, itemId, req.user.username);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/add')
-    addChecklistItem(@Param('id') id: number, @Body() body: any) {
-        return this.s.addCustomChecklistItem(id, body.task_name, body.due_date);
+    @RequirePermission('SALES', 'can_update')
+    addChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
+        return this.s.addCustomChecklistItem(id, body?.task_name, body?.due_date);
     }
 
     @Perm('SALES', 'update')
     @Put(':id/checklist/:itemId/note')
-    updateChecklistNote(@Param('itemId') itemId: number, @Body() body: any) {
-        return this.s.updateChecklistItemNote(itemId, body.note);
+    updateChecklistNote(
+        @Param('id', ParseIntPipe) id: number,
+        @Param('itemId', ParseIntPipe) itemId: number,
+        @Body() body: any,
+    ) {
+        return this.s.updateChecklistItemNote(id, itemId, body.note);
     }
 
     @Perm('SALES', 'delete')
     @Delete(':id/checklist/:itemId')
-    deleteChecklistItem(@Param('itemId') itemId: number) {
-        return this.s.deleteChecklistItem(itemId);
+    deleteChecklistItem(@Param('id', ParseIntPipe) id: number, @Param('itemId', ParseIntPipe) itemId: number) {
+        return this.s.deleteChecklistItem(id, itemId);
     }
 
-    @Perm('SALES', 'view')
+    @Perm('SALES', 'update')
     @Post(':id/checklist/sync')
-    syncChecklist(@Param('id') id: number, @Body() body: any) {
-        return this.s.syncChecklistWithStatus(id, body.status);
+    @RequirePermission('SALES', 'can_update')
+    syncChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
+        return this.s.syncChecklistWithStatus(id, status);
     }
 }

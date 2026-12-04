@@ -1,3 +1,4 @@
+import { PaymentStatus } from './payment-status';
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, OneToMany, ManyToOne, JoinColumn, UpdateDateColumn, Generated } from 'typeorm';
 import { SalesOrderItem } from './sales-order-item.entity';
 import { Customer } from '../customers/customer.entity';
@@ -18,11 +19,7 @@ export enum SalesOrderStatus {
   CANCELLED = 'CANCELLED'
 }
 
-export enum PaymentStatus {
-  UNPAID = 'UNPAID',
-  PARTIAL_PAID = 'PARTIAL_PAID',
-  PAID = 'PAID'
-}
+export { PaymentStatus } from './payment-status';
 
 export interface VatInvoiceItem {
   sku?: string;
@@ -179,4 +176,13 @@ export class SalesOrder {
 
   // --- PORTAL VIEW LOGS ---
   @Column('jsonb', { nullable: true }) portal_view_logs: any;
+
+  @Column('timestamptz', { nullable: true })
+  confirmed_at: Date | null;
+
+  @Column('integer', { nullable: true })
+  confirmed_by_id: number | null;
+
+  @Column('text', { nullable: true })
+  confirmed_by_name: string | null;
 }

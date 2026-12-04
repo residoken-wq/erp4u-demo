@@ -1,3 +1,4 @@
+import { saveCarrierDelivery } from '../delivery-export-status';
 import { Injectable, Logger, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -5,7 +6,7 @@ import axios from 'axios';
 import * as crypto from 'crypto';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
-import { SalesOrder } from '../../sales/sales-order.entity';
+import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
 import { DemoModeService } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
@@ -252,6 +253,16 @@ export const normalizeLalamoveServiceType = (serviceType?: string): string => {
 @Injectable()
 export class LalamoveService {
     private readonly logger = new Logger(LalamoveService.name);
+
+    private getExportProgress(status?: string) {
+        switch (status) {
+            case 'PICKED_UP':
+            case 'ON_GOING': return 'DELIVERING';
+            case 'COMPLETED': return 'COMPLETED';
+            default: return undefined;
+        }
+    }
+
 
     constructor(
         @InjectRepository(SystemConfig)
@@ -737,6 +748,10 @@ export class LalamoveService {
             throw new NotFoundException(`Không tìm thấy phiếu xuất kho #${deliveryId}`);
         }
 
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy, không thể tạo vận đơn hoặc thêm phí ưu tiên.');
+        }
+
         const config = await this.getConfig();
 
         // 1. Chuẩn bị tọa độ điểm lấy (Kho ERP4U)
@@ -861,7 +876,7 @@ export class LalamoveService {
                 },
             };
 
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, this.getExportProgress(orderData.status));
 
             return {
                 success: true,
@@ -920,7 +935,7 @@ export class LalamoveService {
             },
         };
 
-        await this.deliveryRepo.save(delivery);
+        await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
 
         return {
             success: true,
@@ -936,6 +951,30 @@ export class LalamoveService {
     /**
      * Xem thông tin đơn hàng & Trạng thái: GET /v3/orders/{orderId}
      */
+    private async getDeliveryTrackingCode(deliveryId: number) {
+        const delivery = await this.deliveryRepo.findOne({
+            where: { id: deliveryId },
+            relations: ['sales_order'],
+        });
+        if (!delivery) throw new NotFoundException('Không tìm thấy phiếu xuất kho.');
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy.');
+        }
+        if (!delivery.tracking_code) throw new NotFoundException('Không tìm thấy mã đơn Lalamove.');
+        return delivery.tracking_code;
+    }
+
+    async getDeliveryOrderDetails(deliveryId: number, orderId: string) {
+        const trackingCode = await this.getDeliveryTrackingCode(deliveryId);
+        if (trackingCode !== orderId) throw new NotFoundException('Không tìm thấy mã đơn Lalamove.');
+        return this.getOrderDetails(orderId);
+    }
+
+    async getDeliveryDriverDetails(deliveryId: number, driverId: string) {
+        const trackingCode = await this.getDeliveryTrackingCode(deliveryId);
+        return this.getDriverDetails(trackingCode, driverId);
+    }
+
     async getOrderDetails(orderId: string) {
         const config = await this.getConfig();
         if (!config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
@@ -994,9 +1033,13 @@ export class LalamoveService {
      * Thêm tiền tip / Phí ưu tiên: POST /v3/orders/{orderId}/priority-fee
      */
     async addPriorityFee(deliveryId: number, priorityFee: number) {
-        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId } });
+        const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId }, relations: ['sales_order'] });
         if (!delivery || !delivery.tracking_code) {
             throw new NotFoundException('Phiếu xuất kho chưa có mã đơn Lalamove');
+        }
+
+        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+            throw new BadRequestException('Đơn bán đã hủy, không thể tạo vận đơn hoặc thêm phí ưu tiên.');
         }
 
         const config = await this.getConfig();
@@ -1041,7 +1084,7 @@ export class LalamoveService {
             if (delivery.shipping_metadata?.lalamove) {
                 delivery.shipping_metadata.lalamove.status = 'CANCELED';
             }
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
             return { success: true, message: 'Đã hủy cuốc xe Lalamove thành công (Chế độ Demo)' };
         }
 
@@ -1054,7 +1097,7 @@ export class LalamoveService {
             if (delivery.shipping_metadata?.lalamove) {
                 delivery.shipping_metadata.lalamove.status = 'CANCELED';
             }
-            await this.deliveryRepo.save(delivery);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
 
             return { success: true, message: 'Đã hủy cuốc xe Lalamove thành công' };
         } catch (e: any) {
@@ -1168,14 +1211,16 @@ export class LalamoveService {
 
         // 1. Đơn demo mô phỏng
         if (!config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
-            if (delivery.shipping_status_text === 'ASSIGNING_DRIVER') {
+            if (delivery.shipping_status_text === 'ASSIGNING_DRIVER' && delivery.sales_order?.status !== SalesOrderStatus.CANCELLED) {
                 delivery.shipping_status_text = 'COMPLETED';
-                delivery.status = 'COMPLETED';
             }
             if (!delivery.shipping_cost || Number(delivery.shipping_cost) === 0) {
                 delivery.shipping_cost = 180000;
             }
-            await this.deliveryRepo.save(delivery);
+            const mockReportedStatus = delivery.sales_order?.status === SalesOrderStatus.CANCELLED
+                ? undefined
+                : this.getExportProgress(delivery.shipping_status_text);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, mockReportedStatus);
             return {
                 success: true,
                 is_mock: true,
@@ -1238,20 +1283,16 @@ export class LalamoveService {
                 }
             }
 
-            // Tự động cập nhật trạng thái phiếu xuất kho
-            if (orderData.status === 'COMPLETED') {
-                delivery.status = 'COMPLETED';
-            } else if (orderData.status === 'PICKED_UP' || orderData.status === 'ON_GOING') {
-                delivery.status = 'SHIPPED';
-            }
-
             metadata.syncedAt = new Date().toISOString();
             delivery.shipping_metadata = {
                 ...(delivery.shipping_metadata || {}),
                 lalamove: metadata,
             };
 
-            await this.deliveryRepo.save(delivery);
+            const reportedStatus = delivery.sales_order?.status === SalesOrderStatus.CANCELLED
+                ? undefined
+                : this.getExportProgress(delivery.shipping_status_text);
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, reportedStatus);
 
             return {
                 success: true,
@@ -1325,7 +1366,6 @@ export class LalamoveService {
 
         // Tự động chuyển trạng thái phiếu xuất kho
         if (orderData.status === 'COMPLETED') {
-            delivery.status = 'COMPLETED';
             // Nếu chưa có cước phí đầy đủ từ webhook, chủ động truy vấn getOrderDetails để chốt cước chính xác
             if (!finalFee || finalFee <= 0) {
                 try {
@@ -1349,8 +1389,6 @@ export class LalamoveService {
                     this.logger.warn(`Could not fetch full order details in webhook for ${orderId}: ${e.message}`);
                 }
             }
-        } else if (orderData.status === 'PICKED_UP' || orderData.status === 'ON_GOING') {
-            delivery.status = 'SHIPPED';
         }
 
         metadata.lastWebhookAt = new Date().toISOString();
@@ -1359,7 +1397,7 @@ export class LalamoveService {
             lalamove: metadata,
         };
 
-        await this.deliveryRepo.save(delivery);
+        await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, this.getExportProgress(delivery.shipping_status_text));
 
         return {
             success: true,

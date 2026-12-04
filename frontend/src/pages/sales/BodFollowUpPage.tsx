@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import isBetween from 'dayjs/plugin/isBetween';
 import RichTextEditor from '../../components/common/RichTextEditor';
@@ -23,6 +24,9 @@ export default function BodFollowUpPage() {
     const isMobile = useMobile();
     const [ordersData, setOrdersData] = useState<any[]>([]);
     const [leadsData, setLeadsData] = useState<any[]>([]);
+    const canUpdate = usePermission('SALES', 'update');
+    const canViewPlanning = usePermission('PRODUCTION', 'view');
+    const [planningError, setPlanningError] = useState('');
     const [pfos, setPfos] = useState<any[]>([]);
 
     const [loadingPfo, setLoadingPfo] = useState(false);
@@ -75,16 +79,8 @@ export default function BodFollowUpPage() {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [resSales, resCust, resPfos] = await Promise.all([
-                api.get('/sales').catch(() => ({ data: [] })),
-                api.get('/customers').catch(() => ({ data: [] })),
-                api.get('/planning').catch(() => ({ data: [] }))
-            ]);
-
+            const resSales = await api.get('/sales');
             const salesArr = Array.isArray(resSales.data) ? resSales.data : [];
-            const custArr = Array.isArray(resCust.data) ? resCust.data : [];
-            const pfosArr = Array.isArray(resPfos.data) ? resPfos.data : [];
-            setPfos(pfosArr);
 
             // Orders Tab Data
             const activeOrders = salesArr.filter(o => VALID_STATUSES.includes(o.status));
@@ -107,6 +103,19 @@ export default function BodFollowUpPage() {
     useEffect(() => {
         fetchData();
     }, []);
+
+    useEffect(() => {
+        setPfos([]);
+        setPlanningError('');
+        if (!canViewPlanning) return;
+        let active = true;
+        api.get('/planning').then(({ data }) => {
+            if (active) setPfos(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setPlanningError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để xem lệnh sản xuất.' : 'Lỗi tải lệnh sản xuất.');
+        });
+        return () => { active = false; };
+    }, [canViewPlanning]);
 
     const filterByDateAndSearch = (list: any[]) => {
         let filtered = list;
@@ -158,6 +167,7 @@ export default function BodFollowUpPage() {
     };
 
     const handleOpenEdit = (order: any, colKey: FollowUpKey) => {
+        if (!canUpdate) return;
         if (!checkPermissionForCol(colKey)) {
             message.warning('Bạn không có quyền cập nhật mục này!');
             return;
@@ -170,7 +180,7 @@ export default function BodFollowUpPage() {
 
         if (['npl', 'production'].includes(colKey)) {
             const relatedPfo = pfos.find((p: any) => p.sales_order_id === order.id || p.sales_order_code === order.order_code);
-            if (relatedPfo) {
+            if (canViewPlanning && relatedPfo) {
                 setLoadingPfo(true);
                 Promise.all([
                     api.get(`/planning/pfo/${relatedPfo.id}`).catch(() => ({ data: null })),
@@ -234,6 +244,7 @@ export default function BodFollowUpPage() {
     };
 
     const handleSaveFollowUp = async (values: any) => {
+        if (!canUpdate) return;
         if (!currentOrder) return;
         try {
             const currentFup = currentOrder.bod_follow_up || {};
@@ -294,7 +305,7 @@ export default function BodFollowUpPage() {
         const plainText = noteStr.replace(/<[^>]*>?/gm, '').substring(0, 50) + (noteStr.length > 50 ? '...' : '');
 
         return (
-            <div style={{ minHeight: 40, cursor: 'pointer' }} onClick={() => handleOpenEdit(order, key)}>
+            <div style={{ minHeight: 40, cursor: canUpdate ? 'pointer' : undefined }} onClick={canUpdate ? () => handleOpenEdit(order, key) : undefined}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div style={{ flex: 1 }}>
                         {cbs}
@@ -772,7 +783,7 @@ export default function BodFollowUpPage() {
                 width={isMobile ? '100%' : 700}
                 open={drawerOpen}
                 onClose={() => setDrawerOpen(false)}
-                extra={<Button type="primary" onClick={() => form.submit()}>Lưu thông tin</Button>}
+                extra={canUpdate && <Button type="primary" onClick={() => form.submit()}>Lưu thông tin</Button>}
                 destroyOnClose
             >
                 <Form form={form} layout="vertical" onFinish={handleSaveFollowUp}>
@@ -829,6 +840,9 @@ export default function BodFollowUpPage() {
                     </Form.Item>
                 </Form>
 
+                {(currentColumn === 'npl' || currentColumn === 'production') && (!canViewPlanning || planningError) && (
+                    <p>{planningError || 'Cần quyền PRODUCTION:view để xem lệnh sản xuất.'}</p>
+                )}
                 {/* Phần hiển thị chi tiết PFO nếu có */}
                 {(currentColumn === 'npl' || currentColumn === 'production') && loadingPfo && (
                     <div style={{ textAlign: 'center', marginTop: 24 }}><Typography.Text type="secondary">Đang tải dữ liệu từ Lệnh SX...</Typography.Text></div>

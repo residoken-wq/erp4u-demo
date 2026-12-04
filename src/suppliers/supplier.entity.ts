@@ -1,5 +1,5 @@
 import { EncryptionTransformer } from '../common/encryption/encryption.transformer';
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, OneToMany, UpdateDateColumn } from 'typeorm';
+import { Check, Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, OneToMany, UpdateDateColumn } from 'typeorm';
 import { SupplierMaterial } from './supplier-material.entity';
 import { SupplierContact } from './supplier-contact.entity';
 import { ProductRouting } from '../products/product-routing.entity'; // Import
@@ -14,6 +14,7 @@ export enum SupplierType {
 }
 
 @Entity('suppliers')
+@Check('CHK_suppliers_credit_balance_nonneg', `"credit_balance" >= 0`)
 export class Supplier {
   @PrimaryGeneratedColumn()
   id: number;
@@ -61,4 +62,7 @@ export class Supplier {
 
   @CreateDateColumn() created_at: Date;
   @UpdateDateColumn() updated_at: Date;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  credit_balance: number;
 }

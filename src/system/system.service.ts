@@ -1,6 +1,8 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
+import { Product } from '../products/product.entity';
+import { MaterialsService } from '../materials/materials.service';
 import { SystemConfig } from './system-config.entity';
 import { ApiToken } from './entities/api-token.entity';
 import { ActivityLog } from './entities/activity-log.entity';
@@ -96,6 +98,9 @@ export const DEFAULT_SO_PROJECT_TEMPLATE = [
     }
 ];
 
+const SETUP_MANUAL_STEPS = ['users', 'warehouses', 'openingStock', 'smtp'] as const;
+type SetupManualStep = typeof SETUP_MANUAL_STEPS[number];
+
 @Injectable()
 export class SystemService {
     constructor(
@@ -105,6 +110,7 @@ export class SystemService {
         @InjectRepository(ContractTemplate) private templateRepo: Repository<ContractTemplate>,
         @InjectRepository(EmailTemplate) private emailTemplateRepo: Repository<EmailTemplate>,
         private emailService: EmailService,
+        private readonly materialsService: MaterialsService,
         @Optional() private readonly tenantConfigService?: TenantConfigService,
     ) { }
 
@@ -131,6 +137,50 @@ export class SystemService {
             if (description) config.description = description;
         }
         return this.configRepo.save(config);
+    }
+
+    async getSetupChecklist() {
+        const manager = this.configRepo.manager;
+        const [name, address, hasProduct, hasMaterial, ...manual] = await Promise.all([
+            this.getValue('COMPANY_NAME'),
+            this.getValue('COMPANY_ADDRESS'),
+            manager.getRepository(Product).exists(),
+            this.materialsService.hasMaterials(),
+            ...SETUP_MANUAL_STEPS.map(step => this.getSetupConfirmation(step)),
+        ]);
+        return {
+            company: Boolean(name?.trim() && address?.trim()),
+            catalog: hasProduct && hasMaterial,
+            confirmations: Object.fromEntries(SETUP_MANUAL_STEPS.map((step, i) => [step, manual[i]])),
+        };
+    }
+
+    private async getSetupConfirmation(step: SetupManualStep) {
+        const entry = await this.configRepo.findOneBy({ key: `SETUP_CHECKLIST_${step}` });
+        if (!entry?.value) return null;
+        try {
+            const value = JSON.parse(entry.value);
+            if (typeof value?.done === 'boolean' && typeof value.updatedAt === 'string') {
+                return { done: value.done, updatedAt: value.updatedAt, updatedBy: value.updatedBy };
+            }
+        } catch {
+            // An invalid stored value cannot prove completion.
+        }
+        return null;
+    }
+
+    async saveSetupConfirmation(step: string, done: unknown, userId: number) {
+        const key = SETUP_MANUAL_STEPS.find(candidate => candidate === step);
+        if (!key || typeof done !== 'boolean') {
+            throw new BadRequestException('Bước triển khai hoặc trạng thái không hợp lệ');
+        }
+        const confirmation = { done, updatedAt: new Date().toISOString(), updatedBy: userId };
+        await this.configRepo.upsert({
+            key: `SETUP_CHECKLIST_${key}`,
+            value: JSON.stringify(confirmation),
+            description: 'Xác nhận bước trong checklist triển khai',
+        }, ['key']);
+        return confirmation;
     }
 
     // --- SMTP CONFIG HELPER ---
@@ -247,8 +297,9 @@ export class SystemService {
     }
 
     // --- ACTIVITY LOGGING ---
-    async logAction(module: string, action: string, description: string, userId?: number, username?: string, entityId?: string, details?: any, metadata?: any, fullName?: string) {
-        const log = this.logRepo.create({
+    async logAction(module: string, action: string, description: string, userId?: number, username?: string, entityId?: string, details?: any, metadata?: any, fullName?: string, manager?: EntityManager) {
+        const logs = manager?.getRepository(ActivityLog) ?? this.logRepo;
+        const log = logs.create({
             module,
             action,
             description,
@@ -259,7 +310,7 @@ export class SystemService {
             details,
             metadata
         });
-        return this.logRepo.save(log);
+        return logs.save(log);
     }
 
     async getLogs(limit: number = 100) {

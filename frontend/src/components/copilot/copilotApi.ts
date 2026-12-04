@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PackageKey } from '../../config/packages.ts';
+import { PackageKey } from '../../config/packages.ts';
 import { handleUnauthorized } from '../../utils/authSession.ts';
 
 export function getApiBaseUrl(overrideUrl?: string): string {
@@ -85,6 +85,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   AI_NOT_CONFIGURED: 'AI chưa được cấu hình, liên hệ quản trị viên',
   AI_KEY_MISSING: 'Chưa cấu hình API key AI, liên hệ quản trị viên',
   PACKAGE_NOT_ENABLED: 'Gói tính năng AI chưa được kích hoạt trên hệ thống',
+  OCR_DISABLED: 'Tính năng đọc ảnh/PDF bằng AI (OCR) đã bị tắt bởi quản trị viên',
+  VOICE_DISABLED: 'Tính năng nhập giọng nói đã bị tắt bởi quản trị viên',
   FORBIDDEN: 'Bạn không có quyền thực hiện yêu cầu này',
   INTERNAL: 'Lỗi xử lý từ hệ thống AI, vui lòng thử lại sau',
 };
@@ -345,22 +347,22 @@ export function parseSseBuffer(buffer: string): { events: CopilotSseEvent[]; rem
  * dựa theo danh sách gói tính năng đang bật (SALES, INVENTORY, PRODUCTION, FINANCE, HR).
  * Luôn trả về 2 - 4 câu hỏi.
  */
-export function getSuggestedQuestions(isPackageEnabled: (pkg: PackageKey | string) => boolean): string[] {
+export function getSuggestedQuestions(isPackageEnabled: (pkg: PackageKey) => boolean): string[] {
   const suggestions: string[] = [];
 
-  if (isPackageEnabled('SALES')) {
+  if (isPackageEnabled(PackageKey.SALES)) {
     suggestions.push('Doanh thu và khách hàng công nợ cao nhất tháng này?');
   }
-  if (isPackageEnabled('INVENTORY')) {
+  if (isPackageEnabled(PackageKey.INVENTORY)) {
     suggestions.push('Những sản phẩm hay nguyên vật liệu nào sắp hết hàng?');
   }
-  if (isPackageEnabled('PRODUCTION')) {
+  if (isPackageEnabled(PackageKey.PRODUCTION)) {
     suggestions.push('Tiến độ và các lệnh sản xuất nào đang trễ hạn?');
   }
-  if (isPackageEnabled('FINANCE')) {
+  if (isPackageEnabled(PackageKey.FINANCE)) {
     suggestions.push('Tổng hợp thu chi và dòng tiền tháng này?');
   }
-  if (isPackageEnabled('HR')) {
+  if (isPackageEnabled(PackageKey.HR)) {
     suggestions.push('Thống kê tổng số lượng nhân sự và tình hình chấm công?');
   }
 

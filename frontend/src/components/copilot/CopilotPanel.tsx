@@ -35,9 +35,20 @@ import { getVoiceConfig, VoiceConfig } from './voice/voiceApi';
 import {
   isBrowserSpeechSupported,
   isMediaRecorderSupported,
+  resolveVoiceButtonState,
 } from './voice/voiceStateMachine';
-import { uploadScanDocument } from '../documents/documentScanApi';
-import { validateScanFile } from '../documents/documentScanTransformers';
+import {
+  uploadScanDocument,
+  getDocumentOcrConfig,
+  DocumentOcrConfig,
+} from '../documents/documentScanApi';
+import {
+  validateScanFile,
+  resolveDocumentScanState,
+  evaluateSelectedScanFile,
+  hasUserGivenOcrConsent,
+} from '../documents/documentScanTransformers';
+import OcrConsentModal from '../documents/OcrConsentModal';
 import { API_URL } from '../../config';
 import useMobile from '../../hooks/useMobile';
 import { useEntitlements } from '../../hooks/useEntitlements';
@@ -88,6 +99,10 @@ export const CopilotPanel: React.FC = () => {
   const [voiceConfig, setVoiceConfig] = useState<VoiceConfig | null>(null);
   const [hasVoiceInput, setHasVoiceInput] = useState<boolean>(false);
   const [consentModalOpen, setConsentModalOpen] = useState<boolean>(false);
+  const [ocrConfig, setOcrConfig] = useState<DocumentOcrConfig | null>(null);
+  const [ocrConfigLoading, setOcrConfigLoading] = useState<boolean>(false);
+  const [ocrConsentModalOpen, setOcrConsentModalOpen] = useState<boolean>(false);
+  const [pendingScanFile, setPendingScanFile] = useState<File | null>(null);
   const textareaRef = useRef<any>(null);
 
   const streamCoordinatorRef = useRef(new StreamCoordinator());
@@ -134,7 +149,12 @@ export const CopilotPanel: React.FC = () => {
       loadConversations();
       getVoiceConfig(API_URL)
         .then((cfg) => setVoiceConfig(cfg))
-        .catch(() => setVoiceConfig({ enabled: false, provider: 'gemini', max_seconds: 60 }));
+        .catch(() => setVoiceConfig({ enabled: false, provider: 'gemini', max_seconds: 60, available: false }));
+      setOcrConfigLoading(true);
+      getDocumentOcrConfig()
+        .then((cfg) => setOcrConfig(cfg))
+        .catch(() => setOcrConfig({ enabled: false, xml_local_enabled: false, available: false }))
+        .finally(() => setOcrConfigLoading(false));
     }
   }, [open]);
 
@@ -189,7 +209,7 @@ export const CopilotPanel: React.FC = () => {
     effectiveProvider === 'browser' ? browserSpeech.seconds : recorder.seconds;
 
   const handleStartVoice = () => {
-    if (isStreaming || uploadingScan) return;
+    if (isStreaming || uploadingScan || !canUseVoice) return;
 
     if (wasPermissionDeniedInSession()) {
       antdMessage.warning(
@@ -240,9 +260,20 @@ export const CopilotPanel: React.FC = () => {
   }, [isVoiceRecording]);
 
   // Can use voice: enabled and supported
-  const canUseVoice = Boolean(
-    voiceConfig?.enabled && (isMediaRecorderSupported() || isBrowserSpeechSupported()),
-  );
+  const voiceButtonState = resolveVoiceButtonState({
+    config: voiceConfig,
+    loading: false,
+    mode: 'copilot',
+    isBrowserSpeechSupported: isBrowserSpeechSupported(),
+    isMediaRecorderSupported: isMediaRecorderSupported(),
+    isListening: isVoiceRecording,
+  });
+  const canUseVoice = voiceButtonState.visible && !voiceButtonState.disabled;
+
+  const scanState = resolveDocumentScanState(ocrConfig, {
+    loading: ocrConfigLoading,
+    isMobile,
+  });
 
   // Load active conversation details with fast-switching race condition prevention
   const selectConversation = async (id: string) => {
@@ -337,13 +368,7 @@ export const CopilotPanel: React.FC = () => {
     setOpen(false);
   };
 
-  const handleFileUpload = async (file: File) => {
-    const validation = validateScanFile(file);
-    if (!validation.valid) {
-      antdMessage.error(validation.error);
-      return;
-    }
-
+  const uploadValidatedScanFile = async (file: File) => {
     setUploadingScan(true);
     try {
       const scanResult = await uploadScanDocument(file, 'auto');
@@ -361,6 +386,33 @@ export const CopilotPanel: React.FC = () => {
     } finally {
       setUploadingScan(false);
     }
+  };
+
+  const handleFileUpload = async (file: File) => {
+    const validation = validateScanFile(file);
+    if (!validation.valid) {
+      antdMessage.error(validation.error);
+      return;
+    }
+
+    let activeOcrConfig = ocrConfig;
+    if (!activeOcrConfig) {
+      activeOcrConfig = await getDocumentOcrConfig();
+      setOcrConfig(activeOcrConfig);
+    }
+
+    const decision = evaluateSelectedScanFile(file, activeOcrConfig, hasUserGivenOcrConsent());
+    if (decision.action === 'block') {
+      antdMessage.warning(decision.message || 'Tính năng đọc ảnh/PDF bằng AI (OCR) đang tắt.');
+      return;
+    }
+    if (decision.action === 'require_consent') {
+      setPendingScanFile(file);
+      setOcrConsentModalOpen(true);
+      return;
+    }
+
+    await uploadValidatedScanFile(file);
   };
 
   const handleSend = async (customMessage?: string) => {
@@ -598,6 +650,7 @@ export const CopilotPanel: React.FC = () => {
             position: 'relative',
           }}
           onDragOver={(e) => {
+            if (!scanState.visible || scanState.disabled) return;
             e.preventDefault();
             setIsDragging(true);
           }}
@@ -609,6 +662,7 @@ export const CopilotPanel: React.FC = () => {
           onDrop={(e) => {
             e.preventDefault();
             setIsDragging(false);
+            if (!scanState.visible || scanState.disabled) return;
             const file = e.dataTransfer.files?.[0];
             if (file) {
               handleFileUpload(file);
@@ -638,7 +692,9 @@ export const CopilotPanel: React.FC = () => {
                 Kéo thả file chứng từ vào đây
               </Text>
               <Text style={{ color: '#cbd5e1', fontSize: 12, marginTop: 4 }}>
-                Hỗ trợ ảnh JPEG/PNG, PDF (≤ 5 trang), XML TT78 (tối đa 10 MB)
+                {scanState.ocrEnabled
+                  ? 'Hỗ trợ ảnh JPEG/PNG, PDF (≤ 5 trang), XML TT78 (tối đa 10 MB)'
+                  : 'OCR ảnh/PDF đang tắt — chỉ hỗ trợ file XML TT78 (tối đa 10 MB)'}
               </Text>
             </div>
           )}
@@ -730,26 +786,32 @@ export const CopilotPanel: React.FC = () => {
                 )}
 
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    style={{ display: 'none' }}
-                    accept="image/*,application/pdf,.xml"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleFileUpload(file);
-                      e.target.value = '';
-                    }}
-                  />
-                  <Tooltip title="Đính kèm chứng từ (Ảnh, PDF, XML)">
-                    <Button
-                      type="text"
-                      icon={uploadingScan ? <LoadingOutlined /> : <PaperClipOutlined />}
-                      disabled={uploadingScan || isStreaming}
-                      onClick={() => fileInputRef.current?.click()}
-                      style={{ height: 32, borderRadius: 8, color: '#64748b' }}
-                    />
-                  </Tooltip>
+                  {scanState.visible && (
+                    <>
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        style={{ display: 'none' }}
+                        accept={scanState.accept}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleFileUpload(file);
+                          e.target.value = '';
+                        }}
+                      />
+                      <Tooltip title={scanState.tooltip}>
+                        <span style={{ display: 'inline-block' }}>
+                          <Button
+                            type="text"
+                            icon={uploadingScan ? <LoadingOutlined /> : <PaperClipOutlined />}
+                            disabled={uploadingScan || isStreaming || scanState.disabled}
+                            onClick={() => fileInputRef.current?.click()}
+                            style={{ height: 32, borderRadius: 8, color: '#64748b' }}
+                          />
+                        </span>
+                      </Tooltip>
+                    </>
+                  )}
                   {canUseVoice && (
                     <Tooltip title={isVoiceRecording ? 'Đang ghi âm...' : 'Nhập bằng giọng nói (Micro)'}>
                       <Button
@@ -844,6 +906,7 @@ export const CopilotPanel: React.FC = () => {
       <VoiceConsentModal
         open={consentModalOpen}
         provider={effectiveProvider}
+        consentNotice={voiceButtonState.consentNotice}
         onConsent={() => {
           setConsentModalOpen(false);
           if (effectiveProvider === 'browser') {
@@ -853,6 +916,24 @@ export const CopilotPanel: React.FC = () => {
           }
         }}
         onCancel={() => setConsentModalOpen(false)}
+      />
+
+      {/* OCR Consent Modal */}
+      <OcrConsentModal
+        open={ocrConsentModalOpen}
+        consentNotice={scanState.consentNotice}
+        onConsent={() => {
+          setOcrConsentModalOpen(false);
+          const fileToUpload = pendingScanFile;
+          setPendingScanFile(null);
+          if (fileToUpload) {
+            uploadValidatedScanFile(fileToUpload);
+          }
+        }}
+        onCancel={() => {
+          setOcrConsentModalOpen(false);
+          setPendingScanFile(null);
+        }}
       />
 
       <style>{`

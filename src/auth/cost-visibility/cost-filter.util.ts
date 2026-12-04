@@ -140,8 +140,23 @@ export function sanitizeWritePayload(
     costKeys?: readonly string[] | string[];
     purchaseKeys?: readonly string[] | string[];
   },
+  seen = new WeakSet<object>(),
 ): void {
   if (!body || typeof body !== 'object') return;
+  if (body instanceof Date || (typeof Buffer !== 'undefined' && Buffer.isBuffer(body))) {
+    return;
+  }
+  if (seen.has(body)) return;
+  seen.add(body);
+
+  if (Array.isArray(body)) {
+    for (const item of body) {
+      if (item && typeof item === 'object') {
+        sanitizeWritePayload(item, options, seen);
+      }
+    }
+    return;
+  }
 
   const { canViewCost, canViewPurchaseCost = canViewCost } = options;
   const costKeys = options.costKeys || ['cost_price', 'profit_margin', 'new_cost_price'];
@@ -163,6 +178,13 @@ export function sanitizeWritePayload(
       if (key in body) {
         delete body[key];
       }
+    }
+  }
+
+  for (const key of Object.keys(body)) {
+    const val = body[key];
+    if (val && typeof val === 'object') {
+      sanitizeWritePayload(val, options, seen);
     }
   }
 }

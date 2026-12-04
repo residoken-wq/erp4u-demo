@@ -5,6 +5,7 @@ import * as request from 'supertest';
 import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
+import { SalesService } from '../../sales/sales.service';
 import { AppModule } from '../../app.module';
 import { buildDataSourceOptions } from '../../database/data-source';
 import {
@@ -148,7 +149,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     // User 5: user_production (Group 5 - Sản xuất)
     // User 6: user_accounting (Group 6 - Kế toán)
     // User 7: user_hr (Group 7 - Nhân sự)
-    // User 8: admin (Superadmin with username === 'admin', Group 1)
+    // User 8: admin (thuộc Group 1 Quản trị, quyền đến từ nhóm, không theo tên)
     const usersData = [
       { id: 1, username: 'user_admin', groupId: 1, name: 'Quản trị viên' },
       { id: 2, username: 'user_sales', groupId: 2, name: 'Nhân viên kinh doanh' },
@@ -187,7 +188,12 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     await adminDs.query(
       `INSERT INTO "tenant_matrix"."employees" ("id", "user_id", "full_name", "base_salary", "is_active") VALUES
        (401, 7, 'Nhan vien Matrix HR', 15000000, true),
-       (402, 1, 'Quan tri vien HR', 20000000, true)
+       (402, 1, 'Quan tri vien HR', 20000000, true),
+       (403, 2, 'Nhan vien Kinh doanh Matrix', 12000000, true),
+       (404, 3, 'Thu kho Matrix', 10000000, true),
+       (405, 4, 'Nhan vien Mua hang Matrix', 11000000, true),
+       (406, 5, 'Quan doc San xuat Matrix', 14000000, true),
+       (407, 6, 'Ke toan vien Matrix', 13000000, true)
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
@@ -198,6 +204,16 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     await adminDs.query(
       `INSERT INTO "tenant_matrix"."sales_orders" ("id", "uuid", "order_code", "customer_id", "status", "total_amount", "total_cost") VALUES
        (601, 'b0000000-0000-0000-0000-000000000601', 'SO-MTRX-01', 201, 'SO_PENDING', 1000000, 700000)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."sales_checklists" ("id", "order_id") VALUES
+       (602, 601)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."sales_checklist_items" ("id", "checklist_id", "task_code", "task_name", "stage") VALUES
+       (603, 602, 'MATRIX_CHECKLIST', 'Checklist Matrix', 'SO_PENDING')
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
@@ -236,6 +252,85 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
        (712, 701, 101, 'SP-MTRX-01', 'San pham Matrix 01', 5, 70000)
        ON CONFLICT DO NOTHING`,
     );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."categories" ("id", "code", "name") VALUES
+       (1, 'CAT-MTRX-01', 'Danh muc Matrix 01')
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."price_lists" ("id", "name", "valid_from", "valid_to", "is_active") VALUES
+       (1, 'Bang gia Matrix 01', '2026-01-01', '2026-12-31', true)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."promotions" ("id", "name", "discount_type", "discount_value", "start_date", "end_date", "is_active") VALUES
+       (1, 'Khuyen mai Matrix 01', 'PERCENTAGE', 10, '2026-01-01', '2026-12-31', true)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."processes" ("id", "code", "name", "unit", "standard_cost") VALUES
+       (1, 'CD-MTRX-01', 'Cong doan May Matrix', 'cai', 10000)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."quality_inspections" ("id", "code", "type", "status", "po_id", "supplier_id") VALUES
+       (1, 'QC-MTRX-01', 'OUTSOURCING', 'PENDING', 801, 301)
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."marketing_campaigns" ("id", "name", "type", "status") VALUES
+       (1, 'Chien dich Matrix 01', 'EMAIL', 'DRAFT')
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."work_shifts" ("id", "name", "start_time", "end_time") VALUES
+       (1, 'Ca Hanh Chinh Matrix', '08:00', '17:00')
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."transaction_categories" ("id", "name", "type") VALUES
+       (1, 'Chi phi Matrix 01', 'EXPENSE')
+       ON CONFLICT DO NOTHING`,
+    );
+    await adminDs.query(
+      `INSERT INTO "tenant_matrix"."transactions" ("id", "date", "type", "amount", "description") VALUES
+       (1, '2026-12-01', 'EXPENSE', 100000, 'Giao dich Matrix 01')
+       ON CONFLICT DO NOTHING`,
+    );
+
+    // Đẩy sequence các bảng đã seed id cố định để insert mới không trùng khoá (Task ENFORCE-TEST2b)
+    const seededTablesWithSerial = [
+      'user_groups',
+      'users',
+      'products',
+      'customers',
+      'suppliers',
+      'employees',
+      'projects',
+      'sales_orders',
+      'sales_checklists',
+      'sales_checklist_items',
+      'materials',
+      'production_fulfillment_orders',
+      'purchase_orders',
+      'purchase_order_items',
+      'pfo_material_requirements',
+      'categories',
+      'price_lists',
+      'promotions',
+      'processes',
+      'quality_inspections',
+      'marketing_campaigns',
+      'work_shifts',
+      'transaction_categories',
+      'transactions',
+    ];
+
+    for (const tbl of seededTablesWithSerial) {
+      await adminDs.query(
+        `SELECT setval(pg_get_serial_sequence('"tenant_matrix"."${tbl}"', 'id'), (SELECT COALESCE(MAX(id), 1) FROM "tenant_matrix"."${tbl}"))`,
+      );
+    }
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -245,6 +340,12 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       .overrideProvider(TENANT_REGISTRY)
       .useValue(testTenantRegistry)
       .compile();
+
+    // The role matrix exercises HTTP authorization without contacting EasyInvoice or SMTP.
+    const salesService = moduleRef.get(SalesService);
+    jest.spyOn(salesService, 'issueVatInvoice').mockResolvedValue({ success: true, message: 'Demo' });
+    jest.spyOn(salesService, 'sendVatInvoiceEmail').mockResolvedValue({ success: true, message: 'Demo' });
+    jest.spyOn(salesService, 'deleteDraftVatInvoice').mockResolvedValue({ success: true, message: 'Demo', data: [] });
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
@@ -256,6 +357,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
   });
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     if (app) {
       await app.close();
     }
@@ -265,6 +367,14 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     }
   });
 
+  interface WriteOperation {
+    method: 'post' | 'put' | 'patch' | 'delete';
+    path: string;
+    payload?: any;
+    description: string;
+    acceptableStatuses?: number[];
+  }
+
   interface RoleTestCase {
     roleName: string;
     userId: number;
@@ -273,6 +383,10 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     mainApis: string[];
     deniedApis: string[];
     lookupApis: string[];
+    enforceRisks?: string[];
+    allowedWrites?: WriteOperation[];
+    deniedWrites?: WriteOperation[];
+    enforceRiskWrites?: string[];
   }
 
   const MATRIX_TEST_ROLES: RoleTestCase[] = [
@@ -346,9 +460,73 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/announcements/user/active',
         '/api/discussions',
         '/api/tasks',
+        // Bổ sung các API màn hình chính của menu (ENFORCE-TEST1)
+        '/api/categories',
+        '/api/suppliers',
+        '/api/suppliers/301',
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/sales/analytics',
+        '/api/processes',
+        '/api/qc',
+        '/api/marketing/campaigns',
+        '/api/inventory/samples/stocks',
       ],
       deniedApis: [],
       lookupApis: ['/api/lookups/users', '/api/lookups/customers', '/api/lookups/products', '/api/lookups/suppliers', '/api/lookups/warehouses'],
+      enforceRisks: [],
+      allowedWrites: [
+        {
+          method: 'post',
+          path: '/api/users',
+          payload: { username: 'user_adm_w01', password: 'secret_password_123', full_name: 'Admin W01 User', group_id: 1 },
+          description: 'Quản trị tạo người dùng mới',
+        },
+        {
+          method: 'post',
+          path: '/api/users/groups',
+          payload: { name: 'Nhom Admin W01', description: 'Nhom test write admin' },
+          description: 'Quản trị tạo nhóm người dùng mới',
+        },
+        {
+          method: 'post',
+          path: '/api/system/company',
+          payload: { company_name: 'ERP4U Admin W01 Co', address: '123 Admin Street Demo' },
+          description: 'Quản trị cập nhật thông tin công ty',
+        },
+        {
+          method: 'post',
+          path: '/api/sales',
+          payload: { customer_id: 201, order_code: 'SO-ADM-W01', status: 'QUOTATION', items: [] },
+          description: 'Quản trị tạo báo giá/đơn hàng bán',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/adjust',
+          payload: { type: 'IMPORT', itemType: 'PRODUCT', itemId: 101, warehouse: 'KHO_TONG', quantity: 1, ref: 'REF-ADM-W01', note: 'Admin write test' },
+          description: 'Quản trị điều chỉnh/nhập tồn kho',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing',
+          payload: { supplier_id: 301, type: 'MATERIAL', status: 'DRAFT', po_code: 'PO-ADM-W01', items: [] },
+          description: 'Quản trị tạo đơn mua hàng PO',
+        },
+        {
+          method: 'post',
+          path: '/api/production/assignments',
+          payload: { supplier_id: 301, pfo_id: 701, assigned_quantity: 5, unit_price: 10000 },
+          description: 'Quản trị phân công gia công sản xuất',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/categories',
+          payload: { name: 'Chi phi Admin W01', type: 'EXPENSE' },
+          description: 'Quản trị tạo danh mục thu chi tài chính',
+        },
+      ],
+      deniedWrites: [],
+      enforceRiskWrites: [],
     },
     {
       roleName: 'Kinh doanh',
@@ -373,6 +551,15 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Kinh doanh (ENFORCE-TEST1)
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/sales/analytics',
+        '/api/customers/201/comments',
+        '/api/customers/201/portrait-360',
+        '/api/sales/601/activities',
+        '/api/sales/601/deliveries',
+        '/api/shipping/deliveries',
       ],
       deniedApis: [
         '/api/purchasing',
@@ -381,12 +568,111 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Kinh doanh (ENFORCE-TEST1)
+        '/api/materials',
+        '/api/categories',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/customers',
         '/api/lookups/projects',
         '/api/lookups/products',
         '/api/lookups/users',
+      ],
+      enforceRisks: [
+        'GET /users/groups trên màn hình Bảng giá /sales/pricelist (PriceListPage.tsx:39 gọi Promise.all gãy cả trang vì thiếu USERS:view)',
+        'GET /planning và GET /planning/pfo/:id/pos trên màn hình /sales/bod-follow-up (BodFollowUpPage.tsx:81 thiếu PRODUCTION:view)',
+        'GET /products/packing-specs trên màn hình /orders và /sales (SalesDeliveries.tsx:312 thiếu PRODUCT:view)',
+        'GET /shipping/config và GET /shipping/lalamove/config trên /sales và /orders (SalesDeliveries.tsx:195 thiếu SYSTEM:view)',
+      ],
+      allowedWrites: [
+        {
+          method: 'post',
+          path: '/api/customers',
+          payload: { code: 'KH-KD-W01', name: 'Khach hang KD W01', phone: '0900000002', email: 'kd_w01@example.com', type: 'CUSTOMER' },
+          description: 'Kinh doanh tạo khách hàng mới',
+        },
+        {
+          method: 'put',
+          path: '/api/customers/201',
+          payload: { name: 'Khach hang Matrix 01 KD Updated' },
+          description: 'Kinh doanh cập nhật khách hàng 201',
+        },
+        {
+          method: 'post',
+          path: '/api/customers/201/comment',
+          payload: { content: 'KD cham soc khach hang test', sender: 'STAFF', name: 'user_sales' },
+          description: 'Kinh doanh thêm ghi chú chăm sóc khách hàng',
+        },
+        {
+          method: 'post',
+          path: '/api/sales',
+          payload: { customer_id: 201, order_code: 'SO-KD-W01', status: 'QUOTATION', items: [] },
+          description: 'Kinh doanh tạo đơn hàng / báo giá mới',
+        },
+        {
+          method: 'put',
+          path: '/api/sales/601',
+          payload: { note: 'Cap nhat boi KD W01' },
+          description: 'Kinh doanh cập nhật thông tin đơn hàng 601',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/price-lists',
+          payload: { name: 'Bang gia KD W01', valid_from: '2026-01-01', valid_to: '2026-12-31' },
+          description: 'Kinh doanh tạo bảng giá bán hàng',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/promotions',
+          payload: { name: 'Khuyen mai KD W01', discount_type: 'PERCENTAGE', discount_value: 5, start_date: '2026-01-01', end_date: '2026-12-31' },
+          description: 'Kinh doanh tạo chương trình khuyến mãi',
+        },
+        {
+          method: 'post',
+          path: '/api/projects',
+          payload: { title: 'Du an KD W01', status: 'ACTIVE' },
+          description: 'Kinh doanh tạo dự án liên kết đơn hàng',
+        },
+      ],
+      deniedWrites: [
+        {
+          method: 'post',
+          path: '/api/inventory/adjust',
+          payload: { type: 'IMPORT', itemType: 'PRODUCT', itemId: 101, warehouse: 'KHO_TONG', quantity: 5 },
+          description: 'Kinh doanh không được phép điều chỉnh kho (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing',
+          payload: { supplier_id: 301, type: 'MATERIAL', status: 'DRAFT', po_code: 'PO-KD-DENIED' },
+          description: 'Kinh doanh không được phép tạo đơn mua hàng PO (PURCHASE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/transactions',
+          payload: { type: 'INCOME', amount: 1000000, description: 'Thu ban hang test' },
+          description: 'Kinh doanh không được phép tạo giao dịch thu chi tài chính (FINANCE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/employees',
+          payload: { full_name: 'Nhan vien fake tu KD', base_salary: 10000000 },
+          description: 'Kinh doanh không được phép tạo hồ sơ nhân viên (HR:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/users/groups',
+          payload: { name: 'Nhom KD hack tao' },
+          description: 'Kinh doanh không được phép tạo/sửa nhóm người dùng (USERS:create)',
+        },
+      ],
+      enforceRiskWrites: [
+        'POST /shipping/config trên /sales và /orders (SalesDeliveries.tsx:195 cấu hình hãng vận chuyển thiếu SYSTEM:create)',
+        'POST /finance/payment hoặc POST /finance/transactions trên /sales và /orders (ghi nhận thanh toán đơn hàng thiếu FINANCE:create)',
+        'DELETE /upload/files/:filename trên /sales và /orders (dọn tệp tài liệu đính kèm thiếu CMS:delete)',
+        'POST /upload/materials trên /upload (nhập danh sách NVL từ Excel thiếu INVENTORY:create | PRODUCT:create)',
       ],
     },
     {
@@ -411,6 +697,14 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Kho (ENFORCE-TEST1)
+        '/api/suppliers',
+        '/api/suppliers/301',
+        '/api/suppliers/301/transactions',
+        '/api/inventory/samples/stocks',
+        '/api/inventory/samples/transactions',
+        '/api/shipping/deliveries',
+        '/api/inventory/supplier-stocks/301',
       ],
       deniedApis: [
         '/api/sales',
@@ -418,12 +712,111 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Kho (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/categories',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/warehouses',
         '/api/lookups/suppliers',
         '/api/lookups/products',
         '/api/lookups/materials',
+      ],
+      enforceRisks: [
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'GET /customers và GET /sales trên màn hình Kho hàng mẫu /inventory/samples (SampleInventoryPage:38-55 tải khách hàng/SO thiếu SALES:view)',
+        'GET /purchasing trên màn hình /inventory và /suppliers (InventoryPage:125, SuppliersPage:90 thiếu PURCHASE:view)',
+        'GET /processes trên màn hình Nhà gia công /manufacturers (ManufacturersPage:48-69 tải công đoạn thiếu PRODUCTION:view)',
+      ],
+      allowedWrites: [
+        {
+          method: 'post',
+          path: '/api/inventory/adjust',
+          payload: { type: 'IMPORT', itemType: 'PRODUCT', itemId: 101, warehouse: 'KHO_TONG', quantity: 2, ref: 'ADJ-KHO-W01', note: 'Kiem ke kho W01' },
+          description: 'Kho thực hiện điều chỉnh/nhập xuất kho',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/transfer',
+          payload: { itemType: 'PRODUCT', itemId: 101, quantity: 1, fromWh: 'KHO_TONG', toWh: 'KHO_LE', note: 'Chuyen kho test W01' },
+          description: 'Kho thực hiện chuyển kho nội bộ',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/goods-receipt/draft',
+          payload: { po_id: 801, note: 'Nhap kho nhap tu PO 801', items: [] },
+          description: 'Kho tạo phiếu nhập kho nháp từ đơn mua hàng',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/goods-issue',
+          payload: { type: 'OUTSOURCING', note: 'Xuat kho test W01', items: [] },
+          description: 'Kho lập phiếu xuất kho vật tư',
+        },
+        {
+          method: 'post',
+          path: '/api/materials',
+          payload: { code: 'NVL-KHO-W01', name: 'Vai cotton kho W01', unit: 'm', cost_price: 30000 },
+          description: 'Kho tạo mã nguyên vật liệu mới',
+        },
+        {
+          method: 'put',
+          path: '/api/materials/901',
+          payload: { name: 'Vat lieu Matrix 01 Cap Nhat Kho' },
+          description: 'Kho cập nhật thông tin vật liệu 901',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/shipping-carriers',
+          payload: { code: 'VC-KHO-W01', name: 'Van chuyen Kho W01' },
+          description: 'Kho tạo hãng/đơn vị vận chuyển',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/samples/transactions',
+          payload: { type: 'EXPORT', note: 'Xuat mau test W01', items: [{ product_id: 101, quantity: 1 }] },
+          description: 'Kho lập phiếu xuất nhập kho mẫu',
+        },
+      ],
+      deniedWrites: [
+        {
+          method: 'post',
+          path: '/api/sales',
+          payload: { customer_id: 201, order_code: 'SO-KHO-DENIED' },
+          description: 'Kho không được phép tạo đơn bán hàng (SALES:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing',
+          payload: { supplier_id: 301, po_code: 'PO-KHO-DENIED' },
+          description: 'Kho không được phép lập đơn mua hàng PO (PURCHASE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/transactions',
+          payload: { type: 'EXPENSE', amount: 500000, description: 'Kho chi tien' },
+          description: 'Kho không được phép ghi nhận thu chi tài chính (FINANCE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/employees',
+          payload: { full_name: 'Nhan vien fake tu Kho' },
+          description: 'Kho không được phép tạo nhân sự (HR:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/users/groups',
+          payload: { name: 'Nhom do Kho tao' },
+          description: 'Kho không được phép tạo/sửa nhóm quyền (USERS:create)',
+        },
+      ],
+      enforceRiskWrites: [
+        'POST /processes/seed trên /manufacturers (ManufacturersPage:48 khởi tạo công đoạn thiếu PRODUCTION:create)',
+        'POST /finance/payment/bulk-po trên /suppliers (SuppliersPage:90 thanh toán đơn mua thiếu FINANCE:create)',
+        'POST /upload/products và POST /upload/combos trên /upload (import sản phẩm thiếu PRODUCT:create)',
+        'POST /upload/customers và POST /upload/sales trên /upload (import khách hàng/đơn hàng thiếu SALES:create)',
       ],
     },
     {
@@ -446,6 +839,15 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Mua hàng (ENFORCE-TEST1)
+        '/api/categories',
+        '/api/products/packing-specs',
+        '/api/products/101',
+        '/api/products/101/routings',
+        '/api/products/combo/SKU-MTRX-01',
+        '/api/materials',
+        '/api/suppliers',
+        '/api/purchasing/801/outsourcing-materials',
       ],
       deniedApis: [
         '/api/sales',
@@ -453,11 +855,104 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Mua hàng (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/planning',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/suppliers',
         '/api/lookups/products',
         '/api/lookups/projects',
+      ],
+      enforceRisks: [
+        'POST /inventory/goods-receipt/draft và GET /inventory/goods-issue trên /purchasing (PurchasingPage:1152 tạo phiếu kho và xuất NPL thiếu INVENTORY:create/view)',
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'GET /processes, GET /planning/booking-stats, GET /planning/bookings/:sku trên /products (ProductsPage:145 thiếu PRODUCTION:view)',
+        'GET /finance/history/:refCode và POST /finance/payment/po trên tab thanh toán PO (thiếu FINANCE:view/create)',
+      ],
+      allowedWrites: [
+        {
+          method: 'post',
+          path: '/api/purchasing',
+          payload: { po_code: 'PO-MH-W01', supplier_id: 301, type: 'MATERIAL', status: 'DRAFT', items: [] },
+          description: 'Mua hàng tạo đơn mua hàng PO mới',
+        },
+        {
+          method: 'put',
+          path: '/api/purchasing/801',
+          payload: { note: 'Cap nhat ghi chu boi Mua hang W01' },
+          description: 'Mua hàng cập nhật đơn mua hàng 801',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing/create-pooled',
+          payload: { supplier_id: 301, child_po_ids: [801] },
+          description: 'Mua hàng tạo đơn mua hàng gom (pooled PO)',
+        },
+        {
+          method: 'post',
+          path: '/api/suppliers',
+          payload: { code: 'NCC-MH-W01', name: 'Nha Cung Cap MH W01', type: 'MATERIAL' },
+          description: 'Mua hàng tạo hồ sơ nhà cung cấp mới',
+        },
+        {
+          method: 'put',
+          path: '/api/suppliers/301',
+          payload: { name: 'Nha cung cap Matrix 01 Updated MH' },
+          description: 'Mua hàng cập nhật thông tin nhà cung cấp 301',
+        },
+        {
+          method: 'post',
+          path: '/api/suppliers/301/material-price',
+          payload: { material_id: 901, price: 48000 },
+          description: 'Mua hàng cập nhật bảng giá vật liệu từ nhà cung cấp',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing/batch-delete',
+          payload: { ids: [999999] },
+          description: 'Mua hàng thực hiện thao tác xóa hàng loạt đơn mua',
+        },
+      ],
+      deniedWrites: [
+        {
+          method: 'post',
+          path: '/api/sales',
+          payload: { customer_id: 201, order_code: 'SO-MH-DENIED' },
+          description: 'Mua hàng không được phép tạo đơn bán hàng (SALES:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/adjust',
+          payload: { type: 'IMPORT', itemType: 'PRODUCT', itemId: 101, warehouse: 'KHO_TONG', quantity: 5 },
+          description: 'Mua hàng không có quyền nhập xuất điều chỉnh kho (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/transactions',
+          payload: { type: 'EXPENSE', amount: 5000000, description: 'Mua hang chi tien' },
+          description: 'Mua hàng không được phép tạo phiếu chi tài chính (FINANCE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/employees',
+          payload: { full_name: 'Nhan vien fake tu Mua hang' },
+          description: 'Mua hàng không được phép tạo nhân viên (HR:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/products',
+          payload: { sku: 'SKU-MH-DENIED', name: 'San pham Mua hang tao' },
+          description: 'Mua hàng chỉ có PRODUCT:view, không được tạo sản phẩm (PRODUCT:create)',
+        },
+      ],
+      enforceRiskWrites: [
+        'POST /inventory/goods-receipt/draft và POST /inventory/goods-issue trên /purchasing (PurchasingPage:1152 tạo phiếu kho và xuất NPL thiếu INVENTORY:create)',
+        'POST /finance/payment/po trên tab thanh toán đơn mua hàng /purchasing (thiếu FINANCE:create)',
+        'POST /products và POST /categories trên danh mục và sản phẩm (thiếu PRODUCT:create)',
+        'POST /planning/pfo/:id/request-material trên /purchasing (yêu cầu thêm NPL gia công thiếu PRODUCTION:create)',
       ],
     },
     {
@@ -485,6 +980,16 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Sản xuất (ENFORCE-TEST1)
+        '/api/qc',
+        '/api/processes',
+        '/api/categories',
+        '/api/products/packing-specs',
+        '/api/products/101',
+        '/api/products/combo/SKU-MTRX-01',
+        '/api/suppliers',
+        '/api/suppliers/301',
+        '/api/inventory/samples/stocks',
       ],
       deniedApis: [
         '/api/sales',
@@ -492,11 +997,113 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Sản xuất (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/customers',
       ],
       lookupApis: [
         '/api/lookups/products',
         '/api/lookups/suppliers',
         '/api/lookups/warehouses',
+      ],
+      enforceRisks: [
+        'GET /purchasing trên màn hình QC /qc (QCPage.tsx:59-71 Promise.all tải đồng thời QC và PO thiếu PURCHASE:view làm mất cả trang QC)',
+        'GET /purchasing trên /production-dashboard, /inventory, /suppliers (thiếu PURCHASE:view)',
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'GET /customers và GET /sales trên /inventory/samples (SampleInventoryPage:38-55 thiếu SALES:view)',
+        'POST /inventory/adjust trên /inventory (InventoryPage:816 nút điều chỉnh thiếu INVENTORY:create)',
+        'POST /products/:id/routings trên /routes (ProductionRoutePage:71 lưu định tuyến thiếu PRODUCT:update)',
+      ],
+      allowedWrites: [
+        {
+          method: 'post',
+          path: '/api/planning/pfo/generate',
+          payload: { orderCode: 'SO-MTRX-01', code: 'PFO-SX-W01', name: 'PFO SX W01' },
+          description: 'Sản xuất tạo kế hoạch điều độ sản xuất PFO',
+        },
+        {
+          method: 'put',
+          path: '/api/planning/pfo/701/status',
+          payload: { status: 'IN_PRODUCTION' },
+          description: 'Sản xuất cập nhật trạng thái tiến độ PFO 701',
+        },
+        {
+          method: 'post',
+          path: '/api/planning/sync-booking-stock',
+          payload: {},
+          description: 'Sản xuất đồng bộ booking tồn kho sản xuất',
+        },
+        {
+          method: 'post',
+          path: '/api/production/assignments',
+          payload: { supplier_id: 301, pfo_id: 701, assigned_quantity: 10, unit_price: 12000 },
+          description: 'Sản xuất lập phiếu phân công gia công ngoài',
+        },
+        {
+          method: 'post',
+          path: '/api/qc',
+          payload: { code: 'QC-SX-W01', type: 'OUTSOURCING', po_id: 801, supplier_id: 301, total_quantity: 10 },
+          description: 'Sản xuất lập phiếu kiểm tra chất lượng QC',
+        },
+        {
+          method: 'post',
+          path: '/api/qc/1/start',
+          payload: {},
+          description: 'Sản xuất bắt đầu quy trình kiểm tra QC 1',
+        },
+        {
+          method: 'post',
+          path: '/api/processes',
+          payload: { code: 'CD-SX-W01', name: 'Cong doan May W01', unit: 'cai', standard_cost: 15000 },
+          description: 'Sản xuất định nghĩa công đoạn sản xuất mới',
+        },
+        {
+          method: 'put',
+          path: '/api/processes/1',
+          payload: { name: 'Cong doan May Matrix Cap Nhat SX' },
+          description: 'Sản xuất cập nhật thông tin công đoạn 1',
+        },
+      ],
+      deniedWrites: [
+        {
+          method: 'post',
+          path: '/api/sales',
+          payload: { customer_id: 201, order_code: 'SO-SX-DENIED' },
+          description: 'Sản xuất không được phép tạo đơn bán hàng (SALES:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing',
+          payload: { supplier_id: 301, po_code: 'PO-SX-DENIED' },
+          description: 'Sản xuất không được phép tạo đơn mua hàng PO (PURCHASE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/adjust',
+          payload: { type: 'IMPORT', itemType: 'PRODUCT', itemId: 101, warehouse: 'KHO_TONG', quantity: 10 },
+          description: 'Sản xuất chỉ có INVENTORY:view, không có quyền chỉnh kho (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/transactions',
+          payload: { type: 'EXPENSE', amount: 3000000, description: 'SX chi tien' },
+          description: 'Sản xuất không được phép tạo giao dịch tài chính (FINANCE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/users/groups',
+          payload: { name: 'Nhom do SX tao' },
+          description: 'Sản xuất không được phép sửa nhóm quyền (USERS:create)',
+        },
+      ],
+      enforceRiskWrites: [
+        'POST /inventory/adjust trên /inventory (InventoryPage:816 nút điều chỉnh kho thiếu INVENTORY:create)',
+        'POST /products/:id/routings trên /routes (ProductionRoutePage:71 lưu định tuyến thiếu PRODUCT:update)',
+        'PUT /purchasing/:id trên /designs và /products (thiếu PURCHASE:update khi sửa PO gia công)',
+        'POST /inventory/samples/transactions trên /inventory/samples (thiếu INVENTORY:create khi xuất mẫu)',
+        'POST /inventory/goods-receipt/:id/confirm trên /inventory (thiếu INVENTORY:create khi duyệt phiếu nhập kho)',
       ],
     },
     {
@@ -519,17 +1126,173 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Kế toán (ENFORCE-TEST1)
+        '/api/finance/cash-flow/summary',
+        '/api/finance/cash-flow/alerts',
+        '/api/customers',
+        '/api/customers/201',
+        '/api/customers/201/orders',
+        '/api/sales/price-lists',
+        '/api/sales/promotions',
+        '/api/sales/analytics',
+        '/api/purchasing/available-for-pooling',
       ],
       deniedApis: [
         '/api/hr/employees',
         '/api/planning',
         '/api/inventory/stocks',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Kế toán (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/categories',
+        '/api/qc',
+        '/api/processes',
       ],
       lookupApis: [
         '/api/lookups/customers',
         '/api/lookups/suppliers',
         '/api/lookups/projects',
+      ],
+      enforceRisks: [
+        'GET /users/groups trên màn hình Bảng giá /sales/pricelist (PriceListPage.tsx:39 gọi Promise.all gãy cả trang vì thiếu USERS:view)',
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'POST /inventory/goods-receipt/draft và GET /inventory/goods-issue trên /purchasing (thiếu INVENTORY:create/view)',
+        'GET /products/packing-specs trên /sales và /orders (SalesDeliveries.tsx:312 thiếu PRODUCT:view)',
+        'POST /sales, PUT /sales/:id trên màn hình bán hàng (Kế toán chỉ có SALES:view, thiếu SALES:create/update)',
+        'POST /purchasing, PUT /purchasing/:id trên màn hình mua hàng (Kế toán chỉ có PURCHASE:view, thiếu PURCHASE:create/update)',
+      ],
+      allowedWrites: [
+        {
+          method: 'post',
+          path: '/api/sales/601/issue-vat-invoice',
+          description: 'Kế toán tạo hóa đơn VAT qua FINANCE:update',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/601/vat-invoice-email',
+          payload: { email: 'accounting@example.com', ikey: 'SO-MTRX-01' },
+          description: 'Kế toán gửi email hóa đơn VAT qua FINANCE:update',
+        },
+        {
+          method: 'delete',
+          path: '/api/sales/601/vat-invoice/SO-MTRX-01',
+          description: 'Kế toán xóa nháp hóa đơn VAT qua FINANCE:update',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/categories',
+          payload: { name: 'Chi phi van phong KT W01', type: 'EXPENSE' },
+          description: 'Kế toán tạo danh mục thu chi tài chính mới',
+        },
+        {
+          method: 'put',
+          path: '/api/finance/categories/1',
+          payload: { name: 'Chi phi van phong KT W01 Updated' },
+          description: 'Kế toán cập nhật danh mục thu chi tài chính 1',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/transactions',
+          payload: { type: 'INCOME', amount: 2000000, category: 'Thu ban hang', date: '2026-12-01', description: 'Thu tien test KT W01' },
+          description: 'Kế toán lập phiếu thu/chi tài chính mới',
+        },
+        {
+          method: 'put',
+          path: '/api/finance/transactions/1',
+          payload: { description: 'Cap nhat giao dich boi KT W01' },
+          description: 'Kế toán cập nhật thông tin phiếu thu/chi 1',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/payment',
+          payload: { orderCode: 'SO-MTRX-01', refCode: 'SO-MTRX-01', amount: 500000, type: 'CASH', note: 'Thanh toan test KT W01' },
+          description: 'Kế toán ghi nhận thanh toán cho đơn bán hàng',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/payment/po',
+          payload: { poCode: 'PO-MTRX-01', amount: 500000, note: 'Thanh toan PO test KT W01', date: '2026-12-01' },
+          description: 'Kế toán ghi nhận thanh toán cho đơn mua hàng PO',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/payment/bulk-po',
+          payload: { po_ids: [801], poIds: [801], amount: 500000, note: 'Thanh toan bulk test KT W01' },
+          description: 'Kế toán ghi nhận thanh toán gộp nhiều đơn mua hàng',
+        },
+      ],
+      deniedWrites: [
+        {
+          method: 'put',
+          path: '/api/customers/201',
+          payload: { name: 'Khách hàng Demo 01' },
+          description: 'Kế toán cần SALES:update để sửa khách hàng',
+        },
+        {
+          method: 'post',
+          path: '/api/sales',
+          payload: { customer_id: 201, order_code: 'SO-KT-DENIED' },
+          description: 'Kế toán chỉ có SALES:view, không được tạo đơn bán hàng (SALES:create)',
+        },
+        {
+          method: 'put',
+          path: '/api/sales/601',
+          payload: { note: 'KT sua don hang' },
+          description: 'Kế toán chỉ có SALES:view, không được sửa đơn bán hàng (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/601/checklist/toggle/603',
+          payload: { username: 'user_accounting' },
+          description: 'Kế toán không được đánh dấu mục checklist (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/601/checklist/add',
+          payload: { task_name: 'Checklist Matrix' },
+          description: 'Kế toán không được thêm mục checklist (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing',
+          payload: { supplier_id: 301, po_code: 'PO-KT-DENIED' },
+          description: 'Kế toán chỉ có PURCHASE:view, không được tạo đơn mua hàng (PURCHASE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/adjust',
+          payload: { type: 'IMPORT', itemType: 'PRODUCT', itemId: 101, warehouse: 'KHO_TONG', quantity: 5 },
+          description: 'Kế toán không có quyền điều chỉnh tồn kho (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/employees',
+          payload: { full_name: 'Nhan vien fake tu KT' },
+          description: 'Kế toán không được phép tạo hồ sơ nhân viên (HR:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/users/groups',
+          payload: { name: 'Nhom do KT tao' },
+          description: 'Kế toán không được phép tạo/sửa nhóm người dùng (USERS:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/customers/201/impersonate',
+          description: 'Kế toán chỉ có SALES:view, không được impersonate cổng khách hàng (SALES:update)',
+        },
+        {
+          method: 'post',
+          path: '/api/sales/analytics/push-reminder',
+          payload: { userId: 2, customerName: 'Khach hang Matrix 01', message: 'Test reminder' },
+          description: 'Kế toán chỉ có SALES:view, không được gửi push reminder (SALES:update)',
+        },
+      ],
+      enforceRiskWrites: [
+        'POST /sales và PUT /sales/:id trên màn hình bán hàng (Kế toán chỉ có SALES:view, thiếu SALES:create/update)',
+        'POST /purchasing và PUT /purchasing/:id trên màn hình mua hàng (Kế toán chỉ có PURCHASE:view, thiếu PURCHASE:create/update)',
+        'POST /inventory/goods-receipt/draft và POST /inventory/goods-issue trên /purchasing (thiếu INVENTORY:create)',
+        'POST /projects/from-so/:soId trên /sales (tạo dự án từ đơn hàng thiếu PROJECTS:create)',
       ],
     },
     {
@@ -558,6 +1321,14 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/notifications',
         '/api/announcements/user/active',
         '/api/discussions',
+        // Bổ sung các API màn hình chính của nhóm Nhân sự (ENFORCE-TEST1)
+        '/api/system/company',
+        '/api/hr/me',
+        '/api/hr/me/assets',
+        '/api/hr/me/attendances',
+        '/api/hr/me/balance',
+        '/api/hr/me/leaves',
+        '/api/hr/me/payslips',
       ],
       deniedApis: [
         '/api/sales',
@@ -566,68 +1337,259 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/planning',
         '/api/finance/transactions',
         '/api/users/groups',
+        // Khoá hành vi các module không thuộc quyền Nhân sự (ENFORCE-TEST1)
+        '/api/projects',
+        '/api/materials',
+        '/api/categories',
+        '/api/qc',
       ],
       lookupApis: [
         '/api/lookups/users',
         '/api/lookups/employees',
+      ],
+      enforceRisks: [
+        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
+        'POST /finance/transactions trên tab Bảng lương /hr (PayslipTab.tsx:131 liên kết phiếu lương với tài chính thiếu FINANCE:create)',
+        'GET /upload/list trên /hr và /workspace (RichTextEditor thiếu CMS:view)',
+        'GET /users/groups trên /workspace (DiscussionsPage:45 thiếu USERS:view)',
+      ],
+      allowedWrites: [
+        {
+          method: 'post',
+          path: '/api/hr/shifts',
+          payload: { name: 'Ca sang NS W01', start_time: '08:00', end_time: '12:00' },
+          description: 'Nhân sự tạo ca làm việc mới',
+        },
+        {
+          method: 'put',
+          path: '/api/hr/shifts/1',
+          payload: { name: 'Ca sang NS W01 Updated' },
+          description: 'Nhân sự cập nhật thông tin ca làm việc 1',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/employees',
+          payload: { full_name: 'Nhan vien NS W01', base_salary: 11000000, is_active: true },
+          description: 'Nhân sự tạo hồ sơ nhân viên mới',
+        },
+        {
+          method: 'put',
+          path: '/api/hr/employees/401',
+          payload: { full_name: 'Nhan vien Matrix HR Cap Nhat NS' },
+          description: 'Nhân sự cập nhật hồ sơ nhân viên 401',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/attendances',
+          payload: { employee_id: 401, date: '2026-12-01', status: 'PRESENT' },
+          description: 'Nhân sự ghi nhận chấm công',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/leaves',
+          payload: { employee_id: 401, start_date: '2026-12-05', end_date: '2026-12-06', reason: 'Nghi phep NS W01' },
+          description: 'Nhân sự tạo đơn xin nghỉ phép',
+        },
+        {
+          method: 'post',
+          path: '/api/hr/entitlements',
+          payload: { employee_id: 401, year: 2026, annual_days: 12 },
+          description: 'Nhân sự cấp phép năm cho nhân viên',
+        },
+      ],
+      deniedWrites: [
+        {
+          method: 'post',
+          path: '/api/sales',
+          payload: { customer_id: 201, order_code: 'SO-NS-DENIED' },
+          description: 'Nhân sự không được phép tạo đơn bán hàng (SALES:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing',
+          payload: { supplier_id: 301, po_code: 'PO-NS-DENIED' },
+          description: 'Nhân sự không được phép tạo đơn mua hàng PO (PURCHASE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/adjust',
+          payload: { type: 'IMPORT', itemType: 'PRODUCT', itemId: 101, warehouse: 'KHO_TONG', quantity: 5 },
+          description: 'Nhân sự không có quyền điều chỉnh tồn kho (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/transactions',
+          payload: { type: 'EXPENSE', amount: 1000000, description: 'NS chi tien' },
+          description: 'Nhân sự không được phép ghi nhận chi phí tài chính (FINANCE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/users/groups',
+          payload: { name: 'Nhom do NS tao' },
+          description: 'Nhân sự không được phép tạo/sửa nhóm người dùng (USERS:create)',
+        },
+      ],
+      enforceRiskWrites: [
+        'POST /finance/transactions trên tab Bảng lương /hr (PayslipTab.tsx:131 liên kết phiếu lương với tài chính thiếu FINANCE:create)',
+        'POST /projects trên menu /projects (tham gia dự án nội bộ thiếu PROJECTS:create)',
+        'POST /upload/materials và POST /upload/products trên /upload (import danh sách thiếu INVENTORY:create | PRODUCT:create)',
       ],
     },
   ];
 
   describe('Table-driven Role Matrix Verification at ENFORCE', () => {
     for (const testRole of MATRIX_TEST_ROLES) {
-      it(`Nhóm [${testRole.roleName}]: màn hình chính 200 (${testRole.mainApis.length} APIs), module ngoài 403 (${testRole.deniedApis.length} APIs), lookups 200 (${testRole.lookupApis.length} APIs)`, async () => {
-        if (!dbAvailable) return;
+      describe(`Nhóm [${testRole.roleName}]`, () => {
+        it(`Nhóm [${testRole.roleName}]: màn hình chính 200 (${testRole.mainApis.length} APIs), module ngoài 403 (${testRole.deniedApis.length} APIs), lookups 200 (${testRole.lookupApis.length} APIs)`, async () => {
+          if (!dbAvailable) return;
 
-        const token = jwtService.sign({
-          sub: testRole.userId,
-          username: testRole.username,
-          group_id: testRole.groupId,
-          tid: 'tenant_matrix',
+          const token = jwtService.sign({
+            sub: testRole.userId,
+            username: testRole.username,
+            group_id: testRole.groupId,
+            tid: 'tenant_matrix',
+          });
+
+          // 1. Gọi danh sách API màn hình chính của module của nhóm -> KHÔNG bị 403 (200 OK)
+          for (const endpoint of testRole.mainApis) {
+            const res = await request(app.getHttpServer())
+              .get(endpoint)
+              .set('X-Test-Tenant', 'tenant_matrix')
+              .set('Authorization', `Bearer ${token}`);
+
+            if (![200, 204].includes(res.status)) {
+              console.error(`[FAIL] Role [${testRole.roleName}] GET ${endpoint} returned ${res.status}:`, res.body);
+            }
+            expect(res.status).not.toBe(403);
+            expect([200, 204]).toContain(res.status);
+          }
+
+          // 2. Gọi 1 endpoint đọc đại diện của module không thuộc nhóm -> 403
+          for (const endpoint of testRole.deniedApis) {
+            const res = await request(app.getHttpServer())
+              .get(endpoint)
+              .set('X-Test-Tenant', 'tenant_matrix')
+              .set('Authorization', `Bearer ${token}`);
+
+            expect(res.status).toBe(403);
+          }
+
+          // 3. Gọi /lookups/* -> 200
+          for (const lookup of testRole.lookupApis) {
+            const res = await request(app.getHttpServer())
+              .get(lookup)
+              .set('X-Test-Tenant', 'tenant_matrix')
+              .set('Authorization', `Bearer ${token}`);
+
+            expect(res.status).toBe(200);
+            expect(Array.isArray(res.body)).toBe(true);
+          }
+
+          console.log(
+            `[RoleMatrix] Nhóm [${testRole.roleName}]: OK - Đã thử ${testRole.mainApis.length} API màn hình chính (0 bị 403), ${testRole.deniedApis.length} API chặn (403), ${testRole.lookupApis.length} API lookup (200)`,
+          );
         });
 
-        // 1. Gọi danh sách API màn hình chính của module của nhóm -> KHÔNG bị 403 (200 OK)
-        for (const endpoint of testRole.mainApis) {
-          const res = await request(app.getHttpServer())
-            .get(endpoint)
-            .set('X-Test-Tenant', 'tenant_matrix')
-            .set('Authorization', `Bearer ${token}`);
+        it(`Nhóm [${testRole.roleName}]: API ghi nghiệp vụ cho phép (${testRole.allowedWrites?.length || 0} APIs != 403), API ghi ngoài nghiệp vụ bị chặn (${testRole.deniedWrites?.length || 0} APIs == 403)`, async () => {
+          if (!dbAvailable) return;
 
-          if (![200, 204].includes(res.status)) {
-            console.error(`[FAIL] Role [${testRole.roleName}] GET ${endpoint} returned ${res.status}:`, res.body);
+          const token = jwtService.sign({
+            sub: testRole.userId,
+            username: testRole.username,
+            group_id: testRole.groupId,
+            tid: 'tenant_matrix',
+          });
+
+          // 1. Thao tác ghi được phép: kỳ vọng không phải 403 (200, 201, 204 hoặc 400 do payload hợp lệ tối thiểu)
+          if (testRole.allowedWrites && testRole.allowedWrites.length > 0) {
+            for (const w of testRole.allowedWrites) {
+              let reqAgent: request.Test;
+              if (w.method === 'post') {
+                reqAgent = request(app.getHttpServer()).post(w.path);
+              } else if (w.method === 'put') {
+                reqAgent = request(app.getHttpServer()).put(w.path);
+              } else if (w.method === 'delete') {
+                reqAgent = request(app.getHttpServer()).delete(w.path);
+              } else {
+                reqAgent = request(app.getHttpServer()).patch(w.path);
+              }
+
+              reqAgent = reqAgent
+                .set('X-Test-Tenant', 'tenant_matrix')
+                .set('Authorization', `Bearer ${token}`);
+
+              if (w.payload !== undefined) {
+                reqAgent = reqAgent.send(w.payload);
+              }
+
+              const res = await reqAgent;
+              const acceptable = w.acceptableStatuses || [200, 201, 204, 400, 404, 422];
+              if (res.status === 403 || !acceptable.includes(res.status)) {
+                console.error(
+                  `[FAIL ALLOWED WRITE] Role [${testRole.roleName}] ${w.method.toUpperCase()} ${w.path} returned ${res.status}:`,
+                  res.body,
+                );
+              }
+              expect(res.status).not.toBe(403);
+              expect(acceptable).toContain(res.status);
+            }
           }
-          expect(res.status).not.toBe(403);
-          expect([200, 204]).toContain(res.status);
+
+          // 2. Thao tác ghi ngoài nghiệp vụ: kỳ vọng đúng 403 Forbidden
+          if (testRole.deniedWrites && testRole.deniedWrites.length > 0) {
+            for (const w of testRole.deniedWrites) {
+              let reqAgent: request.Test;
+              if (w.method === 'post') {
+                reqAgent = request(app.getHttpServer()).post(w.path);
+              } else if (w.method === 'put') {
+                reqAgent = request(app.getHttpServer()).put(w.path);
+              } else if (w.method === 'delete') {
+                reqAgent = request(app.getHttpServer()).delete(w.path);
+              } else {
+                reqAgent = request(app.getHttpServer()).patch(w.path);
+              }
+
+              reqAgent = reqAgent
+                .set('X-Test-Tenant', 'tenant_matrix')
+                .set('Authorization', `Bearer ${token}`);
+
+              if (w.payload !== undefined) {
+                reqAgent = reqAgent.send(w.payload);
+              }
+
+              const res = await reqAgent;
+              if (res.status !== 403) {
+                console.error(
+                  `[FAIL DENIED WRITE] Role [${testRole.roleName}] ${w.method.toUpperCase()} ${w.path} expected 403 but got ${res.status}:`,
+                  res.body,
+                );
+              }
+              expect(res.status).toBe(403);
+            }
+          }
+
+          console.log(
+            `[RoleMatrix-Write] Nhóm [${testRole.roleName}]: OK - ${testRole.allowedWrites?.length || 0} API ghi cho phép (0 bị 403), ${testRole.deniedWrites?.length || 0} API ghi bị chặn (403)`,
+          );
+        });
+
+        // ENFORCE-RISK (GET): Các API đọc sẽ 403 nhưng là thao tác chính của màn hình (chờ Owner/ENFORCE-FIX1 xử lý)
+        if (testRole.enforceRisks && testRole.enforceRisks.length > 0) {
+          for (const risk of testRole.enforceRisks) {
+            it.todo(`ENFORCE-RISK: ${risk} — chờ Owner/ENFORCE-FIX1`);
+          }
         }
 
-        // 2. Gọi 1 endpoint đọc đại diện của module không thuộc nhóm -> 403
-        for (const endpoint of testRole.deniedApis) {
-          const res = await request(app.getHttpServer())
-            .get(endpoint)
-            .set('X-Test-Tenant', 'tenant_matrix')
-            .set('Authorization', `Bearer ${token}`);
-
-          expect(res.status).toBe(403);
+        // ENFORCE-RISK (WRITE): Các thao tác ghi cần cho nghiệp vụ nhưng nhóm mẫu thiếu quyền
+        if (testRole.enforceRiskWrites && testRole.enforceRiskWrites.length > 0) {
+          for (const risk of testRole.enforceRiskWrites) {
+            it.todo(`// ENFORCE-RISK: ${risk} — chờ Owner/ENFORCE-FIX1`);
+          }
         }
-
-        // 3. Gọi /lookups/* -> 200
-        for (const lookup of testRole.lookupApis) {
-          const res = await request(app.getHttpServer())
-            .get(lookup)
-            .set('X-Test-Tenant', 'tenant_matrix')
-            .set('Authorization', `Bearer ${token}`);
-
-          expect(res.status).toBe(200);
-          expect(Array.isArray(res.body)).toBe(true);
-        }
-
-        console.log(
-          `[RoleMatrix] Nhóm [${testRole.roleName}]: OK - Đã thử ${testRole.mainApis.length} API màn hình chính (0 bị 403), ${testRole.deniedApis.length} API chặn (403), ${testRole.lookupApis.length} API lookup (200)`,
-        );
       });
     }
 
-    it('Superadmin (username === "admin") bypasses all ENFORCE checks on any endpoint', async () => {
+    it('admin thuộc nhóm Quản trị (đủ quyền) gọi mọi endpoint ở ENFORCE -> 200', async () => {
       if (!dbAvailable) return;
 
       const tokenAdmin = jwtService.sign({
@@ -907,7 +1869,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         expect('total_cost' in resSales.body).toBe(true);
       });
 
-      it('Superadmin (username === "admin") gọi GET /products, GET /materials, GET /sales -> có đầy đủ tất cả giá vốn', async () => {
+      it('admin thuộc nhóm Quản trị (view_cost_price) gọi GET /products, GET /materials, GET /sales -> có đầy đủ giá vốn', async () => {
         if (!dbAvailable) return;
 
         const token = jwtService.sign({

@@ -3,6 +3,7 @@ import { Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, Dat
 import type { UploadProps, UploadFile } from 'antd';
 import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, DeleteOutlined, ExperimentOutlined, BarChartOutlined, BugOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import { API_URL } from '../config';
 import imageCompression from 'browser-image-compression';
@@ -28,6 +29,9 @@ const QCPage: React.FC = () => {
     const [currentQC, setCurrentQC] = useState<any>(null);
     const [isDefectModalOpen, setIsDefectModalOpen] = useState(false);
     const [isCompleteOpen, setIsCompleteOpen] = useState(false);
+    const canViewPO = usePermission('PURCHASE', 'view');
+    const [poError, setPOError] = useState('');
+    const [activeTab, setActiveTab] = useState('po_gc');
     const [selectedPO, setSelectedPO] = useState<any>(null);
 
     const [form] = Form.useForm();
@@ -58,23 +62,34 @@ const QCPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [res, sumRes, supRes, poRes, usersRes] = await Promise.all([
-                api.get(`/qc`),
-                api.get(`/qc/summary`),
-                api.get(`/lookups/suppliers`),
-                api.get(`/purchasing`),
-                api.get(`/lookups/users`)
-            ]);
+            const [res, sumRes] = await Promise.all([api.get('/qc'), api.get('/qc/summary')]);
             setInspections(Array.isArray(res.data) ? res.data : []);
             setSummary(sumRes.data);
-            setSuppliers(Array.isArray(supRes.data) ? supRes.data : []);
-            setPos(Array.isArray(poRes.data) ? poRes.data : []);
-            setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
         } catch (e) { console.error(e); }
         setLoading(false);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => {
+        fetchData();
+        api.get('/lookups/suppliers').then(({ data }) => setSuppliers(data)).catch(console.error);
+        api.get('/lookups/users').then(({ data }) => setUsers(data)).catch(console.error);
+    }, []);
+
+    useEffect(() => {
+        setPos([]);
+        setPOError('');
+        if (!canViewPO) return;
+        let active = true;
+        api.get('/purchasing').then(({ data }) => {
+            if (active) setPos(Array.isArray(data) ? data : []);
+        }).catch(error => {
+            if (active) setPOError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để xem và liên kết PO.' : 'Lỗi tải danh sách PO.');
+        });
+        return () => { active = false; };
+    }, [canViewPO]);
+
+    const poUnavailable = !canViewPO || !!poError;
+    const poNotice = poError || 'Cần quyền PURCHASE:view để xem và liên kết PO.';
 
     const handleCreate = async (values: any) => {
         try {
@@ -218,8 +233,9 @@ const QCPage: React.FC = () => {
                 </Row>
             )}
 
-            <Tabs defaultActiveKey="po_gc" items={[
-                {
+            {poUnavailable && <p>{poNotice}</p>}
+            <Tabs activeKey={poUnavailable && activeTab === "po_gc" ? "list" : activeTab} onChange={setActiveTab} items={[
+                ...(!poUnavailable ? ([{
                     key: 'po_gc', label: '🛒 Danh sách PO GC Cần QC', children: (
                         <Table
                             dataSource={pos.filter(p => p.type === 'OUTSOURCING' && p.status !== 'DRAFT')}
@@ -244,7 +260,7 @@ const QCPage: React.FC = () => {
                             ]}
                         />
                     )
-                },
+                }]) : []),
                 {
                     key: 'list', label: '📋 Danh sách Phiếu QC', children: (
                         <Table
@@ -357,7 +373,7 @@ const QCPage: React.FC = () => {
                                         optionFilterProp="label"
                                         placeholder="Chọn PO..."
                                         allowClear
-                                        disabled={!!selectedPO}
+                                        disabled={!!selectedPO || poUnavailable}
                                         onChange={(val) => {
                                             const po = pos.find(p => p.id === val);
                                             if (po) {

@@ -2,14 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, BankOutlined, DollarOutlined, AppstoreOutlined, CalendarOutlined, StarFilled, StarOutlined, ShopOutlined, LinkOutlined, ReloadOutlined, HistoryOutlined, MoreOutlined, FilterOutlined, EnvironmentOutlined, PhoneOutlined, MailOutlined, FileTextOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import RichTextEditor from '../components/common/RichTextEditor';
+import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
+import { aggregateSupplierReturnMetrics } from '../utils/purchaseReturnHelper';
+import CashAccountSelect from '../components/finance/CashAccountSelect';
+import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
 
+const supplierModules = ['INVENTORY', 'PURCHASE'];
+
 const SuppliersPage: React.FC = () => {
+    const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
@@ -22,9 +30,18 @@ const SuppliersPage: React.FC = () => {
 
     // DRAWER PRICE STATE
     const [priceDrawerOpen, setPriceDrawerOpen] = useState(false);
+    const canViewPO = usePermission('PURCHASE', 'view');
+    const canViewInventory = usePermission('INVENTORY', 'view');
+    const canViewFinance = usePermission('FINANCE', 'view');
+    const canPay = usePermission('FINANCE', 'create');
+    const [allPurchaseReturns, setAllPurchaseReturns] = useState<any[]>([]);
+    const [draftRefundTxIds, setDraftRefundTxIds] = useState<Set<number>>(new Set());
+    const [poError, setPOError] = useState('');
     const [currentSupplier, setCurrentSupplier] = useState<any>(null);
     const [priceList, setPriceList] = useState<any[]>([]);
     const [materials, setMaterials] = useState<any[]>([]);
+    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
 
     // Input State for Price
     const [selectedMatId, setSelectedMatId] = useState<number | null>(null);
@@ -38,19 +55,47 @@ const SuppliersPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const res = await api.get('/suppliers');
-            setData(Array.isArray(res.data) ? res.data : []);
-            // Load NPL
-            const resMat = await api.get('/materials');
-            if (Array.isArray(resMat.data)) setMaterials(resMat.data.map((m: any) => ({ label: `${m.code} - ${m.name} (${m.unit})`, value: m.id })));
+            const [supRes, retRes, txRes] = await Promise.all([
+                api.get('/suppliers'),
+                (canViewPO || canViewInventory || canViewFinance)
+                    ? api.get('/inventory/purchase-returns').catch(() => ({ data: [] }))
+                    : Promise.resolve({ data: [] }),
+                canViewFinance
+                    ? api.get('/finance/transactions?type=INCOME&status=DRAFT').catch(() => ({ data: [] }))
+                    : Promise.resolve({ data: [] }),
+            ]);
+            setData(Array.isArray(supRes.data) ? supRes.data : []);
+            setAllPurchaseReturns(Array.isArray(retRes.data) ? retRes.data : []);
+            const draftIds = new Set<number>(
+                (Array.isArray(txRes.data) ? txRes.data : [])
+                    .filter((t: any) => t.reference_type === 'PURCHASE_RETURN_REFUND' && t.id)
+                    .map((t: any) => Number(t.id)),
+            );
+            setDraftRefundTxIds(draftIds);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    const supplierReturnMetrics = React.useMemo(
+        () => aggregateSupplierReturnMetrics(allPurchaseReturns, draftRefundTxIds),
+        [allPurchaseReturns, draftRefundTxIds],
+    );
+
+    useEffect(() => {
+        fetchData();
+        api.get('/lookups/materials').then(({ data }) => {
+            setMaterials(data.map((m: any) => ({ label: m.code + ' - ' + m.name + ' (' + m.unit + ')', value: m.id })));
+        }).catch(() => message.error('Lỗi tải nguyên liệu'));
+        api.get('/lookups/cash-accounts').then(({ data }) => {
+            const list = Array.isArray(data) ? data : [];
+            setCashAccounts(list);
+            setCashAccountId(prev => prev ?? pickDefaultCashAccountId(list));
+        }).catch(() => setCashAccounts([]));
+    }, []);
 
     // 2. Main CRUD
     const handleSave = async (values: any) => {
+        if (!(editingItem ? canUpdate : canCreate)) return;
         try {
             if (editingItem) await api.put(`/suppliers/${editingItem.id}`, values);
             else await api.post('/suppliers', values);
@@ -59,6 +104,7 @@ const SuppliersPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try { await api.delete(`/suppliers/${id}`); fetchData(); } catch (e) { message.error('Lỗi xóa'); }
     };
 
@@ -85,12 +131,17 @@ const SuppliersPage: React.FC = () => {
     };
 
     const loadPOs = async (supplierId: number) => {
+        setSupplierPOs([]);
+        setPOError('');
+        if (!canViewPO || !supplierId) return;
         try {
             // Fallback to fetch all and filter if no endpoint
             const res = await api.get('/purchasing');
             const all = Array.isArray(res.data) ? res.data : [];
             setSupplierPOs(all.filter((p: any) => p.supplier_id === supplierId || p.supplier?.id === supplierId));
-        } catch (e) { }
+        } catch (error: any) {
+            setPOError(error.response?.status === 403 ? 'Cần quyền PURCHASE:view để xem đơn mua.' : 'Lỗi tải đơn mua.');
+        }
     }
 
     const [supplierTransactions, setSupplierTransactions] = useState<any[]>([]);
@@ -108,6 +159,7 @@ const SuppliersPage: React.FC = () => {
     };
 
     const handleAddPrice = async () => {
+        if (!canCreate) return;
         if (!selectedMatId || !inputPrice) return message.warning('Chọn NPL và nhập giá');
         try {
             await api.post(`/suppliers/${currentSupplier.id}/material-price`, {
@@ -124,6 +176,7 @@ const SuppliersPage: React.FC = () => {
     };
 
     const handleRemovePrice = async (priceId: number) => {
+        if (!canDelete) return;
         try {
             // Giả sử có API delete, nếu chưa có thì update controller
             await api.delete(`/suppliers/material-price/${priceId}`).catch(() => message.info('Backend cần thêm API xóa'));
@@ -187,6 +240,43 @@ const SuppliersPage: React.FC = () => {
             render: (v: any) => <span style={{ color: '#eb2f96', fontWeight: '500' }}>{Number(v || 0).toLocaleString()} ₫</span>
         },
         {
+            title: 'Đối trừ trả hàng',
+            key: 'return_offsets',
+            width: 210,
+            render: (_: any, r: any) => {
+                const m = supplierReturnMetrics[r.id];
+                if (!m || (m.debtReducedAmount <= 0 && m.pendingRefundAmount <= 0 && m.awaitingSettlementCount <= 0)) {
+                    return <span style={{ color: '#bfbfbf', fontSize: 12 }}>—</span>;
+                }
+                return (
+                    <Space direction="vertical" size={2}>
+                        {m.debtReducedAmount > 0 && (
+                            <Tag color="blue" style={{ margin: 0 }}>
+                                Đã giảm trừ trả hàng: {m.debtReducedAmount.toLocaleString()} ₫
+                            </Tag>
+                        )}
+                        {m.pendingRefundAmount > 0 && (
+                            <Tag color="orange" style={{ margin: 0 }}>
+                                Còn phải thu hoàn tiền NCC: {m.pendingRefundAmount.toLocaleString()} ₫
+                            </Tag>
+                        )}
+                        {m.awaitingSettlementCount > 0 && (
+                            <Tag
+                                color="volcano"
+                                style={{ margin: 0, cursor: 'pointer' }}
+                                onClick={() => {
+                                    setHistoryMode('RETURNS');
+                                    openPriceList(r);
+                                }}
+                            >
+                                Chờ chốt hoàn ({m.awaitingSettlementCount}): {m.awaitingSettlementAmount.toLocaleString()} ₫
+                            </Tag>
+                        )}
+                    </Space>
+                );
+            }
+        },
+        {
             title: 'Công nợ',
             dataIndex: 'debt',
             align: 'right' as const,
@@ -196,7 +286,8 @@ const SuppliersPage: React.FC = () => {
                     <div style={{ fontWeight: 'bold', color: Number(v) > 0 ? '#cf1322' : '#52c41a' }}>
                         {Number(v || 0).toLocaleString()} <small>₫</small>
                     </div>
-                    {Number(v) > 0 && <Button type="link" size="small" style={{ padding: 0, height: 'auto', fontSize: 12 }} onClick={() => openDebtModal(r)}>Thanh toán ngay</Button>}
+                    {Number(r.credit_balance) > 0 && <div>Tín dụng NCC {Number(r.credit_balance).toLocaleString()} ₫</div>}
+                    {canViewPO && canPay && Number(v) > 0 && <Button type="link" size="small" style={{ padding: 0, height: 'auto', fontSize: 12 }} onClick={() => openDebtModal(r)}>Thanh toán ngay</Button>}
                 </div>
             )
         },
@@ -208,12 +299,13 @@ const SuppliersPage: React.FC = () => {
                         <Button type="text" icon={<DollarOutlined style={{ color: '#52c41a' }} />} onClick={() => openPriceList(r)} />
                     </Tooltip>
                     <Tooltip title="Công nợ">
-                        <Button type="text" icon={<BankOutlined style={{ color: '#faad14' }} />} onClick={() => openDebtModal(r)} />
+                        {canViewPO && canPay && <Button type="text" icon={<BankOutlined style={{ color: '#faad14' }} />} onClick={() => openDebtModal(r)} />}
                     </Tooltip>
-                    <Tooltip title="Copy Link Portal">
+                    {(r.uuid || canUpdate) && <Tooltip title="Copy Link Portal">
                         <Button type="text" icon={<LinkOutlined style={{ color: '#722ed1' }} />} onClick={async () => {
                             let portalUuid = r.uuid;
                             if (!portalUuid) {
+                                if (!canUpdate) return;
                                 try {
                                     portalUuid = crypto.randomUUID();
                                     await api.put(`/suppliers/${r.id}`, { uuid: portalUuid });
@@ -225,8 +317,8 @@ const SuppliersPage: React.FC = () => {
                             navigator.clipboard.writeText(`${window.location.origin}/portal/supplier/${portalUuid}`);
                             message.success('Đã copy link Portal NCC!');
                         }} />
-                    </Tooltip>
-                    <Tooltip title="Chỉnh sửa">
+                    </Tooltip>}
+                    {canUpdate && <Tooltip title="Chỉnh sửa">
                         <Button type="text" icon={<EditOutlined style={{ color: '#272F72' }} />} onClick={() => {
                             setEditingItem(r);
                             form.setFieldsValue(r);
@@ -234,12 +326,12 @@ const SuppliersPage: React.FC = () => {
                             setIsModalOpen(true);
                             loadPOs(r.id);
                         }} />
-                    </Tooltip>
-                    <Tooltip title="Xóa">
+                    </Tooltip>}
+                    {canDelete && <Tooltip title="Xóa">
                         <Button type="text" danger icon={<DeleteOutlined />} onClick={() => Modal.confirm({
                             title: 'Xóa Nhà Cung Cấp?', content: 'Hành động này không thể hoàn tác.', onOk: () => handleDelete(r.id)
                         })} />
-                    </Tooltip>
+                    </Tooltip>}
                 </Space>
             )
         }
@@ -263,7 +355,9 @@ const SuppliersPage: React.FC = () => {
     const [allocations, setAllocations] = useState<Record<number, number>>({});
 
     const openDebtModal = async (supplier: any) => {
+        if (!canViewPO || !canPay) return;
         setCurrentSupplier(supplier);
+        setCashAccountId(prev => prev ?? pickDefaultCashAccountId(cashAccounts));
         setIsDebtModalOpen(true);
         // Fetch Unpaid POs
         try {
@@ -308,13 +402,14 @@ const SuppliersPage: React.FC = () => {
         { title: 'SĐT', dataIndex: 'phone' },
         {
             title: 'Hành động', key: 'act', align: 'right' as const,
-            render: (_: any, r: any) => (
+            render: (_: any, r: any) => canViewPO && canPay && (
                 <Button type="primary" size="small" icon={<DollarOutlined />} onClick={() => openDebtModal(r)}>Thanh Toán</Button>
             )
         }
     ];
 
     const handleBulkPayment = async () => {
+        if (!canViewPO || !canPay) return;
         try {
             const allocationData = selectedDebtPOs.map((p: any) => ({
                 po_id: p.id,
@@ -324,6 +419,10 @@ const SuppliersPage: React.FC = () => {
 
             if (allocationData.length === 0) {
                 message.warning('Vui lòng nhập số tiền phân bổ lớn hơn 0 cho ít nhất 1 PO');
+                return;
+            }
+            if (!cashAccountId) {
+                message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
                 return;
             }
 
@@ -338,7 +437,8 @@ const SuppliersPage: React.FC = () => {
                 vatUrl: vatUrl,
                 partnerName: currentSupplier.name,
                 supplier_id: currentSupplier.id, // <--- IMPORTANT: Link Transaction to Supplier
-                allocations: allocationData
+                allocations: allocationData,
+                cash_account_id: cashAccountId,
             });
             message.success('Thanh toán thành công');
             setIsDebtModalOpen(false);
@@ -370,7 +470,7 @@ const SuppliersPage: React.FC = () => {
                         </Col>
                         <Col flex={isMobile ? '100px' : 1}>
                             <Card bordered={false} bodyStyle={{ padding: isMobile ? 10 : 16, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-                                <Button type="primary" size={isMobile ? 'middle' : 'large'} icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true) }}>{isMobile ? '' : 'Thêm Mới'}</Button>
+                                {canCreate && <Button type="primary" size={isMobile ? 'middle' : 'large'} icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true) }}>{isMobile ? '' : 'Thêm Mới'}</Button>}
                             </Card>
                         </Col>
                     </Row>
@@ -431,7 +531,7 @@ const SuppliersPage: React.FC = () => {
                                         ...columns.slice(0, 3), // Reuse first 3 refined columns
                                         {
                                             title: 'Hành động', key: 'act', align: 'right' as const, width: 120,
-                                            render: (_: any, r: any) => <Button type="primary" size="small" icon={<DollarOutlined />} onClick={() => openDebtModal(r)}>Thanh Toán</Button>
+                                            render: (_: any, r: any) => canViewPO && canPay && <Button type="primary" size="small" icon={<DollarOutlined />} onClick={() => openDebtModal(r)}>Thanh Toán</Button>
                                         }
                                     ]}
                                     loading={loading}
@@ -459,7 +559,7 @@ const SuppliersPage: React.FC = () => {
                 extra={
                     <Space>
                         <Button onClick={() => setIsModalOpen(false)}>Đóng</Button>
-                        <Button type="primary" onClick={() => form.submit()}>Lưu Thông Tin</Button>
+                        {(editingItem ? canUpdate : canCreate) && <Button type="primary" onClick={() => form.submit()}>Lưu Thông Tin</Button>}
                     </Space>
                 }
             >
@@ -512,7 +612,7 @@ const SuppliersPage: React.FC = () => {
                                         </Row>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <Checkbox checked={isDefault} onChange={e => setIsDefault(e.target.checked)}>Đặt làm giá mặc định (Tính BOM)</Checkbox>
-                                            <Button type="primary" onClick={handleAddPrice}>Lưu Giá</Button>
+                                            {canCreate && <Button type="primary" onClick={handleAddPrice}>Lưu Giá</Button>}
                                         </div>
                                     </div>
                                     <List
@@ -520,7 +620,7 @@ const SuppliersPage: React.FC = () => {
                                         itemLayout="horizontal"
                                         dataSource={priceList}
                                         renderItem={(item: any) => (
-                                            <List.Item actions={[<a key="del" style={{ color: 'red' }} onClick={() => handleRemovePrice(item.id)}>Xóa</a>]}>
+                                            <List.Item actions={canDelete ? [<a key="del" style={{ color: 'red' }} onClick={() => handleRemovePrice(item.id)}>Xóa</a>] : []}>
                                                 <List.Item.Meta
                                                     avatar={<Tag color="blue">{item.material?.unit}</Tag>}
                                                     title={<span>{item.material?.name} ({item.material?.code})</span>}
@@ -544,43 +644,59 @@ const SuppliersPage: React.FC = () => {
                             children: (
                                 <div>
                                     <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between' }}>
-                                        <Radio.Group value={historyMode} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
-                                            <Radio.Button value="PO">Đơn Mua Hàng (PO)</Radio.Button>
+                                        <Radio.Group value={historyMode === 'RETURNS' ? 'RETURNS' : (canViewPO && !poError ? historyMode : 'TRANS')} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
+                                            <Radio.Button value="PO" disabled={!canViewPO || !!poError}>Đơn Mua Hàng (PO)</Radio.Button>
                                             <Radio.Button value="TRANS">Giao Dịch (Phiếu Chi)</Radio.Button>
+                                            <Radio.Button value="RETURNS">Trả hàng NCC</Radio.Button>
                                         </Radio.Group>
-                                        <Button size="small" icon={<ReloadOutlined />} onClick={() => { loadPOs(editingItem?.id); loadTransactions(editingItem?.id); }}>Tải lại</Button>
+                                        <Button size="small" icon={<ReloadOutlined />} onClick={() => { loadPOs(editingItem?.id); loadTransactions(editingItem?.id); fetchData(); }}>Tải lại</Button>
                                     </div>
 
-                                    {historyMode === 'PO' ? (
-                                        <Table
-                                            rowKey="id"
-                                            size="small"
-                                            dataSource={supplierPOs}
-                                            scroll={{ y: 400 }}
-                                            columns={[
-                                                { title: 'Ngày', dataIndex: 'created_at', render: t => dayjs(t).format('DD/MM/YYYY') },
-                                                { title: 'PO Code', dataIndex: 'po_code', render: t => <b>{t}</b> },
-                                                { title: 'Trạng Thái', dataIndex: 'status', render: t => <Tag>{t}</Tag> },
-                                                { title: 'Tổng Tiền', dataIndex: 'total_amount', align: 'right', render: v => Number(v).toLocaleString() },
-                                                { title: 'Đã Trả', dataIndex: 'paid_amount', align: 'right', render: v => <span style={{ color: 'green' }}>{Number(v).toLocaleString()}</span> },
-                                                { title: 'Còn Nợ', align: 'right', render: (t, r: any) => <b style={{ color: 'red' }}>{(Number(r.total_amount) - Number(r.paid_amount || 0)).toLocaleString()}</b> }
-                                            ]}
+                                    {historyMode === 'RETURNS' ? (
+                                        <PurchaseReturnListPanel
+                                            mode={canViewFinance ? 'FINANCE' : 'PURCHASING'}
+                                            supplierId={editingItem?.id}
+                                            onChanged={() => {
+                                                fetchData();
+                                                loadPOs(editingItem?.id);
+                                                loadTransactions(editingItem?.id);
+                                            }}
                                         />
                                     ) : (
-                                        <Table
-                                            rowKey="id"
-                                            size="small"
-                                            dataSource={supplierTransactions}
-                                            scroll={{ y: 400 }}
-                                            columns={[
-                                                { title: 'Mã GD', dataIndex: 'id', width: 80, render: t => `#${t}` },
-                                                { title: 'Ngày', dataIndex: 'date', width: 100, render: t => dayjs(t).format('DD/MM/YYYY') },
-                                                { title: 'Loại', dataIndex: 'type', width: 100, render: t => <Tag color={t === 'INCOME' ? 'green' : 'red'}>{t === 'INCOME' ? 'Thu' : 'Chi'}</Tag> },
-                                                { title: 'Số tiền', dataIndex: 'amount', align: 'right', render: (v, r: any) => <b style={{ color: r.type === 'INCOME' ? 'green' : 'red' }}>{Number(v).toLocaleString()}</b> },
-                                                { title: 'Nội dung', dataIndex: 'description' },
-                                                { title: 'Tham chiếu', dataIndex: 'reference_code', render: t => t ? <Tag>{t}</Tag> : '-' }
-                                            ]}
-                                        />
+                                        <>
+                                            {(!canViewPO || poError) && <p>{poError || 'Cần quyền PURCHASE:view để xem đơn mua.'}</p>}
+                                            {canViewPO && !poError && historyMode === 'PO' ? (
+                                                <Table
+                                                    rowKey="id"
+                                                    size="small"
+                                                    dataSource={supplierPOs}
+                                                    scroll={{ y: 400 }}
+                                                    columns={[
+                                                        { title: 'Ngày', dataIndex: 'created_at', render: t => dayjs(t).format('DD/MM/YYYY') },
+                                                        { title: 'PO Code', dataIndex: 'po_code', render: t => <b>{t}</b> },
+                                                        { title: 'Trạng Thái', dataIndex: 'status', render: t => <Tag>{t}</Tag> },
+                                                        { title: 'Tổng Tiền', dataIndex: 'total_amount', align: 'right', render: v => Number(v).toLocaleString() },
+                                                        { title: 'Đã Trả', dataIndex: 'paid_amount', align: 'right', render: v => <span style={{ color: 'green' }}>{Number(v).toLocaleString()}</span> },
+                                                        { title: 'Còn Nợ', align: 'right', render: (t, r: any) => <b style={{ color: 'red' }}>{(Number(r.total_amount) - Number(r.paid_amount || 0)).toLocaleString()}</b> }
+                                                    ]}
+                                                />
+                                            ) : (
+                                                <Table
+                                                    rowKey="id"
+                                                    size="small"
+                                                    dataSource={supplierTransactions}
+                                                    scroll={{ y: 400 }}
+                                                    columns={[
+                                                        { title: 'Mã GD', dataIndex: 'id', width: 80, render: t => `#${t}` },
+                                                        { title: 'Ngày', dataIndex: 'date', width: 100, render: t => dayjs(t).format('DD/MM/YYYY') },
+                                                        { title: 'Loại', dataIndex: 'type', width: 100, render: t => <Tag color={t === 'INCOME' ? 'green' : 'red'}>{t === 'INCOME' ? 'Thu' : 'Chi'}</Tag> },
+                                                        { title: 'Số tiền', dataIndex: 'amount', align: 'right', render: (v, r: any) => <b style={{ color: r.type === 'INCOME' ? 'green' : 'red' }}>{Number(v).toLocaleString()}</b> },
+                                                        { title: 'Nội dung', dataIndex: 'description' },
+                                                        { title: 'Tham chiếu', dataIndex: 'reference_code', render: t => t ? <Tag>{t}</Tag> : '-' }
+                                                    ]}
+                                                />
+                                            )}
+                                        </>
                                     )}
 
                                 </div>
@@ -692,6 +808,14 @@ const SuppliersPage: React.FC = () => {
                                     addonAfter="₫"
                                     value={paymentAmount}
                                     disabled={true} // Tự tính tổng từ chi tiết
+                                />
+                            </Form.Item>
+                            <Form.Item label="Quỹ / Tài khoản chi" required>
+                                <CashAccountSelect
+                                    accounts={cashAccounts}
+                                    value={cashAccountId}
+                                    onChange={setCashAccountId}
+                                    autoSelectDefault
                                 />
                             </Form.Item>
                             <Form.Item label="Ngày thanh toán">

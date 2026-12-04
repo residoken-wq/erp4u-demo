@@ -13,6 +13,7 @@ import {
 } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
+import { isPayrollLocked } from '../components/hr/payrollLock';
 import EmployeeReviewTab from '../components/hr/EmployeeReviewTab';
 import AlertUserPrefsTab from '../components/settings/AlertUserPrefsTab';
 
@@ -108,7 +109,7 @@ const ProfilePage: React.FC = () => {
             await api.post('/hr/me/check-out');
             message.success('Check-out thành công!');
             loadEmployeeData(currentUser.id);
-        } catch (e) { message.error('Lỗi check-out'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi check-out'); }
     };
 
     const handleRequestLeave = async (values: any) => {
@@ -154,7 +155,8 @@ const ProfilePage: React.FC = () => {
     // Can check-in if: no record today, OR latest record already has check_out (shift completed)
     const canCheckIn = !todayAttendance || !!todayAttendance.check_out;
     // Can check-out if: latest record has check_in but no check_out (currently in a shift)
-    const canCheckOut = !!todayAttendance?.check_in && !todayAttendance?.check_out;
+    const payrollLocked = todayAttendance && isPayrollLocked(payslips, todayAttendance.employee_id, todayAttendance.date);
+    const canCheckOut = !!todayAttendance?.check_in && !todayAttendance?.check_out && !payrollLocked;
 
     return (
         <div style={{ padding: isMobile ? '12px 8px' : 24, paddingBottom: isMobile ? 80 : 24 }}>
@@ -290,6 +292,7 @@ const ProfilePage: React.FC = () => {
                                                 icon={<LogoutOutlined />}
                                                 onClick={handleCheckOut}
                                                 disabled={!canCheckOut}
+                                                title={payrollLocked ? 'Kỳ lương đã được thanh toán.' : undefined}
                                                 block
                                                 size="large"
                                                 style={{

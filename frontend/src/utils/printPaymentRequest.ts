@@ -88,14 +88,14 @@ export const handlePrintPaymentRequest = (options: PrintPaymentRequestOptions) =
     }
 
     // 1. Company Info
-    const companyName = companyConfig?.COMPANY_NAME || 'CÔNG TY TNHH SẢN XUẤT MẪU';
-    const companyAddress = companyConfig?.COMPANY_ADDRESS || 'Số 1 Đường Mẫu, Quận Mẫu, TP. Mẫu';
+    const companyName = companyConfig?.COMPANY_NAME || 'CONIX ERP4U';
+    const companyAddress = companyConfig?.COMPANY_ADDRESS || '';
     const directorName = companyConfig?.COMPANY_REPRESENTATIVE || 'ĐẠI DIỆN GIÁM ĐỐC';
 
     // 2. Bank Info
-    const bankHolder = companyConfig?.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU';
-    const bankAccount = companyConfig?.COMPANY_BANK_ACCOUNT || '0000000000';
-    const bankName = companyConfig?.COMPANY_BANK_NAME || 'Ngân Hàng TM CP Á Châu (ACB)';
+    const bankHolder = companyConfig?.COMPANY_BANK_HOLDER || '';
+    const bankAccount = companyConfig?.COMPANY_BANK_ACCOUNT || '';
+    const bankName = companyConfig?.COMPANY_BANK_NAME || '';
 
     // 3. Customer Name
     const customerDisplayName = order?.vat_company_name 

@@ -8,12 +8,52 @@ import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import { getVietQRBankCode } from '../utils/vietqr';
+import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 import { formatInvoiceDate } from '../utils/dateUtils';
+import { isSystemAdmin } from '../utils/permissions';
 import PackageLockedPage from './PackageLockedPage';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 
 const { Title, Text } = Typography;
+
+const portalPaymentLabels = {
+    DEPOSIT: { text: 'Đặt cọc', color: 'orange' },
+    FINAL: { text: 'Tất toán', color: 'purple' },
+    PAYMENT: { text: 'Thanh toán', color: 'blue' },
+    REFUND: { text: 'Hoàn tiền', color: 'red' },
+};
+
+interface PortalPayment {
+    date: string;
+    created_at: string;
+    amount: number;
+    type: 'INCOME' | 'EXPENSE';
+    payment_kind?: keyof typeof portalPaymentLabels;
+    status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
+}
+
+function isPortalRefund(payment: PortalPayment) {
+    return payment.payment_kind === 'REFUND' || payment.type === 'EXPENSE';
+}
+
+function renderPortalPaymentKind(payment: PortalPayment) {
+    const kind = isPortalRefund(payment) ? 'REFUND' : payment.payment_kind ?? 'PAYMENT';
+    const { text, color } = portalPaymentLabels[kind];
+    return <Tag color={color}>{text}</Tag>;
+}
+
+function renderPortalPaymentStatus(payment: PortalPayment) {
+    if (payment.status === 'DRAFT') return <Tag color="warning">Chờ thanh toán</Tag>;
+    if (payment.status === 'CANCELLED') return <Tag color="default">Đã hủy</Tag>;
+    if (isPortalRefund(payment)) return <Tag color="red">Đã hoàn</Tag>;
+    return <Tag color="success">Đã thu</Tag>;
+}
+
+function portalPaymentAmountColor(payment: PortalPayment) {
+    if (payment.status === 'DRAFT') return '#faad14';
+    return isPortalRefund(payment) ? 'red' : '#389e0d';
+}
 
 // --- CSS FOR PRINT (fallback for Ctrl+P on portal page) ---
 const printStyles = `
@@ -80,7 +120,7 @@ const PortalQuotePage: React.FC = () => {
     const isMobile = useMobile(); // <--- Detect Mobile
 
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-    const isAdmin = currentUser.username === 'admin' || currentUser.role === 'ADMIN';
+    const isAdmin = isSystemAdmin(currentUser);
 
     const handlePreview = (imageUrl: string) => {
         setPreviewImage(imageUrl);
@@ -210,15 +250,16 @@ const PortalQuotePage: React.FC = () => {
         const vatAddress = data.customer?.legal_address || data.vat_address || customerAddress;
 
         // Dynamic Company / Seller Info
-        const sellerName = data.company_info?.COMPANY_NAME || 'CÔNG TY TNHH SẢN XUẤT MẪU';
+        const bankInfo = getCompanyBankInfo(data.company_info);
+        const sellerName = bankInfo.companyName || 'CONIX ERP4U';
         const sellerAddress = data.company_info?.COMPANY_ADDRESS || 'Số 123 Đường Demo, Phường Demo, Quận 1, TP. HCM, VN';
         const sellerPhone = data.company_info?.COMPANY_PHONE || '1900-0000 - 0900000001';
-        const sellerTaxCode = data.company_info?.COMPANY_TAX_CODE || '0000000000';
+        const sellerTaxCode = bankInfo.taxCode || '';
         const saleAgentEmail = (data.assigned_to?.email || data.sale_agent?.email || data.sale_email || data.created_by?.email)?.trim();
         const sellerEmail = saleAgentEmail || data.company_info?.COMPANY_EMAIL || 'support@example.com';
-        const sellerBankName = data.company_info?.COMPANY_BANK_NAME || 'ACB - TP.HCM';
-        const sellerBankAccount = data.company_info?.COMPANY_BANK_ACCOUNT || '0000000000';
-        const sellerBankHolder = data.company_info?.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU';
+        const sellerBankName = bankInfo.bankName || '';
+        const sellerBankAccount = bankInfo.bankAccount || '';
+        const sellerBankHolder = bankInfo.bankHolder || '';
         
         const bannerUrl = data.print_header_banner
             ? (data.print_header_banner.startsWith('/uploads/') ? `${API_URL}/upload/files/${data.print_header_banner.replace('/uploads/', '')}` : data.print_header_banner)
@@ -691,6 +732,8 @@ const PortalQuotePage: React.FC = () => {
     if (loading) return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}><Spin size="large" tip="Đang tải dữ liệu..." /></div>;
     if (lockedPackage) return <PackageLockedPage packageKey={lockedPackage} showHomeButton={false} />;
     if (!data) return <Result status="404" title="404" subTitle="Không tìm thấy dữ liệu hoặc đường dẫn không hợp lệ." />;
+
+    const bankInfo = getCompanyBankInfo(data.company_info);
 
     if (!isPasswordCorrect) {
         return (
@@ -1218,12 +1261,18 @@ const PortalQuotePage: React.FC = () => {
                                 <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
                                 <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{(Number(data.total_amount) - Number(data.paid_amount)).toLocaleString()} ₫</div>
                             </div>
-                            <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-                                <div><b>ACB - TP.HCM</b></div>
-                                <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>0000000000</span></div>
-                                <div>Chủ TK: CTY TNHH SAN XUAT MAU</div>
-                                <div>Nội dung: <b>{data.order_code}</b></div>
-                            </div>
+                            {bankInfo.hasBankInfo ? (
+                                <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                                    {bankInfo.bankName && <div><b>{bankInfo.bankName}</b></div>}
+                                    <div>STK: <span style={{ fontFamily: 'monospace', background: '#f0f0f0', padding: '0 4px' }}>{bankInfo.bankAccount}</span></div>
+                                    {bankInfo.bankHolder && <div>Chủ TK: {bankInfo.bankHolder}</div>}
+                                    <div>Nội dung: <b>{data.order_code}</b></div>
+                                </div>
+                            ) : (
+                                <div style={{ padding: '6px 8px', background: '#fffbe6', borderRadius: 4, color: '#d48806', fontSize: 12 }}>
+                                    {bankInfo.reminderMessage}
+                                </div>
+                            )}
                         </Card>
                     </Col>
                     </>
@@ -1732,10 +1781,10 @@ const PortalQuotePage: React.FC = () => {
                                     qrAmount = remaining > 0 ? remaining : 0;
                                 }
                                 
-                                const sellerBankName = data.company_info?.COMPANY_BANK_NAME || 'ACB - TP.HCM';
-                                const sellerBankAccount = data.company_info?.COMPANY_BANK_ACCOUNT || '0000000000';
-                                const sellerBankHolder = data.company_info?.COMPANY_BANK_HOLDER || 'CTY TNHH SAN XUAT MAU';
-                                const rawBankCode = getVietQRBankCode(sellerBankName);
+                                const sellerBankName = bankInfo.bankName || '';
+                                const sellerBankAccount = bankInfo.bankAccount || '';
+                                const sellerBankHolder = bankInfo.bankHolder || '';
+                                const rawBankCode = bankInfo.bankCode || 'ACB';
                                 
                                 const pendingDrafts = (data.payments || []).filter((p: any) => p.status === 'DRAFT');
                                 const hasPayments = data.payments && data.payments.length > 0;
@@ -1797,33 +1846,17 @@ const PortalQuotePage: React.FC = () => {
 
                             {data.payments && data.payments.length > 0 ? (
                                 isMobile ? (
-                                    <List dataSource={data.payments} renderItem={(r: any) => {
-                                        let text = r.type === 'INCOME' ? 'Thanh toán' : 'Hoàn tiền';
-                                        let color = r.type === 'INCOME' ? 'blue' : 'red';
-                                        let desc = r.description || '';
-                                        const match = desc.match(/^\[(.*?)\]/);
-                                        if (match) {
-                                            text = match[1];
-                                            desc = desc.replace(match[0], '').trim();
-                                            if (match[1].includes('ĐẶT CỌC')) color = 'orange';
-                                            if (match[1].includes('TẤT TOÁN')) color = 'purple';
-                                            if (match[1].includes('THANH TOÁN')) color = 'blue';
-                                        }
+                                    <List dataSource={data.payments} renderItem={(r: PortalPayment) => {
                                         return (
                                             <div style={{ padding: '10px 0', borderBottom: '1px dashed #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                 <div>
                                                     <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{dayjs(r.date || r.created_at).format('DD/MM/YYYY')}</div>
                                                     <Space size={4} wrap>
-                                                        <Tag color={color}>{text}</Tag>
-                                                        {r.status === 'DRAFT' ? (
-                                                            <Tag color="warning">Chờ thanh toán</Tag>
-                                                        ) : (
-                                                            <Tag color="success">Đã thu</Tag>
-                                                        )}
+                                                        {renderPortalPaymentKind(r)}
+                                                        {renderPortalPaymentStatus(r)}
                                                     </Space>
-                                                    {desc && <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>{desc}</div>}
                                                 </div>
-                                                <div style={{ fontWeight: 700, fontSize: 14, color: r.status === 'DRAFT' ? '#faad14' : '#389e0d' }}>
+                                                <div style={{ fontWeight: 700, fontSize: 14, color: portalPaymentAmountColor(r) }}>
                                                     {Number(r.amount).toLocaleString()}đ
                                                 </div>
                                             </div>
@@ -1843,47 +1876,19 @@ const PortalQuotePage: React.FC = () => {
                                             },
                                             {
                                                 title: 'Loại',
-                                                render: (r: any) => {
-                                                    let text = r.type === 'INCOME' ? 'Thanh toán' : 'Hoàn tiền';
-                                                    let color = r.type === 'INCOME' ? 'blue' : 'red';
-                                                    let desc = r.description || '';
-
-                                                    const match = desc.match(/^\[(.*?)\]/);
-                                                    if (match) {
-                                                        text = match[1];
-                                                        desc = desc.replace(match[0], '').trim();
-                                                        if (match[1].includes('ĐẶT CỌC')) color = 'orange';
-                                                        if (match[1].includes('TẤT TOÁN')) color = 'purple';
-                                                        if (match[1].includes('THANH TOÁN')) color = 'blue';
-                                                    }
-
-                                                    return (
-                                                        <div>
-                                                            <Tag color={color}>{text}</Tag>
-                                                            {desc && <div style={{ fontSize: 11, color: '#888', marginTop: 3 }}>{desc}</div>}
-                                                        </div>
-                                                    );
-                                                }
+                                                render: (_, payment: PortalPayment) => renderPortalPaymentKind(payment),
                                             },
                                             {
                                                 title: 'Trạng thái',
                                                 width: 130,
-                                                render: (r: any) => {
-                                                    if (r.status === 'DRAFT') {
-                                                        return <Tag color="warning">Chờ thanh toán</Tag>;
-                                                    }
-                                                    if (r.status === 'CANCELLED') {
-                                                        return <Tag color="default">Đã hủy</Tag>;
-                                                    }
-                                                    return <Tag color="success">Đã thu</Tag>;
-                                                }
+                                                render: (_, payment: PortalPayment) => renderPortalPaymentStatus(payment),
                                             },
                                             { 
                                                 title: 'Số tiền', 
                                                 align: 'right' as const, 
                                                 width: 120,
-                                                render: (r: any) => (
-                                                    <b style={{ color: r.status === 'DRAFT' ? '#faad14' : (r.type === 'EXPENSE' ? 'red' : '#389e0d') }}>
+                                                render: (r: PortalPayment) => (
+                                                    <b style={{ color: portalPaymentAmountColor(r) }}>
                                                         {Number(r.amount).toLocaleString()}
                                                     </b>
                                                 ) 

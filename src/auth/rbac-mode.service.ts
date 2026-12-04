@@ -134,7 +134,7 @@ export class RbacModeService {
       this.permCacheService,
       'SYSTEM',
       'update',
-      'Chỉ admin hoặc nhóm có quyền SYSTEM:update mới có thể thay đổi chế độ RBAC',
+      'Chỉ nhóm có quyền SYSTEM:update mới có thể thay đổi chế độ RBAC',
     );
 
     const tId = TenantContext.current().tenantId;

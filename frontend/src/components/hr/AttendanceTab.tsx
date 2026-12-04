@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
-import { Card, Row, Col, Button, Table, Tag, Space, Empty, Divider, List, Avatar, message, Modal, Form, DatePicker, TimePicker, Select, Popconfirm, Radio, Calendar, Badge } from 'antd';
+import { Card, Row, Col, Button, Table, Tag, Space, Empty, Divider, List, Avatar, message, Modal, Form, DatePicker, TimePicker, Select, Popconfirm, Radio, Calendar, Badge, Tooltip } from 'antd';
 import { UserOutlined, LoginOutlined, LogoutOutlined, PlusOutlined, EditOutlined, DeleteOutlined, CalendarOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
+import { isPayrollLocked } from './payrollLock';
 
 const { Option } = Select;
 
 interface Props {
     employees: any[];
     attendances: any[];
+    payslips: any[];
     onRefresh: () => void;
 }
 
-const AttendanceTab: React.FC<Props> = ({ employees, attendances, onRefresh }) => {
+const AttendanceTab: React.FC<Props> = ({ employees, attendances, payslips, onRefresh }) => {
     const [selectedEmp, setSelectedEmp] = useState<number | null>(null);
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
@@ -32,7 +34,7 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, onRefresh }) =
             await api.post('/hr/check-out', { employee_id: empId });
             message.success('Check-out thành công!');
             onRefresh();
-        } catch (e) { message.error('Lỗi check-out'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi check-out'); }
     };
 
     // Manual attendance CRUD
@@ -68,7 +70,7 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, onRefresh }) =
             form.resetFields();
             setEditing(null);
             onRefresh();
-        } catch (e) { message.error('Lỗi lưu'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu'); }
     };
 
     const handleEdit = (record: any) => {
@@ -88,7 +90,7 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, onRefresh }) =
             await api.delete(`/hr/attendances/${id}`);
             message.success('Đã xóa');
             onRefresh();
-        } catch (e) { message.error('Lỗi xóa'); }
+        } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi xóa'); }
     };
 
     const openAddModal = () => {
@@ -131,7 +133,7 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, onRefresh }) =
                                 <Button type="primary" size="large" icon={<LoginOutlined />} onClick={() => handleCheckIn(selectedEmp)}>
                                     CHECK IN
                                 </Button>
-                                <Button size="large" icon={<LogoutOutlined />} onClick={() => handleCheckOut(selectedEmp)}>
+                                <Button size="large" icon={<LogoutOutlined />} disabled={isPayrollLocked(payslips, selectedEmp, new Date())} title={isPayrollLocked(payslips, selectedEmp, new Date()) ? 'Kỳ lương đã được thanh toán.' : undefined} onClick={() => handleCheckOut(selectedEmp)}>
                                     CHECK OUT
                                 </Button>
                             </Space>
@@ -154,12 +156,18 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, onRefresh }) =
                                         {
                                             title: 'Thao tác',
                                             render: (_: any, r: any) => (
-                                                <Space>
-                                                    <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(r)} />
-                                                    <Popconfirm title="Xóa bản ghi này?" onConfirm={() => handleDelete(r.id)}>
-                                                        <Button size="small" danger icon={<DeleteOutlined />} />
-                                                    </Popconfirm>
-                                                </Space>
+                                                isPayrollLocked(payslips, r.employee_id, r.date) ? (
+                                                    <Tooltip title="Kỳ lương đã được thanh toán.">
+                                                        <span><Button size="small" disabled icon={<EditOutlined />} /> <Button size="small" disabled icon={<DeleteOutlined />} /></span>
+                                                    </Tooltip>
+                                                ) : (
+                                                    <Space>
+                                                        <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(r)} />
+                                                        <Popconfirm title="Xóa bản ghi này?" onConfirm={() => handleDelete(r.id)}>
+                                                            <Button size="small" danger icon={<DeleteOutlined />} />
+                                                        </Popconfirm>
+                                                    </Space>
+                                                )
                                             )
                                         }
                                     ]}

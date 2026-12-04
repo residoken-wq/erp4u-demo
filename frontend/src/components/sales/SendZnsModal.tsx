@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal, Input, Button, message, Alert, Card, Tag, Space, Spin, Radio } from 'antd';
 import { SendOutlined, CheckCircleOutlined, CloseCircleOutlined, MessageOutlined, LinkOutlined, PhoneOutlined, UserOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 
 interface Props {
@@ -18,6 +19,9 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
   const [latestLog, setLatestLog] = useState<any>(null);
   const [fetchingLog, setFetchingLog] = useState(false);
   const [resultMessage, setResultMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // RBAC: POST /zns/orders/:id/send-confirmation requires SALES:update
+  const canUpdateSales = usePermission('SALES', 'update');
 
   useEffect(() => {
     if (open && order) {
@@ -38,6 +42,10 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
   }, [open, order]);
 
   const handleSend = async () => {
+    if (!canUpdateSales) {
+      message.error('Cần quyền SALES:update để gửi ZNS');
+      return;
+    }
     if (!phone) {
       message.error('Vui lòng nhập số điện thoại người nhận');
       return;
@@ -110,13 +118,24 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
           type="primary"
           icon={<SendOutlined />}
           loading={loading}
+          disabled={!canUpdateSales}
+          title={!canUpdateSales ? "Cần quyền SALES:update để gửi tin ZNS." : undefined}
           onClick={handleSend}
-          style={{ background: '#0068ff', borderColor: '#0068ff' }}
+          style={canUpdateSales ? { background: '#0068ff', borderColor: '#0068ff' } : undefined}
         >
           Xác Nhận & Gửi ZNS
         </Button>,
       ]}
     >
+      {!canUpdateSales && (
+        <Alert
+          style={{ marginBottom: 16 }}
+          type="warning"
+          showIcon
+          message="Chế độ chỉ xem"
+          description="Bạn không có quyền gửi tin ZNS (yêu cầu quyền SALES:update). Chỉ có thể xem thông tin và lịch sử gửi tin."
+        />
+      )}
       <Alert
         style={{ marginBottom: 16 }}
         type="info"

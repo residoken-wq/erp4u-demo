@@ -1,3 +1,4 @@
+import { resolveContainedFile } from '../common/storage/resolve-contained-file';
 import { Injectable, BadRequestException, Inject } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -13,6 +14,7 @@ import { Material } from '../materials/material.entity';
 import { BOM } from '../bom/bom.entity';
 import { ProductComponent } from '../products/product-component.entity';
 import { Customer, CustomerType } from '../customers/customer.entity';
+import { normalizeCustomerPhone, normalizeCustomerEmail } from '../customers/customers.service';
 import { Supplier, SupplierType } from '../suppliers/supplier.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { FILE_STORAGE, FileStorage } from '../common/storage/file-storage.interface';
@@ -253,6 +255,7 @@ export class UploadService {
 
   // Helper to serve file
   async serveFile(filename: string, res: any) {
+    res.set('X-Content-Type-Options', 'nosniff');
     // Security: Prevent path traversal
     const safeName = path.basename(filename);
 
@@ -270,7 +273,6 @@ export class UploadService {
       res.set('Access-Control-Allow-Origin', '*'); // CORS - allow all origins
       res.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
       res.set('Access-Control-Allow-Headers', '*');
-      res.set('X-Content-Type-Options', 'nosniff'); // Security header
 
       return stored.stream.pipe(res);
     }
@@ -278,9 +280,9 @@ export class UploadService {
     // Legacy fallback: Check 'frontend/public/uploads' ONLY for default tenant (single-tenant/dev)
     if (TenantContext.current().tenantId === DEFAULT_TENANT_CONTEXT.tenantId) {
       const fallbackDir = resolveCoreAsset(path.join('frontend', 'public', 'uploads'), __dirname);
-      const fallbackPath = path.join(fallbackDir, safeName);
-      if (fs.existsSync(fallbackPath)) {
-        const stat = fs.statSync(fallbackPath);
+      const file = await resolveContainedFile(fallbackDir, safeName);
+      if (file) {
+        const { path: fallbackPath, stat } = file;
         const ext = path.extname(safeName).toLowerCase();
         const mimeTypes: Record<string, string> = {
           '.jpg': 'image/jpeg',
@@ -293,7 +295,6 @@ export class UploadService {
         res.set('Content-Type', contentType);
         res.set('Content-Length', stat.size);
         res.set('Access-Control-Allow-Origin', '*');
-        res.set('X-Content-Type-Options', 'nosniff');
         const stream = fs.createReadStream(fallbackPath);
         return stream.pipe(res);
       }
@@ -427,6 +428,7 @@ export class UploadService {
   }
 
   async serveOriginalFile(filename: string, res: any) {
+    res.set('X-Content-Type-Options', 'nosniff');
     const safeName = path.basename(filename);
     const stored = await this.fileStorage.get(`_originals/${safeName}`);
 
@@ -445,6 +447,7 @@ export class UploadService {
   }
 
   async serveB2BFile(filename: string, res: any) {
+    res.set('X-Content-Type-Options', 'nosniff');
     const safeName = path.basename(filename);
     const stored = await this.fileStorage.get(`_b2b/${safeName}`);
 
@@ -859,7 +862,11 @@ export class UploadService {
     const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
+    const warnings: any[] = [];
     let rowIdx = 1;
+
+    const policyConfig = await this.configRepo.findOne({ where: { key: 'CUSTOMER_DUPLICATE_POLICY' } });
+    const duplicatePolicy = (policyConfig?.value || 'warn').toLowerCase().trim();
 
     for (const rawRow of data) {
       rowIdx++;
@@ -875,14 +882,61 @@ export class UploadService {
           type = CustomerType.CUSTOMER;
         }
 
+        const rawPhone = (row['phone'] || row['sdt'] || row['dienthoai'] || '').toString().trim() || null;
+        const rawEmail = (row['email'] || '').toString().trim() || null;
+        const normalizedPhone = normalizeCustomerPhone(rawPhone);
+        const normalizedEmail = normalizeCustomerEmail(rawEmail);
+
+        // Kiểm tra duplicate phone / email với khách hàng khác (khác code)
+        let dupPhone = null;
+        if (normalizedPhone) {
+          dupPhone = await this.customerRepo.createQueryBuilder('c')
+            .where('c.phone = :phone AND c.code != :code', { phone: normalizedPhone, code })
+            .getOne();
+          if (dupPhone && duplicatePolicy === 'block') {
+            errors.push({
+              row: rowIdx,
+              code,
+              error: `Trùng số điện thoại với khách hàng ${dupPhone.code}`
+            });
+            continue;
+          }
+        }
+
+        let dupEmail = null;
+        if (normalizedEmail) {
+          dupEmail = await this.customerRepo.createQueryBuilder('c')
+            .where('c.email = :email AND c.code != :code', { email: normalizedEmail, code })
+            .getOne();
+          if (dupEmail && duplicatePolicy === 'block') {
+            errors.push({
+              row: rowIdx,
+              code,
+              error: `Trùng email với khách hàng ${dupEmail.code}`
+            });
+            continue;
+          }
+        }
+
+        const customerWarnings: string[] = [];
+        if (dupPhone) customerWarnings.push(`Trùng SĐT với ${dupPhone.code}`);
+        if (dupEmail) customerWarnings.push(`Trùng Email với ${dupEmail.code}`);
+        if (customerWarnings.length > 0) {
+          warnings.push({
+            row: rowIdx,
+            code,
+            warning: customerWarnings.join('; ')
+          });
+        }
+
         const customerData: Partial<Customer> = {
           code: code,
           name: (row['name'] || row['ten'] || row['tenkh'] || row['tenkhachhang'] || 'No Name').toString().trim(),
           type: type,
           lead_status: (row['leadstatus'] || row['lead_status'] || row['trangthai'] || '').toString().trim() || null,
           lead_source: (row['leadsource'] || row['lead_source'] || row['nguon'] || '').toString().trim() || null,
-          phone: (row['phone'] || row['sdt'] || row['dienthoai'] || '').toString().trim() || null,
-          email: (row['email'] || '').toString().trim() || null,
+          phone: normalizedPhone,
+          email: normalizedEmail,
           address: (row['address'] || row['diachi'] || '').toString().trim() || null,
           province: (row['province'] || row['tinh'] || row['thanhpho'] || row['tinhthanh'] || '').toString().trim() || null,
           district: (row['district'] || row['huyen'] || row['quanhuyen'] || row['quan'] || '').toString().trim() || null,
@@ -898,9 +952,20 @@ export class UploadService {
 
         const existing = await this.customerRepo.findOne({ where: { code: customerData.code } });
         if (existing) {
+          if (customerWarnings.length > 0) {
+            customerData.history = [
+              ...(existing.history || []),
+              { date: new Date(), note: `Cảnh báo import: ${customerWarnings.join('; ')}`, user: 'Import' }
+            ];
+          }
           await this.customerRepo.update(existing.id, customerData);
         } else {
           customerData.current_debt = 0;
+          if (customerWarnings.length > 0) {
+            customerData.history = [
+              { date: new Date(), note: `Cảnh báo import: ${customerWarnings.join('; ')}`, user: 'Import' }
+            ];
+          }
           await this.customerRepo.save(customerData);
         }
         count++;
@@ -908,7 +973,7 @@ export class UploadService {
         errors.push({ row: rowIdx, code: rawRow['Code'] || rawRow['Mã'] || rawRow['code'], error: e.message });
       }
     }
-    return { message: `Imported ${count} khách hàng`, count, errors };
+    return { message: `Imported ${count} khách hàng`, count, errors, warnings };
   }
 
   // 6. IMPORT SUPPLIERS

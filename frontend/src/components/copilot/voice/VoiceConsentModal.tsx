@@ -30,6 +30,7 @@ export {
 interface VoiceConsentModalProps {
   open: boolean;
   provider?: VoiceProvider;
+  consentNotice?: string;
   onConsent: () => void;
   onCancel: () => void;
 }
@@ -37,14 +38,18 @@ interface VoiceConsentModalProps {
 export const VoiceConsentModal: React.FC<VoiceConsentModalProps> = ({
   open,
   provider = 'gemini',
+  consentNotice,
   onConsent,
   onCancel,
 }) => {
   const isBrowser = provider === 'browser';
 
-  const explanationText = isBrowser
-    ? 'Âm thanh do trình duyệt gửi tới dịch vụ nhận dạng của nhà sản xuất trình duyệt để chuyển thành chữ. Chữ sẽ hiện để bạn kiểm trước khi gửi.'
-    : 'Âm thanh được gửi tới nhà cung cấp AI (Gemini) để chuyển thành chữ, không lưu lại. Chữ sẽ hiện để bạn kiểm trước khi gửi.';
+  const trimmedNotice = typeof consentNotice === 'string' ? consentNotice.trim() : '';
+  const explanationText = trimmedNotice
+    ? trimmedNotice
+    : isBrowser
+      ? 'Âm thanh do trình duyệt gửi tới dịch vụ nhận dạng của nhà sản xuất trình duyệt để chuyển thành chữ. Không đọc giấy tờ tùy thân hoặc dữ liệu nhạy cảm nếu không cần thiết. Chữ sẽ hiện để bạn kiểm trước khi gửi.'
+      : 'Âm thanh được gửi tới nhà cung cấp AI (Google Gemini) để chuyển thành chữ, không lưu lại. Không đọc giấy tờ tùy thân hoặc dữ liệu nhạy cảm nếu không cần thiết. Chữ sẽ hiện để bạn kiểm trước khi gửi.';
 
   const handleOk = () => {
     saveUserVoiceConsent(provider);

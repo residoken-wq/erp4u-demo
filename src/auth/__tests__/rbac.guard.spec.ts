@@ -39,7 +39,12 @@ describe('RbacGuard (SHADOW, ENFORCE & Fail-Closed)', () => {
       hasAny: jest.fn().mockResolvedValue(false),
     } as any;
 
-    guard = new RbacGuard(reflector, jwtService, rbacModeService, accessLog, permCacheService);
+    guard = new RbacGuard(reflector, jwtService, rbacModeService, accessLog, permCacheService, {
+      validate: async (payload: any) => ({
+        id: payload.sub, userId: payload.sub, username: payload.username,
+        full_name: payload.full_name, groupId: payload.group_id,
+      }),
+    } as any);
   });
 
   function createMockContext(headers: Record<string, string> = {}): ExecutionContext {
@@ -99,13 +104,13 @@ describe('RbacGuard (SHADOW, ENFORCE & Fail-Closed)', () => {
       );
     });
 
-    it('allows request with lacking permission and records DENY_NO_PERM log', async () => {
+    it('allows admin without group permission and records DENY_NO_PERM log', async () => {
       rbacModeService.get.mockResolvedValue('SHADOW');
       reflector.getAllAndOverride.mockImplementation((key) => {
         if (key === RBAC_KEY) return { tier: 'PERM', any: [{ module: 'SALES', action: 'view' }] };
         return undefined;
       });
-      jwtService.verify.mockReturnValue({ sub: 10, username: 'user1', group_id: 3 });
+      jwtService.verify.mockReturnValue({ sub: 10, username: 'admin', group_id: 3 });
       permCacheService.hasAny.mockResolvedValue(false);
 
       const ctx = createMockContext({ authorization: 'Bearer valid.jwt.token' });
@@ -129,29 +134,34 @@ describe('RbacGuard (SHADOW, ENFORCE & Fail-Closed)', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
     });
 
-    it('throws 403 ForbiddenException when user lacks required permission', async () => {
+    it('throws 403 ForbiddenException when admin lacks required group permission', async () => {
       reflector.getAllAndOverride.mockImplementation((key) => {
         if (key === RBAC_KEY) return { tier: 'PERM', any: [{ module: 'SALES', action: 'create' }] };
         return undefined;
       });
-      jwtService.verify.mockReturnValue({ sub: 10, username: 'user1', group_id: 3 });
+      jwtService.verify.mockReturnValue({ sub: 10, username: 'admin', group_id: 3 });
       permCacheService.hasAny.mockResolvedValue(false);
 
       const ctx = createMockContext({ authorization: 'Bearer valid.jwt.token' });
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(accessLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({ decision: 'DENY_NO_PERM', mode: 'ENFORCE' }),
+      );
     });
 
-    it('allows admin user even if group lacks permission', async () => {
+    it('allows admin when the group has permission', async () => {
       reflector.getAllAndOverride.mockImplementation((key) => {
         if (key === RBAC_KEY) return { tier: 'PERM', any: [{ module: 'SALES', action: 'create' }] };
         return undefined;
       });
       jwtService.verify.mockReturnValue({ sub: 1, username: 'admin', group_id: 1 });
 
+      permCacheService.hasAny.mockResolvedValue(true);
       const ctx = createMockContext({ authorization: 'Bearer admin.jwt.token' });
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
-      expect(permCacheService.hasAny).not.toHaveBeenCalled();
+      expect(permCacheService.hasAny).toHaveBeenCalledWith(1, [{ module: 'SALES', action: 'create' }]);
+      expect(accessLog.record).not.toHaveBeenCalled();
     });
 
     it('allows user with sufficient permission', async () => {

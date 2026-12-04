@@ -31,6 +31,17 @@ import { SystemModule } from '../system/system.module';
 import { SalesOrderVersion } from './sales-order-version.entity';
 import { SalesTarget } from './sales-target.entity';
 import { Promotion } from './promotion.entity';
+import { SalesIssueAllocation } from './sales-issue-allocation.entity';
+import { SalesReturnStockLine } from './sales-return-stock-line.entity';
+import { SalesReturn } from './sales-return.entity';
+import { SalesReturnItem } from './sales-return-item.entity';
+import { SalesReturnSettlement } from './sales-return-settlement.entity';
+import { SalesReturnVatLink } from './sales-return-vat-link.entity';
+import { SalesReturnSourceService } from './sales-return-source.service';
+import { SalesReturnService } from './sales-return.service';
+import { SalesReturnController } from './sales-return.controller';
+import { Product } from '../products/product.entity';
+import { ProductComponent } from '../products/product-component.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Customer } from '../customers/customer.entity';
 import { AuthModule } from '../auth/auth.module';
@@ -54,10 +65,18 @@ import { HrModule } from '../hr/hr.module';
       User,
       SalesTarget,
       Customer,
-      Promotion
+      Promotion,
+      SalesIssueAllocation,
+      SalesReturnStockLine,
+      SalesReturn,
+      SalesReturnItem,
+      SalesReturnSettlement,
+      SalesReturnVatLink,
+      Product,
+      ProductComponent,
     ]),
     ProductsModule,
-    InventoryModule,
+    forwardRef(() => InventoryModule),
     CustomersModule,
     SystemModule,
     NotificationsModule,
@@ -67,8 +86,8 @@ import { HrModule } from '../hr/hr.module';
     AuthModule,
     HttpModule
   ],
-  controllers: [SalesController],
-  providers: [SalesService, EasyInvoiceService],
-  exports: [SalesService, EasyInvoiceService],
+  controllers: [SalesReturnController, SalesController],
+  providers: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService],
+  exports: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService],
 })
 export class SalesModule { }

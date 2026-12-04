@@ -3,6 +3,7 @@ import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Switch, 
 import { PlusOutlined, EditOutlined, UserOutlined, LockOutlined, GlobalOutlined, DesktopOutlined, WifiOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
+import { isUserLimitError, isUserQuotaFull } from '../utils/userQuota';
 import { useSubscription } from '../hooks/useSubscription';
 
 const UsersPage: React.FC = () => {
@@ -63,7 +64,9 @@ const UsersPage: React.FC = () => {
             fetchData();
             refetchSubscription();
         } catch (e: any) {
-            message.error(e.response?.data?.message || 'Có lỗi xảy ra');
+            const response = e.response?.data;
+            message.error(response?.message || 'Có lỗi xảy ra');
+            if (isUserLimitError(response)) void refetchSubscription();
         }
     };
 
@@ -114,7 +117,7 @@ const UsersPage: React.FC = () => {
         }
     };
 
-    const isQuotaFull = quotaUsers.max !== null && quotaUsers.used >= quotaUsers.max;
+    const isQuotaFull = isUserQuotaFull(quotaUsers);
 
     return (
         <Card title="Quản lý Người Dùng (Users)" extra={

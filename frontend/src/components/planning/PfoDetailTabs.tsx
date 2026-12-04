@@ -1,13 +1,16 @@
 import React, { useMemo } from 'react';
-import { Card, Row, Col, Typography, Tag, Tabs, Table, Statistic, Divider, Button, Popconfirm, message, Space, InputNumber, Modal, Checkbox, Form, DatePicker, Input } from 'antd';
+import { Card, Row, Col, Typography, Tag, Tabs, Table, Statistic, Divider, Button, Popconfirm, message, Space, InputNumber, Modal, Checkbox, Form, DatePicker, Input, Tooltip } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 import { usePermission } from '../../hooks/usePermission';
+import { getGoodsIssueDeleteBlockReason } from '../../utils/stateGuards';
 import MaterialMatrix from './MaterialMatrix';
 import PfoProcessRouting from './PfoProcessRouting';
+import PfoQcPanel from './PfoQcPanel';
 import PfoGanttChart from './PfoGanttChart';
 import PfoSummaryDashboard from './PfoSummaryDashboard';
+import ProductionStatusTab from './ProductionStatusTab';
 
 const { Title, Text } = Typography;
 
@@ -20,16 +23,23 @@ interface PfoDetailTabsProps {
     handleSaveRouting: (routing: any[]) => void;
     handleSaveReqs: (reqs: any[]) => void;
     handleGeneratePo: (reqs?: any[]) => void;
-    handleCalculateBom: () => void;
+    handleCalculateBom?: () => void;
     onRefreshDetails?: () => void;
 }
+
+const costModules = ['PRODUCTION', 'PURCHASE', 'FINANCE'];
 
 const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
     selectedPfo, pfoDetails, suppliers, loading, isMobile,
     handleSaveRouting, handleSaveReqs, handleGeneratePo, handleCalculateBom,
     onRefreshDetails
 }) => {
-    const { canViewCost } = usePermission(['PRODUCTION', 'PURCHASE', 'FINANCE']);
+    const canCreateDelivery = usePermission('SALES', 'create');
+    const canDeleteIssue = usePermission('INVENTORY', 'delete');
+    const canUpdateProduction = usePermission('PRODUCTION', 'update');
+    const canViewProduction = usePermission('PRODUCTION', 'view');
+    const canCreateProduction = usePermission('PRODUCTION', 'create');
+    const { canViewCost } = usePermission(costModules);
     // --- PO GC BTP Modal State ---
     const [isBtpModalOpen, setIsBtpModalOpen] = React.useState(false);
     const [selectedPoGc, setSelectedPoGc] = React.useState<any>(null);
@@ -278,7 +288,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
             key: 'action',
             render: (_: any, record: any) => {
                 const actions = [];
-                if ((record.type === 'Thành phẩm' || record.type === 'Sản phẩm con') && record.booking_status === 'CONFIRMED' && Number(record.booked_quantity) > 0) {
+                if (canCreateDelivery && (record.type === 'Thành phẩm' || record.type === 'Sản phẩm con') && record.booking_status === 'CONFIRMED' && Number(record.booked_quantity) > 0) {
                     actions.push(
                         <Button 
                             key="use_stock"
@@ -373,25 +383,37 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
         {
             title: 'Thao tác',
             key: 'action',
-            render: (_: any, record: any) => (
-                <Popconfirm
-                    title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
-                    okText="Xóa"
-                    cancelText="Hủy"
-                    okButtonProps={{ danger: true }}
-                    onConfirm={async () => {
-                        try {
-                            await api.delete(`/inventory/goods-issue/${record.id}`);
-                            message.success('Đã xóa phiếu xuất kho thành công');
-                            onRefreshDetails?.();
-                        } catch (e: any) {
-                            message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
-                        }
-                    }}
-                >
-                    <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
-                </Popconfirm>
-            )
+            render: (_: any, record: any) => {
+                if (!canDeleteIssue) return null;
+                const deleteBlockReason = getGoodsIssueDeleteBlockReason(record.status);
+                if (deleteBlockReason) {
+                    return (
+                        <Tooltip title={deleteBlockReason}>
+                            <Button size="small" danger icon={<DeleteOutlined />} disabled>Xóa</Button>
+                        </Tooltip>
+                    );
+                }
+                return (
+                    <Popconfirm
+                        title="Xóa phiếu xuất kho này? (Nếu phiếu bị trùng hoặc không dùng)"
+                        okText="Xóa"
+                        cancelText="Hủy"
+                        okButtonProps={{ danger: true }}
+                        onConfirm={async () => {
+                            if (!canDeleteIssue) return;
+                            try {
+                                await api.delete(`/inventory/goods-issue/${record.id}`);
+                                message.success('Đã xóa phiếu xuất kho thành công');
+                                onRefreshDetails?.();
+                            } catch (e: any) {
+                                message.error(e.response?.data?.message || 'Lỗi xóa phiếu xuất kho');
+                            }
+                        }}
+                    >
+                        <Button size="small" danger icon={<DeleteOutlined />}>Xóa</Button>
+                    </Popconfirm>
+                );
+            }
         }
     ];
 
@@ -423,7 +445,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
         );
     };
 
-    return (
+    const tabsContent = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
             {/* THÔNG TIN CHUNG */}
             <Card size="small" style={{ background: '#fafafa', borderRadius: 10, border: '1px solid #e8e8e8' }}>
@@ -531,6 +553,13 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                         )
                     },
                     {
+                        key: 'PRODUCTION_STATUS',
+                        label: 'Tiến độ công đoạn (WO)',
+                        children: (
+                            <ProductionStatusTab planId={selectedPfo.id} />
+                        )
+                    },
+                    {
                         key: 'ROUTING',
                         label: 'Quy trình gia công',
                         children: (
@@ -556,7 +585,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 loading={loading}
                                 onSaveReqs={handleSaveReqs}
                                 onGeneratePo={handleGeneratePo}
-                                onCalculateBom={handleCalculateBom}
+                                onCalculateBom={canUpdateProduction ? handleCalculateBom : undefined}
                             />
                         )
                     },
@@ -570,7 +599,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 loading={loading}
                                 onSaveReqs={handleSaveReqs}
                                 onGeneratePo={handleGeneratePo}
-                                onCalculateBom={handleCalculateBom}
+                                onCalculateBom={canUpdateProduction ? handleCalculateBom : undefined}
                             />
                         )
                     },
@@ -669,7 +698,12 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                                 expandable={{ expandedRowRender: expandedRowRenderItems }}
                             />
                         )
-                    }
+                    },
+                    ...(canViewProduction || canCreateProduction ? [{
+                        key: 'QC',
+                        label: 'Kiểm tra chất lượng',
+                        children: <PfoQcPanel key={selectedPfo.id} pfo={pfoDetails?.id === selectedPfo.id ? pfoDetails : selectedPfo} />,
+                    }] : []),
                 ]} />
             </Card>
 
@@ -677,6 +711,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
     );
 
     const handlePxkSubmit = async () => {
+        if (!canCreateDelivery) return;
         try {
             const values = await pxkForm.validateFields();
             if (!pxkTargetItem) return;
@@ -772,7 +807,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
             {/* Modal Tạo PXK Từ Tồn Kho */}
             <Modal
                 title="Tạo PXK xuất kho (Dùng tồn kho)"
-                open={isPxkModalVisible}
+                open={isPxkModalVisible && canCreateDelivery}
                 onCancel={() => setIsPxkModalVisible(false)}
                 onOk={handlePxkSubmit}
                 okText="Tạo phiếu"

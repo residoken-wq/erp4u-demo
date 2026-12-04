@@ -230,6 +230,23 @@ describe('UsersAccessControl (Unit Test)', () => {
   });
 
   describe('UsersService.changePassword security rules', () => {
+    let writePassword: jest.Mock;
+
+    beforeEach(() => {
+      writePassword = jest.fn().mockResolvedValue({ raw: [{ session_version: 1 }] });
+      const readBuilder = mockUserRepo.createQueryBuilder;
+      mockUserRepo.createQueryBuilder = jest.fn(alias => {
+        if (alias) return readBuilder();
+        return {
+          update: jest.fn().mockReturnThis(),
+          set: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          returning: jest.fn().mockReturnThis(),
+          execute: writePassword,
+        };
+      });
+      mockUserRepo.createQueryBuilder.mockReturnValue = value => readBuilder.mockReturnValue(value);
+    });
     const actorStaff = { id: 2, username: 'staff1', groupId: 2 };
     const actorAdmin = { id: 1, username: 'admin', groupId: 1 };
     const actorManager = { id: 10, username: 'manager1', groupId: 3 };
@@ -317,7 +334,7 @@ describe('UsersAccessControl (Unit Test)', () => {
         actorStaff,
       );
       expect(res).toBeDefined();
-      expect(mockUserRepo.save).toHaveBeenCalled();
+      expect(writePassword).toHaveBeenCalled();
     });
 
     it('other user: non-admin without USERS:update gets 403', async () => {
@@ -340,7 +357,7 @@ describe('UsersAccessControl (Unit Test)', () => {
     });
 
     it('other user: non-admin CANNOT change password of admin user (403)', async () => {
-      permCacheService.hasAny.mockResolvedValue(true); // Has USERS:update
+      permCacheService.hasAny.mockImplementation(async (_groupId, perms) => perms[0].module === 'USERS');
       mockUserRepo.createQueryBuilder.mockReturnValue({
         addSelect: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -360,7 +377,7 @@ describe('UsersAccessControl (Unit Test)', () => {
 
     it('other user: non-admin CANNOT change password of user in group with USERS:update (lateral escalation 403)', async () => {
       // actor has USERS:update
-      permCacheService.hasAny.mockResolvedValue(true);
+      permCacheService.hasAny.mockImplementation(async (_groupId, perms) => perms[0].module === 'USERS');
       mockUserRepo.createQueryBuilder.mockReturnValue({
         addSelect: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -381,7 +398,7 @@ describe('UsersAccessControl (Unit Test)', () => {
     it('other user: non-admin with USERS:update CAN change password of regular staff (200)', async () => {
       // actor has USERS:update for self, but target group 4 does NOT have USERS:update
       permCacheService.hasAny.mockImplementation(async (groupId, perms) => {
-        if (groupId === 3) return true; // actor group has USERS:update
+        if (groupId === 3) return perms[0].module === 'USERS';
         if (groupId === 4) return false; // target group does NOT have USERS:update
         return false;
       });
@@ -400,10 +417,11 @@ describe('UsersAccessControl (Unit Test)', () => {
 
       const res = await service.changePassword(4, { password: 'newPassword123' }, actorManager);
       expect(res).toBeDefined();
-      expect(mockUserRepo.save).toHaveBeenCalled();
+      expect(writePassword).toHaveBeenCalled();
     });
 
-    it('other user: admin can change password of regular staff and other users (200)', async () => {
+    it('other user: SYSTEM:update can change password of regular staff and other users (200)', async () => {
+      permCacheService.hasAny.mockResolvedValue(true);
       mockUserRepo.createQueryBuilder.mockReturnValue({
         addSelect: jest.fn().mockReturnThis(),
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -418,7 +436,7 @@ describe('UsersAccessControl (Unit Test)', () => {
 
       const res = await service.changePassword(4, { password: 'newPassword123' }, actorAdmin);
       expect(res).toBeDefined();
-      expect(mockUserRepo.save).toHaveBeenCalled();
+      expect(writePassword).toHaveBeenCalled();
     });
   });
 
@@ -496,35 +514,33 @@ describe('UsersAccessControl (Unit Test)', () => {
       expect(mockPermRepo.save).toHaveBeenCalled();
     });
 
-    it('admin can update permissions of any group including own group without restriction (200)', async () => {
+    it('admin cannot edit their own group', async () => {
       mockGroupRepo.findOne.mockResolvedValue({ id: 1, name: 'Admin' });
-
-      const res = await service.updateGroupPermissions(1, {
-        permissions: [{ module_code: 'USERS', can_view: true, can_create: true, can_delete: true }]
-      }, actorAdmin);
-
-      expect(res).toEqual({ success: true });
-      expect(mockPermRepo.delete).toHaveBeenCalledWith({ group_id: 1 });
+      await expect(service.updateGroupPermissions(1, {}, actorAdmin)).rejects.toThrow(ForbiddenException);
+      expect(mockPermRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('createGroup: non-admin cannot grant permissions they do not have (403), admin can grant any (200)', async () => {
-      mockPermRepo.find.mockResolvedValue([
-        { module_code: 'SALES', can_view: true }
-      ]);
+    it('admin cannot grant HR:view when updating another group without that right', async () => {
+      mockGroupRepo.findOne.mockResolvedValue({ id: 5, name: 'Test Group 05' });
+      mockPermRepo.find.mockResolvedValue([{ module_code: 'SALES', can_view: true }]);
+      await expect(service.updateGroupPermissions(5, {
+        permissions: [{ module_code: 'HR', can_view: true }],
+      }, actorAdmin)).rejects.toThrow(ForbiddenException);
+      expect(mockPermRepo.find).toHaveBeenCalledWith({ where: { group_id: 1 } });
+      expect(mockPermRepo.delete).not.toHaveBeenCalled();
+    });
 
-      await expect(
-        service.createGroup({
-          name: 'New Rogue Group',
-          permissions: [{ module_code: 'HR', can_view: true }]
-        }, actorStaff),
-      ).rejects.toThrow(ForbiddenException);
+    it('admin can only create a group with permissions held by their own group', async () => {
+      const data = {
+        name: 'Test Group 05',
+        permissions: [{ module_code: 'HR', can_view: true }],
+      };
+      mockPermRepo.find.mockResolvedValueOnce([{ module_code: 'SALES', can_view: true }]);
+      await expect(service.createGroup(data, actorAdmin)).rejects.toThrow(ForbiddenException);
+      expect(mockGroupRepo.save).not.toHaveBeenCalled();
 
-      const resAdmin = await service.createGroup({
-        name: 'New Admin Created Group',
-        permissions: [{ module_code: 'HR', can_view: true, can_create: true }]
-      }, actorAdmin);
-
-      expect(resAdmin).toBeDefined();
+      mockPermRepo.find.mockResolvedValueOnce([{ module_code: 'HR', can_view: true }]);
+      await expect(service.createGroup(data, actorAdmin)).resolves.toBeDefined();
       expect(mockGroupRepo.save).toHaveBeenCalled();
     });
   });

@@ -1,0 +1,131 @@
+import { UploadService } from '../upload.service';
+import * as XLSX from 'xlsx';
+
+describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
+  let service: UploadService;
+  let mockCustomerRepo: any;
+  let mockConfigRepo: any;
+
+  beforeEach(() => {
+    mockCustomerRepo = {
+      findOne: jest.fn(),
+      save: jest.fn(async (c) => ({ id: 1, ...c })),
+      update: jest.fn(async () => ({ affected: 1 })),
+      createQueryBuilder: jest.fn(() => ({
+        where: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(null),
+      })),
+    };
+
+    mockConfigRepo = {
+      findOne: jest.fn().mockResolvedValue({ key: 'CUSTOMER_DUPLICATE_POLICY', value: 'warn' }),
+    };
+
+    service = new UploadService(
+      {} as any, // materialsService
+      {} as any, // productsService
+      {} as any, // salesService
+      {} as any, // productRepo
+      {} as any, // bomRepo
+      {} as any, // componentRepo
+      mockCustomerRepo, // customerRepo
+      {} as any, // supplierRepo
+      mockConfigRepo, // configRepo
+      {} as any, // fileStorage
+    );
+  });
+
+  function createWorkbookBuffer(rows: any[]): Buffer {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Customers');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  it('normalizes phone and email and imports with warnings in warn mode', async () => {
+    mockConfigRepo.findOne.mockResolvedValueOnce({ key: 'CUSTOMER_DUPLICATE_POLICY', value: 'warn' });
+
+    // Mock duplicate phone found for row 1
+    mockCustomerRepo.createQueryBuilder.mockReturnValueOnce({
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValueOnce({ id: 99, code: 'KH-EXISTING' }),
+    });
+
+    const rows = [
+      {
+        Code: 'KH-IMPORT-01',
+        Name: 'Khách Import 01',
+        Phone: '+84 90 123 4567',
+        Email: '  Khach01@Example.COM  ',
+      },
+    ];
+
+    const buf = createWorkbookBuffer(rows);
+    const result = await service.importCustomers(buf);
+
+    expect(result.count).toBe(1);
+    expect(result.errors.length).toBe(0);
+    expect(result.warnings.length).toBe(1);
+    expect(result.warnings[0].warning).toContain('KH-EXISTING');
+    expect(mockCustomerRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'KH-IMPORT-01',
+        phone: '0901234567',
+        email: 'khach01@example.com',
+      }),
+    );
+  });
+
+  it('reports row error in block mode without failing entire batch', async () => {
+    mockConfigRepo.findOne.mockResolvedValueOnce({ key: 'CUSTOMER_DUPLICATE_POLICY', value: 'block' });
+
+    // Row 1 matches duplicate phone
+    const qbPhoneDup = {
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValueOnce({ id: 88, code: 'KH-DUP' }),
+    };
+    // Row 2 has no duplicate
+    const qbClean1 = {
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValueOnce(null),
+    };
+    const qbClean2 = {
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValueOnce(null),
+    };
+
+    mockCustomerRepo.createQueryBuilder
+      .mockReturnValueOnce(qbPhoneDup) // Row 1 phone check
+      .mockReturnValueOnce(qbClean1)   // Row 2 phone check
+      .mockReturnValueOnce(qbClean2);  // Row 2 email check
+
+    const rows = [
+      {
+        Code: 'KH-DUP-ROW',
+        Name: 'Khách Trùng',
+        Phone: '0901111222',
+        Email: 'dup@example.com',
+      },
+      {
+        Code: 'KH-VALID-ROW',
+        Name: 'Khách Hợp Lệ',
+        Phone: '0909999888',
+        Email: 'valid@example.com',
+      },
+    ];
+
+    const buf = createWorkbookBuffer(rows);
+    const result = await service.importCustomers(buf);
+
+    // Row 1 should be skipped with error reported, Row 2 should be imported successfully
+    expect(result.count).toBe(1);
+    expect(result.errors.length).toBe(1);
+    expect(result.errors[0].code).toBe('KH-DUP-ROW');
+    expect(result.errors[0].error).toContain('KH-DUP');
+    expect(mockCustomerRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'KH-VALID-ROW',
+      }),
+    );
+  });
+});

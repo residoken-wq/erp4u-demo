@@ -5,7 +5,8 @@ import { Material } from '../../materials/material.entity';
 export enum SupplierTransactionType {
   RECEIVE_NPL = 'RECEIVE_NPL', // Nhận NPL từ Cty (Cộng tồn)
   CONSUME_NPL = 'CONSUME_NPL', // Khấu trừ NPL do trả thành phẩm (Trừ tồn)
-  ADJUSTMENT = 'ADJUSTMENT'    // Điều chỉnh
+  ADJUSTMENT = 'ADJUSTMENT',   // Điều chỉnh
+  RETURN_NPL = 'RETURN_NPL'    // Hoàn trả NPL từ xưởng về kho (thêm sau, giữ thứ tự enum theo migration)
 }
 
 @Entity('supplier_transactions')

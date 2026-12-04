@@ -44,7 +44,7 @@ const HRPage: React.FC = () => {
         if (activeTab === 'attendance') loadAttendances();
         if (activeTab === 'leave') loadLeaves();
         if (activeTab === 'assets') loadAssets();
-        if (activeTab === 'payslip') loadPayslips();
+        if (['attendance', 'leave', 'payslip'].includes(activeTab)) loadPayslips();
         if (activeTab === 'training') loadTrainings();
     }, [activeTab]);
 
@@ -124,11 +124,11 @@ const HRPage: React.FC = () => {
                     </TabPane>
 
                     <TabPane tab={<><ClockCircleOutlined /> <span className="hide-mobile">Chấm công</span></>} key="attendance">
-                        <AttendanceTab employees={employees} attendances={attendances} onRefresh={loadAttendances} />
+                        <AttendanceTab employees={employees} attendances={attendances} payslips={payslips} onRefresh={loadAttendances} />
                     </TabPane>
 
                     <TabPane tab={<><CalendarOutlined /> <span className="hide-mobile">Nghỉ phép</span></>} key="leave">
-                        <LeaveTab employees={employees} leaves={leaves} onRefresh={loadLeaves} />
+                        <LeaveTab employees={employees} leaves={leaves} payslips={payslips} onRefresh={loadLeaves} />
                     </TabPane>
 
                     <TabPane tab={<><GiftOutlined /> <span className="hide-mobile">Tài sản</span></>} key="assets">

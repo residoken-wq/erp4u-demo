@@ -1,4 +1,7 @@
-import React from 'react';
+import type React from 'react';
+import type { PackageKey } from '../../config/packages';
+// Khớp src/auth/permission-catalog.ts PermAction (test helpArticles đối chiếu với catalog thật)
+export type PermAction = 'view' | 'create' | 'update' | 'delete';
 
 export type RoleCategory = 'ALL' | 'SALES' | 'PRODUCTION' | 'INVENTORY' | 'FINANCE' | 'HR' | 'DESIGN';
 
@@ -11,7 +14,8 @@ export interface HelpStep {
     image?: string;
 }
 
-export interface HelpTopic {
+interface HelpTopicContent {
+    legacyId?: string;
     id: string;
     title: string;
     category: RoleCategory;
@@ -29,9 +33,26 @@ export interface HelpTopic {
     deepLink?: {
         label: string;
         path: string;
+        /** List page to open when the context route needs a record ID. */
+        fallbackPath?: string;
     };
     relatedTopics?: string[];
 }
+
+interface HelpArticleMetadata {
+    type: 'howto' | 'tutorial' | 'reference' | 'explanation' | 'process' | 'troubleshooting';
+    packages: PackageKey[];
+    permissions: { module: string; action: PermAction }[];
+    audience: string[];
+    verifiedAt: { sha: string; date: string };
+    evidence: string[];
+    related: string[];
+}
+
+export type HelpTopic = HelpTopicContent & (
+    | (Partial<HelpArticleMetadata> & { status?: undefined })
+    | (HelpArticleMetadata & { status: 'draft' | 'review' | 'approved' })
+);
 
 export interface KnowledgeVideoItem {
     id: string;

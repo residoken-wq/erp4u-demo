@@ -5,6 +5,7 @@ import { Stage, Layer, Rect as KonvaRect, Image as KonvaImage, Transformer, Grou
 import useImage from 'use-image';
 import { jsPDF } from 'jspdf';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { packMultipleBins, Bin, Rect, BinResult, packContinuous } from '../../utils/binPacking';
 
 const { Step } = Steps;
@@ -284,6 +285,31 @@ const RulerLayer = ({ width, height, scale, offsetX = 0, offsetY = 0 }: { width:
     );
 };
 
+interface FacePackingResult {
+    binResults: BinResult[];
+    unpacked: Rect[];
+    stats?: {
+        runs: number;
+        qtyPerFile: number;
+        totalQty: number;
+        productQuantity: number;
+        width: number;
+        length: number;
+        remainderQty: number;
+        remainderLength: number;
+        expectedTotalLength: number;
+        wasteArea: number;
+    };
+}
+
+interface ContinuousConfig {
+    width: number;
+    qtyPerFile: number;
+    totalQty: number;
+    productQuantity?: number;
+    manualLength?: number;
+}
+
 interface UnifiedDesignWorkflowProps {
     standaloneProduct?: any;
     onStandaloneComplete?: () => void;
@@ -291,11 +317,14 @@ interface UnifiedDesignWorkflowProps {
 }
 
 const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standaloneProduct, onStandaloneComplete, initialMarker }) => {
+    const canUpdatePurchase = usePermission('PURCHASE', 'update');
     // --- Global State ---
     const [currentStep, setCurrentStep] = useState(0);
 
     // --- Step 1 Data ---
     const [poList, setPoList] = useState<any[]>([]);
+    const canViewPO = usePermission('PURCHASE', 'view');
+    const [poError, setPOError] = useState('');
     const [selectedPo, setSelectedPo] = useState<any>(null);
     const [selectedItem, setSelectedItem] = useState<any>(
         standaloneProduct 
@@ -378,6 +407,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     };
 
     const handleSaveDesign = () => {
+        if (!standaloneProduct && selectedPo && !canUpdatePurchase) return;
         if (!selectedItem) {
             message.warning('Chưa chọn sản phẩm!');
             return;
@@ -387,6 +417,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     };
 
     const confirmSaveDesign = async () => {
+        if (!standaloneProduct && selectedPo && !canUpdatePurchase) return;
         setIsSaveNameModalVisible(false);
         try {
             const dataToSave = {
@@ -452,17 +483,17 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     const [binsByFace, setBinsByFace] = useState<Record<string, Bin[]>>({
         'face-1': [{ w: 400, h: 120 }]
     });
-    const [resultsByFace, setResultsByFace] = useState<Record<string, { binResults: BinResult[], unpacked: Rect[] }>>({});
+    const [resultsByFace, setResultsByFace] = useState<Record<string, FacePackingResult>>({});
     
     const [padding, setPadding] = useState(2);
     const [allowRotation, setAllowRotation] = useState(true);
     const stageRefs = useRef<Record<string, any[]>>({}); // Refs for multiple canvases mapped by faceId
 
     const [packingMode, setPackingMode] = useState<'CONTINUOUS' | 'FIXED_BINS'>('CONTINUOUS');
-    const [continuousConfigs, setContinuousConfigs] = useState<Record<string, { width: number, qtyPerFile: number, totalQty: number, manualLength?: number }>>({});
+    const [continuousConfigs, setContinuousConfigs] = useState<Record<string, ContinuousConfig>>({});
     const [printOverrides, setPrintOverrides] = useState<Record<string, { length?: number, runs?: number }>>({});
 
-    const [selectedPiece, setSelectedPiece] = useState<{faceId: string, binIdx: number, rectId: string} | null>(null);
+    const [selectedPiece, setSelectedPiece] = useState<{faceId: string, binIdx: number, rectId: Rect['id']} | null>(null);
     const [customPiece, setCustomPiece] = useState({ name: 'Túi hông', w: 10, h: 10, color: '#ffec3d' });
 
     const handleAddCustomPiece = (faceId: string, binIdx: number) => {
@@ -506,9 +537,12 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
     useEffect(() => {
         fetchPOs();
-    }, []);
+    }, [canViewPO]);
 
     const fetchPOs = async () => {
+        setPoList([]);
+        setPOError('');
+        if (!canViewPO) return;
         setLoadingPo(true);
         try {
             const res = await api.get('/purchasing');
@@ -524,8 +558,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                 po.items && po.items.some(isRelevantItem)
             );
             setPoList(filtered);
-        } catch (e) {
-            message.error('Lỗi tải danh sách PO');
+        } catch (e: any) {
+            setPOError(e.response?.status === 403 ? 'Cần quyền PURCHASE:view để xem PO in.' : 'Lỗi tải danh sách PO.');
         }
         setLoadingPo(false);
     };
@@ -723,7 +757,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
     const executeAutoPack = (options?: { orientation: 'width' | 'height', force: boolean }) => {
         if (!selectedItem) return;
-        const newResults: Record<string, any> = {};
+        const newResults: Record<string, FacePackingResult> = {};
         const newConfigs = { ...continuousConfigs };
         let hasUnpacked = false;
         let hasError = false;
@@ -1080,6 +1114,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
                 <Table 
                     columns={poColumns} 
+                    locale={{ emptyText: poError || (!canViewPO ? "Cần quyền PURCHASE:view để xem PO in." : undefined) }}
                     dataSource={filteredPoList} 
                     rowKey="id" 
                     expandable={{ expandedRowRender, defaultExpandAllRows: true }}
@@ -1304,7 +1339,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                     {Object.keys(resultsByFace).length > 0 && (
                         <Card title="Xuất File & Lưu Sơ Đồ" size="small" style={{ marginTop: 16 }}>
                             <Space direction="vertical" style={{ width: '100%' }}>
-                                <Button block icon={<SaveOutlined />} type="primary" onClick={handleSaveDesign}>Lưu Sơ Đồ</Button>
+                                {(standaloneProduct || !selectedPo || canUpdatePurchase) && <Button block icon={<SaveOutlined />} type="primary" onClick={handleSaveDesign}>Lưu Sơ Đồ</Button>}
                                 <Button block icon={<FilePdfOutlined />} onClick={exportToPDF} style={{ color: '#cf1322', borderColor: '#cf1322' }}>Xuất PDF Gộp</Button>
                                 <Button block icon={<FileImageOutlined />} onClick={exportToPNG}>Xuất PNG Rời</Button>
                             </Space>
@@ -1368,7 +1403,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                         let xSet = new Set([0, binW]);
                                                         let ySet = new Set([0, binH]);
                                                         
-                                                        result.packed.forEach((p: any) => {
+                                                        result.packed.forEach(p => {
+                                                            if (p.x === undefined || p.y === undefined) return;
                                                             const pW = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.h : p.w;
                                                             const pH = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.w : p.h;
                                                             xSet.add(p.x);
@@ -1382,7 +1418,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                         const R = xCoords.length - 1;
                                                         const C = yCoords.length - 1;
                                                         
-                                                        const grid = [];
+                                                        const grid: boolean[][] = [];
                                                         for(let i=0; i<R; i++) {
                                                             grid[i] = [];
                                                             const cx = xCoords[i];
@@ -1395,6 +1431,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                 
                                                                 let filled = false;
                                                                 for(const p of result.packed) {
+                                                                    if (p.x === undefined || p.y === undefined) continue;
                                                                     const pW = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.h : p.w;
                                                                     const pH = p.rotated || p.rotation === -90 || p.rotation === 90 || p.rotation === 270 ? p.w : p.h;
                                                                     if (midX > p.x && midX < p.x + pW && midY > p.y && midY < p.y + pH) {
@@ -1468,7 +1505,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                             const rectIdx = packed.findIndex((r: any) => r.id === rect.id);
                                                                             if (rectIdx !== -1) {
                                                                                 packed.splice(rectIdx, 1);
-                                                                                if (packingMode === 'CONTINUOUS' && newResults[face.id].stats) {
+                                                                                const stats = newResults[face.id].stats;
+                                                                                if (packingMode === 'CONTINUOUS' && stats) {
                                                                                     let maxLength = 0;
                                                                                     let totalArea = 0;
                                                                                     packed.forEach((r: any) => {
@@ -1479,7 +1517,6 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                                         totalArea += (r.w * r.h);
                                                                                     });
                                                                                     if (maxLength === 0) maxLength = 10;
-                                                                                    const stats = newResults[face.id].stats;
                                                                                     stats.length = maxLength;
                                                                                     stats.expectedTotalLength = stats.runs * maxLength;
                                                                                     stats.wasteArea = Math.max(0, (maxLength * stats.width) - totalArea);
@@ -1497,7 +1534,8 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                                 packed[rectIdx] = { ...packed[rectIdx], ...newAttrs };
                                                                                 
                                                                                 // Recalculate stats for continuous mode
-                                                                                if (packingMode === 'CONTINUOUS' && newResults[face.id].stats) {
+                                                                                const stats = newResults[face.id].stats;
+                                                                                if (packingMode === 'CONTINUOUS' && stats) {
                                                                                     let maxLength = 0;
                                                                                     let totalArea = 0;
                                                                                     packed.forEach((r: any) => {
@@ -1509,7 +1547,6 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                                                     });
                                                                                     // Prevent zero length if everything is dragged to 0
                                                                                     if (maxLength === 0) maxLength = 10;
-                                                                                    const stats = newResults[face.id].stats;
                                                                                     stats.length = maxLength;
                                                                                     stats.expectedTotalLength = stats.runs * maxLength;
                                                                                     stats.wasteArea = Math.max(0, (maxLength * stats.width) - totalArea);
@@ -1557,7 +1594,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                             expectedTotalLength: stats.expectedTotalLength.toFixed(2),
                                             wasteArea: stats.wasteArea.toFixed(2)
                                         };
-                                    }).filter(Boolean)}
+                                    }).filter(row => row !== null)}
                                     columns={[
                                         { title: 'Nội dung in', dataIndex: 'name', render: t => <b>{t}</b> },
                                         { title: 'Số lượng SP', dataIndex: 'productQuantity', render: v => <b>{v}</b> },
@@ -1594,7 +1631,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                             expectedTotalLength: calculatedExpected,
                                             faceId: face.id
                                         };
-                                    }).filter(Boolean)}
+                                    }).filter(row => row !== null)}
                                     columns={[
                                         { 
                                             title: 'IN VẢI', 
@@ -1688,7 +1725,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
             <div style={{ marginTop: 24, textAlign: 'right' }}>
                 {currentStep > 0 && <Button style={{ margin: '0 8px' }} onClick={handlePrev}>Quay Lại</Button>}
                 {currentStep < steps.length - 1 && <Button type="primary" onClick={handleNext}>Tiếp Tục</Button>}
-                {currentStep === steps.length - 1 && <Button type="primary" style={{ background: '#52c41a' }} onClick={handleSaveDesign}>Hoàn Thành</Button>}
+                {currentStep === steps.length - 1 && (standaloneProduct || !selectedPo || canUpdatePurchase) && <Button type="primary" style={{ background: '#52c41a' }} onClick={handleSaveDesign}>Hoàn Thành</Button>}
             </div>
 
             <Modal title="Chọn Sơ đồ mẫu để Sao chép" open={isCopyModalVisible} onCancel={() => setIsCopyModalVisible(false)} footer={null} width={600}>

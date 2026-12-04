@@ -1,3 +1,4 @@
+import usePermission from '../../hooks/usePermission';
 import React, { useState } from 'react';
 import { Table, Button, Tag, Space, Modal, message, DatePicker, Input, Tooltip, Progress } from 'antd';
 import { AlertOutlined, TruckOutlined, FilterOutlined, SearchOutlined, CheckCircleOutlined, WarningOutlined, InfoCircleOutlined } from '@ant-design/icons';
@@ -22,10 +23,12 @@ interface PendingOrdersTabProps {
 const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
     pendingOrders, selectedRowKeys, onSelectedRowKeysChange, onCreatePlan, isMobile, loading, setLoading, onRefresh
 }) => {
+    const canCreateDelivery = usePermission('SALES', 'create');
     const [deliveryDateRange, setDeliveryDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
     const [customerSearch, setCustomerSearch] = useState('');
 
     const handleFulfillStock = async (order: any) => {
+        if (!canCreateDelivery) return;
         // Chỉ gửi items có CONFIRMED booking hoặc có đủ tồn kho khả dụng
         const eligibleItems = order.items.filter((i: any) => {
             if (i.booking_status === 'CONFIRMED') return true;
@@ -64,6 +67,7 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
             okText: 'Xuất kho',
             cancelText: 'Hủy',
             onOk: async () => {
+                if (!canCreateDelivery) return;
                 setLoading(true);
                 try {
                     const deliveryItems = eligibleItems.map((i: any) => ({
@@ -136,7 +140,7 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
                 if (!r.can_fulfill_stock && !r.has_pending_export) return null;
                 return (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
-                        {r.can_fulfill_stock && (
+                        {canCreateDelivery && r.can_fulfill_stock && (
                             <Button
                                 type="primary"
                                 size="small"

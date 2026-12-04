@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Not } from 'typeorm';
+import { EntityManager, Repository, Not } from 'typeorm';
 import { Supplier } from './supplier.entity';
 import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
@@ -41,9 +41,11 @@ export class SuppliersService {
             .groupBy('po.supplier_id')
             .getRawMany();
 
+        const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
+        const debtBySupplier = new Map(debtData.map(row => [row.supplier_id, row]));
         return entities.map(e => {
-            const r = raw.find(row => row.s_id === e.id);
-            const d = debtData.find(row => row.supplier_id === e.id);
+            const r = paymentsBySupplier.get(e.id);
+            const d = debtBySupplier.get(e.id);
             return {
                 ...e,
                 debt: d ? Number(d.debt) : 0,
@@ -62,6 +64,21 @@ export class SuppliersService {
     }
     async update(id: number, data: any) { await this.supplierRepo.update(id, data); return this.findOne(id); }
     async remove(id: number) { await this.supplierRepo.delete(id); return { deleted: true }; }
+
+    async adjustDebt(supplierId: number, delta: number, manager?: EntityManager) {
+        if (!supplierId || !Number.isFinite(Number(delta))) return null;
+        const repo = manager ? manager.getRepository(Supplier) : this.supplierRepo;
+        const supplier = await repo.findOne({
+            where: { id: supplierId },
+            ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
+        });
+        if (!supplier) return null;
+        supplier.debt = Math.max(
+            0,
+            Math.round((Number(supplier.debt || 0) + Number(delta) + Number.EPSILON) * 100) / 100,
+        );
+        return repo.save(supplier);
+    }
 
 
     // --- LOGIC GIÁ NPL ---

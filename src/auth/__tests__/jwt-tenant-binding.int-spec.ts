@@ -87,13 +87,16 @@ describe('JWT Tenant Binding Cross-Tenant Security (SEC-2 Integration)', () => {
     await runMigrationsForSchema(TENANT_A.schema);
     await runMigrationsForSchema(TENANT_B.schema);
 
-    // Seed 1 user in each schema with IDENTICAL id=1, username='admin', group_id=1
+    // Seed 1 user in each schema with IDENTICAL id=1, username='admin', group_id=1 (nhóm có SALES thật, không dựa vào tên)
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash('admin123', salt);
 
     for (const schema of ['tenant_a', 'tenant_b']) {
       await adminDs.query(
         `INSERT INTO "${schema}"."user_groups" ("id", "name", "description") VALUES (1, 'Admin', 'Admin group') ON CONFLICT DO NOTHING`,
+      );
+      await adminDs.query(
+        `INSERT INTO "${schema}"."group_permissions" ("group_id", "module_code", "can_view", "can_create", "can_update", "can_delete") VALUES (1, 'SALES', true, true, true, true) ON CONFLICT DO NOTHING`,
       );
       await adminDs.query(
         `INSERT INTO "${schema}"."users" ("id", "username", "password", "full_name", "group_id", "is_active") VALUES (1, 'admin', '${passwordHash}', 'Admin User ${schema}', 1, true) ON CONFLICT DO NOTHING`,

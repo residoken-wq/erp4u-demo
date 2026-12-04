@@ -14,32 +14,35 @@ import { KnowledgeVideoItem, RoleCategory } from '../../data/help/types';
 import { ROLE_FILTERS } from '../../data/help/helpTopicsData';
 import { MediaViewerModal } from './MediaViewerModal';
 import { useNavigate } from 'react-router-dom';
+import { searchKnowledgeMedia } from '../../utils/helpSearch';
 
 const { Title, Paragraph, Text } = Typography;
 
 interface KnowledgeMediaCenterProps {
     searchTerm?: string;
     onSelectTopic?: (topicId: string) => void;
+    canSelectTopic?: (topicId: string) => boolean;
 }
 
 export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
     searchTerm = '',
-    onSelectTopic
+    onSelectTopic,
+    canSelectTopic
 }) => {
     const navigate = useNavigate();
     const [selectedCategory, setSelectedCategory] = useState<RoleCategory>('ALL');
-    const [activeVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
+    const [selectedVideo, setActiveVideo] = useState<KnowledgeVideoItem | null>(null);
+    const [isVideoOpen, setIsVideoOpen] = useState(false);
+    const activeVideo = selectedVideo?.topicId && canSelectTopic && !canSelectTopic(selectedVideo.topicId)
+        ? null
+        : selectedVideo;
 
-    // Filter by search term and role
-    const filteredList = KNOWLEDGE_MEDIA_LIST.filter(item => {
-        const matchesCategory = selectedCategory === 'ALL' || item.category === selectedCategory;
-        const matchesSearch =
-            searchTerm.trim() === '' ||
-            item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            item.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            item.keySteps.some(step => step.toLowerCase().includes(searchTerm.toLowerCase()));
-        return matchesCategory && matchesSearch;
-    });
+    const openVideo = (item: KnowledgeVideoItem) => {
+        setActiveVideo(item);
+        setIsVideoOpen(true);
+    };
+
+    const filteredList = searchKnowledgeMedia(KNOWLEDGE_MEDIA_LIST, searchTerm, selectedCategory, canSelectTopic);
 
     return (
         <div>
@@ -55,7 +58,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                         </Text>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                         <Tag color="red" icon={<YoutubeOutlined />} style={{ padding: '4px 10px', fontSize: 13, borderRadius: 6 }}>
                             Nhúng YouTube Iframe
                         </Tag>
@@ -72,6 +75,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                         return (
                             <Button
                                 key={rf.key}
+                                aria-pressed={isSelected}
                                 type={isSelected ? 'primary' : 'default'}
                                 onClick={() => setSelectedCategory(rf.key as RoleCategory)}
                                 style={{
@@ -80,7 +84,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     height: 36,
                                     padding: '0 16px',
                                     border: isSelected ? 'none' : '1px solid #e2e8f0',
-                                    background: isSelected ? '#0284c7' : '#ffffff',
+                                    background: isSelected ? '#0369a1' : '#ffffff',
                                     boxShadow: isSelected ? '0 4px 12px rgba(2, 132, 199, 0.25)' : 'none',
                                     transition: 'all 0.2s ease'
                                 }}
@@ -129,11 +133,16 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     flex: 1
                                 }}
                                 cover={
-                                    <div
-                                        onClick={() => setActiveVideo(item)}
+                                    <button
+                                        type="button"
+                                        aria-label={`Xem video: ${item.title}`}
+                                        onClick={() => openVideo(item)}
                                         style={{
                                             position: 'relative',
                                             height: 190,
+                                            width: '100%',
+                                            border: 0,
+                                            padding: 0,
                                             background: '#0f172a',
                                             cursor: 'pointer',
                                             overflow: 'hidden'
@@ -154,7 +163,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                         />
 
                                         {/* Play Button Overlay */}
-                                        <div
+                                        <span
                                             style={{
                                                 position: 'absolute',
                                                 top: '50%',
@@ -172,10 +181,10 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                             }}
                                         >
                                             <PlayCircleOutlined style={{ fontSize: 32, color: '#ffffff' }} />
-                                        </div>
+                                        </span>
 
                                         {/* Duration Badge */}
-                                        <div
+                                        <span
                                             style={{
                                                 position: 'absolute',
                                                 bottom: 10,
@@ -193,11 +202,11 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                         >
                                             <ClockCircleOutlined />
                                             {item.duration}
-                                        </div>
+                                        </span>
 
                                         {/* Top Badge */}
                                         {item.badge && (
-                                            <div
+                                            <span
                                                 style={{
                                                     position: 'absolute',
                                                     top: 10,
@@ -212,9 +221,9 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                                 }}
                                             >
                                                 {item.badge}
-                                            </div>
+                                            </span>
                                         )}
-                                    </div>
+                                    </button>
                                 }
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
@@ -227,14 +236,12 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                 </div>
 
                                 <Title
-                                    level={5}
-                                    onClick={() => setActiveVideo(item)}
+                                    level={4}
                                     style={{
                                         margin: '0 0 8px 0',
                                         color: '#0f172a',
                                         fontSize: 15,
                                         fontWeight: 600,
-                                        cursor: 'pointer',
                                         lineHeight: 1.4
                                     }}
                                 >
@@ -264,11 +271,11 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                 </div>
 
                                 {/* Actions Footer */}
-                                <div style={{ marginTop: 'auto', display: 'flex', gap: 8, paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
+                                <div style={{ marginTop: 'auto', display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
                                     <Button
                                         type="primary"
                                         icon={<YoutubeOutlined />}
-                                        onClick={() => setActiveVideo(item)}
+                                        onClick={() => openVideo(item)}
                                         style={{
                                             flex: 1,
                                             borderRadius: 8,
@@ -300,6 +307,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                                     {item.deepLink && (
                                         <Button
                                             icon={<ArrowRightOutlined />}
+                                            aria-label={item.deepLink.label}
                                             onClick={() => navigate(item.deepLink!.path)}
                                             style={{
                                                 borderRadius: 8,
@@ -318,8 +326,8 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
             {/* Video Modal Player */}
             {activeVideo && (
                 <MediaViewerModal
-                    open={!!activeVideo}
-                    onClose={() => setActiveVideo(null)}
+                    open={isVideoOpen}
+                    onClose={() => setIsVideoOpen(false)}
                     title={activeVideo.title}
                     description={activeVideo.description}
                     youtubeId={activeVideo.youtubeId}

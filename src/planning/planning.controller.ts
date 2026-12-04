@@ -1,5 +1,5 @@
 import { Perm, AnyPerm } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Put, Param, Body, Delete, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Param, Body, Delete, Query, ParseIntPipe, Req } from '@nestjs/common';
 import { PlanningService } from './planning.service';
 import { PfoDemandService } from './pfo-demand.service';
 import { PfoBomEngineService } from './pfo-bom-engine.service';
@@ -123,7 +123,7 @@ export class PlanningController {
     return this.bomSvc.previewBtpRequirements(Number(id), usePfoQty === 'true');
   }
 
-  @Perm('PRODUCTION', 'view')
+  @Perm('PRODUCTION', 'update')
   @Post('pfo/:id/calculate-bom')
   calculateBom(
     @Param('id') id: string, 
@@ -184,10 +184,16 @@ export class PlanningController {
     return this.execSvc.updateMilestone(id, b.milestone_type, b.data);
   }
 
+  @Perm('PRODUCTION', 'view')
+  @Get('pfo/:id/qc')
+  listProductionQc(@Param('id', ParseIntPipe) id: number) {
+    return this.execSvc.listProductionQc(id);
+  }
+
   @Perm('PRODUCTION', 'create')
   @Post('pfo/:id/qc')
-  submitQcRecord(@Param('id') id: number, @Body() b: any) {
-    return this.execSvc.submitQcRecord(id, b);
+  submitQcRecord(@Param('id', ParseIntPipe) id: number, @Body() b: any, @Req() req: any) {
+    return this.execSvc.submitQcRecord(id, b, req.user?.id);
   }
 
   // --- LEGACY: Booking APIs (cần :id param) ---
@@ -196,5 +202,5 @@ export class PlanningController {
   @Perm('PRODUCTION', 'update')
   @Post(':id/confirm-bookings') confirmBookings(@Param('id') id: number, @Body('itemIds') itemIds?: number[]) { return this.planningSvc.confirmBookings(id, itemIds); }
   @Perm('PRODUCTION', 'update')
-  @Post('bookings/:itemId/revert') revertBooking(@Param('itemId') itemId: number) { return this.planningSvc.revertBooking(Number(itemId)); }
+  @Post('bookings/:itemId/revert') revertBooking(@Param('itemId', ParseIntPipe) itemId: number) { return this.planningSvc.revertBooking(itemId); }
 }

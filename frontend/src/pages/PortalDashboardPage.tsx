@@ -417,7 +417,12 @@ const PortalDashboardPage: React.FC = () => {
             <header style={S.header}>
                 <div style={S.headerInner}>
                     <a href="https://demo.erp4u.local" target="_blank" rel="noopener noreferrer" style={S.headerLogo}>
-                        <img src="/logo-erp4u.png" alt="ERP4U" style={{ height: 44, width: 'auto', objectFit: 'contain' }} />
+                        <img
+                            src="/logo-erp4u.png"
+                            alt="ERP4U"
+                            style={{ height: 44, width: 'auto', objectFit: 'contain' }}
+                            onError={(e) => { e.currentTarget.src = '/favicon.svg'; }}
+                        />
                         {!isMobile && <span style={{ fontSize: 12, color: '#aaa', marginLeft: 10 }}>Cổng Đối Tác</span>}
                     </a>
                     <div style={S.headerRight}>

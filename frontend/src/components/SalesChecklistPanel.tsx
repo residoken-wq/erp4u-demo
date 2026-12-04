@@ -1,3 +1,4 @@
+import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState } from 'react';
 import { Checkbox, List, Tag, Progress, Button, Input, message, Collapse, Tooltip, Spin, Empty } from 'antd';
 import { PlusOutlined, DeleteOutlined, CheckCircleOutlined, ClockCircleOutlined, SyncOutlined } from '@ant-design/icons';
@@ -44,12 +45,12 @@ const STAGE_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh }) => {
+    const canUpdate = usePermission('SALES', 'update');
+    const canDelete = usePermission('SALES', 'delete');
     const [checklist, setChecklist] = useState<ChecklistData | null>(null);
     const [loading, setLoading] = useState(false);
     const [newTaskName, setNewTaskName] = useState('');
     const [addingTask, setAddingTask] = useState(false);
-
-    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
 
     const fetchChecklist = async () => {
         setLoading(true);
@@ -70,10 +71,9 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
     }, [orderId]);
 
     const handleToggle = async (itemId: number) => {
+        if (!canUpdate) return;
         try {
-            await api.post(`/sales/${orderId}/checklist/toggle/${itemId}`, {
-                username: currentUser?.username || 'User'
-            });
+            await api.post(`/sales/${orderId}/checklist/toggle/${itemId}`);
             fetchChecklist();
         } catch (err) {
             message.error('Không thể cập nhật');
@@ -81,7 +81,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
     };
 
     const handleAddTask = async () => {
-        if (!newTaskName.trim()) return;
+        if (!canUpdate || !newTaskName.trim()) return;
         setAddingTask(true);
         try {
             await api.post(`/sales/${orderId}/checklist/add`, {
@@ -98,6 +98,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
     };
 
     const handleDeleteTask = async (itemId: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/sales/${orderId}/checklist/${itemId}`);
             fetchChecklist();
@@ -108,7 +109,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
     };
 
     const handleSyncStatus = async () => {
-        if (!orderStatus) return;
+        if (!canUpdate || !orderStatus) return;
         try {
             await api.post(`/sales/${orderId}/checklist/sync`, { status: orderStatus });
             fetchChecklist();
@@ -126,9 +127,11 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
         return (
             <div style={{ textAlign: 'center', padding: 20 }}>
                 <Empty description="Chưa có checklist" />
-                <Button type="primary" onClick={handleSyncStatus} icon={<SyncOutlined />} style={{ marginTop: 16 }}>
-                    Tạo checklist cho đơn hàng
-                </Button>
+                {canUpdate && orderStatus && (
+                    <Button type="primary" onClick={handleSyncStatus} icon={<SyncOutlined />} style={{ marginTop: 16 }}>
+                        Tạo checklist cho đơn hàng
+                    </Button>
+                )}
             </div>
         );
     }
@@ -155,7 +158,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
             </div>
 
             {/* Sync Button */}
-            {orderStatus && (
+            {canUpdate && orderStatus && (
                 <Button
                     size="small"
                     icon={<SyncOutlined />}
@@ -198,7 +201,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                                             textDecoration: item.is_completed ? 'line-through' : 'none'
                                         }}
                                         actions={[
-                                            item.task_code.startsWith('CUSTOM_') && (
+                                            canDelete && item.task_code.startsWith('CUSTOM_') && (
                                                 <Tooltip title="Xóa">
                                                     <Button
                                                         size="small"
@@ -213,6 +216,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                                     >
                                         <Checkbox
                                             checked={item.is_completed}
+                                            disabled={!canUpdate}
                                             onChange={() => handleToggle(item.id)}
                                             style={{ marginRight: 8 }}
                                         />
@@ -242,6 +246,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
             <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
                 <Input
                     placeholder="Thêm task tùy chỉnh..."
+                    disabled={!canUpdate}
                     value={newTaskName}
                     onChange={(e) => setNewTaskName(e.target.value)}
                     onPressEnter={handleAddTask}
@@ -250,6 +255,7 @@ const SalesChecklistPanel: React.FC<Props> = ({ orderId, orderStatus, onRefresh 
                 <Button
                     type="primary"
                     icon={<PlusOutlined />}
+                    disabled={!canUpdate}
                     onClick={handleAddTask}
                     loading={addingTask}
                 >

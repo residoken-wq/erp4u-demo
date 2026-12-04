@@ -53,7 +53,7 @@ interface OrderItem {
     total_price?: number;
     vat_content?: string;
     image_url?: string;
-    product?: { image_url?: string };
+    product?: { image_url?: string; product_type?: string; customer_description?: string };
     _description?: string;
     _type?: string;
     booking_status?: string;

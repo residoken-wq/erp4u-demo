@@ -10,6 +10,90 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
+## [0.26.0] - 2026-12-XX
+
+### Added
+- Thêm công cụ chuẩn bị tài khoản và dữ liệu giả lập cho tenant demo RBAC ENFORCE, có chế độ xem trước và có thể chạy lại. (#102)
+- Thêm công cụ đối soát chỉ đọc để tìm phiếu giao đã xuất nhưng thiếu bút toán trừ tồn, kể cả xuất thiếu một phần và sản phẩm combo. (#110)
+- Quản trị viên có thể bật hoặc tắt giọng nói và OCR cho doanh nghiệp. Khi tính năng được bật, người dùng được hỏi ý kiến trước lần sử dụng đầu tiên. Khi tắt OCR, người dùng vẫn có thể tải tệp XML để đọc cục bộ. (#113)
+- Bổ sung quy trình trả hàng khách và trả nhà cung cấp: lập phiếu trả theo nguồn xuất (kể cả combo), nhập/xuất kho hoàn trả, quyết toán hoàn tiền hoặc ghi có/cấn trừ công nợ, tự động đảo giá vốn và cập nhật VAT. (#116) (#157)
+- Bổ sung danh mục kho (bảo vệ kho hệ thống), phiếu tồn đầu kỳ (nhập lưới hoặc CSV, xem trước đối chiếu), phiếu kiểm kê kho, tạo lệnh sản xuất và ghi nhận tiêu hao nguyên phụ liệu thực tế khi hoàn tất lệnh sản xuất. (#134)
+- Bổ sung kiểm tra chất lượng (QC) đầu mẫu và giữa công đoạn trên lệnh sản xuất, cùng thao tác xác nhận đơn bán đang chờ. (#135)
+- Bổ sung nhập chỉ tiêu bán hàng theo nhân viên và tháng/năm, danh sách hoàn tác giữ hàng (booking) trên màn hình kế hoạch và checklist “Bắt đầu” hỗ trợ triển khai. (#128)
+- Bổ sung sổ quỹ theo tài khoản (tiền mặt, ngân hàng), cấn trừ số dư khách hàng, đối chiếu và khóa kỳ kế toán. (#142)
+- Hỗ trợ người dùng tự yêu cầu đặt lại mật khẩu qua email từ màn hình đăng nhập. (#132)
+
+### Changed
+- Khi bật RBAC ENFORCE, Kế toán có quyền xem dữ liệu bán hàng và checklist. Chỉ người có quyền sửa đơn bán mới được tạo, đồng bộ, thêm hoặc đánh dấu mục checklist. Người có quyền cập nhật tài chính có thể đồng bộ trạng thái hóa đơn VAT. Giao diện chỉ cung cấp các thao tác ghi nghiệp vụ khi người dùng có quyền tương ứng. (#99) (#101) (#105)
+- Chỉ bộ phận Kho có thể chuyển phiếu giao sang đã xuất bằng thao tác xác nhận xuất kho. Sau khi xác nhận, hệ thống tự cập nhật đơn bán thành giao một phần hoặc đã giao theo tổng số lượng đã xuất. Hãng vận chuyển cập nhật các bước giao tiếp theo sau khi Kho xác nhận. (#106) (#108)
+- Giao dịch tài chính gắn với đơn bán hoặc đơn mua đã hủy bị chặn khi sửa, xóa hoặc duyệt. Với giao dịch đã hạch toán hoặc gắn với đơn đã hoàn thành, người dùng chỉ có thể cập nhật ghi chú và tệp đính kèm. Thay đổi số liệu cần bút toán điều chỉnh. (#105)
+- Kho chỉ xác nhận phiếu nhập gắn với đơn mua đã xác nhận, đã đặt hàng hoặc đã giao một phần. Thao tác trên phiếu xuất nguyên phụ liệu phụ thuộc trạng thái lệnh sản xuất và đơn mua. Nếu cần hoàn trả nguyên phụ liệu sau khi phiếu xuất đã xác nhận, lập phiếu nhập hoàn trả. (#106)
+- Với đơn bán đã hủy, thao tác vận chuyển giới hạn ở hủy vận đơn và đồng bộ trạng thái. Với đơn đã giao một phần, đã giao hoặc hoàn thành, người dùng vẫn có thể tra cứu vận đơn và lập hoặc cập nhật phiếu chi cước nháp. (#107)
+- Nhân sự khóa phiếu lương đã trả và các thao tác sửa, xóa hoặc duyệt chấm công và đơn nghỉ của nhân viên trong kỳ lương tương ứng. Đơn nghỉ đã duyệt hoặc từ chối được giữ nguyên trạng thái. Hệ thống chỉ nhận đánh giá nhân viên trong đợt đang hoạt động và mỗi đánh giá chỉ được nộp một lần. (#107)
+- Trong tuyển dụng và đánh giá 360, AI chỉ đưa ra gợi ý. HR xác nhận điểm tuyển dụng chính thức trên thang 0–10. Email kết quả sử dụng điểm do HR xác nhận. (#111)
+- Đơn bán đã hoàn thành vẫn cho phép tạo và duyệt phiếu thu mới để thu công nợ sau giao; đơn bán đã hủy tự động hủy các phiếu nháp liên quan và không cho lập phiếu thu; POS chỉ bán phần tồn kho chưa giữ chỗ; lệnh sản xuất không chuyển giai đoạn khi còn phiếu xuất nguyên phụ liệu nháp. (#126)
+- Chặn đổi nhà cung cấp gia công khi đơn mua đã có phiếu xuất nguyên phụ liệu được xác nhận, đồng thời đồng bộ cách tính lượng còn mở giữa kế hoạch và xuất kho. (#151)
+
+### Fixed
+- Checklist ghi nhận người hoàn thành theo tài khoản đăng nhập và kiểm tra tính hợp lệ của mục trong đơn đang thao tác. (#100)
+- Tra cứu Lalamove dùng đúng mã vận đơn gắn với phiếu giao. Khi liên kết phiếu xuất với đơn mua, danh sách chọn lọc theo nhà cung cấp và hệ thống kiểm tra tính phù hợp của chứng từ. (#103) (#104)
+- Kho và kế hoạch ghi nhận đầy đủ các phiếu giao đã xuất, kể cả phiếu Lalamove đã hoàn tất. (#108)
+- Sửa chuyển hướng đường dẫn cũ, mục lục, điều hướng bàn phím và bố cục di động cho Knowledge Hub. (#119)
+- Khắc phục các lỗi tính toán và đồng bộ dữ liệu khi duyệt/hoàn tác giữ chỗ, xuất kho, thanh toán POS, xóa phiếu chi đơn mua gộp và hiển thị nhãn thanh toán trên cổng thông tin khách hàng. (#148) (#151) (#153)
+
+### Security
+- Củng cố kiểm tra quyền ghi theo vai trò, kiểm tra dữ liệu đầu vào và giới hạn thao tác trong phạm vi chứng từ liên quan.
+- Thu hồi phiên đăng nhập ngay khi người dùng đổi hoặc đặt lại mật khẩu; tăng cường kiểm tra quyền truy cập tài liệu hướng dẫn và khóa dữ liệu đồng thời trong các thao tác kho, bán hàng và tài chính. (#118) (#132) (#148) (#151) (#153)
+
+### Docs
+- Cập nhật Knowledge Hub, câu hỏi thường gặp và kịch bản demo ENFORCE theo quy tắc trạng thái chứng từ và luồng xác nhận xuất kho. (#109)
+- Cập nhật hướng dẫn tuyển dụng, đánh giá 360 và quyền riêng tư khi dùng AI, gồm điều kiện bật tính năng và đồng ý cho giọng nói và OCR. (#112)
+- Ghi lại 14 quyết định về quyền trong tài liệu chuẩn bị bật RBAC ENFORCE. (#114)
+- Cập nhật Knowledge Hub theo các quy tắc trạng thái, trả hàng và các gói tính năng P0 mới, đồng thời làm mới dữ liệu kiểm tra tài liệu. (#117) (#121) (#122) (#123) (#130) (#152) (#154) (#155) (#156)
+
+### Lưu ý nâng cấp
+- Kinh doanh không còn tự đặt phiếu giao thành “đã giao”. Kho xác nhận xuất và hệ thống cập nhật trạng thái đơn bán. Phiếu đã xuất không thể xóa hoặc sửa dòng hàng. Khi hàng quay về, lập phiếu trả hàng. (#106) (#108)
+- Với giao dịch đã hạch toán, chỉ cập nhật ghi chú và tệp đính kèm. Nếu cần thay đổi số liệu, lập bút toán điều chỉnh. (#105)
+- HR cần xác nhận điểm chính thức trước khi dùng kết quả tuyển dụng. (#111)
+- Tích hợp cần gọi `POST /sales/:id/vat-invoice-status/sync` để đồng bộ và lưu trạng thái hóa đơn VAT, và `POST /products/calculate-cost/:sku` để tính và lưu giá vốn. Các lệnh `GET` tương ứng chỉ đọc trạng thái hoặc tính giá vốn tại thời điểm gọi. (#105)
+- Chạy `npm run demo:seed-enforce` để chuẩn bị dữ liệu demo và `npm run kh:validate` để kiểm tra nội dung Knowledge Hub. (#102) (#109) (#112)
+- Sau khi nâng cấp, nên chạy `npm run recon:delivery-stock -- --tenant <schema|id>` để đối soát tồn kho với các phiếu giao cũ. Dùng kết quả để xác định các trường hợp cần điều chỉnh. (#110)
+
+## [0.25.0] - 2026-12-01
+
+### Added
+- Tra cứu Knowledge Hub bằng đường dẫn riêng cho từng bài, tìm kiếm tiếng Việt không dấu và lọc theo gói hoặc quyền. (#47)
+- Mở bài hướng dẫn liên quan ngay từ màn hình đang sử dụng. Bộ hướng dẫn bao phủ 54 màn hình. (#57) (#74)
+- Gửi phản hồi Thích hoặc Không thích cho bài hướng dẫn. Hệ thống tổng hợp lượt phản hồi theo ngày mà không lưu danh tính. (#61)
+
+### Changed
+- Bổ sung công cụ chụp ảnh minh họa, tạo bản kê phát hành và kiểm tra cấu trúc dữ liệu Knowledge Hub trong CI. (#55) (#71) (#73)
+- CI cảnh báo các bài hướng dẫn có thể cần cập nhật dựa trên dòng thay đổi trong pull request. (#66) (#88)
+
+### Fixed
+- Sửa cách giao diện xử lý quyền khi bật RBAC ENFORCE, gồm các màn hình tính năng nâng cao và tab Dòng tiền, đồng thời sửa các mã quyền sai. (#79) (#83) (#52) (#60)
+- Trả mã lỗi phù hợp khi bản ghi nghiệp vụ bị thiếu hoặc dữ liệu không hợp lệ, thay cho lỗi máy chủ. (#77)
+- Khắc phục lỗi có thể gặp khi sử dụng giao diện và kiểm tra kiểu TypeScript trong CI. (#76)
+- Cải thiện khả năng tiếp cận của Knowledge Hub và bổ sung kiểm tra hồi quy cho các bài hướng dẫn. (#68)
+
+### Security
+- Siết giới hạn tần suất cho các điểm truy cập công khai, tăng cường an toàn cho mã xác thực dùng một lần và chuẩn hóa kiểm tra yêu cầu công khai, tải tệp. (#82) (#84)
+
+### Performance
+- Tăng tốc các danh sách nghiệp vụ bằng cách lọc dữ liệu trong cơ sở dữ liệu và giảm số truy vấn lặp. (#81)
+- Thu gọn mã JavaScript khi đóng gói để giảm khoảng 29% dung lượng JavaScript tải ban đầu. (#87)
+
+### Docs
+- Mở rộng hướng dẫn bắt đầu, thao tác chung, bán hàng, kho, tài chính và sản xuất. (#48) (#49) (#50) (#51) (#52) (#53)
+- Bổ sung hướng dẫn nhân sự, thiết kế, dự án, marketing, website, AI, quản trị, tích hợp và thuật ngữ. (#59) (#62) (#63) (#64) (#65)
+- Mở rộng thư viện quy trình nghiệp vụ và câu hỏi thường gặp. (#56) (#69)
+- Bổ sung hướng dẫn theo vai trò và ngành, đồng thời liên kết bài nghiệp vụ với thuật ngữ và quy trình liên quan. (#67) (#70) (#89) (#91)
+- Cập nhật tài liệu đánh giá mức độ sẵn sàng bật RBAC ENFORCE và danh mục kiểm kê quyền. (#78) (#90)
+
+### Lưu ý nâng cấp
+- Khi nâng cấp cơ sở dữ liệu, áp dụng migration `1795318000000-HelpArticleFeedbackDaily` để lưu số lượt phản hồi bài hướng dẫn theo ngày. (#61)
+- Quản trị viên có thể chạy `npm run kh:manifest` để tạo bản kê Knowledge Hub và `npm run rbac:inventory` để kiểm kê các điểm truy cập theo quyền. (#71) (#90)
+
 ## [1.0.0-demo] - 2026-08-15
 
 ### Added

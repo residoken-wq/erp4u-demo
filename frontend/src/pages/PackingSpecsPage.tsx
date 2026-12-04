@@ -1,3 +1,4 @@
+import usePermission from '../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { 
     Table, Card, Button, Modal, Form, Input, InputNumber, Select, 
@@ -36,6 +37,7 @@ interface PackingSpec {
 }
 
 const PackingSpecsPage: React.FC = () => {
+    const { canCreate, canUpdate, canDelete } = usePermission('PRODUCT');
     const [specs, setSpecs] = useState<PackingSpec[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [products, setProducts] = useState<any[]>([]);
@@ -141,6 +143,7 @@ const PackingSpecsPage: React.FC = () => {
     };
 
     const handleSave = async () => {
+        if (!(editingId ? canUpdate : canCreate)) return;
         try {
             const values = await form.validateFields();
             setSaving(true);
@@ -168,6 +171,7 @@ const PackingSpecsPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/products/packing-specs/${id}`);
             message.success('Đã xóa quy cách đóng gói');
@@ -339,12 +343,12 @@ const PackingSpecsPage: React.FC = () => {
             align: 'center' as const,
             render: (_: any, record: PackingSpec) => (
                 <Space>
-                    <Button 
+                    {canUpdate && <Button
                         size="small" 
                         icon={<EditOutlined />} 
                         onClick={() => handleOpenEdit(record)} 
-                    />
-                    <Popconfirm 
+                    />}
+                    {canDelete && <Popconfirm
                         title="Xóa quy cách này?" 
                         onConfirm={() => handleDelete(record.id)}
                         okText="Xóa"
@@ -352,7 +356,7 @@ const PackingSpecsPage: React.FC = () => {
                         okButtonProps={{ danger: true }}
                     >
                         <Button size="small" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
+                    </Popconfirm>}
                 </Space>
             )
         }
@@ -378,9 +382,9 @@ const PackingSpecsPage: React.FC = () => {
                     <Col xs={24} sm={12} style={{ textAlign: 'right' }}>
                         <Space wrap>
                             <Button icon={<ReloadOutlined />} onClick={fetchData} loading={loading}>Làm mới</Button>
-                            <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+                            {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
                                 Thêm Quy Cách Mới
-                            </Button>
+                            </Button>}
                         </Space>
                     </Col>
                 </Row>
@@ -447,7 +451,7 @@ const PackingSpecsPage: React.FC = () => {
                         <span>{editingId ? 'Chỉnh Sửa Quy Cách Đóng Gói' : 'Thêm Mới Quy Cách Đóng Gói'}</span>
                     </Space>
                 }
-                open={modalOpen}
+                open={modalOpen && (editingId ? canUpdate : canCreate)}
                 onOk={handleSave}
                 onCancel={() => setModalOpen(false)}
                 confirmLoading={saving}

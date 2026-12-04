@@ -9,6 +9,7 @@ const MaterialsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const permPurchase = usePermission('PURCHASE');
   const permInventory = usePermission('INVENTORY');
+  const { canCreate, canUpdate, canDelete } = permInventory;
   const permFinance = usePermission('FINANCE');
   const canViewCost = permPurchase.canView || permInventory.canViewCost || permFinance.canViewCost;
   
@@ -34,6 +35,7 @@ const MaterialsPage: React.FC = () => {
   useEffect(() => { fetchData(); }, []);
 
   const handleSave = async (values: any) => {
+    if (!(editingItem ? canUpdate : canCreate)) return;
     try {
       const payload = { ...values };
       if (!canViewCost) {
@@ -53,6 +55,7 @@ const MaterialsPage: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
+    if (!canDelete) return;
     try { await api.delete(`/materials/${id}`); message.success('Đã xóa'); fetchData(); } 
     catch (e) { message.error('Xóa thất bại'); }
   };
@@ -128,10 +131,10 @@ const MaterialsPage: React.FC = () => {
       title: 'Hành động', key: 'action', width: 100, align: 'center' as const,
       render: (_: any, record: any) => (
         <Space>
-          <Button icon={<EditOutlined />} size="small" onClick={() => { setEditingItem(record); form.setFieldsValue(record); setIsModalOpen(true); }} />
-          <Popconfirm title="Xóa?" onConfirm={() => handleDelete(record.id)}>
+          {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => { setEditingItem(record); form.setFieldsValue(record); setIsModalOpen(true); }} />}
+          {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDelete(record.id)}>
             <Button icon={<DeleteOutlined />} size="small" danger />
-          </Popconfirm>
+          </Popconfirm>}
         </Space>
       ),
     },
@@ -166,9 +169,7 @@ const MaterialsPage: React.FC = () => {
     },
     {
       title: '', key: 'action', width: 80,
-      render: (_: any, record: any) => (
-        <Button size="small" onClick={() => { setEditingItem(record); form.setFieldsValue(record); setIsModalOpen(true); }}>Sửa</Button>
-      ),
+      render: (_: any, record: any) => canUpdate && (<Button size="small" onClick={() => { setEditingItem(record); form.setFieldsValue(record); setIsModalOpen(true); }}>Sửa</Button>),
     },
   ];
 
@@ -203,7 +204,7 @@ const MaterialsPage: React.FC = () => {
                     style={{ width: 250 }}
                     allowClear
                 />
-                <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true); }}>Thêm Mới</Button>
+                {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true); }}>Thêm Mới</Button>}
                 <Button icon={<ReloadOutlined />} onClick={fetchData}>Tải lại</Button>
             </Space>
         }
@@ -211,7 +212,7 @@ const MaterialsPage: React.FC = () => {
         <Tabs defaultActiveKey="1" items={tabItems} />
       </Card>
 
-      <Modal title={editingItem ? "Sửa Nguyên Liệu" : "Thêm Nguyên Liệu Mới"} open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()}>
+      <Modal title={editingItem ? "Sửa Nguyên Liệu" : "Thêm Nguyên Liệu Mới"} open={isModalOpen && (editingItem ? canUpdate : canCreate)} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()}>
         <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ conversion_factor: 1 }}>
           <Row gutter={16}>
              <Col span={12}><Form.Item name="code" label="Mã VL" rules={[{ required: true }]}><Input /></Form.Item></Col>

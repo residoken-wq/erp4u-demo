@@ -1,14 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography } from 'antd';
+import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../utils/api';
-import dayjs from 'dayjs';
+import usePermission from '../hooks/usePermission';
+import dayjs, { type Dayjs } from 'dayjs';
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
+type StockDateRange = [Dayjs | null, Dayjs | null] | null;
+const SUPPLIER_PRICE_PERMISSION_MODULES = ['INVENTORY', 'PURCHASE'];
+const formatCurrencyValue = (raw: unknown): string => {
+  if (raw === null || raw === undefined || raw === '') return '-';
+  const num = Number(raw);
+  return Number.isFinite(num) ? `${num.toLocaleString()} ₫` : String(raw);
+};
+
+const supplierModules = ['INVENTORY', 'PURCHASE'];
 
 const ManufacturersPage: React.FC = () => {
+  const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   
@@ -19,8 +30,12 @@ const ManufacturersPage: React.FC = () => {
   const [currentManu, setCurrentManu] = useState<any>(null);
   
   // Data for Pricing
-  const [priceList, setPriceList] = useState([]);
+  const [priceList, setPriceList] = useState<any[]>([]);
+  const [routingPrices, setRoutingPrices] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]); 
+  const { canView: canViewProcesses, canCreate: canSeedProcesses } = usePermission('PRODUCTION');
+  const { canDelete: canDeleteMaterialPrice } = usePermission(SUPPLIER_PRICE_PERMISSION_MODULES);
+  const [processError, setProcessError] = useState('');
   const [processes, setProcesses] = useState<any[]>([]); 
   const [products, setProducts] = useState<any[]>([]); 
   
@@ -34,7 +49,7 @@ const ManufacturersPage: React.FC = () => {
   // Tồn kho NPL (Supplier Stock)
   const [supplierStocks, setSupplierStocks] = useState<any[]>([]);
   const [supplierTransactions, setSupplierTransactions] = useState<any[]>([]);
-  const [stockDateRange, setStockDateRange] = useState<any>([]);
+  const [stockDateRange, setStockDateRange] = useState<StockDateRange>(null);
 
   const [form] = Form.useForm();
 
@@ -48,34 +63,44 @@ const ManufacturersPage: React.FC = () => {
             : [];
         setData(manufacturers);
 
-        // Load NPL
-        const resMat = await api.get(`/materials`);
-        if(Array.isArray(resMat.data)) setMaterials(resMat.data.map((m:any) => ({label: `${m.code} - ${m.name}`, value: m.id})));
-
-        // Load Products
-        const resProd = await api.get(`/products`);
-        if(Array.isArray(resProd.data)) setProducts(resProd.data.map((p:any) => ({label: `${p.sku} - ${p.name}`, value: p.id})));
-
-        // Load Processes
-        try {
-            const resProc = await api.get(`/processes`);
-            if (!resProc.data || resProc.data.length === 0) {
-                await api.post(`/processes/seed`);
-                const resProc2 = await api.get(`/processes`);
-                setProcesses(resProc2.data.map((p:any) => ({label: `${p.name} (${p.unit})`, value: p.id})));
-            } else {
-                setProcesses(resProc.data.map((p:any) => ({label: `${p.name} (${p.unit})`, value: p.id})));
-            }
-        } catch(e) {}
-
     } catch(e) { message.error('Lỗi tải dữ liệu'); }
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+      fetchData();
+      api.get('/lookups/materials').then(({ data }) => {
+          setMaterials(data.map((m: any) => ({ label: m.code + ' - ' + m.name, value: m.id })));
+      }).catch(() => message.error('Lỗi tải nguyên liệu'));
+      api.get('/lookups/products').then(({ data }) => {
+          setProducts(data.map((p: any) => ({ label: p.sku + ' - ' + p.name, value: p.id })));
+      }).catch(() => message.error('Lỗi tải sản phẩm'));
+  }, []);
+
+  useEffect(() => {
+      setProcesses([]);
+      setProcessError('');
+      if (!canViewProcesses) return;
+      let active = true;
+      const loadProcesses = async () => {
+          try {
+              let { data } = await api.get('/processes');
+              if (active && canSeedProcesses && !data?.length) {
+                  await api.post('/processes/seed');
+                  ({ data } = await api.get('/processes'));
+              }
+              if (active) setProcesses((data || []).map((p: any) => ({ label: p.name + ' (' + p.unit + ')', value: p.id })));
+          } catch (error: any) {
+              if (active) setProcessError(error.response?.status === 403 ? 'Cần quyền PRODUCTION để tải danh mục công đoạn.' : 'Lỗi tải công đoạn.');
+          }
+      };
+      loadProcesses();
+      return () => { active = false; };
+  }, [canViewProcesses, canSeedProcesses]);
 
   // 2. Save Manufacturer
   const handleSave = async (values: any) => {
+      if (!(editingItem ? canUpdate : canCreate)) return;
       try {
           const payload = { ...values };
           if(editingItem) await api.put(`/suppliers/${editingItem.id}`, payload);
@@ -85,6 +110,7 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const handleDelete = async (id: number) => {
+      if (!canDelete) return;
       try { await api.delete(`/suppliers/${id}`); fetchData(); } catch(e) { message.error('Lỗi xóa'); }
   };
 
@@ -97,19 +123,26 @@ const ManufacturersPage: React.FC = () => {
       
       setPriceDrawerOpen(true);
       setDateRange([]); 
-      setStockDateRange([]);
+      setStockDateRange(null);
       loadPrices(manu.id);
-      loadSupplierStocks(manu.id, []);
+      loadSupplierStocks(manu.id, null);
   };
 
   const loadPrices = async (id: number) => {
-      try { const res = await api.get(`/suppliers/${id}/prices`); setPriceList(res.data); } catch(e) { setPriceList([]); }
+      try {
+          const res = await api.get(`/suppliers/${id}`);
+          setPriceList(Array.isArray(res.data?.price_list) ? res.data.price_list : []);
+          setRoutingPrices(Array.isArray(res.data?.routings) ? res.data.routings : []);
+      } catch (e) {
+          setPriceList([]);
+          setRoutingPrices([]);
+      }
   };
 
-  const loadSupplierStocks = async (id: number, dates: any[]) => {
+  const loadSupplierStocks = async (id: number, dates: StockDateRange) => {
       try {
           let url = `/inventory/supplier-stocks/${id}`;
-          if (dates && dates.length === 2) {
+          if (dates?.[0] && dates[1]) {
               const startDate = dates[0].startOf('day').toISOString();
               const endDate = dates[1].endOf('day').toISOString();
               url += `?startDate=${startDate}&endDate=${endDate}`;
@@ -124,6 +157,7 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const handleAddPrice = async () => {
+      if (!canCreate) return;
       if(!selItemId) return message.warning('Chọn hạng mục');
       if(activePriceTab === 'PROCESS' && !selProductId) return message.warning('Chọn Sản phẩm áp dụng');
 
@@ -146,46 +180,85 @@ const ManufacturersPage: React.FC = () => {
   };
 
   const handleRemovePrice = async (priceId: number) => {
-      await api.delete(`/suppliers/price/${priceId}`);
-      loadPrices(currentManu.id);
+      if (!canDeleteMaterialPrice) {
+          message.error('Bạn không có quyền xóa giá nguyên liệu');
+          return;
+      }
+      try {
+          await api.delete(`/suppliers/material-price/${priceId}`);
+          message.success('Đã xóa giá');
+          if (currentManu?.id) {
+              loadPrices(currentManu.id);
+          }
+      } catch (e) {
+          message.error('Lỗi xóa giá');
+      }
   };
 
   // --- FIX: RENDER TABLE AN TOÀN HƠN ---
-  const renderPriceTable = (type: string) => {
-      // Lọc dữ liệu theo tab
-      const data = priceList.filter((p:any) => type === 'MATERIAL' ? p.material_id : p.process_id);
-      
+  const renderPriceTable = (type: 'MATERIAL' | 'PROCESS') => {
+      if (type === 'PROCESS') {
+          return (
+              <div>
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="Giá gia công quản lý tại định tuyến sản phẩm"
+                    style={{ marginBottom: 12 }}
+                  />
+                  <List
+                    bordered
+                    dataSource={routingPrices}
+                    renderItem={(item: any) => {
+                        const matchedProcess = processes.find((p: any) => p.value === item.process_id);
+                        const processLabel = item.process?.name || matchedProcess?.label || item.step_name || (item.process_id ? `Công đoạn #${item.process_id}` : 'Công đoạn');
+                        const costText = formatCurrencyValue(item.cost ?? item.price);
+
+                        return (
+                          <List.Item>
+                            <List.Item.Meta
+                              title={
+                                <div>
+                                    <ExperimentOutlined /> <span style={{fontWeight:'bold'}}>{processLabel}</span>
+                                    <div style={{color:'#666', fontSize:12}}>
+                                        <TagsOutlined/> Áp dụng: {item.product ? (item.product.sku || item.product.name) : <span style={{color:'orange'}}>Chung (Tất cả SP)</span>}
+                                    </div>
+                                </div>
+                              }
+                              description={
+                                item.step_order != null
+                                  ? <Tag>Bước {item.step_order}</Tag>
+                                  : <span style={{fontSize:12,color:'#888'}}>Định tuyến sản phẩm</span>
+                              }
+                            />
+                            <div style={{fontWeight: 'bold', color: '#272F72', fontSize: 16}}>
+                                {costText}
+                            </div>
+                          </List.Item>
+                        );
+                    }}
+                  />
+              </div>
+          );
+      }
+
+      const materialPrices = priceList.filter((p: any) => Boolean(p.material_id));
+
       return (
           <List
             bordered
-            dataSource={data}
+            dataSource={materialPrices}
             renderItem={(item: any) => {
-                // Logic hiển thị tiêu đề an toàn (Safe Title)
-                let titleNode;
-                if (type === 'MATERIAL') {
-                    if (item.material) {
-                        titleNode = <span><AppstoreOutlined /> {item.material.name} ({item.material.code})</span>;
-                    } else {
-                        titleNode = <span style={{color:'red'}}><WarningOutlined/> Dữ liệu lỗi (ID: {item.material_id})</span>;
-                    }
-                } else {
-                    // PROCESS
-                    if (item.process) {
-                        titleNode = (
-                            <div>
-                                <ExperimentOutlined /> <span style={{fontWeight:'bold'}}>{item.process.name}</span>
-                                <div style={{color:'#666', fontSize:12}}>
-                                    <TagsOutlined/> Áp dụng: {item.product ? item.product.sku : <span style={{color:'orange'}}>Chung (Tất cả SP)</span>}
-                                </div>
-                            </div>
-                        );
-                    } else {
-                        titleNode = <span style={{color:'red'}}><WarningOutlined/> Dữ liệu lỗi (ID: {item.process_id})</span>;
-                    }
-                }
+                const titleNode = item.material
+                    ? <span><AppstoreOutlined /> {item.material.name} ({item.material.code})</span>
+                    : <span style={{color:'red'}}><WarningOutlined/> Dữ liệu lỗi (ID: {item.material_id})</span>;
+                const priceText = formatCurrencyValue(item.price);
+                const itemActions = canDeleteMaterialPrice
+                    ? [<Popconfirm key="delete" title="Xóa?" onConfirm={()=>handleRemovePrice(item.id)}><a style={{color:'red'}}>Xóa</a></Popconfirm>]
+                    : undefined;
 
                 return (
-                  <List.Item actions={[<Popconfirm title="Xóa?" onConfirm={()=>handleRemovePrice(item.id)}><a style={{color:'red'}}>Xóa</a></Popconfirm>]}>
+                  <List.Item actions={itemActions}>
                     <List.Item.Meta
                       title={titleNode}
                       description={
@@ -201,7 +274,7 @@ const ManufacturersPage: React.FC = () => {
                       }
                     />
                     <div style={{fontWeight: 'bold', color: '#272F72', fontSize: 16}}>
-                        {Number(item.price).toLocaleString()} ₫
+                        {priceText}
                     </div>
                   </List.Item>
                 );
@@ -220,8 +293,8 @@ const ManufacturersPage: React.FC = () => {
           render: (_:any, r:any) => (
               <Space>
                   <Button icon={<DollarOutlined />} size="small" onClick={()=>openPriceList(r)} type="primary" ghost>Giá</Button>
-                  <Button icon={<EditOutlined />} size="small" onClick={()=>{setEditingItem(r); form.setFieldsValue(r); setIsModalOpen(true)}} />
-                  <Popconfirm title="Xóa?" onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>
+                  {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={()=>{setEditingItem(r); form.setFieldsValue(r); setIsModalOpen(true)}} />}
+                  {canDelete && <Popconfirm title="Xóa?" onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
               </Space>
           )
       }
@@ -229,12 +302,12 @@ const ManufacturersPage: React.FC = () => {
 
   return (
     <div>
-        <Card title="Quản Lý Nhà Gia Công & Xưởng Phụ" extra={<Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Xưởng</Button>}>
+        <Card title="Quản Lý Nhà Gia Công & Xưởng Phụ" extra={canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={()=>{setEditingItem(null); form.resetFields(); setIsModalOpen(true)}}>Thêm Xưởng</Button>}>
             <Table dataSource={data} columns={columns} rowKey="id" loading={loading} />
         </Card>
 
         {/* MODAL EDIT */}
-        <Modal title={editingItem ? "Sửa" : "Thêm"} open={isModalOpen} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()} width={700}>
+        <Modal title={editingItem ? "Sửa" : "Thêm"} open={isModalOpen && (editingItem ? canUpdate : canCreate)} onCancel={()=>setIsModalOpen(false)} onOk={()=>form.submit()} width={700}>
             <Form form={form} layout="vertical" onFinish={handleSave} initialValues={{ type: 'PROCESSING' }}>
                 <Row gutter={16}><Col span={8}><Form.Item name="code" label="Mã" rules={[{required:true}]}><Input /></Form.Item></Col><Col span={16}><Form.Item name="name" label="Tên" rules={[{required:true}]}><Input /></Form.Item></Col></Row>
                 <Form.Item name="type" label="Loại Hình"><Select><Option value="PROCESSING">Chuyên Gia Công</Option><Option value="MIX">Hỗn Hợp (Vừa bán NPL)</Option></Select></Form.Item>
@@ -246,17 +319,18 @@ const ManufacturersPage: React.FC = () => {
 
         {/* DRAWER CHI TIẾT NHÀ GIA CÔNG */}
         <Drawer title={`Chi tiết Nhà Gia Công: ${currentManu?.name}`} width={800} open={priceDrawerOpen} onClose={()=>setPriceDrawerOpen(false)}>
-            <Tabs activeKey={activePriceTab} onChange={setActivePriceTab} items={[
+            <Tabs activeKey={activePriceTab} onChange={(key) => { setActivePriceTab(key); setSelItemId(null); setSelProductId(null); }} items={[
                 { 
                     key: 'PROCESS', label: 'Giá Gia Công', icon: <ExperimentOutlined />,
                     children: (
                         <div>
-                            <div style={{background: '#f6ffed', padding: 10, marginBottom: 15, borderRadius: 6}}>
+                            {(!canViewProcesses || processError) && <p>{processError || 'Cần quyền PRODUCTION:view để chọn công đoạn.'}</p>}
+                            {canViewProcesses && !processError && <div style={{background: '#f6ffed', padding: 10, marginBottom: 15, borderRadius: 6}}>
                                 <Select showSearch placeholder="1. Chọn công đoạn (May, Ủi...)" style={{width:'100%', marginBottom:8}} options={processes} value={selItemId} onChange={setSelItemId} />
                                 <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}><Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button></Col></Row>
-                            </div>
+                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
+                            </div>}
                             {renderPriceTable('PROCESS')}
                         </div>
                     )
@@ -268,7 +342,7 @@ const ManufacturersPage: React.FC = () => {
                             <div style={{background: '#e6f7ff', padding: 10, marginBottom: 15, borderRadius: 6}}>
                                 <Select showSearch placeholder="Chọn NPL..." style={{width:'100%', marginBottom:8}} options={materials} value={selItemId} onChange={setSelItemId} />
                                 <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} /></Col><Col span={12}><Button type="primary" block onClick={handleAddPrice}>Lưu</Button></Col></Row>
+                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu</Button>}</Col></Row>
                             </div>
                             {renderPriceTable('MATERIAL')}
                         </div>

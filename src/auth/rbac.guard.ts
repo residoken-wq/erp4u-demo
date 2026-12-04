@@ -4,6 +4,7 @@ import {
   ExecutionContext,
   UnauthorizedException,
   ForbiddenException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -14,7 +15,7 @@ import { PermAction } from './permission-catalog';
 import { RbacModeService, RbacMode } from './rbac-mode.service';
 import { RbacAccessLogService } from './rbac-access-log.service';
 import { PermissionCacheService } from './permission-cache.service';
-import { assertTokenTenant } from './token-tenant';
+import { JwtStrategy } from './jwt.strategy';
 
 @Injectable()
 export class RbacGuard implements CanActivate {
@@ -24,13 +25,12 @@ export class RbacGuard implements CanActivate {
     private readonly rbacModeService: RbacModeService,
     private readonly accessLog: RbacAccessLogService,
     private readonly permCacheService: PermissionCacheService,
+    private readonly jwtStrategy: JwtStrategy,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     let mode: RbacMode = 'SHADOW';
     try {
-      mode = await this.rbacModeService.get();
-
       // 1. Check Public
       const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
         context.getHandler(),
@@ -77,10 +77,12 @@ export class RbacGuard implements CanActivate {
 
       // 4. Verify token
       const req = context.switchToHttp().getRequest();
-      const user = this.verifyBearer(req);
+      const user = await this.verifyBearer(req);
       if (user && !req.user) {
         req.user = user;
       }
+
+      mode = await this.rbacModeService.get();
 
       // 5. Decision
       let decision: 'ALLOW' | 'DENY_NO_AUTH' | 'DENY_NO_PERM' | 'ALLOW_SELF' = 'ALLOW';
@@ -89,9 +91,6 @@ export class RbacGuard implements CanActivate {
 
       if (!user) {
         decision = 'DENY_NO_AUTH';
-      } else if (user.username === 'admin') {
-        decision = 'ALLOW';
-        req.rbacSelfOnly = false;
       } else if (rule.tier === 'PERM') {
         const hasPerm = await this.permCacheService.hasAny(user.groupId, rule.any);
         if (!hasPerm) {
@@ -168,7 +167,7 @@ export class RbacGuard implements CanActivate {
 
       return true;
     } catch (err) {
-      if (err instanceof UnauthorizedException || err instanceof ForbiddenException) {
+      if (err instanceof UnauthorizedException || err instanceof ForbiddenException || err instanceof ServiceUnavailableException) {
         throw err;
       }
       // Any internal error in SHADOW mode returns true gracefully
@@ -184,38 +183,25 @@ export class RbacGuard implements CanActivate {
     }
   }
 
-  private verifyBearer(req: any): {
-    id: number;
-    userId?: number;
-    username: string;
-    full_name?: string;
-    groupId: number;
-    group_id?: number;
-  } | null {
+  private async verifyBearer(req: any) {
     const authHeader = req.headers['authorization'] || req.headers['Authorization'];
-    if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
-      return null;
-    }
-
+    if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
     const token = authHeader.slice(7).trim();
     if (!token) return null;
 
+    let payload: any;
     try {
-      const payload = this.jwtService.verify(token);
-      assertTokenTenant(payload);
-      return {
-        id: payload.sub,
-        userId: payload.sub,
-        username: payload.username,
-        full_name: payload.full_name,
-        groupId: payload.group_id,
-        group_id: payload.group_id,
-      };
-    } catch (err) {
-      if (err instanceof UnauthorizedException) {
-        throw err;
-      }
+      payload = this.jwtService.verify(token);
+    } catch {
       return null;
+    }
+
+    try {
+      const user = await this.jwtStrategy.validate(payload);
+      return { ...user, group_id: user.groupId };
+    } catch (error) {
+      if (error instanceof UnauthorizedException) throw error;
+      throw new ServiceUnavailableException('Không thể xác thực tài khoản');
     }
   }
 

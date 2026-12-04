@@ -2,31 +2,36 @@ import React, { useState } from 'react';
 import { Upload, Button, message, Popover } from 'antd';
 import { UploadOutlined, FileOutlined, DeleteOutlined, PaperClipOutlined, EyeOutlined, DownloadOutlined } from '@ant-design/icons';
 import { API_URL } from '../../config';
+import { checkPermission, usePermission } from '../../hooks/usePermission';
 import api from '../../utils/api';
 
 interface Props {
     value?: string[]; // Array of file URLs
     onChange?: (urls: string[]) => void;
+    onUploadingChange?: (uploading: boolean) => void;
     maxFiles?: number;
     title?: string;
-    allowDelete?: boolean; // NEW: explicit control over delete button
+    allowDelete?: boolean; // Allow removing the attachment from the document
     allowUpload?: boolean; // NEW: explicit control over upload button
 }
 
 const AttachmentUpload: React.FC<Props> = ({
     value = [],
     onChange,
+    onUploadingChange,
     maxFiles = 5,
     title = "Đính kèm chứng từ",
     allowDelete = true, // Default: allow delete
     allowUpload = true  // Default: allow upload
 }) => {
+    const canDeleteFile = usePermission('CMS', 'delete');
     const [uploading, setUploading] = useState(false);
 
     // Read-only mode when maxFiles is 0 (legacy behavior) OR both delete and upload are false
     const isReadOnly = maxFiles === 0 || (!allowDelete && !allowUpload);
 
     const handleUpload = async (options: any) => {
+        if (isReadOnly || !allowUpload) return;
         const { file, onSuccess, onError } = options;
 
         if (value.length >= maxFiles) {
@@ -47,6 +52,7 @@ const AttachmentUpload: React.FC<Props> = ({
         formData.append('source', 'erp'); // Prevent CMS from showing ERP attachments
 
         setUploading(true);
+        onUploadingChange?.(true);
         try {
             const res = await api.post('/upload/file', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
@@ -61,28 +67,28 @@ const AttachmentUpload: React.FC<Props> = ({
             onError(err);
         } finally {
             setUploading(false);
+            onUploadingChange?.(false);
         }
     };
 
-    const handleRemove = async (index: number) => {
-        const fileUrl = value[index];
+    const canDetach = !isReadOnly && allowDelete && !!onChange;
 
-        // Extract filename and call DELETE API
-        if (fileUrl) {
-            const filename = fileUrl.split('/').pop();
-            if (filename) {
-                try {
-                    await api.delete(`/upload/files/${encodeURIComponent(filename)}`);
-                } catch (e) {
-                    // Silently fail - file might already be deleted
-                    console.warn('Could not delete physical file:', e);
-                }
-            }
+    const handleRemove = (index: number) => {
+        if (!canDetach) return;
+        onChange?.(value.filter((_, attachmentIndex) => attachmentIndex !== index));
+    };
+
+    const handleDeleteFile = async (index: number) => {
+        if (!canDetach || !checkPermission('CMS', 'delete')) return;
+        const filename = value[index]?.split('/').pop();
+        if (!filename) return;
+
+        try {
+            await api.delete(`/upload/files/${encodeURIComponent(filename)}`);
+            handleRemove(index);
+        } catch {
+            message.error('Không thể xóa tệp');
         }
-
-        const newFileList = [...value];
-        newFileList.splice(index, 1);
-        if (onChange) onChange(newFileList);
     };
 
     const getDownloadUrl = (path: string) => {
@@ -101,6 +107,9 @@ const AttachmentUpload: React.FC<Props> = ({
         // NestJS useStaticAssets serves files at /uploads/ WITHOUT the /api prefix
         // API_URL = 'https://localhost:3000/api' -> Base URL = 'https://localhost:3000'
         const baseUrl = API_URL.replace('/api', '');
+        if (path.startsWith('/uploads/')) {
+            return `${baseUrl}${path.split('/').map(encodeURIComponent).join('/')}`;
+        }
         return `${baseUrl}/uploads/${encodeURIComponent(filename)}`;
     };
 
@@ -175,6 +184,11 @@ const AttachmentUpload: React.FC<Props> = ({
                                         >
                                             Tải
                                         </Button>
+                                        {canDetach && canDeleteFile && (
+                                            <Button size="small" danger onClick={() => handleDeleteFile(index)}>
+                                                Xóa tệp
+                                            </Button>
+                                        )}
                                     </div>
                                 }
                                 trigger="hover"
@@ -225,7 +239,7 @@ const AttachmentUpload: React.FC<Props> = ({
                                     </div>
                                 )}
                             </Popover>
-                            {onChange && allowDelete && (
+                            {canDetach && (
                                 <Button
                                     type="text"
                                     size="small"
@@ -247,6 +261,8 @@ const AttachmentUpload: React.FC<Props> = ({
                                         zIndex: 10,
                                         boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
                                     }}
+                                    title="Gỡ đính kèm"
+                                    aria-label="Gỡ đính kèm"
                                     onClick={() => handleRemove(index)}
                                 >
                                     <DeleteOutlined />
