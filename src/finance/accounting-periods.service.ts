@@ -1,4 +1,5 @@
 import { lockFinanceRow } from './finance-locks';
+import { ACCOUNTING_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { LessThanOrEqual } from 'typeorm';
 import {
   BadRequestException,
@@ -122,7 +123,8 @@ export class AccountingPeriodService {
         ? 'pg_advisory_xact_lock'
         : 'pg_advisory_xact_lock_shared';
     await manager.query(
-      `SELECT ${lockFn}(hashtext(current_schema() || ':accounting_periods'))`,
+      `SELECT ${lockFn}($1::int4, hashtext(current_schema() || ':' || $2))`,
+      [ACCOUNTING_PERIOD_LOCK_NAMESPACE, 'accounting_periods'],
     );
   }
 

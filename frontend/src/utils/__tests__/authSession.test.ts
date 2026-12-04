@@ -159,6 +159,16 @@ async function loadRealAppBundle() {
 }
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 40));
+// Chờ có điều kiện (trang lazy-load có thể chậm trên CI) thay vì số lần flush cố định
+async function waitFor<T>(probe: () => T | null | undefined, timeoutMs = 3000): Promise<T | null | undefined> {
+  const deadline = Date.now() + timeoutMs;
+  let value = probe();
+  while (!value && Date.now() < deadline) {
+    await flush();
+    value = probe();
+  }
+  return value;
+}
 
 function installDom(urlStr: string, storageInit: Record<string, string>) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
@@ -284,15 +294,13 @@ test('Mounting real App/AppShell on /Portal/quote/123#demo with expired JWT skip
     // 2. No 401 redirect away from the public portal URL and stored token is untouched
     assert.equal(env.getHref(), 'https://example.com/Portal/quote/123#demo');
     assert.equal(env.storageMap.get('token'), 'expired-jwt-token');
-    assert.ok(env.dom.window.document.querySelector('[data-page="PortalQuotePage"]'));
+    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="PortalQuotePage"]')));
 
     // 3. Navigating SPA to /login does NOT bounce to / because isAuthenticated initialized false on public route
     React.startTransition(() => {
       env.navigate('/login');
     });
-    await flush();
-    await flush();
-    assert.ok(env.dom.window.document.querySelector('[data-page="LoginPage"]'));
+    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="LoginPage"]')));
   } finally {
     root.unmount();
     await flush();

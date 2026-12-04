@@ -15,9 +15,24 @@ import { AccountingPeriod } from '../entities/accounting-period.entity';
 import { Transaction } from '../transaction.entity';
 import { PurchasingService } from '../../purchasing/purchasing.service';
 import { POStatus, POType, PurchaseOrder } from '../../purchasing/entities/purchase-order.entity';
-import { summarizeOrderPayments } from '../order-payment';
+import { summarizeOrderPayments, toSafePortalPaymentDto } from '../order-payment';
+import { ACCOUNTING_PERIOD_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
 
 describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
+  it.each([
+    ['INCOME', '[ĐẶT CỌC] Ghi chú', 'DEPOSIT'],
+    ['INCOME', '[TẤT TOÁN] Ghi chú', 'FINAL'],
+    ['INCOME', '[THANH TOÁN] Ghi chú', 'PAYMENT'],
+    ['INCOME', 'Ghi chú [ĐẶT CỌC]', 'PAYMENT'],
+    ['INCOME', undefined, 'PAYMENT'],
+    ['EXPENSE', '[ĐẶT CỌC] Ghi chú', 'REFUND'],
+  ] as const)('classifies portal payment %s %s as %s', (type, description, kind) => {
+    const dto = toSafePortalPaymentDto({ type, description });
+    expect(dto.payment_kind).toBe(kind);
+    expect(dto).not.toHaveProperty('description');
+    expect(toSafePortalPaymentDto(dto)).toEqual(dto);
+  });
+
   describe('Issue A: Block Credit writes via SALES and filter nested customer DTO in SO responses', () => {
     it('ignores credit_balance and current_debt on CustomersService.create/update and strips credit_balance in controller responses', async () => {
       const storedCustomer: any = {
@@ -211,6 +226,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
         date: '2026-12-01',
         created_at: rawTx.created_at,
         type: 'INCOME',
+        payment_kind: 'DEPOSIT',
         status: 'COMPLETED',
         amount: 100000,
       });
@@ -244,6 +260,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
       expect(portalRes.deliveries[0].is_freeship).toBeUndefined();
       expect(portalRes.payments[0].cash_account_id).toBeUndefined();
       expect(portalRes.payments[0].description).toBeUndefined();
+      expect(portalRes.payments[0].payment_kind).toBe('DEPOSIT');
       expect(portalRes.payments[0].attachments).toBeUndefined();
     });
   });
@@ -385,6 +402,63 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
       expect(committed.get(1).paid_amount).toBe(60);
       expect(committed.get(2).paid_amount).toBe(40);
     });
+
+    it.each([0, 123.45])('reverses a legacy pooled voucher with %s paid directly to the parent', async (directPayment) => {
+      const children = [33333, 33333, 33334].map((paid_amount, index) => ({
+        id: index + 2,
+        po_code: `PO-DEMO-${index + 2}`,
+        type: POType.MATERIAL,
+        status: POStatus.ORDERED,
+        total_amount: 100000,
+        paid_amount,
+      }));
+      const { finance, transRepo, committed } = setupBulkPoFinance([
+        {
+          id: 1, po_code: 'PO-DEMO-1', type: POType.POOLED, status: POStatus.ORDERED,
+          total_amount: 300000, paid_amount: 100000 + directPayment, child_pos: children,
+        },
+        ...children,
+      ]);
+      transRepo.findOne = jest.fn().mockResolvedValue({
+        id: 700, type: 'EXPENSE', status: 'COMPLETED', reference_type: 'BULK_PURCHASE',
+        amount: 100000, allocations: [{ po_id: 1, amount: 100000 }],
+      });
+      transRepo.delete = jest.fn().mockResolvedValue({ affected: 1 });
+
+      await finance.deleteTransaction(700);
+
+      expect(children.map(({ id }) => committed.get(id).paid_amount)).toEqual([0, 0, 0]);
+      expect(committed.get(1).paid_amount).toBe(directPayment);
+      expect(transRepo.delete).toHaveBeenCalledWith(700);
+    });
+    it('reverses a legacy pooled voucher split with rounded ratios by child totals', async () => {
+      // Legacy split of 100.001 by child totals 200k/100k/100k: round(50000.5)=50001, round(25000.25)=25000, last=25000
+      const children = [[200000, 50001], [100000, 25000], [100000, 25000]].map(([total_amount, paid_amount], index) => ({
+        id: index + 2,
+        po_code: `PO-DEMO-${index + 2}`,
+        type: POType.MATERIAL,
+        status: POStatus.ORDERED,
+        total_amount,
+        paid_amount,
+      }));
+      const { finance, transRepo, committed } = setupBulkPoFinance([
+        {
+          id: 1, po_code: 'PO-DEMO-1', type: POType.POOLED, status: POStatus.ORDERED,
+          total_amount: 400000, paid_amount: 100001, child_pos: children,
+        },
+        ...children,
+      ]);
+      transRepo.findOne = jest.fn().mockResolvedValue({
+        id: 701, type: 'EXPENSE', status: 'COMPLETED', reference_type: 'BULK_PURCHASE',
+        amount: 100001, allocations: [{ po_id: 1, amount: 100001 }],
+      });
+      transRepo.delete = jest.fn().mockResolvedValue({ affected: 1 });
+
+      await finance.deleteTransaction(701);
+
+      expect(children.map(({ id }) => committed.get(id).paid_amount)).toEqual([0, 0, 0]);
+      expect(committed.get(1).paid_amount).toBe(0);
+    });
   });
 
   describe('Issues E & F: Unified SO paid/refund & multi-line allocation calculation', () => {
@@ -516,8 +590,12 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
         return {
           query: jest.fn(async (sql: string, params?: any[]) => {
             if (sql.includes('pg_advisory_xact_lock_shared')) {
+              expect(sql).toBe("SELECT pg_advisory_xact_lock_shared($1::int4, hashtext(current_schema() || ':' || $2))");
+              expect(params).toEqual([ACCOUNTING_PERIOD_LOCK_NAMESPACE, 'accounting_periods']);
               await acquireLock(txId, 'shared');
             } else if (sql.includes('pg_advisory_xact_lock')) {
+              expect(sql).toBe("SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))");
+              expect(params).toEqual([ACCOUNTING_PERIOD_LOCK_NAMESPACE, 'accounting_periods']);
               await acquireLock(txId, 'exclusive');
             } else if (sql.includes('INSERT INTO "accounting_periods"') && params) {
               const [period_key, year, month] = params;
