@@ -16,7 +16,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/help/HelpAiAssistant.tsx:159",
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
@@ -51,7 +51,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [{ module: 'SYSTEM', action: 'view' }],
         audience: ["Người quản trị tenant Cloud có quyền nhóm SYSTEM:view"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:723",
         ],
@@ -83,7 +83,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -117,7 +117,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -154,7 +154,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -189,7 +189,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -224,7 +224,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI, PackageKey.INVENTORY],
         permissions: [{ module: 'PURCHASE', action: 'create' }],
         audience: ["Người dùng có quyền nhóm PURCHASE:create"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -259,7 +259,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI, PackageKey.INVENTORY],
         permissions: [{ module: 'PURCHASE', action: 'create' }],
         audience: ["Người dùng có quyền nhóm PURCHASE:create"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -267,7 +267,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             "frontend/src/components/copilot/DraftCard.tsx:168",
             "frontend/src/components/copilot/draftApi.ts:77",
             "frontend/src/App.tsx:638",
-            "frontend/src/pages/PurchasingPage.tsx:2115",
+            "frontend/src/pages/PurchasingPage.tsx:2210",
             "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:120",
             "frontend/src/components/purchasing/DraftPurchaseOrderModal.tsx:223",
         ],
@@ -301,7 +301,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -338,7 +338,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng có quyền nhóm xem cảnh báo tương ứng"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:279",
             "frontend/src/App.tsx:594",
@@ -375,11 +375,11 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI, PackageKey.INVENTORY],
         permissions: [{ module: 'PURCHASE', action: 'create' }],
         audience: ["Người dùng có quyền nhóm PURCHASE:create"],
-        verifiedAt: { sha: 'd7ec2d4', date: '2026-12-02' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            "frontend/src/components/copilot/CopilotPanel.tsx:374",
-            "frontend/src/components/copilot/CopilotPanel.tsx:800",
-            "frontend/src/components/documents/documentScanApi.ts:78",
+            "frontend/src/components/copilot/CopilotPanel.tsx:426",
+            "frontend/src/components/copilot/CopilotPanel.tsx:862",
+            "frontend/src/components/documents/documentScanApi.ts:113",
         ],
         related: ["AI-012","AI-018"],
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
@@ -409,7 +409,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI, PackageKey.INVENTORY],
         permissions: [{ module: 'PURCHASE', action: 'create' }],
         audience: ["Người dùng có quyền nhóm PURCHASE:create"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/ScanCard.tsx:111",
             "frontend/src/components/copilot/ScanCard.tsx:126",
@@ -446,7 +446,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -484,7 +484,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [{ module: 'CHATBOT', action: 'view' }, { module: 'CHATBOT', action: 'update' }],
         audience: ["Người dùng có quyền nhóm CHATBOT:view, CHATBOT:update"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:421",
             "frontend/src/App.tsx:680",
@@ -523,7 +523,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -559,7 +559,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -594,7 +594,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
@@ -631,7 +631,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng Cloud có gói AI"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:732",
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
@@ -664,7 +664,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [{ module: 'CHATBOT', action: 'view' }],
         audience: ["Nhân viên tư vấn dùng AI Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:686",
             "frontend/src/pages/chatbot/ChatbotInboxPage.tsx:192",
@@ -701,7 +701,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [{ module: 'CHATBOT', action: 'view' }],
         audience: ["Nhân viên tư vấn dùng AI Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:687",
             "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:137",
@@ -739,7 +739,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [{ module: 'CHATBOT', action: 'view' }],
         audience: ["Nhân viên tư vấn dùng AI Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:688",
             "frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:157",
@@ -777,7 +777,7 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [{ module: 'USERS', action: 'view' }],
         audience: ["Quản trị viên xem số liệu AI Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:707",
             "frontend/src/App.tsx:470",

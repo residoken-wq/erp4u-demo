@@ -16,7 +16,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -56,7 +56,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -100,7 +100,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -141,7 +141,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -179,17 +179,17 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            'frontend/src/App.tsx:422',
-            'frontend/src/App.tsx:683',
+            'frontend/src/App.tsx:436',
+            'frontend/src/App.tsx:712',
             'frontend/src/pages/HRPage.tsx:126',
-            'frontend/src/components/hr/AttendanceTab.tsx:41',
-            'frontend/src/components/hr/AttendanceTab.tsx:63',
-            'frontend/src/components/hr/AttendanceTab.tsx:76',
-            'frontend/src/components/hr/AttendanceTab.tsx:142',
-            'frontend/src/components/hr/AttendanceTab.tsx:165',
-            'frontend/src/components/hr/AttendanceTab.tsx:205',
+            'frontend/src/components/hr/AttendanceTab.tsx:43',
+            'frontend/src/components/hr/AttendanceTab.tsx:65',
+            'frontend/src/components/hr/AttendanceTab.tsx:78',
+            'frontend/src/components/hr/AttendanceTab.tsx:144',
+            'frontend/src/components/hr/AttendanceTab.tsx:173',
+            'frontend/src/components/hr/AttendanceTab.tsx:213',
             'src/hr/hr.controller.ts:12',
             'src/hr/hr.controller.ts:48',
             'src/hr/hr.controller.ts:91',
@@ -218,7 +218,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -258,7 +258,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -298,7 +298,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -335,7 +335,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -380,7 +380,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -420,7 +420,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -458,7 +458,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -498,7 +498,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -535,7 +535,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'create' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/components/hr/EmployeeReviewTab.tsx:180',
             'frontend/src/pages/ProfilePage.tsx:577',
@@ -581,7 +581,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'src/public/public.controller.ts:169',
             'src/hr/hr.service.ts:654',

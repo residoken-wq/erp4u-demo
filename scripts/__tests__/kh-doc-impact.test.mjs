@@ -19,7 +19,7 @@ test('báo đúng bài sử dụng evidence của SalesPage và trả mã 1', ()
   const result = run(salesPage);
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^[1-9]\d* bài hướng dẫn có thể bị ảnh hưởng:/);
-  assert.match(result.stdout, /^- SAL-006 — Tạo đơn hàng bán đầu tiên \(review\): frontend\/src\/pages\/SalesPage\.tsx:42(?:,|$)/m);
+  assert.match(result.stdout, /^- SAL-006 — Tạo đơn hàng bán đầu tiên \(review\): frontend\/src\/pages\/SalesPage\.tsx:\d+(?:,|$)/m);
   assert.doesNotMatch(result.stdout, /^- COR-001 /m);
 });
 

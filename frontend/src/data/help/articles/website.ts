@@ -16,7 +16,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'CMS', action: 'view' }, { module: 'CMS', action: 'create' }],
         audience: ["Người tích hợp website Cloud có quyền nhóm CMS:view, CMS:create"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "src/system/system.controller.ts:159",
             "src/system/system.controller.ts:163",
@@ -48,7 +48,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'SYSTEM', action: 'update' }],
         audience: ["Người tích hợp website Cloud có quyền nhóm SYSTEM:update"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "src/system/system.controller.ts:126",
         ],
@@ -78,7 +78,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [],
         audience: ["Người tích hợp website Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'src/website/entities/website-policy.entity.ts:6',
             'src/website/entities/website-policy.entity.ts:12',
@@ -109,7 +109,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [],
         audience: ["Người tích hợp website Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'frontend/src/config/packages.ts:25',
             "frontend/src/App.tsx:276",
@@ -141,7 +141,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'CMS', action: 'view' }, { module: 'CMS', action: 'create' }, { module: 'CMS', action: 'update' }],
         audience: ["Người dùng có quyền nhóm CMS:view, CMS:create, CMS:update"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "src/website/entities/blog-post.entity.ts:52",
         ],
@@ -171,11 +171,11 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'CMS', action: 'view' }, { module: 'CMS', action: 'create' }],
         audience: ["Người dùng có quyền nhóm CMS:view, CMS:create"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'src/website/entities/blog-post.entity.ts:40',
             "src/system/system.controller.ts:121",
-            "src/auth/permission-catalog.ts:30",
+            "src/auth/permission-catalog.ts:31",
         ],
         related: ["WEB-005"],
         steps: [
@@ -203,7 +203,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.WEBSITE],
         permissions: [{ module: 'CMS', action: 'view' }],
         audience: ["Người tích hợp website có quyền nhóm CMS:view"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "src/upload/upload.controller.ts:16",
             "src/upload/upload.controller.ts:23",
@@ -239,7 +239,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'update' }],
         audience: ["Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:321",
             "frontend/src/App.tsx:619",
@@ -285,7 +285,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'update' }],
         audience: ["Người dùng có quyền nhóm PRODUCT:view, PRODUCT:update"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:612",
             "frontend/src/pages/WebsiteProductsPage.tsx:79",
@@ -323,7 +323,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [],
         audience: ["Người tích hợp website Cloud"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'src/website/entities/blog-post.entity.ts:77',
             'src/website/entities/web-project.entity.ts:59',
@@ -357,7 +357,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'PRODUCT', action: 'view' }],
         audience: ["Người dùng có quyền nhóm PRODUCT:view"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:321",
             "frontend/src/App.tsx:619",
@@ -394,7 +394,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'CMS', action: 'create' }],
         audience: ["Người dùng có quyền nhóm CMS:create"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'src/website/entities/blog-post.entity.ts:52',
             'src/website/entities/blog-post.entity.ts:57',
@@ -425,7 +425,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'CMS', action: 'create' }],
         audience: ["Người dùng có quyền nhóm CMS:create"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             'src/website/entities/blog-post.entity.ts:8',
             'src/website/entities/blog-post.entity.ts:87',
@@ -456,15 +456,15 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.WEBSITE, PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ["Người dùng có quyền nhóm SALES:view"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
             "frontend/src/App.tsx:641",
-            "frontend/src/pages/SalesPage.tsx:210",
-            "frontend/src/pages/SalesPage.tsx:489",
+            "frontend/src/pages/SalesPage.tsx:212",
+            "frontend/src/pages/SalesPage.tsx:498",
             "src/sales/sales.controller.ts:13",
             "frontend/src/App.tsx:644",
             "src/sales/sales.controller.ts:299",
-            "frontend/src/pages/SalesPage.tsx:126",
+            "frontend/src/pages/SalesPage.tsx:128",
         ],
         related: ["SAL-006","WEB-008","GLO-006"],
         deepLink: { label: "Mở Đơn Hàng (SO)", path: '/orders' },
