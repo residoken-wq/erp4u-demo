@@ -28,5 +28,9 @@ regexes = [
     # Known 64-char dummy hex string used as template / forbidden key check
     '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
     # False positive seed key in chatbot seed data
-    '''kb2\.service\.custom_logo'''
+    '''kb2\.service\.custom_logo''',
+    # False positive: localStorage key for OCR consent
+    '''erp4u_ocr_consent_given''',
+    # False positive: dummy idempotency key in production tests
+    '''idem-cons-123'''
 ]
