@@ -685,14 +685,15 @@ export const SALES_ARTICLES: HelpTopic[] = [
         type: "howto",
         status: "review",
         packages: [PackageKey.SALES, PackageKey.FINANCE],
-        permissions: [{"module":"SALES","action":"view"},{"module":"FINANCE","action":"create"}],
-        audience: ["Kế toán", "Người có FINANCE:create"],
-        verifiedAt: {"sha":"51375c6","date":"2026-12-02"},
+        permissions: [{"module":"SALES","action":"view"},{"module":"FINANCE","action":"view"},{"module":"FINANCE","action":"create"}],
+        audience: ["Kế toán", "Người có FINANCE:view và FINANCE:create"],
+        verifiedAt: {"sha":"d0d325e","date":"2026-12-04"},
         evidence: [
             "frontend/src/App.tsx:637",
             "frontend/src/pages/SalesPage.tsx:175",
             "frontend/src/pages/SalesPage.tsx:349",
             "src/sales/sales.controller.ts:13",
+            "frontend/src/components/SalesOrderDetail.tsx:2005",
             "frontend/src/components/SalesOrderDetail.tsx:2006",
             "frontend/src/components/sales/SalesPayments.tsx:97",
             "frontend/src/components/sales/SalesPayments.tsx:142",
@@ -704,6 +705,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/components/sales/SalesPayments.tsx:735",
             "frontend/src/components/sales/SalesPayments.tsx:749",
             "src/sales/sales.controller.ts:181",
+            "src/sales/sales.controller.ts:183",
             "src/finance/finance.controller.ts:11",
             "src/finance/finance.controller.ts:92",
         ],
@@ -714,12 +716,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Ghi nhận khoản đặt cọc đã thu","Đơn Hàng (SO)"],
         summary: "Ghi một đợt thanh toán vào SO khi đã nhận cọc thực tế. Dùng số tiền thử dương, không vượt số còn lại.",
         estimatedReadTime: "3 phút",
-        updatedAt: "02/12/2026",
+        updatedAt: "04/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kế toán mở SO với SALES:view và ghi khoản đặt cọc trên tab tài chính với FINANCE:create. Nếu thiếu nút thêm khoản thu, liên hệ quản trị kiểm tra quyền.",
+                description: "Kế toán mở SO với SALES:view, xem tab “3. Thanh toán” với FINANCE:view và ghi khoản đặt cọc với FINANCE:create. Nhân viên bán hàng không có quyền FINANCE:view thì không xem được tab này. Nếu thiếu tab hoặc nút thêm khoản thu, liên hệ quản trị kiểm tra quyền.",
             },
             // TODO(KH-014 screenshot): SAL-020-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, FINANCE:create)
             {

@@ -321,14 +321,16 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Quy trình'],
         summary: 'Kế toán và bán hàng đối chiếu số phải thu của Khách hàng Test 01 theo mã SO và giao dịch thu thực tế.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }, { module: 'SALES', action: 'view' }],
-        audience: ['Kế toán có quyền xem Dòng tiền', 'Kế toán ghi thu', 'Kế toán đối chiếu'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        audience: ['Kế toán có quyền xem Tài chính', 'Kế toán ghi thu', 'Kế toán đối chiếu'],
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:666',
-            'frontend/src/pages/FinancePage.tsx:1380',
+            'frontend/src/pages/FinancePage.tsx:1444',
+            'frontend/src/pages/FinancePage.tsx:1447',
+            'frontend/src/pages/FinancePage.tsx:1454',
             'frontend/src/pages/FinancePage.tsx:1483',
             'frontend/src/components/finance/CashFlowDashboard.tsx:74',
             'frontend/src/components/finance/CashFlowDashboard.tsx:267',
@@ -349,20 +351,20 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/sales/sales.controller.ts:183',
             'src/finance/finance.controller.ts:92',
             'src/finance/finance.controller.ts:94',
-            'src/finance/finance.service.ts:526',
-            'src/finance/finance.service.ts:527',
+            'src/finance/finance.service.ts:249',
+            'src/finance/finance.service.ts:274',
         ],
-        related: ['FIN-008', 'FIN-006', 'FIN-009', 'SAL-005', 'FAQ-025', 'FAQ-026', 'GLO-013'],
-        deepLink: { label: 'Mở màn hình', path: '/finance' },
+        related: ['FIN-002', 'FIN-008', 'FIN-006', 'FIN-009', 'SAL-005', 'FAQ-025', 'FAQ-026', 'GLO-013'],
+        deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kế toán đọc đơn với SALES:view và ghi thu ở tab tài chính với FINANCE:create. Chuyển yêu cầu thay đổi SO cho Kinh doanh.",
+                description: "Kế toán đọc đơn với SALES:view, xem tab “3. Thanh toán” và trang Tài chính với FINANCE:view, và ghi thu với FINANCE:create. Chuyển yêu cầu thay đổi SO cho Kinh doanh.",
             },
-            // TODO(KH-014 screenshot): BP-005-step-01-vi.png — /finance, Kế toán có quyền xem Dòng tiền
+            // TODO(KH-014 screenshot): BP-005-step-01-vi.png — /finance, Kế toán có quyền xem Tài chính
             {
                 title: '1. Xác định khoản phải thu',
-                description: 'Mở “Dòng tiền” và kiểm tra bảng phải thu. Đối chiếu khách hàng, giá trị đơn và số còn phải thu. Nếu đơn không nằm trong nhóm hiển thị đầu, dùng “Xem tất cả” khi có nút.',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance), mở tab “Dòng tiền” (cùng nhóm quyền FINANCE:view với “Sổ quỹ” và “Quỹ & Phân bổ”) và kiểm tra bảng phải thu. Đối chiếu khách hàng, giá trị đơn và số còn phải thu. Nếu đơn không nằm trong nhóm hiển thị đầu, dùng “Xem tất cả” khi có nút.',
             },
             // TODO(KH-014 screenshot): BP-005-step-02-vi.png — /orders, Kế toán ghi thu
             {
@@ -373,7 +375,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-005-step-03-vi.png — /finance, Kế toán đối chiếu
             {
                 title: '3. Kiểm tra số dư sau khi thu',
-                description: 'Mở lại “Dòng tiền” và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
+                description: 'Mở lại “Dòng tiền” (hoặc kiểm tra phát sinh theo quỹ/tài khoản tại “Sổ quỹ” và “Quỹ & Phân bổ” theo FIN-002) và đối chiếu khoản còn phải thu với lịch sử SO. Thu một phần chuyển trạng thái sang PARTIAL_PAID. Khi thu đủ, đơn chuyển PAID và ra khỏi tập đơn còn phải thu.',
                 warning: 'Nếu chưa thấy kết quả, đối chiếu trạng thái giao dịch trước khi ghi thêm khoản thu. Khi SO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi SO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
@@ -389,14 +391,16 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Tài chính', 'Quy trình'],
         summary: 'Kế toán đối chiếu số phải trả nhà cung cấp với mã PO và chứng từ chi. Mua hàng xác nhận đúng PO trước khi ghi nhận thanh toán.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         packages: [PackageKey.INVENTORY, PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }, { module: 'PURCHASE', action: 'view' }],
-        audience: ['Kế toán có quyền xem Dòng tiền', 'Kế toán thanh toán', 'Kế toán đối chiếu'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        audience: ['Kế toán có quyền xem Tài chính', 'Kế toán thanh toán', 'Kế toán đối chiếu'],
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:666',
-            'frontend/src/pages/FinancePage.tsx:1380',
+            'frontend/src/pages/FinancePage.tsx:1444',
+            'frontend/src/pages/FinancePage.tsx:1447',
+            'frontend/src/pages/FinancePage.tsx:1454',
             'frontend/src/pages/FinancePage.tsx:1483',
             'frontend/src/components/finance/CashFlowDashboard.tsx:75',
             'frontend/src/components/finance/CashFlowDashboard.tsx:315',
@@ -419,19 +423,18 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'frontend/src/components/purchasing/POPayments.tsx:339',
             'src/purchasing/purchasing.controller.ts:53',
             'src/finance/finance.service.ts:316',
-            'src/finance/finance.service.ts:316',
         ],
-        related: ['FIN-008', 'FIN-013', 'BP-002', 'COR-015', 'FAQ-020', 'GLO-013'],
-        deepLink: { label: 'Mở màn hình', path: '/finance' },
+        related: ['FIN-002', 'FIN-008', 'FIN-013', 'BP-002', 'COR-015', 'FAQ-020', 'GLO-013'],
+        deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kế toán xem PO với PURCHASE:view và ghi khoản thanh toán với FINANCE:create. Chuyển yêu cầu chỉnh thông tin PO cho Mua hàng có PURCHASE:update. Nếu thiếu nút thanh toán, liên hệ quản trị kiểm tra quyền.",
+                description: "Kế toán xem PO với PURCHASE:view, xem trang Tài chính với FINANCE:view và ghi khoản thanh toán với FINANCE:create. Chuyển yêu cầu chỉnh thông tin PO cho Mua hàng có PURCHASE:update. Nếu thiếu nút thanh toán, liên hệ quản trị kiểm tra quyền.",
             },
-            // TODO(KH-014 screenshot): BP-006-step-01-vi.png — /finance, Kế toán có quyền xem Dòng tiền
+            // TODO(KH-014 screenshot): BP-006-step-01-vi.png — /finance, Kế toán có quyền xem Tài chính
             {
                 title: '1. Xác định khoản phải trả',
-                description: 'Mở “Dòng tiền”, xác định nhà cung cấp trong bảng phải trả và đối chiếu số còn lại trước khi mở PO.',
+                description: 'Vào “Tài chính (Thu/Chi)” (/finance), mở tab “Dòng tiền” (cùng nhóm quyền FINANCE:view với “Sổ quỹ” và “Quỹ & Phân bổ”), xác định nhà cung cấp trong bảng phải trả và đối chiếu số còn lại trước khi mở PO.',
             },
             // TODO(KH-014 screenshot): BP-006-step-02-vi.png — /purchasing, Kế toán thanh toán
             {
@@ -442,7 +445,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-006-step-03-vi.png — /purchasing, Kế toán đối chiếu
             {
                 title: '3. Kiểm tra lịch sử và số còn lại',
-                description: 'Xem giao dịch vừa ghi, “Đã thanh toán” và “Còn lại cần thanh toán”. Khoản chi một phần để lại số phải trả cho đợt sau. Đối chiếu lại với bảng phải trả trên /finance.',
+                description: 'Xem giao dịch vừa ghi, “Đã thanh toán” và “Còn lại cần thanh toán”. Khoản chi một phần để lại số phải trả cho đợt sau. Đối chiếu lại với bảng phải trả trong “Dòng tiền” hoặc kiểm tra phát sinh tài khoản chi tại “Sổ quỹ” / “Quỹ & Phân bổ” (FIN-002) trên /finance.',
                 warning: 'Khi PO đã hủy bị chặn sửa/duyệt/xóa giao dịch; khi PO đã hoàn thành hoặc giao dịch đã hạch toán chỉ sửa được ghi chú/đính kèm, sai số liệu phải lập bút toán điều chỉnh.',
             },
         ],
@@ -777,7 +780,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Nhân sự', 'Chấm công', 'Bảng lương', 'Quy trình'],
         summary: "Đối chiếu chấm công và đơn nghỉ của Nhân viên Test 01, sau đó tạo và thanh toán phiếu lương trong phân hệ Nhân sự.",
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         packages: [PackageKey.HR, PackageKey.FINANCE],
         permissions: [
             { module: 'HR', action: 'view' },
@@ -786,17 +789,18 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'FINANCE', action: 'create' },
         ],
         audience: ['Nhân viên nhân sự', 'Kế toán tiền lương', 'Trưởng bộ phận'],
-        verifiedAt: { sha: 'd7ec2d4', date: '2026-12-02' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
             "frontend/src/pages/HRPage.tsx:126",
             "frontend/src/pages/HRPage.tsx:130",
             "frontend/src/pages/HRPage.tsx:138",
             "frontend/src/components/hr/AttendanceTab.tsx:205",
             "frontend/src/components/hr/LeaveTab.tsx:123",
-            "frontend/src/components/hr/PayslipTab.tsx:130",
-            "frontend/src/components/hr/PayslipTab.tsx:176",
-            "frontend/src/components/hr/PayslipTab.tsx:231",
-            "frontend/src/components/hr/PayslipTab.tsx:289",
+            "frontend/src/components/hr/PayslipTab.tsx:146",
+            "frontend/src/components/hr/PayslipTab.tsx:151",
+            "frontend/src/components/hr/PayslipTab.tsx:208",
+            "frontend/src/components/hr/PayslipTab.tsx:349",
+            "frontend/src/components/hr/PayslipTab.tsx:362",
             "src/hr/hr.controller.ts:259",
             "src/hr/hr.controller.ts:266",
         ],
@@ -822,7 +826,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-012-step-04-vi.png — /hr, Kế toán tiền lương
             {
                 title: '4. Thanh toán phiếu lương',
-                description: "Ở dòng phiếu lương chưa trả, chọn “Xem” để đối chiếu số thực nhận. Bấm “Thanh toán” và xác nhận. Hệ thống tạo giao dịch chi trong Tài chính, sau đó cập nhật phiếu thành “Đã thanh toán”. Thao tác cần HR:update và FINANCE:create.",
+                description: "Ở dòng phiếu lương chưa trả, chọn “Xem” để đối chiếu số thực nhận. Bấm “Thanh toán” để mở hộp thoại “Xác nhận thanh toán lương”, chọn “Quỹ / Tài khoản chi lương” rồi bấm “Xác nhận chi lương”. Hệ thống tạo giao dịch chi trong Tài chính gắn với quỹ/tài khoản đã chọn, sau đó cập nhật phiếu thành “Đã thanh toán”. Thao tác cần HR:update và FINANCE:create.",
                 warning: 'Phiếu lương sau khi đánh dấu Đã trả không thể sửa hoặc xóa.',
             },
         ],
