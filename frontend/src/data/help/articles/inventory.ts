@@ -625,8 +625,15 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             { module: 'INVENTORY', action: 'create' },
         ],
         audience: ['Nhân viên kho'],
-        verifiedAt: { sha: 'e2fbfc4', date: '2026-12-03' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            'src/inventory/inventory.service.ts:1068',
+            'src/inventory/inventory.service.ts:1076',
+            'src/inventory/inventory.service.ts:1148',
+            'src/inventory/inventory.service.ts:1160',
+            'src/inventory/inventory.service.ts:1167',
+            'src/inventory/inventory.service.ts:1262',
+            'src/inventory/inventory.service.ts:1284',
             'frontend/src/App.tsx:348',
             'frontend/src/App.tsx:630',
             'frontend/src/pages/InventoryPage.tsx:131',
@@ -677,7 +684,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Nhập xuất kho'],
         summary: 'Mở phiếu chờ xuất. Xác nhận xuất kho.',
         estimatedReadTime: '3 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
             // TODO(KH-014 screenshot): INV-019-step-01-vi.png — /inventory, Nhân viên kho
@@ -687,7 +694,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Xác nhận xuất kho',
-                description: 'Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, đồng thời trừ tồn kho thành phẩm, giải phóng giữ kho (booking) và ghi nhận chi phí giá vốn. Sau khi xuất, trạng thái đơn bán (SO) tự động cập nhật sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.',
+                description: 'Chọn “Xuất Kho” và xác nhận tại “Xác nhận đủ hàng và xuất kho?”. Hệ thống kiểm tra kho xuất đang hoạt động và cho phép xuất thành phẩm. Hệ thống đối chiếu lượng còn phải giao theo phân bổ trên từng dòng đơn. Khi xác nhận thành công, phiếu chuyển sang SHIPPED, tồn kho thành phẩm giảm và hệ thống ghi nhận giá vốn. Lượng giữ đã duyệt giảm theo lượng xuất được phân bổ. Lượng giữ tạm giảm nếu vượt lượng còn phải giao sau lần xuất. Đơn bán tự chuyển sang “Giao 1 phần” hoặc “Đã giao hàng” theo lượng đã xuất của từng SKU. Kiểm tra phiếu ở “Phiếu Xuất kho”. Nếu phiếu đã xử lý hoặc không còn chờ xuất, tải lại danh sách để kiểm tra.',
                 warning: 'Vì sao không xóa được phiếu đã xuất kho? Phiếu đã chuyển SHIPPED hoặc COMPLETED đã trừ tồn kho và ghi giá vốn nên hệ thống khóa xóa và khóa sửa dòng hàng/trạng thái; nếu xuất sai cần lập phiếu trả hàng theo quy trình kho.',
             },
         ],

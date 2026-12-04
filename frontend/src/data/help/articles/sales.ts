@@ -289,8 +289,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"}],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: {"sha":"51375c6","date":"2026-12-02"},
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            "frontend/src/components/SalesOrderDetail.tsx:1439",
+            "src/inventory/inventory.service.ts:1284",
             "frontend/src/pages/SalesPage.tsx:299",
             "frontend/src/App.tsx:637",
             "frontend/src/pages/SalesPage.tsx:175",
@@ -326,7 +328,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Đọc trạng thái đơn hàng bán","Đơn Hàng (SO)"],
         summary: "Theo dõi trạng thái của chứng từ và đối chiếu riêng số tiền thu và quá trình giao hàng.",
         estimatedReadTime: "3 phút",
-        updatedAt: "02/12/2026",
+        updatedAt: "04/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
@@ -340,7 +342,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Đối chiếu chi tiết",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở trường “Trạng thái”, mã SO_PENDING có nhãn “Xác nhận đơn hàng”. Các trạng thái tiếp theo gồm “Đã đặt cọc”, “Đã duyệt mẫu SX”, “Đang sản xuất”, “Giao 1 phần” (PARTIAL_DELIVERY), “Đã giao hàng” (DELIVERED), “Hoàn tất” (COMPLETED) hoặc “Đã Hủy” (CANCELLED). Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở trường “Trạng thái”, mã SO_PENDING có nhãn “Xác nhận đơn hàng”. Các trạng thái tiếp theo gồm “Đã đặt cọc”, “Đã duyệt mẫu SX”, “Đang sản xuất”, “Giao 1 phần” (PARTIAL_DELIVERY), “Đã giao hàng” (DELIVERED), “Hoàn tất” (COMPLETED). Lựa chọn “Đã Hủy” (CANCELLED) chỉ hiện với đơn đã hủy và bị khóa trong trường “Trạng thái”. Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất.",
             },
             {
                 title: "3. Kiểm tra nghiệp vụ liên quan",
@@ -683,14 +685,15 @@ export const SALES_ARTICLES: HelpTopic[] = [
         type: "howto",
         status: "review",
         packages: [PackageKey.SALES, PackageKey.FINANCE],
-        permissions: [{"module":"SALES","action":"view"},{"module":"FINANCE","action":"create"}],
-        audience: ["Kế toán", "Người có FINANCE:create"],
-        verifiedAt: {"sha":"51375c6","date":"2026-12-02"},
+        permissions: [{"module":"SALES","action":"view"},{"module":"FINANCE","action":"view"},{"module":"FINANCE","action":"create"}],
+        audience: ["Kế toán", "Người có FINANCE:view và FINANCE:create"],
+        verifiedAt: {"sha":"d0d325e","date":"2026-12-04"},
         evidence: [
             "frontend/src/App.tsx:637",
             "frontend/src/pages/SalesPage.tsx:175",
             "frontend/src/pages/SalesPage.tsx:349",
             "src/sales/sales.controller.ts:13",
+            "frontend/src/components/SalesOrderDetail.tsx:2005",
             "frontend/src/components/SalesOrderDetail.tsx:2006",
             "frontend/src/components/sales/SalesPayments.tsx:97",
             "frontend/src/components/sales/SalesPayments.tsx:142",
@@ -702,6 +705,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/components/sales/SalesPayments.tsx:735",
             "frontend/src/components/sales/SalesPayments.tsx:749",
             "src/sales/sales.controller.ts:181",
+            "src/sales/sales.controller.ts:183",
             "src/finance/finance.controller.ts:11",
             "src/finance/finance.controller.ts:92",
         ],
@@ -712,12 +716,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Ghi nhận khoản đặt cọc đã thu","Đơn Hàng (SO)"],
         summary: "Ghi một đợt thanh toán vào SO khi đã nhận cọc thực tế. Dùng số tiền thử dương, không vượt số còn lại.",
         estimatedReadTime: "3 phút",
-        updatedAt: "02/12/2026",
+        updatedAt: "04/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kế toán mở SO với SALES:view và ghi khoản đặt cọc trên tab tài chính với FINANCE:create. Nếu thiếu nút thêm khoản thu, liên hệ quản trị kiểm tra quyền.",
+                description: "Kế toán mở SO với SALES:view, xem tab “3. Thanh toán” với FINANCE:view và ghi khoản đặt cọc với FINANCE:create. Nhân viên bán hàng không có quyền FINANCE:view thì không xem được tab này. Nếu thiếu tab hoặc nút thêm khoản thu, liên hệ quản trị kiểm tra quyền.",
             },
             // TODO(KH-014 screenshot): SAL-020-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, FINANCE:create)
             {
@@ -794,8 +798,11 @@ export const SALES_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            "frontend/src/components/sales/SalesDeliveries.tsx:2827",
+            "frontend/src/components/sales/SalesDeliveries.tsx:2828",
+            "src/inventory/inventory.service.ts:1284",
             "src/sales/sales.service.ts:1826",
             "frontend/src/App.tsx:644",
             "frontend/src/pages/SalesPage.tsx:175",
@@ -841,7 +848,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Tạo phiếu giao hàng từ đơn bán","Đơn Hàng (SO)"],
         summary: "Chuẩn bị SO đã lưu, thông tin người nhận và số lượng cần giao.",
         estimatedReadTime: "4 phút",
-        updatedAt: "02/12/2026",
+        updatedAt: "04/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
@@ -855,7 +862,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Chọn loại phiếu và số lượng",
-                description: "Chọn “Chính thức (Xuất kho)” (PENDING_EXPORT) hoặc “Bản nháp (Chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho.",
+                description: "Chọn “Chính thức (Xuất kho)” (PENDING_EXPORT) hoặc “Bản nháp (Chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho. Trong hộp thoại phiếu giao, “Trạng thái phiếu” hiển thị dưới dạng thẻ chỉ đọc.",
                 warning: "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp không trừ tồn kho. Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang đã giao; Kho phải xác nhận xuất tại /inventory.",
             },
             {
