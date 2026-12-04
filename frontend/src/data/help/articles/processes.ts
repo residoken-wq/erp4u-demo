@@ -12,12 +12,18 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Bán hàng', 'Quy trình'],
         summary: 'Bán hàng chốt báo giá của Khách hàng Test 01 và bàn giao cùng một mã SO cho kế hoạch, kho và kế toán. Chuẩn bị báo giá, SKU và tồn khả dụng để đối chiếu.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         packages: [PackageKey.CORE, PackageKey.SALES, PackageKey.PRODUCTION, PackageKey.INVENTORY, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'update' }, { module: 'SALES', action: 'create' }, { module: 'PRODUCTION', action: 'update' }, { module: 'INVENTORY', action: 'create' }, { module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'update' }],
         audience: ['Nhân viên bán hàng', 'Nhân viên kế hoạch', 'Nhân viên kho', 'Kế toán'],
-        verifiedAt: { sha: 'd538cb6', date: '2026-11-30' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            'src/planning/planning.service.ts:587',
+            'src/planning/planning.service.ts:630',
+            'src/inventory/inventory.service.ts:1152',
+            'src/inventory/inventory.service.ts:1160',
+            'src/inventory/inventory.service.ts:1167',
+            'src/inventory/inventory.service.ts:1284',
             'frontend/src/App.tsx:632',
             'frontend/src/pages/CrmPage.tsx:385',
             'frontend/src/pages/CrmPage.tsx:388',
@@ -71,7 +77,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-001-step-02-vi.png — /planning, Nhân viên kế hoạch
             {
                 title: '2. Duyệt giữ hàng khi có booking',
-                description: 'Trong chi tiết PFO gắn với SO, đối chiếu SKU rồi chọn “Duyệt book” ở dòng chờ duyệt. Bàn giao lượng đã giữ cho bán hàng và kho.',
+                description: 'Trong chi tiết PFO gắn với SO, đối chiếu SKU rồi chọn “Duyệt book” ở dòng chờ duyệt. Kế hoạch giới hạn lượng duyệt theo lượng còn phải giao của từng dòng đơn. Hệ thống tính lượng này theo phân bổ của các phiếu đã xác nhận xuất. Bàn giao lượng thực giữ cho bán hàng và kho.',
                 warning: 'Hệ thống có thể duyệt số lượng nhỏ hơn yêu cầu theo tồn khả dụng. Kiểm tra lượng thực giữ trước khi lập phiếu.',
             },
             // TODO(KH-014 screenshot): BP-001-step-03-vi.png — /orders, Nhân viên bán hàng
@@ -83,7 +89,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-001-step-04-vi.png — /inventory, Nhân viên kho
             {
                 title: '4. Xác nhận xuất hàng',
-                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng giữ kho và tự động cập nhật đơn bán sang “Giao 1 phần” hoặc “Đã giao hàng”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
+                description: 'Tại “Yêu cầu Xuất kho”, đối chiếu hàng thực tế với phiếu, rồi xác nhận ở hộp “Xác nhận đủ hàng và xuất kho?”. Đây là bước duy nhất chuyển phiếu sang SHIPPED, trừ tồn, giải phóng lượng giữ tương ứng theo phân bổ xuất và tự động cập nhật đơn bán sang “Giao 1 phần” hoặc “Đã giao hàng”. Kho kiểm tra thông báo “Đã xác nhận xuất kho” và đối chiếu nhật ký.',
                 warning: 'Phiếu phải ở trạng thái chờ xuất và SO phải còn đủ điều kiện. SO đã hủy hoặc đã hoàn thành bị chặn xác nhận xuất. Phiếu đã xuất kho không xóa hay sửa danh sách/số lượng được (sai thì lập phiếu trả hàng).',
             },
             // TODO(KH-014 screenshot): BP-001-step-05-vi.png — /orders, Kế toán
@@ -515,7 +521,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         tags: ['Sản xuất', 'Gia công ngoài', 'Quy trình'],
         summary: 'Kế hoạch phát hành PO gia công từ lệnh sản xuất PFO, kho xuất cấp nguyên phụ liệu cho xưởng gia công, QC kiểm tra lô hàng và kho nhập thành phẩm.',
         estimatedReadTime: '4 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION, PackageKey.INVENTORY],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -524,8 +530,13 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'INVENTORY', action: 'create' },
         ],
         audience: ['Nhân viên kế hoạch', 'Nhân viên mua hàng', 'Nhân viên kho', 'Nhân viên QC'],
-        verifiedAt: { sha: '6023ee5', date: '2026-11-30' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            'frontend/src/components/planning/PfoDetailTabs.tsx:321',
+            'src/planning/planning.service.ts:587',
+            'src/planning/planning.service.ts:630',
+            'src/inventory/inventory.service.ts:1160',
+            'src/inventory/inventory.service.ts:1167',
             'frontend/src/App.tsx:640',
             'frontend/src/App.tsx:652',
             'frontend/src/pages/PlanningPage.tsx:188',
@@ -546,7 +557,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-008-step-01-vi.png — /planning, Nhân viên kế hoạch
             {
                 title: '1. Tính toán nhu cầu gia công từ PFO',
-                description: 'Trong “Lập Kế Hoạch SX” (/planning), mở PFO của SO và chọn “Tính BOM & Vật tư”. Xác định các công đoạn giao ngoài và khối lượng bán thành phẩm cần gia công theo PRD-011.',
+                description: 'Trong “Lập Kế Hoạch SX” (/planning), mở PFO của SO và chọn “Tính BOM & Vật tư”. Xác định các công đoạn giao ngoài và khối lượng bán thành phẩm cần gia công theo PRD-011. Nếu duyệt giữ thành phẩm cho SO trong PFO, hệ thống tính lượng còn phải giao trên từng dòng theo phân bổ của các phiếu đã xác nhận xuất. Khi kho xác nhận xuất thành phẩm cho SO, hệ thống giải phóng lượng giữ tương ứng.',
                 warning: 'Nếu định mức BOM chưa cấu hình công đoạn gia công, kiểm tra lại BOM sản phẩm trước khi phát hành yêu cầu.',
             },
             // TODO(KH-014 screenshot): BP-008-step-02-vi.png — /planning, Nhân viên kế hoạch
