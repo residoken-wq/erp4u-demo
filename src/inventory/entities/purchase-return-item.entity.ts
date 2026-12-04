@@ -96,12 +96,6 @@ export class PurchaseReturnItem {
   @Column({ type: 'jsonb', nullable: true })
   packing_data: any;
 
-  @Column('decimal', { precision: 8, scale: 4, nullable: true })
-  source_vat_rate: number | null;
-
-  @Column({ type: 'text', nullable: true })
-  valuation_document: string | null;
-
   @Column({ type: 'int', nullable: true })
   stock_history_id: number | null;
 
@@ -113,4 +107,10 @@ export class PurchaseReturnItem {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column('decimal', { precision: 8, scale: 4, nullable: true })
+  source_vat_rate: number | null;
+
+  @Column({ type: 'text', nullable: true })
+  valuation_document: string | null;
 }

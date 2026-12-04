@@ -1340,4 +1340,83 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
       financeUser.rbac.canActivate(makeCtx(FinanceController.prototype.handleSalesReturnVat, financeUser.user)),
     ).resolves.toBe(true);
   });
+
+  it('blocks DELETE_DRAFT and RECREATE_DRAFT when accounting period is locked before calling EasyInvoice (RET-FIX2b)', async () => {
+    const h = createAccountingHarness();
+    h.state.products.push({ id: 601, sku: 'VAT-LOCK-SKU', name: 'SP VAT Lock', cost_price: 50000 });
+    h.state.customers.push({ id: 60, name: 'Khách VAT Lock', credit_balance: 0 });
+    h.state.orders.push({
+      id: 60,
+      order_code: 'SO-VAT-LOCK',
+      customer_id: 60,
+      customer_name: 'Khách VAT Lock',
+      status: SalesOrderStatus.DELIVERED,
+      payment_status: PaymentStatus.UNPAID,
+      vat_rate: 0,
+      total_amount: 200000,
+      vat_invoice_data: [
+        {
+          ikey: 'SO-VAT-LOCK',
+          invoiceNo: '',
+          invoiceStatus: 0,
+          issueDate: '2026-11-15',
+          items: [{ sku: 'VAT-LOCK-SKU', quantity: 2 }],
+        },
+      ],
+      order_date: new Date('2026-11-15'),
+    });
+    h.state.orderItems.push({
+      id: 601,
+      order_id: 60,
+      sku: 'VAT-LOCK-SKU',
+      product_id: 601,
+      quantity: 2,
+      unit_price: 100000,
+    });
+    h.state.allocations.push({
+      id: 60,
+      allocation_key: 'DEL60',
+      issue_group_key: 'DELIVERY:60:ITEM:1:SOI:601',
+      sales_order_id: 60,
+      sales_order_item_id: 601,
+      source_type: 'DELIVERY',
+      sold_sku: 'VAT-LOCK-SKU',
+      sold_product_id: 601,
+      component_product_id: 601,
+      component_sku: 'VAT-LOCK-SKU',
+      is_combo_component: false,
+      combo_ratio: 1,
+      sold_quantity: 2,
+      component_quantity: 2,
+      warehouse_code: 'KHO_TP',
+      allocated_cost_total: 100000,
+      reconciliation_status: 'MATCHED',
+    });
+
+    const ret = await h.returnService.createDraft(60, {
+      reason: 'Trả 1 SP trong kỳ đã khóa',
+      submit: true,
+      items: [{ issue_group_key: 'DELIVERY:60:ITEM:1:SOI:601', requested_quantity: 1 }],
+    });
+    await h.returnService.approveReturn(60, ret.id, {});
+    await h.returnService.receiveReturn(ret.id, {});
+
+    jest.spyOn(h.financeService, 'assertPeriodOpenForDate').mockImplementation(async (dateInput) => {
+      const dateStr = String(dateInput || '').split('T')[0];
+      if (dateStr.startsWith('2026-11')) {
+        throw new BadRequestException(`Kỳ kế toán 2026-11 đã khóa — không thể xử lý ngày ${dateStr}`);
+      }
+      return dateStr;
+    });
+
+    await expect(
+      h.returnService.handleReturnVat(ret.id, { action_type: 'DELETE_DRAFT' }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      h.returnService.handleReturnVat(ret.id, { action_type: 'RECREATE_DRAFT' }),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(h.easyInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
+    expect(h.easyInvoiceService.createDraftInvoice).not.toHaveBeenCalled();
+  });
 });

@@ -1294,10 +1294,53 @@ export class PurchasingService {
     // --- MỚI: POOLED PO LOGIC ---
 
     async clearPooledPOs() {
-        // Unlink all
-        await this.poRepo.update({ type: POType.MATERIAL }, { parent_po_id: null });
-        await this.poRepo.update({ type: POType.OUTSOURCING }, { parent_po_id: null });
-        return this.poRepo.delete({ type: POType.POOLED });
+        return this.poRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(PurchaseOrder);
+            const pooledRows = typeof repo.find === 'function'
+                ? await repo.find({
+                    where: { type: POType.POOLED },
+                    order: { id: 'ASC' },
+                })
+                : [];
+            const pooledIds = pooledRows
+                .map((p) => Number(p.id))
+                .filter((id) => Number.isInteger(id) && id > 0);
+            const linkedChildren = pooledIds.length > 0 && typeof repo.find === 'function'
+                ? await repo.find({
+                    where: { parent_po_id: In(pooledIds) },
+                    order: { id: 'ASC' },
+                })
+                : [];
+
+            const allPoIds = Array.from(
+                new Set([
+                    ...pooledIds,
+                    ...linkedChildren
+                        .map((c) => Number(c.id))
+                        .filter((id) => Number.isInteger(id) && id > 0),
+                ]),
+            ).sort((a, b) => a - b);
+
+            const lockedPooled: PurchaseOrder[] = [];
+            for (const id of allPoIds) {
+                const locked = await repo.findOne({
+                    where: { id },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (locked && locked.type === POType.POOLED) {
+                    lockedPooled.push(locked);
+                }
+            }
+
+            for (const po of lockedPooled) {
+                await this.assertCanCancelOrRemovePo(po.id, po.po_code, manager);
+            }
+
+            // Unlink all and delete pooled POs inside the same transaction
+            await repo.update({ type: POType.MATERIAL }, { parent_po_id: null });
+            await repo.update({ type: POType.OUTSOURCING }, { parent_po_id: null });
+            return repo.delete({ type: POType.POOLED });
+        });
     }
 
     // Lấy danh sách PO_NPL có thể gộp (chưa có parent_po_id)

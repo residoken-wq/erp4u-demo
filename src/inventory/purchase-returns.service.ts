@@ -52,6 +52,13 @@ import {
 import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransactionType } from './entities/supplier-transaction.entity';
 import { InventoryStock } from './inventory-stock.entity';
+import {
+  MasterLockTarget,
+  StockLockTarget,
+  lockMastersInOrder,
+  lockStocksInOrder,
+  lockWarehousesInOrder,
+} from './inventory-lock.helper';
 import { InventoryService } from './inventory.service';
 import { StockHistory } from './stock-history.entity';
 
@@ -1224,7 +1231,54 @@ export class PurchaseReturnsService {
     return { receiptCode: receipt?.code, snapshot: receiptItem?.return_snapshot };
   }
 
-  private async verifyVendorReturnStockAvailability(
+  private async preLockInventoryTargets(
+    masterTargets: MasterLockTarget[],
+    stockTargets: StockLockTarget[],
+    manager: EntityManager,
+  ): Promise<void> {
+    const whCodes = Array.from(
+      new Set(
+        stockTargets
+          .map((s) => (s.warehouseCode || '').trim())
+          .filter(Boolean),
+      ),
+    ).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+    for (const whCode of whCodes) {
+      const lineTypes = Array.from(
+        new Set(
+          stockTargets
+            .filter((s) => s.warehouseCode === whCode)
+            .map((s) => s.itemType),
+        ),
+      ).sort();
+      if (this.inventoryService?.assertWarehouseInTx) {
+        for (const lt of lineTypes) {
+          await this.inventoryService.assertWarehouseInTx(whCode, lt, manager);
+        }
+      } else {
+        await lockWarehousesInOrder([whCode], manager);
+      }
+    }
+
+    if (masterTargets.length > 0) {
+      if (this.inventoryService?.lockMastersInOrder) {
+        await this.inventoryService.lockMastersInOrder(masterTargets, manager);
+      } else {
+        await lockMastersInOrder(masterTargets, manager);
+      }
+    }
+
+    if (stockTargets.length > 0) {
+      if (this.inventoryService?.lockStocksInOrder) {
+        await this.inventoryService.lockStocksInOrder(stockTargets, manager);
+      } else {
+        await lockStocksInOrder(stockTargets, manager);
+      }
+    }
+  }
+
+  private async collectVendorReturnStockPlan(
     ret: PurchaseReturn,
     items: Array<{
       material_id: number | null;
@@ -1234,7 +1288,7 @@ export class PurchaseReturnsService {
       warehouse_code: string;
     }>,
     manager: EntityManager,
-  ): Promise<void> {
+  ) {
     const stockRepo = this.getRepo(InventoryStock, this.stockRepo, manager);
     const productRepo = this.getRepo(Product, this.productRepo, manager);
     const historyRepo = this.getRepo(StockHistory, this.historyRepo, manager);
@@ -1244,6 +1298,11 @@ export class PurchaseReturnsService {
       { itemType: 'PRODUCT' | 'MATERIAL'; itemId: number; warehouse: string; qty: number }
     >();
     const neededProductTotal = new Map<number, number>();
+    const masterTargets: MasterLockTarget[] = [];
+    const comboDecisionByItemKey = new Map<
+      string,
+      { product: Product; asComponents: boolean; components: any[] }
+    >();
 
     const addNeeded = (
       itemType: 'PRODUCT' | 'MATERIAL',
@@ -1260,6 +1319,7 @@ export class PurchaseReturnsService {
       };
       prev.qty = round3(prev.qty + qty);
       neededByStockKey.set(key, prev);
+      masterTargets.push({ itemType, itemId });
 
       if (itemType === 'PRODUCT') {
         neededProductTotal.set(
@@ -1282,16 +1342,20 @@ export class PurchaseReturnsService {
           throw new BadRequestException(`Sản phẩm #${item.product_id} không tồn tại`);
         }
 
-        const isComboComponentExport = await this.shouldExportComboAsComponents(
+        const comboDecision = await this.shouldExportComboAsComponents(
           product,
           product.product_type === 'COMBO'
             ? await this.getComboReturnSource(item.goods_receipt_item_id, ret.goods_receipt_id, manager)
             : null,
           { stockRepo, historyRepo },
         );
+        comboDecisionByItemKey.set(
+          `${item.product_id}:${item.goods_receipt_item_id || 0}:${ret.goods_receipt_id || 0}`,
+          { product, ...comboDecision },
+        );
 
-        if (isComboComponentExport.asComponents) {
-          for (const comp of isComboComponentExport.components) {
+        if (comboDecision.asComponents) {
+          for (const comp of comboDecision.components) {
             if (!comp.child_product?.id) continue;
             addNeeded(
               'PRODUCT',
@@ -1306,6 +1370,39 @@ export class PurchaseReturnsService {
       }
     }
 
+    const stockTargets: StockLockTarget[] = Array.from(neededByStockKey.values()).map((entry) => ({
+      warehouseCode: entry.warehouse,
+      itemType: entry.itemType,
+      itemId: entry.itemId,
+    }));
+
+    return {
+      neededByStockKey,
+      neededProductTotal,
+      masterTargets,
+      stockTargets,
+      comboDecisionByItemKey,
+    };
+  }
+
+  private async verifyVendorReturnStockAvailability(
+    ret: PurchaseReturn,
+    items: Array<{
+      material_id: number | null;
+      product_id: number | null;
+      goods_receipt_item_id?: number | null;
+      quantity: number;
+      warehouse_code: string;
+    }>,
+    manager: EntityManager,
+    precomputedPlan?: Awaited<ReturnType<PurchaseReturnsService['collectVendorReturnStockPlan']>>,
+  ): Promise<void> {
+    const stockRepo = this.getRepo(InventoryStock, this.stockRepo, manager);
+    const productRepo = this.getRepo(Product, this.productRepo, manager);
+
+    const { neededByStockKey, neededProductTotal } =
+      precomputedPlan || (await this.collectVendorReturnStockPlan(ret, items, manager));
+
     for (const entry of neededByStockKey.values()) {
       const stock = await stockRepo.findOne({
         where: {
@@ -1313,7 +1410,6 @@ export class PurchaseReturnsService {
           item_id: entry.itemId,
           warehouse_code: entry.warehouse,
         },
-        lock: { mode: 'pessimistic_write' },
       });
       const whQty = Number(stock?.quantity || 0);
       if (whQty + EPSILON < entry.qty) {
@@ -1906,10 +2002,21 @@ export class PurchaseReturnsService {
       );
 
       if (ret.return_type === 'VENDOR_RETURN') {
+        const stockPlan = await this.collectVendorReturnStockPlan(
+          ret,
+          resolved.items,
+          manager,
+        );
+        await this.preLockInventoryTargets(
+          stockPlan.masterTargets,
+          stockPlan.stockTargets,
+          manager,
+        );
         await this.verifyVendorReturnStockAvailability(
           ret,
           resolved.items,
           manager,
+          stockPlan,
         );
 
         for (const item of items) {
@@ -1931,19 +2038,24 @@ export class PurchaseReturnsService {
             );
             item.stock_history_id = hist?.id || null;
           } else if (item.product_id) {
-            const product = await productRepo.findOne({
+            const cachedCombo = stockPlan.comboDecisionByItemKey.get(
+              `${item.product_id}:${item.goods_receipt_item_id || 0}:${ret.goods_receipt_id || 0}`,
+            );
+            const product = cachedCombo?.product || await productRepo.findOne({
               where: { id: item.product_id },
               relations: ['components', 'components.child_product'],
             });
-            const comboDecision = product
-              ? await this.shouldExportComboAsComponents(
-                  product,
-                  product.product_type === 'COMBO'
-                    ? await this.getComboReturnSource(item.goods_receipt_item_id, ret.goods_receipt_id, manager)
-                    : null,
-                  { stockRepo, historyRepo },
-                )
-              : { asComponents: false, components: [] };
+            const comboDecision = cachedCombo
+              ? { asComponents: cachedCombo.asComponents, components: cachedCombo.components }
+              : product
+                ? await this.shouldExportComboAsComponents(
+                    product,
+                    product.product_type === 'COMBO'
+                      ? await this.getComboReturnSource(item.goods_receipt_item_id, ret.goods_receipt_id, manager)
+                      : null,
+                    { stockRepo, historyRepo },
+                  )
+                : { asComponents: false, components: [] };
 
             if (comboDecision.asComponents) {
               let firstHistId: number | null = null;
@@ -1982,10 +2094,21 @@ export class PurchaseReturnsService {
           await retItemRepo.save(item);
         }
       } else {
-        // OUTSOURCING_MATERIAL_RETURN: tăng tồn kho NPL + giảm SupplierStock + ghi SupplierTransaction(RETURN_NPL)
+        // OUTSOURCING_MATERIAL_RETURN: gom mục tiêu -> tiền-khoá Warehouse -> Material -> InventoryStock -> SupplierStock (supplier_id, material_id ASC)
         const gi = ret.goods_issue_id
           ? await issueRepo.findOne({ where: { id: ret.goods_issue_id } })
           : null;
+
+        const outsourcingEntries: Array<{
+          item: PurchaseReturnItem;
+          materialId: number;
+          targetWh: string;
+          qty: number;
+          actualSupplierId: number;
+        }> = [];
+        const masterTargets: MasterLockTarget[] = [];
+        const stockTargets: StockLockTarget[] = [];
+        const supplierTargetMap = new Map<string, { supplierId: number; materialId: number }>();
 
         for (const item of items) {
           if (!item.material_id) {
@@ -2003,50 +2126,89 @@ export class PurchaseReturnsService {
           const actualSupplierId =
             gii?.supplier_id || gi?.supplier_id || ret.supplier_id;
 
-          // Lock & re-check SupplierStock inside transaction before decrementing
+          outsourcingEntries.push({
+            item,
+            materialId: item.material_id,
+            targetWh,
+            qty,
+            actualSupplierId,
+          });
+          masterTargets.push({ itemType: 'MATERIAL', itemId: item.material_id });
+          stockTargets.push({
+            warehouseCode: targetWh,
+            itemType: 'MATERIAL',
+            itemId: item.material_id,
+          });
+          const supKey = `${actualSupplierId}::${item.material_id}`;
+          if (!supplierTargetMap.has(supKey)) {
+            supplierTargetMap.set(supKey, {
+              supplierId: actualSupplierId,
+              materialId: item.material_id,
+            });
+          }
+        }
+
+        await this.preLockInventoryTargets(masterTargets, stockTargets, manager);
+
+        const sortedSupTargets = Array.from(supplierTargetMap.values()).sort(
+          (a, b) => a.supplierId - b.supplierId || a.materialId - b.materialId,
+        );
+        const remainingSupQty = new Map<string, number>();
+        for (const target of sortedSupTargets) {
           const supStock = await supplierStockRepo.findOne({
             where: {
-              supplier_id: actualSupplierId,
-              material_id: item.material_id,
+              supplier_id: target.supplierId,
+              material_id: target.materialId,
             },
             lock: { mode: 'pessimistic_write' },
           });
-          const curSupQty = Number(supStock?.quantity || 0);
-          if (curSupQty + EPSILON < qty) {
+          remainingSupQty.set(
+            `${target.supplierId}::${target.materialId}`,
+            Number(supStock?.quantity || 0),
+          );
+        }
+
+        for (const entry of outsourcingEntries) {
+          const supKey = `${entry.actualSupplierId}::${entry.materialId}`;
+          const curSupQty = remainingSupQty.get(supKey) ?? 0;
+          if (curSupQty + EPSILON < entry.qty) {
             throw new BadRequestException(
-              `Tồn kho NPL tại nhà gia công không đủ để hoàn (cần ${qty}, hiện có ${curSupQty})`,
+              `Tồn kho NPL tại nhà gia công không đủ để hoàn (cần ${entry.qty}, hiện có ${curSupQty})`,
             );
           }
+          remainingSupQty.set(supKey, round3(curSupQty - entry.qty));
+        }
 
+        for (const entry of outsourcingEntries) {
           const hist = await this.inventoryService.adjustStock(
             'IMPORT',
             'MATERIAL',
-            item.material_id,
-            qty,
+            entry.materialId,
+            entry.qty,
             ret.code,
             `[HOÀN NPL] Nhập hoàn từ ${gi?.code || 'gia công'} (${ret.code})`,
-            targetWh,
+            entry.targetWh,
             actorName,
             manager,
           );
-          item.stock_history_id = hist?.id || null;
-          await retItemRepo.save(item);
+          entry.item.stock_history_id = hist?.id || null;
+          await retItemRepo.save(entry.item);
 
           await this.inventoryService.adjustSupplierStock(
-            actualSupplierId,
-            item.material_id,
-            -qty,
+            entry.actualSupplierId,
+            entry.materialId,
+            -entry.qty,
             SupplierTransactionType.RETURN_NPL,
             ret.code,
-            `[HOÀN NPL] Hoàn về ${targetWh} từ ${gi?.code || ret.code}`,
+            `[HOÀN NPL] Hoàn về ${entry.targetWh} từ ${gi?.code || ret.code}`,
             manager,
           );
 
           if (ret.pfo_id && this.pfoExecutionService) {
             await this.pfoExecutionService.adjustIssuedQuantityOnMaterialReturn(
               ret.pfo_id,
-              item.material_id,
-              qty,
+              entry.materialId,
+              entry.qty,
               manager,
             );
           }
@@ -2438,14 +2600,53 @@ export class PurchaseReturnsService {
       ),
     );
 
-    const priorReturns = await retRepo.find({
-      where: {
-        po_id: In(allScopePoIds),
-        return_type: 'VENDOR_RETURN',
-        status: 'COMPLETED',
-      },
-      relations: ['items'],
-    });
+    const [directPriorReturns, childPriorItems] = await Promise.all([
+      retRepo.find({
+        where: {
+          po_id: In(allScopePoIds),
+          return_type: 'VENDOR_RETURN',
+          status: 'COMPLETED',
+        },
+        relations: ['items'],
+      }),
+      retItemRepo.find({
+        where: { child_po_id: In(allScopePoIds) },
+        relations: ['purchase_return'],
+      }),
+    ]);
+
+    const priorReturnMap = new Map<number, PurchaseReturn>();
+    for (const r of directPriorReturns) {
+      priorReturnMap.set(r.id, r);
+    }
+    const extraPriorReturnIds = Array.from(
+      new Set(
+        childPriorItems
+          .map((ci) => ci.purchase_return)
+          .filter(
+            (pr): pr is PurchaseReturn =>
+              Boolean(pr) &&
+              pr.return_type === 'VENDOR_RETURN' &&
+              pr.status === 'COMPLETED' &&
+              !priorReturnMap.has(pr.id),
+          )
+          .map((pr) => pr.id),
+      ),
+    );
+    if (extraPriorReturnIds.length > 0) {
+      const extraPriorReturns = await retRepo.find({
+        where: {
+          id: In(extraPriorReturnIds),
+          return_type: 'VENDOR_RETURN',
+          status: 'COMPLETED',
+        },
+        relations: ['items'],
+      });
+      for (const r of extraPriorReturns) {
+        priorReturnMap.set(r.id, r);
+      }
+    }
+    const priorReturns = Array.from(priorReturnMap.values());
 
     const priorReturnedByPo = new Map<number, number>();
     const pendingRefundByReturnId = new Map<number, number>();

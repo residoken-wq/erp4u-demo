@@ -1135,4 +1135,119 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       ).resolves.toBe(true);
     });
   });
+
+  describe('10. computeSettlementPlan includes priorReturns matched via child_po_id (RET-FIX2b)', () => {
+    it('subtracts prior COMPLETED return on unlinked child PO from net_po_total_after_return', async () => {
+      store.suppliers.push({ id: 90, code: 'NCC-CH', name: 'NCC Child', debt: 20, credit_balance: 0 });
+      store.materials.push({ id: 901, code: 'VAI-CH', name: 'Vải CH', cost_price: 1 });
+      store.pos.push(
+        {
+          id: 99,
+          po_code: 'PO-POOL-99',
+          type: POType.POOLED,
+          status: POStatus.COMPLETED,
+          supplier_id: 90,
+          total_amount: 100,
+          paid_amount: 100,
+          vat_rate: 0,
+        },
+        {
+          id: 10,
+          po_code: 'PO-CHILD-10',
+          type: POType.MATERIAL,
+          status: POStatus.COMPLETED,
+          supplier_id: 90,
+          parent_po_id: null,
+          total_amount: 100,
+          paid_amount: 100,
+          vat_rate: 0,
+        },
+      );
+      store.poItems.push({
+        id: 910,
+        po_id: 10,
+        material_id: 901,
+        quantity: 100,
+        unit_price: 1,
+        subtotal: 100,
+      });
+      store.receipts.push({
+        id: 920,
+        code: 'PNK-CH-10',
+        po_id: 10,
+        status: GoodsReceiptStatus.COMPLETED,
+        actual_receive_date: new Date().toISOString().split('T')[0],
+      });
+      store.receiptItems.push({
+        id: 921,
+        receipt_id: 920,
+        po_item_id: 910,
+        material_id: 901,
+        quantity: 100,
+        return_snapshot: { unit_price: 1, vat_rate: 0, product_id: null },
+      });
+
+      // Phiếu trả 1 (COMPLETED) lập trên đầu PO gộp #99 có item child_po_id = 10 trị giá 40
+      store.returns.push({
+        id: 930,
+        code: 'RET-POOL-1',
+        return_type: 'VENDOR_RETURN',
+        status: 'COMPLETED',
+        po_id: 99,
+        supplier_id: 90,
+        goods_receipt_id: 920,
+        warehouse_code: 'KHO_NPL',
+        settlement_method: 'REFUND',
+        total_goods_amount: 40,
+        shipping_fee_refund: 0,
+        total_amount: 40,
+      });
+      store.returnItems.push({
+        id: 931,
+        return_id: 930,
+        child_po_id: 10,
+        po_item_id: 910,
+        goods_receipt_item_id: 921,
+        material_id: 901,
+        quantity: 40,
+        unit_price: 1,
+        subtotal: 40,
+        source_vat_rate: 0,
+      });
+
+      // Sau khi gỡ PO #10 khỏi nhóm, lập phiếu trả 2 trực tiếp trên PO #10 trị giá 40
+      store.returns.push({
+        id: 940,
+        code: 'RET-DIRECT-2',
+        return_type: 'VENDOR_RETURN',
+        status: 'STOCK_CONFIRMED',
+        po_id: 10,
+        supplier_id: 90,
+        goods_receipt_id: 920,
+        warehouse_code: 'KHO_NPL',
+        settlement_method: 'REFUND',
+        total_goods_amount: 40,
+        shipping_fee_refund: 0,
+        total_amount: 40,
+      });
+      store.returnItems.push({
+        id: 941,
+        return_id: 940,
+        child_po_id: 10,
+        po_item_id: 910,
+        goods_receipt_item_id: 921,
+        material_id: 901,
+        quantity: 40,
+        unit_price: 1,
+        subtotal: 40,
+        source_vat_rate: 0,
+      });
+
+      const summary = await service.getSettlementSummary(940);
+      expect(summary.po_breakdown).toHaveLength(1);
+      expect(summary.po_breakdown[0].prior_returned_amount).toBe(40);
+      expect(summary.po_breakdown[0].net_po_total_after_return).toBe(20);
+      expect(summary.po_breakdown[0].overpaid_amount).toBe(40);
+    });
+  });
 });
