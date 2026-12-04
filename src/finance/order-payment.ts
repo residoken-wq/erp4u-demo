@@ -7,16 +7,31 @@ export interface SafePortalPaymentDto {
     date: string;
     created_at: Date;
     type: 'INCOME' | 'EXPENSE';
+    payment_kind: 'DEPOSIT' | 'FINAL' | 'PAYMENT' | 'REFUND';
     status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
     amount: number;
 }
 
-export function toSafePortalPaymentDto(payment: Partial<Transaction>): SafePortalPaymentDto {
+type PortalPaymentSource = Partial<Transaction> & Partial<Pick<SafePortalPaymentDto, 'payment_kind'>>;
+
+function getPortalPaymentKind(payment: PortalPaymentSource): SafePortalPaymentDto['payment_kind'] {
+    if (payment.type === 'EXPENSE') return 'REFUND';
+    if (payment.description?.startsWith('[ĐẶT CỌC]')) return 'DEPOSIT';
+    if (payment.description?.startsWith('[TẤT TOÁN]')) return 'FINAL';
+    // An already projected portal payment carries its classification without the original description.
+    if (payment.payment_kind === 'DEPOSIT' || payment.payment_kind === 'FINAL') {
+        return payment.payment_kind;
+    }
+    return 'PAYMENT';
+}
+
+export function toSafePortalPaymentDto(payment: PortalPaymentSource): SafePortalPaymentDto {
     return {
         id: payment.id as number,
         date: payment.date as string,
         created_at: payment.created_at as Date,
         type: payment.type as 'INCOME' | 'EXPENSE',
+        payment_kind: getPortalPaymentKind(payment),
         status: payment.status as 'DRAFT' | 'COMPLETED' | 'CANCELLED',
         amount: Number(payment.amount || 0),
     };

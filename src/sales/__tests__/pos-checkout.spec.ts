@@ -8,6 +8,7 @@ import { SalesOrder } from '../sales-order.entity';
 import { SalesOrderItem, BookingStatus } from '../sales-order-item.entity';
 import { Transaction } from '../../finance/transaction.entity';
 import { Product } from '../../products/product.entity';
+import { POS_CHECKOUT_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
 
 describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   let service: SalesService;
@@ -304,6 +305,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
   describe('Idempotency with client_request_id', () => {
     it('returns existing order on duplicate client_request_id without creating a new order', async () => {
+      mockDataSource.options.type = 'postgres';
       const dto = {
         customer_name: 'Khách lẻ Test Idempotency',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
@@ -313,6 +315,10 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
       const order1 = await service.posCheckout(dto);
       expect(order1).toBeDefined();
+      expect(mockManager.query).toHaveBeenCalledWith(
+        "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+        [POS_CHECKOUT_LOCK_NAMESPACE, dto.client_request_id],
+      );
 
       const order2 = await service.posCheckout(dto);
       expect(order2).toBe(order1);

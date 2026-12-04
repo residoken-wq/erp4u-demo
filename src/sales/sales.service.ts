@@ -1,3 +1,4 @@
+import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { findOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
@@ -424,7 +425,10 @@ export class SalesService {
             if (clientRequestId) {
                 const dbType = this.dataSource?.options?.type || manager.connection?.options?.type;
                 if (dbType === 'postgres') {
-                    await manager.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [clientRequestId]);
+                    await manager.query(
+                        "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+                        [POS_CHECKOUT_LOCK_NAMESPACE, clientRequestId],
+                    );
                 }
 
                 const existingOrder = await manager.getRepository(SalesOrder).findOne({
