@@ -252,13 +252,13 @@ export const HR_ARTICLES: HelpTopic[] = [
         tags: ["Duyệt hoặc từ chối đơn nghỉ phép", 'HR'],
         summary: "Trong “Nhân sự (HR)” → “Nghỉ phép”, tìm dòng “Chờ duyệt” của Nhân viên Test 01. Kiểm tra “Loại”, “Từ ngày”, “Đến ngày” và “Số ngày”.",
         estimatedReadTime: '2 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '04/12/2026',
         type: 'howto',
         status: 'review',
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
-        verifiedAt: { sha: 'eded5a4', date: '2026-11-30' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:422',
             'frontend/src/App.tsx:683',
@@ -266,7 +266,8 @@ export const HR_ARTICLES: HelpTopic[] = [
             'frontend/src/components/hr/LeaveTab.tsx:82',
             'frontend/src/components/hr/LeaveTab.tsx:104',
             'frontend/src/components/hr/LeaveTab.tsx:113',
-            'frontend/src/components/hr/LeaveTab.tsx:121',
+            'frontend/src/components/hr/LeaveTab.tsx:122',
+            'frontend/src/components/hr/LeaveTab.tsx:123',
             'src/hr/hr.controller.ts:12',
             'src/hr/hr.controller.ts:48',
             'src/hr/hr.controller.ts:142',
@@ -280,7 +281,7 @@ export const HR_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): HR-011-step-01-vi.png — /hr, nhóm HR:view, HR:update
             { title: "Đối chiếu đơn chờ duyệt", description: "Trong “Nhân sự (HR)” → “Nghỉ phép”, tìm dòng “Chờ duyệt” (PENDING) của Nhân viên Test 01. Kiểm tra “Loại”, “Từ ngày”, “Đến ngày” và “Số ngày”." },
             // TODO(KH-014 screenshot): HR-011-step-02-vi.png — /hr, nhóm HR:view, HR:update
-            { title: "Ghi quyết định", description: "Chọn “Duyệt” hoặc “Từ chối”. Kiểm tra dòng chuyển sang “Đã duyệt” (APPROVED) hoặc “Từ chối” (REJECTED). Nếu báo “Lỗi duyệt đơn”, kiểm tra đơn còn tồn tại, kỳ lương chưa trả và quyền cập nhật. Với phép năm được duyệt, chọn lại nhân viên để đối chiếu số dư.", warning: "Vì sao không đảo ngược hoặc xóa được đơn nghỉ phép? Đơn đã chuyển sang Đã duyệt hoặc Từ chối bị khóa đổi trạng thái và khóa xóa (chỉ đơn Chờ duyệt mới xóa được). Ngoài ra, nếu tháng nghỉ phép đã có phiếu lương đã trả cho nhân viên, thao tác duyệt/từ chối/xóa trong tháng đó cũng bị khóa." },
+            { title: "Ghi quyết định", description: "Chọn “Duyệt” hoặc “Từ chối”. Kiểm tra dòng chuyển sang “Đã duyệt” (APPROVED) hoặc “Từ chối” (REJECTED). Nếu báo “Lỗi duyệt đơn”, kiểm tra đơn còn tồn tại, kỳ lương chưa trả và quyền cập nhật. Với phép năm được duyệt, chọn lại nhân viên để đối chiếu số dư.", warning: "Khi kỳ lương của đơn Chờ duyệt đã được thanh toán, các nút duyệt, từ chối và xóa được thay bằng nút “Thao tác” bị vô hiệu hóa. Rê chuột lên nút để xem “Kỳ lương đã được thanh toán.” Đơn đã duyệt hoặc từ chối cũng bị khóa và hiển thị “Đơn nghỉ phép đã được xử lý.”" },
         ],
     },
     {
