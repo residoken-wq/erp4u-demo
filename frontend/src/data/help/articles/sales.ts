@@ -581,7 +581,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: {"sha":"4a4ed4f","date":"2026-12-04"},
+        verifiedAt: { sha: '43ea40c', date: '2026-12-04' },
         evidence: [
             "frontend/src/components/ExcelUploadModal.tsx:49",
             "frontend/src/App.tsx:604",
@@ -594,9 +594,15 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/components/ExcelUploadModal.tsx:43",
             "frontend/src/components/ExcelUploadModal.tsx:79",
             "frontend/src/components/ExcelUploadModal.tsx:93",
+            "src/upload/upload.controller.ts:20",
+            "src/upload/upload.controller.ts:201",
+            "src/upload/upload.controller.ts:279",
+            "frontend/src/components/ExcelUploadModal.tsx:84",
+            "frontend/src/components/ExcelUploadModal.tsx:94",
             "src/upload/upload.controller.ts:16",
-            "src/upload/upload.controller.ts:197",
-            "src/upload/upload.controller.ts:275",
+            "src/upload/upload.service.ts:32",
+            "src/upload/upload.service.ts:547",
+            "src/upload/upload.service.ts:563",
         ],
         related: ["SAL-006", "GLO-006"],
         title: "Nhập đơn bán từ Excel",
@@ -605,7 +611,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Nhập đơn bán từ Excel","Trang import"],
         summary: "Dùng tệp mẫu đơn bán và điền dữ liệu thử phù hợp với các cột của mẫu.",
         estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: '04/12/2026',
         deepLink: {"label":"Mở Trang import","path":"/upload"},
         steps: [
             {
@@ -619,7 +625,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Nhập tệp đã điền",
-                description: "Kéo vào vùng “Kéo thả file vào đây hoặc click để chọn file” hoặc bấm để chọn tệp đã điền. Công cụ gửi tệp khi chọn.",
+                description: "Kéo vào vùng “Kéo thả file vào đây hoặc click để chọn file” hoặc bấm để chọn tệp đã điền. Chỉ dùng tệp .xlsx (Excel 2007+) tối đa 10 MB và mặc định không quá 5.000 dòng dữ liệu, không tính dòng tiêu đề. Với tệp .xls, mở trong Excel và lưu thành .xlsx. Công cụ gửi tệp khi chọn.",
             },
             {
                 title: "3. Đối chiếu kết quả",
