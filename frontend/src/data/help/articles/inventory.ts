@@ -870,6 +870,62 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     },
 
     {
+        id: 'INV-023',
+        type: 'process',
+        status: 'review',
+        packages: [PackageKey.INVENTORY],
+        permissions: [],
+        audience: ['Mua hàng', 'Sản xuất', 'Kho', 'Kế toán'],
+        verifiedAt: { sha: '62cedd6', date: '2026-12-03' },
+        evidence: [
+            'frontend/src/pages/PurchasingPage.tsx:1723',
+            'frontend/src/pages/InventoryPage.tsx:1102',
+            'frontend/src/pages/InventoryPage.tsx:1511',
+            'frontend/src/components/purchasing/CreatePurchaseReturnModal.tsx:454',
+            'frontend/src/components/purchasing/PurchaseReturnSettleModal.tsx:292',
+            'src/inventory/purchase-returns.controller.ts:197',
+            'src/inventory/purchase-returns.controller.ts:204',
+            'src/inventory/purchase-returns.controller.ts:222',
+        ],
+        related: ['INV-022'],
+        title: 'Trả hàng nhà cung cấp và nhập hoàn NPL gia công',
+        category: 'INVENTORY',
+        categoryName: 'Kho Vận & Nhà Cung Cấp',
+        tags: ['Trả hàng nhà cung cấp', 'Trả hàng NCC', 'Hoàn NPL', 'PO gộp', 'Cấn trừ công nợ'],
+        summary: 'Mua hàng lập phiếu, Kho xác nhận thực xuất hoặc thực nhập, rồi Kế toán chốt tất toán.',
+        estimatedReadTime: '5 phút',
+        updatedAt: '03/12/2026',
+        deepLink: { label: 'Mở Kho', path: '/inventory' },
+        steps: [
+            {
+                title: '1. Mua hàng lập phiếu trả NCC (PTN)',
+                description: 'Trong chi tiết đơn mua (PO), mở “Quản lý Giao hàng” và chọn “Trả hàng NCC”. Để trả theo phiếu nhập kho (PNK) đã hoàn tất, chọn “Trả hàng” trên dòng tương ứng trong “Lịch sử Phiếu Nhập Kho”. Với PO gộp, chọn “Trả hàng theo PO con” và phân bổ từng dòng về đúng PO con và dòng hàng gốc. Chọn hàng, nhập số lượng trong hạn mức còn được trả, kho và lý do, rồi bấm “Gửi Kho xác nhận”.',
+                warning: 'Quá 30 ngày tính từ ngày nhập hoặc xuất gốc, hệ thống cảnh báo và vẫn cho tiếp tục. Kiểm tra thỏa thuận với NCC trước khi gửi.',
+            },
+            {
+                title: '2. Mua hàng hoặc Sản xuất lập phiếu nhập hoàn NPL (PHN)',
+                description: 'Khi nhà gia công trả nguyên phụ liệu (NPL) đã cấp, mở phiếu xuất kho gia công đã xác nhận hoặc đã giao và chọn “Hoàn NPL”. Nhập số lượng thực nhận trong giới hạn còn được hoàn, chọn kho nhận, ghi lý do và bấm “Gửi Kho xác nhận”.',
+            },
+            {
+                title: '3. Kho xác nhận hàng thực xuất hoặc thực nhập',
+                description: 'Trong Kho, mở tab “Trả hàng NCC / Hoàn NPL” và lọc “Chờ Kho xác nhận”. Kiểm đếm, đối chiếu số lượng từng dòng, chọn kho và ngày thực xuất hoặc thực nhập. Khi xác nhận, phiếu PTN giảm tồn kho xuất và phiếu PHN tăng tồn kho nhận, đồng thời giảm lượng NPL còn giữ tại NCC. Phiếu chuyển sang “Kho đã xuất/nhập”.',
+            },
+            {
+                title: '4. Kế toán chốt tất toán',
+                description: 'Trong Kế toán, mở tab “Trả hàng NCC” và chọn phiếu Kho đã xác nhận. Với PTN, đối chiếu giá trị hàng trả, VAT và phân bổ theo từng PO con nếu có. Nhập tay cước vận chuyển NCC đồng ý bù, mặc định là 0. Chọn “Cấn trừ công nợ” hoặc “Tạo phiếu thu NCC hoàn tiền” khi có phần đã trả vượt. Khi tiền về, duyệt phiếu thu đang ở trạng thái nháp. Với PHN, chọn “Nhập hoàn NPL (điều chỉnh chi phí)” để ghi giảm chi phí NPL đã xuất.',
+            },
+            {
+                title: 'FAQ · Có thể trả một phần hoặc trả trên PO đã hoàn tất?',
+                description: 'Có, nếu lượng trả còn trong hạn mức theo chứng từ gốc và kho có đủ tồn khả dụng. Hạn mức đã trừ lượng giữ cho các phiếu đang chờ Kho hoặc đã xác nhận.',
+            },
+            {
+                title: 'FAQ · Vì sao số NPL được hoàn ít hơn số đã xuất?',
+                description: 'Hạn mức là số nhỏ hơn giữa lượng đã xuất còn chưa hoàn (sau khi tính các phiếu đang chờ) và lượng NPL còn giữ tại NCC. Đối chiếu phiếu xuất gốc và tồn tại NCC nếu số liệu thực tế khác.',
+            },
+        ],
+    },
+
+    {
         id: "INV-029",
         type: 'howto',
         status: 'review',

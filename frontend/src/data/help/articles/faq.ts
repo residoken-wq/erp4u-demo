@@ -67,13 +67,13 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/users/users.service.ts:247',
             'src/users/users.service.ts:257',
         ],
-        related: ['GS-001'],
+        related: ['COR-002'],
         deepLink: { label: 'Mở màn hình', path: '/users' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-002-step-01-vi.png — /users, Người dùng
             {
                 title: '1. Khi gặp “Mật khẩu mới phải có ít nhất 8 ký tự”',
-                description: 'Nếu đã quên mật khẩu, liên hệ người có quyền quản lý tài khoản. Tại màn hình người dùng, người được phân quyền mở “Đổi mật khẩu”, nhập mật khẩu mới đủ 8 ký tự và kiểm tra thông báo thành công.',
+                description: 'Chọn mật khẩu mới có ít nhất 8 ký tự. Nếu quên mật khẩu và trang đăng nhập có nút “Quên mật khẩu?”, làm theo bài “Quên mật khẩu”. Nếu doanh nghiệp chưa cấu hình gửi email hoặc bạn vẫn chưa nhận được email đặt lại, liên hệ quản trị viên. Tại màn hình người dùng, người được phân quyền có thể mở “Đổi mật khẩu”, đặt mật khẩu mới và kiểm tra thông báo thành công.',
             },
         ],
     },
