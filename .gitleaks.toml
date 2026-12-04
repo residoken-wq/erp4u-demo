@@ -1,0 +1,36 @@
+title = "ERP4U Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist for explicit dummy values, test fixtures, and false positives"
+paths = [
+    # False positive: localStorage constant key string
+    '''frontend/src/components/copilot/voice/voiceStateMachine\.ts''',
+    # Dummy CI secrets used in smoke boot tests
+    '''\.github/workflows/ci\.yml''',
+    # Dummy legacy keys used in forbidden list and test fixtures
+    '''src/common/security/secrets\.ts''',
+    '''src/common/security/__tests__/secrets\.spec\.ts''',
+    '''\.env\.example''',
+    '''docker-compose\.demo\.yml''',
+    '''src/chatbot/seed/kb-v2-conflict-triage\.data\.ts''',
+    '''src/common/encryption/__tests__/encryption\.transformer\.spec\.ts'''
+]
+regexes = [
+    # False positive string constant for voice consent localStorage key
+    '''erp4u_voice_consent_given''',
+    # CI dummy JWT secret
+    '''ci-dummy-jwt-secret-0123456789abcdef0123456789abcdef''',
+    # CI dummy encryption key
+    '''ci-dummy-encryption-key-0123456789abcdef0123456789abcdef''',
+    # Known 64-char dummy hex string used as template / forbidden key check
+    '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
+    # False positive seed key in chatbot seed data
+    '''kb2\.service\.custom_logo''',
+    # False positive: localStorage key for OCR consent
+    '''erp4u_ocr_consent_given''',
+    # False positive: dummy idempotency key in production tests
+    '''idem-cons-123'''
+]

@@ -111,5 +111,9 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/residoken-wq/erp4u-demo.git"
+  },
+  "overrides": {
+    "tar": "^7.5.24",
+    "qs": "^6.16.1"
   }
 }

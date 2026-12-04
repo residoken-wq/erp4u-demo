@@ -3,7 +3,7 @@ import { Steps, Card, Table, Button, Select, InputNumber, Row, Col, Space, messa
 import { UploadOutlined, FilePdfOutlined, FileImageOutlined, PlusOutlined, DeleteOutlined, SaveOutlined, CopyOutlined, LockOutlined, UnlockOutlined, SearchOutlined } from '@ant-design/icons';
 import { Stage, Layer, Rect as KonvaRect, Image as KonvaImage, Transformer, Group, Text as KonvaText, Arrow as KonvaArrow, Line as KonvaLine } from 'react-konva';
 import useImage from 'use-image';
-import jsPDF from 'jspdf';
+import { jsPDF } from 'jspdf';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import { packMultipleBins, Bin, Rect, BinResult, packContinuous } from '../../utils/binPacking';
