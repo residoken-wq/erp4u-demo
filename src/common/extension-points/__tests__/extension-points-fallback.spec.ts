@@ -23,7 +23,8 @@ describe('Task P7c4d: Extension points fallback in pure core (no premium plugins
         findOne: jest.fn().mockResolvedValue({
           id: 10,
           ai_feedback: null,
-          reviewee: { id: 1, full_name: 'Nguyen Van A' },
+          campaign: { status: 'ACTIVE' },
+          reviewee: { id: 1, full_name: 'Nhân viên Test 01' },
         }),
         save: jest.fn(async (review) => review),
       };

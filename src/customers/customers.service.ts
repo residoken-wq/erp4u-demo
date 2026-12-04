@@ -13,6 +13,8 @@ import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
+import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
+import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import * as crypto from 'crypto';
 
 export function normalizeCustomerPhone(phone?: string | null): string | null {
@@ -53,18 +55,21 @@ export class CustomersService {
     ) { }
 
     async create(data: any) {
+        const profile = pickCustomerProfileFields(data, { allowCode: true });
+        const safeContacts = pickCustomerContacts(data?.contacts);
+
         // Auto-generate customer code if not provided
-        if (!data.code) {
-            data.code = await this.generateCustomerCode();
+        if (!profile.code) {
+            profile.code = await this.generateCustomerCode();
         }
 
-        const existing = await this.customerRepo.findOne({ where: { code: data.code } });
-        if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + data.code);
+        const existing = await this.customerRepo.findOne({ where: { code: profile.code } });
+        if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + profile.code);
 
-        const normalizedPhone = normalizeCustomerPhone(data.phone);
-        const normalizedEmail = normalizeCustomerEmail(data.email);
-        if (data.phone) data.phone = normalizedPhone;
-        if (data.email) data.email = normalizedEmail;
+        const normalizedPhone = normalizeCustomerPhone(profile.phone);
+        const normalizedEmail = normalizeCustomerEmail(profile.email);
+        if (profile.phone) profile.phone = normalizedPhone;
+        if (profile.email) profile.email = normalizedEmail;
 
         const policy = await this.getDuplicatePolicy();
 
@@ -84,17 +89,18 @@ export class CustomersService {
         }
 
         let parent = null;
-        if (data.parent_id) {
+        if (data?.parent_id) {
             parent = await this.customerRepo.findOne({ where: { id: data.parent_id } });
         }
 
         const customer = this.customerRepo.create({
-            ...data,
-            type: data.type || CustomerType.LEAD,
-            credit_limit: Number(data.credit_limit) || 0,
+            ...profile,
+            type: profile.type || CustomerType.LEAD,
+            credit_limit: Number(profile.credit_limit) || 0,
             current_debt: 0,
+            credit_balance: 0,
             parent: parent,
-            contacts: data.contacts?.map((c: any) => this.contactRepo.create(c) as unknown as CustomerContact) || []
+            contacts: safeContacts?.map((c) => this.contactRepo.create(c) as unknown as CustomerContact) || []
         });
         const saved = await this.customerRepo.save(customer);
 
@@ -188,21 +194,7 @@ export class CustomersService {
             }
         }
 
-        const paymentsMap = new Map<string, number>();
-        if (orderCodes.length > 0) {
-            const payments = await this.transRepo.find({
-                where: {
-                    reference_code: In(orderCodes),
-                    reference_type: 'SALES',
-                    status: 'COMPLETED'
-                },
-                select: ['reference_code', 'amount']
-            });
-            for (const p of payments) {
-                const current = paymentsMap.get(p.reference_code) || 0;
-                paymentsMap.set(p.reference_code, current + Number(p.amount || 0));
-            }
-        }
+        const paymentsMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
 
         // Fast in-memory calculation
         return customers.map((c) => {
@@ -213,7 +205,7 @@ export class CustomersService {
                 for (const order of c.orders) {
                     if (order.status !== 'CANCELLED' && order.status !== 'QUOTATION') {
                         revenue += Number(order.total_amount || 0);
-                        paid += paymentsMap.get(order.order_code) || 0;
+                        paid += paymentsMap.get(order.order_code)?.paid_amount || 0;
                     }
                 }
             }
@@ -304,26 +296,18 @@ export class CustomersService {
         if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
 
         const orderList = customer.orders || [];
+        const orderCodes = orderList.map((o: any) => o.order_code).filter(Boolean);
+        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
+        try {
+            paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+        } catch (e) {
+            paymentMap = new Map();
+        }
 
-        // Tính tiền đã thanh toán từ bảng Transaction cho từng đơn
-        const ordersWithPayment = await Promise.all(orderList.map(async (order: any) => {
-            let paid = 0;
-            try {
-                const payments = await this.transRepo.find({
-                    where: [
-                        { reference_code: order.order_code, type: 'INCOME', status: 'COMPLETED' },
-                        { reference_code: order.order_code, reference_type: 'SALES', status: 'COMPLETED' }
-                    ]
-                });
-                paid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-            } catch (e) {
-                paid = 0;
-            }
-            return {
-                ...order,
-                total_amount: Number(order.total_amount || 0),
-                paid_amount: paid
-            };
+        const ordersWithPayment = orderList.map((order: any) => ({
+            ...order,
+            total_amount: Number(order.total_amount || 0),
+            paid_amount: paymentMap.get(order.order_code)?.paid_amount || 0,
         }));
 
         // Sắp xếp đơn mới nhất lên đầu
@@ -337,7 +321,9 @@ export class CustomersService {
         const customer = await this.findOne(id);
         if (!customer) throw new NotFoundException();
 
-        const { contacts, parent_id, ...info } = data;
+        const parent_id = data?.parent_id;
+        const safeContacts = pickCustomerContacts(data?.contacts);
+        const info = pickCustomerProfileFields(data);
 
         if (parent_id) {
             if (parent_id === id) throw new BadRequestException('Khong the chon chinh minh lam cha');
@@ -346,9 +332,9 @@ export class CustomersService {
             customer.parent = null;
         }
 
-        if (contacts && Array.isArray(contacts)) {
+        if (safeContacts) {
             await this.contactRepo.delete({ customer: { id } });
-            customer.contacts = contacts.map((c: any) => this.contactRepo.create(c) as unknown as CustomerContact);
+            customer.contacts = safeContacts.map((c) => this.contactRepo.create(c) as unknown as CustomerContact);
         }
 
         // --- VALIDATION: potential_value > 0 khi chuyển sang QUALIFIED ---
@@ -554,47 +540,90 @@ export class CustomersService {
         type: CreditTransactionType,
         note?: string,
         refCode?: string,
-        manager?: EntityManager,
+        input?: EntityManager | {
+            salesOrderId?: number | null;
+            transactionId?: number | null;
+            reversedCreditId?: number | null;
+            idempotencyKey?: string | null;
+            createdBy?: string | null;
+            manager?: EntityManager;
+        },
     ) {
-        const numericAmount = Math.round((Number(amount || 0) + Number.EPSILON) * 100) / 100;
+        const isManager = (value: typeof input): value is EntityManager =>
+            typeof (value as EntityManager | undefined)?.getRepository === 'function';
+        const options = isManager(input) ? { manager: input } : input;
+        const roundCurrency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+        const numericAmount = roundCurrency(Number(amount));
         if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-            throw new BadRequestException('Số tiền credit phải lớn hơn 0');
+            throw new BadRequestException('Số tiền Credit phải lớn hơn 0');
         }
 
-        const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
-        const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo;
+        const run = async (manager?: EntityManager) => {
+            const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
+            const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo;
 
-        const customer = await customerRepo.findOne({
-            where: { id: customerId },
-            ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
-        });
-        if (!customer) throw new NotFoundException('Customer not found');
+            const customer = await customerRepo.findOne({
+                where: { id: Number(customerId) },
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+            });
+            if (!customer) throw new NotFoundException('Customer not found');
 
-        const credit = creditRepo.create({
-            customer_id: customerId,
-            type,
-            amount: numericAmount,
-            note,
-            reference_code: refCode
-        });
+            const idempotencyKey = options?.idempotencyKey ? String(options.idempotencyKey).trim() : null;
+            if (idempotencyKey) {
+                const existing = await creditRepo.findOne({
+                    where: { customer_id: customer.id, idempotency_key: idempotencyKey },
+                });
+                if (existing) return existing;
+            }
 
-        const savedCredit = await creditRepo.save(credit);
+            const currentBalance = Number(customer.credit_balance || 0);
+            if (
+                (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) &&
+                currentBalance < numericAmount - 0.001
+            ) {
+                throw new BadRequestException(
+                    `Số dư Credit hiện tại (${currentBalance.toLocaleString()}đ) không đủ để thực hiện giao dịch ${numericAmount.toLocaleString()}đ`,
+                );
+            }
 
-        // Update balance
-        if (type === CreditTransactionType.ADD) {
-            customer.credit_balance = Math.round(((Number(customer.credit_balance || 0) + numericAmount) + Number.EPSILON) * 100) / 100;
-        } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
-            customer.credit_balance = Math.round(((Number(customer.credit_balance || 0) - numericAmount) + Number.EPSILON) * 100) / 100;
+            const credit = creditRepo.create({
+                customer_id: customer.id,
+                type,
+                amount: numericAmount,
+                note,
+                reference_code: refCode,
+                sales_order_id: options?.salesOrderId ?? null,
+                transaction_id: options?.transactionId ?? null,
+                reversed_credit_id: options?.reversedCreditId ?? null,
+                idempotency_key: idempotencyKey,
+                created_by: options?.createdBy ?? null,
+            });
+
+            const savedCredit = await creditRepo.save(credit);
+
+            if (type === CreditTransactionType.ADD) {
+                customer.credit_balance = roundCurrency(currentBalance + numericAmount);
+            } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
+                customer.credit_balance = roundCurrency(Math.max(0, currentBalance - numericAmount));
+            }
+
+            await customerRepo.save(customer);
+            return savedCredit;
+        };
+
+        if (options?.manager) {
+            return run(options.manager);
         }
-
-        await customerRepo.save(customer);
-        return savedCredit;
+        if (typeof this.customerRepo?.manager?.transaction === 'function') {
+            return this.customerRepo.manager.transaction((manager) => run(manager));
+        }
+        return run(undefined);
     }
 
     async getCreditHistory(customerId: number) {
         return this.creditRepo.find({ 
             where: { customer_id: customerId },
-            order: { created_at: 'DESC' }
+            order: { created_at: 'DESC', id: 'DESC' }
         });
     }
 
@@ -616,32 +645,21 @@ export class CustomersService {
         const orderIds = allOrders.map(o => o.id);
         const orderCodes = allOrders.map(o => o.order_code).filter(Boolean);
 
-        let payments: Transaction[] = [];
+        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
         if (orderCodes.length > 0) {
             try {
-                payments = await this.transRepo.createQueryBuilder('t')
-                    .where('t.reference_code IN (:...orderCodes)', { orderCodes })
-                    .andWhere('t.status = :status', { status: 'COMPLETED' })
-                    .getMany();
+                paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
             } catch (e) {
-                payments = [];
+                paymentMap = new Map();
             }
         }
-
-        const paymentMap = new Map<string, number>();
-        payments.forEach(p => {
-            if (p.type === 'INCOME') {
-                const current = paymentMap.get(p.reference_code) || 0;
-                paymentMap.set(p.reference_code, current + Number(p.amount || 0));
-            }
-        });
 
         // Tally products purchased
         const productStatsMap = new Map<string, { product_id: number; name: string; sku: string; quantity: number; subtotal: number }>();
 
         allOrders.forEach(o => {
             const totalAmount = Number(o.total_amount || 0);
-            const paidAmount = paymentMap.get(o.order_code) || 0;
+            const paidAmount = paymentMap.get(o.order_code)?.paid_amount || 0;
             const remainingDebt = Math.max(0, totalAmount - paidAmount);
 
             const enrichedOrder = {

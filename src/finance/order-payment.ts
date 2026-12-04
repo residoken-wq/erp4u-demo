@@ -1,0 +1,128 @@
+import { In, Raw, Repository } from 'typeorm';
+import { PaymentStatus } from '../sales/payment-status';
+import { Transaction } from './transaction.entity';
+
+export interface SafePortalPaymentDto {
+    id: number;
+    date: string;
+    created_at: Date;
+    type: 'INCOME' | 'EXPENSE';
+    payment_kind: 'DEPOSIT' | 'FINAL' | 'PAYMENT' | 'REFUND';
+    status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
+    amount: number;
+}
+
+type PortalPaymentSource = Partial<Transaction> & Partial<Pick<SafePortalPaymentDto, 'payment_kind'>>;
+
+function getPortalPaymentKind(payment: PortalPaymentSource): SafePortalPaymentDto['payment_kind'] {
+    if (payment.type === 'EXPENSE') return 'REFUND';
+    if (payment.description?.startsWith('[ĐẶT CỌC]')) return 'DEPOSIT';
+    if (payment.description?.startsWith('[TẤT TOÁN]')) return 'FINAL';
+    // An already projected portal payment carries its classification without the original description.
+    if (payment.payment_kind === 'DEPOSIT' || payment.payment_kind === 'FINAL') {
+        return payment.payment_kind;
+    }
+    return 'PAYMENT';
+}
+
+export function toSafePortalPaymentDto(payment: PortalPaymentSource): SafePortalPaymentDto {
+    return {
+        id: payment.id as number,
+        date: payment.date as string,
+        created_at: payment.created_at as Date,
+        type: payment.type as 'INCOME' | 'EXPENSE',
+        payment_kind: getPortalPaymentKind(payment),
+        status: payment.status as 'DRAFT' | 'COMPLETED' | 'CANCELLED',
+        amount: Number(payment.amount || 0),
+    };
+}
+
+export function receiptCodes(payment: Partial<Transaction>): string[] {
+    return [...new Set([
+        payment.reference_code,
+        ...(Array.isArray(payment.allocations) ? payment.allocations.map(split => split?.refCode) : []),
+    ].filter(Boolean))];
+}
+
+export function getOrderAllocatedCents(payment: Partial<Transaction>, code: string): number {
+    if (!code) return 0;
+    const allocations = Array.isArray(payment.allocations) ? payment.allocations : [];
+    if (allocations.length > 0) {
+        const splits = allocations.filter(split => split?.refCode === code);
+        if (!splits.length) return 0;
+        return splits.reduce((sum, split) => sum + Math.round(Number(split?.amount || 0) * 100), 0);
+    }
+    return payment.reference_code === code ? Math.round(Number(payment.amount || 0) * 100) : 0;
+}
+
+export function getOrderAllocatedAmount(payment: Partial<Transaction>, code: string): number {
+    return getOrderAllocatedCents(payment, code) / 100;
+}
+
+export function isOrderRefundTransaction(payment: Partial<Transaction>): boolean {
+    return payment.type === 'EXPENSE' && String(payment.reference_type || '').toUpperCase() === 'SALES_REFUND';
+}
+
+export function summarizeOrderPayments(payments: Partial<Transaction>[], code: string) {
+    let paidCents = 0;
+    let deposit_date: string | null = null;
+    for (const payment of payments) {
+        if (payment.status && payment.status !== 'COMPLETED') continue;
+        const cents = getOrderAllocatedCents(payment, code);
+        if (cents === 0) continue;
+
+        if (!payment.type || payment.type === 'INCOME') {
+            paidCents += cents;
+            if (cents > 0) {
+                deposit_date ??= payment.date ?? null;
+            }
+        } else if (isOrderRefundTransaction(payment)) {
+            paidCents -= cents;
+        }
+    }
+    return { paid_amount: Math.max(0, paidCents) / 100, deposit_date };
+}
+
+export function paymentStatus(paid: number, total: number) {
+    if (total > 0 && paid >= total) return PaymentStatus.PAID;
+    return paid > 0 ? PaymentStatus.PARTIAL_PAID : PaymentStatus.UNPAID;
+}
+
+export function findOrderPayments(repo: Repository<Transaction>, codes: string[]) {
+    const allocationsMatch = Raw(
+        column => "jsonb_path_query_array(" + column + ", '$[*].refCode') ?| CAST(:orderCodes AS text[])",
+        { orderCodes: codes },
+    );
+    return repo.find({
+        where: [
+            { type: 'INCOME', status: 'COMPLETED', reference_code: In(codes) },
+            { type: 'INCOME', status: 'COMPLETED', allocations: allocationsMatch },
+            { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', reference_code: In(codes) },
+            { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', allocations: allocationsMatch },
+        ],
+        order: { date: 'ASC', id: 'ASC' },
+    });
+}
+
+export async function loadOrderPaymentSummaryMap(
+    repo: Repository<Transaction>,
+    codes: string[],
+): Promise<Map<string, { paid_amount: number; deposit_date: string | null }>> {
+    const cleanCodes = [...new Set(codes.filter(Boolean))];
+    const map = new Map<string, { paid_amount: number; deposit_date: string | null }>();
+    if (cleanCodes.length === 0) return map;
+
+    const receipts = await findOrderPayments(repo, cleanCodes);
+    const byCode = new Map<string, Transaction[]>();
+    for (const receipt of receipts) {
+        for (const code of receiptCodes(receipt)) {
+            const list = byCode.get(code) ?? [];
+            list.push(receipt);
+            byCode.set(code, list);
+        }
+    }
+    for (const code of cleanCodes) {
+        map.set(code, summarizeOrderPayments(byCode.get(code) ?? [], code));
+    }
+    return map;
+}

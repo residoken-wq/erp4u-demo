@@ -1,5 +1,6 @@
 import { Controller, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
+import { WarehousesService } from './warehouses.service';
 import { CreateInventoryDto } from './create-inventory.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -32,6 +33,7 @@ export class InventoryController {
     @Optional()
     @Inject(forwardRef(() => SalesReturnService))
     private readonly salesReturnService?: SalesReturnService,
+    @Optional() private readonly warehousesService?: WarehousesService,
   ) { }
 
   @Perm('INVENTORY', 'view')
@@ -50,6 +52,10 @@ export class InventoryController {
   @RequirePermission('INVENTORY', 'can_create')
   @UsePipes(new ValidationPipe())
   async adjust(@Body() dto: CreateInventoryDto, @Req() req: any) {
+    if (this.warehousesService) {
+      const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse);
+      this.warehousesService.assertWarehouseAllowsItemType(wh, dto.itemType);
+    }
     return this.inventoryService.adjustStock(
       dto.type,
       dto.itemType,
@@ -74,6 +80,14 @@ export class InventoryController {
   @Perm('INVENTORY', 'create')
   @Post('transfer')
   async transfer(@Body() body: any, @Req() req: any) {
+    if (body?.itemType !== 'PRODUCT' && body?.itemType !== 'MATERIAL') {
+      throw new BadRequestException('itemType phải là PRODUCT hoặc MATERIAL');
+    }
+    if (this.warehousesService) {
+      await this.warehousesService.assertActiveWarehouse(body.fromWh);
+      const toWh = await this.warehousesService.assertActiveWarehouse(body.toWh);
+      this.warehousesService.assertWarehouseAllowsItemType(toWh, body.itemType);
+    }
     return this.inventoryService.transferStock(
       body.itemType, body.itemId, body.quantity,
       body.fromWh, body.toWh, body.note,

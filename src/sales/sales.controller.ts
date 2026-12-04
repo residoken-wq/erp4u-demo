@@ -178,13 +178,20 @@ export class SalesController {
     @Put('delivery/:deliveryId')
     updateDelivery(@Param('deliveryId') deliveryId: number, @Body() b: any) { return this.s.updateDelivery(deliveryId, b); }
 
-    @Perm('SALES', 'view')
+    @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get(':code/payments')
     getPayments(@Param('code') code: string) { return this.s.getPaymentHistory(code); }
 
-    @Perm('SALES', 'view')
+    @Perm('FINANCE', 'view')
+    @RequirePermission('FINANCE', 'can_view')
     @Get(':code/payment-history')
     getPaymentHistory(@Param('code') code: string) { return this.s.getPaymentHistory(code); }
+
+    @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
+    @Get(':code/payment-summary')
+    getPaymentSummary(@Param('code') code: string) { return this.s.getPaymentSummary(code); }
 
     // --- EASYINVOICE APIS ---
     @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
@@ -302,6 +309,13 @@ export class SalesController {
     @RequirePermission('SALES', 'can_update')
     update(@Param('id') id: number, @Body() b: any) {
         return this.s.update(Number(id), b);
+    }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/confirm')
+    confirmOrder(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+        return this.s.confirmOrder(id, req.user);
     }
     // ------------------------------------------
 

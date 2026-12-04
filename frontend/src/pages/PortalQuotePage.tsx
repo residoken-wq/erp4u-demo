@@ -17,6 +17,44 @@ import 'react-quill/dist/quill.snow.css';
 
 const { Title, Text } = Typography;
 
+const portalPaymentLabels = {
+    DEPOSIT: { text: 'Đặt cọc', color: 'orange' },
+    FINAL: { text: 'Tất toán', color: 'purple' },
+    PAYMENT: { text: 'Thanh toán', color: 'blue' },
+    REFUND: { text: 'Hoàn tiền', color: 'red' },
+};
+
+interface PortalPayment {
+    date: string;
+    created_at: string;
+    amount: number;
+    type: 'INCOME' | 'EXPENSE';
+    payment_kind?: keyof typeof portalPaymentLabels;
+    status: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
+}
+
+function isPortalRefund(payment: PortalPayment) {
+    return payment.payment_kind === 'REFUND' || payment.type === 'EXPENSE';
+}
+
+function renderPortalPaymentKind(payment: PortalPayment) {
+    const kind = isPortalRefund(payment) ? 'REFUND' : payment.payment_kind ?? 'PAYMENT';
+    const { text, color } = portalPaymentLabels[kind];
+    return <Tag color={color}>{text}</Tag>;
+}
+
+function renderPortalPaymentStatus(payment: PortalPayment) {
+    if (payment.status === 'DRAFT') return <Tag color="warning">Chờ thanh toán</Tag>;
+    if (payment.status === 'CANCELLED') return <Tag color="default">Đã hủy</Tag>;
+    if (isPortalRefund(payment)) return <Tag color="red">Đã hoàn</Tag>;
+    return <Tag color="success">Đã thu</Tag>;
+}
+
+function portalPaymentAmountColor(payment: PortalPayment) {
+    if (payment.status === 'DRAFT') return '#faad14';
+    return isPortalRefund(payment) ? 'red' : '#389e0d';
+}
+
 // --- CSS FOR PRINT (fallback for Ctrl+P on portal page) ---
 const printStyles = `
 @media print {
@@ -1808,33 +1846,17 @@ const PortalQuotePage: React.FC = () => {
 
                             {data.payments && data.payments.length > 0 ? (
                                 isMobile ? (
-                                    <List dataSource={data.payments} renderItem={(r: any) => {
-                                        let text = r.type === 'INCOME' ? 'Thanh toán' : 'Hoàn tiền';
-                                        let color = r.type === 'INCOME' ? 'blue' : 'red';
-                                        let desc = r.description || '';
-                                        const match = desc.match(/^\[(.*?)\]/);
-                                        if (match) {
-                                            text = match[1];
-                                            desc = desc.replace(match[0], '').trim();
-                                            if (match[1].includes('ĐẶT CỌC')) color = 'orange';
-                                            if (match[1].includes('TẤT TOÁN')) color = 'purple';
-                                            if (match[1].includes('THANH TOÁN')) color = 'blue';
-                                        }
+                                    <List dataSource={data.payments} renderItem={(r: PortalPayment) => {
                                         return (
                                             <div style={{ padding: '10px 0', borderBottom: '1px dashed #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                                 <div>
                                                     <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>{dayjs(r.date || r.created_at).format('DD/MM/YYYY')}</div>
                                                     <Space size={4} wrap>
-                                                        <Tag color={color}>{text}</Tag>
-                                                        {r.status === 'DRAFT' ? (
-                                                            <Tag color="warning">Chờ thanh toán</Tag>
-                                                        ) : (
-                                                            <Tag color="success">Đã thu</Tag>
-                                                        )}
+                                                        {renderPortalPaymentKind(r)}
+                                                        {renderPortalPaymentStatus(r)}
                                                     </Space>
-                                                    {desc && <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>{desc}</div>}
                                                 </div>
-                                                <div style={{ fontWeight: 700, fontSize: 14, color: r.status === 'DRAFT' ? '#faad14' : '#389e0d' }}>
+                                                <div style={{ fontWeight: 700, fontSize: 14, color: portalPaymentAmountColor(r) }}>
                                                     {Number(r.amount).toLocaleString()}đ
                                                 </div>
                                             </div>
@@ -1854,47 +1876,19 @@ const PortalQuotePage: React.FC = () => {
                                             },
                                             {
                                                 title: 'Loại',
-                                                render: (r: any) => {
-                                                    let text = r.type === 'INCOME' ? 'Thanh toán' : 'Hoàn tiền';
-                                                    let color = r.type === 'INCOME' ? 'blue' : 'red';
-                                                    let desc = r.description || '';
-
-                                                    const match = desc.match(/^\[(.*?)\]/);
-                                                    if (match) {
-                                                        text = match[1];
-                                                        desc = desc.replace(match[0], '').trim();
-                                                        if (match[1].includes('ĐẶT CỌC')) color = 'orange';
-                                                        if (match[1].includes('TẤT TOÁN')) color = 'purple';
-                                                        if (match[1].includes('THANH TOÁN')) color = 'blue';
-                                                    }
-
-                                                    return (
-                                                        <div>
-                                                            <Tag color={color}>{text}</Tag>
-                                                            {desc && <div style={{ fontSize: 11, color: '#888', marginTop: 3 }}>{desc}</div>}
-                                                        </div>
-                                                    );
-                                                }
+                                                render: (_, payment: PortalPayment) => renderPortalPaymentKind(payment),
                                             },
                                             {
                                                 title: 'Trạng thái',
                                                 width: 130,
-                                                render: (r: any) => {
-                                                    if (r.status === 'DRAFT') {
-                                                        return <Tag color="warning">Chờ thanh toán</Tag>;
-                                                    }
-                                                    if (r.status === 'CANCELLED') {
-                                                        return <Tag color="default">Đã hủy</Tag>;
-                                                    }
-                                                    return <Tag color="success">Đã thu</Tag>;
-                                                }
+                                                render: (_, payment: PortalPayment) => renderPortalPaymentStatus(payment),
                                             },
                                             { 
                                                 title: 'Số tiền', 
                                                 align: 'right' as const, 
                                                 width: 120,
-                                                render: (r: any) => (
-                                                    <b style={{ color: r.status === 'DRAFT' ? '#faad14' : (r.type === 'EXPENSE' ? 'red' : '#389e0d') }}>
+                                                render: (r: PortalPayment) => (
+                                                    <b style={{ color: portalPaymentAmountColor(r) }}>
                                                         {Number(r.amount).toLocaleString()}
                                                     </b>
                                                 ) 

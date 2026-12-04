@@ -43,6 +43,7 @@ export interface DeliveryExportLineInput {
   soldQuantity: number;
   productId: number;
   soldUnitCost: number;
+  lineAllocations?: Array<{ salesOrderItemId: number | null; soldQuantity: number }>;
   components: ExportComponentSnapshotInput[];
 }
 
@@ -286,30 +287,18 @@ export class SalesReturnSourceService {
     return fallback;
   }
 
-  async recordDeliveryExport(
-    manager: EntityManager,
-    input: RecordDeliveryExportInput,
-  ): Promise<SalesIssueAllocation[]> {
-    const allocRepo = this.getRepo(SalesIssueAllocation, this.allocationRepo, manager);
-    const soItemRepo = this.getRepo(SalesOrderItem, this.orderItemRepo, manager);
-
-    const orderItems = await soItemRepo.find({
-      where: { order_id: input.orderId },
-      order: { position: 'ASC', id: 'ASC' },
-    });
-
-    const existingAllocs = await allocRepo.find({
-      where: { sales_order_id: input.orderId },
-      order: { id: 'ASC' },
-    });
-
+  private summarizeExistingAllocations(existingAllocs: readonly SalesIssueAllocation[]) {
     const allocatedBySoItemId = new Map<number, number>();
     const seenGroupsBySoItem = new Map<number, Set<string>>();
     const existingKeys = new Set<string>();
+    const allocatedDeliveryIds = new Set<number>();
 
     for (const alloc of existingAllocs) {
       existingKeys.add(alloc.allocation_key);
       if (alloc.sales_order_item_id) {
+        if (alloc.sales_delivery_id) {
+          allocatedDeliveryIds.add(alloc.sales_delivery_id);
+        }
         const gKey = alloc.issue_group_key || `ALLOC:${alloc.id}`;
         let groupSet = seenGroupsBySoItem.get(alloc.sales_order_item_id);
         if (!groupSet) {
@@ -326,6 +315,103 @@ export class SalesReturnSourceService {
       }
     }
 
+    return { allocatedBySoItemId, existingKeys, allocatedDeliveryIds };
+  }
+
+  private applyUnallocatedDeliveriesToOrderItems<T extends { id?: number; sku: string; quantity: number }>(
+    orderItems: readonly T[],
+    priorExports: readonly { id?: number; items?: readonly { sku: string; quantity: number }[] }[],
+    allocatedBySoItemId: Map<number, number>,
+    allocatedDeliveryIds: ReadonlySet<number>,
+  ): Map<T, number> {
+    const unallocatedExportedBySku = new Map<string, number>();
+    for (const delivery of priorExports) {
+      if (delivery.id !== undefined && allocatedDeliveryIds.has(delivery.id)) {
+        continue;
+      }
+      for (const item of delivery.items || []) {
+        unallocatedExportedBySku.set(
+          item.sku,
+          round2((unallocatedExportedBySku.get(item.sku) ?? 0) + Number(item.quantity || 0)),
+        );
+      }
+    }
+
+    const openByLine = new Map<T, number>();
+    for (const line of orderItems) {
+      const alreadyAllocated = line.id !== undefined ? (allocatedBySoItemId.get(line.id) ?? 0) : 0;
+      const remainingBeforeLegacy = round2(Math.max(0, Number(line.quantity || 0) - alreadyAllocated));
+      const legacyExported = unallocatedExportedBySku.get(line.sku) ?? 0;
+      const consumedByLegacy = round2(Math.min(remainingBeforeLegacy, legacyExported));
+      openByLine.set(line, round2(Math.max(0, remainingBeforeLegacy - consumedByLegacy)));
+      unallocatedExportedBySku.set(line.sku, round2(Math.max(0, legacyExported - consumedByLegacy)));
+      if (line.id !== undefined && consumedByLegacy > 0) {
+        allocatedBySoItemId.set(line.id, round2(alreadyAllocated + consumedByLegacy));
+      }
+    }
+    return openByLine;
+  }
+
+  async getOpenDeliveryQuantities<T extends { id?: number; sku: string; quantity: number }>(
+    manager: EntityManager,
+    orderId: number,
+    orderItems: readonly T[],
+    priorExports: readonly { id?: number; items?: readonly { sku: string; quantity: number }[] }[],
+  ): Promise<Map<T, number>> {
+    const allocRepo = this.getRepo(SalesIssueAllocation, this.allocationRepo, manager);
+    const existingAllocs = await allocRepo.find({
+      where: { sales_order_id: orderId },
+      order: { id: 'ASC' },
+    });
+    const { allocatedBySoItemId, allocatedDeliveryIds } = this.summarizeExistingAllocations(existingAllocs);
+    return this.applyUnallocatedDeliveriesToOrderItems(
+      orderItems,
+      priorExports,
+      allocatedBySoItemId,
+      allocatedDeliveryIds,
+    );
+  }
+
+  async recordDeliveryExport(
+    manager: EntityManager,
+    input: RecordDeliveryExportInput,
+  ): Promise<SalesIssueAllocation[]> {
+    const allocRepo = this.getRepo(SalesIssueAllocation, this.allocationRepo, manager);
+    const soItemRepo = this.getRepo(SalesOrderItem, this.orderItemRepo, manager);
+    const deliveryRepo = this.getRepo(SalesDelivery, this.deliveryRepo, manager);
+
+    const orderItems = await soItemRepo.find({
+      where: { order_id: input.orderId },
+      order: { position: 'ASC', id: 'ASC' },
+    });
+
+    const existingAllocs = await allocRepo.find({
+      where: { sales_order_id: input.orderId },
+      order: { id: 'ASC' },
+    });
+
+    const { allocatedBySoItemId, existingKeys, allocatedDeliveryIds } =
+      this.summarizeExistingAllocations(existingAllocs);
+
+    const hasExplicitLineAllocations = input.lines.every(
+      (line) => !line || Number(line.soldQuantity) <= 0 || !line.components?.length || Array.isArray(line.lineAllocations),
+    );
+    if (!hasExplicitLineAllocations && deliveryRepo) {
+      const priorDeliveries = await deliveryRepo.find({
+        where: {
+          order_id: input.orderId,
+          status: In([...EXPORTED_DELIVERY_STATUSES]),
+        },
+        relations: ['items'],
+      });
+      this.applyUnallocatedDeliveriesToOrderItems(
+        orderItems,
+        priorDeliveries.filter((d) => d.id !== input.deliveryId),
+        allocatedBySoItemId,
+        allocatedDeliveryIds,
+      );
+    }
+
     const toCreate: SalesIssueAllocation[] = [];
 
     for (let lineIdx = 0; lineIdx < input.lines.length; lineIdx++) {
@@ -335,11 +421,27 @@ export class SalesReturnSourceService {
       }
 
       const matchingSoItems = orderItems.filter((oi) => oi.sku === line.sku);
-      const slices = this.allocateDeliveryQuantityToOrderItems(
-        Number(line.soldQuantity),
-        matchingSoItems,
-        allocatedBySoItemId,
-      );
+      let slices: Array<{ salesOrderItemId: number | null; soldQuantity: number }>;
+      if (line.lineAllocations && line.lineAllocations.length > 0) {
+        slices = line.lineAllocations
+          .filter((s) => round2(Number(s.soldQuantity || 0)) > 0)
+          .map((s) => {
+            const q = round2(Number(s.soldQuantity));
+            if (s.salesOrderItemId !== null && s.salesOrderItemId !== undefined) {
+              allocatedBySoItemId.set(
+                s.salesOrderItemId,
+                round2((allocatedBySoItemId.get(s.salesOrderItemId) || 0) + q),
+              );
+            }
+            return { salesOrderItemId: s.salesOrderItemId ?? null, soldQuantity: q };
+          });
+      } else {
+        slices = this.allocateDeliveryQuantityToOrderItems(
+          Number(line.soldQuantity),
+          matchingSoItems,
+          allocatedBySoItemId,
+        );
+      }
 
       const lineTotalCost = round2(Number(line.soldQuantity) * Number(line.soldUnitCost || 0));
       const sliceCosts = allocateCostProportionally(

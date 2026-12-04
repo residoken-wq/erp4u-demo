@@ -12,7 +12,7 @@ import {
     PlusOutlined, DeleteOutlined, BankOutlined,
     FileTextOutlined, PieChartOutlined, ReloadOutlined, EditOutlined, CloseOutlined, SearchOutlined,
     LineChartOutlined, EyeOutlined, DollarOutlined, SwapOutlined,
-    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, RollbackOutlined
+    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, RollbackOutlined, LockOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
@@ -21,6 +21,11 @@ import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
 import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
+import CashLedgerTab from '../components/finance/CashLedgerTab';
+import CashAccountsAndAllocationTab from '../components/finance/CashAccountsAndAllocationTab';
+import AccountingPeriodsTab from '../components/finance/AccountingPeriodsTab';
+import CashAccountSelect from '../components/finance/CashAccountSelect';
+import { isCashFlowReferenceType, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
@@ -46,6 +51,9 @@ const FinancePage: React.FC = () => {
     const [suppliers, setSuppliers] = useState<any[]>([]); // <--- New State
     const [projects, setProjects] = useState<any[]>([]); 
     const [salesOrders, setSalesOrders] = useState<any[]>([]); 
+    const [cashAccounts, setCashAccounts] = useState<any[]>([]);
+    const [unclassifiedCount, setUnclassifiedCount] = useState<number>(0);
+    const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
     const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
 
     const [isAiScanModalOpen, setIsAiScanModalOpen] = useState(false);
@@ -127,7 +135,7 @@ const FinancePage: React.FC = () => {
         setLoading(true);
         try {
             const monthStr = filterMonth.format('YYYY-MM');
-            const [resTrans, resCat, resSum, resCust, resSup, resProj, resSO, resRet, resPurRet] = await Promise.all([
+            const [resTrans, resCat, resSum, resCust, resSup, resProj, resSO, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
                 api.get(`/finance/transactions?month=${monthStr}`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
@@ -136,7 +144,9 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 api.get(`/sales`).catch(() => ({ data: [] })),
                 api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] })),
-                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`).catch(() => ({ data: [] }))
+                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`).catch(() => ({ data: [] })),
+                api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
+                api.get(`/finance/cash-accounts/unclassified`).catch(() => ({ data: { total: 0 } })),
             ]);
             setTransactions(Array.isArray(resTrans.data) ? resTrans.data : []);
             setCategories(Array.isArray(resCat.data) ? resCat.data : []);
@@ -147,6 +157,9 @@ const FinancePage: React.FC = () => {
             setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             setPendingReturnCount(Array.isArray(resRet.data) ? resRet.data.length : 0);
             setPendingPurchaseReturnCount(Array.isArray(resPurRet.data) ? resPurRet.data.length : 0);
+            setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
+            setUnclassifiedCount(Number(resUnclass.data?.total || 0));
+            setLedgerRefreshKey(k => k + 1);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
@@ -223,7 +236,7 @@ const FinancePage: React.FC = () => {
             setEditingTransaction(null);
             formTrans.resetFields();
             fetchData();
-        } catch (e) { message.error('Lỗi lưu'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi lưu'); }
     };
 
     const handleEditTransaction = (record: any) => {
@@ -239,6 +252,16 @@ const FinancePage: React.FC = () => {
 
         const supId = record.supplier_id || record.supplier?.id;
         const catId = record.category_id || record.category?.id;
+        const isCashFlow = isCashFlowReferenceType(record.reference_type);
+        const isUnclassifiedAcc =
+            !record.cash_account_id ||
+            record.cash_account?.type === 'UNCLASSIFIED' ||
+            record.cash_account?.is_system;
+        const accId = !isCashFlow
+            ? undefined
+            : isUnclassifiedAcc
+                ? pickDefaultCashAccountId(cashAccounts)
+                : (record.cash_account_id || record.cash_account?.id);
 
         let refCodes: string[] = [];
         if (record.reference_code) {
@@ -254,6 +277,7 @@ const FinancePage: React.FC = () => {
             reference_code: refCodes,
             date: dayjs(record.date),
             category_id: catId,
+            cash_account_id: accId,
             customer_id: custId,
             supplier_id: supId,
             is_retail: !custId && record.type === 'INCOME',
@@ -311,15 +335,22 @@ const FinancePage: React.FC = () => {
             message.success('Đã hạch toán');
             setIsAccountingModalOpen(false);
             fetchData(); // Refresh list
-        } catch (e) { message.error('Lỗi hạch toán'); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi hạch toán'); }
     };
     // -------------------------------------------------------
 
     const handleOpenApprove = (record: any) => {
         setApprovingTrans(record);
+        const isUnclassifiedAcc =
+            !record.cash_account_id ||
+            record.cash_account?.type === 'UNCLASSIFIED' ||
+            record.cash_account?.is_system;
         formApprove.setFieldsValue({
             date: dayjs(),
             paymentMethod: 'TIỀN MẶT',
+            cash_account_id: isUnclassifiedAcc
+                ? pickDefaultCashAccountId(cashAccounts)
+                : record.cash_account_id,
             note: '',
             accountingInvoiceCode: record.accounting_invoice_code || '',
         });
@@ -332,6 +363,7 @@ const FinancePage: React.FC = () => {
             const res = await api.put(`/finance/transactions/${approvingTrans.id}/approve`, {
                 date: values.date?.format('YYYY-MM-DD'),
                 paymentMethod: values.paymentMethod,
+                cash_account_id: values.cash_account_id,
                 note: values.note,
                 accountingInvoiceCode: values.accountingInvoiceCode,
             });
@@ -356,7 +388,7 @@ const FinancePage: React.FC = () => {
 
     const handleDelete = async (endpoint: string, id: number) => {
         try { await api.delete(`/finance/${endpoint}/${id}`); message.success('Đã xóa'); fetchData(); }
-        catch (e) { message.error('Không thể xóa (có thể đang có dữ liệu liên quan)'); }
+        catch (e: any) { message.error(e?.response?.data?.message || 'Không thể xóa (có thể đang có dữ liệu liên quan)'); }
     };
 
     // --- CUSTOMER & REFERENCE HELPERS ---
@@ -473,6 +505,31 @@ const FinancePage: React.FC = () => {
                         {isLogistic && <TruckOutlined style={{ marginRight: 4 }} />}
                         {c ? c.name : (isLogistic ? 'Chi phí Vận chuyển' : 'Khác')}
                     </Tag>
+                );
+            }
+        },
+        {
+            title: 'Quỹ / Tài khoản', dataIndex: 'cash_account', width: 170,
+            render: (acc: any, r: any) => {
+                if (!isCashFlowReferenceType(r?.reference_type)) {
+                    return (
+                        <Tooltip title="Bút toán hạch toán không phát sinh dòng tiền (không vào sổ quỹ)">
+                            <Tag color="default">Không dùng tiền</Tag>
+                        </Tooltip>
+                    );
+                }
+                if (!acc || acc.type === 'UNCLASSIFIED' || acc.is_system) {
+                    return <Tag color="orange">Chưa phân loại</Tag>;
+                }
+                return (
+                    <div>
+                        <Tag color={acc.type === 'BANK' ? 'blue' : 'green'} style={{ margin: 0 }}>
+                            {acc.name}
+                        </Tag>
+                        {acc.account_number_masked && (
+                            <div style={{ fontSize: 11, color: '#888' }}>{acc.account_number_masked}</div>
+                        )}
+                    </div>
                 );
             }
         },
@@ -876,7 +933,7 @@ const FinancePage: React.FC = () => {
                         children: (
                             <>
                                 <div style={{ marginBottom: 16, textAlign: 'right' }}>
-                                    {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { formTrans.resetFields(); formTrans.setFieldsValue({ type: 'INCOME' }); setIsTransModalOpen(true) }}>Tạo Phiếu Thu</Button>}
+                                    {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { formTrans.resetFields(); formTrans.setFieldsValue({ type: 'INCOME', cash_account_id: pickDefaultCashAccountId(cashAccounts) }); setIsTransModalOpen(true) }}>Tạo Phiếu Thu</Button>}
                                 </div>
                                 <Table
                                     dataSource={filteredTransactions.filter(t => t.type === 'INCOME')}
@@ -977,7 +1034,7 @@ const FinancePage: React.FC = () => {
                                                 type="primary" 
                                                 danger 
                                                 icon={<PlusOutlined />} 
-                                                onClick={() => { formTrans.resetFields(); formTrans.setFieldsValue({ type: 'EXPENSE' }); setIsTransModalOpen(true) }}
+                                                onClick={() => { formTrans.resetFields(); formTrans.setFieldsValue({ type: 'EXPENSE', cash_account_id: pickDefaultCashAccountId(cashAccounts) }); setIsTransModalOpen(true) }}
                                             >
                                                 Tạo Phiếu Chi
                                             </Button>
@@ -1440,11 +1497,49 @@ const FinancePage: React.FC = () => {
                         children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
-                    ...(hasPerm('FINANCE') ? [{
-                        key: 'CASHFLOW',
-                        label: <span><LineChartOutlined /> Dòng tiền</span>,
-                        children: <CashFlowDashboard />
-                    }] : [])
+                    ...(hasPerm('FINANCE') ? [
+                        {
+                            key: 'LEDGER',
+                            label: <span><BankOutlined /> Sổ quỹ</span>,
+                            children: <CashLedgerTab accounts={cashAccounts} refreshKey={ledgerRefreshKey} />
+                        },
+                        {
+                            key: 'CASH_ACCOUNTS',
+                            label: (
+                                <span>
+                                    <WalletOutlined /> Quỹ & Phân bổ
+                                    {unclassifiedCount > 0 && (
+                                        <Badge count={unclassifiedCount} style={{ marginLeft: 6, backgroundColor: '#fa8c16' }} />
+                                    )}
+                                </span>
+                            ),
+                            children: (
+                                <CashAccountsAndAllocationTab
+                                    canCreate={canCreate}
+                                    canUpdate={canUpdate}
+                                    canDelete={canDelete}
+                                    onChanged={fetchData}
+                                />
+                            )
+                        },
+                        {
+                            key: 'PERIODS',
+                            label: <span><LockOutlined /> Đối chiếu & Khóa kỳ</span>,
+                            children: (
+                                <AccountingPeriodsTab
+                                    canUpdate={canUpdate}
+                                    canDelete={canDelete}
+                                    refreshKey={ledgerRefreshKey}
+                                    onChanged={fetchData}
+                                />
+                            )
+                        },
+                        {
+                            key: 'CASHFLOW',
+                            label: <span><LineChartOutlined /> Dòng tiền</span>,
+                            children: <CashFlowDashboard />
+                        }
+                    ] : [])
                 ]} />
             </Card>
 
@@ -1545,6 +1640,24 @@ const FinancePage: React.FC = () => {
                             </Form.Item>
                         </Col>
                     </Row>
+
+                    {(!editingTransaction || isCashFlowReferenceType(editingTransaction.reference_type)) ? (
+                        <Form.Item
+                            name="cash_account_id"
+                            label="Quỹ / Tài khoản"
+                            rules={[{ required: true, message: 'Vui lòng chọn quỹ/tài khoản' }]}
+                        >
+                            <CashAccountSelect
+                                accounts={cashAccounts}
+                                autoSelectDefault={!editingTransaction}
+                                disabled={Boolean(editingTransaction?.is_accounting)}
+                            />
+                        </Form.Item>
+                    ) : (
+                        <Form.Item label="Quỹ / Tài khoản">
+                            <Tag color="default">Bút toán không dùng tiền — không gán tài khoản quỹ</Tag>
+                        </Form.Item>
+                    )}
 
                     {/* --- PROJECT & TASK LINKING --- */}
                     <div style={{ background: '#e6f7ff', padding: 12, borderRadius: 6, marginBottom: 16 }}>
@@ -1795,6 +1908,14 @@ const FinancePage: React.FC = () => {
                                 </Form.Item>
                             </Col>
                         </Row>
+
+                        <Form.Item
+                            name="cash_account_id"
+                            label="Quỹ / Tài khoản chi"
+                            rules={[{ required: true, message: 'Vui lòng chọn quỹ/tài khoản chi' }]}
+                        >
+                            <CashAccountSelect accounts={cashAccounts} autoSelectDefault />
+                        </Form.Item>
 
                         <Form.Item name="accountingInvoiceCode" label="Số hóa đơn / Phiếu đối soát liên quan">
                             <Input placeholder="VD: HĐ-00129 / DSK-GHTK-T09" />

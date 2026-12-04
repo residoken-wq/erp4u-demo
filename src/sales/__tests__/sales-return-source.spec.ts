@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { Not } from 'typeorm';
 import { Product } from '../../products/product.entity';
 import { ProductComponent } from '../../products/product-component.entity';
 import { InventoryService } from '../../inventory/inventory.service';
 import { SalesDelivery } from '../sales-delivery.entity';
 import { SalesIssueAllocation } from '../sales-issue-allocation.entity';
-import { SalesOrderItem } from '../sales-order-item.entity';
+import { BookingStatus, SalesOrderItem } from '../sales-order-item.entity';
 import { PaymentStatus, SalesOrder, SalesOrderStatus } from '../sales-order.entity';
 import { SalesReturnStockLine } from '../sales-return-stock-line.entity';
 import {
@@ -202,7 +203,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         findOne: jest.fn(async () => deliveryRecord),
         findOneOrFail: jest.fn(async () => deliveryRecord),
         update: jest.fn(async (_id, changes) => Object.assign(deliveryRecord, changes)),
-        find: jest.fn(async () => [deliveryRecord]),
+        find: jest.fn(async () => deliveryRecord.status === 'SHIPPED' ? [deliveryRecord] : []),
       };
       const ordersMock = {
         findOne: jest.fn(async () => order),
@@ -210,11 +211,16 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
       };
       const itemsMock = {
         find: jest.fn(async () => repos.orderItems),
+        update: jest.fn(async (id, changes) => {
+          const target = repos.orderItems.find((oi) => oi.id === id);
+          if (target) Object.assign(target, changes);
+        }),
       };
       const bookingUpdate = {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
+        setParameter: jest.fn().mockReturnThis(),
         execute: jest.fn(),
       };
       const productsMock = {
@@ -261,7 +267,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         quantity: qty,
       }) as any);
 
-      await invService.confirmStockExport(20, 'KHO_TP', 'kho_user');
+      await invService.confirmStockExport(20, ' KHO_TP ', 'kho_user');
 
       // 2 SO items x 2 combo components = 4 allocation rows
       expect(repos.allocations).toHaveLength(4);
@@ -291,6 +297,122 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         0,
       );
       expect(totalAllocatedCost).toBeCloseTo(300, 2);
+    });
+
+    it('aligns booking release and S1 snapshot allocation on the second SO line when a legacy SHIPPED delivery has no prior allocations (N-02)', async () => {
+      const repos = createInMemoryRepos();
+      const order = { id: 15, order_code: 'SO-015', status: SalesOrderStatus.PARTIAL_DELIVERY, customer_name: 'Khách Demo 01' };
+      repos.orders.push(order);
+      repos.orderItems.push(
+        { id: 151, order_id: 15, sku: 'SKU-DUP', quantity: 2, position: 1, booking_status: BookingStatus.NONE, booked_quantity: 0 },
+        { id: 152, order_id: 15, sku: 'SKU-DUP', quantity: 2, position: 2, booking_status: BookingStatus.CONFIRMED, booked_quantity: 2 },
+      );
+
+      const priorLegacyDelivery = {
+        id: 21,
+        code: 'DO-021',
+        order_id: 15,
+        status: 'SHIPPED',
+        items: [{ id: 211, sku: 'SKU-DUP', quantity: 2 }],
+      };
+      const currentDelivery = {
+        id: 22,
+        code: 'DO-022',
+        order_id: 15,
+        sales_order: order,
+        status: 'PENDING_EXPORT',
+        items: [{ id: 221, sku: 'SKU-DUP', quantity: 2 }],
+      };
+      const allDeliveries = [priorLegacyDelivery, currentDelivery];
+
+      const stdProduct = { id: 510, sku: 'SKU-DUP', cost_price: 50, components: [] };
+      const deliveriesMock = {
+        findOne: jest.fn(async ({ where: { id } }) => allDeliveries.find((d) => d.id === id) || null),
+        findOneOrFail: jest.fn(async ({ where: { id } }) => allDeliveries.find((d) => d.id === id)),
+        update: jest.fn(async (id, changes) => Object.assign(allDeliveries.find((d) => d.id === id)!, changes)),
+        find: jest.fn(async ({ where }) => {
+          const excludedId = where?.id?._type === 'not' ? where.id._value : undefined;
+          return allDeliveries.filter(
+            (d) =>
+              d.id !== excludedId &&
+              ['SHIPPED', 'DELIVERING', 'DELIVERED', 'COMPLETED'].includes(d.status),
+          );
+        }),
+      };
+      const ordersMock = {
+        findOne: jest.fn(async () => order),
+        save: jest.fn(async (c) => Object.assign(order, c)),
+      };
+      const itemsMock = {
+        find: jest.fn(async () => repos.orderItems),
+        update: jest.fn(async (id, changes) => {
+          const target = repos.orderItems.find((oi) => oi.id === id);
+          if (target) Object.assign(target, changes);
+        }),
+      };
+      const bookingUpdate = {
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        setParameter: jest.fn().mockReturnThis(),
+        execute: jest.fn(),
+      };
+      const productsMock = {
+        findOne: jest.fn(async () => stdProduct),
+        createQueryBuilder: jest.fn().mockReturnValue(bookingUpdate),
+      };
+
+      const txRepos = new Map<any, any>([
+        [SalesDelivery, deliveriesMock],
+        ['SalesOrder', ordersMock],
+        [SalesOrderItem, itemsMock],
+        [Product, productsMock],
+        [SalesIssueAllocation, repos.allocRepo],
+        [SalesReturnStockLine, repos.lineRepo],
+      ]);
+      const txManager = { getRepository: (e: any) => txRepos.get(e) } as any;
+      const deliveryRepoWrapper = {
+        ...deliveriesMock,
+        manager: { transaction: async (cb: any) => cb(txManager) },
+      };
+
+      const sourceService = new SalesReturnSourceService(
+        repos.allocRepo as any,
+        repos.lineRepo as any,
+        repos.orderRepo as any,
+        repos.orderItemRepo as any,
+        repos.deliveryRepo as any,
+        repos.productRepo as any,
+        repos.componentRepo as any,
+      );
+
+      const financeMock = { createTransaction: jest.fn() };
+      const unused = {} as any;
+      const invService = new InventoryService(
+        unused, unused, unused, unused, unused, unused, unused, unused, unused, unused,
+        deliveryRepoWrapper as any, unused, unused, unused, unused, unused, financeMock as any, unused,
+        sourceService,
+      );
+      jest.spyOn(invService, 'adjustStock').mockResolvedValue({ id: 950 } as any);
+
+      await invService.confirmStockExport(22, 'KHO_TP', 'kho_user');
+
+      expect(deliveriesMock.find).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          where: expect.objectContaining({ id: Not(22) }),
+        }),
+      );
+      // Booking release targeted line 152 (the second line), not 151
+      expect(itemsMock.update).toHaveBeenCalledWith(152, { booked_quantity: 0 });
+      expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 2);
+      // S1 allocation snapshot also targets line 152 (matching booking release)
+      expect(repos.allocations).toHaveLength(1);
+      expect(repos.allocations[0]).toMatchObject({
+        sales_order_item_id: 152,
+        sales_delivery_id: 22,
+        sold_quantity: 2,
+      });
     });
   });
 
@@ -398,6 +520,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         undefined,
         { hasAny: jest.fn().mockResolvedValue(true) } as any,
         mockDataSource,
+        undefined,
         sourceService,
       );
 

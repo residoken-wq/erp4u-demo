@@ -10,6 +10,8 @@ import { calculateOrderTotals } from '../utils/salesCalculation';
 import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 import CreateSalesReturnModal from '../components/sales/CreateSalesReturnModal';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
+import CashAccountSelect from '../components/finance/CashAccountSelect';
+import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 
 const { Header, Content } = Layout;
 const { Title, Text } = Typography;
@@ -48,6 +50,9 @@ const PosPage: React.FC = () => {
     const [shippingFee, setShippingFee] = useState<number>(0);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
+    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
+    const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
     const { canCreate: canCreateSales } = usePermission('SALES');
     const [posReturnPickerOpen, setPosReturnPickerOpen] = useState(false);
     const [posOrders, setPosOrders] = useState<any[]>([]);
@@ -74,17 +79,23 @@ const PosPage: React.FC = () => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const [resProd, resCust, resCompany, resAllowNegative] = await Promise.allSettled([
+                const [resProd, resCust, resCompany, resAllowNegative, resAccounts] = await Promise.allSettled([
                     api.get('/products'),
                     api.get('/customers'),
                     api.get('/system/company'),
                     api.get('/system/config/ALLOW_NEGATIVE_STOCK_POS'),
+                    api.get('/lookups/cash-accounts'),
                 ]);
                 if (resProd.status === 'fulfilled') setProducts(resProd.value.data || []);
                 if (resCust.status === 'fulfilled') setCustomers(resCust.value.data || []);
                 if (resCompany.status === 'fulfilled') setCompanyConfig(resCompany.value.data || null);
                 if (resAllowNegative.status === 'fulfilled') {
                     setAllowNegativeStock(resAllowNegative.value.data?.value === 'true');
+                }
+                if (resAccounts.status === 'fulfilled') {
+                    const list = Array.isArray(resAccounts.value.data) ? resAccounts.value.data : [];
+                    setCashAccounts(list);
+                    setCashAccountId((prev) => prev ?? pickDefaultCashAccountId(list, undefined, 'CASH'));
                 }
             } catch (error) {
                 message.error('Lỗi tải dữ liệu');
@@ -143,6 +154,9 @@ const PosPage: React.FC = () => {
     // Helper: Checkout
     const handleCheckout = async () => {
         if (cart.length === 0) return message.warning('Giỏ hàng trống');
+        if (cashAccounts.length > 0 && !cashAccountId) {
+            return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
+        }
 
         try {
             const clientRequestId = `pos_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -159,7 +173,11 @@ const PosPage: React.FC = () => {
                 vat_rate: vatRate,
                 shipping_fee: shippingFee,
                 payments: [
-                    { method: 'CASH', amount: totalAmount }
+                    {
+                        method: paymentMethod,
+                        amount: totalAmount,
+                        ...(cashAccountId ? { cash_account_id: cashAccountId } : {}),
+                    }
                 ],
                 billing_address: 'Tại quầy',
                 notes: 'Đơn bán lẻ POS',
@@ -400,9 +418,42 @@ const PosPage: React.FC = () => {
                     />
                 </div>
                 <Divider style={{ margin: '12px 0' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, alignItems: 'center' }}>
                     <Title level={4} style={{ margin: 0 }}>Tổng:</Title>
                     <Title level={3} type="danger" style={{ margin: 0 }}>{Number(totalAmount).toLocaleString('vi-VN')}đ</Title>
+                </div>
+
+                <div style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                        <Select
+                            value={paymentMethod}
+                            onChange={(m: 'CASH' | 'TRANSFER') => {
+                                setPaymentMethod(m);
+                                const suggested = pickDefaultCashAccountId(
+                                    cashAccounts,
+                                    undefined,
+                                    m === 'TRANSFER' ? 'BANK' : 'CASH',
+                                );
+                                if (suggested) setCashAccountId(suggested);
+                            }}
+                            size="small"
+                            style={{ width: 135 }}
+                            options={[
+                                { value: 'CASH', label: 'Tiền mặt' },
+                                { value: 'TRANSFER', label: 'Chuyển khoản' },
+                            ]}
+                        />
+                        <div style={{ flex: 1 }}>
+                            <CashAccountSelect
+                                accounts={cashAccounts}
+                                value={cashAccountId}
+                                onChange={setCashAccountId}
+                                channel={paymentMethod === 'TRANSFER' ? 'BANK' : 'CASH'}
+                                size="small"
+                                autoSelectDefault
+                            />
+                        </div>
+                    </div>
                 </div>
 
                 <Row gutter={10}>

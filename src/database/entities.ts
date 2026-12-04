@@ -33,6 +33,9 @@ import { SalesReturnVatLink } from '../sales/sales-return-vat-link.entity';
 import { StockHistory } from '../inventory/stock-history.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { ShippingCarrier } from '../inventory/entities/shipping-carrier.entity';
+import { Warehouse } from '../inventory/entities/warehouse.entity';
+import { InventoryVoucher } from '../inventory/entities/inventory-voucher.entity';
+import { InventoryVoucherItem } from '../inventory/entities/inventory-voucher-item.entity';
 
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
@@ -42,12 +45,16 @@ import { SampleTransaction } from '../inventory/samples/sample-transaction.entit
 import { SampleTransactionItem } from '../inventory/samples/sample-transaction-item.entity';
 import { GoodsIssue } from '../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
+import { ProductionOrderReceiptAllocation } from '../inventory/entities/production-order-receipt-allocation.entity';
+import { ProductionOrderIssueAllocation } from '../inventory/entities/production-order-issue-allocation.entity';
 import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
 import { PurchaseReturn } from '../inventory/entities/purchase-return.entity';
 import { PurchaseReturnItem } from '../inventory/entities/purchase-return-item.entity';
 
 import { ProductionOrder } from '../production/entities/production-order.entity';
+import { ProductionConsumption } from '../production/entities/production-consumption.entity';
+import { ProductionConsumptionItem } from '../production/entities/production-consumption-item.entity';
 import { WorkOrder } from '../production/work-order.entity';
 import { WorkOrderStep } from '../production/work-order-step.entity';
 import { OutsourcingAssignment } from '../production/entities/outsourcing-assignment.entity';
@@ -57,6 +64,9 @@ import { QCDefectItem } from '../qc/qc-defect-item.entity';
 
 import { Transaction } from '../finance/transaction.entity';
 import { TransactionCategory } from '../finance/transaction-category.entity';
+import { CashAccount } from '../finance/entities/cash-account.entity';
+import { AccountingPeriod } from '../finance/entities/accounting-period.entity';
+import { AccountingPeriodReconciliation } from '../finance/entities/accounting-period-reconciliation.entity';
 
 import { Task } from '../tasks/task.entity';
 import { TaskTimeLog } from '../tasks/task-time-log.entity';
@@ -162,12 +172,12 @@ export const CORE_ENTITIES = [
   PriceList, PriceListRule, SalesOrderVersion, SalesTarget,
   SalesIssueAllocation, SalesReturnStockLine, SalesReturn, SalesReturnItem, SalesReturnSettlement, SalesReturnVatLink,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
-  StockHistory, InventoryStock, ShippingCarrier, SampleTransaction, SampleTransactionItem,
-  GoodsIssue, GoodsIssueItem, SupplierStock, SupplierTransaction,
+  StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
+  GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
   PurchaseReturn, PurchaseReturnItem,
-  ProductionOrder, WorkOrder, WorkOrderStep, OutsourcingAssignment,
+  ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
-  Transaction, TransactionCategory,
+  Transaction, TransactionCategory, CashAccount, AccountingPeriod, AccountingPeriodReconciliation,
   Task, TaskTimeLog, Notification,
   Project, Milestone, Discussion, DiscussionComment, DiscussionRead,
   Supplier, SupplierMaterial, SupplierContact,

@@ -414,7 +414,7 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
 
     permCacheService.clearAll();
 
-    const tokenAdmin = jwtService.sign({
+    let tokenAdmin = jwtService.sign({
       sub: 1,
       username: 'admin',
       group_id: 1,
@@ -436,6 +436,9 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
       .set('Authorization', `Bearer ${tokenAdmin}`)
       .send({ current_password: 'admin123', password: 'newAdminPassword123!' });
     expect(resAdminSelfChange.status).toBe(200);
+    // Tự đổi mật khẩu tăng session_version → token cũ bị thu hồi, dùng token mới API trả về
+    expect(resAdminSelfChange.body.access_token).toBeDefined();
+    tokenAdmin = resAdminSelfChange.body.access_token;
 
     // 3. Admin PUT /users/:id đổi group_id -> 200
     const resPutUser = await request(app.getHttpServer())

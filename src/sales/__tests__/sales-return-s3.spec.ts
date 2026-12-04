@@ -298,6 +298,9 @@ function createAccountingHarness() {
       return undefined;
     },
   };
+  manager.query = jest.fn(async () => []);
+  manager.transaction = async (work: any) => work(manager);
+  (transRepo as any).manager = (transRepo as any).manager ?? manager;
 
   const dataSource: any = {
     options: { type: 'postgres' },
@@ -491,6 +494,7 @@ function createAccountingHarness() {
     undefined,
     undefined,
     dataSource,
+    undefined,
     sourceService,
     returnService,
   );

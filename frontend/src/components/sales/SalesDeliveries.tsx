@@ -2507,7 +2507,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             moreMenuItems.push({
                                 key: 'ghtk_print',
                                 icon: <FilePdfOutlined style={{ color: '#008444' }} />,
-                                label: 'In nhãn vận đơn A6 (GHTK)',
+                                label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}><span>In nhãn vận đơn A6 (GHTK)</span></Tooltip>,
+                                disabled: order.status === 'CANCELLED',
                                 onClick: () => handlePrintGhtkLabel(r)
                             });
                             moreMenuItems.push({
@@ -2531,7 +2532,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             if (canManageCarrier) moreMenuItems.push({
                                 key: 'ghtk_push',
                                 icon: <SendOutlined style={{ color: '#fa8c16' }} />,
-                                label: r.tracking_code?.startsWith('GHTK-DEMO') ? 'Đẩy đơn sang GHTK thật' : 'Đẩy đơn sang GHTK',
+                                disabled: order.status === 'CANCELLED',
+                                label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}>
+                                    <span>{r.tracking_code?.startsWith('GHTK-DEMO') ? 'Đẩy đơn sang GHTK thật' : 'Đẩy đơn sang GHTK'}</span>
+                                </Tooltip>,
                                 onClick: () => handlePushSingleDeliveryGhtk(r)
                             });
                         }
@@ -2569,7 +2573,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     if (canManageCarrier) moreMenuItems.push({
                                         key: 'llm_tip',
                                         icon: <DollarOutlined style={{ color: '#faad14' }} />,
-                                        label: 'Thêm tiền Tip / Phí ưu tiên',
+                                        disabled: order.status === 'CANCELLED',
+                                        label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}><span>Thêm tiền Tip / Phí ưu tiên</span></Tooltip>,
                                         onClick: () => handleOpenLalamoveTipModal(r)
                                     });
                                     if (canManageCarrier) moreMenuItems.push({
@@ -2584,7 +2589,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 if (canManageCarrier) moreMenuItems.push({
                                     key: 'llm_push',
                                     icon: <SendOutlined style={{ color: '#eb6100' }} />,
-                                    label: 'Đặt xe Lalamove (Hỏa tốc / Xe tải)',
+                                    disabled: order.status === 'CANCELLED',
+                                    label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}><span>Đặt xe Lalamove (Hỏa tốc / Xe tải)</span></Tooltip>,
                                     onClick: () => handleOpenLalamoveBooking(r)
                                 });
                             }
@@ -2593,7 +2599,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             if (canManageCarrier) moreMenuItems.push({
                                 key: 'llm_book_alt',
                                 icon: <SendOutlined style={{ color: '#eb6100' }} />,
-                                label: 'Đặt xe Lalamove (Hỏa tốc / Xe tải)',
+                                disabled: order.status === 'CANCELLED',
+                                label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}><span>Đặt xe Lalamove (Hỏa tốc / Xe tải)</span></Tooltip>,
                                 onClick: () => handleOpenLalamoveBooking(r)
                             });
                         }
@@ -3790,7 +3797,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 open={trackingModalOpen}
                 onCancel={() => setTrackingModalOpen(false)}
                 footer={[
-                    <Button key="print" type="dashed" icon={<FilePdfOutlined />} onClick={() => handlePrintGhtkLabel(trackingDelivery)}>
+                    <Button key="print" type="dashed" icon={<FilePdfOutlined />} disabled={order.status === 'CANCELLED'} title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined} onClick={() => handlePrintGhtkLabel(trackingDelivery)}>
                         In nhãn A6
                     </Button>,
                     <Button key="close" type="primary" onClick={() => setTrackingModalOpen(false)}>

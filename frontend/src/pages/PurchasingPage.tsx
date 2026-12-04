@@ -31,6 +31,7 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
+    const { canView: canViewFinance } = usePermission('FINANCE');
     const { canCreate: canCreateInventory, canView: canViewInventory } = usePermission('INVENTORY');
     // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
     const { canView: canViewDesign } = usePermission('PRODUCT');
@@ -138,11 +139,15 @@ const PurchasingPage: React.FC = () => {
 
     const handleStatusChange = async (id: number, status: string) => {
         try {
-            await api.put(`/purchasing/${id}/status`, { status });
-            message.success('Cập nhật trạng thái thành công');
+            await api.put(`/purchasing/${id}`, { status });
+            message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
             fetchData();
+            fetchRequirements();
             if (currentPO && currentPO.id === id) setCurrentPO({ ...currentPO, status });
-        } catch (e) { message.error('Lỗi cập nhật'); }
+        } catch (e: any) {
+            const errMsg = e?.response?.data?.message || 'Lỗi cập nhật';
+            message.error(errMsg);
+        }
     };
 
     const handleDelete = async (id: number) => {
@@ -628,7 +633,7 @@ const PurchasingPage: React.FC = () => {
             message.success('Đã tạo phiếu nhập kho (Draft)');
             // Clear inputs or Refresh
             fetchDeliveryMatrix(currentPO.id);
-        } catch (e) { message.error('Lỗi tạo phiếu nhập: ' + e); }
+        } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi tạo phiếu nhập'); }
     };
 
     // ----------------------------------------
@@ -676,6 +681,19 @@ const PurchasingPage: React.FC = () => {
                 <Space>
                     {canCreateInventory && canViewInventory && r.type === 'OUTSOURCING' && (<Tooltip title="Xuất Kho NPL"><Button size="small" style={{ color: '#fa8c16', borderColor: '#fa8c16' }} icon={<CarOutlined />} onClick={() => { setIssueModalPO(r); setIsIssueModalOpen(true); }} /></Tooltip>)}
                     <Tooltip title="Xem"><Button size="small" icon={<EyeOutlined />} onClick={() => viewDetail(r)} /></Tooltip>
+                    {canUpdate && r.status !== 'CANCELLED' && (
+                        <Popconfirm
+                            title={`Hủy đơn mua hàng ${r.po_code}?`}
+                            okText="Hủy PO"
+                            cancelText="Đóng"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => handleStatusChange(r.id, 'CANCELLED')}
+                        >
+                            <Tooltip title="Hủy PO">
+                                <Button size="small" danger>Hủy</Button>
+                            </Tooltip>
+                        </Popconfirm>
+                    )}
                     {r.status === 'DRAFT' && canDelete && (<Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>)}
                 </Space>
             )
@@ -815,7 +833,10 @@ const PurchasingPage: React.FC = () => {
             
             updatedPO.total_amount = finalTotal;
             setCurrentPO(updatedPO);
-        } catch (e) { message.error('Lỗi lưu PO'); }
+        } catch (e: any) {
+            const errMsg = e?.response?.data?.message || 'Lỗi lưu PO';
+            message.error(errMsg);
+        }
     };
 
     const handleCreateReceipt = async () => {
@@ -884,8 +905,8 @@ const PurchasingPage: React.FC = () => {
             });
             message.success('Đã tạo phiếu nhập kho nháp');
             setIsDetailOpen(false);
-        } catch (error) {
-            message.error('Lỗi tạo phiếu nhập kho');
+        } catch (error: any) {
+            message.error(error?.response?.data?.message || 'Lỗi tạo phiếu nhập kho');
         }
     };
 
@@ -1179,7 +1200,31 @@ const PurchasingPage: React.FC = () => {
                     <Button key="portal" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/po/${currentPO?.uuid}`); message.success('Đã copy link Portal NCC!'); }}>🔗 Copy Link Portal</Button>,
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
                     <Button key="export" icon={<FileExcelOutlined />} onClick={() => exportPOToExcel(currentPO, editingItems, packingList)} style={{ backgroundColor: '#107c41', color: 'white' }}>Xuất Excel</Button>,
-                    canCreateInventory && <Button key="receipt" icon={<ImportOutlined />} type="dashed" onClick={handleCreateReceipt}>Tạo Phiếu Kho</Button>,
+                    canCreateInventory && (
+                        <Tooltip title={currentPO?.status === 'CANCELLED' || currentPO?.status === 'COMPLETED' ? `Không thể tạo phiếu nhập khi PO ở trạng thái ${currentPO.status}` : ''}>
+                            <Button
+                                key="receipt"
+                                icon={<ImportOutlined />}
+                                type="dashed"
+                                disabled={currentPO?.status === 'CANCELLED' || currentPO?.status === 'COMPLETED'}
+                                onClick={handleCreateReceipt}
+                            >
+                                Tạo Phiếu Kho
+                            </Button>
+                        </Tooltip>
+                    ),
+                    canUpdate && currentPO?.status !== 'CANCELLED' && (
+                        <Popconfirm
+                            key="cancel-po"
+                            title={`Xác nhận hủy đơn mua hàng ${currentPO?.po_code || ''}?`}
+                            okText="Hủy PO"
+                            cancelText="Đóng"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => handleStatusChange(currentPO.id, 'CANCELLED')}
+                        >
+                            <Button danger>Hủy PO</Button>
+                        </Popconfirm>
+                    ),
                     canUpdate && <Button key="save" type="primary" onClick={handleSavePOChanges}>Lưu Thay Đổi</Button>,
                     <Button key="close" onClick={() => setIsDetailOpen(false)}>Đóng</Button>
                 ]}
@@ -2091,8 +2136,8 @@ const PurchasingPage: React.FC = () => {
                             />
                         )
                     }] : []),
-                    // --- MỚI: Tab Lịch sử thanh toán ---
-                    {
+                    // --- MỚI: Tab Lịch sử thanh toán (chỉ hiện khi có quyền FINANCE:view) ---
+                    ...(canViewFinance ? [{
                         key: 'payment_history_tab',
                         label: (
                             <span>
@@ -2117,7 +2162,7 @@ const PurchasingPage: React.FC = () => {
                                 }}
                             />
                         )
-                    },
+                    }] : []),
                     {
                         key: 'purchase_returns_tab',
                         label: (

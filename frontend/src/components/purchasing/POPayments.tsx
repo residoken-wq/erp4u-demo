@@ -6,6 +6,8 @@ import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import PurchaseReturnSettleModal from './PurchaseReturnSettleModal';
+import CashAccountSelect from '../finance/CashAccountSelect';
+import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
 
 interface Props {
     po: any; // Current PO
@@ -28,10 +30,17 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     const [vatCode, setVatCode] = useState('');
     const [date, setDate] = useState(dayjs());
     const [attachments, setAttachments] = useState<string[]>([]);
+    const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
+    const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
     const [submitting, setSubmitting] = useState(false);
 
     const fetchHistory = async () => {
         if (!po?.id) return;
+        if (!canView) {
+            setHistoryData(null);
+            setHistoryError('Cần quyền FINANCE:view để xem lịch sử tài chính.');
+            return;
+        }
         setLoading(true);
         setHistoryData(null);
         setHistoryError('');
@@ -39,10 +48,6 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
             const res = await api.get(`/purchasing/${po.id}/payment-history`);
             setHistoryData(res.data);
         } catch (e) {
-            if (!canView) {
-                setHistoryError('Cần quyền FINANCE:view để xem lịch sử tài chính khi lịch sử PO không tải được.');
-                return;
-            }
             try {
                 const res = await api.get(`/finance/history/${po.po_code}`);
                 setHistoryData({
@@ -101,6 +106,13 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     useEffect(() => {
         fetchHistory();
         fetchReturnExtras();
+        if (!canView) {
+            setCashAccounts([]);
+            return;
+        }
+        api.get('/lookups/cash-accounts')
+            .then((res) => setCashAccounts(Array.isArray(res.data) ? res.data : []))
+            .catch(() => setCashAccounts([]));
     }, [po?.id, po?.po_code, canView, canViewPurchase]);
 
     const totalAmount = useMemo(() => {
@@ -182,12 +194,14 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
         setVatCode('');
         setDate(dayjs());
         setAttachments([]);
+        setCashAccountId(pickDefaultCashAccountId(cashAccounts));
         setIsModalOpen(true);
     };
 
     const handlePayment = async () => {
         if (!canCreate) return;
         if (amount <= 0) return message.warning('Vui lòng nhập số tiền hợp lệ (> 0)');
+        if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
 
         setSubmitting(true);
         try {
@@ -202,7 +216,8 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 vatCode: vatCode || undefined,
                 attachments: attachments,
                 supplier_id: po.supplier?.id,
-                partnerName: po.supplier?.name
+                partnerName: po.supplier?.name,
+                cash_account_id: cashAccountId,
             });
 
             message.success('Ghi nhận thanh toán thành công!');
@@ -305,6 +320,14 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     </div>
                 );
             }
+        },
+        {
+            title: 'Quỹ / Tài khoản',
+            dataIndex: 'cash_account',
+            width: 160,
+            render: (acc: any) => !acc || acc.type === 'UNCLASSIFIED' || acc.is_system
+                ? <Tag color="orange">Chưa phân loại</Tag>
+                : <Tag color={acc.type === 'BANK' ? 'blue' : 'green'}>{acc.name}</Tag>
         },
         {
             title: 'Nội dung / Ghi chú',
@@ -606,6 +629,15 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                                 </Button>
                             )}
                         </div>
+                    </Form.Item>
+
+                    <Form.Item label="Quỹ / Tài khoản chi" required>
+                        <CashAccountSelect
+                            accounts={cashAccounts}
+                            value={cashAccountId}
+                            onChange={setCashAccountId}
+                            autoSelectDefault
+                        />
                     </Form.Item>
 
                     <Form.Item label="Phân loại">

@@ -873,13 +873,14 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(store.suppliers[0].debt).toBe(70);
     });
 
-    it('edits and deletes a completed single-PO voucher without supplied allocations', async () => {
+    it('blocks amount edits and reverses on delete for a completed single-PO voucher without supplied allocations', async () => {
       store.suppliers[0].debt = 100;
       store.pos.push({ id: 50, po_code: 'PO-50', status: POStatus.ORDERED, supplier_id: 1, paid_amount: 0 });
       const payment = await financeService.createBulkPoPayment({ po_ids: [50], amount: 30 });
-      await financeService.updateTransaction(payment.id, { amount: 20 });
-      expect(store.pos[0].paid_amount).toBe(20);
-      expect(store.suppliers[0].debt).toBe(80);
+      // Phiếu chi đơn mua đã ghi công nợ: không sửa số tiền, phải xoá và lập phiếu mới
+      await expect(financeService.updateTransaction(payment.id, { amount: 20 })).rejects.toThrow('không thể sửa số tiền');
+      expect(store.pos[0].paid_amount).toBe(30);
+      expect(store.suppliers[0].debt).toBe(70);
       await financeService.deleteTransaction(payment.id);
       expect(store.pos[0].paid_amount).toBe(0);
       expect(store.suppliers[0].debt).toBe(100);

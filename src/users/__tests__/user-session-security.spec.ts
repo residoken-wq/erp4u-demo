@@ -19,6 +19,7 @@ describe('User session and assignment security', () => {
   const actor = { id: 8, username: 'nv.test08', groupId: 8 };
   let rows: Map<number, any>;
   let repo: any;
+  let permCache: any;
   let perms: any;
   let users: UsersService;
   let auth: AuthService;
@@ -35,6 +36,7 @@ describe('User session and assignment security', () => {
       full_name: 'Demo User 01',
       is_active: true,
       group_id: 2,
+      session_version: 0,
     }]]);
     repo = {
       findOne: jest.fn(async ({ where }) => {
@@ -54,10 +56,41 @@ describe('User session and assignment security', () => {
         rows.set(saved.id, { ...saved });
         return saved;
       }),
-      update: jest.fn(async (id, fields) => rows.set(id, { ...rows.get(id), ...fields })),
+      update: jest.fn(async (id, fields) => {
+        const current = rows.get(id);
+        if (!current) return;
+        const resolved = { ...fields };
+        if (typeof resolved.session_version === 'function') {
+          resolved.session_version = (current.session_version ?? 0) + 1;
+        }
+        rows.set(id, { ...current, ...resolved });
+      }),
       delete: jest.fn(async (id) => rows.delete(id)),
     };
-    const permCache = {
+    repo.writePassword = jest.fn(async (criteria, fields) => {
+      const current = rows.get(criteria.id);
+      if (!current || Object.entries(criteria).some(([key, value]) => current[key] !== value)) {
+        return { raw: [] };
+      }
+      await repo.update(criteria.id, fields);
+      return { raw: [{ session_version: current.session_version + 1 }] };
+    });
+    repo.createQueryBuilder = jest.fn(() => {
+      let criteria;
+      let fields;
+      const qb = {
+        addSelect: jest.fn().mockReturnThis(),
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        update: jest.fn().mockReturnThis(),
+        returning: jest.fn().mockReturnThis(),
+        set: jest.fn(value => { fields = value; return qb; }),
+        where: jest.fn((condition, params) => { criteria = params ?? condition; return qb; }),
+        getOne: jest.fn(async () => rows.get(criteria.id)),
+        execute: jest.fn(() => repo.writePassword(criteria, fields)),
+      };
+      return qb;
+    });
+    permCache = {
       hasAny: jest.fn(async (_group, rules) => rules[0].module === 'USERS'),
     };
     perms = {
@@ -66,14 +99,14 @@ describe('User session and assignment security', () => {
         : []),
     };
     const quota = new UserQuotaService(repo, { getLimits: async () => ({ max_users: 1 }) } as any);
+    jwt = new JwtService({ secret: 'fake-jwt-test-secret-for-user-session-security' });
     users = new UsersService(
       repo, {} as any, perms, permCache as any, { isDemoMode: () => false } as any,
-      undefined, quota,
+      undefined, quota, undefined, jwt,
     );
     jest.spyOn(users, 'findOneByUsernameForAuth').mockImplementation(
       async (username) => [...rows.values()].find((user) => user.username === username) ?? null,
     );
-    jwt = new JwtService({ secret: 'fake-jwt-test-secret-for-user-session-security' });
     auth = new AuthService(users, jwt);
     strategy = new JwtStrategy(users);
     rbac = new RbacGuard(
@@ -156,5 +189,86 @@ describe('User session and assignment security', () => {
     expect(repo.create.mock.calls[0][0]).not.toHaveProperty('group');
     await expect(users.updateUser(2, { username: ' NV.TEST01 ' })).rejects.toMatchObject({ status: 400 });
     await expect(users.updateUser(2, { username: ' NV.TEST03 ' })).resolves.toMatchObject({ username: 'nv.test03' });
+  });
+
+  it('revokes old JWTs on self password change, issues a fresh token, and enforces 72-byte UTF-8 limit', async () => {
+    await TenantContext.run(DEFAULT_TENANT_CONTEXT, async () => {
+      const { access_token: oldToken } = await session();
+      const oldPayload = jwt.verify(oldToken);
+      await expect(strategy.validate(oldPayload)).resolves.toMatchObject({ id: 1 });
+
+      const oversizedPass = 'á'.repeat(37); // 74 bytes in UTF-8 (> 72)
+      await expect(
+        users.changePassword(1, { current_password: password, password: oversizedPass }, { id: 1, groupId: 2 }),
+      ).rejects.toMatchObject({ status: 400 });
+
+      const res: any = await users.changePassword(
+        1,
+        { current_password: password, password: 'New Demo Password 02' },
+        { id: 1, groupId: 2 },
+      );
+
+      expect(res.access_token).toBeDefined();
+      expect(res).not.toHaveProperty('password');
+      expect(res).not.toHaveProperty('session_version');
+      await expect(rbac.canActivate(request(oldToken))).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(strategy.validate(oldPayload)).rejects.toBeInstanceOf(UnauthorizedException);
+
+      const newPayload = jwt.verify(res.access_token);
+      expect(newPayload.sv).toBe(1);
+      await expect(strategy.validate(newPayload)).resolves.toMatchObject({ id: 1, groupId: 2 });
+    });
+  });
+
+  it('revokes target user JWTs when an admin changes their password without issuing a token', async () => {
+    await TenantContext.run(DEFAULT_TENANT_CONTEXT, async () => {
+      perms.find.mockResolvedValue([]);
+      permCache.hasAny.mockImplementation(async (groupId, rules) => groupId === 99 && rules[0].module === 'USERS');
+
+      const { access_token: targetToken } = await session();
+      const targetPayload = jwt.verify(targetToken);
+      await expect(strategy.validate(targetPayload)).resolves.toMatchObject({ id: 1 });
+
+      const res: any = await users.changePassword(
+        1,
+        { password: 'Admin Reset Password 03' },
+        { id: 99, username: 'manager', groupId: 99 },
+      );
+
+      expect(res.access_token).toBeUndefined();
+      await expect(rbac.canActivate(request(targetToken))).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(strategy.validate(targetPayload)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+  });
+
+  it('rejects a self password change when a reset commits before its write', async () => {
+    const write = repo.writePassword.getMockImplementation();
+    const resetHash = await bcrypt.hash('Demo Reset Password', 4);
+    repo.writePassword.mockImplementationOnce(async (criteria, fields) => {
+      await repo.update(1, { password: resetHash, session_version: 1 });
+      return write(criteria, fields);
+    });
+    await expect(users.changePassword(1, {
+      current_password: password, password: 'New Demo Password 02',
+    }, { id: 1, groupId: 2 })).rejects.toMatchObject({ status: 400 });
+    expect(rows.get(1)).toMatchObject({ password: resetHash, session_version: 1 });
+  });
+
+  it('signs the version written by the self change even if an admin changes it again', async () => {
+    await TenantContext.run(DEFAULT_TENANT_CONTEXT, async () => {
+      const write = repo.writePassword.getMockImplementation();
+      repo.writePassword.mockImplementationOnce(async (criteria, fields) => {
+        const result = await write(criteria, fields);
+        await repo.update(1, { session_version: 2 });
+        return result;
+      });
+      const result = await users.changePassword(1, {
+        current_password: password, password: 'New Demo Password 02',
+      }, { id: 1, groupId: 2 });
+      expect(result).toHaveProperty('access_token');
+      const payload = jwt.verify('access_token' in result ? result.access_token : '');
+      expect(payload.sv).toBe(1);
+      await expect(strategy.validate(payload)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
   });
 });

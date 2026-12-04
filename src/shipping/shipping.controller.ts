@@ -1,7 +1,10 @@
-import { AnyPerm, Perm } from '../auth/permissions.decorator';
+import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 // Shipping Controller - Logistics & Deliveries Management
-import { Controller, Post, Get, Body, Param, Query, Res, UseGuards, HttpCode, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query, Req, Res, UseGuards, Optional, HttpException, HttpCode, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { GhtkService, GhtkFeeDto } from './carriers/ghtk.service';
@@ -16,6 +19,7 @@ import { CostVisible } from '../auth/cost-visibility';
 
 @Controller('shipping')
 @RequiresPackage(PackageKey.INVENTORY)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({ modules: ['SALES', 'INVENTORY', 'FINANCE'] })
 export class ShippingController {
     constructor(
@@ -26,13 +30,22 @@ export class ShippingController {
         private readonly deliveryRepo: Repository<SalesDelivery>,
         @InjectRepository(Transaction)
         private readonly transRepo: Repository<Transaction>,
+        @Optional()
+        private readonly permCache?: PermissionCacheService,
     ) {}
+
+    private async canViewFinance(req?: any): Promise<boolean> {
+        const groupId = req?.user?.groupId ?? req?.user?.group_id;
+        if (!groupId || !this.permCache) return false;
+        return this.permCache.hasAny(groupId, [{ module: 'FINANCE', action: 'view' }]);
+    }
 
     // ==========================================
     // QUẢN LÝ TẬP TRUNG DANH SÁCH VẬN ĐƠN
     // ==========================================
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['INVENTORY', 'can_view'])
     @Get('deliveries')
     async getAllDeliveries(
         @Query('carrier') carrier?: string,
@@ -40,6 +53,7 @@ export class ShippingController {
         @Query('search') search?: string,
         @Query('startDate') startDate?: string,
         @Query('endDate') endDate?: string,
+        @Req() req?: any,
     ) {
         const qb = this.deliveryRepo.createQueryBuilder('d')
             .leftJoinAndSelect('d.sales_order', 'so')
@@ -120,20 +134,24 @@ export class ShippingController {
             }
         }
 
-        // Lookup payment vouchers (Phiếu chi) for these deliveries
+        const allowFinance = await this.canViewFinance(req);
+
+        // Lookup payment vouchers (Phiếu chi) for these deliveries only for FINANCE:view
         const deliveryCodes = deliveries.map(d => d.code).filter(Boolean);
         const expenseMap: Record<string, { id: number; status: string; amount: number }> = {};
-        if (deliveryCodes.length > 0) {
+        if (allowFinance && deliveryCodes.length > 0) {
             const expenses = await this.transRepo.find({
                 where: {
-                    reference_code: In(deliveryCodes),
+                    reference_code: In(deliveryCodes.flatMap(code => [code, 'SHIPPING-' + code])),
                     type: 'EXPENSE'
                 }
             });
             for (const exp of expenses) {
-                expenseMap[exp.reference_code] = {
+                const code = deliveryCodes.includes(exp.reference_code) ? exp.reference_code : exp.reference_code.slice('SHIPPING-'.length);
+                if (expenseMap[code] && exp.status === 'DRAFT') continue;
+                expenseMap[code] = {
                     id: exp.id,
-                    status: exp.status,
+                    status: exp.is_accounting ? 'COMPLETED' : exp.status,
                     amount: Number(exp.amount) || 0
                 };
             }
@@ -199,11 +217,13 @@ export class ShippingController {
                 shipping_metadata: d.shipping_metadata,
                 shipping_legs: d.shipping_legs,
                 delivery_notice: d.delivery_notice,
-                expense_id: expInfo?.id || null,
-                expense_status: expenseStatus,
+                ...(allowFinance ? {
+                    expense_id: expInfo?.id || null,
+                    expense_status: expenseStatus,
+                    order_paid_amount: Number(so?.paid_amount) || 0,
+                } : {}),
                 order_status: so?.status,
                 order_total_amount: Number(so?.total_amount) || 0,
-                order_paid_amount: Number(so?.paid_amount) || 0,
                 items: mappedItems,
                 sibling_deliveries: otherDeliveries,
                 all_order_deliveries: allOrderDeliveries,
@@ -351,7 +371,7 @@ export class ShippingController {
         } catch (err: any) {
             const msg = err.message || 'Không thể tải nhãn in từ hãng GHTK';
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
-            return res.status(200).send(this.ghtkService.renderErrorHtml(String(deliveryId), msg));
+            return res.status(err instanceof HttpException ? err.getStatus() : 200).send(this.ghtkService.renderErrorHtml(String(deliveryId), msg));
         }
     }
 
@@ -464,7 +484,8 @@ export class ShippingController {
         }
     }
 
-    @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
+    @Perm('FINANCE', 'create')
+    @RequirePermission('FINANCE', 'can_create')
     @Post('delivery/:deliveryId/create-expense')
     async createDeliveryExpense(
         @Param('deliveryId') deliveryId: string,
@@ -508,6 +529,13 @@ export class ShippingController {
             : null;
         if (!delivery) {
             throw new NotFoundException('Không tìm thấy phiếu giao');
+        }
+        const soStatus = delivery.sales_order?.status
+            ?? (delivery.order_id && this.deliveryRepo.manager
+                ? (await this.deliveryRepo.manager.findOne<any>('SalesOrder', { where: { id: delivery.order_id } }))?.status
+                : undefined);
+        if (soStatus === 'CANCELLED') {
+            throw new BadRequestException('Đơn bán đã hủy.');
         }
         return delivery;
     }

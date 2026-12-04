@@ -1,7 +1,7 @@
 import { In } from 'typeorm';
 import { InventoryService } from '../inventory.service';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { SalesOrderItem } from '../../sales/sales-order-item.entity';
+import { BookingStatus, SalesOrderItem } from '../../sales/sales-order-item.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { Product } from '../../products/product.entity';
 
@@ -25,13 +25,14 @@ describe('Warehouse delivery export', () => {
       findOne: jest.fn().mockResolvedValue(order),
       save: jest.fn(async changes => Object.assign(order, changes)),
     };
-    const items = { find: jest.fn().mockResolvedValue([
+    const items = { update: jest.fn(), find: jest.fn().mockResolvedValue([
       { sku: 'A', quantity: 1 }, { sku: 'A', quantity: 1 }, { sku: 'B', quantity: 2 },
     ]) };
     const bookingUpdate = {
       update: jest.fn().mockReturnThis(),
       set: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
+      setParameter: jest.fn().mockReturnThis(),
       execute: jest.fn(),
     };
     const products = {
@@ -52,7 +53,7 @@ describe('Warehouse delivery export', () => {
     );
     const adjustStock = jest.spyOn(service, 'adjustStock').mockResolvedValue(null);
 
-    return { service, records, deliveries, orders, finance, adjustStock, manager, bookingUpdate };
+    return { service, records, deliveries, orders, finance, adjustStock, manager, bookingUpdate, items, products };
   }
 
   it('sets PARTIAL_DELIVERY, then DELIVERED after the quantities for every SKU have been exported', async () => {
@@ -70,17 +71,20 @@ describe('Warehouse delivery export', () => {
 
     expect(orders.save).toHaveBeenLastCalledWith({ id: 1, status: SalesOrderStatus.DELIVERED });
     expect(adjustStock).toHaveBeenCalledWith('EXPORT', 'PRODUCT', 11, 2, 'DO-02', expect.any(String), 'KHO_TP', 'System', manager);
-    expect(bookingUpdate.where).toHaveBeenCalledWith('id = :id', { id: 11, quantity: 2 });
+    expect(bookingUpdate.execute).not.toHaveBeenCalled();
     expect(finance.createTransaction).toHaveBeenLastCalledWith(
       expect.objectContaining({ amount: 20, reference_type: 'GOODS_ISSUE_PRODUCT' }),
       manager,
     );
   });
 
-  it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])('preserves SO status %s', async orderStatus => {
-    const { service, orders } = setup(orderStatus);
+  it('does not release approved stock again after the booking has been reverted', async () => {
+    const { service, items, bookingUpdate } = setup();
+    items.find.mockResolvedValue([{ sku: 'A', quantity: 2, booking_status: BookingStatus.TEMPORARY }]);
+
     await service.confirmStockExport(1);
-    expect(orders.save).not.toHaveBeenCalled();
+
+    expect(bookingUpdate.execute).not.toHaveBeenCalled();
   });
 
   it('blocks export on a cancelled SO when the reversal guard is enabled', async () => {
@@ -89,6 +93,137 @@ describe('Warehouse delivery export', () => {
     expect(adjustStock).not.toHaveBeenCalled();
   });
 
+  it('releases temporary booking_stock immediately when exporting all units of a TEMPORARY line (N-01)', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 4 }];
+    items.find.mockResolvedValue([
+      { id: 1, sku: 'A', quantity: 4, booking_status: BookingStatus.TEMPORARY, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('bookingRelease', 4);
+    expect(bookingUpdate.setParameter).not.toHaveBeenCalledWith('approvedQuantity', expect.anything());
+    expect(bookingUpdate.set.mock.calls[0][0].booking_stock()).toContain('- :bookingRelease');
+    expect(bookingUpdate.set.mock.calls[0][0].approved_booking_stock).toBeUndefined();
+    expect(items.update).toHaveBeenCalledWith(1, {
+      booked_quantity: 0,
+      booking_status: BookingStatus.NONE,
+      booking_expires_at: null,
+    });
+  });
+
+  it('releases excess temporary booking_stock when exporting beyond the unreserved portion (N-01)', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 6 }];
+    items.find.mockResolvedValue([
+      { id: 1, sku: 'A', quantity: 8, booking_status: BookingStatus.TEMPORARY, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('bookingRelease', 2);
+    expect(bookingUpdate.set.mock.calls[0][0].approved_booking_stock).toBeUndefined();
+    expect(items.update).toHaveBeenCalledWith(1, { booked_quantity: 2 });
+  });
+
+  it('releases both confirmed and excess temporary bookings in one export without over-releasing approved_booking_stock (N-01)', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 6 }];
+    items.find.mockResolvedValue([
+      { id: 1, sku: 'A', quantity: 2, booking_status: BookingStatus.CONFIRMED, booked_quantity: 2 },
+      { id: 2, sku: 'A', quantity: 4, booking_status: BookingStatus.TEMPORARY, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('bookingRelease', 6);
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 2);
+    expect(items.update).toHaveBeenCalledWith(1, { booked_quantity: 0 });
+    expect(items.update).toHaveBeenCalledWith(2, {
+      booked_quantity: 0,
+      booking_status: BookingStatus.NONE,
+      booking_expires_at: null,
+    });
+  });
+
+  it('caps the approved release when a SKU has both confirmed and reverted lines', async () => {
+    const { service, items, bookingUpdate } = setup();
+    items.find.mockResolvedValue([
+      { sku: 'A', quantity: 1, booking_status: BookingStatus.TEMPORARY },
+      { sku: 'A', quantity: 1, booking_status: BookingStatus.CONFIRMED, booked_quantity: 1 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 1);
+  });
+
+  it('releases only the order’s four reserved units from both counters when exporting nine', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    records[0].items = [{ sku: 'A', quantity: 9 }];
+    items.find.mockResolvedValue([
+      { id: 1, sku: 'A', quantity: 9, booking_status: BookingStatus.CONFIRMED, booked_quantity: 4 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 4);
+    expect(bookingUpdate.set.mock.calls[0][0].booking_stock()).toContain('- :approvedQuantity');
+    expect(items.update).toHaveBeenCalledWith(1, { booked_quantity: 0 });
+  });
+
+  it('does not release approved_booking_stock when exporting a BookingStatus.NONE line', async () => {
+    const { service, items, bookingUpdate } = setup();
+    items.find.mockResolvedValue([
+      { sku: 'A', quantity: 2, booking_status: BookingStatus.NONE, booked_quantity: 0 },
+    ]);
+
+    await service.confirmStockExport(1);
+
+    expect(bookingUpdate.execute).not.toHaveBeenCalled();
+  });
+
+  it('releases a later approval despite an export made before that approval', async () => {
+    const { service, records, items, bookingUpdate } = setup();
+    const line = { id: 1, sku: 'A', quantity: 8, booking_status: BookingStatus.TEMPORARY, booked_quantity: 4 };
+    items.find.mockResolvedValue([line]);
+    records[0].items = records[1].items = [{ sku: 'A', quantity: 4 }];
+    await service.confirmStockExport(1);
+    expect(bookingUpdate.execute).not.toHaveBeenCalled();
+    line.booking_status = BookingStatus.CONFIRMED;
+    await service.confirmStockExport(2);
+    expect(bookingUpdate.setParameter).toHaveBeenCalledWith('approvedQuantity', 4);
+    expect(items.update).toHaveBeenCalledWith(1, { booked_quantity: 0 });
+  });
+
+  it('locks all product and combo component IDs in ascending order before adjusting stock', async () => {
+    const { service, records, products, adjustStock } = setup();
+    records[0].items = [{ sku: 'A', quantity: 2 }, { sku: 'B', quantity: 2 }];
+    products.findOne
+      .mockResolvedValueOnce({ id: 20 })
+      .mockResolvedValueOnce({ id: 30, components: [{ child_product: { id: 10 }, quantity: 1 }] });
+    await service.confirmStockExport(1);
+    const lock = { mode: 'pessimistic_write' };
+    expect(products.findOne.mock.calls.slice(2)).toEqual([
+      [{ where: { id: 10 }, lock }],
+      [{ where: { id: 20 }, lock }],
+    ]);
+    expect(products.findOne.mock.invocationCallOrder[3]).toBeLessThan(adjustStock.mock.invocationCallOrder[0]);
+  });
+
+  it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED])(
+    'blocks confirmStockExport when SO is %s before mutating stock, delivery, or finance',
+    async orderStatus => {
+      const { service, deliveries, orders, finance, adjustStock, bookingUpdate } = setup(orderStatus);
+      await expect(service.confirmStockExport(1)).rejects.toThrow('Không thể xác nhận xuất kho');
+      expect(adjustStock).not.toHaveBeenCalled();
+      expect(bookingUpdate.execute).not.toHaveBeenCalled();
+      expect(deliveries.update).not.toHaveBeenCalled();
+      expect(orders.save).not.toHaveBeenCalled();
+      expect(finance.createTransaction).not.toHaveBeenCalled();
+    },
+  );
   it('includes COMPLETED in the warehouse export list', async () => {
     const { service, records, deliveries } = setup();
     records[0].status = 'COMPLETED';

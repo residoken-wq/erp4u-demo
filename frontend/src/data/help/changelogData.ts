@@ -1,4 +1,4 @@
-import { ChangelogItem } from './types';
+import type { ChangelogItem } from './types';
 
 export const CHANGELOG_DATA: ChangelogItem[] = [
     {
@@ -109,7 +109,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
                 ],
                 deepLink: {
                     label: 'Mở Bán Lẻ POS',
-                    path: '/pos'
+                    path: '/sales/pos'
                 }
             },
             {
