@@ -42,6 +42,9 @@ export class GoodsReceiptItem {
     @Column('decimal', { precision: 15, scale: 2, default: 0 })
     quantity: number; // Quantity received
 
+    @Column({ type: 'simple-json', nullable: true })
+    packing_data: any;
+
     @Column({ type: 'jsonb', nullable: true })
     return_snapshot: {
         unit_price: number;
@@ -49,9 +52,6 @@ export class GoodsReceiptItem {
         product_id: number | null;
         components?: { child_product_id: number; quantity: number }[];
     } | null;
-
-    @Column({ type: 'simple-json', nullable: true })
-    packing_data: any;
 
     @Column({ type: 'integer', nullable: true })
     production_order_id: number | null;

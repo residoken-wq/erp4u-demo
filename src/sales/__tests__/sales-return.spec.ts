@@ -1187,4 +1187,141 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     expect(filtered.total_reversed_cost).toBeUndefined();
     expect(filtered.items[0].reversed_cost_amount).toBeUndefined();
   });
+
+  it('pre-locks Warehouse -> Product [10, 20] -> InventoryStock ascending before adjustStock in receiveReturn', async () => {
+    const h = createTransactionalHarness();
+    const service = new SalesReturnService(
+      h.rootRepos.returnRepo as any,
+      h.rootRepos.returnItemRepo as any,
+      h.rootRepos.orderRepo as any,
+      h.rootRepos.orderItemRepo as any,
+      h.rootRepos.deliveryRepo as any,
+      h.rootRepos.allocRepo as any,
+      h.rootRepos.lineRepo as any,
+      h.rootRepos.productRepo as any,
+      h.sourceService,
+      h.inventoryService as any,
+      h.systemService as any,
+      h.notificationsService as any,
+      undefined,
+      undefined,
+      undefined,
+      h.dataSource as any,
+    );
+    h.state.products.push(
+      { id: 20, sku: 'SKU-20', name: 'SP 20', product_type: 'SINGLE' },
+      { id: 10, sku: 'SKU-10', name: 'SP 10', product_type: 'SINGLE' },
+    );
+    h.state.orders.push({
+      id: 99,
+      order_code: 'SO-LOCK-RET',
+      status: SalesOrderStatus.DELIVERED,
+      order_source: 'ERP',
+      order_date: new Date(),
+      discount_rate: 0,
+      discount_amount: 0,
+      vat_rate: 0,
+    });
+    h.state.orderItems.push(
+      { id: 991, order_id: 99, sku: 'SKU-20', product_id: 20, quantity: 5, unit_price: 100000 },
+      { id: 992, order_id: 99, sku: 'SKU-10', product_id: 10, quantity: 5, unit_price: 100000 },
+    );
+    h.state.deliveries.push({ id: 990, code: 'PX-LOCK', order_id: 99, status: 'DELIVERED', delivery_date: new Date() });
+    h.state.allocations.push(
+      {
+        id: 9901,
+        allocation_key: 'DEL:990:SOI:991:C:20',
+        issue_group_key: 'DELIVERY:990:SOI:991',
+        sales_order_id: 99,
+        sales_order_item_id: 991,
+        sales_delivery_id: 990,
+        source_type: 'DELIVERY',
+        sold_sku: 'SKU-20',
+        sold_product_id: 20,
+        component_product_id: 20,
+        component_sku: 'SKU-20',
+        is_combo_component: false,
+        combo_ratio: 1,
+        sold_quantity: 5,
+        component_quantity: 5,
+        sold_unit_cost: 50000,
+        component_unit_cost: 50000,
+        allocated_cost_total: 250000,
+        warehouse_code: 'KHO_TP',
+        reconciliation_status: 'MATCHED',
+      },
+      {
+        id: 9902,
+        allocation_key: 'DEL:990:SOI:992:C:10',
+        issue_group_key: 'DELIVERY:990:SOI:992',
+        sales_order_id: 99,
+        sales_order_item_id: 992,
+        sales_delivery_id: 990,
+        source_type: 'DELIVERY',
+        sold_sku: 'SKU-10',
+        sold_product_id: 10,
+        component_product_id: 10,
+        component_sku: 'SKU-10',
+        is_combo_component: false,
+        combo_ratio: 1,
+        sold_quantity: 5,
+        component_quantity: 5,
+        sold_unit_cost: 50000,
+        component_unit_cost: 50000,
+        allocated_cost_total: 250000,
+        warehouse_code: 'KHO_TP',
+        reconciliation_status: 'MATCHED',
+      },
+    );
+
+    const draft = await service.createDraft(99, {
+      reason: 'Kiểm tra thứ tự khoá',
+      items: [
+        { issue_group_key: 'DELIVERY:990:SOI:991', requested_quantity: 2, quality_status: 'GOOD' },
+        { issue_group_key: 'DELIVERY:990:SOI:992', requested_quantity: 1, quality_status: 'DEFECTIVE', target_warehouse_code: 'KHO_LOI' },
+      ],
+      submit: true,
+    });
+    await service.approveReturn(99, draft.id, {});
+
+    const events: string[] = [];
+    (h.inventoryService as any).assertWarehouseInTx = jest.fn(async (wh: string, itemType: string) => {
+      events.push(`lockWarehouse:${wh}:${itemType}`);
+      return null;
+    });
+    (h.inventoryService as any).lockMastersInOrder = jest.fn(async (targets: Array<{ itemType: string; itemId: number }>) => {
+      const sorted = Array.from(new Set(targets.map((t) => `${t.itemType}:${t.itemId}`))).sort();
+      for (const s of sorted) events.push(`lockMaster:${s}`);
+      return { products: new Map(), materials: new Map() };
+    });
+    (h.inventoryService as any).lockStocksInOrder = jest.fn(async (targets: Array<{ warehouseCode: string; itemType: string; itemId: number }>) => {
+      const sorted = [...targets].sort(
+        (a, b) =>
+          (a.warehouseCode < b.warehouseCode ? -1 : a.warehouseCode > b.warehouseCode ? 1 : 0) ||
+          a.itemId - b.itemId,
+      );
+      for (const t of sorted) events.push(`lockStock:${t.warehouseCode}:${t.itemType}:${t.itemId}`);
+      return new Map();
+    });
+    const origAdjust = h.inventoryService.adjustStock.getMockImplementation()!;
+    jest.spyOn(h.inventoryService, 'adjustStock').mockImplementation(
+      async (type, itemType, itemId, quantity, refCode, note, warehouse, updatedBy) => {
+        events.push(`adjustStock:${warehouse}:${itemId}`);
+        return origAdjust(type, itemType, itemId, quantity, refCode, note, warehouse, updatedBy);
+      },
+    );
+
+    const received = await service.receiveReturn(draft.id, {}, { id: 1, username: 'kho01' });
+    expect(received.status).toBe('RECEIVED');
+    expect(events).toEqual([
+      'lockWarehouse:KHO_LOI:PRODUCT',
+      'lockWarehouse:KHO_TP:PRODUCT',
+      'lockMaster:PRODUCT:10',
+      'lockMaster:PRODUCT:20',
+      'lockStock:KHO_LOI:PRODUCT:10',
+      'lockStock:KHO_TP:PRODUCT:20',
+      'adjustStock:KHO_TP:20',
+      'adjustStock:KHO_LOI:10',
+    ]);
+  });
 });

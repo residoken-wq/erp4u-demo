@@ -20,6 +20,7 @@ import { PurchaseReturnItem } from '../entities/purchase-return-item.entity';
 import { PurchaseReturn } from '../entities/purchase-return.entity';
 import { SupplierStock } from '../entities/supplier-stock.entity';
 import { SupplierTransactionType } from '../entities/supplier-transaction.entity';
+import { Warehouse } from '../entities/warehouse.entity';
 import { InventoryStock } from '../inventory-stock.entity';
 import { InventoryService } from '../inventory.service';
 import { PurchaseReturnsController } from '../purchase-returns.controller';
@@ -44,6 +45,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
     products: any[];
     components: any[];
     suppliers: any[];
+    warehouses: any[];
   };
   let lockCalls: Array<{ repo: string; where: any; lock: any }>;
   let mockInventoryService: any;
@@ -207,6 +209,11 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       products: [],
       components: [],
       suppliers: [{ id: 1, name: 'NCC Demo 01', debt: 0 }],
+      warehouses: [
+        { id: 1, code: 'KHO_NPL', name: 'Kho NPL', is_active: true },
+        { id: 2, code: 'KHO_TP', name: 'Kho TP', is_active: true },
+        { id: 3, code: 'KHO_BTP', name: 'Kho BTP', is_active: true },
+      ],
     };
 
     const returnRepo = makeRepo('PurchaseReturn', () => store.returns);
@@ -223,6 +230,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
     const materialRepo = makeRepo('Material', () => store.materials);
     const productRepo = makeRepo('Product', () => store.products);
     const supplierRepo = makeRepo('Supplier', () => store.suppliers);
+    const warehouseRepo = makeRepo('Warehouse', () => store.warehouses);
 
     const repoMap = new Map<any, any>([
       [PurchaseReturn, returnRepo],
@@ -239,6 +247,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       [Material, materialRepo],
       [Product, productRepo],
       [Supplier, supplierRepo],
+      [Warehouse, warehouseRepo],
     ]);
 
     const mockDataSource: any = {
@@ -1099,6 +1108,144 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       ]);
       await expect(khoGuards.rbacGuard.canActivate(createContext('confirmStock'))).resolves.toBe(true);
       await expect(khoGuards.permissionsGuard.canActivate(createContext('confirmStock'))).resolves.toBe(true);
+    });
+  });
+
+  describe('9. Canonical pre-lock order in confirmStock (RET-FIX2b)', () => {
+    it('locks Warehouse -> Product [10, 20] -> InventoryStock ascending before adjustStock when VENDOR_RETURN input ids are [20, 10]', async () => {
+      store.suppliers.push({ id: 2, code: 'NCC-LOCK', name: 'NCC Lock', debt: 0 });
+      store.products.push(
+        { id: 20, sku: 'SP-20', name: 'SP 20', product_type: 'SINGLE', approved_booking_stock: 0 },
+        { id: 10, sku: 'SP-10', name: 'SP 10', product_type: 'SINGLE', approved_booking_stock: 0 },
+      );
+      store.pos.push({ id: 500, po_code: 'PO-LOCK-V', type: POType.OUTSOURCING, status: POStatus.COMPLETED, supplier_id: 2 });
+      store.poItems.push(
+        { id: 501, po_id: 500, product_id: 20, quantity: 10, unit_price: 10000 },
+        { id: 502, po_id: 500, product_id: 10, quantity: 10, unit_price: 10000 },
+      );
+      store.receipts.push({
+        id: 510,
+        code: 'PNK-LOCK-V',
+        po_id: 500,
+        status: GoodsReceiptStatus.COMPLETED,
+        actual_receive_date: new Date().toISOString().split('T')[0],
+      });
+      store.receiptItems.push(
+        { id: 511, receipt_id: 510, po_item_id: 501, product_id: 20, quantity: 10 },
+        { id: 512, receipt_id: 510, po_item_id: 502, product_id: 10, quantity: 10 },
+      );
+      store.stocks.push(
+        { id: 521, item_type: 'PRODUCT', item_id: 20, warehouse_code: 'KHO_TP', quantity: 10 },
+        { id: 522, item_type: 'PRODUCT', item_id: 10, warehouse_code: 'KHO_BTP', quantity: 10 },
+      );
+
+      const ret = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 500,
+        goods_receipt_id: 510,
+        submit: true,
+        items: [
+          { goods_receipt_item_id: 511, warehouse_code: 'KHO_TP', quantity: 2 },
+          { goods_receipt_item_id: 512, warehouse_code: 'KHO_BTP', quantity: 3 },
+        ],
+      });
+
+      const events: string[] = [];
+      const origAdjust = mockInventoryService.adjustStock;
+      mockInventoryService.adjustStock = jest.fn(async (...args: any[]) => {
+        events.push(`adjustStock:${args[1]}:${args[2]}:${args[6]}`);
+        return origAdjust(...args);
+      });
+      lockCalls = [];
+
+      const confirmed = await service.confirmStock(ret.id, {}, { username: 'kho01' });
+      expect(confirmed.status).toBe('STOCK_CONFIRMED');
+
+      const invLocks = lockCalls.filter((l) =>
+        ['Warehouse', 'Material', 'Product', 'InventoryStock'].includes(l.repo),
+      );
+      expect(invLocks.map((l) => [l.repo, l.where])).toEqual([
+        ['Warehouse', { code: 'KHO_BTP' }],
+        ['Warehouse', { code: 'KHO_TP' }],
+        ['Product', { id: 10 }],
+        ['Product', { id: 20 }],
+        ['InventoryStock', { warehouse_code: 'KHO_BTP', item_type: 'PRODUCT', item_id: 10 }],
+        ['InventoryStock', { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 20 }],
+      ]);
+      expect(events.length).toBe(2);
+    });
+
+    it('locks Warehouse -> Material [10, 20] -> InventoryStock -> SupplierStock (supplier_id, material_id ASC) for OUTSOURCING_MATERIAL_RETURN', async () => {
+      store.suppliers.push(
+        { id: 2, code: 'NCC-2', name: 'NCC 2', debt: 0 },
+      );
+      store.materials.push(
+        { id: 20, code: 'NPL-20', name: 'NPL 20', cost_price: 5000 },
+        { id: 10, code: 'NPL-10', name: 'NPL 10', cost_price: 5000 },
+      );
+      store.issues.push({
+        id: 600,
+        code: 'PXK-LOCK-NPL',
+        type: GoodsIssueType.OUTSOURCING,
+        status: GoodsIssueStatus.CONFIRMED,
+        supplier_id: 1,
+        issue_date: new Date().toISOString().split('T')[0],
+      });
+      store.issueItems.push(
+        { id: 601, issue_id: 600, material_id: 20, supplier_id: 2, quantity: 10 },
+        { id: 602, issue_id: 600, material_id: 10, supplier_id: 1, quantity: 10 },
+      );
+      store.supplierStocks.push(
+        { id: 611, supplier_id: 2, material_id: 20, quantity: 10 },
+        { id: 612, supplier_id: 1, material_id: 10, quantity: 10 },
+      );
+
+      const ret = await service.createDraft({
+        return_type: 'OUTSOURCING_MATERIAL_RETURN',
+        goods_issue_id: 600,
+        supplier_id: 1,
+        warehouse_code: 'KHO_NPL',
+        submit: true,
+        items: [
+          { goods_issue_item_id: 601, quantity: 4 },
+          { goods_issue_item_id: 602, quantity: 3 },
+        ],
+      });
+
+      const callOrder: string[] = [];
+      const origAdjustStock = mockInventoryService.adjustStock;
+      const origAdjustSup = mockInventoryService.adjustSupplierStock;
+      mockInventoryService.adjustStock = jest.fn(async (...args: any[]) => {
+        callOrder.push(`adjustStock:${args[2]}`);
+        return origAdjustStock(...args);
+      });
+      mockInventoryService.adjustSupplierStock = jest.fn(async (...args: any[]) => {
+        callOrder.push(`adjustSupplierStock:${args[0]}:${args[1]}`);
+        return origAdjustSup(...args);
+      });
+      lockCalls = [];
+
+      const confirmed = await service.confirmStock(ret.id, {}, { username: 'kho01' });
+      expect(confirmed.status).toBe('STOCK_CONFIRMED');
+
+      const invAndSupLocks = lockCalls.filter((l) =>
+        ['Warehouse', 'Material', 'InventoryStock', 'SupplierStock'].includes(l.repo),
+      );
+      expect(invAndSupLocks.map((l) => [l.repo, l.where])).toEqual([
+        ['Warehouse', { code: 'KHO_NPL' }],
+        ['Material', { id: 10 }],
+        ['Material', { id: 20 }],
+        ['InventoryStock', { warehouse_code: 'KHO_NPL', item_type: 'MATERIAL', item_id: 10 }],
+        ['InventoryStock', { warehouse_code: 'KHO_NPL', item_type: 'MATERIAL', item_id: 20 }],
+        ['SupplierStock', { supplier_id: 1, material_id: 10 }],
+        ['SupplierStock', { supplier_id: 2, material_id: 20 }],
+      ]);
+      expect(callOrder).toEqual([
+        'adjustStock:20',
+        'adjustSupplierStock:2:20',
+        'adjustStock:10',
+        'adjustSupplierStock:1:10',
+      ]);
     });
   });
 });

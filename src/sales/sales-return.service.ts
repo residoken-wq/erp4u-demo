@@ -15,6 +15,13 @@ import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CreditTransactionType } from '../customers/customer-credit.entity';
 import { CustomersService } from '../customers/customers.service';
 import { FinanceService } from '../finance/finance.service';
+import {
+  MasterLockTarget,
+  StockLockTarget,
+  lockMastersInOrder,
+  lockStocksInOrder,
+  lockWarehousesInOrder,
+} from '../inventory/inventory-lock.helper';
 import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Product } from '../products/product.entity';
@@ -1651,6 +1658,18 @@ export class SalesReturnService {
       let totalReceivedAmount = 0;
       let totalReversedCost = 0;
 
+      const receivableEntries: Array<{
+        item: SalesReturnItem;
+        recvQty: number;
+        qualityStatus: SalesReturnQualityStatus;
+        targetWh: string;
+        lotCode: string | null;
+        breakdown: Awaited<ReturnType<SalesReturnSourceService['calculateReturnCostReversal']>>;
+      }> = [];
+      const whCodesToLock: string[] = [];
+      const masterTargetsToLock: MasterLockTarget[] = [];
+      const stockTargetsToLock: StockLockTarget[] = [];
+
       for (const item of items) {
         const ov = receiveOverrideByKey.get(`ID:${item.id}`) ||
           receiveOverrideByKey.get(`KEY:${item.issue_group_key}`);
@@ -1729,7 +1748,7 @@ export class SalesReturnService {
 
         totalReceivedQty = round2(totalReceivedQty + recvQty);
 
-        // Compute exact reversal cost breakdown and validate quota
+        // Compute exact reversal cost breakdown and validate quota before locking inventory
         const breakdown = await this.sourceService.calculateReturnCostReversal(
           {
             salesOrderId: order.id,
@@ -1740,17 +1759,74 @@ export class SalesReturnService {
           manager,
         );
 
-        const stockHistoryIdsByAllocationId: Record<number, number | null> = {};
         for (const comp of breakdown.components) {
           if (!comp.component_product_id) {
             throw new BadRequestException(
               `Nguồn xuất ${item.sku} (${comp.component_sku}) thiếu mã sản phẩm để nhập kho`,
             );
           }
+          whCodesToLock.push(targetWh);
+          masterTargetsToLock.push({
+            itemType: 'PRODUCT',
+            itemId: comp.component_product_id,
+          });
+          stockTargetsToLock.push({
+            warehouseCode: targetWh,
+            itemType: 'PRODUCT',
+            itemId: comp.component_product_id,
+          });
+        }
+
+        receivableEntries.push({
+          item,
+          recvQty,
+          qualityStatus,
+          targetWh,
+          lotCode,
+          breakdown,
+        });
+      }
+
+      if (totalReceivedQty <= EPSILON) {
+        throw new BadRequestException(
+          'Tổng số lượng thực nhận phải lớn hơn 0 (nếu không nhận hàng, vui lòng hủy phiếu)',
+        );
+      }
+
+      // Tiền-khoá theo thứ tự chuẩn: Warehouse (ASC) -> Master (MATERIAL -> PRODUCT, id ASC) -> InventoryStock (ASC)
+      const sortedWhCodes = Array.from(new Set(whCodesToLock)).sort((a, b) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      );
+      for (const whCode of sortedWhCodes) {
+        if (this.inventoryService?.assertWarehouseInTx) {
+          await this.inventoryService.assertWarehouseInTx(whCode, 'PRODUCT', manager);
+        } else {
+          await lockWarehousesInOrder([whCode], manager);
+        }
+      }
+      if (masterTargetsToLock.length > 0) {
+        if (this.inventoryService?.lockMastersInOrder) {
+          await this.inventoryService.lockMastersInOrder(masterTargetsToLock, manager);
+        } else {
+          await lockMastersInOrder(masterTargetsToLock, manager);
+        }
+      }
+      if (stockTargetsToLock.length > 0) {
+        if (this.inventoryService?.lockStocksInOrder) {
+          await this.inventoryService.lockStocksInOrder(stockTargetsToLock, manager);
+        } else {
+          await lockStocksInOrder(stockTargetsToLock, manager);
+        }
+      }
+
+      for (const entry of receivableEntries) {
+        const { item, recvQty, qualityStatus, targetWh, lotCode, breakdown } = entry;
+        const stockHistoryIdsByAllocationId: Record<number, number | null> = {};
+        for (const comp of breakdown.components) {
           const history = await this.inventoryService!.adjustStock(
             'IMPORT',
             'PRODUCT',
-            comp.component_product_id,
+            comp.component_product_id!,
             comp.return_component_quantity,
             ret.return_code,
             `Nhập lại hàng khách trả ${ret.return_code} (Đơn ${order.order_code} - ${qualityStatus})`,
@@ -1799,12 +1875,6 @@ export class SalesReturnService {
         totalReceivedAmount = round2(totalReceivedAmount + pricing.line_total);
         totalReversedCost = round2(
           totalReversedCost + breakdown.reversed_cost_total,
-        );
-      }
-
-      if (totalReceivedQty <= EPSILON) {
-        throw new BadRequestException(
-          'Tổng số lượng thực nhận phải lớn hơn 0 (nếu không nhận hàng, vui lòng hủy phiếu)',
         );
       }
 
@@ -2798,6 +2868,44 @@ export class SalesReturnService {
       const initialRet = await retRepo.findOne({ where: { id: returnId } });
       if (!initialRet) {
         throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
+      }
+
+      if (
+        (dto.action_type === 'DELETE_DRAFT' || dto.action_type === 'RECREATE_DRAFT') &&
+        this.financeService?.assertPeriodOpenForDate
+      ) {
+        const initialOrder = await orderRepo.findOne({
+          where: { id: initialRet.sales_order_id },
+        });
+        const initialLinks = await vatLinkRepo.find({
+          where: { sales_return_id: initialRet.id },
+          order: { id: 'ASC' },
+        });
+        const initialTargetLink = dto?.vat_link_id
+          ? initialLinks.find((l) => l.id === Number(dto.vat_link_id))
+          : dto?.original_ikey
+            ? initialLinks.find((l) => l.original_ikey === dto.original_ikey)
+            : initialLinks[0];
+        const initialInvoices = initialOrder
+          ? this.normalizeVatInvoices(initialOrder.vat_invoice_data)
+          : [];
+        const initialTargetInv = initialTargetLink
+          ? initialInvoices.find((i) => i.ikey === initialTargetLink.original_ikey)
+          : undefined;
+        const datesToCheck = new Set<string>([new Date().toISOString().split('T')[0]]);
+        const draftDateRaw = initialTargetInv?.issueDate || initialTargetInv?.issuedAt;
+        if (draftDateRaw) {
+          datesToCheck.add(String(draftDateRaw).split('T')[0]);
+        }
+        const contextLabel =
+          dto.action_type === 'RECREATE_DRAFT'
+            ? 'lập lại hóa đơn VAT nháp'
+            : 'xóa hóa đơn VAT nháp';
+        for (const checkDate of Array.from(datesToCheck).sort()) {
+          await this.financeService.assertPeriodOpenForDate(checkDate, manager, {
+            contextLabel,
+          });
+        }
       }
 
       const lockedOrder = await orderRepo.findOne({

@@ -205,4 +205,101 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       );
     });
   });
+
+  describe('clearPooledPOs transaction, id lock order, and FK rollback (RET-FIX2b)', () => {
+    it('locks pooled and child POs in ascending id order inside transaction and deletes pooled POs', async () => {
+      const rows = [
+        { id: 30, po_code: 'PO-POOL-30', type: POType.POOLED, parent_po_id: null },
+        { id: 20, po_code: 'PO-CHILD-20', type: POType.MATERIAL, parent_po_id: 30 },
+        { id: 10, po_code: 'PO-CHILD-10', type: POType.OUTSOURCING, parent_po_id: 30 },
+      ];
+      const lockedIds: number[] = [];
+      const txOrder: string[] = [];
+
+      const txPoRepo: any = {
+        find: jest.fn(async (opts: any) => {
+          if (opts?.where?.type === POType.POOLED) return [rows[0]];
+          if (opts?.where?.parent_po_id) return [rows[1], rows[2]];
+          return [];
+        }),
+        findOne: jest.fn(async (opts: any) => {
+          if (opts?.lock?.mode === 'pessimistic_write') {
+            lockedIds.push(opts.where.id);
+          }
+          return rows.find((r) => r.id === opts?.where?.id) || null;
+        }),
+        update: jest.fn(async (where: any, patch: any) => {
+          txOrder.push(`update:${where.type}`);
+          for (const r of rows) {
+            if (r.type === where.type) Object.assign(r, patch);
+          }
+          return { affected: 1 };
+        }),
+        delete: jest.fn(async (where: any) => {
+          txOrder.push(`delete:${where.type}`);
+          return { affected: 1 };
+        }),
+      };
+
+      mockPoRepo.manager.transaction.mockImplementation(async (cb: any) =>
+        cb({
+          getRepository: (entity: any) => (entity === PurchaseOrder ? txPoRepo : {}),
+        }),
+      );
+
+      const res = await service.clearPooledPOs();
+      expect(res).toEqual({ affected: 1 });
+      expect(mockPoRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(lockedIds).toEqual([10, 20, 30]);
+      expect(txOrder).toEqual(['update:MATERIAL', 'update:OUTSOURCING', 'delete:POOLED']);
+      expect(rows[1].parent_po_id).toBeNull();
+      expect(rows[2].parent_po_id).toBeNull();
+    });
+
+    it('rolls back child parent_po_id unlink when delete fails with FK error', async () => {
+      let storeRows = [
+        { id: 100, po_code: 'PO-POOL-100', type: POType.POOLED, parent_po_id: null },
+        { id: 101, po_code: 'PO-CHILD-101', type: POType.MATERIAL, parent_po_id: 100 },
+        { id: 102, po_code: 'PO-CHILD-102', type: POType.OUTSOURCING, parent_po_id: 100 },
+      ];
+
+      const makeTxPoRepo = (workingRows: typeof storeRows) => ({
+        find: jest.fn(async (opts: any) => {
+          if (opts?.where?.type === POType.POOLED) {
+            return workingRows.filter((r) => r.type === POType.POOLED);
+          }
+          if (opts?.where?.parent_po_id) {
+            return workingRows.filter((r) => r.parent_po_id === 100);
+          }
+          return [];
+        }),
+        findOne: jest.fn(async (opts: any) =>
+          workingRows.find((r) => r.id === opts?.where?.id) || null,
+        ),
+        update: jest.fn(async (where: any, patch: any) => {
+          for (const r of workingRows) {
+            if (r.type === where.type) Object.assign(r, patch);
+          }
+          return { affected: 1 };
+        }),
+        delete: jest.fn(async () => {
+          throw new Error('update or delete on table "purchase_orders" violates foreign key constraint');
+        }),
+      });
+
+      mockPoRepo.manager.transaction.mockImplementation(async (cb: any) => {
+        const snapshot = storeRows.map((r) => ({ ...r }));
+        const txPoRepo = makeTxPoRepo(snapshot);
+        const result = await cb({
+          getRepository: (entity: any) => (entity === PurchaseOrder ? txPoRepo : {}),
+        });
+        storeRows = snapshot;
+        return result;
+      });
+
+      await expect(service.clearPooledPOs()).rejects.toThrow(/foreign key constraint/i);
+      expect(storeRows.find((r) => r.id === 101)?.parent_po_id).toBe(100);
+      expect(storeRows.find((r) => r.id === 102)?.parent_po_id).toBe(100);
+    });
+  });
 });
