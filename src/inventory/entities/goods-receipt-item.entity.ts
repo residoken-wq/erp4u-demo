@@ -45,6 +45,14 @@ export class GoodsReceiptItem {
     @Column({ type: 'simple-json', nullable: true })
     packing_data: any;
 
+    @Column({ type: 'jsonb', nullable: true })
+    return_snapshot: {
+        unit_price: number;
+        vat_rate: number;
+        product_id: number | null;
+        components?: { child_product_id: number; quantity: number }[];
+    } | null;
+
     @Column({ type: 'integer', nullable: true })
     production_order_id: number | null;
 

@@ -88,11 +88,29 @@ export function paymentStatus(paid: number, total: number) {
     return paid > 0 ? PaymentStatus.PARTIAL_PAID : PaymentStatus.UNPAID;
 }
 
-export function findOrderPayments(repo: Repository<Transaction>, codes: string[]) {
-    const allocationsMatch = Raw(
+function matchOrderAllocation(codes: string[]) {
+    return Raw(
         column => "jsonb_path_query_array(" + column + ", '$[*].refCode') ?| CAST(:orderCodes AS text[])",
         { orderCodes: codes },
     );
+}
+
+export function findPortalOrderPayments(repo: Repository<Transaction>, code: string) {
+    const reference_type = In([
+        'SALES', 'SALES_REFUND', 'SALES_RETURN_REFUND',
+        'CUSTOMER_CREDIT_OFFSET', 'CUSTOMER_CREDIT_OFFSET_REVERSAL',
+    ]);
+    return repo.find({
+        where: [
+            { reference_type, reference_code: code },
+            { reference_type, allocations: matchOrderAllocation([code]) },
+        ],
+        order: { date: 'DESC', id: 'DESC' },
+    });
+}
+
+export function findOrderPayments(repo: Repository<Transaction>, codes: string[]) {
+    const allocationsMatch = matchOrderAllocation(codes);
     return repo.find({
         where: [
             { type: 'INCOME', status: 'COMPLETED', reference_code: In(codes) },

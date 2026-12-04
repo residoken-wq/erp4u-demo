@@ -12,6 +12,8 @@ import {
 import { Product } from '../products/product.entity';
 import { SalesIssueAllocation } from './sales-issue-allocation.entity';
 import { SalesOrder } from './sales-order.entity';
+import { SalesReturn } from './sales-return.entity';
+import { SalesReturnItem } from './sales-return-item.entity';
 
 export type SalesReturnLedgerStatus =
   | 'RESERVED'
@@ -51,8 +53,16 @@ export class SalesReturnStockLine {
   @Column({ type: 'int' })
   sales_order_id: number;
 
+  @ManyToOne(() => SalesReturn, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'sales_return_id', foreignKeyConstraintName: 'FK_sales_return_stock_lines_return_id' })
+  sales_return: SalesReturn | null;
+
   @Column({ type: 'int', nullable: true })
   sales_return_id: number | null;
+
+  @ManyToOne(() => SalesReturnItem, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'sales_return_item_id', foreignKeyConstraintName: 'FK_sales_return_stock_lines_return_item_id' })
+  sales_return_item: SalesReturnItem | null;
 
   @Column({ type: 'int', nullable: true })
   sales_return_item_id: number | null;

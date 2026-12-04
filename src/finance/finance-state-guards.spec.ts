@@ -51,6 +51,16 @@ describe('finance transaction state guards', () => {
         expectNoWrites();
     });
 
+    it.each(['SUPPLIER_CREDIT_APPLIED', 'supplier_debt_adjustment'])(
+        'protects supplier entry %s from updates and direct deletion',
+        async reference_type => {
+            repo.findOne.mockResolvedValue({ ...transaction, reference_type, status: 'COMPLETED' });
+            await expect(service.updateTransaction(1, { description: 'Demo' })).rejects.toMatchObject({ status: 400 });
+            await expect(service.deleteTransaction(1)).rejects.toMatchObject({ status: 400 });
+            expectNoWrites();
+        },
+    );
+
     it('checks existing SO references even when an update removes them', async () => {
         repo.findOne.mockResolvedValue({ ...transaction, reference_code: 'SO-OPEN, SO-CANCELLED' });
         await expect(service.updateTransaction(1, { reference_code: '' })).rejects.toMatchObject({ status: 400 });

@@ -349,6 +349,27 @@ describe('FIN-010: Customer Credit Offset & Reversal (P0-PKG8)', () => {
     });
   });
 
+  it('caps a credit offset at the remaining debt after goods are returned', async () => {
+    const { financeService, orders, transactions } = setupCreditEnv();
+    const order = orders[0];
+    order.total_amount = 100;
+    transactions.push({
+      id: 99, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES',
+      reference_code: order.order_code, amount: 40, date: '2026-12-02',
+    } as Transaction);
+    Object.assign(financeService, {
+      salesReturnService: {
+        getOrderReturnFinancialSummary: jest.fn().mockResolvedValue({ returned_amount: 30 }),
+      },
+    });
+    const data = { orderId: order.id, date: '2026-12-03' };
+    await expect(financeService.applyCreditOffset({ ...data, amount: 30.01 })).rejects.toThrow(BadRequestException);
+    expect(transactions).toHaveLength(1);
+    await expect(financeService.applyCreditOffset({ ...data, amount: 30 })).resolves.toMatchObject({
+      order: { paid_amount: 70, payment_status: PaymentStatus.PAID },
+    });
+  });
+
   it('validates same customer, non-cancelled SO, sufficient balance, and debt cap', async () => {
     const { financeService } = setupCreditEnv();
 

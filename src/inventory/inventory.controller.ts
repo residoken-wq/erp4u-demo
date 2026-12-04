@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Param, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
 import { CreateInventoryDto } from './create-inventory.dto';
@@ -7,7 +7,21 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
-import { CostVisible } from '../auth/cost-visibility';
+import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
+import { SalesReturnService } from '../sales/sales-return.service';
+import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
+
+const INVENTORY_RETURN_COST_KEYS = [
+  ...DEFAULT_COST_KEYS,
+  'allocated_cost_total',
+  'reversed_cost_total',
+  'remaining_cost_total',
+  'total_allocated_cost',
+  'total_reversed_cost',
+  'reversed_cost_amount',
+  'sold_unit_cost',
+  'component_unit_cost',
+];
 
 @Controller('inventory')
 @RequiresPackage(PackageKey.INVENTORY)
@@ -16,6 +30,9 @@ import { CostVisible } from '../auth/cost-visibility';
 export class InventoryController {
   constructor(
     private readonly inventoryService: InventoryService,
+    @Optional()
+    @Inject(forwardRef(() => SalesReturnService))
+    private readonly salesReturnService?: SalesReturnService,
     @Optional() private readonly warehousesService?: WarehousesService,
   ) { }
 
@@ -261,5 +278,42 @@ export class InventoryController {
     @Query('endDate') endDate?: string
   ) {
     return this.inventoryService.getSupplierStocks(Number(supplierId), startDate, endDate);
+  }
+
+  // ===========================================
+  // --- SALES RETURNS (NHẬP LẠI HÀNG KHÁCH TRẢ) ---
+  // ===========================================
+
+  @Perm('INVENTORY', 'view')
+  @RequirePermission('INVENTORY', 'can_view')
+  @CostVisible({ modules: ['INVENTORY', 'FINANCE'], keys: INVENTORY_RETURN_COST_KEYS })
+  @Get('sales-returns')
+  async listSalesReturns(
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    if (!this.salesReturnService) return [];
+    return this.salesReturnService.listAll({ status, search });
+  }
+
+  @Perm('INVENTORY', 'update')
+  @RequirePermission('INVENTORY', 'can_update')
+  @CostVisible({ modules: ['INVENTORY', 'FINANCE'], keys: INVENTORY_RETURN_COST_KEYS })
+  @Post('sales-returns/:id/receive')
+  async receiveSalesReturn(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReceiveSalesReturnDto,
+    @Req() req: any,
+  ) {
+    if (!this.salesReturnService) {
+      throw new BadRequestException('SalesReturnService chưa sẵn sàng');
+    }
+    const receiveKey =
+      (req.headers?.['x-client-request-id'] as string) || body?.receive_request_key;
+    return this.salesReturnService.receiveReturn(
+      id,
+      { ...body, receive_request_key: receiveKey },
+      req.user,
+    );
   }
 }

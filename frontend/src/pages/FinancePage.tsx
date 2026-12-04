@@ -12,13 +12,15 @@ import {
     PlusOutlined, DeleteOutlined, BankOutlined,
     FileTextOutlined, PieChartOutlined, ReloadOutlined, EditOutlined, CloseOutlined, SearchOutlined,
     LineChartOutlined, EyeOutlined, DollarOutlined, SwapOutlined,
-    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, LockOutlined
+    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, RollbackOutlined, LockOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
+import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
+import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import CashLedgerTab from '../components/finance/CashLedgerTab';
 import CashAccountsAndAllocationTab from '../components/finance/CashAccountsAndAllocationTab';
 import AccountingPeriodsTab from '../components/finance/AccountingPeriodsTab';
@@ -72,7 +74,12 @@ const FinancePage: React.FC = () => {
     const [editingCategory, setEditingCategory] = useState<any>(null); // <--- MỚI: Lưu danh mục đang sửa
     const [editingTransaction, setEditingTransaction] = useState<any>(null); // <--- State for editing transaction
 
-    const [activeTab, setActiveTab] = useState('1');
+    const [activeTab, setActiveTab] = useState(() => {
+        const params = new URLSearchParams(window.location.search);
+        return params.get('tab') || '1';
+    });
+    const [pendingReturnCount, setPendingReturnCount] = useState(0);
+    const [pendingPurchaseReturnCount, setPendingPurchaseReturnCount] = useState(0);
     const [filterMonth, setFilterMonth] = useState(dayjs());
     const [pageSize, setPageSize] = useState<number>(10); // <--- State for Page Size
 
@@ -128,7 +135,7 @@ const FinancePage: React.FC = () => {
         setLoading(true);
         try {
             const monthStr = filterMonth.format('YYYY-MM');
-            const [resTrans, resCat, resSum, resCust, resSup, resProj, resSO, resAccounts, resUnclass] = await Promise.all([
+            const [resTrans, resCat, resSum, resCust, resSup, resProj, resSO, resRet, resPurRet, resAccounts, resUnclass] = await Promise.all([
                 api.get(`/finance/transactions?month=${monthStr}`),
                 api.get(`/finance/categories`),
                 api.get(`/finance/summary`),
@@ -136,6 +143,8 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/suppliers`).catch(() => ({ data: [] })),
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 api.get(`/sales`).catch(() => ({ data: [] })),
+                api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] })),
+                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`).catch(() => ({ data: [] })),
                 api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
                 api.get(`/finance/cash-accounts/unclassified`).catch(() => ({ data: { total: 0 } })),
             ]);
@@ -146,6 +155,8 @@ const FinancePage: React.FC = () => {
             setSuppliers(Array.isArray(resSup.data) ? resSup.data : []);
             setProjects(Array.isArray(resProj.data) ? resProj.data : []);
             setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
+            setPendingReturnCount(Array.isArray(resRet.data) ? resRet.data.length : 0);
+            setPendingPurchaseReturnCount(Array.isArray(resPurRet.data) ? resPurRet.data.length : 0);
             setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
             setUnclassifiedCount(Number(resUnclass.data?.total || 0));
             setLedgerRefreshKey(k => k + 1);
@@ -606,11 +617,29 @@ const FinancePage: React.FC = () => {
         { title: 'Trạng thái', dataIndex: 'status', width: 120,
             render: (t: any) => { const s = soStatusMap[t] || { color: 'default', label: t }; return <Tag color={s.color}>{s.label}</Tag>; }
         },
-        { title: 'Giá trị ĐH', dataIndex: 'total_amount', align: 'right' as const, width: 130,
-            render: (v: any) => <span style={{ fontWeight: 600 }}>{Number(v).toLocaleString()}</span>
+        { title: 'Giá trị ĐH', dataIndex: 'total_amount', align: 'right' as const, width: 140,
+            render: (v: any, r: any) => (
+                <div>
+                    <span style={{ fontWeight: 600 }}>{Number(v).toLocaleString()}</span>
+                    {Number(r.returned_amount || 0) > 0 && (
+                        <div style={{ fontSize: 11, color: '#d46b08' }}>
+                            Trả hàng: -{Number(r.returned_amount).toLocaleString()}
+                        </div>
+                    )}
+                </div>
+            )
         },
-        { title: <span style={{ color: '#389e0d' }}>Thực thu</span>, dataIndex: 'real_income', align: 'right' as const, width: 130,
-            render: (v: any) => <b style={{ color: '#389e0d' }}>{Number(v).toLocaleString()}</b>
+        { title: <span style={{ color: '#389e0d' }}>Thực thu</span>, dataIndex: 'real_income', align: 'right' as const, width: 135,
+            render: (v: any, r: any) => (
+                <div>
+                    <b style={{ color: '#389e0d' }}>{Number(v).toLocaleString()}</b>
+                    {(Number(r.refunded_amount || 0) + Number(r.credited_amount || 0)) > 0 && (
+                        <div style={{ fontSize: 11, color: '#cf1322' }}>
+                            Hoàn/Credit: -{(Number(r.refunded_amount || 0) + Number(r.credited_amount || 0)).toLocaleString()}
+                        </div>
+                    )}
+                </div>
+            )
         },
         { title: <span style={{ color: '#fa8c16' }}>Tổng Chi Dự Kiến</span>, dataIndex: 'expected_cost', align: 'right' as const, width: 140,
             render: (_: any, r: any) => {
@@ -633,8 +662,17 @@ const FinancePage: React.FC = () => {
                 );
             }
         },
-        { title: <span style={{ color: '#cf1322' }}>Thực chi</span>, dataIndex: 'real_expense', align: 'right' as const, width: 130,
-            render: (v: any) => v != null ? <b style={{ color: '#cf1322' }}>{Number(v).toLocaleString()}</b> : '—'
+        { title: <span style={{ color: '#cf1322' }}>Thực chi</span>, dataIndex: 'real_expense', align: 'right' as const, width: 135,
+            render: (v: any, r: any) => v != null ? (
+                <div>
+                    <b style={{ color: '#cf1322' }}>{Number(v).toLocaleString()}</b>
+                    {Number(r.reversed_cogs || 0) > 0 && (
+                        <div style={{ fontSize: 11, color: '#389e0d' }}>
+                            Đảo GV: -{Number(r.reversed_cogs).toLocaleString()}
+                        </div>
+                    )}
+                </div>
+            ) : '—'
         },
         { title: 'LN Dự kiến', dataIndex: 'expected_profit', align: 'right' as const, width: 120,
             render: (v: any) => v != null ? <b style={{ color: Number(v) >= 0 ? '#389e0d' : '#cf1322', fontSize: 14 }}>{Number(v).toLocaleString()}</b> : '—'
@@ -1370,6 +1408,12 @@ const FinancePage: React.FC = () => {
                                                                     <Table dataSource={expenses.filter((e:any) => e.expense_group === 'OTHER')} columns={columnsTransDetail} rowKey="id" size="small" pagination={false} />
                                                                 ) : <div style={{ color: '#bbb', fontStyle: 'italic', paddingLeft: 16 }}>Chưa có phiếu chi Khác</div>}
                                                             </Collapse.Panel>
+
+                                                            {expenses.filter((e:any) => e.expense_group === 'COGS_REVERSAL').length > 0 && (
+                                                                <Collapse.Panel header={<b style={{ color: '#389e0d' }}>6. Đảo giá vốn hàng trả lại</b>} key="6">
+                                                                    <Table dataSource={expenses.filter((e:any) => e.expense_group === 'COGS_REVERSAL')} columns={columnsTransDetail} rowKey="id" size="small" pagination={false} />
+                                                                </Collapse.Panel>
+                                                            )}
                                                         </Collapse>
                                                     </div>
                                                 </div>
@@ -1440,6 +1484,18 @@ const FinancePage: React.FC = () => {
                             </div>
                         )
                     },
+                    // --- TAB HÀNG KHÁCH TRẢ (Kế toán hoàn tiền / ghi có / VAT) ---
+                    ...(hasPerm('FINANCE') ? [{
+                        key: 'SALES_RETURNS',
+                        label: <span><RollbackOutlined /> Hàng Khách Trả <Badge count={pendingReturnCount} offset={[5, 0]} /></span>,
+                        children: <FinanceSalesReturnsTab onPendingCountChange={setPendingReturnCount} onSettled={fetchData} />
+                    }] : []),
+                    // --- TAB TRẢ HÀNG NCC / HOÀN NPL ---
+                    ...(hasPerm('FINANCE') ? [{
+                        key: 'PURCHASE_RETURNS',
+                        label: <span><RollbackOutlined /> Trả hàng NCC <Badge count={pendingPurchaseReturnCount} offset={[5, 0]} /></span>,
+                        children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
+                    }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
                     ...(hasPerm('FINANCE') ? [
                         {

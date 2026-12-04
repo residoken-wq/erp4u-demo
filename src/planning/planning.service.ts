@@ -1,6 +1,6 @@
 import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus } from '../sales/delivery-status';
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
-import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
@@ -12,6 +12,7 @@ import { MaterialsService } from '../materials/materials.service';
 import { PurchaseOrder, POType, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../purchasing/entities/purchase-order-item.entity';
 import { InventoryService } from '../inventory/inventory.service';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 // import { MrpCalculationService } from './mrp-calculation.service';
 import { GanttService } from './gantt.service';
 import { WorkOrder, WorkOrderStatus } from '../production/work-order.entity';
@@ -35,6 +36,7 @@ export class PlanningService {
         private materialsService: MaterialsService,
         @Inject(forwardRef(() => InventoryService)) private inventoryService: InventoryService,
         private ganttService: GanttService,
+        @Optional() @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturnsService?: PurchaseReturnsService,
     ) { }
 
     async getSuggestion() {
@@ -526,10 +528,21 @@ export class PlanningService {
                 po => [POStatus.ORDERED, POStatus.PARTIAL_DELIVERED, POStatus.DELIVERED, POStatus.COMPLETED, POStatus.CONFIRMED].includes(po.status)
             );
 
+            let hasPendingReturn = false;
+            if (
+                allPosDelivered &&
+                this.purchaseReturnsService &&
+                typeof this.purchaseReturnsService.hasOpenReturnsForPos === 'function'
+            ) {
+                hasPendingReturn = await this.purchaseReturnsService.hasOpenReturnsForPos(
+                    pos.map(p => p.id),
+                );
+            }
+
             // Auto-transition logic: chỉ tiến khi hợp lệ, không lùi trạng thái
-            if (allPosDelivered) {
+            if (allPosDelivered && !hasPendingReturn) {
                 const draftIssues = await this.findDraftGoodsIssuesForPfo(planId);
-                if (draftIssues.length === 0) {
+                if (draftIssues.length === 0 && plan.status !== PfoStatus.READY_TO_SHIP) {
                     plan.status = PfoStatus.READY_TO_SHIP;
                     await this.planRepo.save(plan);
                 }

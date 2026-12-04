@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { In, Not } from 'typeorm';
+import { Not } from 'typeorm';
 import { Product } from '../../products/product.entity';
 import { ProductComponent } from '../../products/product-component.entity';
 import { InventoryService } from '../../inventory/inventory.service';
@@ -257,7 +257,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
       const invService = new InventoryService(
         unused, unused, unused, unused, unused, unused, unused, unused, unused, unused,
         deliveryRepoWrapper as any, unused, unused, unused, unused, unused, financeMock as any, unused,
-        undefined, sourceService,
+        sourceService,
       );
 
       let histId = 900;
@@ -391,7 +391,6 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
       const invService = new InventoryService(
         unused, unused, unused, unused, unused, unused, unused, unused, unused, unused,
         deliveryRepoWrapper as any, unused, unused, unused, unused, unused, financeMock as any, unused,
-        undefined,
         sourceService,
       );
       jest.spyOn(invService, 'adjustStock').mockResolvedValue({ id: 950 } as any);

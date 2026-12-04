@@ -181,6 +181,42 @@ export interface LegacyReconstructionResult {
   allocations: SalesIssueAllocation[];
 }
 
+export type OrderReturnProgressStatus =
+  | 'NONE'
+  | 'PARTIAL_RETURNED'
+  | 'FULLY_RETURNED';
+
+export interface OrderReturnProgress {
+  return_progress_status: OrderReturnProgressStatus;
+  issued_quantity: number;
+  returned_quantity: number;
+  reserved_quantity: number;
+  returnable_quantity: number;
+}
+
+export function computeOrderReturnProgressStatus(params: {
+  orderedQuantity: number;
+  issuedQuantity: number;
+  returnedQuantity: number;
+  reservedQuantity: number;
+  returnableQuantity: number;
+}): OrderReturnProgressStatus {
+  const EPS = 1e-6;
+  if (params.returnedQuantity <= EPS) {
+    return 'NONE';
+  }
+  const allIssuedReturned =
+    params.issuedQuantity > EPS &&
+    params.returnableQuantity + params.reservedQuantity <= EPS;
+  const coversOrdered =
+    params.orderedQuantity <= EPS ||
+    params.returnedQuantity + EPS >= params.orderedQuantity;
+  if (allIssuedReturned && coversOrdered) {
+    return 'FULLY_RETURNED';
+  }
+  return 'PARTIAL_RETURNED';
+}
+
 const EPSILON = 1e-6;
 
 export function round2(value: number): number {
@@ -1481,6 +1517,160 @@ export class SalesReturnSourceService {
       ).length,
       allocations: saved,
     };
+  }
+
+  async getOrderReturnProgressMap(
+    orderIds: number[],
+    manager?: EntityManager,
+  ): Promise<Map<number, OrderReturnProgress>> {
+    const result = new Map<number, OrderReturnProgress>();
+    const uniqueIds = Array.from(new Set(orderIds.filter((id) => Number.isFinite(id))));
+    if (uniqueIds.length === 0) return result;
+
+    const allocRepo = this.getRepo(SalesIssueAllocation, this.allocationRepo, manager);
+    const lineRepo = this.getRepo(SalesReturnStockLine, this.returnLineRepo, manager);
+    const soItemRepo = this.getRepo(SalesOrderItem, this.orderItemRepo, manager);
+
+    const allocations = await allocRepo.find({
+      where: { sales_order_id: In(uniqueIds) },
+      order: { id: 'ASC' },
+    });
+    if (allocations.length === 0) {
+      return result;
+    }
+
+    const activeOrderIds = Array.from(new Set(allocations.map((a) => a.sales_order_id)));
+    const [ledgerLines, soItems] = await Promise.all([
+      lineRepo.find({
+        where: {
+          sales_order_id: In(activeOrderIds),
+          ledger_status: In(['RECEIVED', 'RESERVED']),
+        },
+      }),
+      soItemRepo.find({
+        where: { order_id: In(activeOrderIds) },
+      }),
+    ]);
+
+    const orderedQtyByOrder = new Map<number, number>();
+    for (const oi of soItems) {
+      orderedQtyByOrder.set(
+        oi.order_id,
+        round2((orderedQtyByOrder.get(oi.order_id) || 0) + Number(oi.quantity || 0)),
+      );
+    }
+
+    const ledgerByAlloc = new Map<
+      number,
+      { returnedComp: number; reservedComp: number }
+    >();
+    for (const line of ledgerLines) {
+      const entry = ledgerByAlloc.get(line.issue_allocation_id) || {
+        returnedComp: 0,
+        reservedComp: 0,
+      };
+      if (line.ledger_status === 'RECEIVED') {
+        entry.returnedComp = round2(
+          entry.returnedComp + Number(line.component_quantity || 0),
+        );
+      } else if (line.ledger_status === 'RESERVED') {
+        entry.reservedComp = round2(
+          entry.reservedComp + Number(line.component_quantity || 0),
+        );
+      }
+      ledgerByAlloc.set(line.issue_allocation_id, entry);
+    }
+
+    const allocsByOrder = new Map<number, SalesIssueAllocation[]>();
+    for (const alloc of allocations) {
+      const list = allocsByOrder.get(alloc.sales_order_id) || [];
+      list.push(alloc);
+      allocsByOrder.set(alloc.sales_order_id, list);
+    }
+
+    for (const [orderId, orderAllocs] of allocsByOrder.entries()) {
+      const groupsMap = new Map<string, SalesIssueAllocation[]>();
+      for (const alloc of orderAllocs) {
+        const gKey = alloc.issue_group_key || `ALLOC:${alloc.id}`;
+        const list = groupsMap.get(gKey) || [];
+        list.push(alloc);
+        groupsMap.set(gKey, list);
+      }
+
+      let totalIssued = 0;
+      let totalReturned = 0;
+      let totalReserved = 0;
+      let totalReturnable = 0;
+
+      for (const groupAllocs of groupsMap.values()) {
+        const first = groupAllocs[0];
+        const isCombo = groupAllocs.some((a) => a.is_combo_component);
+        const issuedSold = round2(Number(first.sold_quantity || 0));
+
+        let returnedSold = 0;
+        let reservedSold = 0;
+        let returnableSold = 0;
+
+        if (isCombo) {
+          const limits: number[] = [];
+          const returnedList: number[] = [];
+          const reservedList: number[] = [];
+          for (const alloc of groupAllocs) {
+            const stats = ledgerByAlloc.get(alloc.id) || {
+              returnedComp: 0,
+              reservedComp: 0,
+            };
+            const ratio = Number(alloc.combo_ratio || 1);
+            const issuedComp = round2(Number(alloc.component_quantity || 0));
+            const remComp = round2(
+              Math.max(0, issuedComp - stats.returnedComp - stats.reservedComp),
+            );
+            limits.push(ratio > 0 ? Math.floor((remComp + EPSILON) / ratio) : 0);
+            returnedList.push(ratio > 0 ? round2(stats.returnedComp / ratio) : 0);
+            reservedList.push(ratio > 0 ? round2(stats.reservedComp / ratio) : 0);
+          }
+          returnableSold = limits.length > 0 ? Math.min(...limits) : 0;
+          returnedSold = returnedList.length > 0 ? Math.min(...returnedList) : 0;
+          reservedSold = reservedList.length > 0 ? Math.max(...reservedList) : 0;
+        } else {
+          const alloc = groupAllocs[0];
+          const stats = ledgerByAlloc.get(alloc.id) || {
+            returnedComp: 0,
+            reservedComp: 0,
+          };
+          const ratio = Number(alloc.combo_ratio || 1) || 1;
+          const issuedComp = round2(Number(alloc.component_quantity || 0));
+          const remComp = round2(
+            Math.max(0, issuedComp - stats.returnedComp - stats.reservedComp),
+          );
+          returnableSold = round2(remComp / ratio);
+          returnedSold = round2(stats.returnedComp / ratio);
+          reservedSold = round2(stats.reservedComp / ratio);
+        }
+
+        totalIssued = round2(totalIssued + issuedSold);
+        totalReturned = round2(totalReturned + returnedSold);
+        totalReserved = round2(totalReserved + reservedSold);
+        totalReturnable = round2(totalReturnable + Math.max(0, returnableSold));
+      }
+
+      const orderedQuantity = orderedQtyByOrder.get(orderId) || 0;
+      result.set(orderId, {
+        return_progress_status: computeOrderReturnProgressStatus({
+          orderedQuantity,
+          issuedQuantity: totalIssued,
+          returnedQuantity: totalReturned,
+          reservedQuantity: totalReserved,
+          returnableQuantity: totalReturnable,
+        }),
+        issued_quantity: totalIssued,
+        returned_quantity: totalReturned,
+        reserved_quantity: totalReserved,
+        returnable_quantity: totalReturnable,
+      });
+    }
+
+    return result;
   }
 
   private async loadProductsBySku(

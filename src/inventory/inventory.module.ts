@@ -24,6 +24,11 @@ import { ProductionOrderReceiptAllocation } from './entities/production-order-re
 import { ProductionOrderIssueAllocation } from './entities/production-order-issue-allocation.entity';
 import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction } from './entities/supplier-transaction.entity';
+import { PurchaseReturn } from './entities/purchase-return.entity';
+import { PurchaseReturnItem } from './entities/purchase-return-item.entity';
+import { PurchaseReturnsService } from './purchase-returns.service';
+import { PurchaseReturnsController } from './purchase-returns.controller';
+import { SystemModule } from '../system/system.module';
 import { Warehouse } from './entities/warehouse.entity';
 import { InventoryVoucher } from './entities/inventory-voucher.entity';
 import { InventoryVoucherItem } from './entities/inventory-voucher-item.entity';
@@ -56,12 +61,15 @@ import { AuthModule } from '../auth/auth.module';
       ProductionOrderIssueAllocation,
       SupplierStock,
       SupplierTransaction,
+      PurchaseReturn,
+      PurchaseReturnItem,
       Warehouse,
       InventoryVoucher,
       InventoryVoucherItem,
     ]),
     ProductsModule, // <--- Register ProductsModule
     AuthModule,
+    SystemModule,
     forwardRef(() => import('../finance/finance.module').then(m => m.FinanceModule)),
     forwardRef(() => import('../planning/planning.module').then(m => m.PlanningModule)),
     forwardRef(() => import('../sales/sales.module').then(m => m.SalesModule))
@@ -69,18 +77,21 @@ import { AuthModule } from '../auth/auth.module';
   controllers: [
     InventoryController,
     InventorySamplesController,
+    PurchaseReturnsController,
     WarehousesController,
     InventoryVouchersController,
   ],
   providers: [
     InventoryService,
     InventorySamplesService,
+    PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
   ],
   exports: [
     InventoryService,
     InventorySamplesService,
+    PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
   ],

@@ -34,6 +34,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const canUpdate = financePermissions.canUpdate && !isCancelled;
     const canDelete = financePermissions.canDelete && !isCancelled && !isCompleted;
     const [history, setHistory] = useState<any[]>([]);
+    const [refundHistory, setRefundHistory] = useState<any[]>([]);
     const [summaryPaidAmount, setSummaryPaidAmount] = useState<number | null>(null);
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -91,12 +92,18 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const fetchHistory = async () => {
         if (!financePermissions.canView) {
             setHistory([]);
+            setRefundHistory([]);
             return;
         }
         try {
             const res = await api.get(`/sales/${orderCode}/payment-history`);
-            // Hiển thị phiếu thu / bút toán công nợ (INCOME) và phiếu hoàn tiền (SALES_REFUND)
-            setHistory(res.data.filter((item: any) => item.type === 'INCOME' || isOrderRefundItem(item)));
+            const allRows = Array.isArray(res.data) ? res.data : [];
+            setHistory(allRows.filter((item: any) =>
+                (item.type === 'INCOME' && item.reference_type !== 'SALES_RETURN_COGS_REVERSAL') || isOrderRefundItem(item),
+            ));
+            setRefundHistory(allRows.filter((item: any) =>
+                item.type === 'EXPENSE' && item.reference_type === 'SALES_RETURN_REFUND',
+            ));
         } catch (e) {
             console.error(e);
         }
@@ -127,15 +134,29 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             .catch(() => setCashAccounts([]));
     }, [orderCode, customerId, financePermissions.canView]);
 
-    const realTimePaidAmount = useMemo(() => {
-        if (summaryPaidAmount !== null) return Math.round(summaryPaidAmount);
-        if (!financePermissions.canView) return Math.round(Number(paidAmount) || 0);
-        return summarizeOrderPaymentHistory(
-            history.map((item: any) => ({ ...item, allocated_amount: item.allocated_amount ?? item.amount })),
-        );
-    }, [summaryPaidAmount, history, financePermissions.canView, paidAmount]);
+    const grossPaidAmount = financePermissions.canView
+        ? summarizeOrderPaymentHistory(history.filter(item => item.type === 'INCOME'))
+        : Math.round(Number(order?.gross_paid_amount ?? paidAmount) || 0);
 
-    const remainingAmount = Math.round(totalAmount - realTimePaidAmount);
+    const refundedTxTotal = useMemo(() => {
+        return Math.round(refundHistory.reduce((sum, item) => sum + (item.status === 'COMPLETED' ? (Number(item.allocated_amount ?? item.amount) || 0) : 0), 0));
+    }, [refundHistory]);
+
+    const returnedOrderAmount = Math.round(Number(order?.returned_amount || 0));
+    const creditedOrderAmount = Math.round(Number(order?.credited_amount || 0));
+    const returnRefundAmount = Math.max(refundedTxTotal, Math.round(Number(order?.refunded_amount || 0)));
+    const directRefundAmount = Math.round(history.reduce((sum, item) => sum + (
+        item.status === 'COMPLETED' && isOrderRefundItem(item) ? Number(item.allocated_amount ?? item.amount) || 0 : 0
+    ), 0));
+    const totalRefundedAndCredited = directRefundAmount + returnRefundAmount + creditedOrderAmount;
+
+    const realTimePaidAmount = summaryPaidAmount !== null
+        ? Math.round(summaryPaidAmount)
+        : financePermissions.canView
+            ? Math.max(0, summarizeOrderPaymentHistory(history) - returnRefundAmount - creditedOrderAmount)
+            : Math.round(Number(paidAmount) || 0);
+
+    const remainingAmount = Math.max(0, Math.round(totalAmount - returnedOrderAmount - realTimePaidAmount));
 
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
         if (!(editingPayment ? canUpdate : canCreate)) return;
@@ -326,7 +347,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
 
     const handleOpenEdit = (item: any) => {
         setEditingPayment(item);
-        setAmount(Number(item.amount) || 0);
+        setAmount(Number(item.allocated_amount ?? item.amount) || 0);
         setDate(item.date ? dayjs(item.date) : (item.created_at ? dayjs(item.created_at) : dayjs()));
         setAttachments(item.attachments || []);
 
@@ -350,7 +371,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const openModal = () => {
         setEditingPayment(null);
         // Gợi ý số tiền còn lại khi mở modal
-        const remain = totalAmount - realTimePaidAmount;
+        const remain = remainingAmount;
         setAmount(remain > 0 ? remain : 0);
         setNote('');
         setType('DEPOSIT');
@@ -462,6 +483,15 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         />
                     </Col>
                 </Row>
+                {(returnedOrderAmount > 0 || totalRefundedAndCredited > 0) && (
+                    <div style={{ marginTop: 8, padding: '6px 12px', background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 6, fontSize: 12, color: '#d46b08' }}>
+                        <span>Giá trị hàng trả: <b>{returnedOrderAmount.toLocaleString()} đ</b></span>
+                        {' | '}
+                        <span>Đã hoàn tiền/ghi có: <b>{totalRefundedAndCredited.toLocaleString()} đ</b></span>
+                        {' | '}
+                        <span>Đã thu gộp: <b>{grossPaidAmount.toLocaleString()} đ</b></span>
+                    </div>
+                )}
             </div>
 
             <Divider />
@@ -547,8 +577,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                     )}
                                 </div>
                             );
-                        }, 
-                        width: 120 
+                        },
+                        width: 120
                     },
                     { title: 'Nội dung', dataIndex: 'description' },
                     {

@@ -33,7 +33,13 @@ import { SalesTarget } from './sales-target.entity';
 import { Promotion } from './promotion.entity';
 import { SalesIssueAllocation } from './sales-issue-allocation.entity';
 import { SalesReturnStockLine } from './sales-return-stock-line.entity';
+import { SalesReturn } from './sales-return.entity';
+import { SalesReturnItem } from './sales-return-item.entity';
+import { SalesReturnSettlement } from './sales-return-settlement.entity';
+import { SalesReturnVatLink } from './sales-return-vat-link.entity';
 import { SalesReturnSourceService } from './sales-return-source.service';
+import { SalesReturnService } from './sales-return.service';
+import { SalesReturnController } from './sales-return.controller';
 import { Product } from '../products/product.entity';
 import { ProductComponent } from '../products/product-component.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -62,6 +68,10 @@ import { HrModule } from '../hr/hr.module';
       Promotion,
       SalesIssueAllocation,
       SalesReturnStockLine,
+      SalesReturn,
+      SalesReturnItem,
+      SalesReturnSettlement,
+      SalesReturnVatLink,
       Product,
       ProductComponent,
     ]),
@@ -76,8 +86,8 @@ import { HrModule } from '../hr/hr.module';
     AuthModule,
     HttpModule
   ],
-  controllers: [SalesController],
-  providers: [SalesService, EasyInvoiceService, SalesReturnSourceService],
-  exports: [SalesService, EasyInvoiceService, SalesReturnSourceService],
+  controllers: [SalesReturnController, SalesController],
+  providers: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService],
+  exports: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService],
 })
 export class SalesModule { }

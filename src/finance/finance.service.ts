@@ -4,6 +4,8 @@ import { BadRequestException, Injectable, Inject, NotFoundException, Optional, f
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
 import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, summarizeOrderPayments, paymentStatus } from './order-payment';
+import { Supplier } from '../suppliers/supplier.entity';
+import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
 import { PurchasingService } from '../purchasing/purchasing.service';
@@ -11,6 +13,7 @@ import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { SalesDelivery } from '../sales/sales-delivery.entity';
 import { ProductsService } from '../products/products.service';
+import { SalesReturnService } from '../sales/sales-return.service';
 import { CashAccountsService } from './cash-accounts.service';
 import { AccountingPeriodService, normalizeDateOnly } from './accounting-periods.service';
 import { Customer } from '../customers/customer.entity';
@@ -22,6 +25,8 @@ import {
     normalizeReferenceType,
     toSafeCashAccountDto,
 } from './cash-account.utils';
+
+type TransactionApproval = { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number; account_id?: number };
 
 @Injectable()
 export class FinanceService {
@@ -38,6 +43,7 @@ export class FinanceService {
         @Optional() @InjectRepository(Customer) private readonly customerRepo?: Repository<Customer>,
         @Optional() @InjectRepository(CustomerCredit) private readonly creditRepo?: Repository<CustomerCredit>,
         @Optional() @InjectRepository(ActivityLog) private readonly activityLogRepo?: Repository<ActivityLog>,
+        @Optional() @Inject(forwardRef(() => SalesReturnService)) private salesReturnService?: SalesReturnService,
     ) { }
 
     // ... (Giữ nguyên các hàm Category) ...
@@ -97,7 +103,141 @@ export class FinanceService {
             order: { date: 'DESC', created_at: 'DESC' },
         });
     }
+
+    async getTransactionsForPoReferences(
+        poIds: number[],
+        poCodes: string[],
+        manager?: EntityManager,
+    ): Promise<Transaction[]> {
+        const cleanIds = Array.from(new Set((poIds || []).filter((id) => Number.isInteger(id) && id > 0)));
+        const cleanCodes = Array.from(new Set((poCodes || []).map((c) => String(c || '').trim()).filter(Boolean)));
+        if (cleanIds.length === 0 && cleanCodes.length === 0) return [];
+
+        const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        const matchesPo = (tx: Transaction) => {
+            if (tx.reference_code && cleanCodes.includes(String(tx.reference_code).trim())) {
+                return true;
+            }
+            if (Array.isArray(tx.allocations)) {
+                return tx.allocations.some(
+                    (a: any) =>
+                        (a?.po_id && cleanIds.includes(Number(a.po_id))) ||
+                        (a?.poCode && cleanCodes.includes(String(a.poCode).trim())),
+                );
+            }
+            return false;
+        };
+
+        if (typeof repo.createQueryBuilder === 'function') {
+            const qb = repo.createQueryBuilder('t');
+            const conditions: string[] = [];
+            const params: Record<string, any> = {};
+            if (cleanCodes.length > 0) {
+                conditions.push('t.reference_code IN (:...poCodes)');
+                params.poCodes = cleanCodes;
+                cleanCodes.forEach((code, idx) => {
+                    const key = `poCodeLike_${idx}`;
+                    conditions.push(`t.allocations::text LIKE :${key}`);
+                    params[key] = `%"${code}"%`;
+                });
+            }
+            cleanIds.forEach((id, idx) => {
+                const key = `poIdLike_${idx}`;
+                conditions.push(`t.allocations::text LIKE :${key}`);
+                params[key] = `%"po_id":${id}%`;
+            });
+            if (conditions.length > 0) {
+                qb.where(`(${conditions.join(' OR ')})`, params);
+            }
+            const rows = await qb.orderBy('t.date', 'DESC').addOrderBy('t.id', 'DESC').getMany();
+            return rows.filter(matchesPo);
+        }
+
+        const all = await repo.find({ order: { date: 'DESC', id: 'DESC' } });
+        return all.filter(matchesPo);
+    }
     // -------------------------------------------------------------
+
+    async postSupplierBalanceEntry(
+        supplierId: number,
+        data: { amount: number; document: string; request_key: string; po_id?: number },
+        actor: { id?: number; userId?: number; username?: string },
+        applyCredit = false,
+    ) {
+        const amount = data?.amount;
+        const document = typeof data?.document === 'string' ? data.document.trim() : '';
+        const key = typeof data?.request_key === 'string' ? data.request_key.trim() : '';
+        if (!Number.isFinite(amount) || Math.abs(amount) >= 1e13 || !amount ||
+            Number(amount.toFixed(2)) !== amount || !document || document.length > 250 ||
+            !key || key.length > 100 || (applyCredit && (amount <= 0 || !Number.isInteger(data.po_id)))) {
+            throw new BadRequestException('Số tiền, chứng từ hoặc mã yêu cầu không hợp lệ');
+        }
+
+        return this.transRepo.manager.transaction(async manager => {
+            const order = applyCredit
+                ? await this.purchasingService.lockPaymentOrder({ id: data.po_id! }, manager)
+                : null;
+            const suppliers = manager.getRepository(Supplier);
+            const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
+            if (!supplier) throw new BadRequestException('Nhà cung cấp không tồn tại');
+            const referenceType = applyCredit ? 'SUPPLIER_CREDIT_APPLIED' : 'SUPPLIER_DEBT_ADJUSTMENT';
+            const referenceCode = 'SUP-' + supplierId + '-' + key;
+            const transactions = manager.getRepository(Transaction);
+            const prior = await transactions.findOne({ where: { reference_code: referenceCode, reference_type: referenceType } });
+            if (prior) {
+                const entry = prior.allocations?.[0];
+                if (entry?.delta !== (applyCredit ? -amount : amount) ||
+                    entry?.document !== document || entry?.po_id !== order?.id) {
+                    throw new BadRequestException('Mã yêu cầu đã được dùng cho bút toán khác');
+                }
+                return prior;
+            }
+
+            const debtBefore = Number(supplier.debt || 0);
+            const creditBefore = Number(supplier.credit_balance || 0);
+            const delta = applyCredit ? -amount : amount;
+            const debtAfter = Number((debtBefore + delta).toFixed(2));
+            if (debtAfter < 0 || debtAfter >= 1e13) throw new BadRequestException('Số dư công nợ không hợp lệ');
+            if (applyCredit) {
+                if (!order || order.supplier_id !== supplierId || order.type === 'POOLED' ||
+                    ['CANCELLED', 'DRAFT'].includes(order.status) || amount > creditBefore) {
+                    throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
+                }
+                const balance = await this.purchasingService.getPurchaseReversalBalance(order.id, manager);
+                const payable = Math.min(Number(order.total_amount || 0), balance.received_payable_amount ?? 0) -
+                    Number(order.paid_amount || 0) - balance.returned_payable_amount;
+                if (amount > Number(payable.toFixed(2))) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
+                await this.purchasingService.updatePaymentById(order.id, amount, manager);
+                supplier.credit_balance = Number((creditBefore - amount).toFixed(2));
+            }
+            supplier.debt = debtAfter;
+            await suppliers.save(supplier);
+            return this.createTransaction({
+                date: new Date().toISOString().slice(0, 10),
+                type: delta < 0 ? 'EXPENSE' : 'INCOME',
+                amount: Math.abs(amount),
+                status: 'COMPLETED',
+                supplier_id: supplierId,
+                partner_name: supplier.name,
+                reference_type: referenceType,
+                reference_code: referenceCode,
+                description: document,
+                allocations: [{
+                    po_id: order?.id,
+                    poCode: order?.po_code,
+                    amount: Math.abs(amount),
+                    delta,
+                    document,
+                    debtBefore,
+                    debtAfter,
+                    creditBefore,
+                    creditAfter: Number(supplier.credit_balance || 0),
+                    actor: { id: actor?.id ?? actor?.userId, username: actor?.username },
+                    nonCash: true,
+                }],
+            }, manager);
+        });
+    }
 
     async resolvePosAccountId(rawAccountId?: number | string | null, paymentMethod?: string, manager?: EntityManager): Promise<number | undefined> {
         if (!this.cashAccountsService) return rawAccountId ? Number(rawAccountId) : undefined;
@@ -138,7 +278,10 @@ export class FinanceService {
     }
 
     async createTransaction(data: any, manager?: EntityManager) {
-        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
+        if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
+            throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
+        }
+        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
             return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx));
         }
 
@@ -172,9 +315,15 @@ export class FinanceService {
                 : adjustedNoteSuffix.trim();
         }
 
-        if (data.type === 'INCOME' || data.reference_type === 'SALES') {
+        const refTypeNorm = normalizeReferenceType(data.reference_type);
+        // Bút toán thu do trả hàng (công nợ NCC, đảo giá vốn) không phải phiếu thu tiền của đơn bán
+        const isNonSalesIncomeReturnEntry = [
+            'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET',
+            'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL',
+        ].includes(String(refTypeNorm));
+        if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
-        } else if (manager && ['PURCHASE', 'BULK_PURCHASE'].includes(normalizeReferenceType(data.reference_type))) {
+        } else if (manager && ['PURCHASE', 'BULK_PURCHASE'].includes(refTypeNorm)) {
             const refs = [
                 ...this.referenceCodes(data).map(code => ({ code })),
                 ...(Array.isArray(data.allocations) ? data.allocations.filter(split => split?.po_id).map(split => ({ id: Number(split.po_id) })) : []),
@@ -190,7 +339,7 @@ export class FinanceService {
         } else {
             const isAutoPath =
                 Boolean(data._autoAccount) ||
-                normalizeReferenceType(data.reference_type) === 'SHIPPING';
+                refTypeNorm === 'SHIPPING';
             const rawAccountId = data.cash_account_id ?? data.account_id;
             let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
             if (this.cashAccountsService) {
@@ -206,8 +355,19 @@ export class FinanceService {
         }
 
         const saved = await repo.save(repo.create(payload as Partial<Transaction>));
-        if (manager && saved.status === 'COMPLETED' && (saved.type === 'INCOME' || isOrderRefundTransaction(saved))) {
-            await this.syncReceiptOrders(saved, manager);
+        if (manager && saved.status === 'COMPLETED') {
+            if (this.isPurchasePayment(saved)) {
+                const splits = Array.isArray(saved.allocations) && saved.allocations.length
+                    ? saved.allocations
+                    : (saved.reference_code ? [{ poCode: saved.reference_code, amount: saved.amount }] : []);
+                await this.updatePurchasePayments(splits, 1, manager);
+                if (saved.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
+                    await this.suppliersService.adjustDebt(saved.supplier_id, -Number(saved.amount || 0), manager);
+                }
+            }
+            if ((saved.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || isOrderRefundTransaction(saved)) {
+                await this.syncReceiptOrders(saved, manager);
+            }
         }
         return saved;
     }
@@ -358,25 +518,45 @@ export class FinanceService {
                 throw new BadRequestException('Tổng tiền phân bổ các đơn mua phải bằng tổng số tiền phiếu chi');
             }
 
-            const paymentResult = await this.updatePurchasePayments(splits, 1, manager);
-            const savedSplits = splits.map((split: any) => {
-                const refKey = split?.po_id ? `id:${Number(split.po_id)}` : `code:${split?.poCode}`;
-                const childAllocations = paymentResult?.childAllocationsByRef?.get(refKey);
-                return childAllocations?.length
-                    ? { ...split, child_allocations: childAllocations }
-                    : split;
-            });
+            const status = data.status || 'COMPLETED';
+            let savedSplits = splits;
+            if (status === 'COMPLETED') {
+                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
+            }
+
+            let resolvedSupplierId = data.supplier_id || null;
+            let resolvedPartnerName = data.partnerName || null;
+            if (!resolvedSupplierId && this.purchasingService) {
+                const firstSplit = splits[0];
+                let matchedPo: any = null;
+                if (firstSplit?.po_id && typeof this.purchasingService.getPOById === 'function') {
+                    matchedPo = await this.purchasingService.getPOById(Number(firstSplit.po_id));
+                } else if (firstSplit?.poCode && typeof this.purchasingService.getPOByCode === 'function') {
+                    matchedPo = await this.purchasingService.getPOByCode(String(firstSplit.poCode));
+                }
+                if (matchedPo) {
+                    resolvedSupplierId = matchedPo.supplier_id || matchedPo.supplier?.id || null;
+                    if (!resolvedPartnerName && matchedPo.supplier?.name) {
+                        resolvedPartnerName = matchedPo.supplier.name;
+                    }
+                }
+            }
+
+            if (status === 'COMPLETED' && resolvedSupplierId && typeof this.suppliersService?.adjustDebt === 'function') {
+                await this.suppliersService.adjustDebt(resolvedSupplierId, -totalAmount, manager);
+            }
 
             // 1. Create Transaction
             const trans = repo.create({
                 date: txDate,
                 type: 'EXPENSE',
+                status,
                 amount: totalAmount,
                 reference_code: data.reference_code || `BULK-PO-${Date.now()}`,
                 reference_type: 'PURCHASE',
                 description: data.note || `Thanh toán công nợ NCC`,
-                partner_name: data.partnerName,
-                supplier_id: data.supplier_id,
+                partner_name: resolvedPartnerName,
+                supplier_id: resolvedSupplierId,
                 vat_invoice_code: data.vatCode,
                 vat_invoice_url: data.vatUrl,
                 attachments: data.attachments || null,
@@ -388,7 +568,25 @@ export class FinanceService {
             return savedTrans;
         });
     }
-    // ------------------------------------------
+
+    private isPurchasePayment(trans: Transaction | null) {
+        return trans?.type === 'EXPENSE' && ['PURCHASE', 'BULK_PURCHASE'].includes(trans.reference_type);
+    }
+
+    private async applyPurchasePaymentSplits(
+        splits: any[],
+        manager: EntityManager,
+        locked?: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
+    ) {
+        const paymentResult = await this.updatePurchasePayments(splits, 1, manager, locked);
+        return splits.map((split: any) => {
+            const refKey = split?.po_id ? `id:${Number(split.po_id)}` : `code:${split?.poCode}`;
+            const childAllocations = paymentResult?.childAllocationsByRef?.get(refKey);
+            return childAllocations?.length
+                ? { ...split, child_allocations: childAllocations }
+                : split;
+        });
+    }
 
     private async updatePurchasePayments(
         splits: any[], direction: number, manager?: EntityManager,
@@ -437,6 +635,10 @@ export class FinanceService {
         return JSON.stringify([row.date, row.type, row.status, row.is_accounting, row.reference_type, row.reference_code, row.allocations]);
     }
 
+    async lockTransactionPeriod(date: string, manager?: EntityManager) {
+        await this.accountingPeriodService?.lockPeriodForDate(date, manager);
+    }
+
     private async assertPeriodsOpen(dates: (string | Date | null | undefined)[], manager?: EntityManager) {
         await this.accountingPeriodService?.assertPeriodsOpen(dates, manager);
     }
@@ -447,6 +649,10 @@ export class FinanceService {
         manager?: EntityManager,
         approving = false,
     ) {
+        if ([trans.reference_type, changes?.reference_type].some(type =>
+            ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(normalizeReferenceType(type) ?? ''))) {
+            throw new BadRequestException('Bút toán NCC đã ghi sổ là bất biến');
+        }
         const metadataOnly = this.isMetadataOnly(changes);
         const codes = new Set<string>();
         const poIds = new Set<number>();
@@ -474,9 +680,23 @@ export class FinanceService {
         }
         const salesReceipt = trans.type === 'INCOME' && (trans.reference_type === 'SALES' || salesOrders.length > 0);
         const approvingSalesDraft = approving && salesReceipt && trans.status === 'DRAFT';
-        if (!metadataOnly && (purchaseOrders.some(parent => parent?.status === 'COMPLETED')
+        const isApprovingDraftPurchaseRefund =
+            approving &&
+            trans.reference_type === 'PURCHASE_RETURN_REFUND' &&
+            trans.status === 'DRAFT';
+        if (!metadataOnly && ((!isApprovingDraftPurchaseRefund && purchaseOrders.some(parent => parent?.status === 'COMPLETED'))
             || (!approvingSalesDraft && salesOrders.some(order => order.status === SalesOrderStatus.COMPLETED)))) {
             throw new BadRequestException('Chứng từ đã hoàn thành — lập bút toán điều chỉnh');
+        }
+        if (!metadataOnly && (trans.reference_type === 'SALES_RETURN_REFUND' || trans.reference_type === 'SALES_RETURN_COGS_REVERSAL')) {
+            throw new BadRequestException('Chứng từ hoàn tiền / đảo giá vốn trả hàng bất biến — lập bút toán điều chỉnh');
+        }
+        const isImmutablePurchaseReturnTx =
+            trans.reference_type === 'GOODS_RETURN_NPL' ||
+            trans.reference_type === 'PURCHASE_RETURN_DEBT_OFFSET' ||
+            (trans.reference_type === 'PURCHASE_RETURN_REFUND' && !isApprovingDraftPurchaseRefund);
+        if (!metadataOnly && isImmutablePurchaseReturnTx) {
+            throw new BadRequestException('Chứng từ trả hàng NCC / hoàn NPL bất biến — lập bút toán điều chỉnh');
         }
         if (trans.is_accounting && !metadataOnly) {
             throw new BadRequestException('Giao dịch đã hạch toán — lập bút toán điều chỉnh');
@@ -501,8 +721,14 @@ export class FinanceService {
         if (locked) {
             const trans = locked.row;
             if (trans.type === 'EXPENSE') {
-                const splits = Array.isArray(trans.allocations) ? trans.allocations : [];
+                const rawSplits = Array.isArray(trans.allocations) ? trans.allocations : [];
+                const splits = rawSplits.length
+                    ? rawSplits
+                    : (this.isPurchasePayment(trans) && trans.reference_code ? [{ poCode: trans.reference_code, amount: trans.amount }] : []);
                 await this.updatePurchasePayments(splits, -1, manager, locked.purchase);
+                if (this.isPurchasePayment(trans) && trans.supplier_id && trans.status !== 'DRAFT' && typeof this.suppliersService?.adjustDebt === 'function') {
+                    await this.suppliersService.adjustDebt(trans.supplier_id, Number(trans.amount || 0), manager);
+                }
             }
 
             // Delete
@@ -519,12 +745,14 @@ export class FinanceService {
     // --- Helper Đồng bộ Payment Status cho SO ---
     async syncSOPaymentStatus(orderCode: string, manager?: EntityManager) {
         const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
-        const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
         const order = await orders.findOne({ where: { order_code: orderCode } });
         if (!order) return;
 
-        const { paid_amount } = summarizeOrderPayments(await findOrderPayments(transactions, [orderCode]), orderCode);
-        const payment_status = paymentStatus(paid_amount, Number(order.total_amount));
+        const { paid_amount, netOrderTotal, basePaidAmount } = await this.computeNetOrderPayment(order, orderCode, manager);
+        let payment_status = paymentStatus(paid_amount, netOrderTotal);
+        if (netOrderTotal <= 0 && basePaidAmount > 0) {
+            payment_status = PaymentStatus.PAID;
+        }
 
         if (order.payment_status !== payment_status || Number(order.paid_amount || 0) !== paid_amount) {
             order.payment_status = payment_status;
@@ -532,6 +760,40 @@ export class FinanceService {
             await orders.save(order);
         }
         return order;
+    }
+
+    private async computeNetOrderPayment(order: SalesOrder, orderCode: string, manager?: EntityManager) {
+        const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
+        const orderPayments = await findOrderPayments(transactions, [orderCode]);
+        const receiptTxs = orderPayments.filter(t => t.reference_type !== 'SALES_RETURN_COGS_REVERSAL');
+        const { paid_amount: basePaidAmount } = summarizeOrderPayments(receiptTxs, orderCode);
+        const directReturnRefundTxs = await transactions.find({
+            where: { reference_code: orderCode, status: 'COMPLETED', type: 'EXPENSE', reference_type: 'SALES_RETURN_REFUND' },
+        });
+        const directReturnRefunds = directReturnRefundTxs
+            .filter(p =>
+                p.type === 'EXPENSE' &&
+                p.reference_type === 'SALES_RETURN_REFUND' &&
+                (!p.status || p.status === 'COMPLETED') &&
+                p.reference_code === orderCode,
+            )
+            .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+        let returnedAmount = 0;
+        let creditedAmount = 0;
+        let settledRefundAmount = 0;
+        if (this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummary === 'function') {
+            const summary = await this.salesReturnService.getOrderReturnFinancialSummary(order.id, manager);
+            returnedAmount = Number(summary.returned_amount || 0);
+            creditedAmount = Number(summary.credited_amount || 0);
+            settledRefundAmount = Number(summary.refunded_amount || 0);
+        }
+
+        const extraReturnDeduction = Math.max(directReturnRefunds, settledRefundAmount) + creditedAmount;
+        const paid_amount = Math.max(0, Number((basePaidAmount - extraReturnDeduction).toFixed(2)));
+        const netOrderTotal = Math.max(0, Number(order.total_amount || 0) - returnedAmount);
+
+        return { paid_amount, netOrderTotal, basePaidAmount };
     }
 
     async updateTransaction(id: number, data: any) {
@@ -659,9 +921,18 @@ export class FinanceService {
             });
         });
         const costBreakdowns = await this.productsService.getCostBreakdowns(Array.from(productIds));
+        const returnFinancialMap =
+            this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummaryMap === 'function'
+                ? await this.salesReturnService.getOrderReturnFinancialSummaryMap(sos.map(s => s.id))
+                : new Map();
 
         const results = sos.map(so => {
-            let totalExpense = 0;
+            let grossExpense = 0;
+            let reversedCogsFromTx = 0;
+            let reversedNplFromTx = 0;
+            let salesReturnRefundFromTx = 0;
+            let salesRefundFromTx = 0;
+            let grossIncome = 0;
             const matchedReceipts: Transaction[] = [];
             const relatedTransactions: any[] = [];
 
@@ -670,17 +941,34 @@ export class FinanceService {
                 const allocatedAmount = getOrderAllocatedAmount(t, so.order_code);
 
                 if (allocatedAmount !== 0) {
-                    const isRefund = isOrderRefundTransaction(t);
-                    if (t.type === 'INCOME' || isRefund) {
+                    const isCogsReversal = t.reference_type === 'SALES_RETURN_COGS_REVERSAL';
+                    const isGoodsReturnNpl = t.reference_type === 'GOODS_RETURN_NPL';
+                    const isSalesRefund = isOrderRefundTransaction(t);
+                    const isSalesReturnRefund = t.reference_type === 'SALES_RETURN_REFUND';
+                    const isReturnRefund = isSalesRefund || isSalesReturnRefund;
+
+                    if (isCogsReversal) {
+                        reversedCogsFromTx += allocatedAmount;
+                    } else if (isGoodsReturnNpl) {
+                        reversedNplFromTx += allocatedAmount;
+                    } else if (isSalesReturnRefund) {
+                        salesReturnRefundFromTx += allocatedAmount;
+                    } else if (isSalesRefund) {
+                        salesRefundFromTx += allocatedAmount;
+                        matchedReceipts.push(t);
+                    } else if (t.type === 'INCOME') {
+                        grossIncome += allocatedAmount;
                         matchedReceipts.push(t);
                     } else if (t.type === 'EXPENSE') {
-                        totalExpense += allocatedAmount;
+                        grossExpense += allocatedAmount;
                     }
 
                     // Phân loại expense group
                     const catName = (t.category?.name || '').toLowerCase();
                     let expenseGroup = 'OTHER';
-                    if (catName.includes('npl') || catName.includes('nguyên') || catName.includes('vật liệu')) expenseGroup = 'NPL';
+                    if (isCogsReversal) expenseGroup = 'COGS_REVERSAL';
+                    else if (isGoodsReturnNpl) expenseGroup = 'NPL';
+                    else if (catName.includes('npl') || catName.includes('nguyên') || catName.includes('vật liệu')) expenseGroup = 'NPL';
                     else if (catName.includes('gia công')) expenseGroup = 'ROUTING';
                     else if (catName.includes('vận chuyển') || catName.includes('logistic')) expenseGroup = 'LOGISTIC';
 
@@ -688,11 +976,11 @@ export class FinanceService {
                     relatedTransactions.push({
                         id: t.id,
                         date: t.date,
-                        type: t.type,
-                        reference_type: t.reference_type,
-                        is_refund: isRefund,
+                        type: (isCogsReversal || isGoodsReturnNpl) ? 'EXPENSE' : t.type,
+                        reference_type: t.reference_type || '',
+                        is_refund: isReturnRefund,
                         amount: Number(t.amount),
-                        allocated_amount: isRefund ? -allocatedAmount : allocatedAmount,
+                        allocated_amount: (isCogsReversal || isGoodsReturnNpl || isReturnRefund) ? -allocatedAmount : allocatedAmount,
                         description: t.description || '',
                         partner_name: t.partner_name || '',
                         reference_code: t.reference_code || '',
@@ -703,12 +991,13 @@ export class FinanceService {
                         is_accounting: t.is_accounting || false,
                         accounting_note: t.accounting_note || '',
                         created_at: t.created_at,
-                        expense_group: expenseGroup, // NPL, ROUTING, LOGISTIC, OTHER
+                        expense_group: expenseGroup, // NPL, ROUTING, LOGISTIC, COGS_REVERSAL, OTHER
+                        is_reversal: isCogsReversal || isGoodsReturnNpl,
                     });
                 }
             }
 
-            const totalIncome = summarizeOrderPayments(matchedReceipts, so.order_code).paid_amount;
+            const basePaidAmount = summarizeOrderPayments(matchedReceipts, so.order_code).paid_amount;
 
             // Tính chi phí dự kiến từ BOM, Routing, Logistics và hàng có sẵn
             let expected_bom_cost = 0; // NPL
@@ -737,8 +1026,19 @@ export class FinanceService {
                 });
             }
 
+            const retSummary = returnFinancialMap.get(so.id);
+            const returnedAmount = Number(retSummary?.returned_amount || 0);
+            const creditedAmount = Number(retSummary?.credited_amount || 0);
+            const reversedCogs = Math.max(reversedCogsFromTx, Number(retSummary?.reversed_cogs || 0));
+            const settledReturnRefund = Math.max(salesReturnRefundFromTx, Number(retSummary?.refunded_amount || 0));
+
+            const totalIncome = Math.max(0, basePaidAmount - settledReturnRefund - creditedAmount);
+            const totalExpense = Math.max(0, grossExpense - reversedCogsFromTx - reversedNplFromTx);
+            const netOrderAmount = Math.max(0, Number(so.total_amount) - returnedAmount);
+
             const totalExpectedCost = expected_bom_cost + expected_routing_cost + expected_logistic_cost + expected_stock_cost;
-            const expectedProfit = Number(so.total_amount) - totalExpectedCost;
+            const netExpectedCost = Math.max(0, totalExpectedCost - reversedCogs);
+            const expectedProfit = netOrderAmount - netExpectedCost;
 
             // Fix customer_name: fallback sang customer relation nếu customer_name null
             const customerName = so.customer_name || (so.customer ? so.customer.name : '') || '';
@@ -751,6 +1051,12 @@ export class FinanceService {
                 customer_name: customerName,
                 status: so.status,
                 total_amount: Number(so.total_amount),
+                net_order_amount: netOrderAmount,
+                returned_amount: returnedAmount,
+                gross_income: grossIncome,
+                refunded_amount: salesRefundFromTx + settledReturnRefund,
+                credited_amount: creditedAmount,
+                reversed_cogs: reversedCogs,
                 real_income: totalIncome,
                 real_expense: totalExpense,
                 expected_bom_cost,
@@ -991,10 +1297,29 @@ export class FinanceService {
     /**
      * Duyệt phiếu chi (Chuyển trạng thái từ DRAFT sang COMPLETED)
      */
-    async approveTransaction(id: number, data: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number; account_id?: number }) {
+    async approveTransaction(id: number, data: TransactionApproval) {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
-            const trans = (await this.lockWritableTransaction(id, manager, undefined, data.date ?? null))?.row;
+            const precheck = await repo.findOne({ where: { id } });
+            if (
+                precheck &&
+                precheck.status === 'COMPLETED' &&
+                !precheck.is_accounting &&
+                (precheck.reference_type === 'PURCHASE_RETURN_REFUND' || this.isPurchasePayment(precheck))
+            ) {
+                const lockedCompleted = await lockFinanceRow(repo, { id });
+                if (lockedCompleted?.status === 'COMPLETED' && !lockedCompleted.is_accounting) {
+                    const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });
+                    return {
+                        success: true,
+                        message: `Phiếu #${id} đã hoàn tất`,
+                        transaction: this.sanitizeTransaction(reloaded || lockedCompleted),
+                    };
+                }
+            }
+
+            const locked = await this.lockWritableTransaction(id, manager, undefined, data.date ?? null);
+            const trans = locked?.row;
             if (!trans) {
                 return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
             }
@@ -1028,8 +1353,37 @@ export class FinanceService {
                 trans.is_accounting = true;
             }
 
+            if (this.isPurchasePayment(trans)) {
+                const splits = Array.isArray(trans.allocations) && trans.allocations.length
+                    ? trans.allocations
+                    : (trans.reference_code ? [{ poCode: trans.reference_code, amount: trans.amount }] : []);
+                if (splits.length) {
+                    trans.allocations = await this.applyPurchasePaymentSplits(splits, manager, locked?.purchase);
+                }
+                if (trans.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
+                    await this.suppliersService.adjustDebt(trans.supplier_id, -Number(trans.amount || 0), manager);
+                }
+            }
             const saved = await repo.save(trans);
-            if (saved.type === 'INCOME' || isOrderRefundTransaction(saved)) {
+            if (saved.reference_type === 'PURCHASE_RETURN_REFUND' && this.purchasingService) {
+                const splits = Array.isArray(saved.allocations) && saved.allocations.length
+                    ? saved.allocations
+                    : (saved.reference_code ? [{ poCode: saved.reference_code, amount: saved.amount }] : []);
+                if (typeof this.purchasingService.updatePayments === 'function') {
+                    await this.updatePurchasePayments(splits, -1, manager);
+                } else {
+                    for (const alloc of splits) {
+                        const refundAmt = Number(alloc?.amount || 0);
+                        if (refundAmt <= 0) continue;
+                        if (alloc.po_id && typeof this.purchasingService.updatePaymentById === 'function') {
+                            await this.purchasingService.updatePaymentById(Number(alloc.po_id), -refundAmt, manager);
+                        } else if (alloc.poCode && typeof this.purchasingService.updatePayment === 'function') {
+                            await this.purchasingService.updatePayment(String(alloc.poCode), -refundAmt, manager);
+                        }
+                    }
+                }
+            }
+            if ((saved.type === 'INCOME' && !['PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET', 'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'SALES_RETURN_COGS_REVERSAL'].includes(normalizeReferenceType(saved.reference_type) ?? '')) || isOrderRefundTransaction(saved)) {
                 await this.syncReceiptOrders(saved, manager);
             }
             const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });
@@ -1134,11 +1488,6 @@ export class FinanceService {
     // FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BẰNG BÚT TOÁN BÙ
     // =========================================================================
 
-    private async computeOrderPaidAmount(orderCode: string, manager?: EntityManager): Promise<number> {
-        const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
-        return summarizeOrderPayments(await findOrderPayments(transactions, [orderCode]), orderCode).paid_amount;
-    }
-
     async getCustomerCreditSummary(customerId: number, orderCode?: string) {
         if (!this.customerRepo || !this.creditRepo) {
             throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
@@ -1179,7 +1528,6 @@ export class FinanceService {
             order_offsets: orderOffsets,
         };
     }
-
     private creditRequestFingerprint(payload: (string | number | null)[]) {
         return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
     }
@@ -1296,8 +1644,8 @@ export class FinanceService {
                 );
             }
 
-            const currentPaid = await this.computeOrderPaidAmount(order.order_code, manager);
-            const remainingCents = Math.round(Number(order.total_amount || 0) * 100) - Math.round(currentPaid * 100);
+            const { paid_amount, netOrderTotal } = await this.computeNetOrderPayment(order, order.order_code, manager);
+            const remainingCents = Math.round(netOrderTotal * 100) - Math.round(paid_amount * 100);
             const remainingDebt = remainingCents / 100;
             if (remainingDebt <= 0) {
                 throw new BadRequestException('Đơn hàng đã thanh toán đủ, không còn công nợ để cấn trừ Credit');

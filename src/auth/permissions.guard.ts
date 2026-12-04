@@ -52,15 +52,16 @@ export class PermissionsGuard implements CanActivate {
                     group_id: groupId,
                 },
             });
-            const hasAny = pairs.some(({ moduleCode, action }) => {
+            const matched = pairs.filter(({ moduleCode, action }) => {
                 const p = perms.find((item) => item.module_code === moduleCode);
                 return p && Boolean(p[action as keyof GroupPermission]);
             });
-            if (!hasAny) {
+            if (!matched.length) {
                 throw new ForbiddenException(
                     `Bạn không có quyền truy cập sản phẩm. Cần một trong các quyền: ${pairs.map((p) => `${p.moduleCode}:${p.action}`).join(', ')}`,
                 );
             }
+            request.matchedModulePermissions = matched;
             return true;
         }
 

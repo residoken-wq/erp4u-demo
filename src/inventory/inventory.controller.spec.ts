@@ -43,7 +43,7 @@ describe('InventoryController warehouse allowed_types enforcement', () => {
       adjustStock: jest.fn(async () => ({ id: 1 })),
       transferStock: jest.fn(async () => ({ message: 'ok' })),
     };
-    const controller = new InventoryController(inventoryService as any, warehousesService as any);
+    const controller = new InventoryController(inventoryService as any, undefined, warehousesService as any);
 
     await expect(
       controller.adjust(

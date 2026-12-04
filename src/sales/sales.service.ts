@@ -1,5 +1,5 @@
 import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { findOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -48,8 +48,13 @@ import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 import {
     ExportComponentSnapshotInput,
     PosExportLineInput,
+    OrderReturnProgress,
     SalesReturnSourceService,
+    computeOrderReturnProgressStatus,
 } from './sales-return-source.service';
+import { SalesReturnService } from './sales-return.service';
+
+export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
@@ -131,6 +136,8 @@ export class SalesService {
         private readonly financeService?: FinanceService,
         @Optional()
         private readonly salesReturnSourceService?: SalesReturnSourceService,
+        @Optional()
+        private readonly salesReturnService?: SalesReturnService,
     ) { }
 
 
@@ -642,6 +649,25 @@ export class SalesService {
                 }
             }
 
+            // Record COGS transaction for POS checkout when cost_price is present
+            const posTotalCogs = Math.round(
+                (orderItemsData.reduce((sum, itemData) => sum + Number(itemData.quantity || 0) * Number(itemData.product?.cost_price || 0), 0) + Number.EPSILON) * 100,
+            ) / 100;
+            if (posTotalCogs > 0) {
+                const cogsTx = manager.getRepository(Transaction).create({
+                    date: nowStr,
+                    type: 'EXPENSE',
+                    status: 'COMPLETED',
+                    amount: posTotalCogs,
+                    reference_code: savedOrder.order_code,
+                    reference_type: 'GOODS_ISSUE_PRODUCT',
+                    description: `Giá vốn xuất kho bán lẻ POS (${savedOrder.order_code})`,
+                    allocations: [{ refCode: savedOrder.order_code, amount: posTotalCogs }],
+                    partner_name: savedOrder.customer_name || 'Khách lẻ',
+                });
+                await manager.getRepository(Transaction).save(cogsTx);
+            }
+
             const { paid_amount } = summarizeOrderPayments(receipts, savedOrder.order_code);
             const status = paymentStatus(paid_amount, Number(savedOrder.total_amount));
             if (Number(savedOrder.paid_amount) !== paid_amount || savedOrder.payment_status !== status) {
@@ -853,6 +879,27 @@ export class SalesService {
         }).where('id = :id', { id, quantity }).execute();
     }
 
+    async isCancelReversalGuardEnabled(): Promise<boolean> {
+        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
+            return false;
+        }
+        try {
+            const raw = await this.systemService.getValue(SALES_CANCEL_REQUIRE_REVERSAL_KEY);
+            if (raw === null || raw === undefined) return false;
+            const normalized = String(raw).trim().toLowerCase();
+            return normalized === 'true' || normalized === '1';
+        } catch {
+            return false;
+        }
+    }
+
+    async getSalesReversalBalance(orderId: number, manager?: EntityManager) {
+        if (!this.salesReturnService || typeof this.salesReturnService.getSalesReversalBalance !== 'function') {
+            throw new BadRequestException('SalesReturnService chưa sẵn sàng để kiểm tra số dư đảo');
+        }
+        return this.salesReturnService.getSalesReversalBalance(orderId, manager);
+    }
+
     // --- CANCEL ORDER ---
     async cancelOrder(id: number, reason: string) {
         const cancel = async (manager?: EntityManager) => {
@@ -869,6 +916,14 @@ export class SalesService {
             if (order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
                 throw new BadRequestException('Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng');
             }
+            if (await this.isCancelReversalGuardEnabled()) {
+                const balance = await this.getSalesReversalBalance(order.id, manager);
+                if (!balance.can_cancel_after_reversal) {
+                    throw new BadRequestException(
+                        `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
+                    );
+                }
+            }
             const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
             for (const invoice of invoices.filter(invoice => invoice.invoiceStatus === 0)) {
                 await this.removeDraftVatInvoice(order, invoices, invoice.ikey, orders);
@@ -882,8 +937,38 @@ export class SalesService {
     }
 
     // --- LOGIC TÍNH TOÁN THANH TOÁN (Helper) ---
-    private async calculatePaymentInfo(orderCode: string) {
-        return summarizeOrderPayments(await findOrderPayments(this.transRepo, [orderCode]), orderCode);
+    private async calculatePaymentInfo(orderCode: string, orderId?: number) {
+        const payments = await findOrderPayments(this.transRepo, [orderCode]);
+        const returns = await this.salesReturnService?.getOrderReturnFinancialSummary?.(orderId ?? orderCode);
+        return this.summarizePaymentsWithReturns(orderCode, payments, returns);
+    }
+
+    private summarizePaymentsWithReturns(
+        orderCode: string,
+        payments: Transaction[],
+        returns?: { returned_amount: number; refunded_amount: number; credited_amount: number },
+    ): ReturnType<typeof summarizeOrderPayments> & {
+        gross_paid_amount?: number;
+        returned_amount?: number;
+        refunded_amount?: number;
+        credited_amount?: number;
+    } {
+        const paymentRows = payments.filter(row => row.reference_type !== 'SALES_RETURN_COGS_REVERSAL');
+        const payment = summarizeOrderPayments(paymentRows, orderCode);
+        if (!returns) return payment;
+
+        const gross = summarizeOrderPayments(paymentRows.filter(row => row.type !== 'EXPENSE'), orderCode);
+        const refunded = Number(returns.refunded_amount || 0);
+        const credited = Number(returns.credited_amount || 0);
+        const netCents = Math.round(payment.paid_amount * 100) - Math.round(refunded * 100) - Math.round(credited * 100);
+        return {
+            ...payment,
+            paid_amount: Math.max(0, netCents) / 100,
+            gross_paid_amount: gross.paid_amount,
+            returned_amount: Number(returns.returned_amount || 0),
+            refunded_amount: refunded,
+            credited_amount: credited,
+        };
     }
 
     // --- FIND ALL (FIX: Tính tổng tiền đã trả) ---
@@ -908,14 +993,49 @@ export class SalesService {
             }
         }
 
+        let returnProgressMap = new Map<number, OrderReturnProgress>();
+        const hasReturnService = Boolean(
+            this.salesReturnSourceService &&
+            typeof this.salesReturnSourceService.getOrderReturnProgressMap === 'function',
+        );
+        if (hasReturnService) {
+            returnProgressMap = await this.salesReturnSourceService!.getOrderReturnProgressMap(orders.map(o => o.id));
+        }
+
+        const hasReturnFinancialService = Boolean(
+            this.salesReturnService &&
+            typeof this.salesReturnService.getOrderReturnFinancialSummaryMap === 'function',
+        );
+        const returnFinancialMap = hasReturnFinancialService
+            ? await this.salesReturnService!.getOrderReturnFinancialSummaryMap(orders.map(o => o.id))
+            : undefined;
+
         return orders.map(order => {
-            const info = summarizeOrderPayments(paymentsByCode.get(order.order_code) ?? [], order.order_code);
+            const retProg = returnProgressMap.get(order.id);
+            const payInfo = this.summarizePaymentsWithReturns(
+                order.order_code,
+                paymentsByCode.get(order.order_code) ?? [],
+                hasReturnFinancialService
+                    ? returnFinancialMap?.get(order.id) ?? { returned_amount: 0, refunded_amount: 0, credited_amount: 0 }
+                    : undefined,
+            );
+            const netOrderAmount = Math.max(0, Number(order.total_amount || 0) - (payInfo.returned_amount ?? 0));
+
             return {
                 ...order,
                 ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
                 customer_name: order.customer?.name || order.customer_name || null,
-                ...info,
-                payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
+                ...payInfo,
+                payment_status: paymentStatus(payInfo.paid_amount, netOrderAmount),
+                ...(hasReturnFinancialService ? { net_order_amount: netOrderAmount } : {}),
+                ...(hasReturnService
+                    ? {
+                        return_progress_status: retProg?.return_progress_status ?? 'NONE',
+                        returned_quantity: retProg?.returned_quantity ?? 0,
+                        issued_quantity: retProg?.issued_quantity ?? 0,
+                        returnable_quantity: retProg?.returnable_quantity ?? 0,
+                    }
+                    : {}),
             };
         });
     }
@@ -947,13 +1067,13 @@ export class SalesService {
 
         // Map over orders to include payment info
         const ordersWithPayment = await Promise.all(orders.map(async (order) => {
-            const info = await this.calculatePaymentInfo(order.order_code);
+            const info = await this.calculatePaymentInfo(order.order_code, order.id);
             return {
                 ...order,
                 ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
                 customer_name: order.customer?.name || order.customer_name || null,
                 paid_amount: info.paid_amount,
-                payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
+                payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
                 deposit_date: info.deposit_date
             };
         }));
@@ -982,15 +1102,54 @@ export class SalesService {
         if (!order) throw new NotFoundException('Order not found');
 
         // Tính toán số tiền đã trả
-        const info = await this.calculatePaymentInfo(order.order_code);
+        const info = await this.calculatePaymentInfo(order.order_code, order.id);
+
+        let returnProgress: OrderReturnProgress = {
+            return_progress_status: 'NONE',
+            issued_quantity: 0,
+            returned_quantity: 0,
+            reserved_quantity: 0,
+            returnable_quantity: 0,
+        };
+        if (this.salesReturnSourceService && typeof this.salesReturnSourceService.getReturnableSummary === 'function') {
+            const summary = await this.salesReturnSourceService.getReturnableSummary(order.id);
+            const orderedQty = (order.items || []).reduce((s, it) => s + Number(it.quantity || 0), 0);
+            returnProgress = {
+                return_progress_status: computeOrderReturnProgressStatus({
+                    orderedQuantity: orderedQty,
+                    issuedQuantity: summary.total_issued_quantity,
+                    returnedQuantity: summary.total_returned_quantity,
+                    reservedQuantity: summary.total_reserved_quantity,
+                    returnableQuantity: summary.total_returnable_quantity,
+                }),
+                issued_quantity: summary.total_issued_quantity,
+                returned_quantity: summary.total_returned_quantity,
+                reserved_quantity: summary.total_reserved_quantity,
+                returnable_quantity: summary.total_returnable_quantity,
+            };
+        }
 
         return {
             ...order,
             ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
-            payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
-            deposit_date: info.deposit_date
+            payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
+            deposit_date: info.deposit_date,
+            ...(info.gross_paid_amount !== undefined
+                ? {
+                    gross_paid_amount: info.gross_paid_amount,
+                    returned_amount: info.returned_amount ?? 0,
+                    refunded_amount: info.refunded_amount ?? 0,
+                    credited_amount: info.credited_amount ?? 0,
+                    net_order_amount: Math.max(0, Number(order.total_amount || 0) - Number(info.returned_amount || 0)),
+                }
+                : {}),
+            return_progress_status: returnProgress.return_progress_status,
+            issued_quantity: returnProgress.issued_quantity,
+            returned_quantity: returnProgress.returned_quantity,
+            reserved_quantity: returnProgress.reserved_quantity,
+            returnable_quantity: returnProgress.returnable_quantity,
         }; // Trả về paid_amount realtime
     }
 
@@ -1761,20 +1920,18 @@ export class SalesService {
         }
 
         // Fetch Payments manually and return safe DTOs only (no internal cash account, notes or attachments)
-        const transactions = await this.transRepo.find({
-            where: [
-                { reference_code: order.order_code, reference_type: 'SALES' },
-                { reference_code: order.order_code, reference_type: 'SALES_REFUND' },
-            ],
-            order: { date: 'DESC' }
-        });
+        const transactions = await findPortalOrderPayments(this.transRepo, order.order_code);
+        const payments = transactions
+            .map(t => ({ ...t, amount: getOrderAllocatedAmount(t, order.order_code) }))
+            .filter(t => t.amount !== 0)
+            .map(toSafePortalPaymentDto);
 
         const info = await this.calculatePaymentInfo(order.order_code);
         return {
             ...order,
             paid_amount: info.paid_amount,
-            payment_status: paymentStatus(info.paid_amount, Number(order.total_amount)),
-            payments: transactions.map((t) => toSafePortalPaymentDto(t)),
+            payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
+            payments,
             deposit_date: info.deposit_date,
         };
     }
@@ -1830,15 +1987,15 @@ export class SalesService {
     async getPaymentSummary(orderCode: string) {
         const order = await this.orderRepo.findOne({ where: { order_code: orderCode } });
         if (!order) throw new NotFoundException('Order not found');
-        const info = await this.calculatePaymentInfo(order.order_code);
+        const info = await this.calculatePaymentInfo(order.order_code, order.id);
         const totalAmount = Number(order.total_amount || 0);
+        const netOrderAmount = Math.max(0, totalAmount - (info.returned_amount ?? 0));
         return {
             order_code: order.order_code,
             total_amount: totalAmount,
-            paid_amount: info.paid_amount,
-            remaining_amount: Math.max(0, totalAmount - info.paid_amount),
-            payment_status: paymentStatus(info.paid_amount, totalAmount),
-            deposit_date: info.deposit_date,
+            ...info,
+            remaining_amount: Math.max(0, netOrderAmount - info.paid_amount),
+            payment_status: paymentStatus(info.paid_amount, netOrderAmount),
         };
     }
     async createDelivery(orderId: number, data: any) {
@@ -1972,7 +2129,17 @@ export class SalesService {
             }
 
             // Inventory deducts stock when the warehouse confirms the delivery.
-            return await this.deliveryRepo.save(delivery);
+            if (!this.dataSource) return await this.deliveryRepo.save(delivery);
+            return await this.dataSource.transaction(async manager => {
+                const locked = await manager.getRepository(SalesOrder).findOne({
+                    where: { id: orderId },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (!locked || locked.status === SalesOrderStatus.CANCELLED) {
+                    throw new BadRequestException('Đơn bán đã hủy hoặc không tồn tại');
+                }
+                return manager.getRepository(SalesDelivery).save(delivery);
+            });
         } catch (e) {
             this.logger.error('Lỗi khi tạo phiếu xuất kho:', e.stack);
             throw new BadRequestException('Lỗi hệ thống khi tạo phiếu xuất kho: ' + e.message);

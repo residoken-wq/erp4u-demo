@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { EntityManager, Repository, In } from 'typeorm';
 import { Customer, CustomerType } from './customer.entity';
 import { CustomerContact } from './customer-contact.entity';
 import { CustomerComment } from './customer-comment.entity';
@@ -540,27 +540,31 @@ export class CustomersService {
         type: CreditTransactionType,
         note?: string,
         refCode?: string,
-        options?: {
+        input?: EntityManager | {
             salesOrderId?: number | null;
             transactionId?: number | null;
             reversedCreditId?: number | null;
             idempotencyKey?: string | null;
             createdBy?: string | null;
-            manager?: any;
+            manager?: EntityManager;
         },
     ) {
-        const numericAmount = Number(amount);
+        const isManager = (value: typeof input): value is EntityManager =>
+            typeof (value as EntityManager | undefined)?.getRepository === 'function';
+        const options = isManager(input) ? { manager: input } : input;
+        const roundCurrency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+        const numericAmount = roundCurrency(Number(amount));
         if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
             throw new BadRequestException('Số tiền Credit phải lớn hơn 0');
         }
 
-        const run = async (manager?: any) => {
+        const run = async (manager?: EntityManager) => {
             const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
             const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo;
 
             const customer = await customerRepo.findOne({
                 where: { id: Number(customerId) },
-                ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
+                ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
             });
             if (!customer) throw new NotFoundException('Customer not found');
 
@@ -598,9 +602,9 @@ export class CustomersService {
             const savedCredit = await creditRepo.save(credit);
 
             if (type === CreditTransactionType.ADD) {
-                customer.credit_balance = currentBalance + numericAmount;
+                customer.credit_balance = roundCurrency(currentBalance + numericAmount);
             } else if (type === CreditTransactionType.USE || type === CreditTransactionType.REFUND) {
-                customer.credit_balance = Math.max(0, currentBalance - numericAmount);
+                customer.credit_balance = roundCurrency(Math.max(0, currentBalance - numericAmount));
             }
 
             await customerRepo.save(customer);

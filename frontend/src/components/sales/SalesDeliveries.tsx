@@ -7,7 +7,7 @@ import {
     SendOutlined, CalculatorOutlined, InfoCircleOutlined, SettingOutlined,
     InboxOutlined, WarningOutlined, MessageOutlined, CopyOutlined, FileTextOutlined,
     MoreOutlined, PlusOutlined, ArrowRightOutlined, SyncOutlined,
-    PictureOutlined, GlobalOutlined, DollarOutlined, EyeOutlined
+    PictureOutlined, GlobalOutlined, DollarOutlined, EyeOutlined, RollbackOutlined
 } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
@@ -26,6 +26,8 @@ import {
     getDeliveryEditBlockReason,
     isDeliveryItemsEditLocked,
 } from '../../utils/stateGuards';
+import CreateSalesReturnModal from './CreateSalesReturnModal';
+import { canOrderCreateReturn } from '../../utils/salesReturnHelper';
 
 const extractAddressString = (val: any, fallback = ''): string => {
     if (!val) return fallback;
@@ -215,6 +217,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [znsDeliveryRecipientName, setZnsDeliveryRecipientName] = useState<string>('');
     const [isSendingDeliveryZns, setIsSendingDeliveryZns] = useState<boolean>(false);
     const [deliveryZnsResult, setDeliveryZnsResult] = useState<any>(null);
+    const [returnModalDeliveryId, setReturnModalDeliveryId] = useState<number | null>(null);
 
     const fetchGhtkConfig = async () => {
         if (!canViewShippingConfig) return;
@@ -2631,6 +2634,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             }
                         });
 
+                        if (canCreateSales && canOrderCreateReturn(order?.status) && ['SHIPPED', 'COMPLETED', 'DELIVERING', 'DELIVERED'].includes(r.status)) {
+                            moreMenuItems.push({
+                                key: 'create_return',
+                                icon: <RollbackOutlined style={{ color: '#cf1322' }} />,
+                                label: 'Khách trả hàng (từ phiếu giao này)',
+                                onClick: () => setReturnModalDeliveryId(r.id)
+                            });
+                        }
+
                         if (canDeleteSales) {
                             moreMenuItems.push({ type: 'divider' });
                             moreMenuItems.push({
@@ -4471,6 +4483,18 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     </div>
                 </div>
             </Modal>
+
+            <CreateSalesReturnModal
+                open={Boolean(returnModalDeliveryId)}
+                salesOrderId={order?.id || null}
+                orderCode={order?.order_code}
+                filterDeliveryId={returnModalDeliveryId}
+                onClose={() => setReturnModalDeliveryId(null)}
+                onSuccess={() => {
+                    fetchHistory();
+                    onSuccess();
+                }}
+            />
         </div>
     );
 }

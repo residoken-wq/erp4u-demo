@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress, Tooltip } from 'antd';
-import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined } from '@ant-design/icons';
+import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined, RollbackOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import {
     getGoodsIssueParentBlockReason,
     getGoodsIssueDeleteBlockReason,
+    canCreateMaterialReturnForIssue,
+    getMaterialReturnBlockReason,
 } from '../../utils/stateGuards';
+import CreatePurchaseReturnModal from './CreatePurchaseReturnModal';
 
 interface OutsourcingMaterialIssueModalProps {
     open: boolean;
@@ -18,8 +21,12 @@ interface OutsourcingMaterialIssueModalProps {
 
 const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps> = ({ open, onClose, currentPO, onRefresh }) => {
     const canUpdatePurchase = usePermission('PURCHASE', 'update');
+    const canCreatePurchase = usePermission('PURCHASE', 'create');
+    const canCreateInventory = usePermission('INVENTORY', 'create');
     const canDeleteIssue = usePermission('INVENTORY', 'delete');
     const canRequestMaterial = usePermission('PRODUCTION', 'create');
+    const canCreateMaterialReturn = canCreateInventory || canRequestMaterial || canCreatePurchase;
+    const [returnIssueId, setReturnIssueId] = useState<number | null>(null);
     const [materials, setMaterials] = useState<any[]>([]);
     const [issueHistory, setIssueHistory] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -690,9 +697,11 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         { title: 'Xe', dataIndex: 'vehicle', width: 100, ellipsis: true },
                         { title: 'Ghi chú', dataIndex: 'note', ellipsis: true },
                         {
-                            title: '', key: 'act', width: 140, align: 'right' as const,
+                            title: '', key: 'act', width: 215, align: 'right' as const,
                             render: (r: any) => {
                                 const deleteBlockReason = getGoodsIssueDeleteBlockReason(r.status);
+                                const materialReturnBlockReason = getMaterialReturnBlockReason(r.status, r.type || 'OUTSOURCING');
+                                const allowReturn = canCreateMaterialReturn && canCreateMaterialReturnForIssue(r.status, r.type || 'OUTSOURCING');
                                 return (
                                     <Space size={4}>
                                         {r.status === 'DRAFT' && (
@@ -709,6 +718,18 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                         {r.status === 'CONFIRMED' && (
                                             <Tooltip title={parentBlockReason || ''}>
                                                 <Button size="small" icon={<SendOutlined />} disabled={Boolean(parentBlockReason)} onClick={() => handleMarkDelivered(r.id)}>Đã giao</Button>
+                                            </Tooltip>
+                                        )}
+                                        {allowReturn && (
+                                            <Tooltip title={materialReturnBlockReason || 'Lập phiếu nhập hoàn NPL gia công'}>
+                                                <Button
+                                                    size="small"
+                                                    icon={<RollbackOutlined />}
+                                                    style={{ color: '#722ed1', borderColor: '#722ed1' }}
+                                                    onClick={() => setReturnIssueId(r.id)}
+                                                >
+                                                    Hoàn NPL
+                                                </Button>
                                             </Tooltip>
                                         )}
                                         {canDeleteIssue && (
@@ -749,7 +770,29 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                     <b>Ghi chú/Lý do:</b>
                     <Input.TextArea style={{ width: '100%', marginTop: 8 }} rows={3} value={requestNote} onChange={(e) => setRequestNote(e.target.value)} />
                 </div>
-            </Modal>
+                <CreatePurchaseReturnModal
+                open={Boolean(returnIssueId)}
+                returnType="OUTSOURCING_MATERIAL_RETURN"
+                goodsIssueId={returnIssueId}
+                onClose={() => setReturnIssueId(null)}
+                onSuccess={() => {
+                    fetchIssueHistory();
+                    fetchMaterials();
+                    onRefresh?.();
+                }}
+            />
+        </Modal>
+            <CreatePurchaseReturnModal
+                open={Boolean(returnIssueId)}
+                returnType="OUTSOURCING_MATERIAL_RETURN"
+                goodsIssueId={returnIssueId}
+                onClose={() => setReturnIssueId(null)}
+                onSuccess={() => {
+                    fetchIssueHistory();
+                    fetchMaterials();
+                    onRefresh?.();
+                }}
+            />
         </Modal>
     );
 };

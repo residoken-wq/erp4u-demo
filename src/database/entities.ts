@@ -25,6 +25,10 @@ import { SalesOrderVersion } from '../sales/sales-order-version.entity';
 import { SalesTarget } from '../sales/sales-target.entity';
 import { SalesIssueAllocation } from '../sales/sales-issue-allocation.entity';
 import { SalesReturnStockLine } from '../sales/sales-return-stock-line.entity';
+import { SalesReturn } from '../sales/sales-return.entity';
+import { SalesReturnItem } from '../sales/sales-return-item.entity';
+import { SalesReturnSettlement } from '../sales/sales-return-settlement.entity';
+import { SalesReturnVatLink } from '../sales/sales-return-vat-link.entity';
 
 import { StockHistory } from '../inventory/stock-history.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
@@ -45,6 +49,8 @@ import { ProductionOrderReceiptAllocation } from '../inventory/entities/producti
 import { ProductionOrderIssueAllocation } from '../inventory/entities/production-order-issue-allocation.entity';
 import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
+import { PurchaseReturn } from '../inventory/entities/purchase-return.entity';
+import { PurchaseReturnItem } from '../inventory/entities/purchase-return-item.entity';
 
 import { ProductionOrder } from '../production/entities/production-order.entity';
 import { ProductionConsumption } from '../production/entities/production-consumption.entity';
@@ -164,10 +170,11 @@ export const CORE_ENTITIES = [
   SalesOrder, SalesOrderItem, ProductSample, SalesDelivery, SalesDeliveryItem, SalesComment,
   SalesChecklist, SalesChecklistItem,
   PriceList, PriceListRule, SalesOrderVersion, SalesTarget,
-  SalesIssueAllocation, SalesReturnStockLine,
+  SalesIssueAllocation, SalesReturnStockLine, SalesReturn, SalesReturnItem, SalesReturnSettlement, SalesReturnVatLink,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
   StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
+  PurchaseReturn, PurchaseReturnItem,
   ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
   Transaction, TransactionCategory, CashAccount, AccountingPeriod, AccountingPeriodReconciliation,

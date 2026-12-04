@@ -14,6 +14,7 @@ import { InventoryModule } from '../inventory/inventory.module';
 import { ProductsModule } from '../products/products.module';
 import { SuppliersModule } from '../suppliers/suppliers.module';
 import { PlanningModule } from '../planning/planning.module';
+import { SystemModule } from '../system/system.module';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
@@ -29,6 +30,7 @@ import { AuthModule } from '../auth/auth.module';
 
     SuppliersModule,
     PlanningModule,
+    SystemModule,
     AuthModule
   ],
   controllers: [PurchasingController],

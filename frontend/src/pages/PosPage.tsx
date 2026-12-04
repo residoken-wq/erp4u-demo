@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber } from 'antd';
-import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined } from '@ant-design/icons';
+import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space } from 'antd';
+import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
+import usePermission from '../hooks/usePermission';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
+import CreateSalesReturnModal from '../components/sales/CreateSalesReturnModal';
+import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 
@@ -50,6 +53,26 @@ const PosPage: React.FC = () => {
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
+    const { canCreate: canCreateSales } = usePermission('SALES');
+    const [posReturnPickerOpen, setPosReturnPickerOpen] = useState(false);
+    const [posOrders, setPosOrders] = useState<any[]>([]);
+    const [posOrdersLoading, setPosOrdersLoading] = useState(false);
+    const [posOrderSearch, setPosOrderSearch] = useState('');
+    const [selectedPosOrderForReturn, setSelectedPosOrderForReturn] = useState<any>(null);
+
+    const openPosReturnPicker = async () => {
+        setPosReturnPickerOpen(true);
+        setPosOrdersLoading(true);
+        try {
+            const res = await api.get('/sales');
+            const list = Array.isArray(res.data) ? res.data : [];
+            setPosOrders(list.filter((o: any) => o.order_source === 'POS' && o.status !== 'CANCELLED'));
+        } catch {
+            message.error('Không tải được danh sách đơn POS');
+        } finally {
+            setPosOrdersLoading(false);
+        }
+    };
 
     // Initial Data Fetch
     useEffect(() => {
@@ -294,14 +317,24 @@ const PosPage: React.FC = () => {
             {!isMobile && (
                 <div style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Title level={4} style={{ margin: 0 }}><ShoppingCartOutlined /> Giỏ Hàng <Badge count={totalQty} style={{ backgroundColor: '#52c41a' }} /></Title>
-                    <Button type="text" icon={<DeleteOutlined />} danger onClick={() => setCart([])}>Xóa</Button>
+                    <Space>
+                        {canCreateSales && (
+                            <Button size="small" icon={<RollbackOutlined />} onClick={openPosReturnPicker} style={{ color: '#cf1322', borderColor: '#ffa39e' }}>
+                                Khách trả hàng
+                            </Button>
+                        )}
+                        <Button type="text" icon={<DeleteOutlined />} danger onClick={() => setCart([])}>Xóa</Button>
+                    </Space>
                 </div>
             )}
             {/* Mobile simplified header for Cart section */}
             {isMobile && (
                 <div style={{ padding: '8px 12px', background: '#f5f5f5', color: '#666', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontWeight: 700 }}>GIỎ HÀNG ({cart.length}) items</span>
-                    {cart.length > 0 && <span style={{ color: 'red', cursor: 'pointer' }} onClick={() => setCart([])}>Xóa hết</span>}
+                    <Space size={8}>
+                        {canCreateSales && <span style={{ color: '#cf1322', cursor: 'pointer', fontWeight: 600 }} onClick={openPosReturnPicker}>Khách trả hàng</span>}
+                        {cart.length > 0 && <span style={{ color: 'red', cursor: 'pointer' }} onClick={() => setCart([])}>Xóa hết</span>}
+                    </Space>
                 </div>
             )}
 
@@ -437,6 +470,76 @@ const PosPage: React.FC = () => {
         </div>
     );
 
+    const renderReturnModals = () => (
+        <>
+            {/* POS ORDER PICKER FOR RETURN */}
+            <Modal
+                title="Chọn Hóa Đơn / Đơn POS Khách Trả Hàng"
+                open={posReturnPickerOpen}
+                onCancel={() => setPosReturnPickerOpen(false)}
+                footer={[<Button key="close" onClick={() => setPosReturnPickerOpen(false)}>Đóng</Button>]}
+                width={760}
+            >
+                <Input
+                    prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+                    placeholder="Tìm theo mã đơn POS (SO-...) hoặc tên khách hàng..."
+                    value={posOrderSearch}
+                    onChange={(e) => setPosOrderSearch(e.target.value)}
+                    style={{ marginBottom: 12 }}
+                    allowClear
+                />
+                <List
+                    loading={posOrdersLoading}
+                    dataSource={posOrders.filter((o: any) => {
+                        if (!posOrderSearch.trim()) return true;
+                        const q = posOrderSearch.trim().toLowerCase();
+                        return o.order_code?.toLowerCase().includes(q) || o.customer_name?.toLowerCase().includes(q);
+                    }).slice(0, 20)}
+                    renderItem={(o: any) => {
+                        const retTag = getOrderReturnProgressTag(o.return_progress_status);
+                        return (
+                            <List.Item
+                                actions={[
+                                    <Button
+                                        key="ret"
+                                        type="primary"
+                                        size="small"
+                                        icon={<RollbackOutlined />}
+                                        onClick={() => setSelectedPosOrderForReturn(o)}
+                                    >
+                                        Trả hàng
+                                    </Button>
+                                ]}
+                            >
+                                <List.Item.Meta
+                                    title={
+                                        <Space>
+                                            <b>{o.order_code}</b>
+                                            <span>{o.customer_name || 'Khách lẻ'}</span>
+                                            {retTag && <Tag color={retTag.color}>{retTag.label}</Tag>}
+                                        </Space>
+                                    }
+                                    description={`Ngày: ${dayjs(o.order_date).format('DD/MM/YYYY HH:mm')} • Tổng: ${Number(o.total_amount || 0).toLocaleString('vi-VN')}đ`}
+                                />
+                            </List.Item>
+                        );
+                    }}
+                />
+            </Modal>
+
+            <CreateSalesReturnModal
+                open={Boolean(selectedPosOrderForReturn)}
+                salesOrderId={selectedPosOrderForReturn?.id || null}
+                orderCode={selectedPosOrderForReturn?.order_code}
+                onClose={() => setSelectedPosOrderForReturn(null)}
+                onSuccess={() => {
+                    setPosReturnPickerOpen(false);
+                    setSelectedPosOrderForReturn(null);
+                }}
+            />
+        </>
+    );
+
     // --- MOBILE FAST CHECKOUT LAYOUT ---
     if (isMobile) {
         const topProducts = products.slice(0, 10); // Simulating Top 10
@@ -506,15 +609,10 @@ const PosPage: React.FC = () => {
                     <Divider style={{ margin: '12px 0 0 0' }} />
                 </div>
 
-                {/* 3. CART CONTENT (Reuse Logic) */}
                 <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                    {/* Customer Select (Copied from renderCartContent to place here) or we can reuse `renderCartContent`? 
-                       Let's reuse renderCartContent but we need to hide the Header. 
-                       renderCartContent has a wrapper div with background #fff. 
-                       We can just use it. 
-                    */}
                     {renderCartContent()}
                 </div>
+                {renderReturnModals()}
             </div>
         );
     }
@@ -661,6 +759,8 @@ const PosPage: React.FC = () => {
 
             {/* PRINT OVERLAY MODAL */}
             {renderPrintModal()}
+
+            {renderReturnModals()}
         </Layout>
     );
 };

@@ -41,6 +41,46 @@ export const CORE_ARTICLES: HelpTopic[] = [
     },
 
     {
+        id: 'COR-002',
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE],
+        permissions: [],
+        audience: ['Người dùng quên mật khẩu'],
+        verifiedAt: { sha: '13cca2a', date: '2026-12-03' },
+        // PR #132, cần đối chiếu sau khi merge. Evidence là route API.
+        evidence: [
+            'src/auth/password-reset.controller.ts:12', // GET /auth/password-reset-availability
+            'src/auth/password-reset.controller.ts:19', // POST /auth/forgot-password
+            'src/auth/password-reset.controller.ts:26', // POST /auth/reset-password
+        ],
+        related: ['COR-001', 'FAQ-002'],
+        title: 'Quên mật khẩu',
+        category: 'ALL',
+        categoryName: 'Tài khoản',
+        tags: ['Quên mật khẩu', 'Tự đặt lại mật khẩu', 'Không nhận được email'],
+        summary: 'Tự đặt lại mật khẩu qua email khi doanh nghiệp đã cấu hình gửi email.',
+        estimatedReadTime: '2 phút',
+        updatedAt: '03/12/2026',
+        deepLink: { label: 'Đăng nhập', path: '/login' },
+        steps: [
+            {
+                title: '1. Yêu cầu liên kết đặt lại mật khẩu',
+                description: 'Trên trang đăng nhập của doanh nghiệp, chọn “Quên mật khẩu?” và gửi yêu cầu bằng email đã đăng ký cho tài khoản. Nếu doanh nghiệp chưa cấu hình gửi email (SMTP) hoặc trang hiện “Liên hệ quản trị”, hãy nhờ quản trị viên hỗ trợ.',
+            },
+            {
+                title: '2. Mở email và đặt mật khẩu mới',
+                description: 'Mở liên kết trong email và đặt mật khẩu mới có ít nhất 8 ký tự. Liên kết hết hạn sau 30 phút và chỉ dùng được một lần. Nếu liên kết hết hạn, hãy gửi yêu cầu mới và dùng email mới nhất.',
+                tip: 'Nếu chưa thấy email, hãy kiểm tra thư rác và địa chỉ đã nhập. Nếu vẫn chưa nhận được, liên hệ quản trị viên.',
+            },
+            {
+                title: '3. Đăng nhập lại',
+                description: 'Sau khi đặt lại thành công, dùng mật khẩu mới để đăng nhập lại trên mọi thiết bị.',
+            },
+        ],
+    },
+
+    {
         id: 'COR-003',
         type: 'howto',
         status: 'review',

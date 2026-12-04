@@ -23,6 +23,14 @@ test('Knowledge Hub search finds warehouse setup and opening stock guides', () =
 });
 
 const ids = new Set(HELP_TOPICS.map(topic => topic.id));
+
+test('Knowledge Hub finds INV-023 for supplier returns and material returns', () => {
+    const context = { isPackageEnabled: (pkg: PackageKey) => pkg === PackageKey.INVENTORY };
+    for (const query of ['trả hàng nhà cung cấp', 'tra hang nha cung cap', 'hoàn NPL', 'hoan NPL']) {
+        const results = searchHelpTopics(HELP_TOPICS, query, context);
+        assert.ok(results.slice(0, 3).some(topic => topic.id === 'INV-023'), query);
+    }
+});
 const packages = new Set(Object.values(PackageKey));
 const permissionModules = new Set(PERMISSION_MODULES.map(module => module.code));
 const permissionActions = new Set(Object.keys(ACTION_COLUMN));
