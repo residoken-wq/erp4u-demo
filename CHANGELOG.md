@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thêm công cụ chuẩn bị tài khoản và dữ liệu giả lập cho tenant demo RBAC ENFORCE, có chế độ xem trước và có thể chạy lại. (#102)
 - Thêm công cụ đối soát chỉ đọc để tìm phiếu giao đã xuất nhưng thiếu bút toán trừ tồn, kể cả xuất thiếu một phần và sản phẩm combo. (#110)
 - Quản trị viên có thể bật hoặc tắt giọng nói và OCR cho doanh nghiệp. Khi tính năng được bật, người dùng được hỏi ý kiến trước lần sử dụng đầu tiên. Khi tắt OCR, người dùng vẫn có thể tải tệp XML để đọc cục bộ. (#113)
+- Bổ sung quy trình trả hàng khách và trả nhà cung cấp: lập phiếu trả theo nguồn xuất (kể cả combo), nhập/xuất kho hoàn trả, quyết toán hoàn tiền hoặc ghi có/cấn trừ công nợ, tự động đảo giá vốn và cập nhật VAT. (#116) (#157)
+- Bổ sung danh mục kho (bảo vệ kho hệ thống), phiếu tồn đầu kỳ (nhập lưới hoặc CSV, xem trước đối chiếu), phiếu kiểm kê kho, tạo lệnh sản xuất và ghi nhận tiêu hao nguyên phụ liệu thực tế khi hoàn tất lệnh sản xuất. (#134)
+- Bổ sung kiểm tra chất lượng (QC) đầu mẫu và giữa công đoạn trên lệnh sản xuất, cùng thao tác xác nhận đơn bán đang chờ. (#135)
+- Bổ sung nhập chỉ tiêu bán hàng theo nhân viên và tháng/năm, danh sách hoàn tác giữ hàng (booking) trên màn hình kế hoạch và checklist “Bắt đầu” hỗ trợ triển khai. (#128)
+- Bổ sung sổ quỹ theo tài khoản (tiền mặt, ngân hàng), cấn trừ số dư khách hàng, đối chiếu và khóa kỳ kế toán. (#142)
+- Hỗ trợ người dùng tự yêu cầu đặt lại mật khẩu qua email từ màn hình đăng nhập. (#132)
 
 ### Changed
 - Khi bật RBAC ENFORCE, Kế toán có quyền xem dữ liệu bán hàng và checklist. Chỉ người có quyền sửa đơn bán mới được tạo, đồng bộ, thêm hoặc đánh dấu mục checklist. Người có quyền cập nhật tài chính có thể đồng bộ trạng thái hóa đơn VAT. Giao diện chỉ cung cấp các thao tác ghi nghiệp vụ khi người dùng có quyền tương ứng. (#99) (#101) (#105)
@@ -25,19 +31,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Với đơn bán đã hủy, thao tác vận chuyển giới hạn ở hủy vận đơn và đồng bộ trạng thái. Với đơn đã giao một phần, đã giao hoặc hoàn thành, người dùng vẫn có thể tra cứu vận đơn và lập hoặc cập nhật phiếu chi cước nháp. (#107)
 - Nhân sự khóa phiếu lương đã trả và các thao tác sửa, xóa hoặc duyệt chấm công và đơn nghỉ của nhân viên trong kỳ lương tương ứng. Đơn nghỉ đã duyệt hoặc từ chối được giữ nguyên trạng thái. Hệ thống chỉ nhận đánh giá nhân viên trong đợt đang hoạt động và mỗi đánh giá chỉ được nộp một lần. (#107)
 - Trong tuyển dụng và đánh giá 360, AI chỉ đưa ra gợi ý. HR xác nhận điểm tuyển dụng chính thức trên thang 0–10. Email kết quả sử dụng điểm do HR xác nhận. (#111)
+- Đơn bán đã hoàn thành vẫn cho phép tạo và duyệt phiếu thu mới để thu công nợ sau giao; đơn bán đã hủy tự động hủy các phiếu nháp liên quan và không cho lập phiếu thu; POS chỉ bán phần tồn kho chưa giữ chỗ; lệnh sản xuất không chuyển giai đoạn khi còn phiếu xuất nguyên phụ liệu nháp. (#126)
+- Chặn đổi nhà cung cấp gia công khi đơn mua đã có phiếu xuất nguyên phụ liệu được xác nhận, đồng thời đồng bộ cách tính lượng còn mở giữa kế hoạch và xuất kho. (#151)
 
 ### Fixed
 - Checklist ghi nhận người hoàn thành theo tài khoản đăng nhập và kiểm tra tính hợp lệ của mục trong đơn đang thao tác. (#100)
 - Tra cứu Lalamove dùng đúng mã vận đơn gắn với phiếu giao. Khi liên kết phiếu xuất với đơn mua, danh sách chọn lọc theo nhà cung cấp và hệ thống kiểm tra tính phù hợp của chứng từ. (#103) (#104)
 - Kho và kế hoạch ghi nhận đầy đủ các phiếu giao đã xuất, kể cả phiếu Lalamove đã hoàn tất. (#108)
+- Sửa chuyển hướng đường dẫn cũ, mục lục, điều hướng bàn phím và bố cục di động cho Knowledge Hub. (#119)
+- Khắc phục các lỗi tính toán và đồng bộ dữ liệu khi duyệt/hoàn tác giữ chỗ, xuất kho, thanh toán POS, xóa phiếu chi đơn mua gộp và hiển thị nhãn thanh toán trên cổng thông tin khách hàng. (#148) (#151) (#153)
 
 ### Security
 - Củng cố kiểm tra quyền ghi theo vai trò, kiểm tra dữ liệu đầu vào và giới hạn thao tác trong phạm vi chứng từ liên quan.
+- Thu hồi phiên đăng nhập ngay khi người dùng đổi hoặc đặt lại mật khẩu; tăng cường kiểm tra quyền truy cập tài liệu hướng dẫn và khóa dữ liệu đồng thời trong các thao tác kho, bán hàng và tài chính. (#118) (#132) (#148) (#151) (#153)
 
 ### Docs
 - Cập nhật Knowledge Hub, câu hỏi thường gặp và kịch bản demo ENFORCE theo quy tắc trạng thái chứng từ và luồng xác nhận xuất kho. (#109)
 - Cập nhật hướng dẫn tuyển dụng, đánh giá 360 và quyền riêng tư khi dùng AI, gồm điều kiện bật tính năng và đồng ý cho giọng nói và OCR. (#112)
 - Ghi lại 14 quyết định về quyền trong tài liệu chuẩn bị bật RBAC ENFORCE. (#114)
+- Cập nhật Knowledge Hub theo các quy tắc trạng thái, trả hàng và các gói tính năng P0 mới, đồng thời làm mới dữ liệu kiểm tra tài liệu. (#117) (#121) (#122) (#123) (#130) (#152) (#154) (#155) (#156)
 
 ### Lưu ý nâng cấp
 - Kinh doanh không còn tự đặt phiếu giao thành “đã giao”. Kho xác nhận xuất và hệ thống cập nhật trạng thái đơn bán. Phiếu đã xuất không thể xóa hoặc sửa dòng hàng. Khi hàng quay về, lập phiếu trả hàng. (#106) (#108)
