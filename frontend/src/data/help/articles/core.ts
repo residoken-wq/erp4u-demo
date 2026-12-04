@@ -87,12 +87,14 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }, { module: 'USERS', action: 'update' }],
         audience: ['Người quản lý tài khoản'],
-        verifiedAt: { sha: '51375c6', date: '2026-12-02' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
             'frontend/src/App.tsx:707',
+            'frontend/src/App.tsx:183',
             'frontend/src/pages/UsersPage.tsx:36',
             'frontend/src/pages/UsersPage.tsx:56',
             'frontend/src/pages/UsersPage.tsx:67',
+            'frontend/src/pages/UsersPage.tsx:112',
             'frontend/src/pages/UsersPage.tsx:125',
             'frontend/src/pages/UsersPage.tsx:137',
             'frontend/src/pages/UsersPage.tsx:154',
@@ -105,6 +107,10 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'src/users/users.service.ts:68',
             'src/users/users.service.ts:75',
             'src/users/users.service.ts:92',
+            'src/users/users.service.ts:47',
+            'src/users/users.service.ts:253',
+            'src/auth/jwt.strategy.ts:20',
+            'src/auth/password-reset.service.ts:147',
         ],
         related: ['COR-005', 'GLO-003', 'ADM-014'],
         title: 'Tạo và vô hiệu hóa người dùng',
@@ -113,7 +119,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         tags: ['Quản lý Người Dùng (Users)', 'Kiểm tra suất sử dụng'],
         summary: 'Tạo và vô hiệu hóa người dùng.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: 'Danh sách User', path: '/users' },
         steps: [
             // TODO(KH-014 screenshot): COR-004-step-01-vi.png — /users, Người quản lý tài khoản
@@ -127,7 +133,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Vô hiệu hóa khi cần',
-                description: 'Mở chỉnh sửa người dùng, tắt “Trạng thái kích hoạt” và xác nhận. Phiên hiện có của tài khoản bị vô hiệu trong tối đa 30 giây. Cần USERS:update cho bước này.',
+                description: 'Mở chỉnh sửa người dùng, tắt “Trạng thái kích hoạt” và xác nhận. Các phiên hiện có của tài khoản bị vô hiệu hóa ngay. Cần USERS:update cho bước này.',
+            },
+            {
+                title: '4. Kiểm tra phiên đăng nhập sau khi đổi mật khẩu',
+                description: 'Khi bạn tự chọn “Đổi mật khẩu”, phiên hiện tại nhận token đăng nhập mới và bạn có thể tiếp tục làm việc. Các phiên khác bị thu hồi ngay và phải đăng nhập lại. Nếu quản trị viên đổi mật khẩu hộ hoặc bạn đặt lại mật khẩu, tất cả phiên đăng nhập hiện có đều bị thu hồi ngay và bạn cần đăng nhập lại.',
             },
         ],
     },
