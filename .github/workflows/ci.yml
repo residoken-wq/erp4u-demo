@@ -364,7 +364,7 @@ jobs:
 
       - name: Extract Docker metadata (API runtime)
         id: meta-api
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/residoken-wq/erp4u-demo-api
           flavor: |
@@ -389,7 +389,7 @@ jobs:
 
       - name: Extract Docker metadata (API tools)
         id: meta-tools
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/residoken-wq/erp4u-demo-api
           flavor: |
@@ -413,7 +413,7 @@ jobs:
 
       - name: Extract Docker metadata (Web frontend)
         id: meta-web
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/residoken-wq/erp4u-demo-web
           flavor: |
