@@ -411,8 +411,12 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             { module: 'PURCHASE', action: 'update' },
         ],
         audience: ["Nhân viên kho bàn giao gia công"],
-        verifiedAt: { sha: '3674c64', date: '2026-12-03' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            'src/purchasing/purchasing.service.ts:438',
+            'src/purchasing/purchasing.service.ts:452',
+            'src/inventory/inventory.service.ts:2142',
+            'src/inventory/inventory.service.ts:2150',
             'frontend/src/App.tsx:654',
             'frontend/src/pages/PurchasingPage.tsx:664',
             'frontend/src/components/purchasing/OutsourcingMaterialIssueModal.tsx:163',
@@ -436,7 +440,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         tags: ["Sản xuất","Đơn Mua Hàng & GC"],
         summary: "Tạo phiếu xuất kho theo PO gia công, xác nhận xuất và ghi nhận đã giao.",
         estimatedReadTime: '3 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: "Mở Đơn Mua Hàng & GC", path: '/purchasing' },
         steps: [
             {
@@ -446,7 +450,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-018-step-02-vi.png — /purchasing, Nhân viên kho bàn giao gia công
             {
                 title: "2. Xác nhận xuất kho",
-                description: "Bấm “Xuất” trên phiếu nháp và xác nhận “Xác nhận xuất kho? Tồn kho sẽ bị trừ.” Kiểm tra phiếu chuyển sang “Đã xuất kho” (CONFIRMED) trước khi bàn giao. Sau khi phiếu đã CONFIRMED hoặc DELIVERED, không thể đổi liên kết PFO, PO hoặc nhà gia công.",
+                description: "Bấm “Xuất” trên phiếu nháp và xác nhận “Xác nhận xuất kho? Tồn kho sẽ bị trừ.” Kiểm tra phiếu chuyển sang “Đã xuất kho” (CONFIRMED) trước khi bàn giao. Sau khi phiếu đã CONFIRMED hoặc DELIVERED, không thể đổi liên kết PFO, PO hoặc nhà gia công. Khi đã có phiếu xuất NPL được xác nhận hoặc đã giao cho PO gia công, PO cũng bị khóa đổi nhà cung cấp. Nếu lệnh sản xuất đã có phiếu xuất NPL trực tiếp được xác nhận hoặc đã giao cho kho hoặc nhà cung cấp khác, hệ thống dừng phân bổ NPL cho lệnh. Đối chiếu nơi nhận trên phiếu và xử lý lượng NPL đã xuất trước khi tiếp tục.",
                 warning: "Thao tác sửa liên kết, xác nhận xuất và đánh dấu đã giao bị khóa nếu PFO đã qua giai đoạn sản xuất (READY_TO_SHIP, RECEIVING, RECONCILIATION, CLOSED) hoặc PO đang ở DRAFT, COMPLETED, CANCELLED.",
             },
             {
@@ -826,8 +830,14 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCTION', action: 'create' },
         ],
         audience: ['Nhân viên kế hoạch', 'Nhân viên sản xuất'],
-        verifiedAt: { sha: 'e2fbfc4', date: '2026-12-03' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            'frontend/src/components/planning/ProductionOrdersTab.tsx:756',
+            'src/production/production.service.ts:205',
+            'frontend/src/components/planning/ProductionOrdersTab.tsx:416',
+            'frontend/src/components/planning/ProductionOrdersTab.tsx:924',
+            'src/production/production.controller.ts:137',
+            'src/production/production.service.ts:340',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:893',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:562',
             'frontend/src/App.tsx:666',
@@ -848,7 +858,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         tags: ['Tạo lệnh sản xuất', 'ProductionOrder', 'WorkOrder', 'PFO'],
         summary: 'Tạo lệnh sản xuất trên màn hình kế hoạch, kiểm tra danh sách lệnh và xem tiến độ công đoạn của PFO.',
         estimatedReadTime: '3 phút',
-        updatedAt: '03/12/2026',
+        updatedAt: '04/12/2026',
         deepLink: { label: 'Mở Lập Kế Hoạch SX', path: '/planning' },
         steps: [
             {
@@ -857,11 +867,11 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Điền thông tin và tạo lệnh',
-                description: 'Chọn SKU, nhập số lượng lớn hơn 0 và chọn thời gian dự kiến. Hạn hoàn thành phải từ ngày bắt đầu trở đi. Ví dụ chọn SKU-DEMO-01 với số lượng 20. Để trống mã lệnh để hệ thống tự sinh, hoặc nhập mã chưa dùng. Có thể liên kết PFO còn hiệu lực, nhập mã đơn bán và chọn xưởng hoặc đối tác gia công. Khi có PFO và để trống mã đơn bán, hệ thống lấy mã đơn từ PFO nếu có. Bấm “Tạo Lệnh Sản Xuất”.',
+                description: 'Chọn SKU, nhập số lượng lớn hơn 0 và chọn thời gian dự kiến. Hạn hoàn thành phải từ ngày bắt đầu trở đi. Ví dụ chọn SKU-DEMO-01 với số lượng 20. Để trống mã lệnh để hệ thống tự sinh, hoặc nhập mã chưa dùng. Có thể liên kết PFO còn hiệu lực và nhập mã đơn bán. Để giao lệnh cho nhà cung cấp gia công, chọn ở trường “Xưởng / Đối tác gia công (tùy chọn)” ngay khi tạo lệnh. Khi có PFO và để trống mã đơn bán, hệ thống lấy mã đơn từ PFO nếu có. Bấm “Tạo Lệnh Sản Xuất”.',
             },
             {
                 title: '3. Kiểm tra lệnh và công đoạn',
-                description: 'Mở tab “Lệnh sản xuất” và xem chi tiết lệnh vừa tạo. ProductionOrder ID xác định lệnh sản xuất, WorkOrder ID xác định phiếu công việc. Các bước công đoạn lấy từ định tuyến của SKU. Nếu thấy “Không có routing”, kiểm tra định tuyến của SKU. Với lệnh ở trạng thái PLANNED, dùng “Bắt đầu” để chuyển sang thực hiện.',
+                description: 'Mở tab “Lệnh sản xuất” và xem chi tiết lệnh vừa tạo. ProductionOrder ID xác định lệnh sản xuất, WorkOrder ID xác định phiếu công việc. Các bước công đoạn lấy từ định tuyến của SKU. Nếu thấy “Không có routing”, kiểm tra định tuyến của SKU. Với lệnh ở trạng thái PLANNED, dùng “Bắt đầu” để chuyển sang thực hiện. Với quyền PRODUCTION:update, dùng “Bắt đầu công đoạn” hoặc “Hoàn thành” để cập nhật trạng thái công đoạn. Hai nút này chỉ cập nhật trạng thái, còn đối tác gia công được chọn ở biểu mẫu tạo lệnh.',
             },
             {
                 title: '4. Xem tiến độ trên PFO',

@@ -474,12 +474,17 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ['Sản xuất', 'Xử lý lỗi'],
         summary: 'Hướng dẫn xử lý: booking và tồn khả dụng chưa đủ để xuất hàng.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '04/12/2026',
         packages: [PackageKey.PRODUCTION, PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'create' }],
         audience: ['Nhân viên kế hoạch / sản xuất'],
-        verifiedAt: { sha: 'e2fbfc4', date: '2026-12-03' },
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            'src/planning/planning.service.ts:587',
+            'src/planning/planning.service.ts:630',
+            'src/sales/sales-return-source.service.ts:330',
+            'src/inventory/inventory.service.ts:1160',
+            'src/inventory/inventory.service.ts:1167',
             'frontend/src/App.tsx:666',
             'frontend/src/components/planning/PendingOrdersTab.tsx:32',
             'frontend/src/components/planning/PendingOrdersTab.tsx:40',
@@ -500,7 +505,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-014-step-01-vi.png — /planning, Nhân viên kế hoạch / sản xuất
             {
                 title: '1. Khi gặp “Không có sản phẩm nào đủ điều kiện xuất kho (cần booking đã duyệt hoặc tồn kho khả dụng đủ)”',
-                description: 'Kiểm tra “Booking đã duyệt” của từng dòng và số lượng còn khả dụng. Đối chiếu với kho, rồi yêu cầu kế hoạch duyệt booking nếu dòng vẫn chờ duyệt. Sau khi mặt hàng đủ điều kiện, thử lại “Xuất Kho”.',
+                description: 'Kiểm tra “Booking đã duyệt”, lượng còn phải giao theo từng dòng đơn và tồn khả dụng. Hệ thống tính lượng còn phải giao theo phân bổ của các phiếu đã xác nhận xuất. Kế hoạch dùng số này khi duyệt giữ hàng. Khi xác nhận xuất kho, hệ thống giải phóng lượng giữ tương ứng. Nếu dòng vẫn chờ duyệt, yêu cầu kế hoạch duyệt giữ hàng rồi thử lại “Xuất Kho” khi đủ điều kiện.',
             },
         ],
     },

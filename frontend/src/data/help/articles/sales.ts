@@ -289,8 +289,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"}],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: {"sha":"51375c6","date":"2026-12-02"},
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            "frontend/src/components/SalesOrderDetail.tsx:1439",
+            "src/inventory/inventory.service.ts:1284",
             "frontend/src/pages/SalesPage.tsx:299",
             "frontend/src/App.tsx:637",
             "frontend/src/pages/SalesPage.tsx:175",
@@ -326,7 +328,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Đọc trạng thái đơn hàng bán","Đơn Hàng (SO)"],
         summary: "Theo dõi trạng thái của chứng từ và đối chiếu riêng số tiền thu và quá trình giao hàng.",
         estimatedReadTime: "3 phút",
-        updatedAt: "02/12/2026",
+        updatedAt: "04/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
@@ -340,7 +342,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Đối chiếu chi tiết",
-                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở trường “Trạng thái”, mã SO_PENDING có nhãn “Xác nhận đơn hàng”. Các trạng thái tiếp theo gồm “Đã đặt cọc”, “Đã duyệt mẫu SX”, “Đang sản xuất”, “Giao 1 phần” (PARTIAL_DELIVERY), “Đã giao hàng” (DELIVERED), “Hoàn tất” (COMPLETED) hoặc “Đã Hủy” (CANCELLED). Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất.",
+                description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Ở trường “Trạng thái”, mã SO_PENDING có nhãn “Xác nhận đơn hàng”. Các trạng thái tiếp theo gồm “Đã đặt cọc”, “Đã duyệt mẫu SX”, “Đang sản xuất”, “Giao 1 phần” (PARTIAL_DELIVERY), “Đã giao hàng” (DELIVERED), “Hoàn tất” (COMPLETED). Lựa chọn “Đã Hủy” (CANCELLED) chỉ hiện với đơn đã hủy và bị khóa trong trường “Trạng thái”. Khi Kho xác nhận xuất kho trên phiếu giao, hệ thống tự động chuyển đơn sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất.",
             },
             {
                 title: "3. Kiểm tra nghiệp vụ liên quan",
@@ -794,8 +796,11 @@ export const SALES_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: {"sha":"d538cb6","date":"2026-11-30"},
+        verifiedAt: { sha: 'd0d325e', date: '2026-12-04' },
         evidence: [
+            "frontend/src/components/sales/SalesDeliveries.tsx:2827",
+            "frontend/src/components/sales/SalesDeliveries.tsx:2828",
+            "src/inventory/inventory.service.ts:1284",
             "src/sales/sales.service.ts:1826",
             "frontend/src/App.tsx:644",
             "frontend/src/pages/SalesPage.tsx:175",
@@ -841,7 +846,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Tạo phiếu giao hàng từ đơn bán","Đơn Hàng (SO)"],
         summary: "Chuẩn bị SO đã lưu, thông tin người nhận và số lượng cần giao.",
         estimatedReadTime: "4 phút",
-        updatedAt: "02/12/2026",
+        updatedAt: "04/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
@@ -855,7 +860,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Chọn loại phiếu và số lượng",
-                description: "Chọn “Chính thức (Xuất kho)” (PENDING_EXPORT) hoặc “Bản nháp (Chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho.",
+                description: "Chọn “Chính thức (Xuất kho)” (PENDING_EXPORT) hoặc “Bản nháp (Chỉ in/gửi khách)” (DRAFT). Kiểm tra thông tin nhận hàng và nhập số lượng theo dòng cần giao. Phiếu nháp có thể duyệt thành chính thức khi sẵn sàng giao cho Kho. Trong hộp thoại phiếu giao, “Trạng thái phiếu” hiển thị dưới dạng thẻ chỉ đọc.",
                 warning: "Ưu tiên mặt hàng đã giữ kho. Phiếu nháp không trừ tồn kho. Hãng vận chuyển (GHTK/Lalamove) không tự chuyển phiếu chưa xuất kho sang đã giao; Kho phải xác nhận xuất tại /inventory.",
             },
             {
