@@ -1,3 +1,4 @@
+import { validateWebhookToken } from '../webhook-token';
 import { saveCarrierDelivery } from '../delivery-export-status';
 import { Injectable, Logger, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -335,10 +336,19 @@ export class GhtkService {
         };
     }
 
+    async getWebhookToken(): Promise<string | undefined> {
+        if (this.tenantConfigService) {
+            return this.tenantConfigService.get('GHTK_WEBHOOK_TOKEN', { fallbackToEnv: false });
+        }
+        const config = await this.configRepo.findOne({ where: { key: 'GHTK_WEBHOOK_TOKEN' } });
+        return config?.value;
+    }
+
     /**
      * Lưu cấu hình GHTK vào bảng system_config
      */
     async saveConfig(data: {
+        webhookToken?: string;
         token?: string;
         apiUrl?: string;
         isSandbox?: boolean;
@@ -346,6 +356,7 @@ export class GhtkService {
         defaultPickAddressId?: string;
         defaultPickOption?: 'cod' | 'post';
     }) {
+        const webhookToken = validateWebhookToken(data.webhookToken);
         const setConfigValue = async (key: string, value: string, description: string) => {
             if (this.tenantConfigService) {
                 await this.tenantConfigService.set(key, value, { description });
@@ -361,6 +372,9 @@ export class GhtkService {
             return this.configRepo.save(item);
         };
 
+        if (webhookToken !== undefined) {
+            await setConfigValue('GHTK_WEBHOOK_TOKEN', webhookToken, 'GHTK webhook token');
+        }
         if (data.token !== undefined) {
             await setConfigValue('GHTK_TOKEN', data.token.trim(), 'Token API Giao Hàng Tiết Kiệm (GHTK)');
         }

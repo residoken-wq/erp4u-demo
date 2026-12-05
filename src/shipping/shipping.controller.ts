@@ -4,7 +4,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 // Shipping Controller - Logistics & Deliveries Management
-import { Controller, Post, Get, Body, Param, Query, Req, Res, UseGuards, Optional, HttpException, HttpCode, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query, Req, Res, UseGuards, Optional, HttpException, HttpCode, BadRequestException, NotFoundException, Headers, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { GhtkService, GhtkFeeDto } from './carriers/ghtk.service';
@@ -16,12 +16,15 @@ import { Response } from 'express';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { webhookTokenMatches } from './webhook-token';
 
 @Controller('shipping')
 @RequiresPackage(PackageKey.INVENTORY)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({ modules: ['SALES', 'INVENTORY', 'FINANCE'] })
 export class ShippingController {
+    private readonly logger = new Logger(ShippingController.name);
+
     constructor(
         private readonly ghtkService: GhtkService,
         private readonly lalamoveService: LalamoveService,
@@ -255,6 +258,7 @@ export class ShippingController {
     async getConfig() {
         const cfg = await this.ghtkService.getConfig();
         return {
+            webhookTokenConfigured: !!(await this.ghtkService.getWebhookToken()),
             apiUrl: cfg.apiUrl,
             isConfigured: !!cfg.token,
             isSandbox: cfg.isSandbox,
@@ -268,7 +272,7 @@ export class ShippingController {
 
     @Perm('SYSTEM', 'create')
     @Post('config')
-    async saveConfig(@Body() body: any) {
+    async saveConfig(@Body() body: Parameters<GhtkService['saveConfig']>[0]) {
         return this.ghtkService.saveConfig(body);
     }
 
@@ -378,7 +382,16 @@ export class ShippingController {
     @Public()
     @Post('webhook/ghtk')
     @HttpCode(200)
-    async handleGhtkWebhook(@Body() body: any) {
+    async handleGhtkWebhook(
+        @Body() body: any,
+        @Headers('x-webhook-token') headerToken?: string,
+        @Query('token') queryToken?: string,
+    ) {
+        const expected = await this.ghtkService.getWebhookToken();
+        if (!webhookTokenMatches(expected, headerToken ?? queryToken)) {
+            this.logger.warn('Rejected GHTK callback authentication');
+            throw new UnauthorizedException();
+        }
         return this.ghtkService.handleWebhook(body);
     }
 
@@ -391,6 +404,7 @@ export class ShippingController {
     async getLalamoveConfig() {
         const cfg = await this.lalamoveService.getConfig();
         return {
+            webhookTokenConfigured: !!(await this.lalamoveService.getWebhookToken()),
             apiUrl: cfg.apiUrl,
             isConfigured: !!(cfg.apiKey && cfg.apiSecret),
             isSandbox: cfg.isSandbox,
@@ -410,7 +424,7 @@ export class ShippingController {
 
     @Perm('SYSTEM', 'create')
     @Post('lalamove/config')
-    async saveLalamoveConfig(@Body() body: any) {
+    async saveLalamoveConfig(@Body() body: Parameters<LalamoveService['saveConfig']>[0]) {
         return this.lalamoveService.saveConfig(body);
     }
 
@@ -571,7 +585,16 @@ export class ShippingController {
     @Public()
     @Post('webhook/lalamove')
     @HttpCode(200)
-    async handleLalamoveWebhook(@Body() body: any) {
+    async handleLalamoveWebhook(
+        @Body() body: any,
+        @Headers('x-webhook-token') headerToken?: string,
+        @Query('token') queryToken?: string,
+    ) {
+        const expected = await this.lalamoveService.getWebhookToken();
+        if (!webhookTokenMatches(expected, headerToken ?? queryToken)) {
+            this.logger.warn('Rejected Lalamove callback authentication');
+            throw new UnauthorizedException();
+        }
         return this.lalamoveService.handleWebhook(body);
     }
 }
