@@ -9,6 +9,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Gói 0.x: bản "minor" có thể phá vỡ (xung đột NestJS 10). Hoãn tới sau go-live.
+      - dependency-name: "reflect-metadata"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "class-validator"
+        update-types: ["version-update:semver-minor"]
     groups:
       minor-and-patch:
         patterns: ["*"]
