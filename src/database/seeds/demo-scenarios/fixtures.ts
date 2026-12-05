@@ -94,7 +94,7 @@ export async function ensureFixtures({ manager, customers, inventory, cashAccoun
   };
 }
 
-async function ensureCashAccount(manager: EntityManager, cashAccounts: CashAccountsService): Promise<number> {
+export async function ensureCashAccount(manager: EntityManager, cashAccounts: CashAccountsService): Promise<number> {
   const code = 'DEMO-TEST-CASH';
   const account = await manager.getRepository(CashAccount).findOneBy({ code })
     ?? await cashAccounts.create({ code, name: 'Quỹ tiền mặt Test', type: 'CASH' });

@@ -14,13 +14,19 @@ import { PfoExecutionService } from '../../../planning/pfo-execution.service';
 import { PfoSourcingService } from '../../../planning/pfo-sourcing.service';
 import { ProductionService } from '../../../production/production.service';
 import { PurchasingService } from '../../../purchasing/purchasing.service';
-import { SupplyScenarioContext } from './supply';
+import { AccountingPeriodService } from '../../../finance/accounting-periods.service';
+import { PurchaseReturnsService } from '../../../inventory/purchase-returns.service';
+import { SalesReturnService } from '../../../sales/sales-return.service';
+import { PeriodCloseContext } from './period-close';
+import { ReturnScenarioContext } from './returns';
+
+type ScenarioServices = PeriodCloseContext & ReturnScenarioContext;
 
 @Module({})
 class ScenarioCliModule {}
 
 export async function withScenarioServices<Result>(
-  run: (ctx: SupplyScenarioContext) => Promise<Result>,
+  run: (ctx: ScenarioServices) => Promise<Result>,
 ): Promise<Result> {
   const { schema } = TenantContext.current();
   const app = await NestFactory.createApplicationContext(ScenarioCliModule, { abortOnError: false });
@@ -75,6 +81,9 @@ export async function withScenarioServices<Result>(
           sourcing: module.get(PfoSourcingService, { strict: false }),
           production: module.get(ProductionService, { strict: false }),
           purchasing: module.get(PurchasingService, { strict: false }),
+          salesReturns: module.get(SalesReturnService, { strict: false }),
+          purchaseReturns: module.get(PurchaseReturnsService, { strict: false }),
+          periods: module.get(AccountingPeriodService, { strict: false }),
           now: new Date(),
         });
       } finally {
