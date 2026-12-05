@@ -17,16 +17,18 @@ import { PurchasingService } from '../../../purchasing/purchasing.service';
 import { AccountingPeriodService } from '../../../finance/accounting-periods.service';
 import { PurchaseReturnsService } from '../../../inventory/purchase-returns.service';
 import { SalesReturnService } from '../../../sales/sales-return.service';
-import { PeriodCloseContext } from './period-close';
-import { ReturnScenarioContext } from './returns';
-
-type ScenarioServices = PeriodCloseContext & ReturnScenarioContext;
+import { DiscussionsService } from '../../../discussions/discussions.service';
+import { HrService } from '../../../hr/hr.service';
+import { InventorySamplesService } from '../../../inventory/samples/inventory-samples.service';
+import { ProjectsService } from '../../../projects/projects.service';
+import { TasksService } from '../../../tasks/tasks.service';
+import type { DemoScenarioContext } from './registry';
 
 @Module({})
 class ScenarioCliModule {}
 
 export async function withScenarioServices<Result>(
-  run: (ctx: ScenarioServices) => Promise<Result>,
+  run: (ctx: DemoScenarioContext) => Promise<Result>,
 ): Promise<Result> {
   const { schema } = TenantContext.current();
   const app = await NestFactory.createApplicationContext(ScenarioCliModule, { abortOnError: false });
@@ -84,6 +86,11 @@ export async function withScenarioServices<Result>(
           salesReturns: module.get(SalesReturnService, { strict: false }),
           purchaseReturns: module.get(PurchaseReturnsService, { strict: false }),
           periods: module.get(AccountingPeriodService, { strict: false }),
+          hr: module.get(HrService, { strict: false }),
+          projects: module.get(ProjectsService, { strict: false }),
+          tasks: module.get(TasksService, { strict: false }),
+          discussions: module.get(DiscussionsService, { strict: false }),
+          samples: module.get(InventorySamplesService, { strict: false }),
           now: new Date(),
         });
       } finally {
