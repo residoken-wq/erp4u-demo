@@ -93,10 +93,11 @@ export const salesScenarios: readonly Scenario<SalesScenarioContext>[] = scenari
     }
 
     const desiredDate = dateOffset(now, -daysAgo);
+    // Kiểm kỳ kế toán khoá dòng kỳ (pessimistic) nên phải chạy trong transaction.
     const date = order ? storedOrderDate(order.order_date) :
-      (await finance.resolveAccountingDate(desiredDate, manager))?.date ?? desiredDate;
+      (await manager.transaction(tx => finance.resolveAccountingDate(desiredDate, tx)))?.date ?? desiredDate;
     const receiptDate = dateOffset(date, deliveries.length + 1);
-    if (!receipt) await finance.assertPeriodOpenForDate(receiptDate, manager);
+    if (!receipt) await manager.transaction(tx => finance.assertPeriodOpenForDate(receiptDate, tx));
     const fixtures = await ensureFixtures(ctx);
     const customer = fixtures.customers.get(customerNumber)!;
     const actor = fixtures.salesActor;
