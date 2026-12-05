@@ -3,6 +3,7 @@ import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Popconfi
 import type { MenuProps } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, BuildOutlined, SettingOutlined, SyncOutlined, LinkOutlined, TagOutlined, FileTextOutlined, SendOutlined, ForkOutlined, ScissorOutlined, FolderOpenOutlined, EyeOutlined, PrinterOutlined, StarOutlined, StarFilled, BranchesOutlined, WarningOutlined, CloseCircleOutlined, ApartmentOutlined, HistoryOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { fetchLookup } from '../utils/lookups';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import {
@@ -100,6 +101,7 @@ const ProductsPage: React.FC = () => {
     const [categories, setCategories] = useState<any[]>([]);
     const [materials, setMaterials] = useState<any[]>([]);
     const [suppliers, setSuppliers] = useState<any[]>([]);
+    const [processSearch, setProcessSearch] = useState('');
     const [processes, setProcesses] = useState<any[]>([]);
 
     // Sub-data State 
@@ -178,15 +180,17 @@ const ProductsPage: React.FC = () => {
     useEffect(() => {
         setProcesses([]);
         setProcessError('');
-        if (!canViewProduction) return;
         let active = true;
-        api.get('/processes').then(({ data }) => {
+        const request = canViewProduction
+            ? api.get('/processes').then(({ data }) => data)
+            : fetchLookup(api.get, 'processes', processSearch);
+        request.then(data => {
             if (active) setProcesses(Array.isArray(data) ? data : []);
         }).catch(error => {
-            if (active) setProcessError(error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để chọn công đoạn.' : 'Lỗi tải công đoạn.');
+            if (active) setProcessError(canViewProduction && error.response?.status === 403 ? 'Cần quyền PRODUCTION:view để chọn công đoạn.' : 'Lỗi tải công đoạn.');
         });
         return () => { active = false; };
-    }, [canViewProduction]);
+    }, [canViewProduction, processSearch]);
 
     useEffect(() => {
         // Luôn fetch booking stats để cập nhật số liệu chính xác nhất
@@ -1339,12 +1343,13 @@ const ProductsPage: React.FC = () => {
                         disabled: !editingItem,
                         children: (
                             <>
-                            {(!canViewProduction || processError) && <p>{processError || 'Cần quyền PRODUCTION:view để chọn công đoạn.'}</p>}
+                            {processError && <p>{processError}</p>}
                             <ProductRoutingTab
                                 editingItem={editingItem}
                                 routings={routings}
                                 suppliers={suppliers}
                                 processes={processes}
+                                onProcessSearch={canViewProduction ? undefined : setProcessSearch}
                                 fetchDetailData={fetchDetailData}
                                 setRoutings={setRoutings}
                             />

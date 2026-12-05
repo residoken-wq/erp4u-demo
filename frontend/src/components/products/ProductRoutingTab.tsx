@@ -9,11 +9,12 @@ interface ProductRoutingTabProps {
     routings: any[];
     suppliers: any[];
     processes: any[];
+    onProcessSearch?: (query: string) => void;
     fetchDetailData: (id: number) => void;
     setRoutings: React.Dispatch<React.SetStateAction<any[]>>;
 }
 
-const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, routings, suppliers, processes, fetchDetailData, setRoutings }) => {
+const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, routings, suppliers, processes, onProcessSearch, fetchDetailData, setRoutings }) => {
     const canWriteProduct = usePermission('PRODUCT', 'update');
     const [routingForm] = Form.useForm();
 
@@ -27,22 +28,19 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
         return routings.reduce((sum, r) => sum + Number(r.cost || 0), 0);
     }, [routings]);
 
-    // Tạo danh sách tùy chọn Process để có thể lấy tên khi lưu
     const processOptions = processes.map(p => ({
         label: p.name,
-        value: p.id,
-        name: p.name // Lưu trữ tên để gán vào step_name
+        value: p.id
     }));
 
     const handleSaveRouting = async (values: any) => {
         if (!canWriteProduct) return;
         try {
-            // Lấy tên Process đã chọn từ danh sách options
-            const processName = processOptions.find(p => p.value === values.process_id)?.name || 'N/A';
-
+            const process = values.process_id;
             const itemToAdd = {
                 ...values,
-                step_name: processName, // Gán TÊN CÔNG ĐOẠN từ tên Process (DM)
+                process_id: process.value,
+                step_name: process.label,
                 id: Date.now()
             };
 
@@ -98,7 +96,14 @@ const ProductRoutingTab: React.FC<ProductRoutingTabProps> = ({ editingItem, rout
 
                         {/* FIX: Chỉ giữ lại SELECT Loại Công Đoạn (DM) */}
                         <Form.Item name="process_id" label="Loại Công Đoạn" rules={[{ required: true }]}>
-                            <Select options={processOptions} placeholder="Chọn Loại Công Đoạn..." />
+                            <Select
+                                labelInValue
+                                options={processOptions}
+                                placeholder="Chọn Loại Công Đoạn..."
+                                showSearch={!!onProcessSearch}
+                                filterOption={onProcessSearch ? false : undefined}
+                                onSearch={onProcessSearch}
+                            />
                         </Form.Item>
 
                         <Form.Item name="supplier_id" label="Nhà Gia Công">

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Layout, Typography, Card, Table, Button, Tabs, Space, Modal, Form, InputNumber, Input, Select, message, Tag, Popconfirm, Row, Col, Tooltip } from 'antd';
 import { PlusOutlined, HistoryOutlined, CheckCircleOutlined, AppstoreOutlined, DeleteOutlined, EditOutlined, FileImageOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { fetchLookup } from '../../utils/lookups';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 
@@ -29,6 +30,7 @@ const SampleInventoryPage: React.FC = () => {
     const [transactions, setTransactions] = useState<any[]>([]);
     const [products, setProducts] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]);
+    const [salesSearch, setSalesSearch] = useState('');
     const [salesOrders, setSalesOrders] = useState<any[]>([]);
     const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
     const [searchText, setSearchText] = useState('');
@@ -58,15 +60,20 @@ const SampleInventoryPage: React.FC = () => {
     useEffect(() => {
         setSalesOrders([]);
         setSalesError('');
-        if (!canViewSales || (!canCreate && !canUpdate)) return;
+        if (!canCreate && !canUpdate) return;
         let active = true;
-        api.get('/sales').then(({ data }) => {
+        const request = canViewSales
+            ? api.get('/sales').then(({ data }) => data)
+            : fetchLookup(api.get, 'sales-orders', salesSearch).then(orders =>
+                orders.map(order => ({ ...order, order_code: order.code })),
+            );
+        request.then(data => {
             if (active) setSalesOrders(Array.isArray(data) ? data : []);
         }).catch(error => {
-            if (active) setSalesError(error.response?.status === 403 ? 'Cần quyền SALES:view để liên kết báo giá hoặc SO.' : 'Lỗi tải báo giá và SO.');
+            if (active) setSalesError(canViewSales && error.response?.status === 403 ? 'Cần quyền SALES:view để liên kết báo giá hoặc SO.' : 'Lỗi tải báo giá và SO.');
         });
         return () => { active = false; };
-    }, [canViewSales, canCreate, canUpdate]);
+    }, [canViewSales, canCreate, canUpdate, salesSearch]);
 
     const fetchProducts = async () => {
         try {
@@ -537,9 +544,11 @@ const SampleInventoryPage: React.FC = () => {
                                 </Form.Item>
                             </Col>
                             <Col span={8}>
-                                <Form.Item name="ref_order" label="Chọn Báo giá / SO" extra={!canViewSales ? "Cần quyền SALES:view để liên kết báo giá hoặc SO." : salesError || undefined}>
-                                    <Select placeholder="Chọn đơn hàng tham chiếu" allowClear disabled={!canViewSales || !!salesError}
-                                        onChange={(val, opt:any) => {
+                                <Form.Item name="ref_order" label="Chọn Báo giá / SO" extra={salesError || undefined}>
+                                    <Select placeholder="Chọn đơn hàng tham chiếu" allowClear disabled={canViewSales && !!salesError}
+                                        showSearch={!canViewSales} filterOption={canViewSales ? undefined : false}
+                                        onSearch={canViewSales ? undefined : setSalesSearch}
+                                        onChange={val => {
                                             if (val) {
                                                 const order = salesOrders.find(o => o.order_code === val);
                                                 if (order) {
@@ -553,9 +562,9 @@ const SampleInventoryPage: React.FC = () => {
                                             }
                                         }}
                                     >
-                                        {salesOrders.filter(o => o.customer_id === selectedCustomerId).map(o => (
+                                        {salesOrders.filter(o => !canViewSales || o.customer_id === selectedCustomerId).map(o => (
                                             <Option key={o.order_code} value={o.order_code}>
-                                                {o.order_code} ({o.status === 'QUOTATION' ? 'Báo giá' : 'SO'})
+                                                {canViewSales ? o.order_code + (o.status === 'QUOTATION' ? ' (Báo giá)' : ' (SO)') : o.label}
                                             </Option>
                                         ))}
                                     </Select>

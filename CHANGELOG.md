@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Người có quyền cập nhật đơn mua có thể lập phiếu nhập kho nháp từ PO đủ điều kiện. Kho vẫn xác nhận nhập theo quyền kho.
+- Dùng danh sách tra cứu tối giản cho đơn bán ở Kho hàng mẫu, nhóm ở Bảng giá và Thảo luận, và công đoạn ở Nhà gia công và Sản phẩm khi thiếu quyền xem module liên quan.
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
 ### Fixed

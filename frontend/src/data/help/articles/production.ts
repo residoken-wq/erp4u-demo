@@ -249,7 +249,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "1. Mở quy trình của sản phẩm",
-                description: "Trong “Sản phẩm (Lẻ)”, bấm biểu tượng bút chì trên dòng Sản phẩm Test 01 rồi chọn “Quy Trình Gia Công”. Chuẩn bị công đoạn trong “DM Công Đoạn” trước khi thêm.",
+                description: "Trong “Sản phẩm (Lẻ)”, bấm biểu tượng bút chì trên dòng Sản phẩm Test 01 rồi chọn “Quy Trình Gia Công”. Chuẩn bị công đoạn trong “DM Công Đoạn” trước khi thêm. Nếu thiếu quyền xem danh mục sản xuất, bạn có thể tìm công đoạn theo mã hoặc tên trực tiếp trong bộ chọn.",
             },
             // TODO(KH-014 screenshot): PRD-008-step-02-vi.png — /products, Nhân viên quản lý dữ liệu sản phẩm
             {

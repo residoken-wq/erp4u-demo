@@ -1443,7 +1443,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-010-step-01-vi.webp — /sales/pricelist, Nhân viên bán hàng (SALES:view)
             {
                 title: '1. Kiểm tra bảng giá đang áp dụng',
-                description: 'Mở “Bảng giá (Price List)” và kiểm tra “Áp dụng cho Nhóm”, “Thời gian hiệu lực” và “Trạng thái”. Nếu chỉ thấy mã nhóm dạng ID hoặc bảng giá đã hết hạn, nhờ người quản lý bảng giá xác nhận quy tắc áp dụng.',
+                description: 'Mở “Bảng giá (Price List)” và kiểm tra “Áp dụng cho Nhóm”, “Thời gian hiệu lực” và “Trạng thái”. Tên nhóm có thể hiện ngay cả khi bạn thiếu quyền xem trang quản trị nhóm. Nếu chỉ thấy mã nhóm dạng ID hoặc bảng giá đã hết hạn, nhờ người quản lý bảng giá xác nhận quy tắc áp dụng.',
             },
             {
                 title: '2. Đối chiếu đơn giá theo SKU và số lượng',
