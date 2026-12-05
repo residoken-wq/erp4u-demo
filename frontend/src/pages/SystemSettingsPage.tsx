@@ -2855,7 +2855,7 @@ const ApiKeysTab: React.FC = () => {
                         }
                     />
                 ) : (
-                    <Form form={form} layout="vertical" onFinish={handleCreate} initialValues={{ permissions: ['full_access'] }}>
+                    <Form form={form} layout="vertical" onFinish={handleCreate} initialValues={{ permissions: ['orders:read'] }}>
                         <Form.Item name="name" label="Tên gợi nhớ (Tên Bot/Hệ thống)" rules={[{ required: true, message: 'Nhập tên' }]}>
                             <Input placeholder="VD: Agent Daily Report" />
                         </Form.Item>
@@ -2863,6 +2863,10 @@ const ApiKeysTab: React.FC = () => {
                             <Checkbox.Group>
                                 <Space direction="vertical">
                                     <Checkbox value="full_access"><b>Full Access</b> (Đọc toàn bộ dữ liệu Orders, Inventory, MRP, Customers)</Checkbox>
+                                    <Checkbox value="orders:read">Đơn hàng</Checkbox>
+                                    <Checkbox value="inventory:read">Tồn kho</Checkbox>
+                                    <Checkbox value="mrp:read">Nhu cầu vật tư MRP</Checkbox>
+                                    <Checkbox value="customers:read">Khách hàng (chứa thông tin liên hệ khách hàng)</Checkbox>
                                 </Space>
                             </Checkbox.Group>
                         </Form.Item>

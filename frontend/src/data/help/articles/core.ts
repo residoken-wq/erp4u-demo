@@ -345,7 +345,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Khai báo và lưu khóa',
-                description: 'Nhập “Tên gợi nhớ (Tên Bot/Hệ thống)” như Tích hợp Test 01, chọn ít nhất một mục trong “Quyền truy cập” rồi bấm “Tạo Key”. Lưu khóa vào nơi lưu trữ bí mật của tích hợp trước khi bấm “Đóng”. Giao diện hiển thị khóa đầy đủ một lần.',
+                description: 'Nhập “Tên gợi nhớ (Tên Bot/Hệ thống)” như Tích hợp Test 01. Trong “Quyền truy cập”, Đơn hàng (orders:read) được chọn mặc định. Chọn các quyền tích hợp cần dùng, gồm Đơn hàng, Tồn kho (inventory:read), Nhu cầu vật tư MRP (mrp:read) và Khách hàng (customers:read, chứa thông tin liên hệ khách hàng). Full Access (full_access) cấp cả bốn quyền. Bấm “Tạo Key” và lưu khóa vào nơi lưu trữ bí mật trước khi đóng hộp thoại. Giao diện hiển thị khóa đầy đủ một lần.',
             },
             {
                 title: '3. Thu hồi khi ngừng tích hợp',

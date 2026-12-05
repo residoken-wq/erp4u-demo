@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Thêm phân quyền scope cho API key đọc đơn hàng, tồn kho, nhu cầu vật tư MRP và khách hàng qua Agent API.
+- **Lưu ý nâng cấp** — Khóa thiếu scope phù hợp sẽ nhận HTTP 403. Khóa có `full_access` tiếp tục hoạt động như trước.
 - Thêm xác thực callback GHTK và Lalamove bằng token theo tenant.
 - **Lưu ý nâng cấp** — Đặt token và cập nhật URL callback trên cổng GHTK/Lalamove để callback được chấp nhận.
 
