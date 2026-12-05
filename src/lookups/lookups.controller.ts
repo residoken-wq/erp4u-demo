@@ -90,4 +90,42 @@ export class LookupsController {
   getCashAccounts(@Query('q') q?: string, @Query('limit') limit?: string) {
     return this.lookupsService.getCashAccounts(q, limit ? Number(limit) : undefined);
   }
+
+  @Get('sales-orders')
+  getSalesOrders(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.lookupsService.getSalesOrders(q, this.parseMinimalLookupLimit(q, limit));
+  }
+
+  @Get('user-groups')
+  getUserGroups(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.lookupsService.getUserGroups(q, this.parseMinimalLookupLimit(q, limit));
+  }
+
+  @Get('purchase-orders')
+  getPurchaseOrders(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.lookupsService.getPurchaseOrders(q, this.parseMinimalLookupLimit(q, limit));
+  }
+
+  @Get('processes')
+  getProcesses(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.lookupsService.getProcesses(q, this.parseMinimalLookupLimit(q, limit));
+  }
+
+  @Get('pfos')
+  getPfos(@Query('q') q?: string, @Query('limit') limit?: string) {
+    return this.lookupsService.getPfos(q, this.parseMinimalLookupLimit(q, limit));
+  }
+
+  private parseMinimalLookupLimit(q?: string, limit?: string): number | undefined {
+    if (q !== undefined && typeof q !== 'string') {
+      throw new BadRequestException('q phải là chuỗi');
+    }
+    if (limit === undefined) return undefined;
+
+    const value = Number(limit);
+    if (typeof limit !== 'string' || !/^\d+$/.test(limit) || !Number.isSafeInteger(value) || value < 1) {
+      throw new BadRequestException('limit phải là số nguyên dương');
+    }
+    return value;
+  }
 }
