@@ -341,10 +341,14 @@ describe('RBAC Enforce & Multi-Tenant Isolation (P12a Integration)', () => {
 
     expect(resShadow.status).toBe(200);
 
-    // Verify log recorded in tenant_b
-    const logs = await adminDs.query(
-      `SELECT * FROM "tenant_b"."rbac_access_logs" WHERE "decision" = 'DENY_NO_PERM' AND "route" LIKE '%planning%'`,
-    );
+    // The access log is written asynchronously after the request.
+    const query = `SELECT * FROM "tenant_b"."rbac_access_logs" WHERE "decision" = 'DENY_NO_PERM' AND "route" LIKE '%planning%'`;
+    const deadline = Date.now() + 5_000;
+    let logs = await adminDs.query(query);
+    while (logs.length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      logs = await adminDs.query(query);
+    }
     expect(logs.length).toBeGreaterThan(0);
     expect(logs[0].mode).toBe('SHADOW');
   });

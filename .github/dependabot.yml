@@ -5,15 +5,37 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # Hoãn major updates trước go-live (05/01/2027, freeze 30/12-04/01). Ngày xem lại: 2027-01-12
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # Hoãn major updates trước go-live (05/01/2027, freeze 30/12-04/01). Ngày xem lại: 2027-01-12
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      github-actions:
+        patterns: ["*"]
