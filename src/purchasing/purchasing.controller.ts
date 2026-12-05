@@ -94,6 +94,15 @@ export class PurchasingController {
   @Post(':id/receive')
   receive(@Param('id') id: number, @Body() b: any) { return this.s.createGoodsReceipt(id, b); }
 
+  @Perm('PURCHASE', 'update')
+  @Post(':id/goods-receipt-draft')
+  createGoodsReceiptDraft(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: Parameters<PurchasingService['createGoodsReceiptDraft']>[1],
+  ) {
+    return this.s.createGoodsReceiptDraft(id, body);
+  }
+
   @Public()
   @CostVisible({ keys: ['cost_price', 'profit_margin', 'total_cost'] })
   @Get('portal/:uuid')

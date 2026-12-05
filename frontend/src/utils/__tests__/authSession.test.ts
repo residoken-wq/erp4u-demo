@@ -121,7 +121,10 @@ async function loadRealAppBundle() {
       build.onLoad({ filter: /.*/, namespace: 'ui-stub' }, (args) => ({
         contents: `
           import React from '${reactImport}';
-          export default function StubPage() { return React.createElement('div', { 'data-page': '${args.path}' }, '${args.path}'); }
+          export default function StubPage() { React.useLayoutEffect(() => {
+            if ('${args.path}' === 'PortalQuotePage') window.dispatchEvent(new Event('n05:portal-committed'));
+          }, []);
+          return React.createElement('div', { 'data-page': '${args.path}' }, '${args.path}'); }
           export const LanguageSwitcher = () => null;
         `,
         loader: 'js',
@@ -238,10 +241,6 @@ function installDom(urlStr: string, storageInit: Record<string, string>) {
     dom,
     storageMap,
     getHref: () => currentHref,
-    navigate: (pathStr: string) => {
-      dom.window.history.pushState({}, '', pathStr);
-      dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
-    },
     cleanup: () => {
       dom.window.close();
       Object.assign(globalThis, {
@@ -283,24 +282,28 @@ test('Mounting real App/AppShell on /Portal/quote/123#demo with expired JWT skip
   const root = createRoot(env.dom.window.document.getElementById('root')!);
 
   try {
+    const authEndpoints = ['/auth/me', '/me/entitlements', '/system/subscription', '/alerts/summary'];
+    let portal: { href: string; token: string | undefined } | undefined;
+    env.dom.window.addEventListener('n05:portal-committed', () => {
+      portal = { href: env.getHref(), token: env.storageMap.get('token') };
+      // Change the URL before mount effects run, then notify the router after its listener is installed.
+      env.dom.window.history.pushState({}, '', '/login');
+      queueMicrotask(() => {
+        React.startTransition(() => {
+          env.dom.window.dispatchEvent(new env.dom.window.PopStateEvent('popstate'));
+        });
+      });
+    }, { once: true });
     root.render(React.createElement(App));
-    await flush();
 
-    // 1. No authenticated endpoints called (/auth/me, /me/entitlements, /system/subscription, /alerts/summary)
-    assert.deepEqual(
-      requestedUrls.filter((u) => ['/auth/me', '/me/entitlements', '/system/subscription', '/alerts/summary'].includes(u)),
-      [],
-    );
-    // 2. No 401 redirect away from the public portal URL and stored token is untouched
-    assert.equal(env.getHref(), 'https://example.com/Portal/quote/123#demo');
+    assert.ok(await waitFor(() => portal, 15_000), 'Expected the public portal page to commit');
+    assert.equal(portal!.href, 'https://example.com/Portal/quote/123#demo');
+    assert.equal(portal!.token, 'expired-jwt-token');
+    assert.ok(await waitFor(
+      () => env.dom.window.document.querySelector('[data-page="LoginPage"]'), 15_000,
+    ), `Expected LoginPage at ${env.getHref()}, requests: ${JSON.stringify(requestedUrls)}`);
+    assert.deepEqual(requestedUrls.filter((url) => authEndpoints.includes(url)), []);
     assert.equal(env.storageMap.get('token'), 'expired-jwt-token');
-    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="PortalQuotePage"]'), 15_000));
-
-    // 3. Navigating SPA to /login does NOT bounce to / because isAuthenticated initialized false on public route
-    React.startTransition(() => {
-      env.navigate('/login');
-    });
-    assert.ok(await waitFor(() => env.dom.window.document.querySelector('[data-page="LoginPage"]'), 15_000));
   } finally {
     root.unmount();
     await flush();

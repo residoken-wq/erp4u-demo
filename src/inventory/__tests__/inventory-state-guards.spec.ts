@@ -1,8 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { InventoryService } from '../inventory.service';
-import { GoodsReceiptStatus } from '../entities/goods-receipt.entity';
+import { GoodsReceipt, GoodsReceiptStatus } from '../entities/goods-receipt.entity';
+import { GoodsReceiptItem } from '../entities/goods-receipt-item.entity';
 import { GoodsIssueStatus, GoodsIssueType } from '../entities/goods-issue.entity';
-import { POStatus } from '../../purchasing/entities/purchase-order.entity';
+import { PurchaseOrder, POStatus } from '../../purchasing/entities/purchase-order.entity';
+import { PurchaseOrderItem } from '../../purchasing/entities/purchase-order-item.entity';
 import { PfoStatus } from '../../planning/pfo.entity';
 import { BookingStatus } from '../../sales/sales-order-item.entity';
 
@@ -23,6 +25,83 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
   let mockSupplierTxRepo: any;
   let mockFinanceService: any;
   let mockPlanningService: any;
+
+  describe('createPurchaseReceiptDraft', () => {
+    function setup(status: POStatus, receipts: object[] = []) {
+      const poRepo = { findOne: jest.fn().mockResolvedValue({ id: 55, status, supplier_id: 31 }) };
+      const line = { id: 1, material_id: 11, quantity: '10.00', material: { code: 'DEMO-11' } };
+      const receiptRepo = {
+        find: jest.fn().mockResolvedValue(receipts),
+        create: jest.fn((data) => data),
+        save: jest.fn(),
+      };
+      const receiptItemRepo = { create: jest.fn((data) => data), save: jest.fn() };
+      const repositories = new Map<Function, object>([
+        [PurchaseOrder, poRepo],
+        [PurchaseOrderItem, { find: jest.fn().mockResolvedValue([line]) }],
+        [GoodsReceipt, receiptRepo],
+        [GoodsReceiptItem, receiptItemRepo],
+      ]);
+      mockPoRepo.manager = {
+        transaction: jest.fn((run) => run({ getRepository: (entity) => repositories.get(entity) })),
+      };
+      return { poRepo, receiptRepo, receiptItemRepo };
+    }
+
+    it.each([POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED])(
+      'saves a linked draft for %s using PO data and ignores client header overrides',
+      async (status) => {
+        const { poRepo, receiptRepo, receiptItemRepo } = setup(status);
+        const input = {
+          po_id: 99, supplier_id: 99, warehouse_code: 'DEMO-OTHER', status: 'COMPLETED',
+          note: 'Demo 01', items: [{ sku: 'DEMO-11', quantity: 2, warehouse_id: 99 }],
+        };
+        const result = await service.createPurchaseReceiptDraft(55, input);
+        expect(poRepo.findOne).toHaveBeenCalledWith({
+          where: { id: 55 }, lock: { mode: 'pessimistic_write' },
+        });
+        expect(receiptRepo.save).toHaveBeenCalledWith(result);
+        expect(result).toEqual({
+          code: expect.stringMatching(/^PNK-/), po_id: 55, status: GoodsReceiptStatus.DRAFT,
+          note: 'Demo 01', pfo_id: null, production_order_id: null,
+        });
+        expect(receiptItemRepo.save).toHaveBeenCalledWith({
+          receipt: result, po_item_id: 1, material_id: 11, product_id: undefined,
+          quantity: 2, packing_data: null, production_order_id: null,
+        });
+      },
+    );
+
+    it.each([POStatus.DRAFT, POStatus.COMPLETED, POStatus.CANCELLED])(
+      'rejects a draft for %s before saving',
+      async (status) => {
+        const { receiptRepo } = setup(status);
+        await expect(service.createPurchaseReceiptDraft(55, {
+          items: [{ po_item_id: 1, quantity: 1 }],
+        })).rejects.toThrow(BadRequestException);
+        expect(receiptRepo.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects duplicate lines whose combined quantity exceeds the remaining PO quantity', async () => {
+      const { receiptRepo } = setup(POStatus.PARTIAL_DELIVERED, [
+        { status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 1, quantity: '7.00' }] },
+        { status: GoodsReceiptStatus.DRAFT, items: [{ po_item_id: 1, quantity: '1.00' }] },
+      ]);
+      await expect(service.createPurchaseReceiptDraft(55, {
+        items: [{ po_item_id: 1, quantity: 1 }, { material_id: 11, quantity: 1.01 }],
+      })).rejects.toThrow(BadRequestException);
+      expect(receiptRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects material substituted on a valid PO line', async () => {
+      const { receiptRepo } = setup(POStatus.CONFIRMED);
+      await expect(service.createPurchaseReceiptDraft(55, {
+        items: [{ po_item_id: 1, material_id: 99, quantity: 1 }],
+      })).rejects.toThrow(BadRequestException);
+      expect(receiptRepo.save).not.toHaveBeenCalled();
+    });
+  });
 
   beforeEach(() => {
     mockHistoryRepo = {

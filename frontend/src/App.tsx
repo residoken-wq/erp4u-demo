@@ -200,38 +200,6 @@ const AppShell: React.FC<AppShellProps> = ({
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const mobileMenuTrigger = useRef<HTMLButtonElement>(null);
 
-    // Check Token & Load Permissions
-    useEffect(() => {
-        const session = readAppSession(window.location.pathname, localStorage);
-        if (session) {
-            try {
-                const user = JSON.parse(session.user);
-                setIsAuthenticated(true);
-                setCurrentUser(user);
-                const perms = user.permissions || [];
-                setPermissions(perms);
-            } catch {
-                // Ignore parse error
-            }
-
-            // P0.9: Auth refresh on mount
-            api.get('/auth/me')
-                .then(res => {
-                    if (res.data) {
-                        localStorage.setItem('user', JSON.stringify(res.data));
-                        setCurrentUser(res.data);
-                        setPermissions(res.data.permissions || []);
-                        window.dispatchEvent(new Event('erp4u:auth-updated'));
-                    }
-                })
-                .catch(err => {
-                    // Network error: giữ token cũ trong RAM/localStorage, KHÔNG redirect login
-                    // 401: api interceptor đã xử lý (xóa token, redirect)
-                    console.warn('[App] Failed to refresh auth info from /auth/me:', err?.message);
-                });
-        }
-    }, []);
-
     const handleLogout = () => {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
@@ -778,22 +746,38 @@ const AppShell: React.FC<AppShellProps> = ({
 
 const App: React.FC = () => {
     const isPublicRoute = typeof window !== 'undefined' && isPublicAppRoute(window.location.pathname);
-    // Initialize state synchronously from non-public sessions to prevent redirects on first render
-    const initialSession = typeof window !== 'undefined'
+    // Use the same session snapshot for initial state and the mount-time refresh.
+    const [initialSession] = useState(() => typeof window !== 'undefined'
         ? readAppSession(window.location.pathname, localStorage)
-        : null;
-    let initialUser: any = null;
-    if (initialSession) {
+        : null);
+    const [currentUser, setCurrentUser] = useState<any>(() => {
         try {
-            initialUser = JSON.parse(initialSession.user);
+            return initialSession ? JSON.parse(initialSession.user) : null;
         } catch {
-            initialUser = null;
+            return null;
         }
-    }
+    });
+    const [isAuthenticated, setIsAuthenticated] = useState(Boolean(currentUser));
+    const [permissions, setPermissions] = useState<any[]>(currentUser?.permissions || []);
 
-    const [isAuthenticated, setIsAuthenticated] = useState(Boolean(initialUser));
-    const [currentUser, setCurrentUser] = useState<any>(initialUser);
-    const [permissions, setPermissions] = useState<any[]>(initialUser?.permissions || []);
+    useEffect(() => {
+        if (!initialSession) return;
+        // P0.9: Auth refresh on mount
+        api.get('/auth/me')
+            .then(res => {
+                if (res.data) {
+                    localStorage.setItem('user', JSON.stringify(res.data));
+                    setCurrentUser(res.data);
+                    setPermissions(res.data.permissions || []);
+                    window.dispatchEvent(new Event('erp4u:auth-updated'));
+                }
+            })
+            .catch(err => {
+                // Network error: giữ token cũ trong RAM/localStorage, KHÔNG redirect login
+                // 401: api interceptor đã xử lý (xóa token, redirect)
+                console.warn('[App] Failed to refresh auth info from /auth/me:', err?.message);
+            });
+    }, [initialSession]);
 
     return (
         <ConfigProvider theme={antdTheme}>
