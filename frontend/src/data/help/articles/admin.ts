@@ -526,7 +526,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-019-step-02-vi.png — /orders, Quản trị viên, che giá trị khoá
             {
                 title: "2. Xử lý lỗi xác thực tích hợp",
-                description: "API tích hợp dùng khóa riêng. Nếu API báo “API key is missing” hoặc “Invalid API key”, kiểm tra khóa đã được cấp và cách hệ thống tích hợp truyền khóa. Che giá trị khoá khi chuyển thông báo lỗi cho người phụ trách.",
+                description: "API tích hợp dùng khóa riêng. Nếu API báo “API key is missing” hoặc “Invalid API key”, kiểm tra khóa đã được cấp và cách hệ thống tích hợp truyền khóa. Khi Agent API trả HTTP 403, đối chiếu quyền của khóa với dữ liệu cần đọc theo COR-009. Nếu thiếu quyền, cấp khóa mới có scope phù hợp rồi cập nhật cấu hình tích hợp. Khóa Full Access tiếp tục hoạt động như trước. Che giá trị khoá khi chuyển thông báo lỗi cho người phụ trách.",
             },
         ],
     },

@@ -12,6 +12,9 @@ import * as crypto from 'crypto';
 import { EmailTemplate } from './email-template.entity';
 import { EmailService } from '../common/services/email.service';
 import { TenantConfigService } from '../common/tenancy/tenant-config.service';
+import { API_KEY_SCOPES } from '../auth/api-scopes.decorator';
+
+const allowedApiKeyScopes = new Set<string>(Object.values(API_KEY_SCOPES));
 
 export const DEFAULT_SO_PROJECT_TEMPLATE = [
     {
@@ -330,6 +333,10 @@ export class SystemService {
 
     // --- API KEY MANAGEMENT ---
     async generateApiToken(name: string, permissions: string[] = []) {
+        if (!Array.isArray(permissions) || permissions.some((scope) => !allowedApiKeyScopes.has(scope))) {
+            throw new BadRequestException('Invalid API key scope');
+        }
+
         const rawToken = crypto.randomBytes(32).toString('hex');
         const tokenHash = await bcrypt.hash(rawToken, 10);
         const hint = rawToken.substring(rawToken.length - 4);
