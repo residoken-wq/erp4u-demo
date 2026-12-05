@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
-## [0.26.0] - 2026-12-XX
+## [0.26.0] - 2026-12-05
 
 ### Added
 - Thêm công cụ chuẩn bị tài khoản và dữ liệu giả lập cho tenant demo RBAC ENFORCE, có chế độ xem trước và có thể chạy lại. (#102)
@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trong tuyển dụng và đánh giá 360, AI chỉ đưa ra gợi ý. HR xác nhận điểm tuyển dụng chính thức trên thang 0–10. Email kết quả sử dụng điểm do HR xác nhận. (#111)
 - Đơn bán đã hoàn thành vẫn cho phép tạo và duyệt phiếu thu mới để thu công nợ sau giao; đơn bán đã hủy tự động hủy các phiếu nháp liên quan và không cho lập phiếu thu; POS chỉ bán phần tồn kho chưa giữ chỗ; lệnh sản xuất không chuyển giai đoạn khi còn phiếu xuất nguyên phụ liệu nháp. (#126)
 - Chặn đổi nhà cung cấp gia công khi đơn mua đã có phiếu xuất nguyên phụ liệu được xác nhận, đồng thời đồng bộ cách tính lượng còn mở giữa kế hoạch và xuất kho. (#151)
+- Nhập dữ liệu từ Excel chỉ nhận tệp .xlsx (Excel 2007 trở lên), tối đa 10MB và 5.000 dòng dữ liệu. Tệp .xls cần mở bằng Excel và lưu lại thành .xlsx trước khi tải lên. (#43)
 
 ### Fixed
 - Checklist ghi nhận người hoàn thành theo tài khoản đăng nhập và kiểm tra tính hợp lệ của mục trong đơn đang thao tác. (#100)
@@ -44,12 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Củng cố kiểm tra quyền ghi theo vai trò, kiểm tra dữ liệu đầu vào và giới hạn thao tác trong phạm vi chứng từ liên quan.
 - Thu hồi phiên đăng nhập ngay khi người dùng đổi hoặc đặt lại mật khẩu; tăng cường kiểm tra quyền truy cập tài liệu hướng dẫn và khóa dữ liệu đồng thời trong các thao tác kho, bán hàng và tài chính. (#118) (#132) (#148) (#151) (#153)
+- Bổ sung quét bí mật (secret scan) và kiểm tra lỗ hổng thư viện trong CI; cập nhật các thư viện phụ thuộc để không còn lỗ hổng mức cao trong môi trường chạy, gồm thay thư viện đọc Excel và nâng bcrypt lên 6. Mật khẩu đã lưu tiếp tục dùng được, không cần đặt lại. (#39) (#43) (#182)
 
 ### Docs
 - Cập nhật Knowledge Hub, câu hỏi thường gặp và kịch bản demo ENFORCE theo quy tắc trạng thái chứng từ và luồng xác nhận xuất kho. (#109)
 - Cập nhật hướng dẫn tuyển dụng, đánh giá 360 và quyền riêng tư khi dùng AI, gồm điều kiện bật tính năng và đồng ý cho giọng nói và OCR. (#112)
 - Ghi lại 14 quyết định về quyền trong tài liệu chuẩn bị bật RBAC ENFORCE. (#114)
 - Cập nhật Knowledge Hub theo các quy tắc trạng thái, trả hàng và các gói tính năng P0 mới, đồng thời làm mới dữ liệu kiểm tra tài liệu. (#117) (#121) (#122) (#123) (#130) (#152) (#154) (#155) (#156)
+
+### Maintenance
+- Làm ổn định các bài kiểm thử dễ chập chờn và cấu hình Dependabot hoãn các bản nâng cấp lớn tới sau go-live; cập nhật nhóm thư viện frontend bản nhỏ. (#178) (#179) (#181)
 
 ### Lưu ý nâng cấp
 - Kinh doanh không còn tự đặt phiếu giao thành “đã giao”. Kho xác nhận xuất và hệ thống cập nhật trạng thái đơn bán. Phiếu đã xuất không thể xóa hoặc sửa dòng hàng. Khi hàng quay về, lập phiếu trả hàng. (#106) (#108)
@@ -58,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tích hợp cần gọi `POST /sales/:id/vat-invoice-status/sync` để đồng bộ và lưu trạng thái hóa đơn VAT, và `POST /products/calculate-cost/:sku` để tính và lưu giá vốn. Các lệnh `GET` tương ứng chỉ đọc trạng thái hoặc tính giá vốn tại thời điểm gọi. (#105)
 - Chạy `npm run demo:seed-enforce` để chuẩn bị dữ liệu demo và `npm run kh:validate` để kiểm tra nội dung Knowledge Hub. (#102) (#109) (#112)
 - Sau khi nâng cấp, nên chạy `npm run recon:delivery-stock -- --tenant <schema|id>` để đối soát tồn kho với các phiếu giao cũ. Dùng kết quả để xác định các trường hợp cần điều chỉnh. (#110)
+- Tệp mẫu nhập liệu dạng .xls cần chuyển sang .xlsx. Bản cài đặt từ mã nguồn cần chạy lại `npm ci` để biên dịch bcrypt 6. (#43) (#182)
 
 ## [0.25.0] - 2026-12-01
 
