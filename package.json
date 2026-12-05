@@ -24,6 +24,7 @@
     "kh:evidence:remap": "node scripts/kh-evidence-remap.mjs",
     "seed": "ts-node src/database/seeds/seed-runner.ts",
     "seed:reset": "ts-node src/database/seeds/seed-runner.ts --reset",
+    "demo:seed-scenarios": "ts-node src/database/seeds/demo-scenarios-runner.ts",
     "demo:seed-enforce": "ts-node src/database/seeds/demo-enforce-runner.ts",
     "migration:generate": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:generate",
     "migration:run": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:run",
