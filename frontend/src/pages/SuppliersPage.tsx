@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, BankOutlined, DollarOutlined, AppstoreOutlined, CalendarOutlined, StarFilled, StarOutlined, ShopOutlined, LinkOutlined, ReloadOutlined, HistoryOutlined, MoreOutlined, FilterOutlined, EnvironmentOutlined, PhoneOutlined, MailOutlined, FileTextOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import OrderReferenceLookup from '../components/common/OrderReferenceLookup';
 import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
@@ -644,8 +645,8 @@ const SuppliersPage: React.FC = () => {
                             children: (
                                 <div>
                                     <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between' }}>
-                                        <Radio.Group value={historyMode === 'RETURNS' ? 'RETURNS' : (canViewPO && !poError ? historyMode : 'TRANS')} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
-                                            <Radio.Button value="PO" disabled={!canViewPO || !!poError}>Đơn Mua Hàng (PO)</Radio.Button>
+                                        <Radio.Group value={canViewPO && poError && historyMode === 'PO' ? 'TRANS' : historyMode} onChange={e => setHistoryMode(e.target.value)} buttonStyle="solid">
+                                            <Radio.Button value="PO" disabled={canViewPO && !!poError}>{canViewPO ? 'Đơn Mua Hàng (PO)' : 'Tra cứu PO'}</Radio.Button>
                                             <Radio.Button value="TRANS">Giao Dịch (Phiếu Chi)</Radio.Button>
                                             <Radio.Button value="RETURNS">Trả hàng NCC</Radio.Button>
                                         </Radio.Group>
@@ -664,8 +665,14 @@ const SuppliersPage: React.FC = () => {
                                         />
                                     ) : (
                                         <>
-                                            {(!canViewPO || poError) && <p>{poError || 'Cần quyền PURCHASE:view để xem đơn mua.'}</p>}
-                                            {canViewPO && !poError && historyMode === 'PO' ? (
+                                            {canViewPO && poError && <p>{poError}</p>}
+                                            {!canViewPO && historyMode === 'PO' ? (
+                                                <OrderReferenceLookup
+                                                    key={editingItem?.id}
+                                                    kind="purchase-orders"
+                                                    initialSearch={editingItem?.name || editingItem?.supplier_name || ''}
+                                                />
+                                            ) : canViewPO && !poError && historyMode === 'PO' ? (
                                                 <Table
                                                     rowKey="id"
                                                     size="small"

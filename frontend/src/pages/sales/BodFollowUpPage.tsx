@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import OrderReferenceLookup from '../../components/common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import isBetween from 'dayjs/plugin/isBetween';
@@ -840,15 +841,19 @@ export default function BodFollowUpPage() {
                     </Form.Item>
                 </Form>
 
-                {(currentColumn === 'npl' || currentColumn === 'production') && (!canViewPlanning || planningError) && (
-                    <p>{planningError || 'Cần quyền PRODUCTION:view để xem lệnh sản xuất.'}</p>
+                {(currentColumn === 'npl' || currentColumn === 'production') && (
+                    canViewPlanning ? (planningError && <p>{planningError}</p>) : (
+                        <Card size="small" title="Tra cứu lệnh sản xuất (PFO)" style={{ marginTop: 16 }}>
+                            <OrderReferenceLookup kind="pfos" />
+                        </Card>
+                    )
                 )}
                 {/* Phần hiển thị chi tiết PFO nếu có */}
-                {(currentColumn === 'npl' || currentColumn === 'production') && loadingPfo && (
+                {(currentColumn === 'npl' || currentColumn === 'production') && canViewPlanning && loadingPfo && (
                     <div style={{ textAlign: 'center', marginTop: 24 }}><Typography.Text type="secondary">Đang tải dữ liệu từ Lệnh SX...</Typography.Text></div>
                 )}
                 
-                {currentColumn === 'npl' && !loadingPfo && pfoBodDetails && (
+                {currentColumn === 'npl' && canViewPlanning && !loadingPfo && pfoBodDetails && (
                     <Card size="small" title={<><ProfileOutlined /> Thông tin Lệnh SX (PFO) - NPL</>} style={{ marginTop: 16 }}>
                         <Tabs items={[
                             {
@@ -901,7 +906,7 @@ export default function BodFollowUpPage() {
                     </Card>
                 )}
 
-                {currentColumn === 'production' && !loadingPfo && pfoBodDetails && (
+                {currentColumn === 'production' && canViewPlanning && !loadingPfo && pfoBodDetails && (
                     <Card size="small" title={<><ProfileOutlined /> Thông tin Lệnh SX (PFO) - Gia Công</>} style={{ marginTop: 16 }}>
                         <Tabs items={[
                             {

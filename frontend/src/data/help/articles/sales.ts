@@ -1007,7 +1007,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Tìm và đối chiếu",
                 description: "Chọn “Từ ngày” và “Đến ngày” nếu cần. Nhập Khách hàng Demo 01 vào “Tìm mã, tên khách...” rồi tìm dòng tương ứng và đọc các mục tiến độ như “Sản xuất” và “Giao hàng”. Trên máy tính, cuộn ngang để xem các cột phía sau.",
-                tip: "Nếu không thấy dòng cần tìm, kiểm tra lại tab và bỏ giới hạn ngày để tìm lại.",
+                tip: "Nếu không thấy dòng cần tìm, kiểm tra lại tab và bỏ giới hạn ngày để tìm lại. Khi mở cập nhật NPL hoặc Sản xuất mà thiếu quyền xem Sản xuất, dùng ô tra cứu theo mã PFO để xem mã và trạng thái. Ô này tìm theo mã bạn nhập, còn chi tiết lệnh, đơn mua và phiếu xuất kho cần quyền xem Sản xuất.",
             },
         ],
     },

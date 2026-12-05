@@ -1,9 +1,13 @@
 type SalesOrder = { id: number; code: string; customerName: string | null; status: string };
+type PurchaseOrder = { id: number; code: string; supplierName: string | null; status: string };
+type Pfo = { id: number; code: string; status: string };
 type UserGroup = { id: number; name: string };
 type Process = { id: number; code: string; name: string };
 
 type LookupRows = {
     'sales-orders': SalesOrder & { label: string };
+    'purchase-orders': PurchaseOrder & { label: string };
+    pfos: Pfo;
     'user-groups': UserGroup;
     processes: Process;
 };
@@ -35,6 +39,12 @@ export async function fetchLookup(
         return data.map((order: SalesOrder) => ({
             ...order,
             label: order.customerName ? order.code + ' — ' + order.customerName : order.code,
+        }));
+    }
+    if (kind === 'purchase-orders') {
+        return data.map((order: PurchaseOrder) => ({
+            ...order,
+            label: order.supplierName ? order.code + ' — ' + order.supplierName : order.code,
         }));
     }
     return data;

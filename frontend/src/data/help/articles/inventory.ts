@@ -101,6 +101,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '1. Mở yêu cầu xuất kho',
                 description: 'Chọn “Yêu cầu Xuất kho” và mở rộng phiếu của Khách hàng Test 01. Đối chiếu SKU và “Số lượng” trên các dòng.',
+                tip: 'Khi sửa phiếu xuất kho NPL nháp mà thiếu quyền xem Mua hàng, tìm mã PO hoặc tên nhà cung cấp trong ô “PO tham chiếu”. Kiểm tra và chọn “Nhà Gia công (Mặc định)” nếu cần.',
             },
             {
                 title: '2. Đọc lượng khả dụng',

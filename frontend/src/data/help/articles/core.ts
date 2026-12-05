@@ -573,6 +573,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Nhập thông tin và lưu',
                 description: 'Nhập “Mã NCC” NCC-TEST-01 và “Tên Nhà Cung Cấp” Công ty Test 01. Có thể điền “SĐT Liên hệ” 0900000001, “Email” test01@example.com và thông tin pháp nhân nếu cần. Bấm “Lưu Thông Tin” và kiểm tra dòng mới trong danh sách.',
+                tip: 'Trong “Lịch sử Giao Dịch”, người thiếu quyền xem Mua hàng có thể dùng “Tra cứu PO” theo mã đơn hoặc tên nhà cung cấp để xem mã và trạng thái. Lịch sử đơn mua kèm số tiền cần quyền xem Mua hàng.',
             },
         ],
     },

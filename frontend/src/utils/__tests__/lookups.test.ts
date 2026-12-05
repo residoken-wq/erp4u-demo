@@ -37,6 +37,32 @@ test('groups and processes preserve IDs and names and send valid lookup limits',
     }, 'processes', 'Demo', 10), [process]);
 });
 
+test('purchase lookup labels orders and preserves status', async () => {
+    const orders = [
+        { id: 7, code: 'PO-DEMO-01', supplierName: 'NCC Demo 01', status: 'DRAFT' },
+        { id: 8, code: 'PO-DEMO-02', supplierName: null, status: 'CONFIRMED' },
+    ];
+    const result = await fetchLookup(async (path, config) => {
+        assert.equal(path, '/lookups/purchase-orders');
+        assert.deepEqual(config.params, { q: 'PO-DEMO', limit: 50 });
+        return { data: orders };
+    }, 'purchase-orders', '  PO-DEMO  ', 90);
+    assert.deepEqual(result, [
+        { ...orders[0], label: 'PO-DEMO-01 — NCC Demo 01' },
+        { ...orders[1], label: 'PO-DEMO-02' },
+    ]);
+});
+
+test('PFO lookup searches by code and preserves reference fields', async () => {
+    const pfo = { id: 4, code: 'PFO-DEMO-01', status: 'DRAFT' };
+    const result = await fetchLookup(async (path, config) => {
+        assert.equal(path, '/lookups/pfos');
+        assert.deepEqual(config.params, { q: 'PFO-DEMO', limit: 10 });
+        return { data: [pfo] };
+    }, 'pfos', ' PFO-DEMO ', 10);
+    assert.deepEqual(result, [pfo]);
+});
+
 test('invalid response shapes leave the lookup empty', async () => {
     assert.deepEqual(await fetchLookup(async () => ({ data: null }), 'processes'), []);
 });
