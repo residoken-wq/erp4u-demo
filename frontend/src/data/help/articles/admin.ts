@@ -297,7 +297,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-020-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "2. Đối chiếu nơi cấu hình",
-                description: "Dùng URL vừa sao chép cho trường Webhook URL trên Lalamove Partner Portal của môi trường tương ứng. Thao tác sao chép trong ERP chỉ chuẩn bị URL, còn xác nhận sự kiện vào hệ thống cần QA trên môi trường thử.",
+                description: "Bổ sung tham số token theo bước 3 của ADM-022, rồi dùng URL đó cho trường Webhook URL trên Lalamove Partner Portal của môi trường tương ứng. Thao tác sao chép trong ERP chỉ chuẩn bị URL, còn xác nhận sự kiện vào hệ thống cần QA trên môi trường thử.",
             },
         ],
     },
@@ -397,6 +397,10 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Lưu cấu hình Lalamove",
                 description: "Mở “Lalamove API v3 (Hỏa Tốc & Xe Tải)”. Điền các trường thông tin xác thực tương ứng và kiểm tra “Môi trường kết nối” với “Thị trường (Market)”. Bấm “Lưu Cấu Hình Lalamove”. Khi cần kiểm tra kết nối, xem ADM-024.",
+            },
+            {
+                title: "3. Đặt token và cập nhật URL callback",
+                description: "Tạo token ngẫu nhiên riêng cho mỗi hãng và mỗi tenant, dài 24–128 ký tự. Gửi trường webhookToken khi lưu cấu hình qua POST /api/shipping/config (GHTK) hoặc POST /api/shipping/lalamove/config (Lalamove). Trên cổng của từng hãng, đặt URL callback tương ứng https://<tên-miền>/api/shipping/webhook/ghtk?token=<token> hoặc https://<tên-miền>/api/shipping/webhook/lalamove?token=<token>. Dùng tên miền của tenant và mã hóa token để đưa vào URL. Khi đổi token, cập nhật URL callback trên cổng của hãng.",
             },
         ],
     },
