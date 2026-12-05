@@ -4,6 +4,8 @@ import { resolveTenantContext } from '../demo-enforce.seed';
 export interface Scenario<Context> {
   code: string;
   title: string;
+  /** Chỉ chạy khi được liệt kê tường minh trong --only (vd. khoá kỳ, ảnh hưởng toàn schema). */
+  optIn?: boolean;
   run(ctx: Context): Promise<'created' | 'skipped'>;
 }
 
@@ -69,7 +71,11 @@ export async function runScenarios<Context>(
       throw new Error(`Kịch bản chưa hỗ trợ: ${code}`);
     }
   }
-  const selected = scenarios.filter(scenario => !options.only || options.only.includes(scenario.code));
+  const selected = scenarios.filter(scenario => options.only
+    ? options.only.includes(scenario.code)
+    : !scenario.optIn);
+  // Period close must follow all workflows, including future registry entries.
+  selected.sort((a, b) => Number(a.code === 'S08') - Number(b.code === 'S08'));
   if (options.dryRun) {
     return selected.map(({ code, title }) => ({ code, title, status: 'planned' }));
   }

@@ -1,4 +1,9 @@
 import { DataSource, Like } from 'typeorm';
+import { AccountingPeriod } from '../../../finance/entities/accounting-period.entity';
+import { PurchaseReturn } from '../../../inventory/entities/purchase-return.entity';
+import { SalesReturn } from '../../../sales/sales-return.entity';
+import { SalesReturnSettlement } from '../../../sales/sales-return-settlement.entity';
+import { previousScenarioMonth } from '../demo-scenarios/period-close';
 import { quoteSchemaIdentifier, TenantContext } from '../../../common/tenancy/tenant-context';
 import { installTenantConnectionHook } from '../../../common/tenancy/tenant-connection.hook';
 import { GoodsIssue, GoodsIssueStatus } from '../../../inventory/entities/goods-issue.entity';
@@ -21,43 +26,53 @@ import { demoScenarios } from '../demo-scenarios/registry';
 import { MATERIAL_WAREHOUSE, productionSku, SEMI_FINISHED_WAREHOUSE } from '../demo-scenarios/supply-fixtures';
 import { salesScenarios } from '../demo-scenarios/sales';
 
-describe('Demo scenarios on an isolated Postgres schema', () => {
-  jest.setTimeout(120_000);
-  const schema = `tenant_scn_${process.pid}_${Date.now()}`;
-  const quotedSchema = quoteSchemaIdentifier(schema);
-  const options = parseScenarioOptions(['--tenant', schema, '--allow-non-demo']);
-  let admin: DataSource;
-  let createdSchema = false;
+function describeIsolatedDemo(
+  name: string,
+  suffix: string,
+  register: (options: ReturnType<typeof parseScenarioOptions>) => void,
+) {
+  describe(name, () => {
+    jest.setTimeout(120_000);
+    const schema = `tenant_scn_${suffix}_${process.pid}_${Date.now()}`;
+    const quotedSchema = quoteSchemaIdentifier(schema);
+    const options = parseScenarioOptions(['--tenant', schema, '--allow-non-demo']);
+    let admin: DataSource;
+    let createdSchema = false;
 
-  beforeAll(async () => {
-    admin = await new DataSource(buildDataSourceOptions(process.env, {
-      entities: [], migrations: [], synchronize: false, migrationsRun: false,
-    })).initialize();
-    await admin.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp" SCHEMA public');
-    await admin.query(`CREATE SCHEMA ${quotedSchema}`);
-    createdSchema = true;
+    beforeAll(async () => {
+      admin = await new DataSource(buildDataSourceOptions(process.env, {
+        entities: [], migrations: [], synchronize: false, migrationsRun: false,
+      })).initialize();
+      await admin.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp" SCHEMA public');
+      await admin.query(`CREATE SCHEMA ${quotedSchema}`);
+      createdSchema = true;
 
-    const migrations = await new DataSource(buildDataSourceOptions(process.env, {
-      schema, synchronize: false, migrationsRun: false,
-      extra: { options: `-c search_path=${schema},public` },
-    })).initialize();
-    try {
-      installTenantConnectionHook(migrations);
-      await TenantContext.run(options.tenant, () => migrations.runMigrations());
-    } finally {
-      await migrations.destroy();
-    }
+      const migrations = await new DataSource(buildDataSourceOptions(process.env, {
+        schema, synchronize: false, migrationsRun: false,
+        extra: { options: `-c search_path=${schema},public` },
+      })).initialize();
+      try {
+        installTenantConnectionHook(migrations);
+        await TenantContext.run(options.tenant, () => migrations.runMigrations());
+      } finally {
+        await migrations.destroy();
+      }
+    });
+
+    afterAll(async () => {
+      if (!admin?.isInitialized) return;
+      try {
+        if (createdSchema) await admin.query(`DROP SCHEMA ${quotedSchema} CASCADE`);
+      } finally {
+        await admin.destroy();
+      }
+    });
+
+    register(options);
   });
+}
 
-  afterAll(async () => {
-    if (!admin?.isInitialized) return;
-    try {
-      if (createdSchema) await admin.query(`DROP SCHEMA ${quotedSchema} CASCADE`);
-    } finally {
-      await admin.destroy();
-    }
-  });
-
+describeIsolatedDemo('Demo sales and supply on Postgres', 'supply', options => {
   it('posts deliveries and receipts through services and skips the second run', async () => {
     const report = await runScenarios(options, salesScenarios, withScenarioServices);
     expect(report).toEqual([
@@ -163,6 +178,53 @@ describe('Demo scenarios on an isolated Postgres schema', () => {
 
     const first = await snapshot();
     expect(first.issues).toBe(1);
+    expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual(expected('skipped'));
+    expect(await snapshot()).toEqual(first);
+  });
+});
+describeIsolatedDemo('Demo returns and period close on Postgres', 'returns', options => {
+  it('posts partial returns, reconciles the Test cash account, and skips the second run', async () => {
+    const selected = { ...options, only: ['S08', 'S06', 'S07'] };
+    const expected = (status: 'created' | 'skipped') =>
+      ['S06', 'S07', 'S08'].map(code => expect.objectContaining({ code, status }));
+    expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual(expected('created'));
+
+    const snapshot = () => TenantContext.run(options.tenant, () => withScenarioServices(async ctx => {
+      const { manager, inventory, periods, now } = ctx;
+      const saleReturn = await manager.getRepository(SalesReturn).findOneByOrFail({
+        request_key: 'DEMO-S06-RETURN',
+      });
+      expect(saleReturn.status).toBe('COMPLETED');
+      const product = await manager.getRepository(Product).findOneByOrFail({ sku: productSku(5) });
+      expect(await inventory.getStockQuantity('PRODUCT', product.id, DEMO_WAREHOUSE))
+        .toBe(OPENING_QUANTITY - 4 + 1);
+      const credit = await manager.getRepository(SalesReturnSettlement).findOneByOrFail({
+        sales_return_id: saleReturn.id, request_key: 'DEMO-S06-CREDIT',
+      });
+      expect(credit).toMatchObject({ status: 'SETTLED', settlement_type: 'CREDIT' });
+      expect(credit.customer_credit_id).not.toBeNull();
+      expect(Number(credit.amount)).toBe(100_000);
+
+      const purchaseReturn = await manager.getRepository(PurchaseReturn).findOneByOrFail({
+        request_key: 'DEMO-S07-RETURN',
+      });
+      expect(purchaseReturn).toMatchObject({ status: 'COMPLETED', settlement_method: 'DEBT_OFFSET' });
+      const material = await manager.getRepository(Material).findOneByOrFail({ code: 'DEMO-S07-NPL' });
+      expect(await inventory.getStockQuantity('MATERIAL', material.id, MATERIAL_WAREHOUSE)).toBe(10 - 2);
+      const offset = await manager.getRepository(Transaction).findOneByOrFail({
+        id: purchaseReturn.finance_transaction_id!, reference_type: 'PURCHASE_RETURN_DEBT_OFFSET',
+      });
+      expect(Number(offset.amount)).toBe(30_000);
+
+      const periodKey = previousScenarioMonth(now);
+      const period = await manager.getRepository(AccountingPeriod).findOneByOrFail({ period_key: periodKey });
+      expect(period).toMatchObject({ status: 'LOCKED', lock_note: expect.stringContaining('DEMO-S08') });
+      const detail = await periods.getPeriodDetail(periodKey);
+      expect(detail.accounts.find(row => row.code === 'DEMO-TEST-CASH')).toMatchObject({ difference_amount: 0 });
+      return [saleReturn.id, credit.id, purchaseReturn.id, offset.id, period.id];
+    }));
+
+    const first = await snapshot();
     expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual(expected('skipped'));
     expect(await snapshot()).toEqual(first);
   });
