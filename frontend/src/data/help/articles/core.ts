@@ -31,7 +31,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): COR-001-step-01-vi.png — /login, Người dùng được cấp tài khoản
             {
                 title: '1. Nhập thông tin đăng nhập',
-                description: 'Mở /login, nhập “Tên đăng nhập” và “Mật khẩu” đã được cấp.',
+                description: 'Mở /login, nhập “Tên đăng nhập” và “Mật khẩu” đã được cấp. Nếu bạn mở trang này từ cổng thông tin khách hàng trong cùng phiên duyệt, hãy đăng nhập bằng tài khoản ERP4U.',
             },
             {
                 title: '2. Gửi thông tin',
