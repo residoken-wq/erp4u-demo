@@ -33,13 +33,13 @@ const scenarios = [
   },
 ];
 
-function dateOffset(date: Date | string, days: number): string {
+export function dateOffset(date: Date | string, days: number): string {
   const adjusted = new Date(date);
   adjusted.setUTCDate(adjusted.getUTCDate() + days);
   return adjusted.toISOString().slice(0, 10);
 }
 
-function storedOrderDate(date: Date): string {
+export function storedOrderDate(date: Date): string {
   // TypeORM hydrates the order's timestamp without time zone in local time.
   return dateOffset(new Date(date.getTime() - date.getTimezoneOffset() * 60_000), 0);
 }

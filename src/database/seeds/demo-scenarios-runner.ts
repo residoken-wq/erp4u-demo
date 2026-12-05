@@ -1,11 +1,11 @@
 import { parseScenarioOptions, runScenarios } from './demo-scenarios';
-import { salesScenarios } from './demo-scenarios/sales';
+import { demoScenarios } from './demo-scenarios/registry';
 
 async function main() {
   const args = process.argv.slice(2);
   const options = parseScenarioOptions(args);
   console.log(`[demo:seed-scenarios] schema=${options.tenant.schema} dry-run=${options.dryRun}`);
-  const report = await runScenarios(options, salesScenarios, async run => {
+  const report = await runScenarios(options, demoScenarios, async run => {
     await import('dotenv/config');
     parseScenarioOptions(args); // Recheck production mode after loading runtime config.
     const { withScenarioServices } = await import('./demo-scenarios/application');

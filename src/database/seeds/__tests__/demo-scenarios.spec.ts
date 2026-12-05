@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 import { TenantContext } from '../../../common/tenancy/tenant-context';
 import { SalesService } from '../../../sales/sales.service';
 import { parseScenarioOptions, runScenarios } from '../demo-scenarios';
+import { demoScenarios } from '../demo-scenarios/registry';
 import { salesScenarios } from '../demo-scenarios/sales';
 
 describe('demo scenario runner', () => {
@@ -18,17 +19,20 @@ describe('demo scenario runner', () => {
   });
 
   it('plans only selected scenarios in dry-run without initializing services or writing', async () => {
-    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S02', '--dry-run'], env);
+    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S05,S03', '--dry-run'], env);
     const withContext = jest.fn();
-    const report = await runScenarios(options, salesScenarios, withContext);
-    expect(report).toEqual([expect.objectContaining({ code: 'S02', status: 'planned' })]);
+    const report = await runScenarios(options, demoScenarios, withContext);
+    expect(report).toEqual([
+      expect.objectContaining({ code: 'S03', status: 'planned' }),
+      expect.objectContaining({ code: 'S05', status: 'planned' }),
+    ]);
     expect(withContext).not.toHaveBeenCalled();
   });
 
   it('rejects an unimplemented code before starting the application context', async () => {
-    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S01,S03'], env);
+    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S01,S06'], env);
     const withContext = jest.fn();
-    await expect(runScenarios(options, salesScenarios, withContext)).rejects.toThrow('S03');
+    await expect(runScenarios(options, demoScenarios, withContext)).rejects.toThrow('S06');
     expect(withContext).not.toHaveBeenCalled();
   });
 
