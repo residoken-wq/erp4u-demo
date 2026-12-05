@@ -1,3 +1,4 @@
+import { validateWebhookToken } from '../webhook-token';
 import { saveCarrierDelivery } from '../delivery-export-status';
 import { Injectable, Logger, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -392,10 +393,19 @@ export class LalamoveService {
         };
     }
 
+    async getWebhookToken(): Promise<string | undefined> {
+        if (this.tenantConfigService) {
+            return this.tenantConfigService.get('LALAMOVE_WEBHOOK_TOKEN', { fallbackToEnv: false });
+        }
+        const config = await this.configRepo.findOne({ where: { key: 'LALAMOVE_WEBHOOK_TOKEN' } });
+        return config?.value;
+    }
+
     /**
      * Lưu cấu hình Lalamove vào system_configs
      */
     async saveConfig(data: {
+        webhookToken?: string;
         apiKey?: string;
         apiSecret?: string;
         isSandbox?: boolean;
@@ -407,6 +417,7 @@ export class LalamoveService {
         defaultSenderName?: string;
         defaultSenderPhone?: string;
     }) {
+        const webhookToken = validateWebhookToken(data.webhookToken);
         const setConfigValue = async (key: string, value: string, description: string) => {
             if (this.tenantConfigService) {
                 await this.tenantConfigService.set(key, value, { description });
@@ -422,6 +433,9 @@ export class LalamoveService {
             return this.configRepo.save(item);
         };
 
+        if (webhookToken !== undefined) {
+            await setConfigValue('LALAMOVE_WEBHOOK_TOKEN', webhookToken, 'Lalamove webhook token');
+        }
         if (data.apiKey !== undefined) {
             await setConfigValue('LALAMOVE_API_KEY', data.apiKey.trim(), 'Lalamove API Key');
         }
