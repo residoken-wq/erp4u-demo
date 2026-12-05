@@ -576,7 +576,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-022-step-01-vi.png — /purchasing, Nhân viên mua hàng và nhân viên kho
             {
                 title: "1. Tạo phiếu nhập từ PO gia công",
-                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công” (đang ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED), kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Chờ “Đã tạo phiếu nhập kho nháp”, sau đó bàn giao phiếu cho Kho xác nhận. Khi hủy PO, hệ thống chuyển phiếu nhập nháp đi kèm sang Đã hủy. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
+                description: "Trong “Đơn Mua Hàng & GC”, mở mã PO loại “Gia công” (đang ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED), kiểm tra dòng hàng và chọn “Tạo Phiếu Kho”. Người có quyền tạo phiếu kho hoặc quyền cập nhật đơn mua đều thấy nút này; Kho vẫn là bên xác nhận nhập. Chờ “Đã tạo phiếu nhập kho nháp”, sau đó bàn giao phiếu cho Kho xác nhận. Khi hủy PO, hệ thống chuyển phiếu nhập nháp đi kèm sang Đã hủy. Với PO đã cấu hình BTP đầu ra, kiểm tra mã BTP trên phiếu vì màn hình ưu tiên lấy cấu hình này.",
             },
             // TODO(KH-014 screenshot): PRD-022-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {

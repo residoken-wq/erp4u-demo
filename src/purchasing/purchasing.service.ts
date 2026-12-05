@@ -9,6 +9,7 @@ import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-re
 import { GoodsIssue, GoodsIssueStatus } from '../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
 import { InventoryService } from '../inventory/inventory.service';
+import type { PurchaseReceiptDraftInput } from '../inventory/inventory.service';
 import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { ProductsService } from '../products/products.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
@@ -161,6 +162,10 @@ export class PurchasingService {
 
     async getPOById(id: number) {
         return this.poRepo.findOne({ where: { id } });
+    }
+
+    createGoodsReceiptDraft(id: number, body: PurchaseReceiptDraftInput) {
+        return this.inventoryService.createPurchaseReceiptDraft(id, body);
     }
 
     async getPODetail(id: number) {

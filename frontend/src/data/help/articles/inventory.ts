@@ -542,7 +542,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-013-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
                 title: '1. Tạo phiếu nhập nháp từ PO',
-                description: 'Mở mã PO NPL (đã được xác nhận/đặt hàng) và bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này.',
+                description: 'Nếu có quyền cập nhật đơn mua hoặc tạo phiếu kho, mở PO NPL đã xác nhận, đã đặt hàng hoặc đã giao một phần rồi bấm “Tạo Phiếu Kho”. Nếu dùng bảng giao theo form, mở “Quản lý Giao hàng”, nhập lượng nhận vào các cột “Giao”, rồi chọn “+ Tạo Phiếu Kho (Theo Form)”. Phải có ít nhất một dòng nhận số lượng dương. Kho ghi nhận thực nhập bằng cách xác nhận phiếu này.',
             },
             // TODO(KH-014 screenshot): INV-013-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {
@@ -607,7 +607,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-018-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
             {
                 title: '1. Tạo phiếu cho sản phẩm trên PO gia công',
-                description: 'Mở PO gia công (trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED) có dòng thành phẩm Sản phẩm Test 01 và chọn “Tạo Phiếu Kho”. Kiểm tra phiếu nháp đúng chứng từ và đúng dòng sản phẩm.',
+                description: 'Mở PO gia công (trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED) có dòng thành phẩm Sản phẩm Test 01 và chọn “Tạo Phiếu Kho”. Người có quyền tạo phiếu kho hoặc quyền cập nhật đơn mua đều thấy nút này; Kho vẫn là bên xác nhận nhập. Kiểm tra phiếu nháp đúng chứng từ và đúng dòng sản phẩm.',
             },
             // TODO(KH-014 screenshot): INV-018-step-02-vi.png — /inventory, nhân viên kho INVENTORY:view/create
             {

@@ -229,12 +229,14 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
     await adminDs.query(
       `INSERT INTO "tenant_matrix"."purchase_orders" ("id", "uuid", "po_code", "supplier_id", "type", "status", "pfo_id") VALUES
        (801, 'd0000000-0000-0000-0000-000000000801', 'PO-MTRX-01', 301, 'MATERIAL', 'DRAFT', 701),
-       (802, 'd0000000-0000-0000-0000-000000000802', 'PO-MTRX-POOLED-01', 301, 'POOLED', 'DRAFT', NULL)
+       (802, 'd0000000-0000-0000-0000-000000000802', 'PO-MTRX-POOLED-01', 301, 'POOLED', 'DRAFT', NULL),
+       (803, 'd0000000-0000-0000-0000-000000000803', 'PO-MTRX-RECEIPT-01', 301, 'MATERIAL', 'CONFIRMED', NULL)
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
       `INSERT INTO "tenant_matrix"."purchase_order_items" ("id", "po_id", "material_id", "quantity", "unit_price", "subtotal") VALUES
-       (811, 801, 901, 10, 50000, 500000)
+       (811, 801, 901, 10, 50000, 500000),
+       (813, 803, 901, 10, 50000, 500000)
        ON CONFLICT DO NOTHING`,
     );
     await adminDs.query(
@@ -884,6 +886,13 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           path: '/api/purchasing/801',
           payload: { note: 'Cap nhat ghi chu boi Mua hang W01' },
           description: 'Mua hàng cập nhật đơn mua hàng 801',
+        },
+        {
+          method: 'post',
+          path: '/api/purchasing/803/goods-receipt-draft',
+          acceptableStatuses: [201],
+          payload: { items: [{ po_item_id: 813, quantity: 1 }], note: 'Nhập kho nháp Demo 01' },
+          description: 'Mua hàng được qua RBAC để tạo phiếu nhập kho nháp từ PO',
         },
         {
           method: 'post',
