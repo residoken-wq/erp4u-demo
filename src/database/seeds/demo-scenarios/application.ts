@@ -9,13 +9,18 @@ import { CashAccountsService } from '../../../finance/cash-accounts.service';
 import { FinanceService } from '../../../finance/finance.service';
 import { InventoryService } from '../../../inventory/inventory.service';
 import { SalesService } from '../../../sales/sales.service';
-import { SalesScenarioContext } from './sales';
+import { PfoDemandService } from '../../../planning/pfo-demand.service';
+import { PfoExecutionService } from '../../../planning/pfo-execution.service';
+import { PfoSourcingService } from '../../../planning/pfo-sourcing.service';
+import { ProductionService } from '../../../production/production.service';
+import { PurchasingService } from '../../../purchasing/purchasing.service';
+import { SupplyScenarioContext } from './supply';
 
 @Module({})
 class ScenarioCliModule {}
 
 export async function withScenarioServices<Result>(
-  run: (ctx: SalesScenarioContext) => Promise<Result>,
+  run: (ctx: SupplyScenarioContext) => Promise<Result>,
 ): Promise<Result> {
   const { schema } = TenantContext.current();
   const app = await NestFactory.createApplicationContext(ScenarioCliModule, { abortOnError: false });
@@ -65,6 +70,11 @@ export async function withScenarioServices<Result>(
           customers: module.get(CustomersService, { strict: false }),
           finance: module.get(FinanceService, { strict: false }),
           cashAccounts: module.get(CashAccountsService, { strict: false }),
+          demand: module.get(PfoDemandService, { strict: false }),
+          execution: module.get(PfoExecutionService, { strict: false }),
+          sourcing: module.get(PfoSourcingService, { strict: false }),
+          production: module.get(ProductionService, { strict: false }),
+          purchasing: module.get(PurchasingService, { strict: false }),
           now: new Date(),
         });
       } finally {
