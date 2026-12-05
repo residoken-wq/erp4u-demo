@@ -5,6 +5,7 @@ import { Stage, Layer, Rect as KonvaRect, Image as KonvaImage, Transformer, Grou
 import useImage from 'use-image';
 import { jsPDF } from 'jspdf';
 import api from '../../utils/api';
+import OrderReferenceLookup from '../common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
 import { packMultipleBins, Bin, Rect, BinResult, packContinuous } from '../../utils/binPacking';
 
@@ -961,6 +962,14 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
     // --- RENDER STEPS ---
     const renderStep1 = () => {
+        if (!canViewPO) {
+            return (
+                <>
+                    <p>Cần quyền PURCHASE:view để chọn dòng hàng và làm sơ đồ theo PO in.</p>
+                    <OrderReferenceLookup kind="purchase-orders" />
+                </>
+            );
+        }
         // Extract unique categories from items
         const categories = new Set<string>();
         poList.forEach(po => {
@@ -1114,7 +1123,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
                 <Table 
                     columns={poColumns} 
-                    locale={{ emptyText: poError || (!canViewPO ? "Cần quyền PURCHASE:view để xem PO in." : undefined) }}
+                    locale={{ emptyText: poError || undefined }}
                     dataSource={filteredPoList} 
                     rowKey="id" 
                     expandable={{ expandedRowRender, defaultExpandAllRows: true }}

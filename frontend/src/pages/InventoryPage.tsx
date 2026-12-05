@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
+import { fetchLookup } from '../utils/lookups';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
 import useMobile from '../hooks/useMobile';
@@ -63,6 +64,10 @@ const InventoryPage: React.FC = () => {
     const [shippingCarriers, setShippingCarriers] = useState<any[]>([]); // <--- Shipping Carriers
     const [goodsIssues, setGoodsIssues] = useState<any[]>([]); // <--- Phiếu Xuất NPL
     const [suppliers, setSuppliers] = useState<any[]>([]);
+    const [purchaseReferences, setPurchaseReferences] = useState<Awaited<ReturnType<typeof fetchLookup<'purchase-orders'>>>>([]);
+    const [recentPurchaseReferences, setRecentPurchaseReferences] = useState<typeof purchaseReferences>([]);
+    const [purchaseSearch, setPurchaseSearch] = useState('');
+    const [purchaseReferenceError, setPurchaseReferenceError] = useState(false);
     const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]); // <--- POs
     const [productionPlans, setProductionPlans] = useState<any[]>([]); // <--- PFOs
     const [selectedSuppliers, setSelectedSuppliers] = useState<Record<string, number>>({});
@@ -192,6 +197,29 @@ const InventoryPage: React.FC = () => {
         });
         return () => { active = false; };
     }, [canViewPurchasing]);
+
+    useEffect(() => {
+        if (canViewPurchasing) return;
+        let active = true;
+        const timer = setTimeout(() => {
+            fetchLookup(api.get, 'purchase-orders', purchaseSearch)
+                .then(rows => {
+                    if (!active) return;
+                    setPurchaseReferences(rows);
+                    if (!purchaseSearch.trim()) setRecentPurchaseReferences(rows);
+                    setPurchaseReferenceError(false);
+                })
+                .catch(() => {
+                    if (!active) return;
+                    setPurchaseReferences([]);
+                    setPurchaseReferenceError(true);
+                });
+        }, purchaseSearch ? 250 : 0);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [canViewPurchasing, purchaseSearch]);
 
     useEffect(() => {
         setProductionPlans([]);
@@ -433,7 +461,7 @@ const InventoryPage: React.FC = () => {
 
     const getReceiptSupplierName = (receipt: any) => {
         const po = receipt.purchase_order || purchaseOrders.find(p => p.id === receipt.po_id);
-        if (!po) return '';
+        if (!po) return canViewPurchasing ? '' : recentPurchaseReferences.find(p => p.id === receipt.po_id)?.supplierName || '';
         return po.supplier?.name || po.supplier_name || (po.note?.split('NCC: ')[1] || '');
     };
 
@@ -1061,7 +1089,7 @@ const InventoryPage: React.FC = () => {
                             }}
                             columns={[
                                 { title: 'Mã PXK', dataIndex: 'code', render: (t: any) => <b>{t}</b> },
-                                { title: 'PO / Plan', render: (r: any) => r.po_id ? <Tag color="blue">PO #{r.po_id}</Tag> : '-' },
+                                { title: 'PO / Plan', render: (r: any) => r.po_id ? <Tag color="blue">{(!canViewPurchasing && recentPurchaseReferences.find(p => p.id === r.po_id)?.code) || `PO #${r.po_id}`}</Tag> : '-' },
                                 { title: 'Nhà Gia Công', render: (r: any) => {
                                     if (r.status === 'DRAFT') {
                                         return (
@@ -1470,7 +1498,7 @@ const InventoryPage: React.FC = () => {
                                     render: (r: any) => {
                                         const custName = getReceiptCustomerName(r);
                                         const suppName = getReceiptSupplierName(r);
-                                        const poCode = r.purchase_order?.po_code || (r.po_id ? `PO #${r.po_id}` : '-');
+                                        const poCode = r.purchase_order?.po_code || (!canViewPurchasing && recentPurchaseReferences.find(p => p.id === r.po_id)?.code) || (r.po_id ? `PO #${r.po_id}` : '-');
                                         return (
                                             <div>
                                                 <div>
@@ -2003,7 +2031,8 @@ const InventoryPage: React.FC = () => {
                 okText="Lưu thay đổi"
                 cancelText="Hủy"
             >
-                {(!canViewPurchasing || purchaseLookupError) && <p>{purchaseLookupError || 'Cần quyền PURCHASE:view để tra cứu PO.'}</p>}
+                {canViewPurchasing && purchaseLookupError && <p>{purchaseLookupError}</p>}
+                {!canViewPurchasing && purchaseReferenceError && <p>Lỗi tra cứu PO.</p>}
                 {(!canViewPlanning || planningLookupError) && <p>{planningLookupError || 'Cần quyền PRODUCTION:view để tra cứu lệnh sản xuất.'}</p>}
                 <Form form={editGiForm} layout="vertical">
                     <Row gutter={16}>
@@ -2024,15 +2053,18 @@ const InventoryPage: React.FC = () => {
                             })()}
                         </Col>
                         <Col span={8}>
-                            <Form.Item name="po_id" label="PO Gia công">
+                            <Form.Item name="po_id" label={canViewPurchasing ? 'PO Gia công' : 'PO tham chiếu'}>
                                 <Select 
                                     showSearch 
                                     allowClear 
                                     optionFilterProp="children" 
                                     placeholder="Chọn PO"
-                                    disabled={!canViewPurchasing || !!purchaseLookupError || selectedGiForEdit?.status !== 'DRAFT'}
+                                    filterOption={canViewPurchasing ? undefined : false}
+                                    onSearch={canViewPurchasing ? undefined : setPurchaseSearch}
+                                    disabled={(canViewPurchasing && !!purchaseLookupError) || selectedGiForEdit?.status !== 'DRAFT'}
                                     onChange={(val) => {
-                                        if (val) {
+                                        if (!canViewPurchasing) setPurchaseSearch('');
+                                        if (canViewPurchasing && val) {
                                             const po = purchaseOrders.find(p => p.id === val);
                                             if (po && po.supplier_id) {
                                                 editGiForm.setFieldsValue({ supplier_id: po.supplier_id });
@@ -2040,14 +2072,14 @@ const InventoryPage: React.FC = () => {
                                         }
                                     }}
                                 >
-                                    {purchaseOrders.map(p => {
+                                    {canViewPurchasing ? purchaseOrders.map(p => {
                                         const custName = p.pfo?.sales_order?.customer?.name || p.pfo?.sales_order?.customer_name || '';
                                         return (
                                             <Option key={p.id} value={p.id}>
                                                 {p.po_code} {p.supplier ? `- ${p.supplier.name || p.supplier.supplier_name}` : ''}{custName ? ` (${custName})` : ''}
                                             </Option>
                                         );
-                                    })}
+                                    }) : purchaseReferences.map(p => <Option key={p.id} value={p.id}>{p.label}</Option>)}
                                 </Select>
                             </Form.Item>
                             {(() => {

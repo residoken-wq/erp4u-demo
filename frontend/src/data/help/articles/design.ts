@@ -142,7 +142,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-005-step-01-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Chọn đơn hàng hoặc sản phẩm cần thiết kế",
-                description: "Mở tab “Xếp Sơ Đồ Đa Mặt” trong màn hình “Quản lý Thiết Kế & In Ấn”. Tại bước 1 “Chọn Đơn Hàng (PO_GC)”, chọn đơn gia công hoặc sản phẩm cần thiết kế sơ đồ in/thêu.",
+                description: "Mở tab “Xếp Sơ Đồ Đa Mặt” trong màn hình “Quản lý Thiết Kế & In Ấn”. Tại bước 1 “Chọn Đơn Hàng (PO_GC)”, chọn đơn gia công hoặc sản phẩm cần thiết kế sơ đồ in/thêu. Nếu thiếu quyền xem Mua hàng, dùng ô tìm theo mã PO hoặc nhà cung cấp để đối chiếu tham chiếu. Việc chọn dòng hàng và làm sơ đồ theo PO in cần quyền xem Mua hàng.",
             },
             // TODO(KH-014 screenshot): DES-005-step-02-vi.png — /designs, Nhân viên thiết kế
             {
