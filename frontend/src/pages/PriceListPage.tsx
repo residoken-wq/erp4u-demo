@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography } from 'antd';
 import { PlusOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
 import AiPricingModal from '../components/AiPricingModal';
 import dayjs from 'dayjs';
@@ -57,14 +58,16 @@ const PriceListsPage: React.FC = () => {
         setGroups([]);
         setGroupsReady(false);
         setGroupError('');
-        if (!canViewGroups) return;
         let active = true;
-        api.get('/users/groups').then(({ data }) => {
+        const request = canViewGroups
+            ? api.get('/users/groups').then(({ data }) => data)
+            : fetchLookup(api.get, 'user-groups');
+        request.then(data => {
             if (!active) return;
             setGroups(Array.isArray(data) ? data : []);
             setGroupsReady(true);
         }).catch(error => {
-            if (active) setGroupError(error.response?.status === 403 ? 'Cần quyền USERS:view để chọn nhóm.' : 'Lỗi tải danh sách nhóm.');
+            if (active) setGroupError(canViewGroups && error.response?.status === 403 ? 'Cần quyền USERS:view để chọn nhóm.' : 'Lỗi tải danh sách nhóm.');
         });
         return () => { active = false; };
     }, [canViewGroups]);
@@ -208,7 +211,7 @@ const PriceListsPage: React.FC = () => {
                 bordered={false}
                 style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
             >
-                {(!canViewGroups || groupError) && <p>{groupError || 'Cần quyền USERS:view để xem danh sách nhóm.'}</p>}
+                {groupError && <p>{groupError}</p>}
                 <Table dataSource={priceLists} columns={listColumns} rowKey="id" loading={loading} pagination={{ pageSize: 10 }} />
             </Card>
 

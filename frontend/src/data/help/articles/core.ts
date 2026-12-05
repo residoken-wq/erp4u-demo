@@ -1136,11 +1136,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): COR-028-step-01-vi.png — /workspace?tab=discussions, Thành viên dùng gói PROJECTS
             {
                 title: '1. Mở thảo luận',
-                description: 'Vào “Công việc chung”, chọn “Thảo luận” rồi bấm “Thảo luận mới”. Tab cần gói PROJECTS.',
+                description: 'Vào “Công việc chung” và chọn “Thảo luận”. Tab cần gói PROJECTS. Bạn có thể lọc danh sách theo nhóm được phép xem, kể cả khi thiếu quyền xem trang quản trị nhóm. Bấm “Thảo luận mới” để tạo bài.',
             },
             {
                 title: '2. Đăng chủ đề',
-                description: 'Nhập “Tiêu đề” và “Nội dung” cho Thảo luận Test 01. Chọn “Nhóm (Tùy chọn)” nếu chủ đề dành cho một nhóm cụ thể. Bấm “Tạo thảo luận” và kiểm tra danh sách ở phạm vi tương ứng sau thông báo “Đã tạo thảo luận thành công”.',
+                description: 'Nhập “Tiêu đề” và “Nội dung” cho Thảo luận Test 01. Nếu có quyền xem danh sách nhóm, chọn “Nhóm (Tùy chọn)” cho chủ đề dành riêng cho một nhóm. Bấm “Tạo thảo luận” và kiểm tra danh sách ở phạm vi tương ứng sau thông báo “Đã tạo thảo luận thành công”.',
                 warning: 'Nếu thấy “Tạo thảo luận thất bại”, kiểm tra dữ liệu trong biểu mẫu và nhóm đã chọn.',
             },
         ],

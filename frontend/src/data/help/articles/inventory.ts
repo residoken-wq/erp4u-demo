@@ -1059,7 +1059,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Đối chiếu lịch sử",
-                description: "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này.",
+                description: "Mở “Lịch sử Nhập/Xuất Mẫu” để đối chiếu các phiếu nhập và xuất của hàng mẫu. Hai tab chỉ dùng để tra cứu khi thực hiện các bước này. Khi lập hoặc sửa phiếu mẫu, ở “Chọn Báo giá / SO”, người thiếu quyền xem đơn bán có thể tìm theo mã hoặc tên khách hàng. Đối chiếu tên khách trên kết quả trước khi liên kết phiếu.",
                 tip: "Nếu thiếu dữ liệu, xóa từ khóa và kiểm tra quyền INVENTORY:view cùng gói INVENTORY.",
             },
         ],

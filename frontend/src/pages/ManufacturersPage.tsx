@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
 import dayjs, { type Dayjs } from 'dayjs';
 
@@ -36,6 +37,7 @@ const ManufacturersPage: React.FC = () => {
   const { canView: canViewProcesses, canCreate: canSeedProcesses } = usePermission('PRODUCTION');
   const { canDelete: canDeleteMaterialPrice } = usePermission(SUPPLIER_PRICE_PERMISSION_MODULES);
   const [processError, setProcessError] = useState('');
+  const [processSearch, setProcessSearch] = useState('');
   const [processes, setProcesses] = useState<any[]>([]); 
   const [products, setProducts] = useState<any[]>([]); 
   
@@ -80,10 +82,14 @@ const ManufacturersPage: React.FC = () => {
   useEffect(() => {
       setProcesses([]);
       setProcessError('');
-      if (!canViewProcesses) return;
       let active = true;
       const loadProcesses = async () => {
           try {
+              if (!canViewProcesses) {
+                  const rows = await fetchLookup(api.get, 'processes', processSearch);
+                  if (active) setProcesses(rows.map(p => ({ label: p.name, value: p.id })));
+                  return;
+              }
               let { data } = await api.get('/processes');
               if (active && canSeedProcesses && !data?.length) {
                   await api.post('/processes/seed');
@@ -91,12 +97,12 @@ const ManufacturersPage: React.FC = () => {
               }
               if (active) setProcesses((data || []).map((p: any) => ({ label: p.name + ' (' + p.unit + ')', value: p.id })));
           } catch (error: any) {
-              if (active) setProcessError(error.response?.status === 403 ? 'Cần quyền PRODUCTION để tải danh mục công đoạn.' : 'Lỗi tải công đoạn.');
+              if (active) setProcessError(canViewProcesses && error.response?.status === 403 ? 'Cần quyền PRODUCTION để tải danh mục công đoạn.' : 'Lỗi tải công đoạn.');
           }
       };
       loadProcesses();
       return () => { active = false; };
-  }, [canViewProcesses, canSeedProcesses]);
+  }, [canViewProcesses, canSeedProcesses, processSearch]);
 
   // 2. Save Manufacturer
   const handleSave = async (values: any) => {
@@ -324,12 +330,16 @@ const ManufacturersPage: React.FC = () => {
                     key: 'PROCESS', label: 'Giá Gia Công', icon: <ExperimentOutlined />,
                     children: (
                         <div>
-                            {(!canViewProcesses || processError) && <p>{processError || 'Cần quyền PRODUCTION:view để chọn công đoạn.'}</p>}
-                            {canViewProcesses && !processError && <div style={{background: '#f6ffed', padding: 10, marginBottom: 15, borderRadius: 6}}>
-                                <Select showSearch placeholder="1. Chọn công đoạn (May, Ủi...)" style={{width:'100%', marginBottom:8}} options={processes} value={selItemId} onChange={setSelItemId} />
-                                <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
-                                <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
-                                <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
+                            {processError && <p>{processError}</p>}
+                            {(!canViewProcesses || !processError) && <div style={{background: '#f6ffed', padding: 10, marginBottom: 15, borderRadius: 6}}>
+                                <Select showSearch placeholder="1. Chọn công đoạn (May, Ủi...)" style={{width:'100%', marginBottom:8}} options={processes} value={selItemId} onChange={setSelItemId}
+                                    filterOption={canViewProcesses ? undefined : false}
+                                    onSearch={canViewProcesses ? undefined : setProcessSearch} />
+                                {canViewProcesses && <>
+                                    <Select showSearch placeholder="2. Chọn Sản phẩm áp dụng (SKU)" style={{width:'100%', marginBottom:8}} options={products} value={selProductId} onChange={setSelProductId} filterOption={(input, option:any) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())} />
+                                    <div style={{marginBottom: 8}}><span style={{fontSize:12, color:'#666'}}>Thời hạn (Tùy chọn):</span> <RangePicker style={{width:'100%'}} value={dateRange} onChange={setDateRange} /></div>
+                                    <Row gutter={8}><Col span={12}><InputNumber style={{width:'100%'}} placeholder="Giá" value={inputPrice} onChange={(v:any)=>setInputPrice(v)} formatter={v=>`${v}`.replace(/\B(?=(\d{3})+(?!\d))/g,',')} addonAfter="₫" /></Col><Col span={12}>{canCreate && <Button type="primary" block onClick={handleAddPrice}>Lưu Giá</Button>}</Col></Row>
+                                </>}
                             </div>}
                             {renderPriceTable('PROCESS')}
                         </div>

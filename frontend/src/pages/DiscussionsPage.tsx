@@ -3,6 +3,7 @@ import { Card, List, Button, Avatar, Tag, Modal, Form, Input, Select, message, T
 import { MessageOutlined, PlusOutlined, UserOutlined, CommentOutlined, FlagOutlined, SearchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
+import { fetchLookup } from '../utils/lookups';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import 'dayjs/locale/vi';
@@ -43,14 +44,17 @@ const DiscussionsPage: React.FC = () => {
 
     const fetchLookups = async () => {
         try {
-            const [resGroups, resUsers] = await Promise.all([
-                canViewGroups ? api.get('/users/groups').catch(() => {
+            const groupRequest = canViewGroups
+                ? api.get('/users/groups').then(({ data }) => data)
+                : fetchLookup(api.get, 'user-groups');
+            const [groupData, resUsers] = await Promise.all([
+                groupRequest.catch(() => {
                     setGroupsUnavailable(true);
-                    return { data: [] };
-                }) : Promise.resolve({ data: [] }),
+                    return [];
+                }),
                 api.get('/lookups/users').catch(() => ({ data: [] })),
             ]);
-            setGroups(Array.isArray(resGroups.data) ? resGroups.data : []);
+            setGroups(Array.isArray(groupData) ? groupData : []);
             setUsers(Array.isArray(resUsers.data) ? resUsers.data : []);
         } catch (_) {}
     };
