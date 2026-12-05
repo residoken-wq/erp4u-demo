@@ -29,7 +29,7 @@ export interface SupplyScenarioContext extends SalesScenarioContext {
   purchasing: PurchasingService;
 }
 
-async function accountingDate(ctx: SupplyScenarioContext, daysAgo: number) {
+export async function accountingDate(ctx: SupplyScenarioContext, daysAgo: number) {
   const desired = dateOffset(ctx.now, -daysAgo);
   return (await ctx.manager.transaction(tx => ctx.finance.resolveAccountingDate(desired, tx)))?.date ?? desired;
 }
@@ -45,7 +45,7 @@ async function ensureQc(ctx: SupplyScenarioContext, pfoId: number, stage: QcStag
   }, inspectorId);
 }
 
-async function receivePurchase(ctx: SupplyScenarioContext, po: PurchaseOrder, note: string,
+export async function receivePurchase(ctx: SupplyScenarioContext, po: PurchaseOrder, note: string,
   productOrMaterial: { product_id: number } | { material_id: number }, quantity: number,
   date: string, warehouse: string) {
   const items = po.items.filter(item => 'product_id' in productOrMaterial
@@ -59,6 +59,7 @@ async function receivePurchase(ctx: SupplyScenarioContext, po: PurchaseOrder, no
   if (receipt.status !== GoodsReceiptStatus.COMPLETED) {
     await ctx.inventory.confirmReceipt(receipt.id, { actual_receive_date: date }, warehouse, WAREHOUSE_ACTOR);
   }
+  return receipt.id;
 }
 
 async function runManufacturing(ctx: SupplyScenarioContext, code: 'S03' | 'S04') {
