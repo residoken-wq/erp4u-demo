@@ -7,23 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- Bổ sung API tra cứu tối giản cho đơn bán, nhóm người dùng, đơn mua, công đoạn và lệnh sản xuất (PFO).
-
-### Security
-- Thêm phân quyền scope cho API key đọc đơn hàng, tồn kho, nhu cầu vật tư MRP và khách hàng qua Agent API.
-- **Lưu ý nâng cấp** — Khóa thiếu scope phù hợp sẽ nhận HTTP 403. Khóa có `full_access` tiếp tục hoạt động như trước.
-- Thêm xác thực callback GHTK và Lalamove bằng token theo tenant.
-- **Lưu ý nâng cấp** — Đặt token và cập nhật URL callback trên cổng GHTK/Lalamove để callback được chấp nhận.
-
 ### Changed
-- Người có quyền cập nhật đơn mua có thể lập phiếu nhập kho nháp từ PO đủ điều kiện. Kho vẫn xác nhận nhập theo quyền kho.
-- Dùng danh sách tra cứu tối giản cho đơn bán ở Kho hàng mẫu, nhóm ở Bảng giá và Thảo luận, và công đoạn ở Nhà gia công và Sản phẩm khi thiếu quyền xem module liên quan.
-- Tra cứu tham chiếu PO ở Kho, Nhà cung cấp và Thiết kế, cùng mã và trạng thái PFO trong BOD Follow Up khi thiếu quyền xem module liên quan.
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
+## [0.27.0] - 2026-12-05
+
+### Added
+- Bổ sung API tra cứu tối giản cho đơn bán, nhóm người dùng, đơn mua, công đoạn và lệnh sản xuất (PFO), chỉ trả mã, tên và trạng thái. (#190)
+
+### Changed
+- Người có quyền cập nhật đơn mua có thể lập phiếu nhập kho nháp từ PO đã xác nhận, đã đặt hàng hoặc đã giao một phần. Kho vẫn xác nhận nhập theo quyền kho. (#188)
+- Khi thiếu quyền xem module liên quan, các màn hình dùng danh sách tra cứu tối giản: đơn bán ở Kho hàng mẫu, nhóm ở Bảng giá và Thảo luận, công đoạn ở Nhà gia công và Sản phẩm, tham chiếu PO ở Kho, Nhà cung cấp và Thiết kế, mã và trạng thái PFO ở BOD Follow Up. Giá, dòng hàng và chi tiết chứng từ vẫn ẩn. (#191) (#192)
+
 ### Fixed
-- Khi mở trang đăng nhập từ cổng thông tin khách hàng, ứng dụng không còn khôi phục phiên cũ trong lúc chuyển trang.
+- Khi mở trang đăng nhập từ cổng thông tin khách hàng hoặc còn phiên đã hết hạn, ứng dụng không còn khôi phục phiên cũ trong lúc chuyển trang. (#189)
+
+### Security
+- Thêm xác thực callback GHTK và Lalamove bằng token theo tenant. (#186)
+- Thêm phân quyền scope cho API key đọc đơn hàng, tồn kho, nhu cầu vật tư MRP và khách hàng qua Agent API. (#187)
+
+### Lưu ý nâng cấp
+- Đặt token webhook cho từng tenant dùng GHTK/Lalamove và cập nhật URL callback trên cổng hãng; nếu không, callback bị từ chối. (#186)
+- API key thiếu scope phù hợp nhận HTTP 403. Key có `full_access` tiếp tục hoạt động như trước. (#187)
 
 ## [0.26.0] - 2026-12-05
 
