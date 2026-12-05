@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Người có quyền cập nhật đơn mua có thể lập phiếu nhập kho nháp từ PO đủ điều kiện. Kho vẫn xác nhận nhập theo quyền kho.
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
 ## [0.26.0] - 2026-12-05

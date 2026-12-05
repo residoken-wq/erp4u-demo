@@ -592,9 +592,18 @@ const PurchasingPage: React.FC = () => {
         setIsDeliveryLoading(false);
     };
 
+    const canCreateReceipt = canCreateInventory || canUpdate;
+    const receiptStatusBlocked = canCreateInventory
+        ? ['CANCELLED', 'COMPLETED'].includes(currentPO?.status)
+        : !['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO?.status);
+
+    const postReceiptDraft = (poId: number, items: any[], note: string) =>
+        canCreateInventory
+            ? api.post('/inventory/goods-receipt/draft', { po_id: poId, items, note })
+            : api.post(`/purchasing/${poId}/goods-receipt-draft`, { items, note });
+
     const handleCreateMatrixReceipt = async () => {
-        if (!canCreateInventory) return;
-        if (!currentPO) return;
+        if (!canCreateReceipt || !currentPO || (!canCreateInventory && receiptStatusBlocked)) return;
         // Filter rows that have input
         const validRows = packingList.filter(r =>
             Number(r.n1_input || 0) > 0 || Number(r.n2_input || 0) > 0 ||
@@ -606,33 +615,35 @@ const PurchasingPage: React.FC = () => {
         if (validRows.length === 0) return message.warning('Vui lòng nhập số lượng thực nhận vào cột "Giao"');
 
         try {
-            await api.post(`/inventory/goods-receipt/draft`, {
-                po_id: currentPO.id,
-                items: validRows.map(r => {
-                    const poItem = findMatchingPOItem(editingItems, r);
-                    const totalQty =
-                        Number(r.n1_input || 0) + Number(r.n2_input || 0) +
-                        Number(r.c1_input || 0) + Number(r.c2_input || 0) +
-                        Number(r.g1_input || 0) + Number(r.g2_input || 0) +
-                        Number(r.odd_input || 0) + Number(r.border_input || 0);
+            await postReceiptDraft(currentPO.id, validRows.map(r => {
+                const poItems = canCreateInventory ? editingItems : currentPO.items;
+                const poItem = findMatchingPOItem(poItems, r);
+                const totalQty =
+                    Number(r.n1_input || 0) + Number(r.n2_input || 0) +
+                    Number(r.c1_input || 0) + Number(r.c2_input || 0) +
+                    Number(r.g1_input || 0) + Number(r.g2_input || 0) +
+                    Number(r.odd_input || 0) + Number(r.border_input || 0);
 
-                    return {
-                        po_item_id: poItem?.id,
-                        material_id: poItem?.material?.id || poItem?.material_id || r.material_id,
-                        quantity: totalQty,
-                        packing_data: {
-                            n1: Number(r.n1_input || 0), n2: Number(r.n2_input || 0),
-                            c1: Number(r.c1_input || 0), c2: Number(r.c2_input || 0),
-                            g1: Number(r.g1_input || 0), g2: Number(r.g2_input || 0),
-                            odd: Number(r.odd_input || 0), border: Number(r.border_input || 0)
-                        }
-                    };
-                }),
-                note: `Nhập kho (Matrix) từ PO ${currentPO.po_code}`
-            });
+                return {
+                    po_item_id: poItem?.id,
+                    material_id: poItem?.material?.id || poItem?.material_id || r.material_id,
+                    quantity: canCreateInventory ? totalQty : Math.round(totalQty * 100) / 100,
+                    packing_data: {
+                        n1: Number(r.n1_input || 0), n2: Number(r.n2_input || 0),
+                        c1: Number(r.c1_input || 0), c2: Number(r.c2_input || 0),
+                        g1: Number(r.g1_input || 0), g2: Number(r.g2_input || 0),
+                        odd: Number(r.odd_input || 0), border: Number(r.border_input || 0)
+                    }
+                };
+            }), `Nhập kho (Matrix) từ PO ${currentPO.po_code}`);
             message.success('Đã tạo phiếu nhập kho (Draft)');
             // Clear inputs or Refresh
             fetchDeliveryMatrix(currentPO.id);
+            if (!canCreateInventory) {
+                void api.get(`/inventory/goods-receipt/po/${currentPO.id}`)
+                    .then(({ data }) => setPoReceipts(Array.isArray(data) ? data : []))
+                    .catch(console.error);
+            }
         } catch (e: any) { message.error(e?.response?.data?.message || 'Lỗi tạo phiếu nhập'); }
     };
 
@@ -840,10 +851,10 @@ const PurchasingPage: React.FC = () => {
     };
 
     const handleCreateReceipt = async () => {
-        if (!canCreateInventory) return;
-        if (!currentPO) return;
+        if (!canCreateReceipt || !currentPO || receiptStatusBlocked) return;
         
         let receiptItems: any[] = [];
+        let hasConfiguredOutputs = false;
 
         // Ưu tiên nhập kho Bán Thành Phẩm nếu PO là loại Gia Công và có cấu hình BTP
         if (currentPO.type === 'OUTSOURCING' && currentPO.semi_finished_products) {
@@ -855,32 +866,61 @@ const PurchasingPage: React.FC = () => {
             } catch (e) {}
 
             if (Array.isArray(btpList) && btpList.length > 0) {
+                hasConfiguredOutputs = true;
                 receiptItems = btpList.map((btp: any) => ({
                     product_id: btp.product_id,
                     quantity: btp.output_quantity !== undefined ? btp.output_quantity : (btp.quantity || 1)
                 }));
+                if (!canCreateInventory) {
+                    const remaining = new Map<number, number>();
+                    receiptItems.forEach(({ product_id, quantity }) => {
+                        if (product_id) {
+                            const id = Number(product_id);
+                            remaining.set(id, (remaining.get(id) ?? 0) + Math.round(Number(quantity) * 100));
+                        }
+                    });
+                    poReceipts.filter(r => r.status !== 'CANCELLED').forEach(r => {
+                        r.items?.forEach((line: any) => {
+                            if (!line.po_item_id && !line.material_id && remaining.has(line.product_id)) {
+                                remaining.set(line.product_id, remaining.get(line.product_id)! - Math.round(Number(line.quantity) * 100));
+                            }
+                        });
+                    });
+                    receiptItems = Array.from(remaining)
+                        .filter(([, units]) => units > 0)
+                        .map(([product_id, units]) => ({ product_id, quantity: units / 100 }));
+                }
             }
         }
 
         // Tính tổng số lượng đã nhập từ các PNK trước (dựa vào poReceipts)
+        const poItems: any[] = currentPO.items || [];
         const receivedQtyMap: Record<number, number> = {};
         poReceipts.forEach(receipt => {
+            if (!canCreateInventory && receipt.status === 'CANCELLED') return;
             (receipt.items || []).forEach((ri: any) => {
-                if (ri.po_item_id) {
-                    receivedQtyMap[ri.po_item_id] = (receivedQtyMap[ri.po_item_id] || 0) + Number(ri.quantity || 0);
+                let itemId = ri.po_item_id;
+                if (!itemId && !canCreateInventory) {
+                    const matches = poItems.filter(i => ri.material_id
+                        ? i.material_id === ri.material_id
+                        : ri.product_id && i.product_id === ri.product_id);
+                    if (matches.length === 1) itemId = matches[0].id;
+                }
+                if (itemId) {
+                    receivedQtyMap[itemId] = (receivedQtyMap[itemId] || 0) + Number(ri.quantity || 0);
                 }
             });
         });
 
         // Nếu không có BTP, thì lấy theo danh sách items của PO, chỉ lấy số lượng còn thiếu
-        if (receiptItems.length === 0) {
-            const items = editingItems?.length > 0 ? editingItems : (currentPO.items || []);
+        if (receiptItems.length === 0 && !hasConfiguredOutputs) {
+            const items = canCreateInventory && editingItems?.length > 0 ? editingItems : poItems;
             if (items.length === 0) return message.warning('Không có hàng hóa nào');
             
             items.forEach((i: any) => {
                 const orderedQty = Number(i.quantity || 0);
                 const receivedQty = receivedQtyMap[i.id] || 0;
-                const remainingQty = Math.max(0, orderedQty - receivedQty);
+                const remainingQty = Math.max(0, canCreateInventory ? orderedQty - receivedQty : Math.round((orderedQty - receivedQty) * 100) / 100);
 
                 if (remainingQty > 0) {
                     receiptItems.push({
@@ -891,18 +931,13 @@ const PurchasingPage: React.FC = () => {
                     });
                 }
             });
-
-            if (receiptItems.length === 0) {
-                return message.info('Đơn hàng này đã được tạo phiếu nhập kho cho toàn bộ số lượng!');
-            }
+        }
+        if (receiptItems.length === 0) {
+            return message.info('Đơn hàng này đã được tạo phiếu nhập kho cho toàn bộ số lượng!');
         }
 
         try {
-            await api.post(`/inventory/goods-receipt/draft`, {
-                po_id: currentPO.id,
-                items: receiptItems,
-                note: `Nhập kho từ PO ${currentPO.po_code} (Đợt ${poReceipts.length + 1})`
-            });
+            await postReceiptDraft(currentPO.id, receiptItems, `Nhập kho từ PO ${currentPO.po_code} (Đợt ${poReceipts.length + 1})`);
             message.success('Đã tạo phiếu nhập kho nháp');
             setIsDetailOpen(false);
         } catch (error: any) {
@@ -1200,13 +1235,13 @@ const PurchasingPage: React.FC = () => {
                     <Button key="portal" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/po/${currentPO?.uuid}`); message.success('Đã copy link Portal NCC!'); }}>🔗 Copy Link Portal</Button>,
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
                     <Button key="export" icon={<FileExcelOutlined />} onClick={() => exportPOToExcel(currentPO, editingItems, packingList)} style={{ backgroundColor: '#107c41', color: 'white' }}>Xuất Excel</Button>,
-                    canCreateInventory && (
-                        <Tooltip title={currentPO?.status === 'CANCELLED' || currentPO?.status === 'COMPLETED' ? `Không thể tạo phiếu nhập khi PO ở trạng thái ${currentPO.status}` : ''}>
+                    canCreateReceipt && (
+                        <Tooltip title={currentPO && receiptStatusBlocked ? `Không thể tạo phiếu nhập khi PO ở trạng thái ${currentPO.status}` : ''}>
                             <Button
                                 key="receipt"
                                 icon={<ImportOutlined />}
                                 type="dashed"
-                                disabled={currentPO?.status === 'CANCELLED' || currentPO?.status === 'COMPLETED'}
+                                disabled={receiptStatusBlocked}
                                 onClick={handleCreateReceipt}
                             >
                                 Tạo Phiếu Kho
@@ -1737,7 +1772,7 @@ const PurchasingPage: React.FC = () => {
                                         Theo dõi tiến độ giao hàng và tạo phiếu nhập kho.
                                     </span>
                                     <Space>
-                                        {canCreateInventory && <Button type="primary" ghost size="small" onClick={handleCreateMatrixReceipt} loading={isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>}
+                                        {canCreateReceipt && <Button type="primary" ghost size="small" disabled={!canCreateInventory && receiptStatusBlocked} onClick={handleCreateMatrixReceipt} loading={isDeliveryLoading}>+ Tạo Phiếu Kho (Theo Form)</Button>}
                                         {(canCreate || canCreateInventory) && (() => {
                                             const totalReturnable = (poReturnableInfo?.receipt_items || []).reduce(
                                                 (sum: number, it: any) => sum + Number(it.returnable_quantity || 0),

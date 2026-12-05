@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { lockFinanceRow } from '../finance/finance-locks';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -66,6 +67,18 @@ import * as dayjs from 'dayjs';
 import { SystemService } from '../system/system.service';
 
 class GoodsIssueContextChanged extends Error {}
+
+export interface PurchaseReceiptDraftInput {
+  items: {
+    po_item_id?: number;
+    material_id?: number;
+    product_id?: number;
+    sku?: string;
+    quantity: number;
+    packing_data?: Record<string, number>;
+  }[];
+  note?: string;
+}
 
 @Injectable()
 export class InventoryService {
@@ -611,6 +624,134 @@ export class InventoryService {
 
   // --- GOODS RECEIPT FLOW ---
 
+  async createPurchaseReceiptDraft(poId: number, input: PurchaseReceiptDraftInput) {
+    if (!Array.isArray(input?.items) || input.items.length === 0) {
+      throw new BadRequestException('Phiếu nhập phải có ít nhất một dòng hàng');
+    }
+    if (input.note !== undefined && typeof input.note !== 'string') {
+      throw new BadRequestException('Ghi chú phiếu nhập phải là văn bản');
+    }
+
+    return this.poRepo.manager.transaction(async (manager) => {
+      const poRepo = manager.getRepository(PurchaseOrder);
+      const po = await poRepo.findOne({
+        where: { id: poId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
+      if (!InventoryService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
+        throw new BadRequestException(`Không thể tạo phiếu nhập nháp: PO đang ở trạng thái ${po.status}`);
+      }
+      if (po.parent_po_id) {
+        const parent = await poRepo.findOne({ where: { id: po.parent_po_id } });
+        if (parent?.status === POStatus.CANCELLED) throw new BadRequestException('PO gộp đã hủy');
+      }
+
+      const poItems = await manager.getRepository(PurchaseOrderItem).find({
+        where: { purchase_order: { id: poId } },
+        relations: ['material', 'product'],
+      });
+      const outputLimits = new Map<number, number>();
+      if (po.type === 'OUTSOURCING' && Array.isArray(po.semi_finished_products)) {
+        for (const output of po.semi_finished_products) {
+          const productId = Number(output?.product_id);
+          const units = Math.round(Number(output?.output_quantity ?? output?.quantity ?? 1) * 100);
+          if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(units) && units > 0) {
+            outputLimits.set(productId, (outputLimits.get(productId) ?? 0) + units);
+          }
+        }
+      }
+
+      const receipts = await manager.getRepository(GoodsReceipt).find({
+        where: { po_id: poId, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
+        relations: ['items'],
+      });
+      // Store quantities in hundredths to match the receipt item's decimal scale.
+      const used = new Map<number, number>();
+      const unresolvedItemIds = new Set<number>();
+      for (const receipt of receipts) {
+        for (const line of receipt.items) {
+          let itemId = line.po_item_id;
+          if (!itemId && !line.material_id && outputLimits.has(line.product_id)) {
+            const remaining = outputLimits.get(line.product_id)! - Math.round(Number(line.quantity) * 100);
+            outputLimits.set(line.product_id, remaining);
+            continue;
+          }
+          if (!itemId) {
+            const matches = poItems.filter((item) => line.material_id
+              ? item.material_id === line.material_id
+              : line.product_id && item.product_id === line.product_id);
+            if (matches.length !== 1) {
+              for (const match of matches) unresolvedItemIds.add(match.id);
+              continue;
+            }
+            itemId = matches[0].id;
+          }
+          used.set(itemId, (used.get(itemId) ?? 0) + Math.round(Number(line.quantity) * 100));
+        }
+      }
+
+      const items = input.items.map((line) => {
+        const quantity = line?.quantity;
+        const units = typeof quantity === 'number' ? Math.round(quantity * 100) : NaN;
+        if (!Number.isSafeInteger(units) || units <= 0 ||
+          Math.abs(quantity - units / 100) > Number.EPSILON * quantity) {
+          throw new BadRequestException('Số lượng nhập phải dương và có tối đa hai chữ số thập phân');
+        }
+
+        if (line.po_item_id == null && line.material_id == null && line.sku == null && outputLimits.has(line.product_id)) {
+          const remaining = outputLimits.get(line.product_id)! - units;
+          if (remaining < 0) {
+            throw new BadRequestException('Số lượng nhập vượt số lượng bán thành phẩm còn lại trên đơn mua');
+          }
+          outputLimits.set(line.product_id, remaining);
+          return { product_id: line.product_id, quantity: units / 100 };
+        }
+
+        const matches = poItems.filter((item) =>
+          (item.material_id || item.product_id) &&
+          (line.po_item_id != null || line.material_id != null || line.product_id != null || line.sku != null) &&
+          (line.po_item_id == null || line.po_item_id === item.id) &&
+          (line.material_id == null || line.material_id === item.material_id) &&
+          (line.product_id == null || line.product_id === item.product_id) &&
+          (line.sku == null || line.sku === (item.material?.code ?? item.product?.sku)),
+        );
+        if (matches.length !== 1) {
+          throw new BadRequestException('Dòng hàng phải khớp với một dòng trên đơn mua');
+        }
+        const poItem = matches[0];
+        if (unresolvedItemIds.has(poItem.id)) {
+          throw new BadRequestException('Không xác định được số lượng còn lại do phiếu nhập cũ chưa gắn dòng đơn mua');
+        }
+        const total = (used.get(poItem.id) ?? 0) + units;
+        if (total > Math.round(Number(poItem.quantity) * 100)) {
+          throw new BadRequestException('Số lượng nhập vượt số lượng còn lại trên đơn mua');
+        }
+        used.set(poItem.id, total);
+
+        const packingData: Record<string, number> = {};
+        for (const key of ['n1', 'n2', 'c1', 'c2', 'g1', 'g2', 'odd', 'border']) {
+          const value = line.packing_data?.[key];
+          if (Number.isFinite(value) && value >= 0) packingData[key] = value;
+        }
+        return {
+          po_item_id: poItem.id,
+          material_id: poItem.material_id,
+          product_id: poItem.product_id,
+          quantity: units / 100,
+          packing_data: Object.keys(packingData).length ? packingData : null,
+        };
+      });
+
+      return this.createDraftReceipt({
+        code: `PNK-${Date.now()}-${randomUUID().slice(0, 4).toUpperCase()}`,
+        po_id: po.id,
+        items,
+        note: input.note,
+      }, manager);
+    });
+  }
+
   async createDraftReceipt(data: {
     po_id?: number | null;
     pfo_id?: number | null;
@@ -618,9 +759,12 @@ export class InventoryService {
     items: any[];
     note?: string;
     code?: string;
-  }) {
+  }, manager?: EntityManager) {
+    const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+    const receiptRepo = manager ? manager.getRepository(GoodsReceipt) : this.receiptRepo;
+    const receiptItemRepo = manager ? manager.getRepository(GoodsReceiptItem) : this.receiptItemRepo;
     if (data.po_id) {
-      const po = await this.poRepo.findOne({ where: { id: data.po_id } });
+      const po = await poRepo.findOne({ where: { id: data.po_id } });
       if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
       if (po.status === POStatus.CANCELLED || po.status === POStatus.COMPLETED) {
         throw new BadRequestException(`Không thể tạo phiếu nhập nháp: PO đang ở trạng thái ${po.status}`);
@@ -631,7 +775,7 @@ export class InventoryService {
     const headerPfoId = data.pfo_id ? Number(data.pfo_id) : null;
 
     // 1. Create Header
-    const receipt = this.receiptRepo.create({
+    const receipt = receiptRepo.create({
       code: data.code || `PNK-${Date.now()}`,
       po_id: data.po_id ?? null,
       pfo_id: headerPfoId,
@@ -639,12 +783,12 @@ export class InventoryService {
       status: GoodsReceiptStatus.DRAFT,
       note: data.note
     });
-    await this.receiptRepo.save(receipt);
+    await receiptRepo.save(receipt);
 
     // 2. Create Items
     if (data.items && data.items.length > 0) {
       for (const item of data.items) {
-        const rItem = this.receiptItemRepo.create({
+        const rItem = receiptItemRepo.create({
           receipt: receipt,
           material_id: item.material_id,
           product_id: item.product_id,
@@ -653,7 +797,7 @@ export class InventoryService {
           quantity: item.quantity,
           packing_data: item.packing_data || null
         });
-        await this.receiptItemRepo.save(rItem);
+        await receiptItemRepo.save(rItem);
       }
     }
 
