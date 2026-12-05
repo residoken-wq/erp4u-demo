@@ -89,9 +89,11 @@ export const periodCloseScenario: Scenario<PeriodCloseContext> = {
     await assertDemoDocumentsComplete(ctx);
     const accountId = await ensureCashAccount(manager, cashAccounts);
     const detail = await periods.getPeriodDetail(periodKey);
-    const account = detail.accounts.find(row => row.cash_account_id === accountId);
-    if (!account || !Number.isFinite(account.book_closing_balance)) {
-      throw new Error('DEMO-S08: Không đọc được số dư cuối kỳ của quỹ Test.');
+    const account = detail.accounts.find(row =>
+      Number(row.cash_account_id) === Number(accountId) || row.code === 'DEMO-TEST-CASH');
+    if (!account || !Number.isFinite(Number(account.book_closing_balance))) {
+      const codes = detail.accounts.map(row => `${row.code}#${row.cash_account_id}`).join(', ') || 'không có';
+      throw new Error(`DEMO-S08: Không đọc được số dư cuối kỳ của quỹ Test #${accountId} (kỳ ${periodKey}; quỹ: ${codes}).`);
     }
 
     const actor = { username: 'Nhân viên Kế toán Test' };
