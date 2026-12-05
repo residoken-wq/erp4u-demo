@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between } from 'typeorm';
+import { Repository, Between, EntityManager } from 'typeorm';
 import { Employee } from './entities/employee.entity';
 import { Attendance, AttendanceStatus } from './entities/attendance.entity';
 import { LeaveRequest, LeaveStatus, LeaveType } from './entities/leave-request.entity';
@@ -948,13 +948,14 @@ You MUST return ONLY a valid JSON object in this structure:
         return this.reviewCampaignRepo.find({ order: { created_at: 'DESC' } });
     }
 
-    async createReviewCampaign(data: Partial<ReviewCampaign> & { participant_ids?: number[] }) {
+    async createReviewCampaign(data: Partial<ReviewCampaign> & { participant_ids?: number[] }, manager?: EntityManager) {
         const { participant_ids, ...campaignData } = data;
-        const campaign = this.reviewCampaignRepo.create(campaignData);
-        const savedCampaign = await this.reviewCampaignRepo.save(campaign);
+        const repo = manager?.getRepository(ReviewCampaign) ?? this.reviewCampaignRepo;
+        const campaign = repo.create(campaignData);
+        const savedCampaign = await repo.save(campaign);
 
         if (savedCampaign.status === CampaignStatus.ACTIVE && participant_ids && participant_ids.length > 0) {
-            await this.generateReviewsForCampaign(savedCampaign, participant_ids);
+            await this.generateReviewsForCampaign(savedCampaign, participant_ids, manager);
         }
 
         return savedCampaign;
@@ -983,24 +984,26 @@ You MUST return ONLY a valid JSON object in this structure:
         return this.reviewCampaignRepo.delete(id);
     }
 
-    private async generateReviewsForCampaign(campaign: ReviewCampaign, participantIds: number[]) {
+    private async generateReviewsForCampaign(campaign: ReviewCampaign, participantIds: number[], manager?: EntityManager) {
         const config = campaign.config_json || []; // e.g., [{ category: 'Kỹ năng', count: 3 }]
         
         // Fetch all questions
-        const allQuestions = await this.reviewQuestionRepo.find();
+        const questions = manager?.getRepository(ReviewQuestion) ?? this.reviewQuestionRepo;
+        const reviews = manager?.getRepository(EmployeeReview) ?? this.employeeReviewRepo;
+        const allQuestions = await questions.find();
         
         // Create reviews
         for (const empId of participantIds) {
             // 1. Self Review
             const selfQuestions = this.pickRandomQuestions(allQuestions, config);
-            const selfReview = this.employeeReviewRepo.create({
+            const selfReview = reviews.create({
                 campaign_id: campaign.id,
                 reviewer_id: empId,
                 reviewee_id: empId,
                 questions_json: selfQuestions,
                 status: ReviewStatus.PENDING,
             });
-            await this.employeeReviewRepo.save(selfReview);
+            await reviews.save(selfReview);
 
             // 2. Peer Reviews (Cross-evaluation)
             // Pick 2 random peers (if available)
@@ -1009,14 +1012,14 @@ You MUST return ONLY a valid JSON object in this structure:
             
             for (const peerId of selectedPeers) {
                 const peerQuestions = this.pickRandomQuestions(allQuestions, config);
-                const peerReview = this.employeeReviewRepo.create({
+                const peerReview = reviews.create({
                     campaign_id: campaign.id,
                     reviewer_id: peerId, // Peer evaluates empId
                     reviewee_id: empId,
                     questions_json: peerQuestions,
                     status: ReviewStatus.PENDING,
                 });
-                await this.employeeReviewRepo.save(peerReview);
+                await reviews.save(peerReview);
             }
         }
     }
@@ -1044,7 +1047,7 @@ You MUST return ONLY a valid JSON object in this structure:
         });
     }
 
-    async submitEmployeeReview(id: number, answers: any) {
+    async submitEmployeeReview(id: number, answers: any, { generateFeedback = true } = {}) {
         const review = await this.employeeReviewRepo.findOne({ where: { id }, relations: ['reviewee', 'campaign'] });
         if (!review) throw new NotFoundException('Review not found');
         if (review.status === ReviewStatus.SUBMITTED || review.campaign?.status !== CampaignStatus.ACTIVE) {
@@ -1054,6 +1057,8 @@ You MUST return ONLY a valid JSON object in this structure:
         review.answers_json = answers;
         review.status = ReviewStatus.SUBMITTED;
         review.submitted_at = new Date();
+
+        if (!generateFeedback) return this.employeeReviewRepo.save(review);
 
         // Submission is a user action; AI only supplies optional feedback.
         const isSelf = review.reviewer_id === review.reviewee_id;

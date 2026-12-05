@@ -30,9 +30,9 @@ describe('demo scenario runner', () => {
   });
 
   it('rejects an unimplemented code before starting the application context', async () => {
-    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S01,S09'], env);
+    const options = parseScenarioOptions(['--tenant', 'demo', '--only', 'S01,S11'], env);
     const withContext = jest.fn();
-    await expect(runScenarios(options, demoScenarios, withContext)).rejects.toThrow('S09');
+    await expect(runScenarios(options, demoScenarios, withContext)).rejects.toThrow('S11');
     expect(withContext).not.toHaveBeenCalled();
   });
 
@@ -53,8 +53,8 @@ describe('demo scenario runner', () => {
   it('leaves opt-in period close out of a run without --only', async () => {
     const options = parseScenarioOptions(['--tenant', 'demo', '--dry-run'], env);
     const report = await runScenarios(options, demoScenarios, jest.fn());
-    expect(report.map(row => row.code)).not.toContain('S08');
-    expect(report.map(row => row.code)).toContain('S07');
+    expect(report.map(row => row.code)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S09', 'S10']);
+    expect(demoScenarios[demoScenarios.length - 1]).toMatchObject({ code: 'S08', optIn: true });
   });
 
   it('runs only the chosen scenario in tenant context and skips a completed flow', async () => {
