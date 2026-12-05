@@ -13,6 +13,52 @@ import { Material } from '../../materials/material.entity';
 import { Project } from '../../projects/entities/project.entity';
 import { Task } from '../../tasks/task.entity';
 import { Warehouse } from '../../inventory/entities/warehouse.entity';
+import { SalesOrder } from '../../sales/sales-order.entity';
+import { UserGroup } from '../../users/entities/user-group.entity';
+import { PurchaseOrder } from '../../purchasing/entities/purchase-order.entity';
+import { Process } from '../../processes/process.entity';
+import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
+
+const minimalLookupCases = [
+  {
+    method: 'getSalesOrders',
+    entity: SalesOrder,
+    row: { id: 1, order_code: 'SO-DEMO', customer_name: 'Demo Customer', status: 'QUOTATION', total: 100 },
+    result: { id: 1, code: 'SO-DEMO', customerName: 'Demo Customer', status: 'QUOTATION' },
+    columns: ['so.id', 'so.order_code', 'so.customer_name', 'so.status'],
+    filter: '(so.order_code ILIKE :q OR so.customer_name ILIKE :q)',
+  },
+  {
+    method: 'getUserGroups',
+    entity: UserGroup,
+    row: { id: 2, name: 'Demo Group', description: 'Demo description' },
+    result: { id: 2, name: 'Demo Group' },
+    columns: ['g.id', 'g.name'],
+    filter: 'g.name ILIKE :q',
+  },
+  {
+    method: 'getPurchaseOrders',
+    entity: PurchaseOrder,
+    result: { id: 3, code: 'PO-DEMO', supplierName: 'Demo Supplier', status: 'DRAFT' },
+    filter: '(po.po_code ILIKE :q OR supplier.name ILIKE :q)',
+  },
+  {
+    method: 'getProcesses',
+    entity: Process,
+    row: { id: 4, code: 'P-DEMO', name: 'Demo Process', standard_cost: 10 },
+    result: { id: 4, code: 'P-DEMO', name: 'Demo Process' },
+    columns: ['p.id', 'p.code', 'p.name'],
+    filter: '(p.code ILIKE :q OR p.name ILIKE :q)',
+  },
+  {
+    method: 'getPfos',
+    entity: ProductionFulfillmentOrder,
+    row: { id: 5, code: 'PFO-DEMO', status: 'DRAFT', quantity: 10 },
+    result: { id: 5, code: 'PFO-DEMO', status: 'DRAFT' },
+    columns: ['pfo.id', 'pfo.code', 'pfo.status'],
+    filter: 'pfo.code ILIKE :q',
+  },
+] as const;
 
 describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => {
   let module: TestingModule;
@@ -21,12 +67,16 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
   const createMockQueryBuilder = (result: any[]) => {
     const qb: any = {
       select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
       addOrderBy: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
       getMany: jest.fn().mockResolvedValue(result),
+      getRawMany: jest.fn().mockResolvedValue(result),
     };
     return qb;
   };
@@ -148,6 +198,14 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
         { provide: getRepositoryToken(Project), useValue: mockProjectRepo },
         { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
         { provide: getRepositoryToken(Warehouse), useValue: mockWarehouseRepo },
+        ...minimalLookupCases.map((lookup) => ({
+          provide: getRepositoryToken(lookup.entity),
+          useValue: {
+            createQueryBuilder: jest.fn().mockReturnValue(
+              createMockQueryBuilder(['row' in lookup ? lookup.row : lookup.result]),
+            ),
+          },
+        })),
       ],
     }).compile();
 
@@ -156,6 +214,47 @@ describe('LookupsService (Unit Tests / D3 Minimal Cross-Module Lookups)', () => 
 
   afterEach(async () => {
     await module.close();
+  });
+
+  describe.each(minimalLookupCases)('$method', (lookup) => {
+    it('selects and returns only allowed fields and defaults to 20 rows', async () => {
+      const controller = new LookupsController(service);
+      const rows = await controller[lookup.method]();
+      const qb = module.get(getRepositoryToken(lookup.entity)).createQueryBuilder.mock.results[0].value;
+      expect(rows).toEqual([lookup.result]);
+      expect(Object.keys(rows[0]).sort()).toEqual(Object.keys(lookup.result).sort());
+      expect(qb.where).not.toHaveBeenCalled();
+
+      if ('columns' in lookup) {
+        expect(qb.select.mock.calls).toEqual([[lookup.columns]]);
+        expect(qb.take).toHaveBeenCalledWith(20);
+      } else {
+        expect(qb.leftJoin).toHaveBeenCalledWith('po.supplier', 'supplier');
+        expect(qb.select.mock.calls).toEqual([['po.id', 'id']]);
+        expect(qb.addSelect.mock.calls).toEqual([
+          ['po.po_code', 'code'],
+          ['supplier.name', 'supplierName'],
+          ['po.status', 'status'],
+        ]);
+        expect(qb.limit).toHaveBeenCalledWith(20);
+      }
+    });
+
+    it('applies q in the query and caps limit at 50', async () => {
+      const controller = new LookupsController(service);
+      await controller[lookup.method](' Demo ', '100');
+      const qb = module.get(getRepositoryToken(lookup.entity)).createQueryBuilder.mock.results[0].value;
+      expect(qb.where.mock.calls).toEqual([[lookup.filter, { q: '%Demo%' }]]);
+      expect('columns' in lookup ? qb.take : qb.limit).toHaveBeenCalledWith(50);
+    });
+
+    it('rejects invalid query parameters with HTTP 400', () => {
+      const controller = new LookupsController(service);
+      for (const limit of ['', 'NaN', '0', '-1', '1.5']) {
+        expect(() => controller[lookup.method](undefined, limit)).toThrow(BadRequestException);
+      }
+      expect(() => controller[lookup.method](['Demo'] as unknown as string)).toThrow(BadRequestException);
+    });
   });
 
   it('getUsers returns only allowed fields (id, full_name, username)', async () => {

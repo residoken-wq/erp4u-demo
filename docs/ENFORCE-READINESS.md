@@ -60,6 +60,18 @@ Hướng dẫn gửi phản hồi qua `HelpDocReader` → `submitHelpFeedback`. 
 | Nhân sự | Nhân sự | POST /finance/transactions | FINANCE:create | Phụ | PayslipTab.tsx:131 liên kết phiếu lương với giao dịch tài chính. | **Đã xử lý UI (`2a04bdb`)** — `PayslipTab.tsx:17, 175–179` ẩn nút "Thanh toán" khi thiếu `FINANCE:create`. |
 | Kinh doanh, Kho, Mua hàng, Sản xuất, Kế toán, Nhân sự | Công việc chung | GET /users/groups; GET /upload/list | USERS:view; CMS:view | Phụ | Danh sách nhóm của thảo luận và thư viện tệp trong trình soạn thảo. Cần xác nhận theo tab và thao tác. | **Đã xử lý (`2a04bdb`)** — `DiscussionsPage.tsx:37, 47, 273–274` gate `GET /users/groups` theo `USERS:view`; `RichTextEditor.tsx:108, 295, 340–350` gate `GET /upload/list` theo `CMS:view`. |
 
+### Lookup tối giản
+
+LOOKUP1 bổ sung năm endpoint GET trong gói CORE, dùng xác thực `AUTH`. Tham số `q` tìm theo mã hoặc tên tùy dữ liệu, `limit` mặc định 20 và tối đa 50. LOOKUP2 sẽ nối các endpoint này với frontend.
+
+| Endpoint | Trường trả về |
+| --- | --- |
+| `/lookups/sales-orders` | `id`, `code`, `customerName`, `status` |
+| `/lookups/user-groups` | `id`, `name` |
+| `/lookups/purchase-orders` | `id`, `code`, `supplierName`, `status` |
+| `/lookups/processes` | `id`, `code`, `name` |
+| `/lookups/pfos` | `id`, `code`, `status` |
+
 ## Rủi ro theo nhóm mẫu
 
 Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đây là dự báo khi màn hình thực sự gửi request. Một số lời gọi thuộc tab, modal hoặc thao tác riêng. Các điều kiện giao diện đã xác nhận được áp dụng khi tính, các lời gọi còn lại cần xác nhận khi diễn tập. Mức **Chính** chỉ luồng nghiệp vụ hoặc chức năng chính của trang, kể cả từng loại import. Mức **Phụ** gồm dữ liệu bổ trợ và thao tác tùy chọn. Quản trị có đủ các quyền PERM core được gọi từ menu theo mẫu.

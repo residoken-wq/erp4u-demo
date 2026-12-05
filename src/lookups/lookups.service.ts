@@ -13,6 +13,11 @@ import { Task } from '../tasks/task.entity';
 import { CashAccount } from '../finance/entities/cash-account.entity';
 import { maskAccountNumber } from '../finance/cash-account.utils';
 import { Warehouse, WarehouseItemType, WarehouseType } from '../inventory/entities/warehouse.entity';
+import { SalesOrder } from '../sales/sales-order.entity';
+import { UserGroup } from '../users/entities/user-group.entity';
+import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { Process } from '../processes/process.entity';
+import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 
 export interface UserLookupItem {
   id: number;
@@ -132,10 +137,88 @@ export class LookupsService {
     private readonly taskRepo: Repository<Task>,
     @InjectRepository(Warehouse)
     private readonly warehouseRepo: Repository<Warehouse>,
+    @InjectRepository(SalesOrder)
+    private readonly salesOrderRepo: Repository<SalesOrder>,
+    @InjectRepository(UserGroup)
+    private readonly userGroupRepo: Repository<UserGroup>,
+    @InjectRepository(PurchaseOrder)
+    private readonly purchaseOrderRepo: Repository<PurchaseOrder>,
+    @InjectRepository(Process)
+    private readonly processRepo: Repository<Process>,
+    @InjectRepository(ProductionFulfillmentOrder)
+    private readonly pfoRepo: Repository<ProductionFulfillmentOrder>,
     @Optional()
     @InjectRepository(CashAccount)
     private readonly cashAccountRepo?: Repository<CashAccount>,
   ) {}
+
+  async getSalesOrders(q?: string, limit = 20) {
+    const qb = this.salesOrderRepo.createQueryBuilder('so')
+      .select(['so.id', 'so.order_code', 'so.customer_name', 'so.status']);
+
+    if (q?.trim()) {
+      qb.where('(so.order_code ILIKE :q OR so.customer_name ILIKE :q)', { q: `%${q.trim()}%` });
+    }
+
+    const orders = await qb.orderBy('so.id', 'DESC').take(Math.min(limit, 50)).getMany();
+    return orders.map(({ id, order_code, customer_name, status }) => ({
+      id, code: order_code, customerName: customer_name, status,
+    }));
+  }
+
+  async getUserGroups(q?: string, limit = 20) {
+    const qb = this.userGroupRepo.createQueryBuilder('g').select(['g.id', 'g.name']);
+
+    if (q?.trim()) {
+      qb.where('g.name ILIKE :q', { q: `%${q.trim()}%` });
+    }
+
+    const groups = await qb.orderBy('g.id', 'ASC').take(Math.min(limit, 50)).getMany();
+    return groups.map(({ id, name }) => ({ id, name }));
+  }
+
+  async getPurchaseOrders(q?: string, limit = 20) {
+    const qb = this.purchaseOrderRepo.createQueryBuilder('po')
+      .leftJoin('po.supplier', 'supplier')
+      .select('po.id', 'id')
+      .addSelect('po.po_code', 'code')
+      .addSelect('supplier.name', 'supplierName')
+      .addSelect('po.status', 'status');
+
+    if (q?.trim()) {
+      qb.where('(po.po_code ILIKE :q OR supplier.name ILIKE :q)', { q: `%${q.trim()}%` });
+    }
+
+    // Joining a single supplier preserves one row per order.
+    return qb.orderBy('po.id', 'DESC').limit(Math.min(limit, 50)).getRawMany<{
+      id: number;
+      code: string;
+      supplierName: string | null;
+      status: PurchaseOrder['status'];
+    }>();
+  }
+
+  async getProcesses(q?: string, limit = 20) {
+    const qb = this.processRepo.createQueryBuilder('p').select(['p.id', 'p.code', 'p.name']);
+
+    if (q?.trim()) {
+      qb.where('(p.code ILIKE :q OR p.name ILIKE :q)', { q: `%${q.trim()}%` });
+    }
+
+    const processes = await qb.orderBy('p.id', 'ASC').take(Math.min(limit, 50)).getMany();
+    return processes.map(({ id, code, name }) => ({ id, code, name }));
+  }
+
+  async getPfos(q?: string, limit = 20) {
+    const qb = this.pfoRepo.createQueryBuilder('pfo').select(['pfo.id', 'pfo.code', 'pfo.status']);
+
+    if (q?.trim()) {
+      qb.where('pfo.code ILIKE :q', { q: `%${q.trim()}%` });
+    }
+
+    const pfos = await qb.orderBy('pfo.id', 'DESC').take(Math.min(limit, 50)).getMany();
+    return pfos.map(({ id, code, status }) => ({ id, code, status }));
+  }
 
   async getUsers(q?: string, limit?: number): Promise<UserLookupItem[]> {
     const take = resolveTake(q, limit);

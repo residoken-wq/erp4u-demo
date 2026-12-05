@@ -13,6 +13,11 @@ import { Project } from '../projects/entities/project.entity';
 import { Task } from '../tasks/task.entity';
 import { CashAccount } from '../finance/entities/cash-account.entity';
 import { Warehouse } from '../inventory/entities/warehouse.entity';
+import { SalesOrder } from '../sales/sales-order.entity';
+import { UserGroup } from '../users/entities/user-group.entity';
+import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { Process } from '../processes/process.entity';
+import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 
 @Module({
   imports: [
@@ -28,6 +33,11 @@ import { Warehouse } from '../inventory/entities/warehouse.entity';
       Task,
       CashAccount,
       Warehouse,
+      SalesOrder,
+      UserGroup,
+      PurchaseOrder,
+      Process,
+      ProductionFulfillmentOrder,
     ]),
   ],
   controllers: [LookupsController],

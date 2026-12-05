@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Bổ sung API tra cứu tối giản cho đơn bán, nhóm người dùng, đơn mua, công đoạn và lệnh sản xuất (PFO).
+
 ### Security
 - Thêm phân quyền scope cho API key đọc đơn hàng, tồn kho, nhu cầu vật tư MRP và khách hàng qua Agent API.
 - **Lưu ý nâng cấp** — Khóa thiếu scope phù hợp sẽ nhận HTTP 403. Khóa có `full_access` tiếp tục hoạt động như trước.
