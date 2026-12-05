@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
+### Fixed
+- Khi mở trang đăng nhập từ cổng thông tin khách hàng, ứng dụng không còn khôi phục phiên cũ trong lúc chuyển trang.
+
 ## [0.26.0] - 2026-12-05
 
 ### Added
