@@ -3,7 +3,8 @@ import { Card, Row, Col, Statistic, Table, Tag, Progress, Spin, Divider, Empty, 
 import {
     DashboardOutlined, CheckCircleOutlined, ClockCircleOutlined,
     WarningOutlined, TruckOutlined, ExperimentOutlined, ShopOutlined,
-    RiseOutlined, FallOutlined
+    RiseOutlined, FallOutlined,
+    SyncOutlined, CalculatorOutlined, FileOutlined,
 } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
@@ -78,7 +79,7 @@ const ProductionDashboardPage: React.FC = () => {
 
     return (
         <div>
-            <h2 style={{ marginBottom: 16 }}>📊 Dashboard Sản Xuất</h2>
+            <h2 style={{ marginBottom: 16 }}>Dashboard Sản Xuất</h2>
 
             {/* ROW 1: Overview Cards */}
             <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
@@ -136,7 +137,7 @@ const ProductionDashboardPage: React.FC = () => {
 
             <Tabs defaultActiveKey="plans" items={[
                 {
-                    key: 'plans', label: '📋 Kế hoạch SX', children: (
+                    key: 'plans', label: 'Kế hoạch SX', children: (
                         <Table
                             dataSource={activePlans.concat(completedPlans).slice(0, 20)}
                             rowKey="id"
@@ -148,7 +149,7 @@ const ProductionDashboardPage: React.FC = () => {
                                 { title: 'Thời gian', width: 160, render: (r: any) => <small>{dayjs(r.start_date).format('DD/MM')} → {dayjs(r.end_date).format('DD/MM/YY')}</small> },
                                 {
                                     title: 'Trạng thái', dataIndex: 'status', width: 120, align: 'center' as const,
-                                    render: (s: string) => <Tag color={s === 'COMPLETED' ? 'green' : s === 'IN_PRODUCTION' ? 'blue' : s === 'CALCULATED' ? 'cyan' : 'default'}>{s === 'COMPLETED' ? '✅ Xong' : s === 'IN_PRODUCTION' ? '🔄 Đang SX' : s === 'CALCULATED' ? '📐 Đã tính' : '📝 Mới'}</Tag>
+                                    render: (s: string) => <Tag color={s === 'COMPLETED' ? 'green' : s === 'IN_PRODUCTION' ? 'blue' : s === 'CALCULATED' ? 'cyan' : 'default'} icon={s === 'COMPLETED' ? <CheckCircleOutlined /> : s === 'IN_PRODUCTION' ? <SyncOutlined /> : s === 'CALCULATED' ? <CalculatorOutlined /> : <FileOutlined />}>{s === 'COMPLETED' ? 'Xong' : s === 'IN_PRODUCTION' ? 'Đang SX' : s === 'CALCULATED' ? 'Đã tính' : 'Mới'}</Tag>
                                 },
                                 {
                                     title: 'Quá hạn', width: 80, align: 'center' as const,
@@ -163,7 +164,7 @@ const ProductionDashboardPage: React.FC = () => {
                     )
                 },
                 {
-                    key: 'pos', label: '📦 Đơn mua hàng / GC', children: (
+                    key: 'pos', label: 'Đơn mua hàng / GC', children: (
                         <Table
                             dataSource={pos.slice(0, 30)}
                             rowKey="id"
@@ -179,7 +180,7 @@ const ProductionDashboardPage: React.FC = () => {
                     )
                 },
                 {
-                    key: 'qc', label: '🔬 Chất lượng (QC)', children: qcSummary ? (
+                    key: 'qc', label: 'Chất lượng (QC)', children: qcSummary ? (
                         <div>
                             <Row gutter={16} style={{ marginBottom: 16 }}>
                                 <Col span={4}><Card size="small"><Statistic title="Tổng phiếu QC" value={qcSummary.total_inspections} /></Card></Col>
@@ -229,7 +230,7 @@ const ProductionDashboardPage: React.FC = () => {
                     ) : <Empty description="QC module chưa có dữ liệu" />
                 },
                 {
-                    key: 'outsourcing', label: '🏭 Gia công', children: (
+                    key: 'outsourcing', label: 'Gia công', children: (
                         <div>
                             <Row gutter={16} style={{ marginBottom: 16 }}>
                                 <Col span={6}><Card size="small"><Statistic title="Phân bổ đang chạy" value={activeAssignments.length} valueStyle={{ color: '#272F72' }} /></Card></Col>

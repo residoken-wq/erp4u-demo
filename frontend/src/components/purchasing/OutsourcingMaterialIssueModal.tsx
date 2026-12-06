@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress, Tooltip } from 'antd';
-import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined, RollbackOutlined } from '@ant-design/icons';
+import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined, RollbackOutlined, FilterOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
@@ -430,7 +430,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
             {/* 1. Danh sách NPL cần giao */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0 0 10px 0' }}>
                 <div style={{ fontWeight: 600, fontSize: 13, color: '#333' }}>
-                    📦 NPL cần giao cho Gia Công ({materials.length}):
+                    NPL cần giao cho Gia Công ({materials.length}):
                 </div>
                 <Space size={8}>
                     {canUpdatePurchase && <Button
@@ -449,10 +449,11 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                             size="small"
                             type="primary"
                             ghost
+                            icon={<FilterOutlined />}
                             onClick={handleFilterMixedInBtp}
                             style={{ borderColor: '#722ed1', color: '#722ed1', fontSize: 12, fontWeight: 500 }}
                         >
-                            🧹 Lọc bỏ {materials.filter(m => m.mixed_in_btp).length} NPL đã phối vào BTP
+                            Lọc bỏ {materials.filter(m => m.mixed_in_btp).length} NPL đã phối vào BTP
                         </Button>
                     )}
                     {canUpdatePurchase && Array.isArray(currentPO?.excluded_outsourcing_materials) && currentPO.excluded_outsourcing_materials.length > 0 && (
@@ -490,13 +491,9 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         dataIndex: 'name', 
                         ellipsis: true,
                         render: (text: string, r: any) => {
-                            let icon = '📦';
-                            if (r.type === 'SEMI_FINISHED') icon = '🧩';
-                            else if (r.is_fabric || r.material_category === 'FABRIC') icon = '🧵';
-                            else icon = '🔩';
                             return (
                                 <div>
-                                    <span style={{ fontWeight: 600, color: r.type === 'SEMI_FINISHED' ? '#531dab' : undefined }}>{icon} {text}</span>
+                                    <span style={{ fontWeight: 600, color: r.type === 'SEMI_FINISHED' ? '#531dab' : undefined }}>{text}</span>
                                     {r.from_po_code && (
                                         <div style={{ fontSize: 11, color: '#722ed1', marginTop: 2 }}>
                                             <i>Từ công đoạn trước: {r.from_po_code} {r.from_stage ? `(${r.from_stage})` : ''}</i>
@@ -504,13 +501,13 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                     )}
                                     {r.formula_desc && (
                                         <div style={{ fontSize: 11, color: '#888' }}>
-                                            ⚗️ Phối trộn: {r.formula_desc}
+                                            Phối trộn: {r.formula_desc}
                                         </div>
                                     )}
                                     {r.mixed_in_btp && (
                                         <div style={{ marginTop: 2 }}>
                                             <Tag color="orange" style={{ fontSize: 11, padding: '0 4px', margin: 0 }}>
-                                                ⚠️ Đã phối trong BTP: {(r.used_in_btp_names || []).join(', ')}
+                                                <WarningOutlined /> Đã phối trong BTP: {(r.used_in_btp_names || []).join(', ')}
                                             </Tag>
                                         </div>
                                     )}
@@ -530,8 +527,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                     setMaterials(newList);
                                 }}
                                 options={[
-                                    { value: 'FABRIC', label: '🧵 Vải' },
-                                    { value: 'ACCESSORY', label: '🔩 Phụ kiện' }
+                                    { value: 'FABRIC', label: 'Vải' },
+                                    { value: 'ACCESSORY', label: 'Phụ kiện' }
                                 ]}
                                 style={{ width: 115 }}
                                 bordered={false}
@@ -569,12 +566,12 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                                     {Number(v || 0).toLocaleString('vi-VN')}
                                 </span>
                                 {canRequestMaterial && Number(v || 0) < Number(r.quantity || 0) && (
-                                    <Button type="primary" danger size="small" style={{ padding: '0 8px', fontSize: 11, marginTop: 4, borderRadius: 4 }} onClick={() => {
+                                    <Button type="primary" danger size="small" icon={<WarningOutlined />} style={{ padding: '0 8px', fontSize: 11, marginTop: 4, borderRadius: 4 }} onClick={() => {
                                         setRequestMaterial(r);
                                         setRequestQty(0);
                                         setRequestNote('');
                                         setRequestModalVisible(true);
-                                    }}>⚠️ Y/c bổ sung</Button>
+                                    }}>Y/c bổ sung</Button>
                                 )}
                             </div>
                         )
@@ -650,8 +647,8 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                         onChange={setDeliveryMode}
                         style={{ width: '100%' }}
                         options={[
-                            { value: 'PER_ORDER', label: '📦 Theo đơn hàng (Vải/Chần gòn)' },
-                            { value: 'BULK', label: '📋 Giao khoán (Phụ kiện)' }
+                            { value: 'PER_ORDER', label: 'Theo đơn hàng (Vải/Chần gòn)' },
+                            { value: 'BULK', label: 'Giao khoán (Phụ kiện)' }
                         ]}
                     />
                 </div>

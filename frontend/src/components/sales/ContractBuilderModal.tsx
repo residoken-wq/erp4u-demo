@@ -582,7 +582,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
     return (
         <Modal
-            title={<span style={{ fontWeight: 'bold' }}>📄 Soạn Thảo Hợp Đồng</span>}
+            title={<span style={{ fontWeight: 'bold' }}>Soạn Thảo Hợp Đồng</span>}
             open={open}
             onCancel={onCancel}
             width={1200}
@@ -628,7 +628,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                         {activeTextContentVars.length > 0 && (
                             <>
                                 <Divider style={{ margin: '12px 0' }} />
-                                <Card title="📝 Nội Dung Tự Soạn" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d3adf7' }} headStyle={{ background: '#f9f0ff', fontSize: 13 }}>
+                                <Card title="Nội Dung Tự Soạn" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d3adf7' }} headStyle={{ background: '#f9f0ff', fontSize: 13 }}>
                                     <div style={{ marginBottom: 8, fontSize: 12, color: '#888' }}>
                                         <i>Nhập nội dung văn bản dài. Hỗ trợ xuống dòng.</i>
                                     </div>
@@ -650,7 +650,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 </div>
                                 
                                 {customerVars.length > 0 && (
-                                    <Card title="🔹 Thông Tin Khách Hàng (Bên Mua)" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
+                                    <Card title="Thông Tin Khách Hàng (Bên Mua)" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
                                         {customerVars.map(v => (
                                             <Form.Item key={v} name={v} label={<span style={{ fontWeight: 500, fontFamily: 'monospace', fontSize: 12 }}>{`{${v}}`}</span>} style={{ marginBottom: 12 }}>
                                                 <AutoComplete
@@ -668,7 +668,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 )}
 
                                 {erp4uVars.length > 0 && (
-                                    <Card title="🔸 Thông Tin ERP4U (Bên Bán)" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
+                                    <Card title="Thông Tin ERP4U (Bên Bán)" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
                                         {erp4uVars.map(v => (
                                             <Form.Item key={v} name={v} label={<span style={{ fontWeight: 500, fontFamily: 'monospace', fontSize: 12 }}>{`{${v}}`}</span>} style={{ marginBottom: 12 }}>
                                                 <AutoComplete
@@ -687,7 +687,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
                                 {orderVars.length > 0 && (
                                     <Card title={<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <span>💎 Giá Trị Đơn Hàng</span>
+                                        <span>Giá Trị Đơn Hàng</span>
                                     </div>} size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
                                         <div style={{ marginBottom: 10 }}>
                                             <Checkbox checked={autoFillValues} onChange={(e) => setAutoFillValues(e.target.checked)}>
@@ -703,7 +703,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 )}
 
                                 {otherVars.length > 0 && (
-                                    <Card title="📌 Thông Tin Khác" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
+                                    <Card title="Thông Tin Khác" size="small" bordered={true} style={{ marginBottom: 10, borderColor: '#d9d9d9' }} headStyle={{ background: '#fafafa', fontSize: 13 }}>
                                         {otherVars.map(v => (
                                             <Form.Item key={v} name={v} label={<span style={{ fontWeight: 500, fontFamily: 'monospace', fontSize: 12 }}>{`{${v}}`}</span>} style={{ marginBottom: 12 }}>
                                                  <Input placeholder={`Nhập nội dung cho {${v}}`} />

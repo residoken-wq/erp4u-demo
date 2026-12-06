@@ -82,28 +82,28 @@ const BodDashboard: React.FC = () => {
         const kpi = data?.kpi || {};
         const cards = [
             {
-                title: '💰 Doanh thu thực thu',
+                title: 'Doanh thu thực thu',
                 value: kpi.paidRevenue || 0,
                 trend: kpi.trends?.paidTrend || 0,
                 gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
                 icon: <DollarOutlined />,
             },
             {
-                title: '📈 Doanh số thực tế',
+                title: 'Doanh số thực tế',
                 value: kpi.actualRevenue || 0,
                 trend: kpi.trends?.actualTrend || 0,
                 gradient: 'linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%)',
                 icon: <RiseOutlined />,
             },
             {
-                title: '🔵 Doanh số dự kiến',
+                title: 'Doanh số dự kiến',
                 value: kpi.expectedRevenue || 0,
                 trend: kpi.trends?.expectedTrend || 0,
                 gradient: 'linear-gradient(135deg, #8b5cf6 0%, #a855f7 100%)',
                 icon: <FunnelPlotOutlined />,
             },
             {
-                title: '🏆 Tỷ lệ Chốt',
+                title: 'Tỷ lệ Chốt',
                 value: kpi.conversionRate || 0,
                 trend: 0,
                 gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
@@ -111,7 +111,7 @@ const BodDashboard: React.FC = () => {
                 isSuffix: '%',
             },
             {
-                title: '📊 Tổng Lead',
+                title: 'Tổng Lead',
                 value: kpi.totalLeads || 0,
                 trend: kpi.trends?.leadsTrend || 0,
                 gradient: 'linear-gradient(135deg, #475569 0%, #64748b 100%)',
@@ -119,7 +119,7 @@ const BodDashboard: React.FC = () => {
                 isCount: true,
             },
             {
-                title: '🎯 Giá trị Phễu',
+                title: 'Giá trị Phễu',
                 value: kpi.pipelineValue || 0,
                 trend: kpi.trends?.pipelineTrend || 0,
                 gradient: 'linear-gradient(135deg, #be185d 0%, #db2777 100%)',
@@ -191,7 +191,7 @@ const BodDashboard: React.FC = () => {
                     />
                 ) : <Empty description="Chưa có dữ liệu nguồn Lead" />}
                 <div style={{ marginTop: 12, fontSize: 12, color: '#666', fontStyle: 'italic' }}>
-                    💡 Hover vào cột để xem Giá trị đơn hàng trung bình của nguồn
+                    Hover vào cột để xem Giá trị đơn hàng trung bình của nguồn
                 </div>
             </Card>
         );
@@ -341,7 +341,7 @@ const BodDashboard: React.FC = () => {
                     />
                 ) : <Empty description="Chưa có dữ liệu dự báo" />}
                 <div style={{ marginTop: 8, fontSize: 12, color: '#888', fontStyle: 'italic' }}>
-                    📈 Dự báo dựa trên trọng số lead pipeline
+                    Dự báo dựa trên trọng số lead pipeline
                 </div>
             </Card>
         );
@@ -662,7 +662,7 @@ const BodDashboard: React.FC = () => {
                 title: '', key: 'priority', width: 70,
                 render: (_: any, r: any) => (
                     <Tag color={r.priority === 'HOT' ? 'red' : r.priority === 'WARM' ? 'orange' : 'default'} style={{ fontWeight: 700 }}>
-                        {r.priority === 'HOT' ? '🔥 HOT' : r.priority === 'WARM' ? '⚡ WARM' : '💎'}
+                        {r.priority === 'HOT' ? 'HOT' : r.priority === 'WARM' ? 'WARM' : 'NORMAL'}
                     </Tag>
                 ),
             },
@@ -731,7 +731,7 @@ const BodDashboard: React.FC = () => {
             }}>
                 <div>
                     <h2 style={{ margin: 0, fontSize: isMobile ? 18 : 24, fontWeight: 700 }}>
-                        🏫 The School Sales Engine
+                        The School Sales Engine
                     </h2>
                     <span style={{ color: '#888', fontSize: 13 }}>BOD Dashboard • Real-time</span>
                 </div>

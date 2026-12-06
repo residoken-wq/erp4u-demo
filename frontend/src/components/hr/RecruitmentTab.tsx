@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Tabs, Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, Switch, message, Tooltip, Typography, Alert, Drawer, Divider, Card, Badge, Spin, Progress, Popconfirm } from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, SendOutlined, CalendarOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, SendOutlined, CalendarOutlined, LoadingOutlined, CheckCircleOutlined, CloseCircleOutlined, RobotOutlined, PaperClipOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
 import RichTextEditor from '../common/RichTextEditor';
@@ -442,7 +442,7 @@ const RecruitmentTab: React.FC = () => {
                     <Form.Item name="requirements_json" label={
                         <Space>
                             <span style={{fontWeight: 600}}>Yêu cầu năng lực (Competencies)</span>
-                            <Button type="dashed" size="small" onClick={handleParseJD} disabled={loading} icon={<span style={{fontSize: 14}}>🤖</span>}>AI Phân Tích JD</Button>
+                            <Button type="dashed" size="small" onClick={handleParseJD} disabled={loading} icon={<RobotOutlined />}>AI Phân Tích JD</Button>
                         </Space>
                     }>
                         <TextArea rows={4} placeholder='VD: {"skills": ["React"], "experience": ["2 years"]}' />
@@ -468,7 +468,7 @@ const RecruitmentTab: React.FC = () => {
                 }
             >
                 <Alert message="Sẽ tạo 1 link Portal riêng cho ứng viên và thay đổi trạng thái thành 'Đã Gửi Bài Test'" type="info" showIcon style={{marginBottom: 16}} />
-                <Button type="dashed" block style={{marginBottom: 16}} loading={aiLoading} onClick={handleGenerateAIQuestions} icon={!aiLoading ? <span style={{fontSize: 16}}>🤖</span> : undefined}>
+                <Button type="dashed" block style={{marginBottom: 16}} loading={aiLoading} onClick={handleGenerateAIQuestions} icon={!aiLoading ? <RobotOutlined /> : undefined}>
                     {aiLoading ? 'AI đang tạo câu hỏi và tiêu chí chấm điểm...' : 'Gợi ý câu hỏi và tiêu chí chấm điểm bằng AI'}
                 </Button>
                 {aiLoading && <Progress percent={99.9} status="active" showInfo={false} strokeColor={{ from: '#108ee9', to: '#87d068' }} style={{marginBottom: 16, marginTop: -8}} />}
@@ -562,7 +562,7 @@ const RecruitmentTab: React.FC = () => {
                             <div><strong>Vị trí:</strong> {selectedCandidate.job_post?.title}</div>
                             <div><strong>Email:</strong> {selectedCandidate.email}</div>
                             <div><strong>SĐT:</strong> {selectedCandidate.phone}</div>
-                            {selectedCandidate.cv_url && <div><a href={selectedCandidate.cv_url} target="_blank" rel="noreferrer">📎 Xem CV</a></div>}
+                            {selectedCandidate.cv_url && <div><a href={selectedCandidate.cv_url} target="_blank" rel="noreferrer"><PaperClipOutlined /> Xem CV</a></div>}
                         </div>
                         <div className="flex gap-4">
                             <div><strong>Trạng thái:</strong> <Tag color="geekblue">{candidateDetail?.candidate?.status ?? selectedCandidate.status}</Tag></div>
@@ -641,13 +641,13 @@ const RecruitmentTab: React.FC = () => {
                                 </div>
                                 <div className="grid grid-cols-2 gap-6">
                                     <div>
-                                        <h4 className="text-green-600 font-semibold mb-2">✅ Điểm mạnh</h4>
+                                        <h4 className="text-green-600 font-semibold mb-2"><CheckCircleOutlined /> Điểm mạnh</h4>
                                         <ul className="list-disc pl-5">
                                             {candidateDetail.ai_feedback.pros?.map((p: string, i: number) => <li key={i}>{p}</li>)}
                                         </ul>
                                     </div>
                                     <div>
-                                        <h4 className="text-orange-500 font-semibold mb-2">⚠️ Cần cải thiện</h4>
+                                        <h4 className="text-orange-500 font-semibold mb-2"><WarningOutlined /> Cần cải thiện</h4>
                                         <ul className="list-disc pl-5">
                                             {candidateDetail.ai_feedback.cons?.map((p: string, i: number) => <li key={i}>{p}</li>)}
                                         </ul>
@@ -657,7 +657,7 @@ const RecruitmentTab: React.FC = () => {
                         )}
 
                         {candidateDetail.questions_json && candidateDetail.answers_json && (
-                            <Card title="📝 Bài Test Đánh Giá" size="small">
+                            <Card title="Bài Test Đánh Giá" size="small">
                                 {candidateDetail.questions_json.map((q: any, i: number) => {
                                     const answer = candidateDetail.answers_json.find((a: any) =>
                                         a.question_id != null && q.id != null && String(a.question_id) === String(q.id)

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Card, Tag, Space, Empty, Tooltip, Modal, DatePicker, Alert, message, Progress } from 'antd';
-import { WarningOutlined, CheckCircleOutlined, ClockCircleOutlined, DragOutlined } from '@ant-design/icons';
+import { WarningOutlined, CheckCircleOutlined, ClockCircleOutlined, DragOutlined, EditOutlined } from '@ant-design/icons';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, horizontalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -44,7 +44,7 @@ const SortableStepBar = ({ step, si, stepCount, totalDays, planStart, colors, on
     };
 
     return (
-        <Tooltip title={`${step.step_name}${step.supplier_name ? ` (NCC: ${step.supplier_name})` : ''}${step.start_date ? `\n${dayjs(step.start_date).format('DD/MM')} → ${dayjs(step.end_date).format('DD/MM')}` : ''}${step.live_status ? `\n⏱ ${step.live_status === 'COMPLETED' ? '✅ Hoàn thành' : step.live_status === 'IN_PROGRESS' ? '🔄 Đang thực hiện' : '⏳ Chờ'}` : ''}\n🖱 Click để chỉnh thời gian | ✋ Kéo để đổi thứ tự`}>
+        <Tooltip title={`${step.step_name}${step.supplier_name ? ` (NCC: ${step.supplier_name})` : ''}${step.start_date ? `\n${dayjs(step.start_date).format('DD/MM')} → ${dayjs(step.end_date).format('DD/MM')}` : ''}${step.live_status ? `\n${step.live_status === 'COMPLETED' ? 'Hoàn thành' : step.live_status === 'IN_PROGRESS' ? 'Đang thực hiện' : 'Chờ'}` : ''}\nClick để chỉnh thời gian | Kéo để đổi thứ tự`}>
             <div
                 ref={setNodeRef}
                 style={style}
@@ -118,8 +118,8 @@ const GanttChartTab: React.FC<GanttChartTabProps> = ({ ganttPlans, setGanttPlans
                                         style={{ marginBottom: 4, borderRadius: 4 }}
                                         message={
                                             w.level === 'OVERDUE'
-                                                ? <span>🔴 <b>{w.order_code}</b> — Đã quá hạn giao {Math.abs(w.days_left)} ngày!</span>
-                                                : <span>🟠 <b>{w.order_code}</b> — Còn <b>{w.days_left}</b> ngày đến hạn giao ({dayjs(w.delivery_date).format('DD/MM/YYYY')})</span>
+                                                ? <span><WarningOutlined /> <b>{w.order_code}</b> — Đã quá hạn giao {Math.abs(w.days_left)} ngày!</span>
+                                                : <span><ClockCircleOutlined /> <b>{w.order_code}</b> — Còn <b>{w.days_left}</b> ngày đến hạn giao ({dayjs(w.delivery_date).format('DD/MM/YYYY')})</span>
                                         }
                                     />
                                 ))}
@@ -152,7 +152,7 @@ const GanttChartTab: React.FC<GanttChartTabProps> = ({ ganttPlans, setGanttPlans
                                 })}
                             </div>
 
-                            <div style={{ fontSize: 11, color: '#999', marginBottom: 6 }}><DragOutlined /> Kéo để đổi thứ tự công đoạn | 🖱 Click để chỉnh thời gian</div>
+                            <div style={{ fontSize: 11, color: '#999', marginBottom: 6 }}><DragOutlined /> Kéo để đổi thứ tự công đoạn | <EditOutlined /> Click để chỉnh thời gian</div>
 
                             {(plan.products || []).length === 0 ? (
                                 <div style={{ textAlign: 'center', color: '#999', padding: 10 }}>Chưa có dữ liệu công đoạn</div>
@@ -228,7 +228,7 @@ const GanttChartTab: React.FC<GanttChartTabProps> = ({ ganttPlans, setGanttPlans
 
             {/* Step Timing Edit Modal */}
             <Modal
-                title={<span>⏱ Điều chỉnh thời gian: <b>{editingStep?.step?.step_name}</b></span>}
+                title={<span><ClockCircleOutlined /> Điều chỉnh thời gian: <b>{editingStep?.step?.step_name}</b></span>}
                 open={!!editingStep}
                 onCancel={() => setEditingStep(null)}
                 onOk={async () => {

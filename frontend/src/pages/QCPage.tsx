@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, message, Card, Statistic, Row, Col, Divider, Popconfirm, Empty, Tabs, Descriptions, Upload, Image } from 'antd';
 import type { UploadProps, UploadFile } from 'antd';
-import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, DeleteOutlined, ExperimentOutlined, BarChartOutlined, BugOutlined } from '@ant-design/icons';
+import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, DeleteOutlined, ExperimentOutlined, BarChartOutlined, BugOutlined, WarningOutlined, SearchOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
@@ -205,10 +205,10 @@ const QCPage: React.FC = () => {
 
     const statusLabel = (s: string) => {
         switch (s) {
-            case 'PASSED': return '✅ Đạt';
-            case 'FAILED': return '❌ Không đạt';
-            case 'CONDITIONAL': return '⚠️ Đạt ĐK';
-            case 'IN_PROGRESS': return '🔍 Đang kiểm';
+            case 'PASSED': return <><CheckCircleOutlined /> Đạt</>;
+            case 'FAILED': return <><CloseCircleOutlined /> Không đạt</>;
+            case 'CONDITIONAL': return <><WarningOutlined /> Đạt ĐK</>;
+            case 'IN_PROGRESS': return <><SearchOutlined /> Đang kiểm</>;
             case 'PENDING': return 'Chờ kiểm';
             default: return s;
         }
@@ -217,7 +217,7 @@ const QCPage: React.FC = () => {
     return (
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <h2 style={{ margin: 0 }}>🔬 Kiểm Tra Chất Lượng (QC)</h2>
+                <h2 style={{ margin: 0 }}>Kiểm Tra Chất Lượng (QC)</h2>
                 <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateQC}>Tạo Phiếu QC</Button>
             </div>
 
@@ -236,7 +236,7 @@ const QCPage: React.FC = () => {
             {poUnavailable && <p>{poNotice}</p>}
             <Tabs activeKey={poUnavailable && activeTab === "po_gc" ? "list" : activeTab} onChange={setActiveTab} items={[
                 ...(!poUnavailable ? ([{
-                    key: 'po_gc', label: '🛒 Danh sách PO GC Cần QC', children: (
+                    key: 'po_gc', label: 'Danh sách PO GC Cần QC', children: (
                         <Table
                             dataSource={pos.filter(p => p.type === 'OUTSOURCING' && p.status !== 'DRAFT')}
                             rowKey="id"
@@ -262,7 +262,7 @@ const QCPage: React.FC = () => {
                     )
                 }]) : []),
                 {
-                    key: 'list', label: '📋 Danh sách Phiếu QC', children: (
+                    key: 'list', label: 'Danh sách Phiếu QC', children: (
                         <Table
                             dataSource={inspections}
                             rowKey="id"
@@ -303,7 +303,7 @@ const QCPage: React.FC = () => {
                     )
                 },
                 {
-                    key: 'analytics', label: '📊 Thống kê NCC', children: (
+                    key: 'analytics', label: 'Thống kê NCC', children: (
                         <div>
                             {summary?.by_supplier?.length > 0 ? (
                                 <Table
@@ -349,9 +349,9 @@ const QCPage: React.FC = () => {
                         <Col xs={24} md={12}>
                             <Form.Item name="type" label="Loại kiểm tra" rules={[{ required: true }]}>
                                 <Select options={[
-                                    { value: 'OUTSOURCING', label: '🏭 Hàng gia công' },
-                                    { value: 'INCOMING', label: '📦 NPL nhập kho' },
-                                    { value: 'FINAL', label: '✅ Thành phẩm' }
+                                    { value: 'OUTSOURCING', label: 'Hàng gia công' },
+                                    { value: 'INCOMING', label: 'NPL nhập kho' },
+                                    { value: 'FINAL', label: 'Thành phẩm' }
                                 ]} />
                             </Form.Item>
                         </Col>
@@ -434,12 +434,12 @@ const QCPage: React.FC = () => {
                 footer={[
                     <Button key="close" onClick={() => setIsDetailOpen(false)}>Đóng</Button>,
                     currentQC?.status === 'PENDING' && (
-                        <Button key="start" type="primary" onClick={() => handleStartInspection(currentQC.id)}>🔍 Bắt đầu Kiểm Tra</Button>
+                        <Button key="start" type="primary" onClick={() => handleStartInspection(currentQC.id)} icon={<SearchOutlined />}>Bắt đầu Kiểm Tra</Button>
                     ),
                     currentQC?.status === 'IN_PROGRESS' && (
                         <>
                             <Button key="defect" icon={<BugOutlined />} onClick={() => setIsDefectModalOpen(true)}>+ Thêm Lỗi</Button>
-                            <Button key="complete" type="primary" style={{ background: '#52c41a', borderColor: '#52c41a' }} onClick={() => { completeForm.setFieldsValue({ inspected_quantity: currentQC.total_quantity, passed_quantity: currentQC.total_quantity - currentQC.defect_quantity }); setIsCompleteOpen(true); }}>✅ Hoàn thành</Button>
+                            <Button key="complete" type="primary" style={{ background: '#52c41a', borderColor: '#52c41a' }} onClick={() => { completeForm.setFieldsValue({ inspected_quantity: currentQC.total_quantity, passed_quantity: currentQC.total_quantity - currentQC.defect_quantity }); setIsCompleteOpen(true); }} icon={<CheckCircleOutlined />}>Hoàn thành</Button>
                         </>
                     )
                 ]}
@@ -540,9 +540,9 @@ const QCPage: React.FC = () => {
                         <Col xs={24} md={12}>
                             <Form.Item name="severity" label="Mức độ" initialValue="MINOR">
                                 <Select options={[
-                                    { value: 'MINOR', label: '🟡 Nhẹ' },
-                                    { value: 'MAJOR', label: '🟠 Nặng' },
-                                    { value: 'CRITICAL', label: '🔴 Nghiêm trọng' }
+                                    { value: 'MINOR', label: <><ExclamationCircleOutlined style={{ color: "#d4b106" }} /> Nhẹ</> },
+                                    { value: 'MAJOR', label: <><ExclamationCircleOutlined style={{ color: "#d46b08" }} /> Nặng</> },
+                                    { value: 'CRITICAL', label: <><WarningOutlined style={{ color: "#cf1322" }} /> Nghiêm trọng</> }
                                 ]} />
                             </Form.Item>
                         </Col>

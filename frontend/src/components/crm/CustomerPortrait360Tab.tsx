@@ -147,19 +147,19 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
     const templateMenuItems: MenuProps['items'] = [
         {
             key: '1',
-            label: '🛒 Mẫu 1: Thói quen & Hành vi Đặt hàng',
+            label: 'Mẫu 1: Thói quen & Hành vi Đặt hàng',
             icon: <ShoppingCartOutlined style={{ color: '#272F72' }} />,
             onClick: () => setNotes(prev => (prev ? prev + '<hr/>' + NOTE_TEMPLATES.BUYING_BEHAVIOR : NOTE_TEMPLATES.BUYING_BEHAVIOR))
         },
         {
             key: '2',
-            label: '🏭 Mẫu 2: Tiêu chuẩn Kỹ thuật & Gia công SX',
+            label: 'Mẫu 2: Tiêu chuẩn Kỹ thuật & Gia công SX',
             icon: <ToolOutlined style={{ color: '#722ed1' }} />,
             onClick: () => setNotes(prev => (prev ? prev + '<hr/>' + NOTE_TEMPLATES.PRODUCTION_STANDARDS : NOTE_TEMPLATES.PRODUCTION_STANDARDS))
         },
         {
             key: '3',
-            label: '🚚 Mẫu 3: Quy định Giao nhận & Công nợ',
+            label: 'Mẫu 3: Quy định Giao nhận & Công nợ',
             icon: <DollarOutlined style={{ color: '#52c41a' }} />,
             onClick: () => setNotes(prev => (prev ? prev + '<hr/>' + NOTE_TEMPLATES.DELIVERY_PAYMENT : NOTE_TEMPLATES.DELIVERY_PAYMENT))
         },
@@ -168,7 +168,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
         },
         {
             key: 'all',
-            label: '📋 Chèn đầy đủ trọn bộ Mẫu 360°',
+            label: 'Chèn đầy đủ trọn bộ Mẫu 360°',
             icon: <FileAddOutlined style={{ color: '#fa8c16' }} />,
             onClick: () => {
                 const fullTemplate = `${NOTE_TEMPLATES.BUYING_BEHAVIOR}<hr/>${NOTE_TEMPLATES.PRODUCTION_STANDARDS}<hr/>${NOTE_TEMPLATES.DELIVERY_PAYMENT}`;
@@ -352,7 +352,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                         <Col xs={24} sm={12} md={4}>
                             <div style={{ textAlign: 'right' }}>
                                 <Tag color={summary.win_rate >= 50 ? 'green' : 'orange'} style={{ fontSize: 12, padding: '3px 8px', borderRadius: 12 }}>
-                                    🎯 Chốt: {summary.win_rate}%
+                                    Chốt: {summary.win_rate}%
                                 </Tag>
                             </div>
                         </Col>
@@ -459,14 +459,14 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                             borderColor: '#722ed1'
                                         }}
                                     >
-                                        {aiSummary ? 'Tái tạo AI 360°' : '⚡ AI Phân tích 360°'}
+                                        {aiSummary ? 'Tái tạo AI 360°' : 'AI Phân tích 360°'}
                                     </Button>
                                 </Space>
                             }
                         >
                             <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <Text style={{ fontSize: 11, color: '#722ed1' }}>
-                                    ✨ Tự động tổng hợp và đánh giá thông minh từ tất cả Báo giá, Đơn hàng, Lệnh sản xuất và CRM.
+                                    Tự động tổng hợp và đánh giá thông minh từ tất cả Báo giá, Đơn hàng, Lệnh sản xuất và CRM.
                                 </Text>
                                 {aiGeneratedAt && (
                                     <Tag color="purple" style={{ fontSize: 10, marginRight: 0 }}>
@@ -489,7 +489,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                     <div style={{ textAlign: 'center', padding: '60px 20px' }}>
                                         <Spin size="large" />
                                         <div style={{ marginTop: 16, color: '#722ed1', fontWeight: 600, fontSize: 14 }}>
-                                            🤖 AI đang quét toàn bộ dữ liệu BG, SO, PFO & phân tích chân dung...
+                                            <RobotOutlined /> AI đang quét toàn bộ dữ liệu BG, SO, PFO & phân tích chân dung...
                                         </div>
                                         <div style={{ marginTop: 6, fontSize: 12, color: '#8c8c8c' }}>
                                             Vui lòng chờ trong giây lát để hệ thống tạo báo cáo 360° chuyên sâu.
@@ -508,7 +508,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                             Chưa có bản tổng hợp AI 360°
                                         </Title>
                                         <Paragraph style={{ color: '#595959', fontSize: 12, maxWidth: 360, margin: '0 auto 16px auto' }}>
-                                            Nhấn nút <strong>"⚡ AI Phân tích 360°"</strong> ở góc phải để AI tổng hợp tự động hành vi mua sắm, hiệu quả báo giá, rủi ro sản xuất và gợi ý chiến lược chăm sóc khách hàng.
+                                            Nhấn nút <strong>"AI Phân tích 360°"</strong> ở góc phải để AI tổng hợp tự động hành vi mua sắm, hiệu quả báo giá, rủi ro sản xuất và gợi ý chiến lược chăm sóc khách hàng.
                                         </Paragraph>
                                         <Button
                                             type="primary"
@@ -528,10 +528,10 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                         {/* FAST DATA PREVIEW CARDS */}
                                         <Divider style={{ margin: '20px 0 14px 0', fontSize: 11, color: '#bfbfbf' }}>Dữ liệu sẵn có trong hệ thống</Divider>
                                         <div style={{ textAlign: 'left', background: '#fafafa', padding: 10, borderRadius: 6, fontSize: 12, color: '#595959' }}>
-                                            <div>📄 <strong>{summary.total_quotations}</strong> Báo giá đã tạo</div>
-                                            <div>📦 <strong>{summary.total_orders}</strong> Đơn hàng SO đã chốt ({formatMoney(summary.total_revenue)} đ)</div>
-                                            <div>🏭 <strong>{summary.pfo_summary?.total || 0}</strong> Lệnh sản xuất PFO</div>
-                                            <div>💬 <strong>{data?.comments?.length || 0}</strong> Lượt trao đổi chăm sóc</div>
+                                            <div><strong>{summary.total_quotations}</strong> Báo giá đã tạo</div>
+                                            <div><strong>{summary.total_orders}</strong> Đơn hàng SO đã chốt ({formatMoney(summary.total_revenue)} đ)</div>
+                                            <div><strong>{summary.pfo_summary?.total || 0}</strong> Lệnh sản xuất PFO</div>
+                                            <div><strong>{data?.comments?.length || 0}</strong> Lượt trao đổi chăm sóc</div>
                                         </div>
                                     </div>
                                 )}

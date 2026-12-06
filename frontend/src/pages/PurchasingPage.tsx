@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Tag, Button, Card, Tabs, Space, Tooltip, Popconfirm, message, Modal, Descriptions, Divider, Input, Statistic, Row, Col, InputNumber, Select, DatePicker, Form, Alert, AutoComplete, Checkbox } from 'antd';
-import { ReloadOutlined, EyeOutlined, DeleteOutlined, SendOutlined, CheckCircleOutlined, ShopOutlined, ScissorOutlined, PrinterOutlined, SearchOutlined, DollarOutlined, CarOutlined, LinkOutlined, ImportOutlined, FileExcelOutlined, RollbackOutlined } from '@ant-design/icons';
+import { ReloadOutlined, EyeOutlined, DeleteOutlined, SendOutlined, CheckCircleOutlined, ShopOutlined, ScissorOutlined, PrinterOutlined, SearchOutlined, DollarOutlined, CarOutlined, LinkOutlined, ImportOutlined, FileExcelOutlined, RollbackOutlined, ClockCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
@@ -1232,7 +1232,7 @@ const PurchasingPage: React.FC = () => {
                 width={1200}
                 style={{ top: 20 }}
                 footer={[
-                    <Button key="portal" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/po/${currentPO?.uuid}`); message.success('Đã copy link Portal NCC!'); }}>🔗 Copy Link Portal</Button>,
+                    <Button key="portal" icon={<LinkOutlined />} onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/portal/po/${currentPO?.uuid}`); message.success('Đã copy link Portal NCC!'); }}>Copy Link Portal</Button>,
                     <Button key="print" icon={<PrinterOutlined />} onClick={() => setIsPrintModalOpen(true)}>In PO</Button>,
                     <Button key="export" icon={<FileExcelOutlined />} onClick={() => exportPOToExcel(currentPO, editingItems, packingList)} style={{ backgroundColor: '#107c41', color: 'white' }}>Xuất Excel</Button>,
                     canCreateReceipt && (
@@ -1290,10 +1290,10 @@ const PurchasingPage: React.FC = () => {
                                 { value: 'SENT', label: 'Đã gửi NCC' },
                                 { value: 'CONFIRMED', label: 'NCC xác nhận' },
                                 { value: 'ORDERED', label: 'Đã đặt hàng' },
-                                { value: 'PARTIAL_DELIVERED', label: '⚡ Giao 1 phần' },
-                                { value: 'DELIVERED', label: '✅ Đã giao đủ' },
-                                { value: 'COMPLETED', label: '💰 Đã thanh toán' },
-                                { value: 'CANCELLED', label: '❌ Đã hủy' },
+                                { value: 'PARTIAL_DELIVERED', label: <><ClockCircleOutlined /> Giao 1 phần</> },
+                                { value: 'DELIVERED', label: <><CheckCircleOutlined /> Đã giao đủ</> },
+                                { value: 'COMPLETED', label: <><DollarOutlined /> Đã thanh toán</> },
+                                { value: 'CANCELLED', label: <><CloseCircleOutlined /> Đã hủy</> },
                             ]}
                         />
                     </Descriptions.Item>
@@ -2149,7 +2149,7 @@ const PurchasingPage: React.FC = () => {
                         key: 'btp_tab',
                         label: (
                             <span>
-                                🧩 Bán thành phẩm
+                                Bán thành phẩm
                                 {Array.isArray(currentPO?.semi_finished_products) && currentPO.semi_finished_products.length > 0 && (
                                     <Tag color="purple" style={{ marginLeft: 6 }}>
                                         {currentPO.semi_finished_products.length}
@@ -2176,7 +2176,7 @@ const PurchasingPage: React.FC = () => {
                         key: 'payment_history_tab',
                         label: (
                             <span>
-                                💰 Lịch sử thanh toán
+                                Lịch sử thanh toán
                                 {Number(currentPO?.paid_amount || 0) > 0 && (
                                     <Tag color="green" style={{ marginLeft: 6 }}>
                                         {Number(currentPO.paid_amount).toLocaleString()} ₫

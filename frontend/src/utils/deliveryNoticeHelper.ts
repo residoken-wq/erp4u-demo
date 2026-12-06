@@ -32,7 +32,7 @@ export const PLACEHOLDER_GUIDE = [
     { key: '{DELIVERY_CODE}', label: 'Mã phiếu xuất kho', example: 'PXK-260101-001' },
     { key: '{ORDER_CODE}', label: 'Mã đơn hàng', example: 'DH-2601-0001' },
     { key: '{ITEMS_LIST}', label: 'Danh sách sản phẩm xuất (SL giao/SL đặt)', example: '• Bộ sản phẩm Mẫu A: 50/50 Bộ' },
-    { key: '{BACKLOG_NOTE}', label: 'Ghi chú giao bù nếu giao thiếu', example: '➡️ Đã giao đủ số lượng' },
+    { key: '{BACKLOG_NOTE}', label: 'Ghi chú giao bù nếu giao thiếu', example: 'Đã giao đủ số lượng' },
     { key: '{ORDER_TOTAL}', label: 'Tổng giá trị đơn hàng', example: '10,000,000' },
     { key: '{PAID_AMOUNT}', label: 'Số tiền đã tạm ứng', example: '5,000,000' },
     { key: '{REMAINING_AMOUNT}', label: 'Số tiền hàng còn lại', example: '5,000,000' },

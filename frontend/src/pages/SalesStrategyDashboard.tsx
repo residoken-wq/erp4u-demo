@@ -241,8 +241,8 @@ const SalesStrategyDashboard: React.FC = () => {
                 style={{ borderRadius: 16, marginBottom: 24 }}
                 extra={
                     <Space>
-                        <Tag color="red">🔴 QUALIFIED &gt; 3 ngày</Tag>
-                        <Tag color="orange">🟠 SAMPLE &gt; 5 ngày</Tag>
+                        <Tag color="red">QUALIFIED &gt; 3 ngày</Tag>
+                        <Tag color="orange">SAMPLE &gt; 5 ngày</Tag>
                     </Space>
                 }
             >
@@ -286,17 +286,17 @@ const SalesStrategyDashboard: React.FC = () => {
                                     title={<span style={{ fontWeight: 700 }}>{rep.userName}</span>}
                                 >
                                     <div style={{ marginBottom: 12 }}>
-                                        <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>💰 Doanh số</div>
+                                        <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>Doanh số</div>
                                         <Progress percent={revPct} strokeColor={revPct >= 80 ? '#10b981' : '#f59e0b'} size="small" />
                                         <div style={{ fontSize: 11, color: '#888' }}>{fmtVND(rep.actualRevenue)} / {rep.hasTarget ? fmtVND(rep.targetRevenue) : 'Chưa đặt'}</div>
                                     </div>
                                     <div style={{ marginBottom: 12 }}>
-                                        <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>🎯 Lead mới</div>
+                                        <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>Lead mới</div>
                                         <Progress percent={leadPct} strokeColor="#3b82f6" size="small" />
                                         <div style={{ fontSize: 11, color: '#888' }}>{rep.newLeads} / {rep.hasTarget ? rep.targetLeads : 'Chưa đặt'}</div>
                                     </div>
                                     <div>
-                                        <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>📞 Hoạt động</div>
+                                        <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>Hoạt động</div>
                                         <Progress percent={actPct} strokeColor="#8b5cf6" size="small" />
                                         <div style={{ fontSize: 11, color: '#888' }}>{rep.activities} / {rep.hasTarget ? rep.targetActivities : 'Chưa đặt'}</div>
                                     </div>
@@ -447,9 +447,9 @@ const SalesStrategyDashboard: React.FC = () => {
         const leads = data?.highValueLeads || [];
 
         const priorityConfig: Record<string, { color: string; label: string }> = {
-            HOT: { color: '#ef4444', label: '🔥 HOT' },
-            WARM: { color: '#f59e0b', label: '⚡ WARM' },
-            NORMAL: { color: '#64748b', label: '💎 NORMAL' },
+            HOT: { color: '#ef4444', label: 'HOT' },
+            WARM: { color: '#f59e0b', label: 'WARM' },
+            NORMAL: { color: '#64748b', label: 'NORMAL' },
         };
 
         const columns = [
@@ -502,7 +502,7 @@ const SalesStrategyDashboard: React.FC = () => {
                 style={{ borderRadius: 16, marginBottom: 24, border: '2px solid #fef3c7' }}
                 extra={
                     <Space>
-                        {hotCount > 0 && <Tag color="red" style={{ fontWeight: 600 }}>🔥 {hotCount} HOT</Tag>}
+                        {hotCount > 0 && <Tag color="red" style={{ fontWeight: 600 }}>{hotCount} HOT</Tag>}
                         <span style={{ fontSize: 12, color: '#888' }}>Top {leads.length} leads</span>
                     </Space>
                 }
@@ -553,7 +553,7 @@ const SalesStrategyDashboard: React.FC = () => {
                 alignItems: 'center', marginBottom: 20, gap: 12
             }}>
                 <h2 style={{ margin: 0, fontSize: isMobile ? 18 : 24, fontWeight: 700 }}>
-                    📊 Sales Strategy Dashboard
+                    Sales Strategy Dashboard
                 </h2>
                 <Space wrap size={isMobile ? 'small' : 'middle'}>
                     <RangePicker

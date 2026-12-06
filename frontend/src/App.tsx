@@ -325,10 +325,10 @@ const AppShell: React.FC<AppShellProps> = ({
             if (isRouteEnabled('/orders')) salesChildren.push(getItem(<Link to="/orders">Đơn Hàng (SO)</Link>, 'crm_order')); // <--- MỚI: Menu Đơn hàng
             if (isRouteEnabled('/customers')) salesChildren.push(getItem(<Link to="/customers">Danh sách Khách hàng</Link>, 'cust'));
             if (isRouteEnabled('/sales/pricelist')) salesChildren.push(getItem(<Link to="/sales/pricelist">Bảng giá (Price List)</Link>, 'pl_page'));
-            if (isRouteEnabled('/sales/strategy')) salesChildren.push(getItem(<Link to="/sales/strategy">📊 Chiến lược Sales</Link>, 'sales_strategy'));
-            if (isRouteEnabled('/sales/bod')) salesChildren.push(getItem(<Link to="/sales/bod">🏫 BOD Dashboard</Link>, 'sales_bod'));
+            if (isRouteEnabled('/sales/strategy')) salesChildren.push(getItem(<Link to="/sales/strategy">Chiến lược Sales</Link>, 'sales_strategy'));
+            if (isRouteEnabled('/sales/bod')) salesChildren.push(getItem(<Link to="/sales/bod">BOD Dashboard</Link>, 'sales_bod'));
             if (isRouteEnabled('/sales/bod-follow-up')) salesChildren.push(getItem(<Link to="/sales/bod-follow-up">BOD Follow Up</Link>, 'bod_followup'));
-            if (isRouteEnabled('/sales/promotions')) salesChildren.push(getItem(<Link to="/sales/promotions">🎁 Khuyến mãi</Link>, 'promotions'));
+            if (isRouteEnabled('/sales/promotions')) salesChildren.push(getItem(<Link to="/sales/promotions">Khuyến mãi</Link>, 'promotions'));
             if (salesChildren.length > 0) {
                 items.push(getItem('Bán hàng (CRM)', 'sub2', <TeamOutlined />, salesChildren));
             }
@@ -360,8 +360,8 @@ const AppShell: React.FC<AppShellProps> = ({
         if (hasPerm('PRODUCTION')) {
             if (isRouteEnabled('/routes')) prodChildren.push(getItem(<Link to="/routes">Định nghĩa Quy trình</Link>, 'route'));
             if (isRouteEnabled('/processes')) prodChildren.push(getItem(<Link to="/processes">DM Công Đoạn</Link>, 'proc_list'));
-            if (isRouteEnabled('/qc')) prodChildren.push(getItem(<Link to="/qc">🔬 Kiểm Tra Chất Lượng</Link>, 'qc_page'));
-            if (isRouteEnabled('/production-dashboard')) prodChildren.push(getItem(<Link to="/production-dashboard">📊 Dashboard Sản xuất</Link>, 'prod_dashboard'));
+            if (isRouteEnabled('/qc')) prodChildren.push(getItem(<Link to="/qc">Kiểm Tra Chất Lượng</Link>, 'qc_page'));
+            if (isRouteEnabled('/production-dashboard')) prodChildren.push(getItem(<Link to="/production-dashboard">Dashboard Sản xuất</Link>, 'prod_dashboard'));
         }
         if (prodChildren.length > 0) {
             items.push(getItem('Sản xuất (MRP)', '9', <DesktopOutlined />, prodChildren));
@@ -446,7 +446,7 @@ const AppShell: React.FC<AppShellProps> = ({
 
             if (hasPermission(currentUser, 'SYSTEM', 'view')) {
                 systemChildren.push(
-                    getItem(<Link to="/system/rbac">🛡️ Nhật ký RBAC</Link>, 'sys_rbac', <SafetyCertificateOutlined />)
+                    getItem(<Link to="/system/rbac">Nhật ký RBAC</Link>, 'sys_rbac', <SafetyCertificateOutlined />)
                 );
             }
 

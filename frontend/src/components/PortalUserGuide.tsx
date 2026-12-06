@@ -1,3 +1,4 @@
+import { EyeOutlined, RedoOutlined, ShoppingCartOutlined } from '@ant-design/icons';
 import React, { useState } from 'react';
 
 const PortalUserGuide: React.FC = () => {
@@ -10,14 +11,13 @@ const PortalUserGuide: React.FC = () => {
     const guides = [
         {
             title: '1. Cách theo dõi đơn hàng',
-            icon: '📍',
             content: (
                 <div>
                     <p style={S.text}>Để theo dõi tiến độ đơn hàng của bạn:</p>
                     <ul style={S.list}>
                         <li>Kéo xuống phần <strong>Lịch Sử Đơn Hàng</strong>.</li>
                         <li>Tìm đơn hàng bạn muốn kiểm tra.</li>
-                        <li>Nhấn vào nút <button style={S.fakeBtn}>👁 Theo dõi</button> ở góc dưới bên phải của đơn hàng đó.</li>
+                        <li>Nhấn vào nút <button style={S.fakeBtn}><EyeOutlined /> Theo dõi</button> ở góc dưới bên phải của đơn hàng đó.</li>
                         <li>Một tiến trình (Timeline) sẽ hiện ra cho biết đơn hàng đang ở bước nào (Tạo đơn, Sản xuất, Giao hàng...).</li>
                     </ul>
                 </div>
@@ -25,12 +25,11 @@ const PortalUserGuide: React.FC = () => {
         },
         {
             title: '2. Cách đặt lại đơn hàng cũ',
-            icon: '🔁',
             content: (
                 <div>
                     <p style={S.text}>Nếu bạn muốn đặt lại một đơn hàng đã từng đặt:</p>
                     <ul style={S.list}>
-                        <li>Trong phần <strong>Lịch Sử Đơn Hàng</strong>, nhấn vào nút <button style={{...S.fakeBtn, ...S.fakeBtnPrimary}}>🔁 Đặt lại</button>.</li>
+                        <li>Trong phần <strong>Lịch Sử Đơn Hàng</strong>, nhấn vào nút <button style={{...S.fakeBtn, ...S.fakeBtnPrimary}}><RedoOutlined /> Đặt lại</button>.</li>
                         <li>Một cửa sổ sẽ hiện lên chứa danh sách các sản phẩm của đơn hàng cũ.</li>
                         <li>Bạn có thể tăng/giảm số lượng cho từng sản phẩm.</li>
                         <li>Nếu muốn đặt số lượng <strong>ít hơn</strong> đơn cũ, hãy tick vào ô "Cho phép đặt số lượng ít hơn" và bắt buộc phải điền <strong>Ghi chú</strong> (Ví dụ: "chỉ cần 5 cái màu đỏ").</li>
@@ -41,13 +40,12 @@ const PortalUserGuide: React.FC = () => {
         },
         {
             title: '3. Cách đặt hàng theo chương trình khuyến mãi (Promotion)',
-            icon: '🎁',
             content: (
                 <div>
                     <p style={S.text}>Để nhận các ưu đãi đặc biệt dành riêng cho bạn:</p>
                     <ul style={S.list}>
                         <li>Kéo lên phần <strong>Ưu Đãi Dành Cho Bạn</strong> (hiển thị khi có khuyến mãi).</li>
-                        <li>Nhấn vào nút <button style={{...S.fakeBtn, ...S.fakeBtnPrimary}}>🛒 Xem & Đặt hàng</button> tại chương trình khuyến mãi mong muốn.</li>
+                        <li>Nhấn vào nút <button style={{...S.fakeBtn, ...S.fakeBtnPrimary}}><ShoppingCartOutlined /> Xem & Đặt hàng</button> tại chương trình khuyến mãi mong muốn.</li>
                         <li>Chọn số lượng cho các sản phẩm nằm trong chương trình khuyến mãi.</li>
                         <li>Hệ thống sẽ tự động tính toán số tiền được giảm giá ở phần <strong>Tạm tính</strong>.</li>
                         <li>Nhấn <strong>Tạo Báo Giá Từ Ưu Đãi</strong> để gửi yêu cầu cho Sales xử lý.</li>
@@ -62,7 +60,6 @@ const PortalUserGuide: React.FC = () => {
             <div style={S.card}>
                 <div style={S.header}>
                     <div style={S.headerTitle}>
-                        <span style={S.headerIcon}>📚</span>
                         <h2 style={S.title}>Hướng dẫn sử dụng nhanh</h2>
                     </div>
                     <p style={S.subtitle}>Cách thao tác các tính năng chính trên Cổng Đối Tác B2B</p>
@@ -82,7 +79,6 @@ const PortalUserGuide: React.FC = () => {
                                     onClick={() => toggle(index)}
                                 >
                                     <div style={S.itemTitle}>
-                                        <span style={S.itemIcon}>{guide.icon}</span>
                                         <span style={{
                                             fontWeight: isExpanded ? 700 : 600,
                                             color: isExpanded ? '#272F72' : '#333'
@@ -130,9 +126,6 @@ const S: Record<string, React.CSSProperties> = {
         gap: 12,
         marginBottom: 4,
     },
-    headerIcon: {
-        fontSize: 24,
-    },
     title: {
         fontSize: 18,
         fontWeight: 800,
@@ -173,9 +166,6 @@ const S: Record<string, React.CSSProperties> = {
         alignItems: 'center',
         gap: 12,
         fontSize: 15,
-    },
-    itemIcon: {
-        fontSize: 18,
     },
     chevron: {
         fontSize: 12,
