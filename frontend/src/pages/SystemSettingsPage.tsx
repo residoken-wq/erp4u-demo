@@ -12,7 +12,7 @@ import {
     QrcodeOutlined, BgColorsOutlined, CheckCircleOutlined, ReloadOutlined, 
     SafetyCertificateOutlined, EyeOutlined, ProjectOutlined, DollarOutlined,
     GlobalOutlined, BankOutlined, PhoneOutlined, PictureOutlined, CarOutlined, ThunderboltOutlined,
-    SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined
+    SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined, WarningOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
 import { getVietQRBankCode } from '../utils/vietqr';
@@ -102,7 +102,6 @@ const SystemSettingsPage: React.FC = () => {
             >
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                        <span style={{ fontSize: 28 }}>⚙️</span>
                         <h1 style={{ color: '#fff', margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: -0.5 }}>
                             Cài Đặt Hệ Thống & Quản Lý Mẫu In
                         </h1>
@@ -346,7 +345,7 @@ const CompanyConfigTab: React.FC = () => {
     return (
         <div>
             <div style={{ marginBottom: 20 }}>
-                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: '#1a1a1a' }}>🏢 Hồ Sơ Doanh Nghiệp & Tài Khoản Ngân Hàng</h3>
+                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: '#1a1a1a' }}>Hồ Sơ Doanh Nghiệp & Tài Khoản Ngân Hàng</h3>
                 <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
                     Thông tin này sẽ tự động xuất hiện trên tất cả các Báo giá, Xác nhận đơn hàng, Hợp đồng kinh tế và Mã VietQR thanh toán.
                 </p>
@@ -395,7 +394,7 @@ const CompanyConfigTab: React.FC = () => {
                             </Row>
                         </Card>
 
-                        <Card title="🏦 Tài Khoản Ngân Hàng Nhận Chuyển Khoản (VietQR)" size="small" bordered style={{ marginBottom: 20, borderRadius: 8 }}>
+                        <Card title="Tài Khoản Ngân Hàng Nhận Chuyển Khoản (VietQR)" size="small" bordered style={{ marginBottom: 20, borderRadius: 8 }}>
                             <Row gutter={16}>
                                 <Col span={12}>
                                     <Form.Item name="COMPANY_BANK_NAME" label="Tên Ngân Hàng (Kèm Chi nhánh)">
@@ -603,7 +602,7 @@ const PrintBrandingTab: React.FC = () => {
     return (
         <div>
             <div style={{ marginBottom: 20 }}>
-                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: '#1a1a1a' }}>🖨️ Quản Lý Mẫu In & Nhận Diện Thương Hiệu Portal</h3>
+                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: '#1a1a1a' }}>Quản Lý Mẫu In & Nhận Diện Thương Hiệu Portal</h3>
                 <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
                     Upload banner header, con dấu chữ ký, watermark và tùy biến màu sắc áp dụng cho toàn bộ các mẫu in trong trang <b>Portal Báo Giá / Đơn Hàng</b>.
                 </p>
@@ -620,7 +619,7 @@ const PrintBrandingTab: React.FC = () => {
                     >
                         <p style={{ fontSize: 12, color: '#666', marginBottom: 12 }}>
                             Ảnh banner hiển thị trên đầu bản in A4 và giao diện Portal Báo giá khách hàng.
-                            <br />📐 <i>Kích thước khuyến nghị: <b>1200 x 240 px</b> (Tỷ lệ 5:1, nền trong suốt hoặc trắng).</i>
+                            <br /><i>Kích thước khuyến nghị: <b>1200 x 240 px</b> (Tỷ lệ 5:1, nền trong suốt hoặc trắng).</i>
                         </p>
 
                         <div style={{ 
@@ -670,7 +669,7 @@ const PrintBrandingTab: React.FC = () => {
                     >
                         <p style={{ fontSize: 12, color: '#666', marginBottom: 12 }}>
                             Con dấu đỏ & chữ ký số tự động xuất hiện tại ô "Đại diện bên bán" trên bản in và Hợp đồng.
-                            <br />📐 <i>Khuyến nghị: File ảnh <b>PNG trong suốt</b> (kích thước khoảng 400 x 300 px).</i>
+                            <br /><i>Khuyến nghị: File ảnh <b>PNG trong suốt</b> (kích thước khoảng 400 x 300 px).</i>
                         </p>
 
                         <div style={{ 
@@ -723,7 +722,7 @@ const PrintBrandingTab: React.FC = () => {
                     >
                         <p style={{ fontSize: 12, color: '#666', marginBottom: 12 }}>
                             Hình ảnh / Logo mờ bảo mật hiển thị lặp lại trên nền Portal Báo giá khách hàng.
-                            <br />📐 <i>Khuyến nghị: Logo dạng <b>PNG mờ nhẹ</b> (kích thước 200 x 200 px).</i>
+                            <br /><i>Khuyến nghị: Logo dạng <b>PNG mờ nhẹ</b> (kích thước 200 x 200 px).</i>
                         </p>
 
                         <div style={{ 
@@ -839,7 +838,7 @@ const PrintBrandingTab: React.FC = () => {
             {/* 5. CÁC MẪU IN PORTAL ĐƯỢC TÍCH HỢP */}
             <Divider style={{ margin: '32px 0 24px 0' }} orientation="left">
                 <span style={{ fontSize: 15, fontWeight: 700, color: '#0050b3' }}>
-                    📑 Danh Sách 4 Mẫu In Chuẩn Trong Portal Báo Giá / Đơn Hàng
+                    Danh Sách 4 Mẫu In Chuẩn Trong Portal Báo Giá / Đơn Hàng
                 </span>
             </Divider>
 
@@ -849,29 +848,25 @@ const PrintBrandingTab: React.FC = () => {
                         title: '1. Mẫu Công Ty B2B (Standard A4)',
                         badge: 'Mặc định',
                         badgeColor: 'blue',
-                        desc: 'Mẫu in A4 đầy đủ thông tin pháp lý bên bán & mua, bảng chi tiết sản phẩm kèm ảnh, giá sỉ bậc thang, tổng tiền, thuế VAT, tài khoản VietQR và 2 chữ ký.',
-                        icon: '🏢'
+                        desc: 'Mẫu in A4 đầy đủ thông tin pháp lý bên bán & mua, bảng chi tiết sản phẩm kèm ảnh, giá sỉ bậc thang, tổng tiền, thuế VAT, tài khoản VietQR và 2 chữ ký.'
                     },
                     {
                         title: '2. Mẫu B2B Không Tổng Tiền (No Total)',
                         badge: 'Xưởng SX / Bàn giao',
                         badgeColor: 'orange',
-                        desc: 'Mẫu in A4 lược bỏ hoàn toàn phần đơn giá và tổng số tiền thanh toán. Phù hợp bàn giao nội bộ xưởng may, kiểm đếm hàng hoặc gửi thợ gia công.',
-                        icon: '📋'
+                        desc: 'Mẫu in A4 lược bỏ hoàn toàn phần đơn giá và tổng số tiền thanh toán. Phù hợp bàn giao nội bộ xưởng may, kiểm đếm hàng hoặc gửi thợ gia công.'
                     },
                     {
                         title: '3. Mẫu Khách Lẻ Rút Gọn (Retail A4)',
                         badge: 'Khách Lẻ',
                         badgeColor: 'green',
-                        desc: 'Lược bỏ khung thông tin pháp nhân phức tạp, tập trung thể hiện danh sách sản phẩm, địa chỉ giao hàng và mã quét thanh toán nhanh chóng.',
-                        icon: '🛍️'
+                        desc: 'Lược bỏ khung thông tin pháp nhân phức tạp, tập trung thể hiện danh sách sản phẩm, địa chỉ giao hàng và mã quét thanh toán nhanh chóng.'
                     },
                     {
                         title: '4. Mẫu Hóa Đơn Nhiệt POS (80mm)',
                         badge: 'Bill POS',
                         badgeColor: 'purple',
-                        desc: 'Mẫu bill dạng dọc in trực tiếp ra các dòng máy in nhiệt POS 80mm tại quầy bán lẻ, showroom trưng bày hoặc dán ngoài kiện hàng.',
-                        icon: '📠'
+                        desc: 'Mẫu bill dạng dọc in trực tiếp ra các dòng máy in nhiệt POS 80mm tại quầy bán lẻ, showroom trưng bày hoặc dán ngoài kiện hàng.'
                     }
                 ].map(item => (
                     <Col xs={24} sm={12} lg={6} key={item.title}>
@@ -881,7 +876,6 @@ const PrintBrandingTab: React.FC = () => {
                             style={{ height: '100%', borderRadius: 8, background: '#fafafa', border: '1px solid #e8e8e8' }}
                         >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                <span style={{ fontSize: 22 }}>{item.icon}</span>
                                 <Tag color={item.badgeColor}>{item.badge}</Tag>
                             </div>
                             <h4 style={{ margin: '0 0 6px 0', fontSize: 13, fontWeight: 700, color: '#1a1a1a' }}>{item.title}</h4>
@@ -984,7 +978,7 @@ const ContractTemplatesTab: React.FC = () => {
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <div>
-                    <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>📜 Danh Sách Mẫu Hợp Đồng Kinh Tế</h3>
+                    <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Danh Sách Mẫu Hợp Đồng Kinh Tế</h3>
                     <p style={{ color: '#888', margin: 0, fontSize: 13 }}>Soạn thảo và quản lý các biểu mẫu Hợp đồng nguyên tắc, Hợp đồng gia công, Đơn hàng B2B.</p>
                 </div>
                 <Space>
@@ -1023,7 +1017,7 @@ const ContractTemplatesTab: React.FC = () => {
                             </p>
                             <div style={{ maxHeight: 520, overflowY: 'auto', paddingRight: 4 }}>
                                 <Space size={[8, 12]} wrap direction="vertical" style={{ width: '100%' }}>
-                                    <div style={{ fontWeight: 600, fontSize: 11, color: '#999', textTransform: 'uppercase' }}>🔹 Khách hàng & Đơn hàng</div>
+                                    <div style={{ fontWeight: 600, fontSize: 11, color: '#999', textTransform: 'uppercase' }}>Khách hàng & Đơn hàng</div>
                                     {[
                                         { key: 'customer_name', desc: 'Tên Khách hàng' },
                                         { key: 'customer_address', desc: 'Địa chỉ Khách hàng' },
@@ -1049,7 +1043,7 @@ const ContractTemplatesTab: React.FC = () => {
                                         </div>
                                     ))}
 
-                                    <Divider style={{ margin: '8px 0' }} orientation="left" plain><span style={{fontSize: 11, color: '#aaa'}}>🔸 Bên Bán</span></Divider>
+                                    <Divider style={{ margin: '8px 0' }} orientation="left" plain><span style={{fontSize: 11, color: '#aaa'}}>Bên Bán</span></Divider>
                                     {[
                                         { key: 'seller_company_name', desc: 'Tên công ty' },
                                         { key: 'seller_address', desc: 'Địa chỉ' },
@@ -1140,7 +1134,7 @@ const TermsAndNotesTab: React.FC = () => {
     return (
         <div>
             <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>📋 Quản Lý Điều Khoản & Ghi Chú Mặc Định</h3>
+                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Quản Lý Điều Khoản & Ghi Chú Mặc Định</h3>
                 <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
                     Cấu hình các mẫu điều khoản thanh toán, giao hàng và ghi chú mặc định khi tạo mới Báo Giá hoặc Đơn Hàng.
                 </p>
@@ -1152,17 +1146,17 @@ const TermsAndNotesTab: React.FC = () => {
                 items={[
                     {
                         key: 'quote_terms',
-                        label: '📝 Điều Khoản Báo Giá (Quotes)',
+                        label: 'Điều Khoản Báo Giá (Quotes)',
                         children: <QuoteTermsSubTab />
                     },
                     {
                         key: 'order_terms',
-                        label: '📦 Điều Khoản Đơn Hàng (Orders)',
+                        label: 'Điều Khoản Đơn Hàng (Orders)',
                         children: <OrderTermsSubTab />
                     },
                     {
                         key: 'delivery_notice_terms',
-                        label: '🚚 Mẫu Thông Báo Giao Hàng',
+                        label: 'Mẫu Thông Báo Giao Hàng',
                         children: <DeliveryNoticeTemplatesTab />
                     }
                 ]}
@@ -1260,7 +1254,7 @@ const QuoteTermsSubTab: React.FC = () => {
 
     return (
         <div style={{ paddingTop: 8 }}>
-            <Card title="📝 Ghi chú mặc định (Note)" bordered={false} size="small" style={{ marginBottom: 16, background: '#fafafa' }}>
+            <Card title="Ghi chú mặc định (Note)" bordered={false} size="small" style={{ marginBottom: 16, background: '#fafafa' }}>
                 <div style={{ marginBottom: 8, fontSize: 12, color: '#888' }}>
                     Nội dung này sẽ hiển thị trong phần "Ghi chú từ người bán" trên Portal và bản in Báo giá.
                 </div>
@@ -1274,7 +1268,7 @@ const QuoteTermsSubTab: React.FC = () => {
             </Card>
 
             <Card 
-                title="📋 Danh sách Điều khoản Báo Giá" 
+                title="Danh sách Điều khoản Báo Giá"
                 bordered={false} 
                 size="small" 
                 style={{ marginBottom: 16, background: '#fafafa' }}
@@ -1400,7 +1394,7 @@ const OrderTermsSubTab: React.FC = () => {
 
     return (
         <div style={{ paddingTop: 8 }}>
-            <Card title="📝 Ghi chú mặc định Đơn Hàng" bordered={false} size="small" style={{ marginBottom: 16, background: '#fafafa' }}>
+            <Card title="Ghi chú mặc định Đơn Hàng" bordered={false} size="small" style={{ marginBottom: 16, background: '#fafafa' }}>
                 <div style={{ marginBottom: 8, fontSize: 12, color: '#888' }}>
                     Nội dung này sẽ hiển thị trong phần "Ghi chú từ người bán" trên bản in Xác nhận Đơn hàng.
                 </div>
@@ -1414,7 +1408,7 @@ const OrderTermsSubTab: React.FC = () => {
             </Card>
 
             <Card 
-                title="📋 Danh sách Điều khoản Đơn Hàng" 
+                title="Danh sách Điều khoản Đơn Hàng"
                 bordered={false} 
                 size="small" 
                 style={{ marginBottom: 16, background: '#fafafa' }}
@@ -1628,7 +1622,7 @@ const DeliveryNoticeTemplatesTab: React.FC = () => {
         <div style={{ paddingTop: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
                 <div>
-                    <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>🚚 Mẫu Thông Báo Giao Hàng (Delivery Notice)</h3>
+                    <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Mẫu Thông Báo Giao Hàng (Delivery Notice)</h3>
                     <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
                         Cấu hình các kịch bản thông báo giao nhận cho khách hàng B2B qua Zalo/SMS (áp dụng tự động khi nhân viên lập Phiếu Xuất Kho).
                     </p>
@@ -1655,7 +1649,7 @@ const DeliveryNoticeTemplatesTab: React.FC = () => {
             {/* Quick Placeholder reference tags */}
             <Card 
                 size="small" 
-                title={<span style={{ fontSize: 13, fontWeight: 600 }}>💡 Các biến tự động điền (Bấm vào thẻ để sao chép mã biến):</span>}
+                title={<span style={{ fontSize: 13, fontWeight: 600 }}>Các biến tự động điền (Bấm vào thẻ để sao chép mã biến):</span>}
                 style={{ marginBottom: 16, background: '#f8fafc', borderColor: '#e2e8f0' }}
             >
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -1751,7 +1745,7 @@ const EmailSettingsTab: React.FC = () => {
     return (
         <div>
             <div style={{ marginBottom: 16 }}>
-                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>✉️ Cấu Hình Máy Chủ Email & Mẫu Thư Tự Động</h3>
+                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Cấu Hình Máy Chủ Email & Mẫu Thư Tự Động</h3>
                 <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
                     Cấu hình tài khoản SMTP gửi mail và các biểu mẫu email gửi Báo Giá / Thông báo tiến độ cho khách hàng.
                 </p>
@@ -1763,12 +1757,12 @@ const EmailSettingsTab: React.FC = () => {
                 items={[
                     {
                         key: 'smtp_config',
-                        label: '⚙️ Cấu Hình Máy Chủ SMTP',
+                        label: 'Cấu Hình Máy Chủ SMTP',
                         children: <SmtpConfigSubTab />
                     },
                     {
                         key: 'email_templates',
-                        label: '📬 Mẫu Email Gửi Khách Hàng',
+                        label: 'Mẫu Email Gửi Khách Hàng',
                         children: <EmailTemplatesSubTab />
                     }
                 ]}
@@ -2037,9 +2031,9 @@ const GhtkConfigTab: React.FC = () => {
                 </div>
                 {currentConfig && (
                     currentConfig.isConfigured ? (
-                        <Tag color="green">✅ Đã kết nối API ({currentConfig.isSandbox ? 'Staging / Lab' : 'Production'})</Tag>
+                        <Tag color="green" icon={<CheckCircleOutlined />}>Đã kết nối API ({currentConfig.isSandbox ? 'Staging / Lab' : 'Production'})</Tag>
                     ) : (
-                        <Tag color="warning">⚠️ Chưa cấu hình Token (Chế độ Demo)</Tag>
+                        <Tag color="warning" icon={<WarningOutlined />}>Chưa cấu hình Token (Chế độ Demo)</Tag>
                     )
                 )}
             </div>
@@ -2090,8 +2084,8 @@ const GhtkConfigTab: React.FC = () => {
                         <Col span={6}>
                             <Form.Item name="GHTK_DEFAULT_PICK_OPTION" label="Hình thức gửi mặc định" initialValue="cod">
                                 <Radio.Group buttonStyle="solid" size="middle" style={{ width: '100%' }}>
-                                    <Radio.Button value="cod">🚚 Shipper lấy</Radio.Button>
-                                    <Radio.Button value="post">🏪 Gửi bưu cục</Radio.Button>
+                                    <Radio.Button value="cod">Shipper lấy</Radio.Button>
+                                    <Radio.Button value="post">Gửi bưu cục</Radio.Button>
                                 </Radio.Group>
                             </Form.Item>
                         </Col>
@@ -2233,14 +2227,13 @@ const LalamoveConfigTab: React.FC = () => {
         <Card title={
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 20 }}>🚚</span>
                     <span style={{ fontWeight: 700, color: '#eb6100' }}>Cấu hình Đối tác Vận chuyển Lalamove API (v3)</span>
                 </div>
                 {currentConfig && (
                     currentConfig.isConfigured ? (
-                        <Tag color="green">✅ Đã cấu hình ({currentConfig.isSandbox ? 'Sandbox Test' : 'Production Live'})</Tag>
+                        <Tag color="green" icon={<CheckCircleOutlined />}>Đã cấu hình ({currentConfig.isSandbox ? 'Sandbox Test' : 'Production Live'})</Tag>
                     ) : (
-                        <Tag color="warning">⚠️ Chưa cấu hình Key / Secret (Chế độ Demo)</Tag>
+                        <Tag color="warning" icon={<WarningOutlined />}>Chưa cấu hình Key / Secret (Chế độ Demo)</Tag>
                     )
                 )}
             </div>
@@ -2327,7 +2320,7 @@ const LalamoveConfigTab: React.FC = () => {
                     </Row>
 
                     <Divider orientation="left" style={{ margin: '12px 0 20px 0' }}>
-                        <span style={{ fontSize: 13, color: '#666' }}>📍 Điểm Bốc Hàng Mặc Định (Kho ERP4U)</span>
+                        <span style={{ fontSize: 13, color: '#666' }}>Điểm Bốc Hàng Mặc Định (Kho ERP4U)</span>
                     </Divider>
 
                     <Row gutter={16}>
@@ -2380,12 +2373,12 @@ const LalamoveConfigTab: React.FC = () => {
                                     <div>
                                         Khóa API của bạn bắt đầu bằng <b>pk_prod_</b> thuộc môi trường <b>Thực tế (Production)</b>, nhưng bạn đang chọn <b>Thử nghiệm (Sandbox)</b>.<br />
                                         Hệ thống Lalamove Sandbox sẽ trả về <b>lỗi 401 Unauthorized</b> do không tìm thấy khóa Production trên Sandbox.<br />
-                                        👉 <b>Cách xử lý:</b> Vui lòng bấm chọn ô <b>"Thực tế (Production)"</b> bên trên, sau đó bấm <b>"Lưu Cấu Hình Lalamove"</b> và bấm lại <b>"Kiểm Tra Kết Nối"</b>.
+                                        <b>Cách xử lý:</b> Vui lòng bấm chọn ô <b>"Thực tế (Production)"</b> bên trên, sau đó bấm <b>"Lưu Cấu Hình Lalamove"</b> và bấm lại <b>"Kiểm Tra Kết Nối"</b>.
                                     </div>
                                 ) : (
                                     <div>
                                         Khóa API của bạn bắt đầu bằng <b>pk_test_</b> thuộc môi trường <b>Thử nghiệm (Sandbox)</b>, nhưng bạn đang chọn <b>Thực tế (Production)</b>.<br />
-                                        👉 <b>Cách xử lý:</b> Vui lòng bấm chọn ô <b>"Thử nghiệm (Sandbox)"</b> bên trên.
+                                        <b>Cách xử lý:</b> Vui lòng bấm chọn ô <b>"Thử nghiệm (Sandbox)"</b> bên trên.
                                     </div>
                                 )
                             }
@@ -2440,7 +2433,6 @@ const ShippingCarriersTab: React.FC = () => {
                     key: 'lalamove',
                     label: (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: 16 }}>🚚</span>
                             <span>Lalamove API v3 (Hỏa Tốc & Xe Tải)</span>
                         </div>
                     ),
@@ -2545,7 +2537,7 @@ const OperationsConfigTab: React.FC = () => {
     return (
         <div>
             <div style={{ marginBottom: 20 }}>
-                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>⚙️ Cấu Hình Vận Hành & Dòng Tiền</h3>
+                <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Cấu Hình Vận Hành & Dòng Tiền</h3>
                 <p style={{ color: '#888', margin: 0, fontSize: 13 }}>
                     Thiết lập quy trình dự án tự động (SO Project Templates), ngưỡng cảnh báo quỹ và link tài nguyên Google Drive.
                 </p>
@@ -2555,15 +2547,15 @@ const OperationsConfigTab: React.FC = () => {
 
             <Divider style={{ margin: '24px 0' }} />
 
-            <Card title="💰 Cấu Hình Cảnh Báo Dòng Tiền" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+            <Card title="Cấu Hình Cảnh Báo Dòng Tiền" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
                 <NumberConfigItem label="Ngưỡng cảnh báo quỹ thấp (VNĐ)" configKey="CASH_FLOW_THRESHOLD" defaultValue={50000000} />
             </Card>
 
-            <Card title="🔄 Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+            <Card title="Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
                 <NumberConfigItem label="Thời hạn cho phép khách trả hàng (ngày)" configKey="SALES_RETURN_WINDOW_DAYS" defaultValue={30} unit="ngày" />
             </Card>
 
-            <Card title="📁 Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
+            <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
                 <LinkConfigItem label="Folder Ảnh Sản Phẩm (Google Drive)" configKey="SALES_SHARED_DRIVE_LINK" placeholder="https://drive.google.com/..." />
             </Card>
         </div>
@@ -2823,7 +2815,7 @@ const ApiKeysTab: React.FC = () => {
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <div>
-                    <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>🔑 Quản Lý API Keys Cho Bot & Tích Hợp</h3>
+                    <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Quản Lý API Keys Cho Bot & Tích Hợp</h3>
                     <p style={{ color: '#888', margin: 0, fontSize: 13 }}>Cấp phát và thu hồi API Token cho các trợ lý ảo (AI Agent), Bot báo cáo tự động và dịch vụ bên thứ 3.</p>
                 </div>
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => { setGeneratedKey(null); form.resetFields(); setModalOpen(true); }}>Tạo API Key</Button>

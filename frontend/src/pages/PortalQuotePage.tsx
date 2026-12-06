@@ -511,8 +511,8 @@ const PortalQuotePage: React.FC = () => {
             <div class="party-box party-a">
                 <div class="party-label">Bên bán</div>
                 <div class="party-row"><b>${sellerName}</b></div>
-                <div class="party-row">📍 ${sellerAddress}</div>
-                <div class="party-row">📞 ${sellerPhone}</div>
+                <div class="party-row">Địa chỉ: ${sellerAddress}</div>
+                <div class="party-row">Điện thoại: ${sellerPhone}</div>
                 <div class="party-row">MST: <b>${sellerTaxCode}</b></div>
                 <div class="party-row">Email: <b>${sellerEmail}</b></div>
                 <div class="party-row">Sale Agent: <b>${data.assigned_to?.full_name || data.assigned_to?.name || data.sale_agent?.name || data.sale_name || data.created_by?.full_name || data.created_by?.name || '...'}</b> - ${data.assigned_to?.phone || data.sale_agent?.phone || data.sale_phone || data.created_by?.phone || '...'}</div>
@@ -520,8 +520,8 @@ const PortalQuotePage: React.FC = () => {
             <div class="party-box party-b">
                 <div class="party-label">Bên mua</div>
                 <div class="party-row"><b>${vatCompany || customerName}</b></div>
-                <div class="party-row">📍 ${vatAddress || customerAddress || '...'}</div>
-                <div class="party-row">📞 ${customerPhone || data.receiver_phone || '...'}</div>
+                <div class="party-row">Địa chỉ: ${vatAddress || customerAddress || '...'}</div>
+                <div class="party-row">Điện thoại: ${customerPhone || data.receiver_phone || '...'}</div>
                 ${vatTax ? `<div class="party-row" style="margin-bottom: 5px;">MST: <b>${vatTax}</b></div>` : ''}
                 ${data.contact_name ? `<div class="party-row" style="margin-bottom: 5px;"><b>Người liên hệ:</b> ${data.contact_name} ${data.contact_phone ? `- ${data.contact_phone}` : ''}</div>` : ''}
                 <div class="party-row" style="margin-bottom: 5px; white-space: pre-wrap;"><b>Địa chỉ giao hàng:</b><br />${data.shipping_address || data.customer?.address || '...'}</div>
@@ -586,14 +586,14 @@ const PortalQuotePage: React.FC = () => {
                     }).join('');
                 }
             }
-            const customerNoteHTML = item.customer_note ? '<div style="margin-top:6px;font-size:10px;font-style:italic;color:#d46b08;">📌 ' + item.customer_note + '</div>' : '';
+            const customerNoteHTML = item.customer_note ? '<div style="margin-top:6px;font-size:10px;font-style:italic;color:#d46b08;">' + item.customer_note + '</div>' : '';
             const imgCell = '<div style="display:flex;flex-direction:column;align-items:center;">' + (imgSrc ? '<img src="' + imgSrc + '" style="width:80px;height:80px;object-fit:cover;border-radius:4px;border:1px solid #ddd;" onerror="this.style.display=\'none\'" />' : '<span style="color:#ccc;font-size:10px;">-</span>') + customerNoteHTML + '</div>';
             const colorLine = item.variant_color ? '<div style="font-size:10px;color:#888;">Màu: ' + item.variant_color + '</div>' : '';
 
             let priceRangesHtml = '';
             if (data.status === 'QUOTATION' && item.price_ranges && Array.isArray(item.price_ranges) && item.price_ranges.length > 0) {
                 const rangeText = item.price_ranges.map((r: any) => r.quantity + ' cái: ' + Number(r.unit_price).toLocaleString() + 'đ/cái').join(' | ');
-                priceRangesHtml = '<div style="margin-top:6px;padding:4px 6px;background:#fffbe6;border:1px dashed #ffe58f;border-radius:4px;font-size:10px;color:#d46b08;"><span style="font-weight:600;">🏷️ Tùy chọn mua nhiều:</span><br/>' + rangeText + '</div>';
+                priceRangesHtml = '<div style="margin-top:6px;padding:4px 6px;background:#fffbe6;border:1px dashed #ffe58f;border-radius:4px;font-size:10px;color:#d46b08;"><span style="font-weight:600;">Tùy chọn mua nhiều:</span><br/>' + rangeText + '</div>';
             }
 
             return '<tr>'
@@ -635,7 +635,7 @@ const PortalQuotePage: React.FC = () => {
             </tbody>
         </table>
 
-        ${data.note ? '<div style="margin-top:12px;display:flex;gap:10px;background:#fff7e6;padding:12px 14px;border-radius:8px;border:1px solid #ffec3d;font-size:12px;"><span style="color:#faad14;font-size:16px;margin-top:2px;">ℹ️</span><div><div style="font-weight:700;color:#d48806;margin-bottom:4px;">Ghi chú từ người bán:</div><div style="color:#595959;white-space:pre-line;line-height:1.6;">' + data.note + '</div></div></div>' : ''}
+        ${data.note ? '<div style="margin-top:12px;display:flex;gap:10px;background:#fff7e6;padding:12px 14px;border-radius:8px;border:1px solid #ffec3d;font-size:12px;"><div><div style="font-weight:700;color:#d48806;margin-bottom:4px;">Ghi chú từ người bán:</div><div style="color:#595959;white-space:pre-line;line-height:1.6;">' + data.note + '</div></div></div>' : ''}
         
         <!-- BOTTOM: TERMS + PAYMENT -->
         <div class="bottom-section">
@@ -648,7 +648,7 @@ const PortalQuotePage: React.FC = () => {
                     <div class="payment-amounts">
                         ${depositAmount > 0 ? `
                         <div class="payment-amount-box" style="background:#f9f0ff; border:1px solid #d3adf7;">
-                            <div style="color:#722ed1;font-size:9px;text-transform:uppercase;font-weight:600;">💰 Cần đặt cọc (${data.deposit_percent || 0}%)</div>
+                            <div style="color:#722ed1;font-size:9px;text-transform:uppercase;font-weight:600;">Cần đặt cọc (${data.deposit_percent || 0}%)</div>
                             <div style="font-size:13px;font-weight:700;color:#531dab;">${depositAmount.toLocaleString('vi-VN')} ₫</div>
                         </div>` : ''}
 
@@ -1019,7 +1019,7 @@ const PortalQuotePage: React.FC = () => {
 
                             {data.status === 'QUOTATION' && r.price_ranges && Array.isArray(r.price_ranges) && r.price_ranges.length > 0 && (
                                 <div style={{ marginTop: 6, padding: '6px 8px', background: '#fffbe6', border: '1px dashed #ffe58f', borderRadius: 4, display: 'inline-block' }}>
-                                    <div style={{ fontSize: 12, fontWeight: 600, color: '#d46b08', marginBottom: 4 }}>🏷️ Tùy chọn mua nhiều:</div>
+                                    <div style={{ fontSize: 12, fontWeight: 600, color: '#d46b08', marginBottom: 4 }}>Tùy chọn mua nhiều:</div>
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                                         {r.price_ranges.map((pr: any, i: number) => (
                                             <Tag key={i} color="orange" style={{ margin: 0, fontSize: 12 }}>{pr.quantity} cái: {Number(pr.unit_price).toLocaleString()}đ/cái</Tag>
@@ -1245,7 +1245,7 @@ const PortalQuotePage: React.FC = () => {
                             {/* DEPOSIT REQUIREMENT */}
                             {Number(data.deposit_amount) > 0 && (
                                 <div style={{ background: '#f9f0ff', padding: 10, borderRadius: 8, border: '1px solid #d3adf7', textAlign: 'center', marginBottom: 10 }}>
-                                    <div style={{ color: '#722ed1', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>💰 Cần đặt cọc ({data.deposit_percent || 0}%)</div>
+                                    <div style={{ color: '#722ed1', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần đặt cọc ({data.deposit_percent || 0}%)</div>
                                     <div style={{ fontSize: 18, fontWeight: '700', color: '#531dab' }}>{Number(data.deposit_amount).toLocaleString()} ₫</div>
                                 </div>
                             )}
@@ -1282,7 +1282,7 @@ const PortalQuotePage: React.FC = () => {
                 {/* --- DETAILS ROW: TABLE --- */}
                 <Row gutter={24}>
                     <Col span={24}>
-                        <Card title={<span style={{ fontWeight: 700, fontSize: 16 }}>{data.is_design_order ? '📋 Chi Tiết Đơn Thiết Kế & Bản Demo' : (isOrder ? '📋 Chi Tiết Đơn Hàng' : '📋 Chi Tiết Báo Giá')}</span>} bordered={false} style={{ marginBottom: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
+                        <Card title={<span style={{ fontWeight: 700, fontSize: 16 }}>{data.is_design_order ? 'Chi Tiết Đơn Thiết Kế & Bản Demo' : (isOrder ? 'Chi Tiết Đơn Hàng' : 'Chi Tiết Báo Giá')}</span>} bordered={false} style={{ marginBottom: 20, boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
 
                             {isMobile || data.is_design_order ? (
                                 // MOBILE LIST VIEW or DESIGN ORDER VIEW
@@ -1372,7 +1372,7 @@ const PortalQuotePage: React.FC = () => {
 
                                                         {data.status === 'QUOTATION' && item.price_ranges && Array.isArray(item.price_ranges) && item.price_ranges.length > 0 && (
                                                             <div style={{ marginBottom: 12, padding: '8px 10px', background: '#fffbe6', border: '1px dashed #ffe58f', borderRadius: 8 }}>
-                                                                <div style={{ fontSize: 11, fontWeight: 700, color: '#d48806', marginBottom: 6 }}>🏷️ Tùy chọn mua nhiều:</div>
+                                                                <div style={{ fontSize: 11, fontWeight: 700, color: '#d48806', marginBottom: 6 }}>Tùy chọn mua nhiều:</div>
                                                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                                                                     {item.price_ranges.map((pr: any, i: number) => (
                                                                         <Tag key={i} color="warning" bordered={false} style={{ margin: 0, fontSize: 12, fontWeight: 600 }}>{pr.quantity} cái: {Number(pr.unit_price).toLocaleString()}đ/c</Tag>
@@ -1559,7 +1559,7 @@ const PortalQuotePage: React.FC = () => {
                                                                 const target = e.target as HTMLImageElement;
                                                                 target.style.display = 'none';
                                                                 if (target.parentElement && target.parentElement.parentElement) {
-                                                                    target.parentElement.parentElement.innerHTML = '<div style="color:#999;text-align:center;padding:20px;font-size:12px;">⚠️ Lỗi tải hình</div>';
+                                                                    target.parentElement.parentElement.innerHTML = '<div style="color:#999;text-align:center;padding:20px;font-size:12px;">Lỗi tải hình</div>';
                                                                 }
                                                             }}
                                                         />
@@ -1618,7 +1618,7 @@ const PortalQuotePage: React.FC = () => {
                 {/* --- BOTTOM ROW: COMMENTS & HISTORY --- */}
                 <Row gutter={24}>
                     <Col xs={24} md={12} id="thao-luan-section">
-                        <Card title="💬 Thảo Luận" bordered={false} bodyStyle={{ padding: 0 }} style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12, overflow: 'hidden', height: '100%' }}>
+                        <Card title="Thảo Luận" bordered={false} bodyStyle={{ padding: 0 }} style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12, overflow: 'hidden', height: '100%' }}>
                             <div style={{ height: 300, overflowY: 'auto', padding: 20, background: '#f9f9f9' }}>
                                 <List dataSource={visibleComments} renderItem={(item: any) => (
                                     <div style={{ display: 'flex', gap: 10, marginBottom: 15, flexDirection: item.sender_type === 'CUSTOMER' ? 'row-reverse' : 'row' }}>
@@ -1712,7 +1712,7 @@ const PortalQuotePage: React.FC = () => {
                                             </div>
                                             <div style={{ marginTop: 8, fontSize: 12, color: '#555' }}>
                                                 <div><UserOutlined /> {r.contact_name || '-'} {r.contact_phone ? `- ${r.contact_phone}` : ''}</div>
-                                                <div style={{ color: '#888', marginTop: 2 }}>📍 {r.delivery_address || '-'}</div>
+                                                <div style={{ color: '#888', marginTop: 2 }}><PushpinOutlined /> {r.delivery_address || '-'}</div>
                                             </div>
                                         </div>
                                     )} />
@@ -1738,7 +1738,7 @@ const PortalQuotePage: React.FC = () => {
                                                 render: (r: any) => (
                                                     <div style={{ fontSize: 12, color: '#555' }}>
                                                         <div><UserOutlined /> {r.contact_name || '-'} {r.contact_phone ? `- ${r.contact_phone}` : ''}</div>
-                                                        <div style={{ color: '#888', marginTop: 2 }}>📍 {r.delivery_address || '-'}</div>
+                                                        <div style={{ color: '#888', marginTop: 2 }}><PushpinOutlined /> {r.delivery_address || '-'}</div>
                                                     </div>
                                                 )
                                             },

@@ -4,7 +4,8 @@ import axios from 'axios';
 import { API_URL } from '../config';
 import PortalUserGuide from '../components/PortalUserGuide';
 import { getGoogleDriveImageUrl } from '../utils/googleDrive';
-import { Watermark, Modal } from 'antd';
+import { Watermark, Modal, Spin } from 'antd';
+import { CheckCircleOutlined, CloseCircleOutlined, InboxOutlined, WarningOutlined } from '@ant-design/icons';
 import PortalB2BCustomizer from '../components/b2b/PortalB2BCustomizer';
 import PackageLockedPage from './PackageLockedPage';
 
@@ -104,11 +105,11 @@ const STATUS_LABELS: Record<string, { label: string; color: string; bg: string }
 };
 
 const TRACKING_STEPS = [
-    { key: 'CREATED', label: 'Tạo đơn', icon: '📋' },
-    { key: 'DEPOSITED', label: 'Đã cọc', icon: '💰' },
-    { key: 'IN_PRODUCTION', label: 'Sản xuất', icon: '🏭' },
-    { key: 'DELIVERED', label: 'Giao hàng', icon: '🚚' },
-    { key: 'COMPLETED', label: 'Hoàn thành', icon: '✅' },
+    { key: 'CREATED', label: 'Tạo đơn' },
+    { key: 'DEPOSITED', label: 'Đã cọc' },
+    { key: 'IN_PRODUCTION', label: 'Sản xuất' },
+    { key: 'DELIVERED', label: 'Giao hàng' },
+    { key: 'COMPLETED', label: 'Hoàn thành' },
 ];
 
 const getTrackingStep = (status: string): number => {
@@ -377,7 +378,7 @@ const PortalDashboardPage: React.FC = () => {
     if (loading) return (
         <div style={{ ...S.wrapper, justifyContent: 'center', alignItems: 'center' }}>
             <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: 40, marginBottom: 16, animation: 'spin 1s linear infinite' }}>⏳</div>
+                <div style={{ marginBottom: 16 }}><Spin size="large" /></div>
                 <div style={{ color: '#666', fontSize: 15 }}>Đang tải dữ liệu...</div>
             </div>
         </div>
@@ -388,7 +389,7 @@ const PortalDashboardPage: React.FC = () => {
     if (error || !data) return (
         <div style={{ ...S.wrapper, justifyContent: 'center', alignItems: 'center' }}>
             <div style={{ textAlign: 'center', maxWidth: 400 }}>
-                <div style={{ fontSize: 48, marginBottom: 16 }}>⚠️</div>
+                <div style={{ fontSize: 48, marginBottom: 16 }}><WarningOutlined /></div>
                 <h2 style={{ color: '#333', marginBottom: 8 }}>Không thể truy cập</h2>
                 <p style={{ color: '#888', marginBottom: 24 }}>{error || 'Phiên đăng nhập không hợp lệ'}</p>
                 <button onClick={() => navigate('/portal/login')} style={S.primaryBtn}>
@@ -447,11 +448,11 @@ const PortalDashboardPage: React.FC = () => {
                             onClick={() => setIsCustomizerOpen(true)}
                             style={{ padding: '12px 24px', background: '#fff', color: '#272F72', border: 'none', borderRadius: '8px', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', marginBottom: '16px', display: 'inline-block' }}
                         >
-                            🎨 Tự Thiết Kế Sản Phẩm
+                            Tự Thiết Kế Sản Phẩm
                         </button>
                         {promotions.length > 0 && (
                             <div style={S.heroBadge}>
-                                🎁 {promotions.length} chương trình khuyến mãi đang áp dụng cho bạn
+                                {promotions.length} chương trình khuyến mãi đang áp dụng cho bạn
                             </div>
                         )}
                     </div>
@@ -461,21 +462,18 @@ const PortalDashboardPage: React.FC = () => {
                 <section style={S.statsSection}>
                     <div style={S.statsGrid}>
                         <div style={{ ...S.statCard, borderLeftColor: '#272F72' }}>
-                            <div style={S.statIcon}>📦</div>
                             <div>
                                 <div style={S.statValue}>{stats.total_orders}</div>
                                 <div style={S.statLabel}>Tổng đơn hàng</div>
                             </div>
                         </div>
                         <div style={{ ...S.statCard, borderLeftColor: '#52c41a' }}>
-                            <div style={S.statIcon}>💰</div>
                             <div>
                                 <div style={S.statValue}>{fmt(stats.total_revenue)}đ</div>
                                 <div style={S.statLabel}>Đã mua</div>
                             </div>
                         </div>
                         <div style={{ ...S.statCard, borderLeftColor: '#fa8c16' }}>
-                            <div style={S.statIcon}>🔄</div>
                             <div>
                                 <div style={S.statValue}>{stats.active_orders}</div>
                                 <div style={S.statLabel}>Đơn đang xử lý</div>
@@ -487,7 +485,7 @@ const PortalDashboardPage: React.FC = () => {
                 {/* ===== PROMOTIONS ===== */}
                 {promotions.length > 0 && (
                     <section style={S.section}>
-                        <h2 style={S.sectionTitle}>🎁 Ưu Đãi Dành Cho Bạn</h2>
+                        <h2 style={S.sectionTitle}>Ưu Đãi Dành Cho Bạn</h2>
                         <div style={S.promoGrid}>
                             {promotions.map(p => (
                                 <div key={p.id} style={S.promoCard}>
@@ -500,7 +498,7 @@ const PortalDashboardPage: React.FC = () => {
                                     <h3 style={S.promoName}>{p.name}</h3>
                                     {p.description && <p style={S.promoDesc}>{p.description}</p>}
                                     <div style={S.promoDate}>
-                                        📅 {new Date(p.start_date).toLocaleDateString('vi-VN')} - {new Date(p.end_date).toLocaleDateString('vi-VN')}
+                                        {new Date(p.start_date).toLocaleDateString('vi-VN')} - {new Date(p.end_date).toLocaleDateString('vi-VN')}
                                     </div>
                                     {(p.discount_type === 'PERCENTAGE' || p.discount_type === 'FIXED_AMOUNT') && (
                                         <button
@@ -508,7 +506,7 @@ const PortalDashboardPage: React.FC = () => {
                                             disabled={promoLoading}
                                             style={{ ...S.reorderBtn, marginTop: 12, width: '100%', padding: '10px 0', fontSize: 13 }}
                                         >
-                                            {promoLoading ? '⏳ Đang tải...' : '🛒 Xem & Đặt hàng'}
+                                            {promoLoading ? 'Đang tải...' : 'Xem & Đặt hàng'}
                                         </button>
                                     )}
                                 </div>
@@ -525,14 +523,14 @@ const PortalDashboardPage: React.FC = () => {
                         borderColor: reorderResult.success ? '#b7eb8f' : '#ffccc7',
                         color: reorderResult.success ? '#389e0d' : '#cf1322',
                     }}>
-                        {reorderResult.success ? '✅' : '❌'} {reorderResult.message}
+                        {reorderResult.success ? <CheckCircleOutlined /> : <CloseCircleOutlined />} {reorderResult.message}
                         <button onClick={() => setReorderResult(null)} style={{ marginLeft: 12, background: 'none', border: 'none', cursor: 'pointer', fontSize: 16 }}>✕</button>
                     </div>
                 )}
 
                 {/* ===== PRODUCT STATS (KHO HÀNG) ===== */}
                 <section style={S.section}>
-                    <h2 style={S.sectionTitle}>📦 Sản Phẩm Đã Mua (Thống kê)</h2>
+                    <h2 style={S.sectionTitle}>Sản Phẩm Đã Mua (Thống kê)</h2>
                     <div style={{ marginBottom: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         <input
                             type="date"
@@ -552,7 +550,7 @@ const PortalDashboardPage: React.FC = () => {
                             disabled={statsLoading}
                             style={{ ...S.primaryBtn, padding: '8px 16px', height: 'auto', minHeight: 38 }}
                         >
-                            {statsLoading ? '⏳...' : '🔍 Tra cứu'}
+                            {statsLoading ? '...' : 'Tra cứu'}
                         </button>
                     </div>
 
@@ -590,7 +588,7 @@ const PortalDashboardPage: React.FC = () => {
                                                         />
                                                     </Watermark>
                                                 ) : (
-                                                    <div style={{ width: 48, height: 48, background: '#f5f5f5', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, color: '#ccc' }}>📦</div>
+                                                    <div style={{ width: 48, height: 48, background: '#f5f5f5', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, color: '#ccc' }}><InboxOutlined /></div>
                                                 )}
                                             </td>
                                             <td style={{ padding: '12px 16px', color: '#333' }}>
@@ -611,11 +609,10 @@ const PortalDashboardPage: React.FC = () => {
 
                 {/* ===== ORDER HISTORY ===== */}
                 <section style={S.section}>
-                    <h2 style={S.sectionTitle}>📋 Lịch Sử Đơn Hàng</h2>
+                    <h2 style={S.sectionTitle}>Lịch Sử Đơn Hàng</h2>
 
                     {orders.length === 0 ? (
                         <div style={S.emptyState}>
-                            <div style={{ fontSize: 48, marginBottom: 12 }}>📭</div>
                             <p style={{ color: '#888' }}>Chưa có đơn hàng nào</p>
                         </div>
                     ) : (
@@ -674,7 +671,7 @@ const PortalDashboardPage: React.FC = () => {
                                         {/* Delivery & Payment Info */}
                                         <div style={{ padding: '12px 16px', background: '#fafafa', borderTop: '1px solid #eee', fontSize: 13, color: '#555', display: 'flex', flexWrap: 'wrap', gap: 16 }}>
                                             <div style={{ flex: '1 1 200px' }}>
-                                                <div style={{ fontWeight: 600, color: '#333', marginBottom: 4 }}>🚚 Giao hàng</div>
+                                                <div style={{ fontWeight: 600, color: '#333', marginBottom: 4 }}>Giao hàng</div>
                                                 {order.receiver_name ? (
                                                     <>
                                                         <div>Người nhận: {order.receiver_name} {order.receiver_phone ? `- ${order.receiver_phone}` : ''}</div>
@@ -686,7 +683,7 @@ const PortalDashboardPage: React.FC = () => {
                                                 )}
                                             </div>
                                             <div style={{ flex: '1 1 200px' }}>
-                                                <div style={{ fontWeight: 600, color: '#333', marginBottom: 4 }}>💳 Thanh toán</div>
+                                                <div style={{ fontWeight: 600, color: '#333', marginBottom: 4 }}>Thanh toán</div>
                                                 <div>Trạng thái: <span style={{ color: order.payment_status === 'PAID' ? 'green' : order.payment_status === 'PARTIAL_PAID' ? '#fa8c16' : 'red' }}>
                                                     {order.payment_status === 'PAID' ? 'Đã thanh toán' : order.payment_status === 'PARTIAL_PAID' ? 'Thanh toán một phần' : 'Chưa thanh toán'}
                                                 </span></div>
@@ -709,7 +706,7 @@ const PortalDashboardPage: React.FC = () => {
                                                     onClick={() => setSelectedOrder(selectedOrder?.id === order.id ? null : order)}
                                                     style={S.outlineBtn}
                                                 >
-                                                    {selectedOrder?.id === order.id ? 'Ẩn' : '👁 Theo dõi'}
+                                                    {selectedOrder?.id === order.id ? 'Ẩn' : 'Theo dõi'}
                                                 </button>
                                                 <a
                                                     href={`/portal/quote/${order.uuid}`}
@@ -717,7 +714,7 @@ const PortalDashboardPage: React.FC = () => {
                                                     rel="noopener noreferrer"
                                                     style={{ ...S.outlineBtn, textDecoration: 'none' }}
                                                 >
-                                                    📄 Xem báo giá
+                                                    Xem báo giá
                                                 </a>
                                                 {order.status !== 'CANCELLED' && (
                                                     <button
@@ -728,7 +725,7 @@ const PortalDashboardPage: React.FC = () => {
                                                             opacity: reorderLoading === order.id ? 0.6 : 1,
                                                         }}
                                                     >
-                                                        {reorderLoading === order.id ? '⏳...' : '🔁 Đặt lại'}
+                                                        {reorderLoading === order.id ? '...' : 'Đặt lại'}
                                                     </button>
                                                 )}
                                             </div>
@@ -737,7 +734,7 @@ const PortalDashboardPage: React.FC = () => {
                                         {/* Tracking Timeline (expandable) */}
                                         {selectedOrder?.id === order.id && order.status !== 'CANCELLED' && (
                                             <div style={S.trackingSection}>
-                                                <div style={S.trackingTitle}>📍 Theo dõi đơn hàng</div>
+                                                <div style={S.trackingTitle}>Theo dõi đơn hàng</div>
                                                 <div style={S.trackingTimeline}>
                                                     {TRACKING_STEPS.map((step, idx) => {
                                                         const isActive = idx <= trackingStep;
@@ -750,7 +747,6 @@ const PortalDashboardPage: React.FC = () => {
                                                                     transform: isCurrent ? 'scale(1.3)' : 'scale(1)',
                                                                     boxShadow: isCurrent ? '0 0 0 4px rgba(39, 47, 114,0.2)' : 'none',
                                                                 }}>
-                                                                    <span style={{ fontSize: 14 }}>{step.icon}</span>
                                                                 </div>
                                                                 {idx < TRACKING_STEPS.length - 1 && (
                                                                     <div style={{
@@ -784,17 +780,16 @@ const PortalDashboardPage: React.FC = () => {
                 {/* ===== B2B SUPPORT ===== */}
                 <section style={S.section}>
                     <div style={S.supportCard}>
-                        <div style={{ fontSize: 32, marginBottom: 8 }}>💬</div>
                         <h3 style={{ fontSize: 18, fontWeight: 700, color: '#333', marginBottom: 8 }}>Hỗ Trợ B2B</h3>
                         <p style={{ color: '#888', fontSize: 14, marginBottom: 16 }}>
                             Cần hỗ trợ về đơn hàng, báo giá hoặc sản phẩm? Liên hệ đội ngũ Sales ngay.
                         </p>
                         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
                             <a href="tel:19000000" style={{ ...S.supportBtn, background: '#272F72', color: '#fff' }}>
-                                📞 Hotline
+                                Hotline
                             </a>
                             <a href="mailto:support@example.com" style={{ ...S.supportBtn, background: '#fff', color: '#272F72', border: '1px solid #272F72' }}>
-                                ✉️ Email
+                                Email
                             </a>
                         </div>
                     </div>
@@ -814,12 +809,12 @@ const PortalDashboardPage: React.FC = () => {
                                         : `Giảm ${fmt(promoModal.promo.discount_value)}đ`}
                                 </span>
                                 <span style={{ fontSize: 11, color: '#999' }}>
-                                    📅 {new Date(promoModal.promo.start_date).toLocaleDateString('vi-VN')} - {new Date(promoModal.promo.end_date).toLocaleDateString('vi-VN')}
+                                    {new Date(promoModal.promo.start_date).toLocaleDateString('vi-VN')} - {new Date(promoModal.promo.end_date).toLocaleDateString('vi-VN')}
                                 </span>
                             </div>
                             <button onClick={() => setPromoModal(null)} style={S.modalClose}>✕</button>
                         </div>
-                        <h2 style={{ fontSize: 18, fontWeight: 800, color: '#1a1a1a', margin: '0 0 4px' }}>🎁 {promoModal.promo.name}</h2>
+                        <h2 style={{ fontSize: 18, fontWeight: 800, color: '#1a1a1a', margin: '0 0 4px' }}>{promoModal.promo.name}</h2>
                         {promoModal.promo.description && (
                             <p style={{ fontSize: 13, color: '#888', margin: '0 0 16px', lineHeight: 1.5 }}>{promoModal.promo.description}</p>
                         )}
@@ -827,7 +822,7 @@ const PortalDashboardPage: React.FC = () => {
                         {/* Product List */}
                         {promoModal.products.length === 0 ? (
                             <div style={{ textAlign: 'center', padding: '32px 0', color: '#aaa' }}>
-                                <div style={{ fontSize: 40, marginBottom: 8 }}>📦</div>
+                                <div style={{ fontSize: 40, marginBottom: 8 }}><InboxOutlined /></div>
                                 <p>Chương trình này chưa có sản phẩm cụ thể.<br />Vui lòng liên hệ Sales để biết thêm chi tiết.</p>
                             </div>
                         ) : (
@@ -905,7 +900,7 @@ const PortalDashboardPage: React.FC = () => {
 
                                 {promoError && (
                                     <div style={{ color: '#cf1322', background: '#fff2f0', border: '1px solid #ffccc7', padding: '8px 12px', borderRadius: 6, marginTop: 12, fontSize: 13 }}>
-                                        ❌ {promoError}
+                                        <CloseCircleOutlined /> {promoError}
                                     </div>
                                 )}
 
@@ -919,7 +914,7 @@ const PortalDashboardPage: React.FC = () => {
                                         opacity: (promoOrderLoading || Object.keys(promoCart).length === 0) ? 0.5 : 1,
                                     }}
                                 >
-                                    {promoOrderLoading ? '⏳ Đang xử lý...' : '🛒 Tạo Báo Giá Từ Ưu Đãi'}
+                                    {promoOrderLoading ? 'Đang xử lý...' : 'Tạo Báo Giá Từ Ưu Đãi'}
                                 </button>
                                 <p style={{ fontSize: 11, color: '#bbb', textAlign: 'center', marginTop: 8 }}>
                                     Báo giá sẽ được đội Sales xác nhận trước khi chốt đơn.
@@ -936,7 +931,7 @@ const PortalDashboardPage: React.FC = () => {
                     <div style={S.modalContent} onClick={e => e.stopPropagation()}>
                         <div style={S.modalHeader}>
                             <h2 style={{ fontSize: 18, fontWeight: 800, color: '#1a1a1a', margin: 0 }}>
-                                🔁 Đặt lại đơn {reorderModalOrder.order_code}
+                                Đặt lại đơn {reorderModalOrder.order_code}
                             </h2>
                             <button onClick={() => setReorderModalOrder(null)} style={S.modalClose}>✕</button>
                         </div>
@@ -1052,7 +1047,7 @@ const PortalDashboardPage: React.FC = () => {
                                 opacity: (reorderLoading === reorderModalOrder.id || Object.values(reorderItems).every(q => q === 0)) ? 0.5 : 1,
                             }}
                         >
-                            {reorderLoading === reorderModalOrder.id ? '⏳ Đang xử lý...' : '🛒 Gửi Yêu Cầu Đặt Lại'}
+                            {reorderLoading === reorderModalOrder.id ? 'Đang xử lý...' : 'Gửi Yêu Cầu Đặt Lại'}
                         </button>
                     </div>
                 </div>
@@ -1224,7 +1219,6 @@ const S: Record<string, React.CSSProperties> = {
         borderLeft: '4px solid',
         boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
     },
-    statIcon: { fontSize: 32 },
     statValue: { fontSize: 22, fontWeight: 800, color: '#1a1a1a' },
     statLabel: { fontSize: 13, color: '#888', marginTop: 2 },
     // Sections

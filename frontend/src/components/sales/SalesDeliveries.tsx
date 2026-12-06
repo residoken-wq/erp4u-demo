@@ -7,7 +7,7 @@ import {
     SendOutlined, CalculatorOutlined, InfoCircleOutlined, SettingOutlined,
     InboxOutlined, WarningOutlined, MessageOutlined, CopyOutlined, FileTextOutlined,
     MoreOutlined, PlusOutlined, ArrowRightOutlined, SyncOutlined,
-    PictureOutlined, GlobalOutlined, DollarOutlined, EyeOutlined, RollbackOutlined
+    PictureOutlined, GlobalOutlined, StarOutlined, DollarOutlined, EyeOutlined, RollbackOutlined
 } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
@@ -44,12 +44,12 @@ const extractAddressString = (val: any, fallback = ''): string => {
 };
 
 export const LALAMOVE_VEHICLES = [
-    { key: 'MOTORCYCLE', name: 'Xe máy', icon: '🛵', desc: 'Nhỏ gọn < 30kg' },
-    { key: 'VAN_500KG', name: 'Bán tải 500kg (Van)', icon: '🚐', desc: 'Khuyên dùng: 20-40 kiện hàng, che mưa' },
-    { key: 'VAN_1000KG', name: 'Bán tải 1T (Van)', icon: '🚐', desc: '50-80 kiện hàng hoặc combo sản phẩm' },
-    { key: 'TRUCK_1000KG', name: 'Xe tải 1 tấn', icon: '🚚', desc: 'Dự án doanh nghiệp, hàng lớn' },
-    { key: 'TRUCK_1500KG', name: 'Xe tải 1.5 tấn', icon: '🚚', desc: 'Giao sỉ ra Chành xe Bến xe' },
-    { key: 'TRUCK_2000KG', name: 'Xe tải 2 tấn', icon: '🚛', desc: 'Đơn hàng dự án lớn' },
+    { key: 'MOTORCYCLE', name: 'Xe máy', desc: 'Nhỏ gọn < 30kg' },
+    { key: 'VAN_500KG', name: 'Bán tải 500kg (Van)', desc: 'Khuyên dùng: 20-40 kiện hàng, che mưa' },
+    { key: 'VAN_1000KG', name: 'Bán tải 1T (Van)', desc: '50-80 kiện hàng hoặc combo sản phẩm' },
+    { key: 'TRUCK_1000KG', name: 'Xe tải 1 tấn', desc: 'Dự án doanh nghiệp, hàng lớn' },
+    { key: 'TRUCK_1500KG', name: 'Xe tải 1.5 tấn', desc: 'Giao sỉ ra Chành xe Bến xe' },
+    { key: 'TRUCK_2000KG', name: 'Xe tải 2 tấn', desc: 'Đơn hàng dự án lớn' },
 ];
 
 export const getRecommendedLalamoveVehicle = (weightGram?: number, len?: number | null, wid?: number | null, hei?: number | null) => {
@@ -700,18 +700,18 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const summaryContent = (
             <div style={{ marginTop: 8, fontSize: 13, background: '#f8fafc', padding: 10, borderRadius: 6, border: '1px solid #e2e8f0' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 12px' }}>
-                    <div>📦 <b>Số kiện:</b> {delivery.package_count || packageCount || 1} kiện</div>
-                    <div>📏 <b>Kích thước:</b> {dimensions}</div>
-                    <div>⚖️ <b>Khối lượng:</b> {delivery.weight_gram || packageWeight || 500}g</div>
-                    <div>📋 <b>Sản phẩm:</b> {itemCount} dòng ({totalQty} món)</div>
+                    <div><b>Số kiện:</b> {delivery.package_count || packageCount || 1} kiện</div>
+                    <div><b>Kích thước:</b> {dimensions}</div>
+                    <div><b>Khối lượng:</b> {delivery.weight_gram || packageWeight || 500}g</div>
+                    <div><b>Sản phẩm:</b> {itemCount} dòng ({totalQty} món)</div>
                     <div style={{ gridColumn: 'span 2' }}>
-                        🏪 <b>Hình thức gửi:</b> {isPostDelivery ? 'Giao tại bưu cục / cửa hàng GHTK (Shop tự mang gửi)' : 'Shipper GHTK đến lấy tại kho'}
+                        <b>Hình thức gửi:</b> {isPostDelivery ? 'Giao tại bưu cục / cửa hàng GHTK (Shop tự mang gửi)' : 'Shipper GHTK đến lấy tại kho'}
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
-                        💰 <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal ? totalVal.toLocaleString('vi-VN') : (Number(delivery.sales_order?.total_amount) || 0).toLocaleString('vi-VN')} đ</span>
+                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal ? totalVal.toLocaleString('vi-VN') : (Number(delivery.sales_order?.total_amount) || 0).toLocaleString('vi-VN')} đ</span>
                     </div>
                     {(delivery.packing_spec_name || packingSpecName) && (
-                        <div style={{ gridColumn: 'span 2' }}>🏷️ <b>Quy cách:</b> {delivery.packing_spec_name || packingSpecName}</div>
+                        <div style={{ gridColumn: 'span 2' }}><b>Quy cách:</b> {delivery.packing_spec_name || packingSpecName}</div>
                     )}
                 </div>
             </div>
@@ -2248,7 +2248,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             onClick={() => openCreateModal('chanh_xe')}
                             style={{ background: '#0284c7', borderColor: '#0284c7', fontWeight: 600 }}
                         >
-                            🚚 Tạo Tuyến 3 Chặng Chành Xe
+                            Tạo Tuyến 3 Chặng Chành Xe
                         </Button>}
                         {canCreateSales && <Button
                             icon={<PlusOutlined />} 
@@ -2265,7 +2265,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 {order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && (
                     <Space size={6}>
                         {canCreateSales && <Button size="small" icon={<CarOutlined style={{ color: '#0284c7' }} />} onClick={() => openCreateModal('chanh_xe')}>
-                            🚚 Mẫu Chành xe
+                            Mẫu Chành xe
                         </Button>}
                         {canCreateSales && <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openCreateModal('none')}>
                             Tạo Phiếu Xuất Kho
@@ -2334,7 +2334,6 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 (r.shipping_carrier || r.tracking_code || Number(r.shipping_cost) > 0) && (
                                     r.shipping_carrier === 'LALAMOVE' ? (
                                         <div style={{ marginTop: 4, fontSize: 12, color: '#d4380d', background: '#fff7e6', border: '1px solid #ffd591', padding: '3px 8px', borderRadius: 4 }}>
-                                            <span style={{ marginRight: 4 }}>🚚</span>
                                             <span style={{ fontWeight: 600, color: '#eb6100' }}>Lalamove</span>
                                             {r.tracking_code && (
                                                 <span>
@@ -2357,13 +2356,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                                         r.shipping_status_text === 'PICKED_UP' ? 'purple' : 
                                                         r.shipping_status_text === 'ON_GOING' ? 'blue' : 'orange'
                                                     } 
+                                                    icon={r.shipping_status_text === 'COMPLETED' ? <CheckCircleOutlined /> :
+                                                        r.shipping_status_text === 'CANCELED' ? <CloseCircleOutlined /> : undefined}
                                                     style={{ marginLeft: 6, fontSize: 10 }}
                                                 >
-                                                    {r.shipping_status_text === 'ASSIGNING_DRIVER' ? '⏳ Đang tìm tài xế' :
-                                                     r.shipping_status_text === 'ON_GOING' ? '🚚 Tài xế đang đến' :
-                                                     r.shipping_status_text === 'PICKED_UP' ? '📦 Đã bốc hàng' :
-                                                     r.shipping_status_text === 'COMPLETED' ? '✅ Giao thành công' :
-                                                     r.shipping_status_text === 'CANCELED' ? '❌ Đã hủy' : r.shipping_status_text}
+                                                    {r.shipping_status_text === 'ASSIGNING_DRIVER' ? 'Đang tìm tài xế' :
+                                                     r.shipping_status_text === 'ON_GOING' ? 'Tài xế đang đến' :
+                                                     r.shipping_status_text === 'PICKED_UP' ? 'Đã bốc hàng' :
+                                                     r.shipping_status_text === 'COMPLETED' ? 'Giao thành công' :
+                                                     r.shipping_status_text === 'CANCELED' ? 'Đã hủy' : r.shipping_status_text}
                                                 </Tag>
                                             )}
                                             {r.tracking_code && (
@@ -2386,7 +2387,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                                     rel="noreferrer"
                                                     style={{ marginLeft: 6, fontSize: 11, color: '#272F72', fontWeight: 600, textDecoration: 'underline' }}
                                                 >
-                                                    🗺️ Xem GPS
+                                                    Xem GPS
                                                 </a>
                                             )}
                                             {r.shipping_metadata?.lalamove?.pod?.image && (
@@ -2407,9 +2408,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             {r.shipping_carrier && <span>{r.shipping_carrier}</span>}
                                             {r.shipping_carrier === 'GHTK' && (
                                                 (r.shipping_metadata?.pick_option === 'post' || r.note?.includes('[Gửi tại bưu cục')) ? (
-                                                    <Tag color="green" style={{ marginLeft: 4, fontSize: 10 }}>🏪 Gửi bưu cục</Tag>
+                                                    <Tag color="green" style={{ marginLeft: 4, fontSize: 10 }}>Gửi bưu cục</Tag>
                                                 ) : (
-                                                    <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>🚚 Shipper lấy</Tag>
+                                                    <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>Shipper lấy</Tag>
                                                 )
                                             )}
                                             {r.tracking_code && (
@@ -2449,7 +2450,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
                             {r.note && (
                                 <div style={{ marginTop: 3, fontSize: 12, color: '#595959', fontStyle: 'italic' }}>
-                                    📝 {r.note}
+                                    {r.note}
                                 </div>
                             )}
                         </div>
@@ -2550,7 +2551,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 if (canManageCarrier) moreMenuItems.push({
                                     key: 'llm_sync',
                                     icon: <SyncOutlined spin={syncingLalamoveId === r.id} style={{ color: '#272F72' }} />,
-                                    label: '🔄 Cập nhật cước & trạng thái Lalamove',
+                                    label: 'Cập nhật cước & trạng thái Lalamove',
                                     onClick: () => handleSyncLalamoveStatus(r)
                                 });
                                 if (shareLink) {
@@ -2776,7 +2777,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 onClick={handleGhtkParseAddress}
                                 style={{ fontSize: 11, padding: 0, height: 20 }}
                             >
-                                ⚡ Chuẩn hóa cấp 4 (GHTK)
+                                Chuẩn hóa cấp 4 (GHTK)
                             </Button>
                         )}
                     </div>
@@ -2800,7 +2801,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     />
                     {(ghtkProvince || ghtkDistrict || ghtkWard) && (
                         <div style={{ fontSize: 11, color: '#008444', background: '#f6ffed', border: '1px dashed #b7eb8f', borderRadius: 4, padding: '3px 8px', marginTop: 4 }}>
-                            📍 <b>GHTK Cấp 4:</b> {[
+                            <b>GHTK Cấp 4:</b> {[
                                 extractAddressString(ghtkWard),
                                 extractAddressString(ghtkDistrict),
                                 extractAddressString(ghtkProvince)
@@ -2851,19 +2852,19 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <div style={{ fontWeight: 600, color: shippingCarrier === 'GHTK' ? '#008444' : shippingCarrier === 'LALAMOVE' ? '#d4380d' : '#1d39c4' }}>
-                            {shippingCarrier === 'GHTK' ? '🚀 Vận chuyển Giao Hàng Tiết Kiệm (GHTK):' : 
-                             shippingCarrier === 'LALAMOVE' ? '🚚 Vận chuyển Hỏa Tốc & Xe Tải (Lalamove):' : 
+                            {shippingCarrier === 'GHTK' ? 'Vận chuyển Giao Hàng Tiết Kiệm (GHTK):' :
+                             shippingCarrier === 'LALAMOVE' ? 'Vận chuyển Hỏa Tốc & Xe Tải (Lalamove):' :
                              'Thông tin vận chuyển:'}
                         </div>
                         {shippingCarrier === 'GHTK' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 {!canUseShippingConfig ? <Tag>Cần quyền SYSTEM:view để xem cấu hình GHTK</Tag> : ghtkConfig?.isConfigured ? (
-                                    <Tag color="green" style={{ margin: 0 }}>
-                                        ✅ GHTK API Đã kết nối {ghtkConfig.isSandbox ? '(Staging)' : '(Production)'}
+                                    <Tag color="green" style={{ margin: 0 }} icon={<CheckCircleOutlined />}>
+                                        GHTK API Đã kết nối {ghtkConfig.isSandbox ? '(Staging)' : '(Production)'}
                                     </Tag>
                                 ) : (
-                                    <Tag color="warning" style={{ margin: 0 }}>
-                                        ⚠️ GHTK Chế độ Mô phỏng (Chưa cấu hình Token)
+                                    <Tag color="warning" style={{ margin: 0 }} icon={<WarningOutlined />}>
+                                        GHTK Chế độ Mô phỏng (Chưa cấu hình Token)
                                     </Tag>
                                 )}
                                 <Button 
@@ -2881,12 +2882,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         {shippingCarrier === 'LALAMOVE' && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 {!canUseShippingConfig ? <Tag>Cần quyền SYSTEM:view để xem cấu hình Lalamove</Tag> : lalamoveConfig?.isConfigured ? (
-                                    <Tag color="orange" style={{ margin: 0 }}>
-                                        ✅ Lalamove API {lalamoveConfig.isSandbox ? '(Sandbox)' : '(Production)'}
+                                    <Tag color="orange" style={{ margin: 0 }} icon={<CheckCircleOutlined />}>
+                                        Lalamove API {lalamoveConfig.isSandbox ? '(Sandbox)' : '(Production)'}
                                     </Tag>
                                 ) : (
-                                    <Tag color="warning" style={{ margin: 0 }}>
-                                        ⚠️ Lalamove Chế độ Mô phỏng
+                                    <Tag color="warning" style={{ margin: 0 }} icon={<WarningOutlined />}>
+                                        Lalamove Chế độ Mô phỏng
                                     </Tag>
                                 )}
                             </div>
@@ -2935,10 +2936,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     + Thêm chặng
                                 </Button>
                                 <Button size="small" onClick={handleApplyChanhXePreset} style={{ color: '#0958d9', borderColor: '#91caff' }}>
-                                    🚚 Mẫu 3 Chặng Chành Xe
+                                    Mẫu 3 Chặng Chành Xe
                                 </Button>
                                 <Button size="small" onClick={handleApplyDirectPreset}>
-                                    📦 Mẫu 1 Chặng Giao Thẳng
+                                    Mẫu 1 Chặng Giao Thẳng
                                 </Button>
                             </Space>
                         </div>
@@ -2970,9 +2971,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                                         value={leg.status || 'pending'}
                                                         onChange={val => handleUpdateLeg(idx, 'status', val)}
                                                         options={[
-                                                            { value: 'pending', label: '⏳ Chờ gửi' },
-                                                            { value: 'delivering', label: '🚚 Đang chuyển' },
-                                                            { value: 'delivered', label: '✅ Đã đến nơi' }
+                                                            { value: 'pending', label: 'Chờ gửi' },
+                                                            { value: 'delivering', label: 'Đang chuyển' },
+                                                            { value: 'delivered', label: 'Đã đến nơi' }
                                                         ]}
                                                     />
                                                     {idx === 0 && (
@@ -2985,7 +2986,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                                                 message.info('Đã chọn Lalamove làm đơn vị vận chuyển Chặng 1');
                                                             }}
                                                         >
-                                                            🚚 Gợi ý Lalamove
+                                                            Gợi ý Lalamove
                                                         </Button>
                                                     )}
                                                 </div>
@@ -3104,7 +3105,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 <InboxOutlined /> Quy cách đóng gói & Kích thước kiện hàng (Packing Specs):
                             </span>
                             <span style={{ fontSize: 11, color: '#722ed1' }}>
-                                💡 Nhập kích thước ➜ Tự gợi ý TL quy đổi (có thể sửa tay)
+                                Nhập kích thước ➜ Tự gợi ý TL quy đổi (có thể sửa tay)
                             </span>
                         </div>
 
@@ -3139,11 +3140,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     const isMatched = specCatIds.some((id: number) => relevantCategoryIds.includes(id)) ||
                                                       specProdIds.some((id: number) => relevantProductIds.includes(id));
                                     const isGlobal = specCatIds.length === 0 && specProdIds.length === 0;
-                                    const prefix = isMatched ? '★ ' : (isGlobal ? '🌐 ' : '');
                                     const catNames = (spec.categories || []).map((c: any) => c.name).join(', ') || spec.category?.name || '';
                                     return {
                                         value: spec.id,
-                                        label: `${prefix}${spec.name}${catNames ? ` [${catNames}]` : ''} (${spec.quantity_per_package} SP/k - ${spec.length_cm}x${spec.width_cm}x${spec.height_cm}cm)`
+                                        label: (
+                                            <>
+                                                {isMatched ? <StarOutlined /> : isGlobal ? <GlobalOutlined /> : null}
+                                                {(isMatched || isGlobal) && " "}
+                                                {`${spec.name}${catNames ? ` [${catNames}]` : ''} (${spec.quantity_per_package} SP/k - ${spec.length_cm}x${spec.width_cm}x${spec.height_cm}cm)`}
+                                            </>
+                                        )
                                     };
                                 })}
                             />
@@ -3238,7 +3244,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 showIcon
                                 message={
                                     <span>
-                                        <b>⚠️ Cảnh báo hàng cồng kềnh:</b> Kiện hàng có kích thước &gt; 100cm hoặc nặng &gt; 20kg. Vận chuyển GHTK Express có thể tính phụ phí cồng kềnh BBS hoặc hạn chế lấy bằng xe máy. Vui lòng tự điều phối phương thức giao nhận phù hợp!
+                                        <b>Cảnh báo hàng cồng kềnh:</b> Kiện hàng có kích thước &gt; 100cm hoặc nặng &gt; 20kg. Vận chuyển GHTK Express có thể tính phụ phí cồng kềnh BBS hoặc hạn chế lấy bằng xe máy. Vui lòng tự điều phối phương thức giao nhận phù hợp!
                                     </span>
                                 }
                             />
@@ -3265,7 +3271,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             <div style={{ background: '#f6ffed', padding: '8px 10px', borderRadius: 6, border: '1px dashed #b7eb8f', marginBottom: 10 }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                                     <span style={{ fontSize: 12, fontWeight: 600, color: '#008444' }}>
-                                        📍 Phân tách địa chỉ GHTK (Cấp 4):
+                                        Phân tách địa chỉ GHTK (Cấp 4):
                                     </span>
                                     <Button 
                                         size="small" 
@@ -3275,7 +3281,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         onClick={handleGhtkParseAddress}
                                         style={{ fontSize: 11, padding: 0, height: 20 }}
                                     >
-                                        ⚡ Tự động bóc tách từ địa chỉ
+                                        Tự động bóc tách từ địa chỉ
                                     </Button>
                                 </div>
                                 <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 1.2fr 1.4fr', gap: 8 }}>
@@ -3309,7 +3315,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             (extractAddressString(ghtkWard) && extractAddressString(ghtkDistrict).toLowerCase() === extractAddressString(ghtkWard).toLowerCase())
                                         ) && (
                                             <div style={{ color: '#d4380d', fontSize: 10, marginTop: 2 }}>
-                                                ⚠️ Nhập nhầm Phường vào Huyện!
+                                                <WarningOutlined /> Nhập nhầm Phường vào Huyện!
                                                 {(() => {
                                                     const provStr = extractAddressString(ghtkProvince).toLowerCase();
                                                     const p = VIETNAM_PROVINCES.find(pr => pr.standard.toLowerCase() === provStr || pr.names.some(n => provStr.includes(n)));
@@ -3364,7 +3370,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             <div style={{ marginBottom: 12, background: ghtkPickOption === 'post' ? '#f6ffed' : '#fafafa', border: ghtkPickOption === 'post' ? '1px solid #b7eb8f' : '1px solid #e8e8e8', borderRadius: 8, padding: '10px 12px', transition: 'all 0.25s ease' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
                                     <div style={{ fontSize: 12, fontWeight: 600, color: ghtkPickOption === 'post' ? '#237804' : '#262626', display: 'flex', alignItems: 'center', gap: 5 }}>
-                                        <span>🏪 Hình thức gửi hàng GHTK:</span>
+                                        <span>Hình thức gửi hàng GHTK:</span>
                                     </div>
                                     <Radio.Group 
                                         size="small" 
@@ -3373,10 +3379,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         buttonStyle="solid"
                                     >
                                         <Radio.Button value="cod">
-                                            🚚 Shipper đến lấy tại kho
+                                            Shipper đến lấy tại kho
                                         </Radio.Button>
                                         <Radio.Button value="post" style={{ background: ghtkPickOption === 'post' ? '#52c41a' : undefined, borderColor: ghtkPickOption === 'post' ? '#52c41a' : undefined }}>
-                                            🏪 Giao tại cửa hàng / Bưu cục GHTK
+                                            Giao tại cửa hàng / Bưu cục GHTK
                                         </Radio.Button>
                                     </Radio.Group>
                                 </div>
@@ -3385,7 +3391,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     <div style={{ background: '#ffffff', border: '1px dashed #73d13d', borderRadius: 6, padding: '6px 10px', marginBottom: 8, fontSize: 11, color: '#237804' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
                                             <span>
-                                                ✅ <b>Shop tự mang hàng ra cửa hàng / bưu cục GHTK:</b> GHTK sẽ quét mã vận đơn tiếp nhận ngay, không cần chờ bưu tá đến lấy.
+                                                <b>Shop tự mang hàng ra cửa hàng / bưu cục GHTK:</b> GHTK sẽ quét mã vận đơn tiếp nhận ngay, không cần chờ bưu tá đến lấy.
                                             </span>
                                             <a 
                                                 href="https://giaohangtietkiem.vn/dia-chi-buu-cuc/" 
@@ -3463,7 +3469,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 {!editingDeliveryId && !isDraft && (
                                     <Checkbox checked={pushToGhtkDirectly} onChange={e => setPushToGhtkDirectly(e.target.checked)}>
                                         <span style={{ fontSize: 12, color: ghtkConfig?.isConfigured ? '#008444' : '#fa8c16', fontWeight: 500 }}>
-                                            🚀 {ghtkConfig?.isConfigured ? 'Tự động đẩy đơn sang GHTK khi lưu phiếu' : 'Tự động tạo vận đơn Demo khi lưu phiếu'}
+                                            {ghtkConfig?.isConfigured ? 'Tự động đẩy đơn sang GHTK khi lưu phiếu' : 'Tự động tạo vận đơn Demo khi lưu phiếu'}
                                         </span>
                                     </Checkbox>
                                 )}
@@ -3477,16 +3483,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                     <span style={{ fontSize: 13, fontWeight: 700, color: '#d4380d' }}>
-                                        🚚 Lựa chọn phương tiện & Tra cước Lalamove:
+                                        Lựa chọn phương tiện & Tra cước Lalamove:
                                     </span>
                                     {packageWeight && (
                                         <Tag color="orange" style={{ fontSize: 11, margin: 0 }}>
-                                            ⚖️ {packageWeight >= 1000 ? `${(packageWeight / 1000).toFixed(1)}kg` : `${packageWeight}g`}
+                                            {packageWeight >= 1000 ? `${(packageWeight / 1000).toFixed(1)}kg` : `${packageWeight}g`}
                                         </Tag>
                                     )}
                                 </div>
                                 <div style={{ fontSize: 12, color: '#eb6100', fontWeight: 600 }}>
-                                    ✨ Gợi ý xe:{' '}
+                                    Gợi ý xe:{' '}
                                     <span style={{ textDecoration: 'underline' }}>
                                         {LALAMOVE_VEHICLES.find(v => v.key === getRecommendedLalamoveVehicle(packageWeight, packageLength, packageWidth, packageHeight))?.name}
                                     </span>
@@ -3514,7 +3520,6 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             }}
                                         >
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12, color: isSelected ? '#d4380d' : '#334155' }}>
-                                                <span style={{ fontSize: 16 }}>{veh.icon}</span>
                                                 <span>{veh.name}</span>
                                             </div>
                                             <div style={{ fontSize: 10, color: '#64748b', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -3528,13 +3533,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             {/* Addresses Preview */}
                             <div style={{ background: '#f8fafc', padding: '8px 10px', borderRadius: 6, border: '1px dashed #cbd5e1', marginBottom: 10, fontSize: 12 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, color: '#334155' }}>
-                                    <span style={{ color: '#52c41a', fontWeight: 600 }}>🟢 Điểm lấy:</span>
+                                    <span style={{ color: '#52c41a', fontWeight: 600 }}>Điểm lấy:</span>
                                     <span>{lalamoveConfig?.defaultPickAddress || 'Kho ERP4U, Tân Thới Nhất, Quận 12, TP.HCM'}</span>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#334155' }}>
-                                    <span style={{ color: '#d4380d', fontWeight: 600 }}>🔴 Điểm giao:</span>
+                                    <span style={{ color: '#d4380d', fontWeight: 600 }}>Điểm giao:</span>
                                     <span style={{ fontWeight: 500, color: shipAddress ? '#1e293b' : '#ff4d4f' }}>
-                                        {shipAddress || '⚠️ Chưa có địa chỉ giao hàng (vui lòng chọn hoặc nhập ở trên)'}
+                                        {shipAddress || <><WarningOutlined /> Chưa có địa chỉ giao hàng (vui lòng chọn hoặc nhập ở trên)</>}
                                     </span>
                                 </div>
                             </div>
@@ -3558,7 +3563,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             )}
                                             {lalamoveEstimatedFeeInfo.dropCoordinates?.lat && (
                                                 <div style={{ fontSize: 11, color: '#8c8c8c', marginTop: 3 }}>
-                                                    📍 GPS điểm giao: <code>{lalamoveEstimatedFeeInfo.dropCoordinates.lat}, {lalamoveEstimatedFeeInfo.dropCoordinates.lng}</code>
+                                                    GPS điểm giao: <code>{lalamoveEstimatedFeeInfo.dropCoordinates.lat}, {lalamoveEstimatedFeeInfo.dropCoordinates.lng}</code>
                                                 </div>
                                             )}
                                         </div>
@@ -3585,12 +3590,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     onClick={handleLalamoveEstimateFee}
                                     style={{ color: '#d4380d', borderColor: '#ffd591' }}
                                 >
-                                    ⚡ Tra cước Lalamove
+                                    Tra cước Lalamove
                                 </Button>
                                 {!editingDeliveryId && !isDraft && (
                                     <Checkbox checked={pushToLalamoveDirectly} onChange={e => setPushToLalamoveDirectly(e.target.checked)}>
                                         <span style={{ fontSize: 12, color: '#d4380d', fontWeight: 500 }}>
-                                            🚀 Tự động đặt cuốc Lalamove khi lưu phiếu
+                                            Tự động đặt cuốc Lalamove khi lưu phiếu
                                         </span>
                                     </Checkbox>
                                 )}
@@ -3621,7 +3626,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 message.success('Đã điền toàn bộ số lượng cần giao');
                             }}
                         >
-                            ⚡ Điền nhanh toàn bộ SL cần giao
+                            Điền nhanh toàn bộ SL cần giao
                         </Button>
                         <Button 
                             size="small" 
@@ -3640,7 +3645,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 </div>
                 {!isDraft && (
                     <div style={{ fontSize: 12, color: '#64748b', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ color: '#fa8c16' }}>ℹ️</span>
+                        <span style={{ color: '#fa8c16' }}><InfoCircleOutlined /></span>
                         <span>Ưu tiên xuất cho sản phẩm đã duyệt giữ kho. Sản phẩm chưa duyệt vẫn có thể nhập nếu còn tồn kho khả dụng hoặc chọn <b>Bản nháp</b>.</span>
                     </div>
                 )}
@@ -3732,7 +3737,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
                 {shipItems.every(i => Number(i.quantity) <= 0) && (
                     <div style={{ marginTop: 8, fontSize: 12, color: '#d46b08', background: '#fffbe6', border: '1px solid #ffe58f', padding: '6px 10px', borderRadius: 4 }}>
-                        💡 <b>Lưu ý:</b> Các sản phẩm đều có số lượng xuất là 0. Khi đẩy đơn sang GHTK, hệ thống sẽ tự động dùng danh sách toàn bộ sản phẩm của Đơn Hàng Bán để GHTK không bị "0 Sản phẩm".
+                        <b>Lưu ý:</b> Các sản phẩm đều có số lượng xuất là 0. Khi đẩy đơn sang GHTK, hệ thống sẽ tự động dùng danh sách toàn bộ sản phẩm của Đơn Hàng Bán để GHTK không bị "0 Sản phẩm".
                     </div>
                 )}
 
@@ -3775,7 +3780,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         style={{ fontFamily: 'monospace', fontSize: 12 }}
                     />
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                        💡 Thông báo này sẽ được lưu cùng Phiếu xuất kho. Bạn có thể sao chép nhanh gửi Zalo cho Khách hàng bất kỳ lúc nào từ danh sách phiếu.
+                        Thông báo này sẽ được lưu cùng Phiếu xuất kho. Bạn có thể sao chép nhanh gửi Zalo cho Khách hàng bất kỳ lúc nào từ danh sách phiếu.
                     </div>
                 </div>
             </Modal>
@@ -3945,8 +3950,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 onChange={e => setGhtkDefaultPickOptionInput(e.target.value)}
                                 style={{ width: '100%' }}
                             >
-                                <Radio.Button value="cod" style={{ width: '50%', textAlign: 'center' }}>🚚 Shipper lấy</Radio.Button>
-                                <Radio.Button value="post" style={{ width: '50%', textAlign: 'center' }}>🏪 Gửi bưu cục</Radio.Button>
+                                <Radio.Button value="cod" style={{ width: '50%', textAlign: 'center' }}>Shipper lấy</Radio.Button>
+                                <Radio.Button value="post" style={{ width: '50%', textAlign: 'center' }}>Gửi bưu cục</Radio.Button>
                             </Radio.Group>
                         </div>
                     </div>
@@ -4194,7 +4199,6 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 title={
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingRight: 24 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontSize: 22 }}>🚚</span>
                             <div>
                                 <div style={{ fontWeight: 700, color: '#eb6100', fontSize: 16 }}>Đặt Xe Lalamove - Giao Hỏa Tốc & Xe Tải</div>
                                 <div style={{ fontSize: 12, color: '#64748b', fontWeight: 400 }}>
@@ -4236,7 +4240,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         loading={lalamovePushingOrder} 
                         onClick={handleConfirmPushLalamove}
                     >
-                        🚀 Xác nhận Đặt Xe Lalamove
+                        Xác nhận Đặt Xe Lalamove
                     </Button>
                 ]}
             >
@@ -4248,12 +4252,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                             {[
-                                { key: 'MOTORCYCLE', name: 'Xe máy', icon: '🛵', desc: 'Nhỏ gọn < 30kg' },
-                                { key: 'VAN_500KG', name: 'Bán tải 500kg (Van)', icon: '🚐', desc: 'Khuyên dùng: 20-40 kiện hàng, che mưa' },
-                                { key: 'VAN_1000KG', name: 'Bán tải 1T (Van)', icon: '🚐', desc: '50-80 kiện hàng hoặc combo sản phẩm' },
-                                { key: 'TRUCK_1000KG', name: 'Xe tải 1 tấn', icon: '🚚', desc: 'Dự án doanh nghiệp, hàng lớn' },
-                                { key: 'TRUCK_1500KG', name: 'Xe tải 1.5 tấn', icon: '🚚', desc: 'Giao sỉ ra Chành xe Bến xe' },
-                                { key: 'TRUCK_2000KG', name: 'Xe tải 2 tấn', icon: '🚛', desc: 'Đơn hàng dự án lớn' },
+                                { key: 'MOTORCYCLE', name: 'Xe máy', desc: 'Nhỏ gọn < 30kg' },
+                                { key: 'VAN_500KG', name: 'Bán tải 500kg (Van)', desc: 'Khuyên dùng: 20-40 kiện hàng, che mưa' },
+                                { key: 'VAN_1000KG', name: 'Bán tải 1T (Van)', desc: '50-80 kiện hàng hoặc combo sản phẩm' },
+                                { key: 'TRUCK_1000KG', name: 'Xe tải 1 tấn', desc: 'Dự án doanh nghiệp, hàng lớn' },
+                                { key: 'TRUCK_1500KG', name: 'Xe tải 1.5 tấn', desc: 'Giao sỉ ra Chành xe Bến xe' },
+                                { key: 'TRUCK_2000KG', name: 'Xe tải 2 tấn', desc: 'Đơn hàng dự án lớn' },
                             ].map(veh => {
                                 const isSelected = lalamoveServiceType === veh.key;
                                 return (
@@ -4280,7 +4284,6 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         }}
                                     >
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, color: isSelected ? '#eb6100' : '#334155' }}>
-                                            <span style={{ fontSize: 18 }}>{veh.icon}</span>
                                             <span>{veh.name}</span>
                                         </div>
                                         <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{veh.desc}</div>
@@ -4299,7 +4302,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         {/* Điểm 1: Kho ERP4U */}
                         <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: '1px dashed #cbd5e1' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#0958d9', marginBottom: 4 }}>
-                                <span>🟢 Điểm 1 (Bốc hàng): Kho ERP4U</span>
+                                <span>Điểm 1 (Bốc hàng): Kho ERP4U</span>
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 8 }}>
                                 <div>
@@ -4321,7 +4324,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: '#d4380d' }}>
-                                    <span>🔴 Điểm 2 (Giao hàng): Khách nhận / Bến xe / Chành xe</span>
+                                    <span>Điểm 2 (Giao hàng): Khách nhận / Bến xe / Chành xe</span>
                                 </div>
                                 <Button 
                                     size="small" 
@@ -4377,7 +4380,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <div style={{ background: '#fff7e6', padding: '12px 16px', borderRadius: 8, border: '1px solid #ffd591', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
                             <div style={{ fontSize: 12, color: '#d4380d', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span>⚡ CƯỚC PHÍ TẠM TÍNH LALAMOVE:</span>
+                                <span>CƯỚC PHÍ TẠM TÍNH LALAMOVE:</span>
                                 {lalamoveLoadingQuotation && <Spin size="small" />}
                             </div>
                             {lalamoveQuotation ? (
