@@ -1,4 +1,4 @@
-﻿import { BOM } from '../../../bom/bom.entity';
+import { BOM } from '../../../bom/bom.entity';
 import { Warehouse, WarehouseType } from '../../../inventory/entities/warehouse.entity';
 import { StockHistory } from '../../../inventory/stock-history.entity';
 import { Material } from '../../../materials/material.entity';
@@ -13,7 +13,7 @@ export const SEMI_FINISHED_WAREHOUSE = 'KHO_BTP';
 export const productionSku = (code: string) => `DEMO-${code}-SP`;
 export const WAREHOUSE_ACTOR = 'Nhân viên Kho Test';
 
-export async function ensureSupplyFixtures(ctx: FixtureServices, code: 'S03' | 'S04' | 'S05') {
+export async function ensureSupplyFixtures(ctx: FixtureServices, code: 'S03' | 'S04' | 'S05' | 'S07') {
   return ctx.manager.transaction(async tx => {
     const processing = code === 'S04';
     const number = code.slice(1);
@@ -46,7 +46,7 @@ export async function ensureSupplyFixtures(ctx: FixtureServices, code: 'S03' | '
         email: `supplier-scn-${number}@example.com`,
       });
     if (supplier && supplier.type !== supplierType) throw new Error(`Sai loại NCC ${supplier.code}.`);
-    if (code === 'S05') return { material, supplier };
+    if (code === 'S05' || code === 'S07') return { material, supplier };
 
     const products = tx.getRepository(Product);
     const productKey = { sku: productionSku(code) };

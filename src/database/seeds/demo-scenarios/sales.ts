@@ -17,6 +17,12 @@ export interface SalesScenarioContext extends FixtureServices {
 
 type DeliveryLine = { sku: string; quantity: number };
 
+const returnSale = {
+  code: 'S06', title: 'Giao hàng và thu đủ trước khi trả',
+  customer: 6, daysAgo: 12, quotation: false, share: 1,
+  deliveries: [[{ sku: productSku(5), quantity: 4 }]],
+};
+
 const scenarios = [
   {
     code: 'S01', title: 'Lead, báo giá, giao hàng và thu đủ',
@@ -52,7 +58,7 @@ function orderLines(deliveries: DeliveryLine[][]) {
   return Array.from(items, ([sku, quantity]) => ({ sku, quantity, unit_price: UNIT_PRICE }));
 }
 
-export const salesScenarios: readonly Scenario<SalesScenarioContext>[] = scenarios.map(definition => ({
+const saleScenario = (definition: typeof returnSale): Scenario<SalesScenarioContext> => ({
   code: definition.code,
   title: definition.title,
   async run(ctx) {
@@ -142,4 +148,7 @@ export const salesScenarios: readonly Scenario<SalesScenarioContext>[] = scenari
     if (quotation) await sales.completeOrder(order.id);
     return 'created';
   },
-}));
+});
+
+export const salesScenarios = scenarios.map(saleScenario);
+export const returnSaleScenario = saleScenario(returnSale);

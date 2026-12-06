@@ -6,12 +6,13 @@ Chạy từ thư mục gốc của core, với cấu hình kết nối PostgreSQ
 npm run demo:seed-scenarios -- --tenant demo --dry-run
 npm run demo:seed-scenarios -- --tenant demo --only S01,S02
 npm run demo:seed-scenarios -- --tenant demo --only S03,S04,S05
+npm run demo:seed-scenarios -- --tenant demo --dry-run --only S08,S06,S07
 ```
 
 - `--tenant` là schema đích hoặc ID trùng tên schema. Lệnh chấp nhận `demo` và `tenant_demo` mặc định. Schema khác cần `--allow-non-demo`. Với `NODE_ENV=production`, cần thêm `--allow-production`.
 - `--dry-run` báo các kịch bản sẽ chạy (`planned`) mà không mở kết nối database. Bỏ `--only` để chạy toàn bộ kịch bản đã triển khai.
 - Khi ghi, từng kịch bản trả về `created`, `skipped (đã có)` hoặc `failed` kèm lý do. Lần chạy lại nhận diện chứng từ bằng mã, ghi chú hoặc liên kết với PFO mang mã `DEMO-Sxx`. Các bước đã lưu của luồng dở dang được dùng lại.
-- S01–S05 lấy mốc nghiệp vụ cách lần chạy khoảng 45, 30, 25, 20 và 15 ngày. Ngày tạo, xác nhận và ghi sổ tự động do từng service xác định. Nếu mốc rơi vào kỳ đã khóa, lệnh chọn kỳ mở theo service kế toán. Kho ghi nhận nghiệp vụ xuất theo ngày xác nhận thực tế.
+- S01–S07 lấy mốc nghiệp vụ cách lần chạy khoảng 45, 30, 25, 20, 15, 12 và 10 ngày. Ngày tạo, xác nhận và ghi sổ tự động do từng service xác định. Nếu mốc rơi vào kỳ đã khóa, lệnh chọn kỳ mở theo service kế toán. Kho ghi nhận nghiệp vụ xuất theo ngày xác nhận thực tế.
 - Lệnh tạo tồn đầu tại `KHO_TP` và thu tiền vào `DEMO-TEST-CASH`. Các giao dịch này xuất hiện trong số liệu kho và quỹ của tenant. Dữ liệu danh mục, tài khoản thực hiện và chứng từ đều dùng thông tin Test.
 
 | Mã | Kịch bản | Trạng thái |
@@ -21,12 +22,17 @@ npm run demo:seed-scenarios -- --tenant demo --only S03,S04,S05
 | S03 | Sản xuất nội bộ, QC, nhập thành phẩm và giao hàng | Đã triển khai |
 | S04 | Gia công ngoài, nhận bán thành phẩm, QC và giao hàng | Đã triển khai |
 | S05 | PO nguyên phụ liệu thủ công, nhận từng phần và chi nhà cung cấp | Đã triển khai |
-| S06 | Khách trả hàng, nhập hoàn và ghi có hoặc hoàn tiền | Sắp làm |
-| S07 | Trả hàng lỗi cho nhà cung cấp, nhận ghi có và cấn trừ | Sắp làm |
-| S08 | Đối chiếu quỹ, cấn trừ số dư và khóa kỳ kế toán | Sắp làm |
+| S06 | Khách trả một phần hàng đã thu đủ, nhập hoàn và ghi có | Đã triển khai |
+| S07 | Xuất trả nguyên phụ liệu lỗi và cấn trừ công nợ nhà cung cấp | Đã triển khai |
+| S08 | Đối chiếu quỹ Test và khóa kỳ kế toán tháng trước | Đã triển khai |
 | S09 | Chấm công, nghỉ phép, bảng lương nháp và đánh giá 360 | Sắp làm |
 | S10 | Dự án nội bộ, thảo luận, ghi chú BOD, kho mẫu và nội dung CMS | Sắp làm |
 
 - S03 dùng một công đoạn và định mức 2 nguyên phụ liệu cho mỗi sản phẩm. Bắt đầu lệnh tự xuất nguyên phụ liệu. Hoàn tất lệnh sau khi ghi QC và tiêu hao thực tế đồng thời ghi nhập 4 thành phẩm vào `KHO_TP`.
 - S04 nhận 3 bán thành phẩm theo dòng PO vào `KHO_BTP` và giao trực tiếp từ kho này sau khi QC đạt.
 - S05 dùng nhu cầu mua Test cố định 10 đơn vị. Mua hàng lập phiếu nhập nháp cho từng đợt, kho xác nhận lần lượt 4 và 6 đơn vị, sau đó tài chính lập phiếu chi.
+
+- S06 giao 4 sản phẩm và thu đủ, sau đó duyệt trả 1 sản phẩm nguyên vẹn, nhập lại vào kho thành phẩm và ghi có theo thỏa thuận giả lập. Đơn Test không phát hành hóa đơn VAT.
+- S07 nhập đủ 10 đơn vị NPL, xuất trả 2 đơn vị lỗi và dùng phương thức cấn trừ công nợ nhà cung cấp. PO còn số dư phải trả sau cấn trừ.
+- S08 luôn chạy cuối, kể cả khi đứng đầu trong giá trị `--only`. Kịch bản dùng số dư sổ của `DEMO-TEST-CASH` làm số kiểm quỹ giả lập khi chưa có số kiểm. Chứng từ Test dở dang chặn bước khóa vì ngày đơn và ngày ghi sổ có thể thuộc các kỳ khác nhau. Service kế toán vẫn kiểm tra kỳ cũ, tài khoản chưa đối chiếu, chênh lệch và dòng tiền chưa phân loại.
+- **S08 là opt-in:** không chạy khi bỏ trống `--only`; phải gọi tường minh, ví dụ `--only S08` sau khi đã chạy S01–S07. Khóa kỳ áp dụng cho toàn bộ schema đích. Trên demo dùng chung, chạy S08 khi đã hoàn tất các luồng cần ghi vào tháng trước. Có thể chạy riêng S06 và S07 bằng `--only S06,S07`.
