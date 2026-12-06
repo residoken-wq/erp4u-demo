@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 import { TenantContext } from '../../../common/tenancy/tenant-context';
 import { SalesService } from '../../../sales/sales.service';
 import { parseScenarioOptions, runScenarios } from '../demo-scenarios';
+import { periodCloseScenario } from '../demo-scenarios/period-close';
 import { demoScenarios } from '../demo-scenarios/registry';
 import { salesScenarios } from '../demo-scenarios/sales';
 
@@ -108,5 +109,32 @@ describe('demo scenario runner', () => {
       query.mockRestore();
       createQueryRunner.mockRestore();
     }
+  });
+
+  it('stops S08 before any write when an earlier period is still open', async () => {
+    const write = jest.fn();
+    const periodRepo = {
+      existsBy: jest.fn().mockResolvedValue(false),
+      find: jest.fn().mockResolvedValue([
+        { period_key: '2026-09', status: 'LOCKED' },
+        { period_key: '2026-10', status: 'OPEN' },
+      ]),
+    };
+    const txQuery = {
+      select: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([{ month: '2026-08' }, { month: '2026-09' }]),
+    };
+    const manager = {
+      getRepository: jest.fn((entity: { name: string }) => entity.name === 'Transaction'
+        ? { createQueryBuilder: () => txQuery } : periodRepo),
+      save: write, insert: write, query: write,
+    };
+    const periods = { getPeriodDetail: write, saveReconciliation: write, lockPeriod: write };
+    const ctx = { manager, periods, cashAccounts: {}, now: new Date('2026-12-06T03:00:00Z') };
+
+    await expect(periodCloseScenario.run(ctx as never)).rejects.toThrow('2026-08, 2026-10');
+    expect(txQuery.where).toHaveBeenCalledWith(expect.any(String), { periodKey: '2026-11' });
+    expect(write).not.toHaveBeenCalled();
   });
 });

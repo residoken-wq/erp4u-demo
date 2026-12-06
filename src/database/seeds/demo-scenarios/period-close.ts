@@ -74,6 +74,21 @@ async function assertDemoDocumentsComplete({ manager }: PeriodCloseContext) {
   if (unfinished.length) throw new Error(`DEMO-S08: Còn chứng từ Test chưa hoàn tất: ${unfinished.join(', ')}.`);
 }
 
+// lockPeriod only locks periods in order. Check that first so S08 stops before writing anything
+// on a tenant that still has an earlier open period, e.g. the shared demo tenant.
+export async function findOpenEarlierMonths({ manager }: PeriodCloseContext, periodKey: string): Promise<string[]> {
+  const rows = await manager.getRepository(AccountingPeriod).find({ select: ['period_key', 'status'] });
+  const locked = new Set(rows.filter(row => row.status === 'LOCKED').map(row => row.period_key));
+  const txMonths: { month: string }[] = await manager.getRepository(Transaction).createQueryBuilder('t')
+    .select("DISTINCT to_char(t.date, 'YYYY-MM')", 'month')
+    .where("to_char(t.date, 'YYYY-MM') < :periodKey", { periodKey })
+    .getRawMany();
+  return [...new Set([
+    ...rows.filter(row => row.period_key < periodKey && row.status !== 'LOCKED').map(row => row.period_key),
+    ...txMonths.map(row => row.month).filter(month => !locked.has(month)),
+  ])].sort();
+}
+
 export const periodCloseScenario: Scenario<PeriodCloseContext> = {
   code: 'S08',
   title: 'Đối chiếu quỹ Test và khóa kỳ tháng trước',
@@ -84,6 +99,11 @@ export const periodCloseScenario: Scenario<PeriodCloseContext> = {
     if (periodKey >= dateOffset(now, 0).slice(0, 7)) throw new Error('DEMO-S08: Chỉ khóa kỳ đã qua.');
     if (await manager.getRepository(AccountingPeriod).existsBy({ period_key: periodKey, status: 'LOCKED' })) {
       return 'skipped';
+    }
+    const openEarlier = await findOpenEarlierMonths(ctx, periodKey);
+    if (openEarlier.length > 0) {
+      const shown = openEarlier.length > 6 ? `${openEarlier.slice(0, 3).join(', ')} … ${openEarlier.slice(-2).join(', ')}` : openEarlier.join(', ');
+      throw new Error(`DEMO-S08: Kỳ ${periodKey} chưa khóa được vì các kỳ trước còn mở (${shown}). S08 chỉ chạy trên tenant không còn kỳ cũ mở; chưa ghi dữ liệu nào.`);
     }
 
     await assertDemoDocumentsComplete(ctx);
