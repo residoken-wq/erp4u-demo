@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { SampleTransaction, SampleTransactionStatus, SampleTransactionType } from './sample-transaction.entity';
 import { SampleTransactionItem } from './sample-transaction-item.entity';
 import { InventoryService } from '../inventory.service';
@@ -30,15 +30,17 @@ export class InventorySamplesService {
         receiver_phone?: string;
         receiver_address?: string;
         items: { product_id: number; quantity: number; note?: string }[];
-    }) {
+    }, options?: { manager: EntityManager; code: string }) {
         if (!data.items || data.items.length === 0) {
             throw new BadRequestException('Vui lòng chọn ít nhất 1 sản phẩm');
         }
 
         const prefix = data.type === SampleTransactionType.IMPORT ? 'NHM' : 'XHM';
-        const code = `${prefix}-${Date.now().toString().slice(-6)}`;
+        const code = options?.code ?? `${prefix}-${Date.now().toString().slice(-6)}`;
+        const txRepo = options?.manager.getRepository(SampleTransaction) ?? this.txRepo;
+        const itemRepo = options?.manager.getRepository(SampleTransactionItem) ?? this.itemRepo;
 
-        const tx = this.txRepo.create({
+        const tx = txRepo.create({
             code,
             type: data.type,
             reference_type: data.reference_type,
@@ -53,19 +55,19 @@ export class InventorySamplesService {
             created_by: data.created_by
         });
 
-        await this.txRepo.save(tx);
+        await txRepo.save(tx);
 
         for (const item of data.items) {
-            const txItem = this.itemRepo.create({
+            const txItem = itemRepo.create({
                 transaction_id: tx.id,
                 product_id: item.product_id,
                 quantity: item.quantity,
                 note: item.note
             });
-            await this.itemRepo.save(txItem);
+            await itemRepo.save(txItem);
         }
 
-        return this.getTransaction(tx.id);
+        return this.getTransaction(tx.id, options?.manager);
     }
 
     async updateTransaction(id: number, data: {
@@ -127,15 +129,17 @@ export class InventorySamplesService {
         });
     }
 
-    async getTransaction(id: number) {
-        return this.txRepo.findOne({
+    async getTransaction(id: number, manager?: EntityManager) {
+        const repo = manager?.getRepository(SampleTransaction) ?? this.txRepo;
+        return repo.findOne({
             where: { id },
             relations: ['items', 'items.product', 'customer']
         });
     }
 
-    async confirmTransaction(id: number) {
-        const tx = await this.getTransaction(id);
+    async confirmTransaction(id: number, manager?: EntityManager) {
+        const repo = manager?.getRepository(SampleTransaction) ?? this.txRepo;
+        const tx = await this.getTransaction(id, manager);
         if (!tx) throw new BadRequestException('Phiếu không tồn tại');
         if (tx.status !== SampleTransactionStatus.DRAFT) throw new BadRequestException('Phiếu đã được xử lý');
 
@@ -148,12 +152,14 @@ export class InventorySamplesService {
                 item.quantity,
                 tx.code,
                 tx.note || `Phiếu hàng mẫu ${tx.code}`,
-                'KHO_MAU'
+                'KHO_MAU',
+                'System',
+                manager
             );
         }
 
         tx.status = SampleTransactionStatus.COMPLETED;
-        await this.txRepo.save(tx);
+        await repo.save(tx);
 
         return { message: 'Xác nhận xử lý phiếu hàng mẫu thành công', transaction: tx };
     }

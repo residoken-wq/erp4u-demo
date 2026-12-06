@@ -1,5 +1,15 @@
 import { DataSource, Like } from 'typeorm';
 import { AccountingPeriod } from '../../../finance/entities/accounting-period.entity';
+import { DiscussionComment } from '../../../discussions/entities/discussion-comment.entity';
+import { Discussion } from '../../../discussions/entities/discussion.entity';
+import { Customer } from '../../../customers/customer.entity';
+import { EmployeeReview, ReviewStatus } from '../../../hr/entities/employee-review.entity';
+import { LeaveRequest, LeaveStatus } from '../../../hr/entities/leave-request.entity';
+import { Payslip } from '../../../hr/entities/payslip.entity';
+import { CampaignStatus, ReviewCampaign } from '../../../hr/entities/review-campaign.entity';
+import { SampleTransaction, SampleTransactionStatus, SampleTransactionType } from '../../../inventory/samples/sample-transaction.entity';
+import { Project } from '../../../projects/entities/project.entity';
+import { Task } from '../../../tasks/task.entity';
 import { PurchaseReturn } from '../../../inventory/entities/purchase-return.entity';
 import { SalesReturn } from '../../../sales/sales-return.entity';
 import { SalesReturnSettlement } from '../../../sales/sales-return-settlement.entity';
@@ -71,6 +81,51 @@ function describeIsolatedDemo(
     register(options);
   });
 }
+
+describeIsolatedDemo('Demo HR and internal operations on Postgres', 'operations', options => {
+  it('creates approved leave, unpaid payroll, project tasks and a completed sample return once', async () => {
+    const selected = { ...options, only: ['S09', 'S10'] };
+    const expected = (status: string) => ['S09', 'S10'].map(code => expect.objectContaining({ code, status }));
+    expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual(expected('created'));
+
+    const verify = () => TenantContext.run(options.tenant, () => withScenarioServices(async ({ manager, now }) => {
+      const leave = await manager.getRepository(LeaveRequest).findBy({ reason: Like('DEMO-S09%') });
+      expect(leave).toEqual([expect.objectContaining({ status: LeaveStatus.APPROVED, approved_by_id: expect.any(Number) })]);
+      const payroll = await manager.getRepository(Payslip).findBy({ note: 'DEMO-S09' });
+      const [year, month] = previousScenarioMonth(now).split('-').map(Number);
+      expect(payroll).toHaveLength(3);
+      payroll.forEach(payslip => expect(payslip).toMatchObject({ month, year, is_paid: false, paid_date: null }));
+      const campaign = await manager.getRepository(ReviewCampaign).findOneByOrFail({ title: 'DEMO-S09 Đánh giá 360 Test' });
+      expect(campaign.status).toBe(CampaignStatus.ACTIVE);
+      const reviews = await manager.getRepository(EmployeeReview).findBy({
+        campaign_id: campaign.id, status: ReviewStatus.SUBMITTED,
+      });
+      expect(reviews).toHaveLength(3);
+      expect(reviews.flatMap(review => Object.values(review.answers_json)).sort()).toEqual([3, 4, 5]);
+      expect(reviews.every(review => review.ai_feedback === null)).toBe(true);
+
+      const project = await manager.getRepository(Project).findOneByOrFail({ title: 'Dự án Test S10', description: 'DEMO-S10' });
+      expect(await manager.getRepository(Task).countBy({ project_id: project.id, reference_code: 'DEMO-S10' })).toBe(3);
+      const discussion = await manager.getRepository(Discussion).findOneByOrFail({ title: 'DEMO-S10 Thảo luận dự án Test' });
+      expect(await manager.getRepository(DiscussionComment).countBy({ discussion_id: discussion.id })).toBe(2);
+      const lead = await manager.getRepository(Customer).findOneByOrFail({ code: 'DEMO-S10-LEAD' });
+      expect(lead.bod_follow_up).toMatchObject({
+        photo_note: expect.stringContaining('DEMO-S10'), other_note: expect.stringContaining('DEMO-S10'),
+      });
+      const samples = manager.getRepository(SampleTransaction);
+      const loan = await samples.findOneByOrFail({ code: 'DEMO-S10-MAU-MUON' });
+      expect(loan).toMatchObject({ status: SampleTransactionStatus.COMPLETED, type: SampleTransactionType.EXPORT });
+      expect(await samples.findOneByOrFail({ code: 'DEMO-S10-MAU-TRA' })).toMatchObject({
+        status: SampleTransactionStatus.COMPLETED, type: SampleTransactionType.IMPORT, reference_id: loan.id,
+      });
+      expect(await samples.countBy({ code: Like('DEMO-S10-MAU-%') })).toBe(3);
+    }));
+
+    await verify();
+    expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual(expected('skipped'));
+    await verify();
+  });
+});
 
 describeIsolatedDemo('Demo sales and supply on Postgres', 'supply', options => {
   it('posts deliveries and receipts through services and skips the second run', async () => {
