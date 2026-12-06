@@ -187,7 +187,7 @@ const PortalPurchasePage: React.FC = () => {
                     <body>
                         ${printContent}
                         <div style="text-align: center; margin-top: 30px;">
-                            <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px; cursor: pointer;">🖨️ IN NGAY</button>
+                            <button onclick="window.print()" style="padding: 10px 20px; font-size: 16px; cursor: pointer;">IN NGAY</button>
                         </div>
                     </body>
                 </html>
@@ -210,7 +210,7 @@ const PortalPurchasePage: React.FC = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
                     <div>
                         <Title level={3} style={{ margin: 0, color: '#1d1d1d' }}>
-                            {data.type === 'OUTSOURCING' ? '📋 ĐƠN GIA CÔNG' : '📦 ĐƠN ĐẶT HÀNG (PO)'}
+                            {data.type === 'OUTSOURCING' ? 'ĐƠN GIA CÔNG' : 'ĐƠN ĐẶT HÀNG (PO)'}
                         </Title>
                         <Text type="secondary" style={{ fontSize: 14 }}>
                             Mã: <b style={{ color: '#272F72', fontSize: 16 }}>{data.po_code}</b>
@@ -263,20 +263,20 @@ const PortalPurchasePage: React.FC = () => {
                         {['DRAFT', 'SENT'].includes(data.status) && (
                             <>
                                 <Button type="primary" size="large" icon={<CheckCircleOutlined />} onClick={handleConfirm} loading={actionLoading}>
-                                    ✅ Xác nhận đơn hàng
+                                    Xác nhận đơn hàng
                                 </Button>
                                 <Button danger size="large" icon={<CloseCircleOutlined />} onClick={() => setIsRejectOpen(true)}>
-                                    ❌ Từ chối
+                                    Từ chối
                                 </Button>
                             </>
                         )}
                         {['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(data.status) && (
                             <>
                                 <Button type="default" size="large" icon={<BarChartOutlined />} onClick={() => setIsProgressOpen(true)}>
-                                    📊 Cập nhật tiến độ
+                                    Cập nhật tiến độ
                                 </Button>
                                 <Button type="primary" size="large" style={{ background: '#13c2c2', borderColor: '#13c2c2' }} icon={<TruckOutlined />} onClick={handleMarkCompleted} loading={actionLoading}>
-                                    🚚 Báo hoàn thành
+                                    Báo hoàn thành
                                 </Button>
                             </>
                         )}
@@ -353,7 +353,7 @@ const PortalPurchasePage: React.FC = () => {
             {data.supplier?.po_template && (
                 <div style={{ background: '#fff', borderRadius: 12, padding: '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24, overflowX: 'auto' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                        <Title level={5} style={{ margin: 0 }}>📄 Mẫu Đơn Đặt Hàng (Của NCC)</Title>
+                        <Title level={5} style={{ margin: 0 }}>Mẫu Đơn Đặt Hàng (Của NCC)</Title>
                     </div>
                     <SafeHtml
                         profile="rich"
@@ -376,7 +376,7 @@ const PortalPurchasePage: React.FC = () => {
             {/* PRINT DESIGNS (Outsourcing) */}
             {data.type === 'OUTSOURCING' && data.items?.some((i: any) => i.print_design) && (
                 <div style={{ background: '#fff', borderRadius: 12, padding: '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
-                    <Divider orientation="left" style={{ fontSize: 14, marginTop: 0 }}>🎨 Thiết kế In ấn & Thêu</Divider>
+                    <Divider orientation="left" style={{ fontSize: 14, marginTop: 0 }}>Thiết kế In ấn & Thêu</Divider>
                     <Table
                         dataSource={data.items.filter((i: any) => i.print_design)}
                         rowKey="id"
@@ -408,7 +408,7 @@ const PortalPurchasePage: React.FC = () => {
             {/* PROGRESS TRACKING (Outsourcing) */}
             {data.type === 'OUTSOURCING' && (
                 <div style={{ background: '#fff', borderRadius: 12, padding: '24px 32px', boxShadow: '0 2px 12px rgba(0,0,0,0.08)', marginBottom: 24 }}>
-                    <Divider orientation="left" style={{ fontSize: 14, marginTop: 0 }}>📊 Tiến độ gia công</Divider>
+                    <Divider orientation="left" style={{ fontSize: 14, marginTop: 0 }}>Tiến độ gia công</Divider>
 
                     <Row gutter={16} style={{ marginBottom: 16 }}>
                         <Col span={8}>
@@ -457,7 +457,7 @@ const PortalPurchasePage: React.FC = () => {
             {/* Rejection info */}
             {data.outsourcing_delivery_info?.rejection && (
                 <div style={{ background: '#fff2f0', borderRadius: 12, padding: '20px 32px', border: '1px solid #ffccc7', marginBottom: 24 }}>
-                    <b style={{ color: '#ff4d4f' }}>❌ Đơn hàng đã bị từ chối</b>
+                    <b style={{ color: '#ff4d4f' }}><CloseCircleOutlined /> Đơn hàng đã bị từ chối</b>
                     <div style={{ marginTop: 8 }}>Lý do: <i>{data.outsourcing_delivery_info.rejection.reason}</i></div>
                     <div><Text type="secondary">{dayjs(data.outsourcing_delivery_info.rejection.rejected_at).format('DD/MM/YYYY HH:mm')}</Text></div>
                 </div>
@@ -466,7 +466,7 @@ const PortalPurchasePage: React.FC = () => {
             {/* Completion info */}
             {data.outsourcing_delivery_info?.completed_at && (
                 <div style={{ background: '#f6ffed', borderRadius: 12, padding: '20px 32px', border: '1px solid #b7eb8f', marginBottom: 24 }}>
-                    <b style={{ color: '#52c41a' }}>✅ Đã hoàn thành giao hàng</b>
+                    <b style={{ color: '#52c41a' }}><CheckCircleOutlined /> Đã hoàn thành giao hàng</b>
                     {data.outsourcing_delivery_info.completion_note && (
                         <div style={{ marginTop: 8 }}>Ghi chú: <i>{data.outsourcing_delivery_info.completion_note}</i></div>
                     )}
@@ -481,7 +481,7 @@ const PortalPurchasePage: React.FC = () => {
 
             {/* UPDATE PROGRESS MODAL */}
             <Modal
-                title="📊 Cập nhật Tiến độ Gia công"
+                title="Cập nhật Tiến độ Gia công"
                 open={isProgressOpen}
                 onCancel={() => setIsProgressOpen(false)}
                 onOk={() => progressForm.submit()}
@@ -530,7 +530,7 @@ const PortalPurchasePage: React.FC = () => {
 
             {/* REJECT MODAL */}
             <Modal
-                title="❌ Từ chối Đơn hàng"
+                title="Từ chối Đơn hàng"
                 open={isRejectOpen}
                 onCancel={() => setIsRejectOpen(false)}
                 onOk={() => rejectForm.submit()}
