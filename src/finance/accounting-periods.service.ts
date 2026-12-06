@@ -3,9 +3,11 @@ import { ACCOUNTING_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { LessThanOrEqual } from 'typeorm';
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
   Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
@@ -104,7 +106,10 @@ export class AccountingPeriodService {
     private readonly reconRepo: Repository<AccountingPeriodReconciliation>,
     @InjectRepository(Transaction)
     private readonly transRepo: Repository<Transaction>,
+    // Two-way dependency with CashAccountsService: without forwardRef Nest
+    // resolved this optional parameter to undefined, so period details had no cash accounts.
     @Optional()
+    @Inject(forwardRef(() => CashAccountsService))
     private readonly cashAccountsService?: CashAccountsService,
     @Optional()
     @InjectRepository(ActivityLog)
