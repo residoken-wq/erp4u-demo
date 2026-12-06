@@ -213,14 +213,14 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
         style={{ marginBottom: 16, border: '1px solid #d9d9d9' }}
       >
         <div style={{ background: '#f5f5f5', padding: 12, borderRadius: 6, fontSize: 13, lineHeight: '22px' }}>
-          <div>📦 <b>Mã đơn hàng (order_code):</b> <Tag color="blue">{order.order_code}</Tag></div>
-          <div>👤 <b>Khách hàng (name):</b> <b>{recipientName || 'Quý khách'}</b></div>
-          <div>📱 <b>Số điện thoại (phone_number):</b> {phone || '-'}</div>
-          <div>💰 <b>Tổng tiền (price):</b> <b style={{ color: '#cf1322' }}>{Number(order.total_amount || 0).toLocaleString()} ₫</b></div>
-          <div>📅 <b>Ngày đặt/xác nhận (date):</b> {dayjs(order.order_date || new Date()).format('DD/MM/YYYY')}</div>
-          <div>🔖 <b>Trạng thái (status):</b> <Tag color="green">Giao dịch thành công</Tag></div>
+          <div><b>Mã đơn hàng (order_code):</b> <Tag color="blue">{order.order_code}</Tag></div>
+          <div><b>Khách hàng (name):</b> <b>{recipientName || 'Quý khách'}</b></div>
+          <div><b>Số điện thoại (phone_number):</b> {phone || '-'}</div>
+          <div><b>Tổng tiền (price):</b> <b style={{ color: '#cf1322' }}>{Number(order.total_amount || 0).toLocaleString()} ₫</b></div>
+          <div><b>Ngày đặt/xác nhận (date):</b> {dayjs(order.order_date || new Date()).format('DD/MM/YYYY')}</div>
+          <div><b>Trạng thái (status):</b> <Tag color="green">Giao dịch thành công</Tag></div>
           <div>
-            🔗 <b>Link đơn hàng (order_id):</b>{' '}
+            <LinkOutlined /> <b>Link đơn hàng (order_id):</b>{' '}
             <a href={`/portal/quote/${order.uuid}`} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
               <LinkOutlined /> Xem portal khách hàng
             </a>

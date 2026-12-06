@@ -712,7 +712,7 @@ const DeliveriesManagementPage: React.FC = () => {
                         {/* THÔNG TIN NGƯỜI NHẬN & QUY CÁCH KIỆN */}
                         <div style={{ marginTop: 12, background: '#ffffff', padding: 10, borderRadius: 6, border: '1px solid #e2e8f0', fontSize: 12 }}>
                             <div style={{ fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                                📍 Chi tiết nhận hàng:
+                                Chi tiết nhận hàng:
                             </div>
                             <div style={{ color: '#475569' }}>
                                 Người nhận: <b>{record.contact_name || record.customer_name}</b> ({record.contact_phone || record.customer_phone})
@@ -722,7 +722,7 @@ const DeliveriesManagementPage: React.FC = () => {
                             </div>
                             {(record.package_count > 1 || record.package_length || record.weight_gram) && (
                                 <div style={{ color: '#0284c7', marginTop: 4, fontSize: 11, background: '#f0f9ff', padding: '3px 6px', borderRadius: 4 }}>
-                                    📦 Quy cách: {record.package_count || 1} kiện | 
+                                    Quy cách: {record.package_count || 1} kiện |
                                     {record.package_length ? ` ${record.package_length}x${record.package_width}x${record.package_height} cm | ` : ''} 
                                     Trọng lượng: {record.weight_gram || 500}g
                                 </div>
@@ -837,9 +837,9 @@ const DeliveriesManagementPage: React.FC = () => {
                             onChange={val => setCarrierFilter(val)}
                             options={[
                                 { value: 'ALL', label: 'Tất cả ĐVVC' },
-                                { value: 'GHTK', label: '⚡ GHTK' },
-                                { value: 'LALAMOVE', label: '🚗 Lalamove' },
-                                { value: 'OTHER', label: '📦 Chành xe / Khác' },
+                                { value: 'GHTK', label: 'GHTK' },
+                                { value: 'LALAMOVE', label: 'Lalamove' },
+                                { value: 'OTHER', label: 'Chành xe / Khác' },
                             ]}
                         />
                     </Col>
@@ -1004,7 +1004,7 @@ const DeliveriesManagementPage: React.FC = () => {
                             {lalamoveOrderData?.shareLink && (
                                 <div style={{ marginTop: 6 }}>
                                     <a href={lalamoveOrderData.shareLink} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: '#eb6100', fontWeight: 600 }}>
-                                        📍 Mở bản đồ định vị GPS tài xế thời gian thực &rarr;
+                                        <EnvironmentOutlined /> Mở bản đồ định vị GPS tài xế thời gian thực &rarr;
                                     </a>
                                 </div>
                             )}
@@ -1013,7 +1013,7 @@ const DeliveriesManagementPage: React.FC = () => {
                         {/* Thông tin tài xế */}
                         {lalamoveOrderData?.driver ? (
                             <div style={{ marginBottom: 16, background: '#f8fafc', padding: 10, borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                                <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 4 }}>👨‍✈️ Tài xế nhận đơn:</div>
+                                <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 4 }}>Tài xế nhận đơn:</div>
                                 <div style={{ fontSize: 12 }}>Tên: <b>{lalamoveOrderData.driver.name}</b></div>
                                 <div style={{ fontSize: 12 }}>SĐT: <b>{lalamoveOrderData.driver.phone}</b></div>
                                 <div style={{ fontSize: 12 }}>Biển số xe: <b>{lalamoveOrderData.driver.plateNumber}</b></div>

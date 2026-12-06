@@ -161,7 +161,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
         parts.push(vendorName);
 
         const mainText = parts.join(' - ');
-        return `🏭 ${mainText}${stagesDesc ? ` ${stagesDesc}` : ''}`;
+        return `${mainText}${stagesDesc ? ` ${stagesDesc}` : ''}`;
     };
 
     useEffect(() => {
@@ -496,7 +496,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                                 </Tag>
                                 {btp.product_name && (
                                     <Tag color="geekblue" style={{ fontSize: 12 }}>
-                                        🎯 Cho SP: <b>{btp.product_name}</b>
+                                        Cho SP: <b>{btp.product_name}</b>
                                     </Tag>
                                 )}
                                 {(btp.target_po_code || btp.target_vendor_name) && (
@@ -555,7 +555,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
 
                             <Col xs={24} sm={12} md={5}>
                                 <label style={{ fontSize: 12, color: '#272F72', fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                                    🎯 Sản phẩm sử dụng BTP này:
+                                    Sản phẩm sử dụng BTP này:
                                 </label>
                                 <Select
                                     showSearch
@@ -614,7 +614,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
 
                             <Col xs={24} sm={24} md={24}>
                                 <label style={{ fontSize: 12, color: '#722ed1', fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                                    🏭 PO_GC nhận tiếp theo trong KHSX (Hoặc Xưởng / NGC đích):
+                                    PO_GC nhận tiếp theo trong KHSX (Hoặc Xưởng / NGC đích):
                                 </label>
                                 <Select
                                     showSearch
@@ -663,7 +663,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                                         {
                                             label: '--- Hoặc Chọn Trực Tiếp Nhà Gia Công ---',
                                             options: suppliers.map(s => ({
-                                                label: `🏢 ${s.name}`,
+                                                label: s.name,
                                                 value: `SUPP_${s.id}`
                                             }))
                                         }
@@ -687,7 +687,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                             gap: 8,
                             fontSize: 13
                         }}>
-                            <span style={{ color: '#531dab', fontWeight: 600 }}>⚗️ Công thức phối trộn:</span>
+                            <span style={{ color: '#531dab', fontWeight: 600 }}>Công thức phối trộn:</span>
                             <span style={{ color: '#262626', background: '#fff', padding: '2px 8px', borderRadius: 4, border: '1px solid #e8e8e8' }}>
                                 {inputSummary}
                             </span>
@@ -697,7 +697,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                             </span>
                             {btp.product_name && (
                                 <Tag color="geekblue" style={{ margin: 0, fontWeight: 600 }}>
-                                    🎯 Cho: {btp.product_name}
+                                    Cho: {btp.product_name}
                                 </Tag>
                             )}
                             {(btp.target_po_code || btp.target_vendor_name) && (
@@ -714,7 +714,7 @@ export const POBtpTab: React.FC<POBtpTabProps> = ({ currentPO, suppliers, produc
                         <div style={{ marginTop: 14 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                                 <span style={{ fontWeight: 600, fontSize: 13, color: '#333' }}>
-                                    📦 Thành phần NPL phối trộn đầu vào ({btp.components?.length || 0}):
+                                    Thành phần NPL phối trộn đầu vào ({btp.components?.length || 0}):
                                 </span>
                                 <Space size={8}>
                                     {availableMaterials.length > 0 && (

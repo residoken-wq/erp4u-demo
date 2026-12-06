@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeline, Drawer, Row, Col, Statistic, Divider, Popconfirm, Tooltip, Progress, Avatar, Tag, Badge, Tabs, InputNumber, Typography, DatePicker, List, Checkbox, Empty } from 'antd'; // <--- Đã thêm Tabs, Empty
-import { UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined } from '@ant-design/icons';
+import { UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined, MailOutlined, EnvironmentOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
@@ -344,7 +344,7 @@ const CrmPage: React.FC = () => {
                     const existingType = selectedCust?.type || 'LEAD';
                     await api.put(`/customers/${customer_id}`, { type: existingType, ...payload });
                     const followNote = isReturningCustomer
-                        ? '🔄 Khách hàng cũ quay lại đặt hàng - Tạo Lead mới'
+                        ? 'Khách hàng cũ quay lại đặt hàng - Tạo Lead mới'
                         : 'Lead created';
                     await api.post(`/customers/${customer_id}/follow`, { note: followNote });
                 }
@@ -958,7 +958,7 @@ const CrmPage: React.FC = () => {
                         </Form.Item>
                         {isReturningCustomer && (
                             <div style={{ background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 6, padding: '8px 12px', marginBottom: 12 }}>
-                                <span style={{ color: '#d48806', fontWeight: 500 }}>🔄 Khách hàng cũ quay lại</span>
+                                <span style={{ color: '#d48806', fontWeight: 500 }}><ReloadOutlined /> Khách hàng cũ quay lại</span>
                                 <span style={{ color: '#8c8c8c', fontSize: 12, marginLeft: 8 }}>Nguồn Lead sẽ tự động chọn "Khách hàng cũ"</span>
                             </div>
                         )}
@@ -1017,9 +1017,9 @@ const CrmPage: React.FC = () => {
                         </div>
                     </div>
                     <div style={{ fontSize: 13, color: '#555' }}>
-                        {currentCustomer?.phone && <div>📞 {currentCustomer.phone}</div>}
-                        {currentCustomer?.email && <div>📧 {currentCustomer.email}</div>}
-                        {currentCustomer?.address && <div>📍 {currentCustomer.address}</div>}
+                        {currentCustomer?.phone && <div><PhoneOutlined /> {currentCustomer.phone}</div>}
+                        {currentCustomer?.email && <div><MailOutlined /> {currentCustomer.email}</div>}
+                        {currentCustomer?.address && <div><EnvironmentOutlined /> {currentCustomer.address}</div>}
                     </div>
                 </div>
 
@@ -1043,10 +1043,10 @@ const CrmPage: React.FC = () => {
                             >
                                 {isWebsiteLead ? (
                                     <div style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: 6, padding: 10 }}>
-                                        <div style={{ fontWeight: 600, color: '#52c41a', marginBottom: 6 }}>🌐 Đăng ký từ Website</div>
-                                        {h.data?.contact_person && <div style={{ fontSize: 13 }}>👤 Người liên hệ: <b>{h.data.contact_person}</b></div>}
-                                        {h.data?.expected_quantity && <div style={{ fontSize: 13 }}>📦 Số lượng dự kiến: <b>{h.data.expected_quantity}</b></div>}
-                                        {h.data?.notes && <div style={{ fontSize: 13, marginTop: 4 }}>📝 Ghi chú: {h.data.notes}</div>}
+                                        <div style={{ fontWeight: 600, color: '#52c41a', marginBottom: 6 }}>Đăng ký từ Website</div>
+                                        {h.data?.contact_person && <div style={{ fontSize: 13 }}>Người liên hệ: <b>{h.data.contact_person}</b></div>}
+                                        {h.data?.expected_quantity && <div style={{ fontSize: 13 }}>Số lượng dự kiến: <b>{h.data.expected_quantity}</b></div>}
+                                        {h.data?.notes && <div style={{ fontSize: 13, marginTop: 4 }}>Ghi chú: {h.data.notes}</div>}
                                     </div>
                                 ) : (
                                     <span>{h.note}</span>

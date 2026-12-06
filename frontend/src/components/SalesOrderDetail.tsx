@@ -1409,7 +1409,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         placeholder="Chọn KH"
                                         optionFilterProp="label"
                                         options={[
-                                            ...(initialData?.isInternal ? [{ label: '🏢 NỘI BỘ', value: -1 }] : []),
+                                            ...(initialData?.isInternal ? [{ label: 'NỘI BỘ', value: -1 }] : []),
                                             ...customers.map((c: any) => ({ label: `${c.name} - ${c.phone}`, value: c.id }))
                                         ]}
                                         disabled={initialData?.isInternal}
@@ -1424,7 +1424,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         onClick={handleOpenCopyModal}
                                         style={{ marginTop: -8, marginBottom: 10, borderColor: '#91caff', color: '#0958d9', fontWeight: 500 }}
                                     >
-                                        📋 Copy từ Đơn / Báo giá cũ
+                                        Copy từ Đơn / Báo giá cũ
                                     </Button>
                                 )}
                             </Col>
@@ -1521,7 +1521,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20, marginBottom: 12, borderBottom: '1px solid #f0f0f0', paddingBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                             <div style={{ fontWeight: 600, fontSize: 15, color: '#1f1f1f', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span>📦 Danh sách sản phẩm</span>
+                                <span>Danh sách sản phẩm</span>
                                 <Tag color="blue">{orderItems.length} mặt hàng</Tag>
                             </div>
                             <Space>
@@ -1696,7 +1696,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                     {getFieldValue('deposit_amount') > 0 && (
                                                         <Row style={{ marginTop: 4 }}>
                                                             <Col span={24} style={{ textAlign: 'right', fontSize: 12, color: '#722ed1', fontStyle: 'italic' }}>
-                                                                💰 Yêu cầu đặt cọc: {Number(getFieldValue('deposit_amount') || 0).toLocaleString()} ₫
+                                                                Yêu cầu đặt cọc: {Number(getFieldValue('deposit_amount') || 0).toLocaleString()} ₫
                                                             </Col>
                                                         </Row>
                                                     )}
@@ -2157,7 +2157,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             showSearch
                             optionFilterProp="label"
                             options={[
-                                { label: '🌐 Tất cả khách hàng', value: 'ALL' },
+                                { label: 'Tất cả khách hàng', value: 'ALL' },
                                 ...customers.map((c: any) => ({ label: `${c.name} - ${c.phone || 'Chưa có SĐT'}`, value: c.id }))
                             ]}
                         />
@@ -2219,7 +2219,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <div style={{ background: '#fcfcfc', padding: 12, borderRadius: 6, border: '1px solid #f0f0f0' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                                         <span style={{ fontWeight: 600, color: '#1d39c4' }}>
-                                            📦 Chi tiết sản phẩm trong #{record.order_code} ({items.length} mặt hàng):
+                                            Chi tiết sản phẩm trong #{record.order_code} ({items.length} mặt hàng):
                                         </span>
                                         <Button
                                             size="small"
@@ -2254,12 +2254,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     />
                                     {detail.note && (
                                         <div style={{ marginTop: 8, fontSize: 12, color: '#666', background: '#fff', padding: '6px 10px', borderRadius: 4, border: '1px dashed #d9d9d9' }}>
-                                            📝 <b>Ghi chú đơn hàng:</b> {detail.note}
+                                            <b>Ghi chú đơn hàng:</b> {detail.note}
                                         </div>
                                     )}
                                     {detail.terms_content && (
                                         <div style={{ marginTop: 4, fontSize: 12, color: '#888', background: '#fff', padding: '6px 10px', borderRadius: 4, border: '1px dashed #d9d9d9' }}>
-                                            📜 <b>Điều khoản:</b> {detail.terms_content.slice(0, 160)}...
+                                            <b>Điều khoản:</b> {detail.terms_content.slice(0, 160)}...
                                         </div>
                                     )}
                                 </div>

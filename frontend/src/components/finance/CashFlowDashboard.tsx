@@ -98,7 +98,7 @@ const CashFlowDashboard: React.FC = () => {
             <Col xs={24} sm={12} md={6}>
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #272F72 0%, #353F94 100%)', borderRadius: 12 }}>
                     <Statistic
-                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>💵 Quỹ tiền mặt</span>}
+                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>Quỹ tiền mặt</span>}
                         value={summary?.currentBalance || 0}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
@@ -110,7 +110,7 @@ const CashFlowDashboard: React.FC = () => {
             <Col xs={24} sm={12} md={6}>
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #3f8600 0%, #52c41a 100%)', borderRadius: 12 }}>
                     <Statistic
-                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>⬆️ Thu hôm nay</span>}
+                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}><ArrowUpOutlined /> Thu hôm nay</span>}
                         value={summary?.todayIncome || 0}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
@@ -122,7 +122,7 @@ const CashFlowDashboard: React.FC = () => {
             <Col xs={24} sm={12} md={6}>
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #cf1322 0%, #ff4d4f 100%)', borderRadius: 12 }}>
                     <Statistic
-                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>⬇️ Chi hôm nay</span>}
+                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}><ArrowDownOutlined /> Chi hôm nay</span>}
                         value={summary?.todayExpense || 0}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
@@ -134,7 +134,7 @@ const CashFlowDashboard: React.FC = () => {
             <Col xs={24} sm={12} md={6}>
                 <Card bordered={false} style={{ background: 'linear-gradient(135deg, #d48806 0%, #faad14 100%)', borderRadius: 12 }}>
                     <Statistic
-                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>📈 Dự báo 7 ngày</span>}
+                        title={<span style={{ color: 'rgba(255,255,255,0.85)', fontWeight: 600 }}>Dự báo 7 ngày</span>}
                         value={summary?.forecast7Days || 0}
                         precision={0}
                         valueStyle={{ color: '#fff', fontWeight: 'bold', fontSize: 22 }}
@@ -351,7 +351,7 @@ const CashFlowDashboard: React.FC = () => {
         <div style={{ padding: '0 0 24px' }}>
             {/* HEADER */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <h2 style={{ margin: 0 }}>💰 Quản lý Dòng tiền</h2>
+                <h2 style={{ margin: 0 }}>Quản lý Dòng tiền</h2>
                 <Space>
                     <Tooltip title="Tự động làm mới mỗi 30 giây">
                         <Tag icon={<ClockCircleOutlined />} color="blue">Auto-refresh</Tag>

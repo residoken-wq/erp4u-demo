@@ -45,7 +45,7 @@ const DocsPage: React.FC = () => {
             case 'intro':
                 return (
                     <div>
-                        <Title level={2}>🛠️ ERP4U Technical Documentation</Title>
+                        <Title level={2}>ERP4U Technical Documentation</Title>
                         <Paragraph>
                             Tài liệu kỹ thuật dành cho Developer và DevOps. Hệ thống được xây dựng trên kiến trúc Monorepo (Frontend + Backend) với Docker hóa toàn bộ.
                         </Paragraph>
@@ -76,7 +76,7 @@ const DocsPage: React.FC = () => {
                         <Tag color="purple">Architecture</Tag>
                         <Title level={2}>System Architecture</Title>
 
-                        <Card title="🏗️ High-Level Architecture" style={{ marginBottom: 20 }}>
+                        <Card title="High-Level Architecture" style={{ marginBottom: 20 }}>
                             <pre style={{
                                 background: '#1e1e1e',
                                 color: '#d4d4d4',
@@ -122,7 +122,7 @@ const DocsPage: React.FC = () => {
                             </pre>
                         </Card>
 
-                        <Card title="📊 Sales Order Lifecycle">
+                        <Card title="Sales Order Lifecycle">
                             <pre style={{ background: '#f5f5f5', padding: 15, borderRadius: 5, overflow: 'auto' }}>
                                 {`QUOTATION → SO_PENDING → DEPOSITED → SAMPLE_APPROVED
                                           ↓
@@ -161,7 +161,7 @@ COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
                         <Tag color="orange">Features</Tag>
                         <Title level={2}>Key Features & Integrations</Title>
 
-                        <Card title="🔔 Real-time Notifications (Firebase)" style={{ marginBottom: 16 }}>
+                        <Card title="Real-time Notifications (Firebase)" style={{ marginBottom: 16 }}>
                             <Paragraph>
                                 <b>Backend:</b> <code>src/firebase/firebase.service.ts</code> - Firebase Admin SDK<br />
                                 <b>Frontend:</b> <code>HeaderNotifications.tsx</code> (SSE / Polling fallback)<br />
@@ -170,7 +170,7 @@ COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
                             </Paragraph>
                         </Card>
 
-                        <Card title="🔗 Notification Deep Links" style={{ marginBottom: 16 }}>
+                        <Card title="Notification Deep Links" style={{ marginBottom: 16 }}>
                             <Paragraph>
                                 Click notification → Navigate to exact content:
                             </Paragraph>
@@ -183,7 +183,7 @@ COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
                             </Paragraph>
                         </Card>
 
-                        <Card title="📤 File Upload & Compression" style={{ marginBottom: 16 }}>
+                        <Card title="File Upload & Compression" style={{ marginBottom: 16 }}>
                             <Paragraph>
                                 <b>Service:</b> <code>src/upload/upload.service.ts</code><br />
                                 <b>Compression:</b> Sharp library auto-compresses images on upload<br />
@@ -191,7 +191,7 @@ COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
                             </Paragraph>
                         </Card>
 
-                        <Card title="📝 Sales Comments @Mentions" style={{ marginBottom: 16 }}>
+                        <Card title="Sales Comments @Mentions" style={{ marginBottom: 16 }}>
                             <Paragraph>
                                 <b>Component:</b> <code>SalesComments.tsx</code><br />
                                 <b>Editor:</b> ReactQuill with quill-mention<br />
@@ -199,7 +199,7 @@ COMPLETED ← DELIVERED ← PARTIAL_DELIVERY ← IN_PRODUCTION`}
                             </Paragraph>
                         </Card>
 
-                        <Card title="⏰ Task Reminders (CRON)" style={{ marginBottom: 16 }}>
+                        <Card title="Task Reminders (CRON)" style={{ marginBottom: 16 }}>
                             <Paragraph>
                                 <b>Service:</b> <code>src/tasks/tasks.service.ts</code><br />
                                 <b>Schedule:</b> EVERY_MINUTE checks for tasks with due_date &lt; now + 30min<br />
