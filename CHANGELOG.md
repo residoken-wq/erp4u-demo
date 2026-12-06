@@ -10,6 +10,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
+## [0.28.0] - 2026-12-06
+
+### Added
+- Thêm lệnh `demo:seed-scenarios` tạo 10 kịch bản dữ liệu mẫu xuyên suốt cho tenant demo qua service nghiệp vụ thật: bán hàng và thu tiền, giao nhiều đợt, sản xuất nội bộ có QC, gia công ngoài, mua nguyên phụ liệu từ phiếu nhập nháp, trả hàng khách, trả nhà cung cấp, khóa kỳ, nhân sự, dự án, thảo luận, ghi chú BOD và hàng mẫu. Dữ liệu là dữ liệu Test, có chế độ xem trước, chạy lại được và chỉ chạy trên schema demo. Kịch bản khóa kỳ chỉ chạy khi được gọi riêng. (#194) (#195) (#196) (#198)
+
+### Changed
+- Giảm emoji trang trí trên giao diện; các tín hiệu trạng thái, cảnh báo và thao tác dùng bộ icon thống nhất. Nội dung gửi khách, bản in và định dạng ghi chú đơn website giữ nguyên. (#199) (#200) (#201)
+
+### Fixed
+- Chi tiết kỳ kế toán liệt kê đầy đủ tài khoản quỹ, và bước đối chiếu số kiểm quỹ khi khóa kỳ hoạt động đúng thiết kế. (#197)
+
+### Lưu ý nâng cấp
+- Sau khi nâng cấp, khóa kỳ yêu cầu nhập số kiểm thực tế cho từng tài khoản quỹ có phát sinh. Kỳ đã khóa giữ nguyên số liệu. (#197)
+
 ## [0.27.0] - 2026-12-05
 
 ### Added
