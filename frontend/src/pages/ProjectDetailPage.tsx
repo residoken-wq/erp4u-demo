@@ -272,7 +272,7 @@ const ProjectDetailPage: React.FC = () => {
             )
         },
         {
-            key: 'cost', label: '💰 Cost Analysis',
+            key: 'cost', label: 'Cost Analysis',
             children: (
                 <div style={{ animation: 'fadeIn 0.3s' }}>
                     {costSummary ? (

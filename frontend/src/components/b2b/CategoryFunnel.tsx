@@ -1,3 +1,4 @@
+import { InboxOutlined } from '@ant-design/icons';
 import React from 'react';
 import { WizardCategoryL1, WizardCategoryL2 } from './types';
 import { resolveGoogleDriveUrl } from './utils';
@@ -32,7 +33,7 @@ export default function CategoryFunnel({ categories, selectedL1, selectedL2, onS
                         ) : c.icon_url ? (
                             <img src={resolveGoogleDriveUrl(c.icon_url)} alt={c.name} className="w-16 h-16 object-contain mb-2" />
                         ) : (
-                            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-2 text-2xl">📦</div>
+                            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-2 text-2xl"><InboxOutlined /></div>
                         )}
                         <span className={`font-semibold text-sm ${selectedL1 === c.id ? 'text-primary' : 'text-gray-700'}`}>
                             {c.name}

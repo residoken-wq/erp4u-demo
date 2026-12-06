@@ -7,7 +7,8 @@ import {
   LoginOutlined,
   TeamOutlined,
   CopyOutlined,
-  RightOutlined
+  RightOutlined,
+  KeyOutlined,
 } from '@ant-design/icons';
 import api from '../utils/api';
 import useDemoMode from '../hooks/useDemoMode';
@@ -137,7 +138,7 @@ const LoginPage: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 16 }}>🔑</span>
+                <span style={{ fontSize: 16 }}><KeyOutlined /></span>
                 <span><strong>Trải nghiệm Demo?</strong> Chọn tài khoản mẫu</span>
               </div>
               <RightOutlined style={{ fontSize: 12, color: brandColors.orange }} />
@@ -212,7 +213,6 @@ const LoginPage: React.FC = () => {
         <Modal
           title={
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 4 }}>
-              <span style={{ fontSize: 20 }}>✨</span>
               <div>
                 <div style={{ fontWeight: 700, fontSize: 17, color: brandColors.navy }}>Danh Sách Tài Khoản Trải Nghiệm Demo</div>
                 <div style={{ fontSize: 12, color: '#8c8c8c', fontWeight: 400 }}>

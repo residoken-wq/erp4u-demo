@@ -43,7 +43,7 @@ export const WhatsNewChangelog: React.FC = () => {
                         </span>
                     </div>
                     <Title level={3} style={{ color: '#14532d', margin: '0 0 6px 0', fontWeight: 700 }}>
-                        🚀 Khám Phá Các Tính Năng Được Cập Nhật Mới
+                        Khám Phá Các Tính Năng Được Cập Nhật Mới
                     </Title>
                     <Paragraph style={{ color: '#15803d', margin: 0, fontSize: 14, maxWidth: 620 }}>
                         Theo dõi nhật ký phát hành (Changelog), các công cụ tối ưu hóa mới ra mắt (Thiết kế in ấn, Xếp rập 2D Nesting, Báo cáo xưởng in, QC, EasyInvoice) và trải nghiệm ngay trên giao diện ERP.

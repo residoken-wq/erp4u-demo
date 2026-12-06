@@ -1223,7 +1223,7 @@ const InventoryPage: React.FC = () => {
                                     <div style={{ margin: '6px 0', background: '#fafafa', padding: '10px 14px', borderRadius: 6, border: '1px solid #e8e8e8' }}>
                                         <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <span style={{ fontWeight: 600, color: '#272F72', fontSize: 13 }}>
-                                                📋 Chi tiết hàng hóa & Quản lý giao hàng theo PO (Ma trận Cây / Cuộn / Kiện):
+                                                Chi tiết hàng hóa & Quản lý giao hàng theo PO (Ma trận Cây / Cuộn / Kiện):
                                             </span>
                                         </div>
                                         <Table
@@ -1503,11 +1503,11 @@ const InventoryPage: React.FC = () => {
                                             <div>
                                                 <div>
                                                     <Tag color="blue" style={{ fontWeight: 600 }}>{poCode}</Tag>
-                                                    {suppName && <span style={{ color: '#555', fontSize: 12 }}>🏭 {suppName}</span>}
+                                                    {suppName && <span style={{ color: '#555', fontSize: 12 }}>{suppName}</span>}
                                                 </div>
                                                 {custName && (
                                                     <div style={{ marginTop: 2, fontSize: 12, color: '#722ed1' }}>
-                                                        👤 KH: <b>{custName}</b>
+                                                        KH: <b>{custName}</b>
                                                     </div>
                                                 )}
                                             </div>

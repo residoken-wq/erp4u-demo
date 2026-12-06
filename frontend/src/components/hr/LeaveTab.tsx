@@ -246,7 +246,7 @@ const LeaveTab: React.FC<Props> = ({ employees, leaves, payslips, onRefresh }) =
                     </Row>
                     {isHalfDay && (
                         <Alert
-                            message="💡 Nghỉ nửa ngày: Chỉ nghỉ buổi sáng hoặc chiều. Hệ thống sẽ tính 0.5 ngày phép."
+                            message="Nghỉ nửa ngày: Chỉ nghỉ buổi sáng hoặc chiều. Hệ thống sẽ tính 0.5 ngày phép."
                             type="info"
                             showIcon
                             style={{ marginBottom: 16, fontSize: 12 }}

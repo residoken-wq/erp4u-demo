@@ -688,7 +688,7 @@ const RbacLogPage: React.FC = () => {
                     items={[
                         {
                             key: 'readiness',
-                            label: '🎯 Sẵn sàng bật thực thi',
+                            label: 'Sẵn sàng bật thực thi',
                             children: (
                                 <div>
                                     <Alert
@@ -748,7 +748,7 @@ const RbacLogPage: React.FC = () => {
                                     {readinessData?.unclassified_routes && readinessData.unclassified_routes.length > 0 && (
                                         <div style={{ marginTop: 24 }}>
                                             <Title level={5} style={{ color: brandColors.orange }}>
-                                                ⚠️ Route chưa phân loại đã nhận request trong {readinessDays} ngày qua ({readinessData.unclassified_routes.length})
+                                                <WarningOutlined /> Route chưa phân loại đã nhận request trong {readinessDays} ngày qua ({readinessData.unclassified_routes.length})
                                             </Title>
                                             <Table
                                                 dataSource={readinessData.unclassified_routes}
@@ -764,7 +764,7 @@ const RbacLogPage: React.FC = () => {
                         },
                         ...(canViewReport ? [{
                             key: 'report',
-                            label: '🛡️ Báo cáo Quyền (Tổng hợp)',
+                            label: 'Báo cáo Quyền (Tổng hợp)',
                             children: (
                                 <div>
                                     {/* Filters */}
@@ -827,7 +827,7 @@ const RbacLogPage: React.FC = () => {
                         }] : []),
                         {
                             key: 'unclassified',
-                            label: '⚠️ Route chưa phân loại',
+                            label: 'Route chưa phân loại',
                             children: (
                                 <div>
                                     <Alert

@@ -1,3 +1,4 @@
+import { ArrowRightOutlined } from '@ant-design/icons';
 import React, { useEffect, useState } from 'react';
 import { Table, Spin, message, Typography } from 'antd';
 import dayjs from 'dayjs';
@@ -50,7 +51,7 @@ const SalesActivityLogsTab: React.FC<Props> = ({ orderId }) => {
                     <div key={key} style={{ marginBottom: 4 }}>
                         <Text strong>{key}: </Text>
                         <Text type="secondary" delete>{typeof oldVal === 'object' ? JSON.stringify(oldVal) : String(oldVal || 'Trống')}</Text>
-                        {' ➡️ '}
+                        <ArrowRightOutlined style={{ marginInline: 4 }} />
                         <Text type="success">{typeof newVal === 'object' ? JSON.stringify(newVal) : String(newVal || 'Trống')}</Text>
                     </div>
                 );
@@ -83,7 +84,7 @@ const SalesActivityLogsTab: React.FC<Props> = ({ orderId }) => {
             render: (text: string, record: any) => text || record.username || 'System'
         },
         {
-            title: 'Chi tiết thay đổi (Giá trị cũ ➡️ Giá trị mới)',
+            title: 'Chi tiết thay đổi (Giá trị cũ → Giá trị mới)',
             dataIndex: 'details',
             key: 'details',
             render: (details: any) => renderDiff(details)

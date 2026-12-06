@@ -95,7 +95,7 @@ const AiDashboardPage: React.FC = () => {
                 </Row>
             )}
 
-            <Title level={4}>💡 Gợi ý từ AI (Proactive)</Title>
+            <Title level={4}>Gợi ý từ AI (Proactive)</Title>
             <div style={{ marginBottom: 24 }}>
                 {insights.length === 0 ? <Text type="secondary">Chưa có gợi ý nào hôm nay.</Text> : (
                     insights.map((insight, idx) => (
@@ -112,7 +112,7 @@ const AiDashboardPage: React.FC = () => {
                 )}
             </div>
 
-            <Title level={4}>📝 Lịch sử phản hồi (Feedback Loop)</Title>
+            <Title level={4}>Lịch sử phản hồi (Feedback Loop)</Title>
             <Card>
                 {canViewUsers && !analyticsDenied ? (
                     <Table 

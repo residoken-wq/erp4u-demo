@@ -459,7 +459,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
                                     </Checkbox>
                                     <div style={{ fontSize: 12, color: btp.include_in_cost ? '#cf1322' : '#8c8c8c', marginTop: 2, marginLeft: 24 }}>
                                         {btp.include_in_cost 
-                                            ? '⚠️ Đang BẬT: Chi phí BTP này sẽ được cộng vào Giá Vốn sản phẩm chính khi bấm Lưu.' 
+                                            ? 'Đang BẬT: Chi phí BTP này sẽ được cộng vào Giá Vốn sản phẩm chính khi bấm Lưu.'
                                             : 'Mặc định TẮT: Chi phí BTP này không cộng vào giá vốn sản phẩm chính (giá vốn SP chính chỉ gồm BOM + Gia công + Logistics).'}
                                     </div>
                                 </div>
@@ -479,7 +479,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
                             gap: 8,
                             fontSize: 13
                         }}>
-                            <span style={{ color: '#531dab', fontWeight: 600 }}>⚗️ Công thức phối trộn:</span>
+                            <span style={{ color: '#531dab', fontWeight: 600 }}>Công thức phối trộn:</span>
                             <span style={{ color: '#262626', background: '#fff', padding: '2px 8px', borderRadius: 4, border: '1px solid #e8e8e8' }}>
                                 {inputSummary}
                             </span>
@@ -492,7 +492,7 @@ const ProductSemiFinishedTab: React.FC<ProductSemiFinishedTabProps> = ({ editing
                         <div style={{ marginTop: 14 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                                 <span style={{ fontWeight: 600, fontSize: 13, color: '#333' }}>
-                                    📦 Thành phần NPL đầu vào ({btp.components?.length || 0}):
+                                    Thành phần NPL đầu vào ({btp.components?.length || 0}):
                                 </span>
                                 <Space size={8}>
                                     <Button 

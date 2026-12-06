@@ -328,7 +328,7 @@ export const ZnsConfigTab: React.FC = () => {
           </Button>
         </div>
         <div style={{ fontSize: 11, color: '#666', marginTop: 6 }}>
-          💡 Lưu ý: Số điện thoại phải đã đăng ký tài khoản Zalo và tài khoản ZCA phải có số dư tối thiểu 50.000đ.
+          Lưu ý: Số điện thoại phải đã đăng ký tài khoản Zalo và tài khoản ZCA phải có số dư tối thiểu 50.000đ.
         </div>
       </Card>
 

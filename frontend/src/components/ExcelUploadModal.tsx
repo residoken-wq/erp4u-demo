@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Upload, Button, message, Alert, List, Typography, Progress } from 'antd';
-import { InboxOutlined, DownloadOutlined, FileExcelOutlined } from '@ant-design/icons';
+import { InboxOutlined, DownloadOutlined, FileExcelOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 
 const { Dragger } = Upload;
@@ -99,8 +99,8 @@ const ExcelUploadModal: React.FC<ExcelUploadModalProps> = ({ open, onClose, onSu
                         message={result.count > 0 ? "Import Hoàn Tất" : "Có Lỗi Xảy Ra"}
                         description={
                             <div>
-                                <p>✅ Thành công: <b>{result.count}</b> dòng</p>
-                                <p>❌ Lỗi: <b>{result.errors?.length || 0}</b> dòng</p>
+                                <p><CheckCircleOutlined /> Thành công: <b>{result.count}</b> dòng</p>
+                                <p><CloseCircleOutlined /> Lỗi: <b>{result.errors?.length || 0}</b> dòng</p>
                             </div>
                         }
                         type={result.errors?.length > 0 ? "warning" : "success"}

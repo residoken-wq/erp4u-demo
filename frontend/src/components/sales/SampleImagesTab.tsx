@@ -178,7 +178,7 @@ const SampleImagesTab: React.FC<SampleImagesTabProps> = ({
                                                 const target = e.target as HTMLImageElement;
                                                 target.style.display = 'none';
                                                 if (target.parentElement) {
-                                                    target.parentElement.innerHTML = '<div style="color:#999;text-align:center;padding:20px;">⚠️ Không tải được hình<br/><small>Kiểm tra lại URL Google Drive</small></div>';
+                                                    target.parentElement.innerHTML = '<div style="color:#999;text-align:center;padding:20px;">Không tải được hình<br/><small>Kiểm tra lại URL Google Drive</small></div>';
                                                 }
                                             }}
                                         />

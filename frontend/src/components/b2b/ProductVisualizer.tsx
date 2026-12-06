@@ -1,3 +1,4 @@
+import { PictureOutlined } from '@ant-design/icons';
 import React, { useState, useEffect, useRef } from 'react';
 import { WizardCategoryL2, WizardOption } from './types';
 import { resolveGoogleDriveUrl } from './utils';
@@ -280,7 +281,7 @@ export default function ProductVisualizer({ subcategory, selectedOptions, stepSe
                 </div>
             ) : (
                 <div className="text-gray-300 text-center">
-                    <span className="text-6xl block mb-4">🖼️</span>
+                    <span className="text-6xl block mb-4"><PictureOutlined /></span>
                     <p>Chưa có hình ảnh mô phỏng</p>
                 </div>
             )}

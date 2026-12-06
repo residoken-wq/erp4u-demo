@@ -1,7 +1,7 @@
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, Statistic, Row, Col, Divider, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Space, Tooltip, Popconfirm, Dropdown, Alert } from 'antd';
-import { DollarOutlined, QrcodeOutlined, CheckCircleOutlined, EditOutlined, DeleteOutlined, FilePdfOutlined, PrinterOutlined, SwapOutlined, RollbackOutlined } from '@ant-design/icons';
+import { DollarOutlined, QrcodeOutlined, CheckCircleOutlined, EditOutlined, DeleteOutlined, FilePdfOutlined, PrinterOutlined, SwapOutlined, RollbackOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
@@ -788,7 +788,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         {amount > remainingAmount && remainingAmount >= 0 && (
                             <div style={{ marginTop: 8, padding: 10, background: '#fff7e6', borderRadius: 6, border: '1px solid #ffd591' }}>
                                 <div style={{ color: '#d46b08', marginBottom: 8 }}>
-                                    <b>⚠️ Số tiền dư: {(amount - remainingAmount).toLocaleString()}đ</b>
+                                    <b><WarningOutlined /> Số tiền dư: {(amount - remainingAmount).toLocaleString()}đ</b>
                                 </div>
                                 <Radio.Group value={overpaymentAction} onChange={e => setOverpaymentAction(e.target.value)} size="small">
                                     <Radio value="CREDIT" disabled={!canCreateCredit}>Tạo Credit (cấn trừ đơn khác)</Radio>

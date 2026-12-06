@@ -49,14 +49,14 @@ const PendingOrdersTab: React.FC<PendingOrdersTabProps> = ({
                     <div style={{ background: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: 6, padding: '8px 12px', marginTop: 8 }}>
                         {eligibleItems.map((i: any, idx: number) => (
                             <div key={idx} style={{ fontSize: 13 }}>
-                                ✅ <b>{i.sku}</b> — SL: {Number(i.quantity).toLocaleString()}
+                                <CheckCircleOutlined /> <b>{i.sku}</b> — SL: {Number(i.quantity).toLocaleString()}
                                 {i.booking_status === 'CONFIRMED' && <Tag color="green" style={{ margin: '0 0 0 6px', fontSize: 10 }}>Đã book</Tag>}
                             </div>
                         ))}
                     </div>
                     {eligibleItems.length < order.items.length && (
                         <div style={{ background: '#fff7e6', border: '1px solid #ffd591', borderRadius: 6, padding: '8px 12px', marginTop: 8 }}>
-                            <b>⚠️ Các SP bị bỏ qua (thiếu kho / chưa book):</b>
+                            <b><WarningOutlined /> Các SP bị bỏ qua (thiếu kho / chưa book):</b>
                             {order.items.filter((i: any) => !eligibleItems.includes(i)).map((i: any, idx: number) => (
                                 <div key={idx} style={{ fontSize: 12, color: '#d46b08' }}>• {i.sku} — Cần: {Number(i.quantity).toLocaleString()}, TK khả dụng: {Number(i.available_stock || 0).toLocaleString()}</div>
                             ))}

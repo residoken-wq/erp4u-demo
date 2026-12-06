@@ -23,7 +23,7 @@ const QuotationHistoryTab: React.FC<Props> = ({ revisions, products, customers }
             {revisions.length > 0 && (
                 <div style={{ marginBottom: 20, padding: 15, background: '#f0f5ff', borderRadius: 8, border: '1px solid #adc6ff' }}>
                     <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 12, color: '#1d39c4' }}>
-                        📋 Thông tin Báo giá đã xác nhận
+                        Thông tin Báo giá đã xác nhận
                     </div>
                     {(() => {
                         const firstQuote = revisions[0]?.data_snapshot || {};
@@ -40,7 +40,7 @@ const QuotationHistoryTab: React.FC<Props> = ({ revisions, products, customers }
             )}
 
             {/* Revisions Table */}
-            <div style={{ fontWeight: 600, marginBottom: 10, fontSize: 14 }}>📜 Lịch sử phiên bản ({revisions.length})</div>
+            <div style={{ fontWeight: 600, marginBottom: 10, fontSize: 14 }}>Lịch sử phiên bản ({revisions.length})</div>
             <Table
                 dataSource={revisions}
                 rowKey="id"

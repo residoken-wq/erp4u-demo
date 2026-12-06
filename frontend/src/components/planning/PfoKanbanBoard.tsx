@@ -324,7 +324,7 @@ const PfoKanbanBoard: React.FC<PfoKanbanBoardProps> = ({ pfos, onPfoClick, onRef
 
                 <div style={{ marginBottom: 16 }}>
                     <Text strong style={{ fontSize: 13, color: '#334155', display: 'block', marginBottom: 8 }}>
-                        📋 Kết quả kiểm tra điều kiện chuyển trạng thái:
+                        Kết quả kiểm tra điều kiện chuyển trạng thái:
                     </Text>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {checks.map((c, idx) => (

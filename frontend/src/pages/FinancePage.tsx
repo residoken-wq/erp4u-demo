@@ -1808,7 +1808,7 @@ const FinancePage: React.FC = () => {
                     <div>
                         <div style={{ textAlign: 'center', marginBottom: 16, padding: '16px 0', background: selectedTransaction.type === 'INCOME' ? '#f6ffed' : '#fff1f0', borderRadius: 8 }}>
                             <Tag color={selectedTransaction.type === 'INCOME' ? 'green' : 'red'} style={{ fontSize: 14, padding: '4px 16px' }}>
-                                {selectedTransaction.type === 'INCOME' ? '📥 PHIẾU THU' : '📤 PHIẾU CHI'}
+                                {selectedTransaction.type === 'INCOME' ? <><ArrowDownOutlined /> PHIẾU THU</> : <><ArrowUpOutlined /> PHIẾU CHI</>}
                             </Tag>
                             <div style={{ fontSize: 28, fontWeight: 800, color: selectedTransaction.type === 'INCOME' ? '#389e0d' : '#cf1322', marginTop: 8 }}>
                                 {Number(selectedTransaction.amount).toLocaleString()} ₫

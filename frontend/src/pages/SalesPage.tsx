@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Tag, Button, message, Card, Input, Space, Row, Col, Tabs, Progress, Tooltip, Statistic, DatePicker, Select, List, Dropdown, MenuProps, FloatButton, Avatar } from 'antd';
 // --- FIX: Thêm PlusOutlined đã bị thiếu trước đó ---
-import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutlined, EditOutlined, LinkOutlined, ShoppingCartOutlined, FileTextOutlined, CalendarOutlined, WalletOutlined, AuditOutlined, AppstoreAddOutlined, ShopOutlined, RightOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, DollarOutlined, SearchOutlined, BellOutlined, EditOutlined, LinkOutlined, ShoppingCartOutlined, FileTextOutlined, CalendarOutlined, WalletOutlined, AuditOutlined, AppstoreAddOutlined, ShopOutlined, RightOutlined, MoreOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
 import dayjs from 'dayjs';
@@ -495,7 +495,7 @@ const SalesPage: React.FC = () => {
                     onChange={setActiveTab}
                     items={[
                         { key: 'ALL', label: 'Tất cả' },
-                        { key: 'WEB_ORDER', label: '🛒 Đơn hàng lẻ' },
+                        { key: 'WEB_ORDER', label: <><ShoppingCartOutlined /> Đơn hàng lẻ</> },
                         { key: 'SO_PENDING', label: 'Chờ Duyệt' },
                         { key: 'DEPOSITED', label: 'Đã Đặt Cọc' },
                         { key: 'SAMPLE_APPROVED', label: 'Đã Duyệt Mẫu SX' },
@@ -504,7 +504,7 @@ const SalesPage: React.FC = () => {
                         { key: 'DELIVERED', label: 'Đã Giao' },
                         { key: 'COMPLETED', label: 'Hoàn Thành' },
                         { key: 'QUOTATION', label: 'Báo Giá (Draft)' },
-                        { key: 'SALES_RETURNS', label: '↩️ Phiếu trả hàng' },
+                        { key: 'SALES_RETURNS', label: <><RollbackOutlined /> Phiếu trả hàng</> },
                     ]}
                     style={{ marginBottom: 16 }}
                 />
