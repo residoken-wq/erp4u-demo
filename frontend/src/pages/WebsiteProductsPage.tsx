@@ -5,7 +5,8 @@ import {
 } from 'antd';
 import {
     GlobalOutlined, SyncOutlined, SearchOutlined,
-    EyeOutlined, DollarOutlined
+    EyeOutlined, DollarOutlined,
+    InboxOutlined,
 } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
@@ -127,7 +128,7 @@ export default function WebsiteProductsPage() {
             render: (url: string) => url ? (
                 <Image src={url} width={50} height={50} style={{ objectFit: 'cover', borderRadius: 4 }} />
             ) : (
-                <div style={{ width: 50, height: 50, background: '#f5f5f5', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>📦</div>
+                <div style={{ width: 50, height: 50, background: '#f5f5f5', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><InboxOutlined /></div>
             ),
         },
         {

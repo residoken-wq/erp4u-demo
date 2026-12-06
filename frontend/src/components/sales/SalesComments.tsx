@@ -395,7 +395,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                                 gap: 6,
                                                 alignItems: 'center'
                                             }}>
-                                                <span style={{ color: '#666' }}>📢 Đã nhắc đến:</span>
+                                                <span style={{ color: '#666' }}>Đã nhắc đến:</span>
                                                 {validIds.map((id: string) => (
                                                     <Tag key={id} color="blue" style={{ margin: 0 }}>
                                                         @{getUserName(id.trim())}
@@ -434,7 +434,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                 {/* Mentioned users preview (for Internal chat) */}
                 {activeTab === 'INTERNAL' && mentionedUserIds.size > 0 && (
                     <div className="mentioned-preview">
-                        <span className="label">📢 Sẽ thông báo:</span>
+                        <span className="label">Sẽ thông báo:</span>
                         {[...mentionedUserIds].map(id => (
                             <span key={id} className="user-tag">@{getUserName(id)}</span>
                         ))}

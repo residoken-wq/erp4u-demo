@@ -1,3 +1,4 @@
+import { LockOutlined } from '@ant-design/icons';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -191,7 +192,7 @@ const PortalLoginPage: React.FC = () => {
                                     opacity: (loading || otpCode.length < 6) ? 0.7 : 1,
                                     cursor: (loading || otpCode.length < 6) ? 'not-allowed' : 'pointer',
                                 }}>
-                                    {loading ? 'Đang xác thực...' : '🔐 Xác Nhận Đăng Nhập'}
+                                    {loading ? 'Đang xác thực...' : <><LockOutlined /> Xác Nhận Đăng Nhập</>}
                                 </button>
 
                                 <button

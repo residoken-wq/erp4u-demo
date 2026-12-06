@@ -292,7 +292,7 @@ const PromotionPage: React.FC = () => {
 
             {/* === MODAL CREATE/EDIT === */}
             <Modal
-                title={editItem ? '✏️ Sửa Khuyến Mãi' : '🎁 Tạo Khuyến Mãi Mới'}
+                title={editItem ? 'Sửa Khuyến Mãi' : 'Tạo Khuyến Mãi Mới'}
                 open={modalOpen && (editItem ? canUpdate : canCreate)}
                 onCancel={() => setModalOpen(false)}
                 onOk={handleSave}

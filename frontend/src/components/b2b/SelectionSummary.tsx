@@ -33,7 +33,6 @@ export default function SelectionSummary({ subcategory, steps, selections, skipp
             {/* Header */}
             <div className="px-4 py-3 bg-gradient-to-r from-primary/5 to-transparent border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-800 flex items-center gap-2">
-                    <span>📋</span>
                     Tóm tắt lựa chọn
                 </h3>
             </div>

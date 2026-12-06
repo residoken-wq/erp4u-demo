@@ -6,7 +6,8 @@ import {
 } from 'antd';
 import { 
     PlusOutlined, EditOutlined, DeleteOutlined, InboxOutlined, 
-    CalculatorOutlined, WarningOutlined, InfoCircleOutlined, ReloadOutlined 
+    CalculatorOutlined, WarningOutlined, InfoCircleOutlined, ReloadOutlined,
+    GlobalOutlined,
 } from '@ant-design/icons';
 import api from '../utils/api';
 
@@ -231,7 +232,7 @@ const PackingSpecsPage: React.FC = () => {
                     : (r.product ? [r.product] : []);
 
                 if (catList.length === 0 && prodList.length === 0) {
-                    return <Tag color="default">🌐 Tất cả sản phẩm</Tag>;
+                    return <Tag color="default"><GlobalOutlined /> Tất cả sản phẩm</Tag>;
                 }
 
                 return (
@@ -608,7 +609,7 @@ const PackingSpecsPage: React.FC = () => {
                         {/* Realtime summary & Bulky Warning */}
                         <div style={{ marginTop: 8, padding: '8px 12px', background: '#e6f7ff', borderRadius: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ fontSize: 12 }}>
-                                ⚖️ Trọng lượng tính cước: <b>{Math.max(Number(watchActualWeight) || 0, calculatedVolumetricGram).toLocaleString()} gram</b>
+                                Trọng lượng tính cước: <b>{Math.max(Number(watchActualWeight) || 0, calculatedVolumetricGram).toLocaleString()} gram</b>
                             </span>
                             <span style={{ fontSize: 12, color: '#595959' }}>
                                 Công thức: Max(Thực tế, Quy đổi)

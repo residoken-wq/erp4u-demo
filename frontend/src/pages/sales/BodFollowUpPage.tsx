@@ -343,7 +343,7 @@ export default function BodFollowUpPage() {
             render: (r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <Tooltip title="Ngày tạo đơn">
-                        <span style={{ color: '#666', fontSize: 13 }}>📝 {r.order_date || r.created_at ? dayjs(r.order_date || r.created_at).format('DD/MM/YY') : '-'}</span>
+                        <span style={{ color: '#666', fontSize: 13 }}>{r.order_date || r.created_at ? dayjs(r.order_date || r.created_at).format('DD/MM/YY') : '-'}</span>
                     </Tooltip>
                     {r.deposit_date && (
                         <Tooltip title="Ngày đặt cọc (Thanh toán lần đầu)">

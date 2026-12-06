@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, Statistic, Row, Col, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Alert, Tooltip, Popconfirm, Card, Space } from 'antd';
-import { DollarOutlined, PlusOutlined, DeleteOutlined, InfoCircleOutlined, CheckCircleOutlined, RollbackOutlined } from '@ant-design/icons';
+import { DollarOutlined, PlusOutlined, DeleteOutlined, InfoCircleOutlined, CheckCircleOutlined, RollbackOutlined, LinkOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
@@ -264,7 +264,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     return (
                         <Tooltip title={`Thanh toán thực hiện trên PO Gộp ${r.parent_po_code || ''}, được phân bổ tự động sang đơn này`}>
                             <Tag color="purple" style={{ cursor: 'pointer' }}>
-                                🔗 PO Gộp: {r.parent_po_code || 'Gộp'}
+                                <LinkOutlined /> PO Gộp: {r.parent_po_code || 'Gộp'}
                             </Tag>
                         </Tooltip>
                     );
@@ -421,7 +421,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 <Alert
                     message={
                         <span>
-                            ℹ️ Đơn này đang được <b>gộp mua chung</b> trong đơn PO Gộp{' '}
+                            Đơn này đang được <b>gộp mua chung</b> trong đơn PO Gộp{' '}
                             <Tag color="purple" style={{ fontSize: 13, fontWeight: 'bold' }}>
                                 {parentPoCode || 'PO Gộp'}
                             </Tag>
@@ -438,7 +438,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 <Alert
                     message={
                         <span>
-                            ⭐ Đây là <b>PO Gộp (Mua Chung)</b> gồm{' '}
+                            Đây là <b>PO Gộp (Mua Chung)</b> gồm{' '}
                             <b>{po?.child_pos?.length || historyData?.child_pos?.length || 0} đơn PO con</b>. Khi bạn ghi nhận thanh toán cho PO Gộp này, hệ thống sẽ tự động cập nhật số tiền thanh toán cho tất cả các PO con theo tỷ lệ giá trị đơn.
                         </span>
                     }

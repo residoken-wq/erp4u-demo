@@ -390,7 +390,7 @@ const ProfilePage: React.FC = () => {
                                 <Row gutter={24} style={{ marginBottom: 20 }}>
                                     <Col span={8}>
                                         <div style={{ textAlign: 'center' }}>
-                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}>📋 TỔNG PHÉP</div>
+                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}>TỔNG PHÉP</div>
                                             <div style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700 }}>
                                                 {(Number(leaveBalance.annual_days) || 0) + (Number(leaveBalance.carried_days) || 0)}
                                             </div>
@@ -399,7 +399,7 @@ const ProfilePage: React.FC = () => {
                                     </Col>
                                     <Col span={8}>
                                         <div style={{ textAlign: 'center' }}>
-                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}>✅ ĐÃ NGHỈ</div>
+                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}><CheckCircleOutlined /> ĐÃ NGHỈ</div>
                                             <div style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700, color: '#ffe58f' }}>
                                                 {Number(leaveBalance.used_days) || 0}
                                             </div>
@@ -408,7 +408,7 @@ const ProfilePage: React.FC = () => {
                                     </Col>
                                     <Col span={8}>
                                         <div style={{ textAlign: 'center' }}>
-                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}>🎯 CÒN LẠI</div>
+                                            <div style={{ fontSize: isMobile ? 10 : 12, opacity: 0.85, marginBottom: 4 }}>CÒN LẠI</div>
                                             <div style={{ fontSize: isMobile ? 24 : 36, fontWeight: 700, color: '#b7eb8f' }}>
                                                 {Number(leaveBalance.remaining_days) || 0}
                                             </div>

@@ -76,7 +76,7 @@ const LeadCareModal: React.FC<LeadCareModalProps> = ({ visible, onClose, initial
                     loading={loading}
                     options={customers.map(c => ({
                         value: c.id,
-                        label: `${c.name} (${c.code}) - ${c.type === 'LEAD' ? '🔥 Lead' : '👤 Khách'}`,
+                        label: `${c.name} (${c.code}) - ${c.type === 'LEAD' ? 'Lead' : 'Khách'}`,
                     }))}
                     filterOption={(input, option) =>
                         (option?.label ?? '').toLowerCase().includes(input.toLowerCase())

@@ -632,7 +632,7 @@ const ChatbotInboxPage: React.FC = () => {
                               }}
                             >
                               <Text strong style={{ fontSize: 12 }}>
-                                📋 Tóm tắt nhu cầu (Bản #{m.payload.brief_revision}):
+                                Tóm tắt nhu cầu (Bản #{m.payload.brief_revision}):
                               </Text>
                               <div style={{ marginTop: 4, fontSize: 12 }}>
                                 {m.payload.fields?.quantity && (
@@ -697,7 +697,7 @@ const ChatbotInboxPage: React.FC = () => {
               ) : (
                 <div style={{ padding: '8px 12px', background: '#fafafa', borderRadius: 6, textAlign: 'center' }}>
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    🤖 Hội thoại đang do Bot xử lý tự động. Nhấn <b>Nhận xử lý</b> ở cột bên phải để tiếp quản và nhắn tin trực tiếp.
+                    <RobotOutlined /> Hội thoại đang do Bot xử lý tự động. Nhấn <b>Nhận xử lý</b> ở cột bên phải để tiếp quản và nhắn tin trực tiếp.
                   </Text>
                 </div>
               )}
@@ -753,7 +753,7 @@ const ChatbotInboxPage: React.FC = () => {
 
             {/* Current Brief */}
             <Title level={5} style={{ fontSize: 13, marginBottom: 8 }}>
-              📋 Thông tin nhu cầu (Brief)
+              Thông tin nhu cầu (Brief)
             </Title>
             {detail?.briefs && detail.briefs.length > 0 ? (
               <div>
@@ -820,7 +820,7 @@ const ChatbotInboxPage: React.FC = () => {
 
             {/* Created Requests */}
             <Title level={5} style={{ fontSize: 13, marginBottom: 8 }}>
-              📄 Yêu cầu tư vấn đã tạo ({detail?.requests?.length || 0})
+              Yêu cầu tư vấn đã tạo ({detail?.requests?.length || 0})
             </Title>
             {detail?.requests && detail.requests.length > 0 ? (
               detail.requests.map((r) => (

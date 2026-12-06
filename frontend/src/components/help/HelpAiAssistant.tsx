@@ -131,7 +131,7 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
                             ));
                         } else if (parsed.error) {
                             setMessages(prev => prev.map(m =>
-                                m.id === botMsgId ? { ...m, text: m.text + '\n\n❌ **[Lỗi hệ thống: ' + parsed.error + ']**', status: undefined } : m
+                                m.id === botMsgId ? { ...m, text: m.text + '\n\n**[Lỗi hệ thống: ' + parsed.error + ']**', status: undefined } : m
                             ));
                         }
                     } catch (e) {
@@ -181,7 +181,7 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
         } catch (error: any) {
             console.error(error);
             setMessages(prev => prev.map(m =>
-                m.id === botMsgId ? { ...m, text: m.text + `\n\n❌ [Không thể kết nối máy chủ AI: ${error.message || 'Lỗi mạng'}]` } : m
+                m.id === botMsgId ? { ...m, text: m.text + `\n\n[Không thể kết nối máy chủ AI: ${error.message || 'Lỗi mạng'}]` } : m
             ));
         } finally {
             setLoading(false);

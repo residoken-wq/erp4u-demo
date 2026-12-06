@@ -262,7 +262,7 @@ const DashboardPage: React.FC = () => {
             <Row gutter={16} align="middle" style={{ marginBottom: 24 }}>
                 <Col flex="auto">
                     <Title level={3} style={{ margin: 0, background: 'linear-gradient(135deg, #272F72, #722ed1)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                        👋 Xin chào, {user?.full_name || 'User'}!
+                        Xin chào, {user?.full_name || 'User'}!
                     </Title>
                     <Text type="secondary">
                         <ClockCircleOutlined /> {dayjs().format('dddd, DD/MM/YYYY')}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Table, Select, InputNumber, Button, Tag, Space, Typography, Card, Divider, Input, Popconfirm } from 'antd';
-import { SaveOutlined, CheckCircleOutlined, PlusOutlined, DeleteOutlined, ShoppingCartOutlined } from '@ant-design/icons';
+import { SaveOutlined, CheckCircleOutlined, PlusOutlined, DeleteOutlined, ShoppingCartOutlined, WarningOutlined } from '@ant-design/icons';
 
 const { Text } = Typography;
 const { Option } = Select;
@@ -252,7 +252,7 @@ const PfoProcessRouting: React.FC<PfoProcessRoutingProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div>
                     <Text strong style={{ fontSize: 14, color: '#1d39c4' }}>
-                        🏭 Quy Trình Gia Công Đa Công Đoạn (Gate 3 - Multi-Vendor Routing)
+                        Quy Trình Gia Công Đa Công Đoạn (Gate 3 - Multi-Vendor Routing)
                     </Text>
                     <div style={{ fontSize: 12, color: '#8c8c8c' }}>
                         Phân công xưởng cho từng công đoạn của từng sản phẩm.
@@ -291,7 +291,7 @@ const PfoProcessRouting: React.FC<PfoProcessRoutingProps> = ({
                 return (
                     <div key={productId} style={{ marginBottom: 24 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                            <Text strong style={{ color: '#096dd9', fontSize: 14 }}>📦 {group.productName}</Text>
+                            <Text strong style={{ color: '#096dd9', fontSize: 14 }}>{group.productName}</Text>
                             <Button 
                                 type="dashed" 
                                 size="small" 
@@ -318,7 +318,7 @@ const PfoProcessRouting: React.FC<PfoProcessRoutingProps> = ({
             {groupedRows.noProduct.length > 0 && (
                 <div style={{ marginBottom: 24 }}>
                     <Divider orientation="left" style={{ margin: '12px 0' }}>
-                        <Text strong style={{ color: '#fa8c16' }}>⚠️ Công Đoạn Khác (Không thuộc SP nào)</Text>
+                        <Text strong style={{ color: '#fa8c16' }}><WarningOutlined /> Công Đoạn Khác (Không thuộc SP nào)</Text>
                     </Divider>
                     <Table
                         dataSource={groupedRows.noProduct}

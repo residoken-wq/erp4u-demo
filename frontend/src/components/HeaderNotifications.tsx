@@ -327,11 +327,11 @@ const HeaderNotifications: React.FC = () => {
                 borderBottom: '1px solid #f0f0f0',
                 background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
             }}>
-                <Text strong style={{ color: 'white', fontSize: 15 }}>🔔 Thông báo</Text>
+                <Text strong style={{ color: 'white', fontSize: 15 }}><BellOutlined /> Thông báo</Text>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {isConnected && (
                         <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11 }}>
-                            ⚡ Real-time
+                            Real-time
                         </Text>
                     )}
                     <Button

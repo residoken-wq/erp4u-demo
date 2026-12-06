@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space } from 'antd';
-import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined } from '@ant-design/icons';
+import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -651,8 +651,8 @@ const PosPage: React.FC = () => {
                 onCancel={() => setPrintModalVisible(false)}
                 footer={[
                     <Button key="close" onClick={() => setPrintModalVisible(false)}>Đóng</Button>,
-                    <Button key="print" type="primary" onClick={() => window.print()}>
-                        🖨️ In Hóa Đơn
+                    <Button key="print" type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>
+                        In Hóa Đơn
                     </Button>
                 ]}
                 width={400}

@@ -51,7 +51,7 @@ export const KnowledgeMediaCenter: React.FC<KnowledgeMediaCenterProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
                     <div>
                         <Title level={3} style={{ margin: 0, color: '#0f172a', fontWeight: 700 }}>
-                            🎬 Thư Viện Hướng Dẫn Trực Quan & Video Thực Hành
+                            Thư Viện Hướng Dẫn Trực Quan & Video Thực Hành
                         </Title>
                         <Text type="secondary" style={{ fontSize: 14 }}>
                             Video minh họa từng bước thao tác thực tế trên phần mềm và sơ đồ quy trình trực quan.

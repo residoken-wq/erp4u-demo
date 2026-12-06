@@ -226,7 +226,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
             {sections.length > 0 && (
                 <div style={{ marginBottom: 32 }}>
                     <Title level={3} style={{ color: '#0f172a', marginBottom: 20 }}>
-                        📋 Các bước thực hiện chi tiết
+                        Các bước thực hiện chi tiết
                     </Title>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>

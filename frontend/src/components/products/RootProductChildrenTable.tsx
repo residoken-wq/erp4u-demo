@@ -160,7 +160,7 @@ const RootProductChildrenTable: React.FC<RootProductChildrenTableProps> = ({
         <div style={{ margin: '6px 0 10px 48px', padding: '12px 16px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 13, fontWeight: 600, color: '#262626' }}>
-                    📦 Danh sách {childrenList.length} sản phẩm con / biến thể thuộc gốc <b>{rootProduct.sku}</b>:
+                    Danh sách {childrenList.length} sản phẩm con / biến thể thuộc gốc <b>{rootProduct.sku}</b>:
                 </span>
             </div>
             <Table

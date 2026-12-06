@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Upload, Button, message, Popover } from 'antd';
-import { UploadOutlined, FileOutlined, DeleteOutlined, PaperClipOutlined, EyeOutlined, DownloadOutlined } from '@ant-design/icons';
+import { UploadOutlined, FileOutlined, DeleteOutlined, PaperClipOutlined, EyeOutlined, DownloadOutlined, CameraOutlined } from '@ant-design/icons';
 import { API_URL } from '../../config';
 import { checkPermission, usePermission } from '../../hooks/usePermission';
 import api from '../../utils/api';
@@ -214,9 +214,13 @@ const AttachmentUpload: React.FC<Props> = ({
                                                 // On error, replace with file icon
                                                 const target = e.target as HTMLImageElement;
                                                 target.style.display = 'none';
-                                                target.parentElement!.innerHTML = '<span style="font-size:20px;color:#272F72">📷</span>';
+                                                const fallback = target.nextElementSibling as HTMLElement;
+                                                fallback.hidden = false;
                                             }}
                                         />
+                                        <span hidden style={{ fontSize: 20, color: '#272F72' }}>
+                                            <CameraOutlined />
+                                        </span>
                                     </div>
                                 ) : (
                                     <div

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
+  Badge,
   Form,
   Input,
   InputNumber,
@@ -32,6 +33,7 @@ import {
   NotificationOutlined,
   SettingOutlined,
   RobotOutlined,
+  EyeOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
@@ -852,7 +854,7 @@ export const ChatbotConfigTab: React.FC = () => {
               <Card
                 title={
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 16 }}>👁️</span>
+                    <span style={{ fontSize: 16 }}><EyeOutlined /></span>
                     <span style={{ fontWeight: 700 }}>Khung Xem Trước Trợ Lý</span>
                   </div>
                 }
@@ -949,7 +951,10 @@ export const ChatbotConfigTab: React.FC = () => {
                     Hotline: {form.getFieldValue(['contact_channels', 'hotline']) || 'Mặc định website'}
                   </div>
                   <div style={{ color: '#888' }}>
-                    Trạng thái giờ làm: {isCurrentOpen ? '🟢 Đang mở cửa' : '🟡 Đã ngoài giờ'}
+                    Trạng thái giờ làm: <Badge
+                      status={isCurrentOpen ? 'success' : 'warning'}
+                      text={isCurrentOpen ? 'Đang mở cửa' : 'Đã ngoài giờ'}
+                    />
                   </div>
                 </div>
               </Card>
