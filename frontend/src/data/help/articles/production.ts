@@ -5,7 +5,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-002',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -62,7 +62,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-003',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -121,7 +121,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -171,7 +171,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-007',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -211,7 +211,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-008',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -261,7 +261,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-009',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -303,7 +303,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-014',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -352,7 +352,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-016',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -402,7 +402,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-018',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -463,7 +463,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-020',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -518,7 +518,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-022',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -594,7 +594,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION, PackageKey.INVENTORY],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -646,7 +646,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-030',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -689,7 +689,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: "PRD-031",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCT', action: 'view' }],
         audience: ["Nhân viên sản xuất"],
@@ -730,7 +730,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-019',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCTION', action: 'create' }],
         audience: ['Điều độ sản xuất', 'Nhân viên sản xuất'],
@@ -774,7 +774,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-028',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCTION', action: 'create' }],
         audience: ['Điều độ sản xuất', 'Nhân viên sản xuất'],
@@ -824,7 +824,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-015',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -883,7 +883,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-023',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -927,7 +927,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-024',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },

@@ -5,7 +5,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-001',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đăng nhập bị từ chối',
         category: 'ALL',
         categoryName: 'Tài khoản',
@@ -44,7 +44,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-002',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đặt lại mật khẩu quá ngắn',
         category: 'ALL',
         categoryName: 'Tài khoản',
@@ -81,7 +81,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-003',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Menu biến mất khi thiếu gói hoặc quyền',
         category: 'ALL',
         categoryName: 'Tài khoản',
@@ -115,7 +115,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-004',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Vì sao tôi không thấy menu/nút hoặc gặp thông báo không đủ quyền?',
         category: 'ALL',
         categoryName: 'Tài khoản',
@@ -172,7 +172,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-005',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Mẫu Excel không đúng loại dữ liệu',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
@@ -209,7 +209,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-006',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Thiếu mã sản phẩm hoặc mã nguyên liệu trong Excel BOM',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
@@ -248,7 +248,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-007',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Trùng số điện thoại khi nhập khách hàng',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
@@ -285,7 +285,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-008',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Excel chỉ nhập được một phần',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
@@ -331,7 +331,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-009',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không chốt được đơn từ báo giá',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -372,7 +372,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-011',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Portal không xác thực được người duyệt báo giá',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -406,7 +406,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-012',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không hủy được đơn đã hoàn thành hoặc đã giao',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -466,7 +466,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-013',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Tạo phiếu xuất kho bị chặn vì thiếu hàng',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -501,7 +501,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-014',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Booking và tồn khả dụng chưa đủ để xuất hàng',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -547,7 +547,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-015',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Phiếu nhập báo lỗi khi xác nhận',
         category: 'INVENTORY',
         categoryName: 'Kho',
@@ -586,7 +586,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-016',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Điều chỉnh kho không lưu được',
         category: 'INVENTORY',
         categoryName: 'Kho',
@@ -625,7 +625,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-017',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Nháp đơn mua hàng thiếu mặt hàng',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -659,7 +659,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-018',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Chưa nhập số lượng thực nhận cho đợt giao',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -696,7 +696,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-019',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tải được chi tiết đơn mua',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -733,7 +733,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-020',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Số tiền thanh toán PO không hợp lệ',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -776,7 +776,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-021',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Lệnh sản xuất chưa tính BOM',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -811,7 +811,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-022',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'MRP có nguyên phụ liệu còn thiếu',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -844,7 +844,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-024',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Phiếu QC cho kết quả không đạt',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -883,7 +883,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-025',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không lưu được đợt thu tiền trên đơn bán',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -932,7 +932,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đơn bán không còn trong bảng phải thu',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -973,7 +973,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-027',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Khoản hoàn thu dư báo lỗi khi lưu',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -1029,7 +1029,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-028',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tải được báo cáo tài chính',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -1062,7 +1062,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-037',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tìm thấy bài hướng dẫn',
         category: 'ALL',
         categoryName: 'Nền tảng',
@@ -1092,7 +1092,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-039',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tải lên được tệp chứng từ của SO',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -1129,7 +1129,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-040',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Yêu cầu bị chặn với mã PACKAGE_REQUIRED',
         category: 'ALL',
         categoryName: 'Nền tảng',
@@ -1170,7 +1170,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-029",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Thiếu bản ghi chấm công",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1204,7 +1204,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-030",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Số dư phép năm khác số dự kiến",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1241,7 +1241,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-031",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Số công trên phiếu lương khác dự kiến",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1277,7 +1277,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-032",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Không mở được màn hình nhân sự",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1312,7 +1312,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-033",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Gửi thử SMTP thất bại",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -1347,7 +1347,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-034",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Kiểm tra lỗi kết nối GHTK hoặc Lalamove",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -1384,7 +1384,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-035",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Thiếu nút hóa đơn VAT hoặc EasyInvoice từ chối tạo nháp",
         category: "SALES",
         categoryName: "Bán hàng & CRM",
@@ -1436,7 +1436,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-010',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đơn giá trên báo giá khác bảng giá',
         category: 'SALES',
         categoryName: 'Bán hàng & CRM',
@@ -1479,7 +1479,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-023',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tìm thấy lệnh kế hoạch sản xuất',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -1535,7 +1535,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '02/12/2026',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
@@ -1557,7 +1557,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '02/12/2026',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.AI],
         permissions: [],
         audience: ['Người dùng Cloud có gói AI'],
@@ -1572,7 +1572,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-049',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
@@ -1613,7 +1613,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '03/12/2026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }],
         audience: ['Điều độ sản xuất', 'Nhân viên kho phối hợp đối chiếu'],
@@ -1644,7 +1644,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '03/12/2026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }],
         audience: ['Điều độ sản xuất', 'Nhân viên kho phối hợp đối chiếu'],
@@ -1665,7 +1665,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-045',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -1704,7 +1704,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-050',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
@@ -1746,7 +1746,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '03/12/2026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ['Nhân viên kho'],
@@ -1774,7 +1774,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-044',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
