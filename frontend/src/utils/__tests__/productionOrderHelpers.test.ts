@@ -14,6 +14,43 @@ import {
   summarizeWorkOrderSteps,
 } from '../productionOrderHelpers.ts';
 
+import { classifyListError } from '../fetchFallback.ts';
+
+describe('classifyListError', () => {
+  it('uses the package label on HTTP 402', () => {
+    const expected = {
+      data: [],
+      unavailableMessage: 'Tính năng yêu cầu gói Sản xuất. Liên hệ quản trị viên để nâng cấp.',
+    };
+    assert.deepEqual(classifyListError({
+      response: { status: 402, data: { package: 'PRODUCTION' } },
+    }), expected);
+    assert.deepEqual(classifyListError({
+      response: { status: 402, data: { requiredPackage: 'PRODUCTION' } },
+    }), expected);
+  });
+
+  it('uses a generic upgrade message on HTTP 402 without a package', () => {
+    assert.deepEqual(classifyListError({ response: { status: 402 } }), {
+      data: [],
+      unavailableMessage: 'Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.',
+    });
+  });
+
+  it('explains missing permission on HTTP 403', () => {
+    assert.deepEqual(classifyListError({ response: { status: 403 } }), {
+      data: [],
+      unavailableMessage: 'Bạn không có quyền xem dữ liệu này',
+    });
+  });
+
+  it('keeps the empty fallback on HTTP 500 and network errors', () => {
+    const expected = { data: [], unavailableMessage: null };
+    assert.deepEqual(classifyListError({ response: { status: 500 } }), expected);
+    assert.deepEqual(classifyListError(new Error('Network Error')), expected);
+  });
+});
+
 describe('classifyProductionListError', () => {
   it('locks the list on HTTP 402 and includes the required package label', () => {
     assert.deepEqual(classifyProductionListError({

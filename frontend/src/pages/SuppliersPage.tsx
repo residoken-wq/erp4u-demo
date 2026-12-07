@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, BankOutlined, DollarOutlined, AppstoreOutlined, CalendarOutlined, StarFilled, StarOutlined, ShopOutlined, LinkOutlined, ReloadOutlined, HistoryOutlined, MoreOutlined, FilterOutlined, EnvironmentOutlined, PhoneOutlined, MailOutlined, FileTextOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { classifyListError } from '../utils/fetchFallback';
 import OrderReferenceLookup from '../components/common/OrderReferenceLookup';
 import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
@@ -37,6 +38,7 @@ const SuppliersPage: React.FC = () => {
     const canPay = usePermission('FINANCE', 'create');
     const [allPurchaseReturns, setAllPurchaseReturns] = useState<any[]>([]);
     const [draftRefundTxIds, setDraftRefundTxIds] = useState<Set<number>>(new Set());
+    const [refundUnavailableMessage, setRefundUnavailableMessage] = useState<string | null>(null);
     const [poError, setPOError] = useState('');
     const [currentSupplier, setCurrentSupplier] = useState<any>(null);
     const [priceList, setPriceList] = useState<any[]>([]);
@@ -62,8 +64,10 @@ const SuppliersPage: React.FC = () => {
                     ? api.get('/inventory/purchase-returns').catch(() => ({ data: [] }))
                     : Promise.resolve({ data: [] }),
                 canViewFinance
-                    ? api.get('/finance/transactions?type=INCOME&status=DRAFT').catch(() => ({ data: [] }))
-                    : Promise.resolve({ data: [] }),
+                    ? api.get('/finance/transactions?type=INCOME&status=DRAFT')
+                        .then(({ data }) => ({ data, unavailableMessage: null }))
+                        .catch(classifyListError)
+                    : Promise.resolve({ data: [], unavailableMessage: null }),
             ]);
             setData(Array.isArray(supRes.data) ? supRes.data : []);
             setAllPurchaseReturns(Array.isArray(retRes.data) ? retRes.data : []);
@@ -73,6 +77,7 @@ const SuppliersPage: React.FC = () => {
                     .map((t: any) => Number(t.id)),
             );
             setDraftRefundTxIds(draftIds);
+            setRefundUnavailableMessage(txRes.unavailableMessage);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
@@ -246,22 +251,26 @@ const SuppliersPage: React.FC = () => {
             width: 210,
             render: (_: any, r: any) => {
                 const m = supplierReturnMetrics[r.id];
-                if (!m || (m.debtReducedAmount <= 0 && m.pendingRefundAmount <= 0 && m.awaitingSettlementCount <= 0)) {
+                if (!refundUnavailableMessage && (!m || (m.debtReducedAmount <= 0 && m.pendingRefundAmount <= 0 && m.awaitingSettlementCount <= 0))) {
                     return <span style={{ color: '#bfbfbf', fontSize: 12 }}>—</span>;
                 }
                 return (
                     <Space direction="vertical" size={2}>
-                        {m.debtReducedAmount > 0 && (
+                        {m?.debtReducedAmount > 0 && (
                             <Tag color="blue" style={{ margin: 0 }}>
                                 Đã giảm trừ trả hàng: {m.debtReducedAmount.toLocaleString()} ₫
                             </Tag>
                         )}
-                        {m.pendingRefundAmount > 0 && (
+                        {refundUnavailableMessage ? (
+                            <Tooltip title={refundUnavailableMessage}>
+                                <Text type="secondary">Chưa xác định trạng thái hoàn tiền</Text>
+                            </Tooltip>
+                        ) : m?.pendingRefundAmount > 0 && (
                             <Tag color="orange" style={{ margin: 0 }}>
                                 Còn phải thu hoàn tiền NCC: {m.pendingRefundAmount.toLocaleString()} ₫
                             </Tag>
                         )}
-                        {m.awaitingSettlementCount > 0 && (
+                        {m?.awaitingSettlementCount > 0 && (
                             <Tag
                                 color="volcano"
                                 style={{ margin: 0, cursor: 'pointer' }}

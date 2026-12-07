@@ -10,12 +10,14 @@ import api from '../utils/api';
 import dayjs from 'dayjs';
 import usePermission from '../hooks/usePermission';
 import { classifyProductionListError } from '../utils/productionOrderHelpers';
+import { classifyListError } from '../utils/fetchFallback';
 
 const ProductionDashboardPage: React.FC = () => {
     const { canView: canViewPurchasing } = usePermission('PURCHASE');
     const [loading, setLoading] = useState(true);
     const [plans, setPlans] = useState<any[]>([]);
     const [pos, setPOs] = useState<any[]>([]);
+    const [poUnavailableMessage, setPoUnavailableMessage] = useState<string | null>(null);
     const [qcSummary, setQcSummary] = useState<any>(null);
     const [assignments, setAssignments] = useState<any[]>([]);
     const [assignmentsLockedMessage, setAssignmentsLockedMessage] = useState<string | null>(null);
@@ -28,12 +30,15 @@ const ProductionDashboardPage: React.FC = () => {
                     console.error(error);
                     return null;
                 }),
-                canViewPurchasing ? api.get('/purchasing').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
+                canViewPurchasing
+                    ? api.get('/purchasing').then(({ data }) => ({ data, unavailableMessage: null })).catch(classifyListError)
+                    : Promise.resolve({ data: [], unavailableMessage: null }),
                 api.get('/qc/summary').catch(() => ({ data: null })),
                 api.get('/production/assignments')
                     .then(({ data }) => ({ data, lockedMessage: null }))
                     .catch(classifyProductionListError)
             ]);
+            setPoUnavailableMessage(posRes.unavailableMessage);
             if (plansRes) {
                 setPlans(Array.isArray(plansRes.data) ? plansRes.data : []);
                 setPOs(Array.isArray(posRes.data) ? posRes.data : []);
@@ -72,6 +77,8 @@ const ProductionDashboardPage: React.FC = () => {
     const totalPaid = pos.reduce((s, p) => s + Number(p.paid_amount || 0), 0);
     const totalOutsourcingCost = outsourcingPOs.reduce((s, p) => s + Number(p.total_amount || 0), 0);
     const totalMaterialCost = materialPOs.reduce((s, p) => s + Number(p.total_amount || 0), 0);
+    const formatPoAmount = (value: string | number) =>
+        poUnavailableMessage ? '—' : Number(value).toLocaleString() + ' ₫';
 
     // Assignment metrics
     const activeAssignments = assignments.filter(a => ['ASSIGNED', 'IN_PROGRESS'].includes(a.status));
@@ -114,10 +121,10 @@ const ProductionDashboardPage: React.FC = () => {
                     <Card size="small" style={{ borderTop: '3px solid #13c2c2' }}>
                         <Statistic
                             title="Tỷ lệ giao đúng hạn"
-                            value={onTimeRate}
-                            suffix="%"
-                            prefix={onTimeRate >= 80 ? <RiseOutlined /> : <FallOutlined />}
-                            valueStyle={{ color: onTimeRate >= 80 ? '#52c41a' : onTimeRate >= 60 ? '#fa8c16' : '#ff4d4f' }}
+                            value={poUnavailableMessage ? '—' : onTimeRate}
+                            suffix={poUnavailableMessage ? undefined : '%'}
+                            prefix={poUnavailableMessage ? undefined : (onTimeRate >= 80 ? <RiseOutlined /> : <FallOutlined />)}
+                            valueStyle={poUnavailableMessage ? undefined : { color: onTimeRate >= 80 ? '#52c41a' : onTimeRate >= 60 ? '#fa8c16' : '#ff4d4f' }}
                         />
                     </Card>
                 </Col>
@@ -127,25 +134,29 @@ const ProductionDashboardPage: React.FC = () => {
             <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Tổng giá trị PO" value={totalPOAmount} formatter={(v) => Number(v).toLocaleString() + ' ₫'} />
+                        <Statistic title="Tổng giá trị PO" value={totalPOAmount} formatter={formatPoAmount} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Chi phí NPL" value={totalMaterialCost} formatter={(v) => Number(v).toLocaleString() + ' ₫'} valueStyle={{ color: '#722ed1' }} />
+                        <Statistic title="Chi phí NPL" value={totalMaterialCost} formatter={formatPoAmount} valueStyle={{ color: '#722ed1' }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Chi phí Gia công" value={totalOutsourcingCost} formatter={(v) => Number(v).toLocaleString() + ' ₫'} valueStyle={{ color: '#eb2f96' }} />
+                        <Statistic title="Chi phí Gia công" value={totalOutsourcingCost} formatter={formatPoAmount} valueStyle={{ color: '#eb2f96' }} />
                     </Card>
                 </Col>
                 <Col xs={12} sm={6}>
                     <Card size="small">
-                        <Statistic title="Đã thanh toán" value={totalPaid} formatter={(v) => Number(v).toLocaleString() + ' ₫'} valueStyle={{ color: '#52c41a' }} />
+                        <Statistic title="Đã thanh toán" value={totalPaid} formatter={formatPoAmount} valueStyle={{ color: '#52c41a' }} />
                     </Card>
                 </Col>
             </Row>
+
+            {poUnavailableMessage && (
+                <Alert type="warning" showIcon message={`Dữ liệu PO không khả dụng. ${poUnavailableMessage}`} />
+            )}
 
             <Tabs defaultActiveKey="plans" items={[
                 {
