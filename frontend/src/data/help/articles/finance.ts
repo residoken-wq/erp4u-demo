@@ -465,7 +465,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         type: 'howto',
         status: 'review',
         packages: [PackageKey.INVENTORY, PackageKey.FINANCE],
-        permissions: [{ module: 'INVENTORY', orModule: 'SALES', action: 'view' }, { module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'view' }],
+        permissions: [{ module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
         verifiedAt: { sha: 'f0614d9c6e85a47025979bece91a77954e9c0ba9', date: '2026-12-07' },
         evidence: [
