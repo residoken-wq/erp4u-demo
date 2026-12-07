@@ -11,6 +11,7 @@ import PfoQcPanel from './PfoQcPanel';
 import PfoGanttChart from './PfoGanttChart';
 import PfoSummaryDashboard from './PfoSummaryDashboard';
 import ProductionStatusTab from './ProductionStatusTab';
+import { extractBtpProductIds, buildPoSemiFinishedProductsPayload } from './pfoBtpPayload';
 
 const { Title, Text } = Typography;
 
@@ -358,9 +359,7 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                     onClick={() => {
                         setSelectedPoGc(record);
                         // Lấy các BTP đã được gán sẵn (nếu có)
-                        const existingBtps = record.semi_finished_products || [];
-                        const existingIds = existingBtps.map((b: any) => b.product_id);
-                        setSelectedBtpIds(existingIds);
+                        setSelectedBtpIds(extractBtpProductIds(record.semi_finished_products));
                         setIsBtpModalOpen(true);
                     }}
                 >
@@ -767,7 +766,12 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                 }}
                 onOk={async () => {
                     try {
-                        await api.put(`/purchasing/po/${selectedPoGc.id}/semi-finished-products`, { semi_finished_products: selectedBtpIds });
+                        const semiFinishedProducts = buildPoSemiFinishedProductsPayload(
+                            selectedBtpIds,
+                            availableBtps,
+                            selectedPoGc?.semi_finished_products,
+                        );
+                        await api.put(`/purchasing/${selectedPoGc.id}`, { semi_finished_products: semiFinishedProducts });
                         message.success('Đã cập nhật BTP cho PO Gia công');
                         setIsBtpModalOpen(false);
                         onRefreshDetails?.();

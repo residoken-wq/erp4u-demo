@@ -324,13 +324,8 @@ const PurchasingPage: React.FC = () => {
                 try {
                     const res = await api.get(`/planning/pfo/${pfoId}`);
                     pfoData = res.data;
-                } catch (e) {
-                    try {
-                        const res = await api.get(`/planning/${pfoId}`);
-                        pfoData = res.data;
-                    } catch (err) {
-                        console.error('Error fetching PFO', pfoId, err);
-                    }
+                } catch (err) {
+                    console.error('Error fetching PFO', pfoId, err);
                 }
 
                 if (pfoData) {
