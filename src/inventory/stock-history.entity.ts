@@ -1,6 +1,8 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Index } from 'typeorm';
 
 @Entity('stock_history')
+@Index('IDX_stock_history_created_at', ['created_at'])
+@Index('IDX_stock_history_reference_code_type', ['reference_code', 'type', 'item_type'])
 export class StockHistory {
   @PrimaryGeneratedColumn()
   id: number;
