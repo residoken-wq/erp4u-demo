@@ -18,8 +18,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'create' },
         ],
-        audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        audience: ['Nhân viên thiết kế', 'Nhân viên sản xuất'],
+        verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderForm.tsx:19',
@@ -190,8 +190,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'update' },
         ],
-        audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        audience: ['Nhân viên thiết kế', 'Nhân viên sản xuất'],
+        verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderDetail.tsx:36',
@@ -236,8 +236,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'update' },
         ],
-        audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        audience: ['Nhân viên thiết kế', 'Nhân viên sản xuất'],
+        verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderDetail.tsx:36',
@@ -330,7 +330,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
         ],
         audience: ['Nhân viên phụ trách thiết kế', 'Nhân viên kinh doanh'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/App.tsx:355',
@@ -340,6 +340,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             'frontend/src/components/designs/DesignOrderList.tsx:88',
             'frontend/src/components/designs/DesignOrderList.tsx:186',
             'frontend/src/components/designs/DesignOrderList.tsx:187',
+            'frontend/src/components/designs/DesignOrderList.tsx:19',
+            'frontend/src/components/designs/DesignOrderList.tsx:98',
         ],
         deepLink: { label: 'Thiết kế In ấn & Thêu', path: '/designs' },
         related: ["DES-001", "DES-003", "DES-011", "designs-guide"],
@@ -352,7 +354,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-012-step-02-vi.png — /designs, Nhân viên phụ trách thiết kế
             {
                 title: "Lọc theo trạng thái và xem thông tin tiến độ",
-                description: "Chọn trạng thái tại hộp chọn: “Tất cả trạng thái”, “Mới thu thập TT”, “Đang thiết kế”, “Khách đang duyệt”, “Khách đã chốt” hoặc “Đang in”. Kiểm tra cột “Deadline TK” và “Người phụ trách”. Bấm “Chi tiết” để xem chu trình 10 bước tiến độ hoặc bấm biểu tượng bút chì để sửa thông tin đơn.",
+                description: "Chọn trạng thái tại hộp chọn: “Tất cả trạng thái”, “Mới thu thập TT”, “Đang thiết kế”, “Khách đang duyệt”, “Khách đã chốt” hoặc “Đang in”. Kiểm tra cột “Deadline TK” và “Người phụ trách”. Bấm “Chi tiết” để xem chu trình 10 bước tiến độ. Chỉ dùng biểu tượng bút chì để sửa đơn khi có PRODUCT:update hoặc PRODUCTION:update.",
             },
         ],
     },

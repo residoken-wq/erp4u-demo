@@ -183,7 +183,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [x ] | BP-004 | Đối chiếu và điều chỉnh chênh lệch tồn kho | `/inventory` | 2 | 730bc11 2026-12-07 | |
 | [ x] | BP-005 | Đối chiếu công nợ và thu tiền khách hàng | `/finance` | 3 | 730bc11 2026-12-07 | |
 | [ x] | BP-006 | Đối chiếu công nợ và thanh toán nhà cung cấp | `/finance` | 3 | 730bc11 2026-12-07 | |
-| [ x] | BP-007 | Từ yêu cầu thiết kế đến duyệt mẫu và chuyển in | `/designs` | 4 | 4a4ed4f 2026-12-04 | |
+| [ x] | BP-007 | Từ yêu cầu thiết kế đến duyệt mẫu và chuyển in | `/designs` | 4 | 4a4ed4f 2026-12-04 | Đã sửa sau duyệt (KH-FLOW-FIX1) — vai trò tạo/sửa đơn thiết kế. |
 | [ x] | BP-008 | Gia công ngoài và quản lý cấp phát nguyên phụ liệu | `/planning` | 4 | 730bc11 2026-12-07 | |
 | [x ] | BP-009 | Kiểm tra chất lượng sản phẩm và xử lý sau kiểm tra | `/qc` | 4 | 730bc11 2026-12-07 | |
 | [ x] | BP-010 | Từ khách hàng tiềm năng đến khách hàng chính thức và đơn đầu tiên | `/customers` | 4 | 730bc11 2026-12-07 | |
@@ -323,13 +323,13 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
 | [ ] | designs-guide | Phạm vi tính năng Thiết kế in/thêu | `/designs` | 0 | f04046d 2026-12-07 | Đã sửa sau duyệt (KH-FIX3) — xem lại câu điều kiện quyền/gói. |
-| [ x] | DES-001 | Tạo yêu cầu thiết kế và liên kết đơn hàng | `/designs` | 3 | 4a4ed4f 2026-12-04 | |
+| [ x] | DES-001 | Tạo yêu cầu thiết kế và liên kết đơn hàng | `/designs` | 3 | 4a4ed4f 2026-12-04 | Đã sửa sau duyệt (KH-FLOW-FIX1) — vai trò tạo/sửa đơn thiết kế. |
 | [x ] | DES-003 | Tải tệp thiết kế lên đơn thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
 | [ x] | DES-005 | Xếp sơ đồ thiết kế in và thêu đa mặt | `/designs` | 3 | f04046d 2026-12-07 | Đã sửa sau duyệt (KH-FIX3) — xem lại câu điều kiện quyền/gói. |
-| [ x] | DES-007 | Gửi link demo thiết kế cho khách hàng duyệt | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
-| [ x] | DES-010 | Duyệt và chốt mẫu thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | DES-007 | Gửi link demo thiết kế cho khách hàng duyệt | `/designs` | 2 | 4a4ed4f 2026-12-04 | Đã sửa sau duyệt (KH-FLOW-FIX1) — vai trò tạo/sửa đơn thiết kế. |
+| [ x] | DES-010 | Duyệt và chốt mẫu thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | Đã sửa sau duyệt (KH-FLOW-FIX1) — vai trò tạo/sửa đơn thiết kế. |
 | [ x] | DES-011 | Chuyển đơn thiết kế đã chốt sang xưởng in | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
-| [ x] | DES-012 | Tra cứu và theo dõi tiến độ đơn thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | DES-012 | Tra cứu và theo dõi tiến độ đơn thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | Đã sửa sau duyệt (KH-FLOW-FIX1) — vai trò tạo/sửa đơn thiết kế. |
 
 ## Lượt 13 — AI, Marketing (26 bài)
 

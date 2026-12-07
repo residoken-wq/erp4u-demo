@@ -448,7 +448,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
         tags: ['Thiết Kế', 'Bán hàng', 'Quy trình'],
-        summary: 'Kinh doanh và thiết kế tiếp nhận đơn yêu cầu từ Khách hàng Test 01, tải tệp thiết kế, gửi link demo Portal cho khách duyệt và bàn giao bảng in cho xưởng. Với mỗi thao tác xem, tạo hoặc sửa thiết kế, cần quyền tương ứng trên PRODUCT hoặc PRODUCTION.',
+        summary: 'Kinh doanh tiếp nhận yêu cầu rồi chuyển thông tin khách hàng và mã SO cho Sản xuất. Sản xuất lập đơn với PRODUCT:create hoặc PRODUCTION:create. Để tải tệp, tạo link demo và cập nhật bàn giao cho xưởng in, cần PRODUCT:update hoặc PRODUCTION:update. Để xem đơn, cần PRODUCT:view hoặc PRODUCTION:view.',
         estimatedReadTime: '4 phút',
         updatedAt: '07/12/2026',
         packages: [PackageKey.DESIGN, PackageKey.SALES],
@@ -459,7 +459,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'SALES', action: 'view' },
         ],
         audience: ['Nhân viên thiết kế', 'Nhân viên kinh doanh', 'Quản lý xưởng in'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        verifiedAt: { sha: 'fb9cf46864b08869ed1592ceab335e10b659bb95', date: '2026-12-07' },
         evidence: [
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderForm.tsx:19',
@@ -490,7 +490,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
                 title: '2. Tải tệp thiết kế và xếp sơ đồ đa mặt',
                 description: 'Mở chi tiết đơn thiết kế, tải tệp mẫu in/thêu (.AI hoặc .PNG) lên khung “Quản lý File Thiết kế (.AI, .PNG)” theo DES-003. Với sản phẩm in thêu phức tạp, mở tab “Xếp Sơ Đồ Đa Mặt” để bố trí logo Mẫu thêu Test 01 và tính tỷ lệ phủ theo DES-005.',
             },
-            // TODO(KH-014 screenshot): BP-007-step-03-vi.png — /designs, Nhân viên kinh doanh
+            // TODO(KH-014 screenshot): BP-007-step-03-vi.png — /designs, Nhân viên sản xuất có PRODUCT:update hoặc PRODUCTION:update
             {
                 title: '3. Gửi link demo cho khách hàng duyệt',
                 description: "Tại chi tiết đơn thiết kế, bấm “Gửi Demo cho Khách” để cập nhật trạng thái thành DEMO_SENT và mở hộp sao chép link Portal. Kiểm tra liên kết đơn bán và mở thử link trước khi chia sẻ.",
