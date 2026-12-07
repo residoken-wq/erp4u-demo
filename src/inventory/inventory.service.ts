@@ -1,5 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { lockFinanceRow } from '../finance/finance-locks';
+import {
+  INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE,
+  INVENTORY_RESET_LOCK_NAMESPACE,
+} from '../common/advisory-lock-keys';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Between, EntityManager, Not } from 'typeorm';
@@ -285,6 +289,61 @@ export class InventoryService {
     return lockMastersInOrderHelper(targets, manager);
   }
 
+  private resolveClientRequestId(raw?: string | null): string | null {
+    if (raw === undefined || raw === null) return null;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return null;
+    if (trimmed.length > 64 || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
+      throw new BadRequestException(
+        'client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])',
+      );
+    }
+    return trimmed;
+  }
+
+  private inventoryRequestFingerprint(payload: unknown): string {
+    return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  }
+
+  private async acquireInventoryIdempotencyLock(
+    clientRequestId: string,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const dbType =
+      manager?.connection?.options?.type ||
+      this.stockRepo?.manager?.connection?.options?.type;
+    if (manager && typeof manager.query === 'function' && dbType === 'postgres') {
+      await manager.query(
+        "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+        [INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId],
+      );
+    }
+  }
+
+  private async findIdempotentStockHistory(
+    historyRepo: Repository<StockHistory>,
+    clientRequestId: string,
+    fingerprint: string,
+    isFallbackMatch: (existing: StockHistory) => boolean,
+    manager?: EntityManager,
+  ): Promise<StockHistory | null> {
+    await this.acquireInventoryIdempotencyLock(clientRequestId, manager);
+    const existing = await historyRepo.findOne({
+      where: { client_request_id: clientRequestId },
+    });
+    if (!existing) return null;
+    const matches =
+      existing.client_request_fingerprint != null
+        ? existing.client_request_fingerprint === fingerprint
+        : isFallbackMatch(existing);
+    if (!matches) {
+      throw new ConflictException(
+        'client_request_id đã được sử dụng cho yêu cầu kho khác',
+      );
+    }
+    return existing;
+  }
+
   async adjustStock(
     type: 'IMPORT' | 'EXPORT' | 'OPENING',
     itemType: 'PRODUCT' | 'MATERIAL',
@@ -295,21 +354,105 @@ export class InventoryService {
     warehouse: string, // <--- Tham số mới
     updated_by: string = 'System', // <--- MỚI
     manager?: EntityManager,
+    clientRequestIdHeader?: string,
   ) {
     warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
 
+    const clientRequestId = this.resolveClientRequestId(clientRequestIdHeader);
+    const fingerprint = clientRequestId
+      ? this.inventoryRequestFingerprint({
+          scope: 'ADJUST',
+          type,
+          itemType,
+          itemId: Number(itemId),
+          quantity: Number(quantity),
+          refCode: refCode || 'MANUAL',
+          note: note ?? null,
+          warehouse,
+        })
+      : null;
+
+    const idempotency =
+      clientRequestId && fingerprint
+        ? {
+            clientRequestId,
+            fingerprint,
+            checkIdempotency: true,
+            isFallbackMatch: (existing: StockHistory) =>
+              existing.type === type &&
+              existing.item_type === itemType &&
+              Number(existing.item_id) === Number(itemId) &&
+              Number(existing.quantity) === Number(quantity) &&
+              existing.warehouse === warehouse &&
+              (existing.reference_code ?? null) === (refCode || 'MANUAL'),
+          }
+        : undefined;
+
     // C5: Mọi ghi tồn đều đi trong transaction và khoá theo thứ tự chuẩn (Warehouse -> Master -> InventoryStock)
     if (!manager && typeof this.stockRepo?.manager?.transaction === 'function') {
       return this.stockRepo.manager.transaction((txManager) =>
-        this.adjustStock(type, itemType, itemId, quantity, refCode, note, warehouse, updated_by, txManager),
+        this.executeAdjustStock(
+          type,
+          itemType,
+          itemId,
+          quantity,
+          refCode,
+          note,
+          warehouse,
+          updated_by,
+          txManager,
+          idempotency,
+        ),
       );
     }
 
+    return this.executeAdjustStock(
+      type,
+      itemType,
+      itemId,
+      quantity,
+      refCode,
+      note,
+      warehouse,
+      updated_by,
+      manager,
+      idempotency,
+    );
+  }
+
+  private async executeAdjustStock(
+    type: 'IMPORT' | 'EXPORT' | 'OPENING',
+    itemType: 'PRODUCT' | 'MATERIAL',
+    itemId: number,
+    quantity: number,
+    refCode: string,
+    note: string,
+    warehouse: string,
+    updated_by: string = 'System',
+    manager?: EntityManager,
+    idempotency?: {
+      clientRequestId: string;
+      fingerprint: string;
+      checkIdempotency: boolean;
+      isFallbackMatch?: (existing: StockHistory) => boolean;
+    },
+  ) {
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
     const materialRepo = manager ? manager.getRepository(Material) : this.materialRepo;
     const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+
+    if (idempotency?.checkIdempotency) {
+      const replay = await this.findIdempotentStockHistory(
+        historyRepo,
+        idempotency.clientRequestId,
+        idempotency.fingerprint,
+        idempotency.isFallbackMatch ?? (() => false),
+        manager,
+      );
+      if (replay) return replay;
+    }
 
     if (manager) {
       await this.assertWarehouseInTx(warehouse, itemType, manager);
@@ -403,7 +546,7 @@ export class InventoryService {
     }
 
     // 5. Ghi Log
-    const history = historyRepo.create({
+    const historyPayload: Partial<StockHistory> = {
       type, item_type: itemType, item_id: itemId, item_code: itemCode,
       quantity: quantity,
       balance_after: stockRecord.quantity, // Balance của riêng kho này
@@ -411,19 +554,62 @@ export class InventoryService {
       reference_code: refCode || 'MANUAL',
       note,
       updated_by
-    });
+    };
+    if (idempotency) {
+      historyPayload.client_request_id = idempotency.clientRequestId;
+      historyPayload.client_request_fingerprint = idempotency.fingerprint;
+    }
+    const history = historyRepo.create(historyPayload);
 
     return historyRepo.save(history);
   }
 
   // --- CHUYỂN ĐỔI BTP (BTP REPURPOSING) ---
-  async convertBtp(sourceSku: string, targetSku: string, quantity: number, updatedBy: string = 'System') {
+  async convertBtp(
+    sourceSku: string,
+    targetSku: string,
+    quantity: number,
+    updatedBy: string = 'System',
+    clientRequestIdHeader?: string,
+  ) {
     if (quantity <= 0) throw new BadRequestException('Số lượng chuyển đổi phải lớn hơn 0');
     if (sourceSku === targetSku) throw new BadRequestException('Mã nguồn và đích không được giống nhau');
+
+    const clientRequestId = this.resolveClientRequestId(clientRequestIdHeader);
+    const fingerprint = clientRequestId
+      ? this.inventoryRequestFingerprint({
+          scope: 'CONVERT_BTP',
+          sourceSku,
+          targetSku,
+          quantity: Number(quantity),
+        })
+      : null;
 
     const runConvert = async (manager?: EntityManager) => {
       const prodRepo = manager ? manager.getRepository(Product) : this.productRepo;
       const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+      const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+
+      if (clientRequestId && fingerprint) {
+        const replay = await this.findIdempotentStockHistory(
+          historyRepo,
+          clientRequestId,
+          fingerprint,
+          (existing) =>
+            existing.type === 'EXPORT' &&
+            existing.item_type === 'PRODUCT' &&
+            existing.item_code === sourceSku &&
+            Number(existing.quantity) === Number(quantity) &&
+            existing.warehouse === 'KHO_BTP',
+          manager,
+        );
+        if (replay) {
+          return {
+            success: true,
+            message: `Đã chuyển đổi thành công ${quantity} BTP từ ${sourceSku} sang ${targetSku}`,
+          };
+        }
+      }
 
       const sourceProduct = await prodRepo.findOne({ where: { sku: sourceSku } });
       if (!sourceProduct) throw new BadRequestException(`Sản phẩm nguồn ${sourceSku} không tồn tại`);
@@ -465,13 +651,16 @@ export class InventoryService {
       const refCode = `CVT-${dayjs().format('YYYYMMDDHHmmss')}`;
 
       // 1. Xuất kho BTP nguồn
-      await this.adjustStock(
+      await this.executeAdjustStock(
         'EXPORT', 'PRODUCT', sourceProduct.id, quantity, refCode,
-        `Chuyển đổi ${quantity} BTP sang mã ${targetSku}`, warehouse, updatedBy, manager
+        `Chuyển đổi ${quantity} BTP sang mã ${targetSku}`, warehouse, updatedBy, manager,
+        clientRequestId && fingerprint
+          ? { clientRequestId, fingerprint, checkIdempotency: false }
+          : undefined,
       );
 
       // 2. Nhập kho BTP đích
-      await this.adjustStock(
+      await this.executeAdjustStock(
         'IMPORT', 'PRODUCT', targetProduct.id, quantity, refCode,
         `Nhận ${quantity} BTP chuyển đổi từ mã ${sourceSku}`, warehouse, updatedBy, manager
       );
@@ -487,17 +676,55 @@ export class InventoryService {
 
   // --- HÀM RESET DỮ LIỆU TỒN KHO ---
   async resetAllStocks() {
-    // 1. Xóa lịch sử
-    await this.historyRepo.clear();
+    const runReset = async (manager?: EntityManager) => {
+      const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+      const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+      const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
+      const materialRepo = manager ? manager.getRepository(Material) : this.materialRepo;
 
-    // 2. Xóa chi tiết tồn kho
-    await this.stockRepo.clear();
+      const dbType =
+        manager?.connection?.options?.type ||
+        this.stockRepo?.manager?.connection?.options?.type;
+      if (manager && typeof manager.query === 'function' && dbType === 'postgres') {
+        const rows = await manager.query(
+          "SELECT pg_try_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2)) AS acquired",
+          [INVENTORY_RESET_LOCK_NAMESPACE, 'reset_all_stocks'],
+        );
+        const acquired = Array.isArray(rows)
+          ? Boolean(rows[0]?.acquired)
+          : Boolean(rows?.acquired);
+        if (!acquired) {
+          throw new ConflictException(
+            'Đang có yêu cầu reset tồn kho khác đang xử lý, vui lòng thử lại sau',
+          );
+        }
+      }
 
-    // 3. Reset Master Data về 0
-    await this.productRepo.createQueryBuilder().update().set({ quantity_in_stock: 0 }).execute();
-    await this.materialRepo.createQueryBuilder().update().set({ quantity_in_stock: 0 }).execute();
+      // 1. Xóa lịch sử
+      if (typeof historyRepo.createQueryBuilder === 'function') {
+        await historyRepo.createQueryBuilder().delete().execute();
+      } else {
+        await historyRepo.clear();
+      }
 
-    return { message: 'Đã reset toàn bộ tồn kho về 0' };
+      // 2. Xóa chi tiết tồn kho
+      if (typeof stockRepo.createQueryBuilder === 'function') {
+        await stockRepo.createQueryBuilder().delete().execute();
+      } else {
+        await stockRepo.clear();
+      }
+
+      // 3. Reset Master Data về 0
+      await productRepo.createQueryBuilder().update().set({ quantity_in_stock: 0 }).execute();
+      await materialRepo.createQueryBuilder().update().set({ quantity_in_stock: 0 }).execute();
+
+      return { message: 'Đã reset toàn bộ tồn kho về 0' };
+    };
+
+    if (typeof this.stockRepo?.manager?.transaction === 'function') {
+      return this.stockRepo.manager.transaction((manager) => runReset(manager));
+    }
+    return runReset();
   }
 
   // --- HÀM CHUYỂN KHO (ATOMIC) ---
@@ -508,32 +735,78 @@ export class InventoryService {
     fromWh: string,
     toWh: string,
     note: string,
-    updated_by: string = 'System'
+    updated_by: string = 'System',
+    clientRequestIdHeader?: string,
   ) {
     if (!fromWh || !toWh) throw new BadRequestException('Vui lòng chọn đủ 2 kho');
-    if (fromWh === toWh) throw new BadRequestException('Kho đi và kho đến phải khác nhau');
+    const normalizedFromWh = fromWh.trim();
+    const normalizedToWh = toWh.trim();
+    if (normalizedFromWh === normalizedToWh) {
+      throw new BadRequestException('Kho đi và kho đến phải khác nhau');
+    }
+
+    const clientRequestId = this.resolveClientRequestId(clientRequestIdHeader);
+    const fingerprint = clientRequestId
+      ? this.inventoryRequestFingerprint({
+          scope: 'TRANSFER',
+          itemType,
+          itemId: Number(itemId),
+          quantity: Number(quantity),
+          fromWh: normalizedFromWh,
+          toWh: normalizedToWh,
+          note: note ?? null,
+        })
+      : null;
 
     const runTransfer = async (manager?: EntityManager) => {
+      const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
+      if (clientRequestId && fingerprint) {
+        const replay = await this.findIdempotentStockHistory(
+          historyRepo,
+          clientRequestId,
+          fingerprint,
+          (existing) =>
+            existing.reference_code === 'TRANSFER_OUT' &&
+            existing.item_type === itemType &&
+            Number(existing.item_id) === Number(itemId) &&
+            Number(existing.quantity) === Number(quantity) &&
+            existing.warehouse === normalizedFromWh,
+          manager,
+        );
+        if (replay) {
+          return { message: 'Chuyển kho thành công' };
+        }
+      }
+
       if (manager) {
-        const sortedWhs = [fromWh.trim(), toWh.trim()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        const sortedWhs = [normalizedFromWh, normalizedToWh].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         for (const whCode of sortedWhs) {
-          await this.assertWarehouseInTx(whCode, whCode === toWh.trim() ? itemType : undefined, manager);
+          await this.assertWarehouseInTx(whCode, whCode === normalizedToWh ? itemType : undefined, manager);
         }
         await this.lockMastersInOrder([{ itemType, itemId }], manager);
         await lockStocksInOrder(
           [
-            { warehouseCode: fromWh, itemType, itemId },
-            { warehouseCode: toWh, itemType, itemId },
+            { warehouseCode: normalizedFromWh, itemType, itemId },
+            { warehouseCode: normalizedToWh, itemType, itemId },
           ],
           manager,
         );
       }
 
       // Xuất kho nguồn
-      await this.adjustStock('EXPORT', itemType, itemId, quantity, `TRANSFER_OUT`, `Chuyển tới ${toWh}: ${note}`, fromWh, updated_by, manager);
+      await this.executeAdjustStock(
+        'EXPORT', itemType, itemId, quantity, `TRANSFER_OUT`,
+        `Chuyển tới ${normalizedToWh}: ${note}`, normalizedFromWh, updated_by, manager,
+        clientRequestId && fingerprint
+          ? { clientRequestId, fingerprint, checkIdempotency: false }
+          : undefined,
+      );
 
       // Nhập kho đích
-      await this.adjustStock('IMPORT', itemType, itemId, quantity, `TRANSFER_IN`, `Nhận từ ${fromWh}: ${note}`, toWh, updated_by, manager);
+      await this.executeAdjustStock(
+        'IMPORT', itemType, itemId, quantity, `TRANSFER_IN`,
+        `Nhận từ ${normalizedFromWh}: ${note}`, normalizedToWh, updated_by, manager,
+      );
 
       return { message: 'Chuyển kho thành công' };
     };

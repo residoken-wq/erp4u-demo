@@ -47,6 +47,15 @@ export class InventoryController {
   @RequirePermission('INVENTORY', 'can_view')
   async getStocks() { return this.inventoryService.getAllStocks(); }
 
+  private extractClientRequestId(body: any, req?: any): string | undefined {
+    const rawHeader = req?.headers?.['x-client-request-id'];
+    const headerVal = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+    const trimmedHeader = typeof headerVal === 'string' ? headerVal.trim() : '';
+    if (trimmedHeader) return trimmedHeader;
+    const bodyVal = body?.client_request_id ?? body?.clientRequestId;
+    return bodyVal != null ? String(bodyVal) : undefined;
+  }
+
   @Perm('INVENTORY', 'create')
   @Post('adjust')
   @RequirePermission('INVENTORY', 'can_create')
@@ -64,7 +73,9 @@ export class InventoryController {
       dto.ref,
       dto.note,
       dto.warehouse,
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      undefined,
+      this.extractClientRequestId(dto, req),
     );
   }
 
@@ -91,17 +102,22 @@ export class InventoryController {
     return this.inventoryService.transferStock(
       body.itemType, body.itemId, body.quantity,
       body.fromWh, body.toWh, body.note,
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      this.extractClientRequestId(body, req),
     );
   }
 
   // API Chuyển đổi BTP
   @Perm('INVENTORY', 'create')
   @Post('convert-btp')
-  async convertBtp(@Body() body: { sourceSku: string, targetSku: string, quantity: number }, @Req() req: any) {
+  async convertBtp(
+    @Body() body: { sourceSku: string, targetSku: string, quantity: number, client_request_id?: string, clientRequestId?: string },
+    @Req() req: any,
+  ) {
     return this.inventoryService.convertBtp(
       body.sourceSku, body.targetSku, body.quantity,
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      this.extractClientRequestId(body, req),
     );
   }
 

@@ -1,6 +1,10 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Index } from 'typeorm';
 
 @Entity('stock_history')
+@Index('UQ_stock_history_client_request_id', ['client_request_id'], {
+  unique: true,
+  where: '"client_request_id" IS NOT NULL',
+})
 export class StockHistory {
   @PrimaryGeneratedColumn()
   id: number;
@@ -37,6 +41,12 @@ export class StockHistory {
   // --- MỚI: NGƯỜI CẬP NHẬT ---
   @Column({ nullable: true })
   updated_by: string;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_id: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_fingerprint: string | null;
 
   @CreateDateColumn()
   created_at: Date;
