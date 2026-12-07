@@ -552,16 +552,16 @@ export const SALES_ARTICLES: HelpTopic[] = [
         title: "Tạo chương trình khuyến mãi",
         category: "SALES",
         categoryName: "Bán Hàng & CRM",
-        tags: ["Tạo chương trình khuyến mãi","🎁 Khuyến mãi"],
+        tags: ["Tạo chương trình khuyến mãi","Khuyến mãi"],
         summary: "Thiết lập chương trình giảm giá với phạm vi khách hàng và sản phẩm phù hợp.",
         estimatedReadTime: "3 phút",
         updatedAt: "30/11/2026",
-        deepLink: {"label":"Mở 🎁 Khuyến mãi","path":"/sales/promotions"},
+        deepLink: {"label":"Mở Khuyến mãi","path":"/sales/promotions"},
         steps: [
             // TODO(KH-014 screenshot): SAL-015-step-01-vi.png — /sales/promotions, Nhân viên bán hàng (SALES:view, SALES:create)
             {
                 title: "1. Mở biểu mẫu",
-                description: "Vào “Bán hàng (CRM)” → “🎁 Khuyến mãi” và chọn “Tạo Khuyến Mãi”.",
+                description: "Vào “Bán hàng (CRM)” → “Khuyến mãi” và chọn “Tạo Khuyến Mãi”.",
             },
             {
                 title: "2. Nhập điều kiện",
@@ -914,16 +914,16 @@ export const SALES_ARTICLES: HelpTopic[] = [
         title: "Xem báo cáo bán hàng",
         category: "SALES",
         categoryName: "Bán Hàng & CRM",
-        tags: ["Xem báo cáo bán hàng","📊 Chiến lược Sales"],
+        tags: ["Xem báo cáo bán hàng","Chiến lược Sales"],
         summary: "Xem kết quả bán hàng trong một khoảng thời gian từ màn hình chiến lược.",
         estimatedReadTime: "3 phút",
         updatedAt: "30/11/2026",
-        deepLink: {"label":"Mở 📊 Chiến lược Sales","path":"/sales/strategy"},
+        deepLink: {"label":"Mở Chiến lược Sales","path":"/sales/strategy"},
         steps: [
             // TODO(KH-014 screenshot): SAL-025-step-01-vi.png — /sales/strategy, Quản lý bán hàng (SALES:view)
             {
                 title: "1. Chọn kỳ báo cáo",
-                description: "Vào “Bán hàng (CRM)” → “📊 Chiến lược Sales”. Chọn khoảng thời gian bằng bộ lọc ngày.",
+                description: "Vào “Bán hàng (CRM)” → “Chiến lược Sales”. Chọn khoảng thời gian bằng bộ lọc ngày.",
             },
             {
                 title: "2. Đọc kết quả",

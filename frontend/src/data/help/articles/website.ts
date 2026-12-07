@@ -475,7 +475,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
                 description: "Dùng tài khoản có quyền xem đơn bán để mở /orders. Cần có đơn demo đã nhận từ website.",
             },
             {
-                title: "2. Chọn “🛒 Đơn hàng lẻ”",
+                title: "2. Chọn “Đơn hàng lẻ”",
                 description: "Màn hình lọc đơn có nguồn WEBSITE. Đối chiếu mã đơn của Khách hàng Test 01 trong danh sách.",
             },
         ],

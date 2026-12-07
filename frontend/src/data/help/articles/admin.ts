@@ -97,7 +97,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Tạo mẫu email gửi khách hàng","Quản trị"],
-        summary: "Mở “Email (SMTP) & Mẫu Thư” → “📬 Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”.",
+        summary: "Mở “Email (SMTP) & Mẫu Thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -125,7 +125,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-004-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Soạn mẫu",
-                description: "Mở “Email (SMTP) & Mẫu Thư” → “📬 Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”. Điền “Tên mẫu (Quản lý nội bộ)”, “Tiêu đề Email” và “Nội dung Email (HTML trực quan)”.",
+                description: "Mở “Email (SMTP) & Mẫu Thư” → “Mẫu Email Gửi Khách Hàng” → “Tạo Mẫu Mới”. Điền “Tên mẫu (Quản lý nội bộ)”, “Tiêu đề Email” và “Nội dung Email (HTML trực quan)”.",
             },
             // TODO(KH-014 screenshot): ADM-004-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
@@ -143,7 +143,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Cấu hình máy chủ SMTP","Quản trị"],
-        summary: "Mở “Email (SMTP) & Mẫu Thư” → “⚙️ Cấu Hình Máy Chủ SMTP”.",
+        summary: "Mở “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”.",
         estimatedReadTime: "2 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -170,7 +170,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): ADM-005-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Điền cấu hình máy chủ",
-                description: "Mở “Email (SMTP) & Mẫu Thư” → “⚙️ Cấu Hình Máy Chủ SMTP”. Điền “SMTP Host”, “Port”, “Username / Email Đăng Nhập”, “Tên Người Gửi Hiển Thị” và “Email Người Gửi (From Email)”. Nhập thông tin xác thực ở “Password / App Password” và đặt “Sử dụng SSL/TLS” theo cấu hình máy chủ.",
+                description: "Mở “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”. Điền “SMTP Host”, “Port”, “Username / Email Đăng Nhập”, “Tên Người Gửi Hiển Thị” và “Email Người Gửi (From Email)”. Nhập thông tin xác thực ở “Password / App Password” và đặt “Sử dụng SSL/TLS” theo cấu hình máy chủ.",
             },
             // TODO(KH-014 screenshot): ADM-005-step-02-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {

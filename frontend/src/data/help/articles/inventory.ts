@@ -220,7 +220,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-009-step-01-vi.png — /purchasing, Nhân viên mua hàng và kế hoạch
             {
                 title: '1. Mở NPL cần cấp cho PO gia công',
-                description: 'Trong “Gia Công” (di động: “GC”), mở “Xuất Kho NPL” trên PO liên kết lệnh SX. Chọn “⚠️ Y/c bổ sung” trên dòng cần thêm vật tư.',
+                description: 'Trong “Gia Công” (di động: “GC”), mở “Xuất Kho NPL” trên PO liên kết lệnh SX. Chọn “Y/c bổ sung” trên dòng cần thêm vật tư.',
             },
             {
                 title: '2. Gửi số lượng và lý do',
@@ -357,12 +357,12 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-011-step-01-vi.png — /purchasing, Nhân viên mua hàng và nhà cung cấp
             {
                 title: '1. Lấy liên kết của PO',
-                description: 'Nhân viên mua hàng mở mã PO, chọn “🔗 Copy Link Portal” và chuyển liên kết cho nhà cung cấp của PO. Nhà cung cấp mở liên kết riêng của chứng từ.',
+                description: 'Nhân viên mua hàng mở mã PO, chọn “Copy Link Portal” và chuyển liên kết cho nhà cung cấp của PO. Nhà cung cấp mở liên kết riêng của chứng từ.',
             },
             // TODO(KH-014 screenshot): INV-011-step-02-vi.png — /portal/po/:uuid, nhà cung cấp có liên kết riêng
             {
                 title: '2. Xác nhận hoặc từ chối',
-                description: 'Khi có nút “✅ Xác nhận đơn hàng”, nhà cung cấp kiểm tra đơn và chọn “Xác nhận” trong hộp thoại. Portal hiển thị “Đã xác nhận” (CONFIRMED). Nếu từ chối, chọn “❌ Từ chối”, nhập “Lý do từ chối” bắt buộc và chọn “Xác nhận từ chối”. PO chuyển CANCELLED.',
+                description: 'Khi có nút “Xác nhận đơn hàng”, nhà cung cấp kiểm tra đơn và chọn “Xác nhận” trong hộp thoại. Portal hiển thị “Đã xác nhận” (CONFIRMED). Nếu từ chối, chọn “Từ chối”, nhập “Lý do từ chối” bắt buộc và chọn “Xác nhận từ chối”. PO chuyển CANCELLED.',
             },
         ],
     },
@@ -960,7 +960,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Xác nhận đặt xe',
-                description: 'Chọn “🚀 Xác nhận Đặt Xe Lalamove” và kiểm tra mã đơn hiển thị. Khi có lỗi, kiểm tra dữ liệu giao nhận và báo giá trước khi thử lại.',
+                description: 'Chọn “Xác nhận Đặt Xe Lalamove” và kiểm tra mã đơn hiển thị. Khi có lỗi, kiểm tra dữ liệu giao nhận và báo giá trước khi thử lại.',
                 warning: 'Dùng Sandbox Test hoặc chế độ Demo để thực hành với dữ liệu giả. Đồng bộ Lalamove không thay thế bước Kho xác nhận xuất kho tại /inventory. Với đơn đã giao/hoàn thành vẫn đồng bộ được trạng thái và cước cuối; với đơn đã hủy (CANCELLED) chỉ được hủy hoặc đồng bộ trạng thái hủy (bị chặn đặt xe mới, tăng phí ưu tiên và xem chi tiết chuyến).',
             },
         ],

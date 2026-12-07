@@ -248,7 +248,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-003-step-03-vi.png — /qc, Nhân viên QC
             {
                 title: '3. Kiểm tra chất lượng lô gia công',
-                description: 'Chọn “Tạo Phiếu QC” và liên kết PO cần kiểm. Sau khi kiểm hàng và ghi lỗi thực tế, dùng “✅ Hoàn thành” và ghi nhận kết quả. Xem PRD-025 và FAQ-024 để đối chiếu kết quả.',
+                description: 'Chọn “Tạo Phiếu QC” và liên kết PO cần kiểm. Sau khi kiểm hàng và ghi lỗi thực tế, dùng “Hoàn thành” và ghi nhận kết quả. Xem PRD-025 và FAQ-024 để đối chiếu kết quả.',
                 warning: 'QC có thể cho kết quả đạt, có điều kiện hoặc không đạt. Nếu có điều kiện hoặc không đạt, bàn giao cách xử lý lô cho mua hàng và kho trước khi nhận.',
             },
             // TODO(KH-014 screenshot): BP-003-step-04-vi.png — /inventory, Nhân viên kho
@@ -638,7 +638,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-009-step-03-vi.png — /qc, Nhân viên QC
             {
                 title: '3. Kết luận nghiệm thu lô hàng',
-                description: 'Dựa trên số lỗi tổng hợp, chọn kết luận kiểm tra: “Đạt” (PASSED), “Đạt có điều kiện” (CONDITIONAL) kèm lưu ý xử lý, hoặc “Không đạt” (REJECTED). Bấm “✅ Hoàn thành” để khóa kết quả phiếu QC theo PRD-025 và FAQ-024.',
+                description: 'Dựa trên số lỗi tổng hợp, chọn kết luận kiểm tra: “Đạt” (PASSED), “Đạt có điều kiện” (CONDITIONAL) kèm lưu ý xử lý, hoặc “Không đạt” (REJECTED). Bấm “Hoàn thành” để khóa kết quả phiếu QC theo PRD-025 và FAQ-024.',
                 warning: 'Phiếu QC sau khi đã hoàn thành không thể chỉnh sửa kết quả. Kiểm tra kỹ danh mục lỗi trước khi bấm hoàn thành.',
             },
             // TODO(KH-014 screenshot): BP-009-step-04-vi.png — /qc, Nhân viên kho

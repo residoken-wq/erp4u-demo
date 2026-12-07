@@ -254,20 +254,20 @@ export const CORE_ARTICLES: HelpTopic[] = [
         title: 'Kiểm tra tình trạng thực thi quyền RBAC',
         category: 'ALL',
         categoryName: 'CORE',
-        tags: ['🛡️ Nhật ký RBAC', 'Mở nhật ký'],
+        tags: ['Nhật ký RBAC', 'Mở nhật ký'],
         summary: 'Kiểm tra tình trạng thực thi quyền RBAC.',
         estimatedReadTime: '3 phút',
         updatedAt: '30/11/2026',
-        deepLink: { label: '🛡️ Nhật ký RBAC', path: '/system/rbac' },
+        deepLink: { label: 'Nhật ký RBAC', path: '/system/rbac' },
         steps: [
             // TODO(KH-014 screenshot): COR-007-step-01-vi.png — /system/rbac, Người phụ trách kiểm tra quyền
             {
                 title: '1. Mở nhật ký',
-                description: 'Mở “🛡️ Nhật ký RBAC”. Kiểm tra hệ thống đang ở SHADOW (ghi nhận) hay ENFORCE (thực thi).',
+                description: 'Mở “Nhật ký RBAC”. Kiểm tra hệ thống đang ở SHADOW (ghi nhận) hay ENFORCE (thực thi).',
             },
             {
                 title: '2. Đọc thống kê sẵn sàng',
-                description: 'Chọn “🎯 Sẵn sàng bật thực thi”. Đối chiếu số lần thiếu quyền và các route chưa phân loại trong kỳ kiểm tra. Nếu cần chi tiết, mở “🛡️ Báo cáo Quyền (Tổng hợp)”. Báo cáo tổng hợp có kiểm tra truy cập riêng trên máy chủ. Nếu bị từ chối, chuyển yêu cầu đối chiếu cho người quản lý hệ thống.',
+                description: 'Chọn “Sẵn sàng bật thực thi”. Đối chiếu số lần thiếu quyền và các route chưa phân loại trong kỳ kiểm tra. Nếu cần chi tiết, mở “Báo cáo Quyền (Tổng hợp)”. Báo cáo tổng hợp có kiểm tra truy cập riêng trên máy chủ. Nếu bị từ chối, chuyển yêu cầu đối chiếu cho người quản lý hệ thống.',
             },
         ],
     },
@@ -1224,7 +1224,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): COR-030-step-01-vi.png — /, Người dùng đã đăng nhập
             {
                 title: '1. Mở danh sách thông báo',
-                description: 'Bấm biểu tượng chuông ở đầu trang để mở “🔔 Thông báo”.',
+                description: 'Bấm biểu tượng chuông ở đầu trang để mở “Thông báo”.',
             },
             {
                 title: '2. Đánh dấu đã đọc',

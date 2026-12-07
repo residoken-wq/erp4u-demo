@@ -339,12 +339,12 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Tìm dòng vật tư thiếu",
-                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Tìm dòng vật tư hiện “⚠️ Y/c bổ sung”.",
+                description: "Trong “Đơn Mua Hàng & GC”, chọn “Xuất Kho NPL” trên dòng “Gia công”. Tìm dòng vật tư hiện “Y/c bổ sung”.",
             },
             // TODO(KH-014 screenshot): PRD-014-step-02-vi.png — /purchasing, Nhân viên kế hoạch gia công
             {
                 title: "2. Gửi yêu cầu",
-                description: "Bấm “⚠️ Y/c bổ sung”, nhập “Số lượng cần bổ sung” từ 1 trở lên, ghi chú nếu cần rồi chọn “Gửi yêu cầu”. Thông báo “Đã gửi yêu cầu bổ sung NPL thành công” xác nhận lượng nhu cầu đã tăng trên PFO. Nếu gặp “Không tìm thấy thông tin Lệnh SX”, kiểm tra liên kết PO với PFO. Nếu hệ thống báo NPL ngoài định mức, đối chiếu lại dòng vật tư của PFO.",
+                description: "Bấm “Y/c bổ sung”, nhập “Số lượng cần bổ sung” từ 1 trở lên, ghi chú nếu cần rồi chọn “Gửi yêu cầu”. Thông báo “Đã gửi yêu cầu bổ sung NPL thành công” xác nhận lượng nhu cầu đã tăng trên PFO. Nếu gặp “Không tìm thấy thông tin Lệnh SX”, kiểm tra liên kết PO với PFO. Nếu hệ thống báo NPL ngoài định mức, đối chiếu lại dòng vật tư của PFO.",
                 warning: "Nếu PFO đã qua giai đoạn sản xuất (READY_TO_SHIP trở đi) hoặc PO đã hoàn thành/hủy, các thao tác xuất cấp và đánh dấu đã giao trên phiếu xuất NPL sẽ bị khóa.",
             },
         ],
@@ -629,12 +629,12 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "1. Mở phiếu đang kiểm",
-                description: "Trong “📋 Danh sách Phiếu QC”, mở chi tiết phiếu đang kiểm và chọn “+ Thêm Lỗi”.",
+                description: "Trong “Danh sách Phiếu QC”, mở chi tiết phiếu đang kiểm và chọn “+ Thêm Lỗi”.",
             },
             // TODO(KH-014 screenshot): PRD-026-step-02-vi.png — /qc, Nhân viên kiểm tra chất lượng
             {
                 title: "2. Nhập lỗi và hướng xử lý",
-                description: "Chọn “Loại lỗi” và nhập “Số lượng lỗi” từ 1 trở lên. “Mức độ” mặc định là “🟡 Nhẹ”. Nếu đã có quyết định xử lý, chọn “Hành động xử lý”, ví dụ “Sửa lại”.",
+                description: "Chọn “Loại lỗi” và nhập “Số lượng lỗi” từ 1 trở lên. “Mức độ” mặc định là “Nhẹ”. Nếu đã có quyết định xử lý, chọn “Hành động xử lý”, ví dụ “Sửa lại”.",
             },
             {
                 title: "3. Lưu và đối chiếu dòng lỗi",
@@ -676,11 +676,11 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): PRD-030-step-01-vi.png — /production-dashboard, Nhân viên theo dõi sản xuất
             {
                 title: "1. Đọc số liệu kế hoạch",
-                description: "Mở “📊 Dashboard Sản xuất”. Xem “Kế hoạch đang SX”, “KH Hoàn thành” và “KH Quá hạn”, rồi mở “📋 Kế hoạch SX” để đối chiếu mã và trạng thái từng kế hoạch.",
+                description: "Mở “Dashboard Sản xuất”. Xem “Kế hoạch đang SX”, “KH Hoàn thành” và “KH Quá hạn”, rồi mở “Kế hoạch SX” để đối chiếu mã và trạng thái từng kế hoạch.",
             },
             {
                 title: "2. Đối chiếu chất lượng và gia công",
-                description: "Mở “🔬 Chất lượng (QC)” để xem số phiếu và tỷ lệ đạt khi có dữ liệu. Mở “🏭 Gia công” để xem “SL giao” và “SL xong” theo phân bổ đang có. Tab “📦 Đơn mua hàng / GC” cần thêm gói INVENTORY và quyền PURCHASE:view để tải đơn.",
+                description: "Mở “Chất lượng (QC)” để xem số phiếu và tỷ lệ đạt khi có dữ liệu. Mở “Gia công” để xem “SL giao” và “SL xong” theo phân bổ đang có. Tab “Đơn mua hàng / GC” cần thêm gói INVENTORY và quyền PURCHASE:view để tải đơn.",
             },
         ],
     },

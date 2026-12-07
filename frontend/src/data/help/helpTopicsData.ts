@@ -255,16 +255,16 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
             {
                 title: "1. Tạo phiếu QC",
-                description: "Vào “Kiểm Tra Chất Lượng” → “Tạo Phiếu QC”. Chọn “Loại kiểm tra”, ví dụ “✅ Thành phẩm” hoặc “🏭 Hàng gia công”. Nhập “Tổng SL kiểm” từ 1 trở lên. Có thể liên kết PO để điền sẵn nhà cung cấp và số lượng. Bấm “Tạo Phiếu”.",
+                description: "Vào “Kiểm Tra Chất Lượng” → “Tạo Phiếu QC”. Chọn “Loại kiểm tra”, ví dụ “Thành phẩm” hoặc “Hàng gia công”. Nhập “Tổng SL kiểm” từ 1 trở lên. Có thể liên kết PO để điền sẵn nhà cung cấp và số lượng. Bấm “Tạo Phiếu”.",
             },
             {
                 title: "2. Bắt đầu kiểm tra",
-                description: "Trong “📋 Danh sách Phiếu QC”, mở biểu tượng con mắt ở dòng phiếu vừa tạo. Bấm “🔍 Bắt đầu Kiểm Tra”. Khi phiếu đang kiểm, có thể ghi lỗi bằng “+ Thêm Lỗi”.",
+                description: "Trong “Danh sách Phiếu QC”, mở biểu tượng con mắt ở dòng phiếu vừa tạo. Bấm “Bắt đầu Kiểm Tra”. Khi phiếu đang kiểm, có thể ghi lỗi bằng “+ Thêm Lỗi”.",
             },
             // TODO(KH-014 screenshot): PRD-025-step-03-vi.png — /qc, Nhân viên kiểm tra chất lượng
             {
                 title: "3. Hoàn thành phiếu và đối chiếu kết quả",
-                description: "Bấm “✅ Hoàn thành”. Kiểm tra “SL đã kiểm” và “SL đạt” (bắt buộc, tối thiểu 0), bổ sung “Biện pháp khắc phục” nếu cần và chọn “Xác nhận”. Mở lại chi tiết để đối chiếu kết quả PASSED, CONDITIONAL hoặc FAILED. Nếu gặp “Lỗi hoàn thành”, kiểm tra trạng thái phiếu trước khi xác nhận lại.",
+                description: "Bấm “Hoàn thành”. Kiểm tra “SL đã kiểm” và “SL đạt” (bắt buộc, tối thiểu 0), bổ sung “Biện pháp khắc phục” nếu cần và chọn “Xác nhận”. Mở lại chi tiết để đối chiếu kết quả PASSED, CONDITIONAL hoặc FAILED. Nếu gặp “Lỗi hoàn thành”, kiểm tra trạng thái phiếu trước khi xác nhận lại.",
             },
         ],
     },

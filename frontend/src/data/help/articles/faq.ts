@@ -850,8 +850,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): FAQ-024-step-01-vi.png — /qc, Nhân viên kế hoạch / sản xuất
             {
-                title: '1. Khi gặp “❌ Không đạt”',
-                description: 'Mở phiếu QC, đối chiếu lượng kiểm tra và các dòng lỗi trước khi chọn “✅ Hoàn thành”. Nếu kết quả không đạt, ghi nhận hướng xử lý trong phiếu và trao đổi với nhóm kho hoặc mua hàng trước khi nhận lô.',
+                title: '1. Khi gặp “Không đạt”',
+                description: 'Mở phiếu QC, đối chiếu lượng kiểm tra và các dòng lỗi trước khi chọn “Hoàn thành”. Nếu kết quả không đạt, ghi nhận hướng xử lý trong phiếu và trao đổi với nhóm kho hoặc mua hàng trước khi nhận lô.',
             },
         ],
     },
@@ -1293,7 +1293,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
         tags: ["Gửi thử SMTP thất bại","Xử lý lỗi"],
-        summary: "Vào “Email (SMTP) & Mẫu Thư” → “⚙️ Cấu Hình Máy Chủ SMTP”.",
+        summary: "Vào “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”.",
         estimatedReadTime: "1 phút",
         updatedAt: "30/11/2026",
         packages: [PackageKey.CORE],
@@ -1315,7 +1315,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-033-step-01-vi.png — /system/settings, Quản trị viên, che giá trị khoá
             {
                 title: "1. Đọc lỗi khi gửi thử",
-                description: "Vào “Email (SMTP) & Mẫu Thư” → “⚙️ Cấu Hình Máy Chủ SMTP”. Kiểm tra máy chủ, cổng và chế độ SSL/TLS của cấu hình đã lưu. Dùng “Gửi Thử Email Test” với hộp thư thử được QA cấp. Đối chiếu thông báo để biết lỗi là phản hồi từ phép thử hay “Lỗi khi gọi API Test SMTP. Vui lòng kiểm tra lại cấu hình.”",
+                description: "Vào “Email (SMTP) & Mẫu Thư” → “Cấu Hình Máy Chủ SMTP”. Kiểm tra máy chủ, cổng và chế độ SSL/TLS của cấu hình đã lưu. Dùng “Gửi Thử Email Test” với hộp thư thử được QA cấp. Đối chiếu thông báo để biết lỗi là phản hồi từ phép thử hay “Lỗi khi gọi API Test SMTP. Vui lòng kiểm tra lại cấu hình.”",
             },
         ],
     },
