@@ -21,17 +21,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Gọi đúng API khi lưu bán thành phẩm cho đơn mua gia công và khi tải giá vốn trên Bảng giá. (#218)
 - Yêu cầu quyền `SYSTEM:view` khi truy cập `/system/rbac` để khớp với menu và API. (#225)
 - Giữ đơn giá vật tư mặc định khi cơ sở dữ liệu chưa có vật tư và BOM. (#239)
+- Copilot, bản nháp AI, quét chứng từ và Gợi ý AI trong CRM hiển thị thông báo theo mã lỗi khi thiếu gói, AI chưa được cấu hình hoặc thiếu khóa API, hay hết hạn mức AI, OCR hoặc giọng nói. (#251)
+- Sản xuất và Kế hoạch hiển thị cảnh báo khi thiếu gói để phân biệt với danh sách thực sự rỗng. (#253)
 
 ### Kiểm thử và CI
 - CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
 - CI kiểm tra liên kết nội bộ trong Knowledge Hub khớp với các đường dẫn frontend. (#232)
 - Cô lập lịch chạy nền trong kiểm thử tích hợp tenant, hoàn thiện ma trận kiểm thử gói và quyền trên giao diện, bổ sung kiểm thử đơn vị cho mua hàng, bán hàng, kế hoạch, tồn kho và tài chính. (#234) (#235) (#237) (#238) (#240)
+- Kiểm thử thông báo lỗi 402 khi chuyển giọng nói thành văn bản và bổ sung kiểm thử đơn vị cho tài chính, kho, trả hàng mua, sản xuất, QC, công việc, phân tích và marketing. (#249) (#250) (#252)
 
 ### Tài liệu
 - Ghi rõ quyền thực tế của các nhóm sau khi chạy seed RBAC. (#233)
 - Thêm hướng dẫn kiểm thử và các bước kiểm tra trong CI. (#242)
 - Knowledge Hub sửa đường dẫn tới Gợi ý AI, ghi rõ trang Thiết kế bị khoá khi thiếu gói và cách dùng Copilot, micro theo giao diện hiện tại. (#244)
 - Đồng bộ tài liệu sẵn sàng ENFORCE và danh mục route theo quyền với mã nguồn hiện tại. (#245)
+- Knowledge Hub cập nhật AI-015, FAQ-004 và FAQ-040 để phân biệt lỗi thiếu gói, thiếu cấu hình và hết hạn mức. (#254)
 
 ### Lưu ý nâng cấp
 - Trong Cài đặt hệ thống → Vận Chuyển (GHTK & Lalamove), đặt token riêng cho từng hãng đang dùng và cập nhật URL callback trên cổng hãng. Để trống ô token khi lưu nếu muốn giữ token hiện tại. (#210)
