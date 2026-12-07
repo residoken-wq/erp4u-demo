@@ -33,7 +33,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | 9 | Câu hỏi thường gặp | 22 |
 | 10 | Quản trị & tích hợp | 13 |
 | 11 | Nhân sự, Dự án | 24 |
-| 12 | Thiết kế | 7 |
+| 12 | Thiết kế | 8 |
 | 13 | AI, Marketing | 26 |
 | 14 | Website & CMS, Ngành nghề | 21 |
 | 15 | Thuật ngữ | 15 |
@@ -119,7 +119,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | SAL-025 | Xem báo cáo bán hàng | `/sales/strategy` | 1 | 730bc11 2026-12-07 | |
 | [x ] | SAL-026 | Lọc báo cáo bán hàng trên BOD Dashboard | `/sales/bod` | 1 | 730bc11 2026-12-07 | |
 | [x ] | SAL-027 | Tra cứu tiến độ đơn hàng và lead trên BOD Follow Up | `/sales/bod-follow-up` | 1 | 730bc11 2026-12-07 | |
-| [x ] | SAL-008 | Xác nhận đơn hàng bán đang chờ | `/orders` | 0 | 4a4ed4f 2026-12-04 | |
+| [x ] | SAL-008 | Xác nhận đơn hàng bán đang chờ | `/orders` | 0 | f04046d 2026-12-07 | Đã sửa sau duyệt (KH-FIX3) — xem lại câu điều kiện quyền/gói. |
 | [ x] | SAL-017 | Nhập chỉ tiêu bán hàng theo tháng | `/sales/strategy` | 0 | 730bc11 2026-12-07 | |
 
 ## Lượt 4 — Kho & mua hàng (22 bài)
@@ -318,13 +318,14 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [x ] | PJT-011 | Theo dõi tiến độ dự án | `/projects` | 1 | 730bc11 2026-12-07 | |
 | [x ] | PJT-012 | Đánh dấu dự án hoàn thành | `/projects` | 1 | 730bc11 2026-12-07 | |
 
-## Lượt 12 — Thiết kế (7 bài)
+## Lượt 12 — Thiết kế (8 bài)
 
 | Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
+| [ ] | designs-guide | Phạm vi tính năng Thiết kế in/thêu | `/designs` | 0 | f04046d 2026-12-07 | Đã sửa sau duyệt (KH-FIX3) — xem lại câu điều kiện quyền/gói. |
 | [ x] | DES-001 | Tạo yêu cầu thiết kế và liên kết đơn hàng | `/designs` | 3 | 4a4ed4f 2026-12-04 | |
 | [x ] | DES-003 | Tải tệp thiết kế lên đơn thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
-| [ x] | DES-005 | Xếp sơ đồ thiết kế in và thêu đa mặt | `/designs` | 3 | 4a4ed4f 2026-12-04 | |
+| [ x] | DES-005 | Xếp sơ đồ thiết kế in và thêu đa mặt | `/designs` | 3 | f04046d 2026-12-07 | Đã sửa sau duyệt (KH-FIX3) — xem lại câu điều kiện quyền/gói. |
 | [ x] | DES-007 | Gửi link demo thiết kế cho khách hàng duyệt | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
 | [ x] | DES-010 | Duyệt và chốt mẫu thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
 | [ x] | DES-011 | Chuyển đơn thiết kế đã chốt sang xưởng in | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
