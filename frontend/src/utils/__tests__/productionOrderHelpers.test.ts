@@ -4,6 +4,7 @@ import {
   canCompleteProductionOrder,
   canRecordConsumptionForOrder,
   canStartProductionOrder,
+  classifyProductionListError,
   formatConsumptionVariance,
   generateClientIdempotencyKey,
   getCompletionValidationError,
@@ -12,6 +13,30 @@ import {
   getProductionOrderStatusMeta,
   summarizeWorkOrderSteps,
 } from '../productionOrderHelpers.ts';
+
+describe('classifyProductionListError', () => {
+  it('locks the list on HTTP 402 and includes the required package label', () => {
+    assert.deepEqual(classifyProductionListError({
+      response: { status: 402, data: { code: 'PACKAGE_REQUIRED', package: 'PRODUCTION' } },
+    }), {
+      data: [],
+      lockedMessage: 'Tính năng yêu cầu gói Sản xuất. Liên hệ quản trị viên để nâng cấp.',
+    });
+  });
+
+  it('uses a generic upgrade message when HTTP 402 has no package', () => {
+    assert.deepEqual(classifyProductionListError({ response: { status: 402 } }), {
+      data: [],
+      lockedMessage: 'Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.',
+    });
+  });
+
+  it('keeps the empty-list fallback for other HTTP errors and network errors', () => {
+    const empty = { data: [], lockedMessage: null };
+    assert.deepEqual(classifyProductionListError({ response: { status: 403 } }), empty);
+    assert.deepEqual(classifyProductionListError(new Error('Network Error')), empty);
+  });
+});
 
 describe('productionOrderHelpers (PRD-015)', () => {
   it('validates product_id, positive quantity, and start/due date order', () => {

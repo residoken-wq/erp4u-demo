@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Row, Col, Statistic, Table, Tag, Progress, Spin, Divider, Empty, Tabs } from 'antd';
+import { Alert, Card, Row, Col, Statistic, Table, Tag, Progress, Spin, Divider, Empty, Tabs } from 'antd';
 import {
     DashboardOutlined, CheckCircleOutlined, ClockCircleOutlined,
     WarningOutlined, TruckOutlined, ExperimentOutlined, ShopOutlined,
@@ -9,6 +9,7 @@ import {
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import usePermission from '../hooks/usePermission';
+import { classifyProductionListError } from '../utils/productionOrderHelpers';
 
 const ProductionDashboardPage: React.FC = () => {
     const { canView: canViewPurchasing } = usePermission('PURCHASE');
@@ -17,20 +18,31 @@ const ProductionDashboardPage: React.FC = () => {
     const [pos, setPOs] = useState<any[]>([]);
     const [qcSummary, setQcSummary] = useState<any>(null);
     const [assignments, setAssignments] = useState<any[]>([]);
+    const [assignmentsLockedMessage, setAssignmentsLockedMessage] = useState<string | null>(null);
 
     const fetchDashboard = async () => {
         setLoading(true);
         try {
             const [plansRes, posRes, qcRes, assignRes] = await Promise.all([
-                api.get('/planning'),
+                api.get('/planning').catch(error => {
+                    console.error(error);
+                    return null;
+                }),
                 canViewPurchasing ? api.get('/purchasing').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
                 api.get('/qc/summary').catch(() => ({ data: null })),
-                api.get('/production/assignments').catch(() => ({ data: [] }))
+                api.get('/production/assignments')
+                    .then(({ data }) => ({ data, lockedMessage: null }))
+                    .catch(classifyProductionListError)
             ]);
-            setPlans(Array.isArray(plansRes.data) ? plansRes.data : []);
-            setPOs(Array.isArray(posRes.data) ? posRes.data : []);
-            setQcSummary(qcRes.data);
-            setAssignments(Array.isArray(assignRes.data) ? assignRes.data : []);
+            if (plansRes) {
+                setPlans(Array.isArray(plansRes.data) ? plansRes.data : []);
+                setPOs(Array.isArray(posRes.data) ? posRes.data : []);
+                setQcSummary(qcRes.data);
+            }
+            if (plansRes || assignRes.lockedMessage) {
+                setAssignments(Array.isArray(assignRes.data) ? assignRes.data : []);
+                setAssignmentsLockedMessage(assignRes.lockedMessage);
+            }
         } catch (e) { console.error(e); }
         setLoading(false);
     };
@@ -230,7 +242,9 @@ const ProductionDashboardPage: React.FC = () => {
                     ) : <Empty description="QC module chưa có dữ liệu" />
                 },
                 {
-                    key: 'outsourcing', label: 'Gia công', children: (
+                    key: 'outsourcing', label: 'Gia công', children: assignmentsLockedMessage ? (
+                        <Alert type="warning" showIcon message={assignmentsLockedMessage} />
+                    ) : (
                         <div>
                             <Row gutter={16} style={{ marginBottom: 16 }}>
                                 <Col span={6}><Card size="small"><Statistic title="Phân bổ đang chạy" value={activeAssignments.length} valueStyle={{ color: '#272F72' }} /></Card></Col>

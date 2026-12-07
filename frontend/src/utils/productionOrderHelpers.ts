@@ -1,4 +1,21 @@
 import dayjs from 'dayjs';
+import { getAiErrorMessage } from './aiErrorMessages.ts';
+
+export function classifyProductionListError(error: unknown): {
+  data: [];
+  lockedMessage: string | null;
+} {
+  const response = (error as {
+    response?: { status?: number; data?: { package?: string; requiredPackage?: string } };
+  } | null | undefined)?.response;
+
+  return {
+    data: [],
+    lockedMessage: response?.status === 402
+      ? getAiErrorMessage('PACKAGE_REQUIRED', undefined, response.data?.package || response.data?.requiredPackage)
+      : null,
+  };
+}
 
 export const PRODUCTION_ORDER_STATUS_META: Record<
   string,
