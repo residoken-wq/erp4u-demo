@@ -12,6 +12,9 @@ import {
     BookOutlined
 } from '@ant-design/icons';
 import { API_URL } from '../../config';
+import { PackageKey } from '../../config/packages';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { canFetchAiVoiceConfig } from '../../utils/premiumGuards';
 import { getVoiceConfig, type VoiceConfig } from '../copilot/voice/voiceApi';
 import {
     VoiceConsentModal,
@@ -43,6 +46,11 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
     initialQuestion,
     onSelectTopic
 }) => {
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const canFetchVoice = canFetchAiVoiceConfig({
+        entitlementsLoading,
+        isAiEnabled: isEnabled(PackageKey.AI),
+    });
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const [isListening, setIsListening] = useState(false);
@@ -76,6 +84,11 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
     }, [initialQuestion]);
 
     useEffect(() => {
+        if (!canFetchVoice) {
+            setVoiceConfig(null);
+            setVoiceConfigLoading(entitlementsLoading);
+            return;
+        }
         let active = true;
         setVoiceConfigLoading(true);
         getVoiceConfig(API_URL)
@@ -91,6 +104,11 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
 
         return () => {
             active = false;
+        };
+    }, [canFetchVoice, entitlementsLoading]);
+
+    useEffect(() => {
+        return () => {
             if (recognitionRef.current) {
                 try {
                     recognitionRef.current.abort();
@@ -260,6 +278,10 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
                 recognitionRef.current?.stop();
             } catch {}
             setIsListening(false);
+            return;
+        }
+
+        if (!canFetchVoice) {
             return;
         }
 
@@ -484,7 +506,7 @@ export const HelpAiAssistant: React.FC<HelpAiAssistantProps> = ({
                         autoSize={{ minRows: 1, maxRows: 3 }}
                         style={{ borderRadius: 8, resize: 'none', fontSize: 14 }}
                     />
-                    {voiceButtonState.visible && (
+                    {canFetchVoice && voiceButtonState.visible && (
                         <Tooltip title={voiceButtonState.tooltip}>
                             <span style={{ display: 'inline-block' }}>
                                 <Button

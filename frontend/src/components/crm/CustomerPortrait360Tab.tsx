@@ -22,6 +22,9 @@ import {
     ProfileOutlined
 } from '@ant-design/icons';
 import api from '../../utils/api';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
+import { getAiActionState } from '../../utils/premiumGuards';
 import RichTextEditor from '../common/RichTextEditor';
 
 const { Text, Title, Paragraph } = Typography;
@@ -62,6 +65,14 @@ const NOTE_TEMPLATES = {
 
 export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ customerId, customerName }) => {
     const canUpdate = usePermission('SALES', 'update');
+    const canViewSales = usePermission('SALES', 'view');
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const aiSummaryGuard = getAiActionState({
+        entitlementsLoading,
+        isAiEnabled: isEnabled(PackageKey.AI),
+        hasPermission: canViewSales,
+        permissionLabel: 'SALES:view',
+    });
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [aiLoading, setAiLoading] = useState(false);
@@ -108,6 +119,10 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
 
     // AI Summarize
     const handleAiSummarize = async () => {
+        if (!aiSummaryGuard.allowed) {
+            if (aiSummaryGuard.reason) message.warning(aiSummaryGuard.reason);
+            return;
+        }
         if (!customerId) return;
         setAiLoading(true);
         try {
@@ -448,19 +463,24 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                             </Tooltip>
                                         </>
                                     )}
-                                    <Button
-                                        type="primary"
-                                        size="small"
-                                        icon={<ThunderboltOutlined />}
-                                        loading={aiLoading}
-                                        onClick={handleAiSummarize}
-                                        style={{
-                                            background: 'linear-gradient(135deg, #722ed1 0%, #9254de 100%)',
-                                            borderColor: '#722ed1'
-                                        }}
-                                    >
-                                        {aiSummary ? 'Tái tạo AI 360°' : 'AI Phân tích 360°'}
-                                    </Button>
+                                    <Tooltip title={aiSummaryGuard.reason}>
+                                        <span>
+                                            <Button
+                                                type="primary"
+                                                size="small"
+                                                icon={<ThunderboltOutlined />}
+                                                loading={aiLoading}
+                                                disabled={!aiSummaryGuard.allowed}
+                                                onClick={handleAiSummarize}
+                                                style={{
+                                                    background: aiSummaryGuard.allowed ? 'linear-gradient(135deg, #722ed1 0%, #9254de 100%)' : undefined,
+                                                    borderColor: aiSummaryGuard.allowed ? '#722ed1' : undefined
+                                                }}
+                                            >
+                                                {aiSummary ? 'Tái tạo AI 360°' : 'AI Phân tích 360°'}
+                                            </Button>
+                                        </span>
+                                    </Tooltip>
                                 </Space>
                             }
                         >
@@ -510,20 +530,25 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                                         <Paragraph style={{ color: '#595959', fontSize: 12, maxWidth: 360, margin: '0 auto 16px auto' }}>
                                             Nhấn nút <strong>"AI Phân tích 360°"</strong> ở góc phải để AI tổng hợp tự động hành vi mua sắm, hiệu quả báo giá, rủi ro sản xuất và gợi ý chiến lược chăm sóc khách hàng.
                                         </Paragraph>
-                                        <Button
-                                            type="primary"
-                                            icon={<ThunderboltOutlined />}
-                                            onClick={handleAiSummarize}
-                                            style={{
-                                                background: 'linear-gradient(135deg, #722ed1 0%, #9254de 100%)',
-                                                borderColor: '#722ed1',
-                                                borderRadius: 20,
-                                                padding: '0 20px',
-                                                height: 36
-                                            }}
-                                        >
-                                            Phân tích Chân dung 360° ngay
-                                        </Button>
+                                        <Tooltip title={aiSummaryGuard.reason}>
+                                            <span>
+                                                <Button
+                                                    type="primary"
+                                                    icon={<ThunderboltOutlined />}
+                                                    disabled={!aiSummaryGuard.allowed}
+                                                    onClick={handleAiSummarize}
+                                                    style={{
+                                                        background: aiSummaryGuard.allowed ? 'linear-gradient(135deg, #722ed1 0%, #9254de 100%)' : undefined,
+                                                        borderColor: aiSummaryGuard.allowed ? '#722ed1' : undefined,
+                                                        borderRadius: 20,
+                                                        padding: '0 20px',
+                                                        height: 36
+                                                    }}
+                                                >
+                                                    Phân tích Chân dung 360° ngay
+                                                </Button>
+                                            </span>
+                                        </Tooltip>
 
                                         {/* FAST DATA PREVIEW CARDS */}
                                         <Divider style={{ margin: '20px 0 14px 0', fontSize: 11, color: '#bfbfbf' }}>Dữ liệu sẵn có trong hệ thống</Divider>

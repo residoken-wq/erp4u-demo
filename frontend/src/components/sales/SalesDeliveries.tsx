@@ -11,6 +11,9 @@ import {
 } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
+import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
 import { API_URL } from '../../config';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
@@ -120,6 +123,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
     const canUpdateSales = usePermission('SALES', 'update');
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const deliveryZnsGuard = getDeliveryZnsActionState({
+        entitlementsLoading,
+        isMarketingEnabled: isEnabled(PackageKey.MARKETING),
+        canUpdateSales,
+    });
     const canViewPackingSpecs = usePermission('PRODUCT', 'view');
     const [packingError, setPackingError] = useState('');
     const [shippingConfigDenied, setShippingConfigDenied] = useState(false);
@@ -1430,6 +1439,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
 
     // ZNS Delivery Handlers
     const openSendDeliveryZnsModal = (delivery: any) => {
+        if (!deliveryZnsGuard.allowed) {
+            message.warning(deliveryZnsGuard.reason || 'Không đủ điều kiện gửi ZNS thông báo giao hàng.');
+            return;
+        }
         setSelectedDeliveryForZns(delivery);
         const candidatePhone = delivery.contact_phone || order.contact_phone || order.receiver_phone || order.customer?.phone || '';
         setZnsDeliveryPhone(candidatePhone);
@@ -1440,8 +1453,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleConfirmSendDeliveryZns = async () => {
-        if (!canUpdateSales) {
-            message.error('Cần quyền SALES:update để gửi tin nhắn ZNS thông báo giao hàng.');
+        if (!deliveryZnsGuard.allowed) {
+            message.error(deliveryZnsGuard.reason || 'Cần gói Marketing và quyền SALES:update để gửi tin nhắn ZNS thông báo giao hàng.');
             return;
         }
         if (!selectedDeliveryForZns?.id) return;
@@ -2674,7 +2687,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         onClick={() => openViewNoticeModal(r)} 
                                     />
                                 </Tooltip>
-                                {canUpdateSales ? (
+                                {deliveryZnsGuard.allowed ? (
                                     <Tooltip title="Gửi Zalo ZNS Thông báo giao hàng">
                                         <Button 
                                             size="small" 
@@ -2684,7 +2697,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         />
                                     </Tooltip>
                                 ) : (
-                                    <Tooltip title="Cần quyền SALES:update để gửi ZNS Thông báo giao hàng.">
+                                    <Tooltip title={deliveryZnsGuard.reason}>
                                         <span>
                                             <Button 
                                                 size="small" 
@@ -4068,7 +4081,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <span>Gửi Thông Báo Giao Hàng ZNS qua Zalo OA: <b>{selectedDeliveryForZns?.code}</b></span>
                     </div>
                 }
-                open={znsDeliveryModalOpen}
+                open={znsDeliveryModalOpen && deliveryZnsGuard.allowed}
                 onCancel={() => setZnsDeliveryModalOpen(false)}
                 footer={[
                     <Button key="close" onClick={() => setZnsDeliveryModalOpen(false)}>
@@ -4077,10 +4090,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <Button
                         key="send"
                         type="primary"
-                        style={canUpdateSales ? { background: '#0068ff', borderColor: '#0068ff' } : undefined}
+                        style={deliveryZnsGuard.allowed ? { background: '#0068ff', borderColor: '#0068ff' } : undefined}
                         loading={isSendingDeliveryZns}
-                        disabled={!canUpdateSales}
-                        title={!canUpdateSales ? 'Cần quyền SALES:update để gửi ZNS.' : undefined}
+                        disabled={!deliveryZnsGuard.allowed}
+                        title={!deliveryZnsGuard.allowed ? deliveryZnsGuard.reason : undefined}
                         onClick={handleConfirmSendDeliveryZns}
                         icon={<SendOutlined />}
                     >
@@ -4089,13 +4102,13 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 ]}
                 width={620}
             >
-                {!canUpdateSales && (
+                {!deliveryZnsGuard.allowed && (
                     <Alert
                         type="warning"
                         showIcon
                         style={{ marginBottom: 14 }}
-                        message="Chế độ chỉ xem"
-                        description="Cần quyền SALES:update để gửi tin nhắn ZNS thông báo giao hàng."
+                        message="Không thể gửi ZNS"
+                        description={deliveryZnsGuard.reason}
                     />
                 )}
                 <Alert

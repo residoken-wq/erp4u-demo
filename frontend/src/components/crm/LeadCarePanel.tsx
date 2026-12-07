@@ -4,6 +4,9 @@ import SafeHtml from '../common/SafeHtml';
 import { List, Avatar, Button, Input, message, Tag, Spin, Empty, Divider, Tooltip } from 'antd';
 import { UserOutlined, RobotOutlined, SendOutlined, MessageOutlined, ShopOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
+import { getAiActionState } from '../../utils/premiumGuards';
 import dayjs from 'dayjs';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
@@ -15,6 +18,11 @@ interface LeadCarePanelProps {
 
 const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName }) => {
     const canCreateComment = usePermission('SALES', 'create');
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const aiSuggestGuard = getAiActionState({
+        entitlementsLoading,
+        isAiEnabled: isEnabled(PackageKey.AI),
+    });
     const [comments, setComments] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [text, setText] = useState('');
@@ -66,6 +74,10 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
     };
 
     const handleAiSuggest = async () => {
+        if (!aiSuggestGuard.allowed) {
+            if (aiSuggestGuard.reason) message.warning(aiSuggestGuard.reason);
+            return;
+        }
         setAiLoading(true);
         try {
             const res = await api.post(`/ai/suggest-reply`, {
@@ -96,15 +108,20 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
         <div>
             {/* AI Suggestion Button */}
             <div style={{ marginBottom: 16, display: 'flex', gap: 10 }}>
-                <Button
-                    icon={<RobotOutlined />}
-                    onClick={handleAiSuggest}
-                    loading={aiLoading}
-                    type="primary"
-                    ghost
-                >
-                    Gợi ý AI
-                </Button>
+                <Tooltip title={aiSuggestGuard.reason}>
+                    <span>
+                        <Button
+                            icon={<RobotOutlined />}
+                            onClick={handleAiSuggest}
+                            loading={aiLoading}
+                            disabled={!aiSuggestGuard.allowed}
+                            type="primary"
+                            ghost
+                        >
+                            Gợi ý AI
+                        </Button>
+                    </span>
+                </Tooltip>
                 <span style={{ color: '#888', fontSize: 12, alignSelf: 'center' }}>
                     AI sẽ gợi ý câu trả lời dựa trên lịch sử chat và sản phẩm
                 </span>
