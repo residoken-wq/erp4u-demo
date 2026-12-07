@@ -11,7 +11,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
         modules: [
             {
                 name: 'In Mẫu Đề Nghị Thanh Toán (Sales Payments)',
-                tag: 'Tính năng Mới 📄',
+                tag: 'Tính năng Mới',
                 highlights: [
                     'Bổ sung chức năng In Giấy Đề Nghị Thanh Toán (DNTT) tại Tab 3. Thanh toán trong SO Detail.',
                     'Mẫu 1 (DNTT PDF): Tích hợp con dấu tròn đỏ và chữ ký số Giám đốc (Đại Diện Giám Đốc), tự động dịch số tiền thành chữ tiếng Việt, tải/lưu file PDF gửi khách hàng trực tuyến.',
@@ -25,7 +25,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
             },
             {
                 name: 'Cẩm Nang SO Detail & Trợ Lý HelpPage',
-                tag: 'Tài liệu Mới 📚',
+                tag: 'Tài liệu Mới',
                 highlights: [
                     'Bổ sung tài liệu chuyên sâu hướng dẫn toàn bộ 9 Tab của SO Detail.',
                     'Hướng dẫn chi tiết chức năng từng nút thao tác: Lưu, Hủy đơn, Tạo dự án, Giữ kho Book, Gửi ZNS, Copy báo giá, Tạo version...',
@@ -48,7 +48,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
         modules: [
             {
                 name: 'Quản Lý Thiết Kế In Ấn & Thêu (Design Management)',
-                tag: 'Phân hệ Mới 🎨',
+                tag: 'Phân hệ Mới',
                 highlights: [
                     'Quản lý hồ sơ thiết kế riêng biệt (/designs): Hỗ trợ file gốc Vector (AI, CDR, SVG, PDF) và ảnh Mockup preview.',
                     'Phân loại công nghệ in thêu: In lụa, In nhiệt (Decal), In Kỹ Thuật Số (DTG), Thêu vi tính.',
@@ -62,7 +62,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
             },
             {
                 name: 'Công Cụ Xếp Sơ Đồ Cắt 2D Nesting (MRP Nesting)',
-                tag: 'Nâng cấp Sản Xuất ⚙️',
+                tag: 'Nâng cấp Sản Xuất',
                 highlights: [
                     'Giao diện trực quan Canvas 2D: Bố trí các chi tiết rập vải tối ưu theo khổ vải hữu dụng.',
                     'Thao tác linh hoạt: Kéo thả, xoay lật góc 90°/180°, tự động cảnh báo chi tiết chạm viền hoặc đè lên nhau.',
@@ -76,7 +76,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
             },
             {
                 name: 'Báo Cáo Gia Công In (Print Report Dashboard)',
-                tag: 'Phân hệ Mới 🖨️',
+                tag: 'Phân hệ Mới',
                 highlights: [
                     'Theo dõi sản lượng in ấn theo từng bàn in, máy in và thợ in.',
                     'Thống kê số lượng hoàn thành, tỉ lệ lỗi/hỏng vải trong quá trình in.',
@@ -89,7 +89,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
             },
             {
                 name: 'Kiểm Tra Chất Lượng (Quality Control - QC)',
-                tag: 'Phân hệ Mới 🔬',
+                tag: 'Phân hệ Mới',
                 highlights: [
                     'Lập biên bản kiểm định chất lượng cho NPL đầu vào và thành phẩm xuất xưởng.',
                     'Đo lường tỉ lệ đạt chuẩn (Pass Rate) và ghi nhận lý do phế phẩm chi tiết.',
@@ -102,7 +102,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
             },
             {
                 name: 'Bán Lẻ POS & Quản Lý Khuyến Mãi',
-                tag: 'Cải tiến Bán Hàng 🛒',
+                tag: 'Cải tiến Bán Hàng',
                 highlights: [
                     'Giao diện bán hàng POS cảm ứng mượt mà, hỗ trợ quét mã vạch và in bill nhiệt 80mm.',
                     'Cấu hình chương trình khuyến mãi linh hoạt: Giảm giá theo đơn, tặng kèm quà, chiết khấu theo nhóm khách.'
@@ -114,7 +114,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
             },
             {
                 name: 'Tự Động Hạch Toán Lợi Nhuận Đơn Hàng (SO Profit)',
-                tag: 'Kế Toán & Tài Chính 💰',
+                tag: 'Kế Toán & Tài Chính',
                 highlights: [
                     'Tự động sinh chi phí và phân bổ vào SO khi xuất NPL (GOODS_ISSUE_NPL) cho sản xuất.',
                     'Ghi nhận giá vốn hàng bán chính xác (GOODS_ISSUE_PRODUCT) khi giao hàng.',

@@ -10,7 +10,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '04:25',
         thumbnailUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80',
         level: 'Cơ bản',
-        badge: 'Phổ biến nhất 🔥',
+        badge: 'Phổ biến nhất',
         keySteps: [
             'Kiểm tra thông tin pháp nhân (Tên cty, MST, địa chỉ) tại tab Hợp đồng & Hóa đơn',
             'Nhấn nút "Tạo Hóa Đơn Nháp" để gọi API đồng bộ sang EasyInvoice',
@@ -33,7 +33,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '06:10',
         thumbnailUrl: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=600&auto=format&fit=crop&q=80',
         level: 'Nâng cao',
-        badge: 'Mới cập nhật 🚀',
+        badge: 'Mới cập nhật',
         keySteps: [
             'Khai báo khổ vải hữu dụng (Ví dụ: Khổ 1m60)',
             'Tải danh sách chi tiết rập từ Lệnh sản xuất',
@@ -56,7 +56,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '05:40',
         thumbnailUrl: 'https://images.unsplash.com/photo-1626785774573-4b799315345d?w=600&auto=format&fit=crop&q=80',
         level: 'Trung cấp',
-        badge: 'Mới ra mắt ✨',
+        badge: 'Mới ra mắt',
         keySteps: [
             'Tạo hồ sơ thiết kế mới và liên kết với Khách hàng / SO',
             'Upload file gốc (Vector) và ảnh preview Mockup',
@@ -79,7 +79,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '07:15',
         thumbnailUrl: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600&auto=format&fit=crop&q=80',
         level: 'Cơ bản',
-        badge: 'Cần thiết ⭐',
+        badge: 'Cần thiết',
         keySteps: [
             'Tìm kiếm khách hàng bằng Tên hoặc Số điện thoại',
             'Thêm danh mục sản phẩm hoặc bộ combo',
@@ -102,7 +102,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '08:30',
         thumbnailUrl: 'https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=600&auto=format&fit=crop&q=80',
         level: 'Nâng cao',
-        badge: 'Cốt lõi ERP 🔥',
+        badge: 'Cốt lõi ERP',
         keySteps: [
             'Chọn các đơn hàng SO đã duyệt để đưa vào đợt kế hoạch',
             'Hệ thống tự động tính toán nhu cầu nguyên vật liệu theo BOM',
@@ -125,7 +125,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '05:00',
         thumbnailUrl: 'https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=600&auto=format&fit=crop&q=80',
         level: 'Trung cấp',
-        badge: 'Quan trọng 💡',
+        badge: 'Quan trọng',
         keySteps: [
             'Xuất NPL từ kho cho lệnh sản xuất -> Hệ thống tự phân bổ chi phí vào SO',
             'Xuất kho giao thành phẩm cho khách -> Hệ thống tự tính COGS',
@@ -147,7 +147,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '04:50',
         thumbnailUrl: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=600&auto=format&fit=crop&q=80',
         level: 'Cơ bản',
-        badge: 'Hướng dẫn kho 📦',
+        badge: 'Hướng dẫn kho',
         keySteps: [
             'Khai báo Đơn vị cơ sở (Base Unit) là đơn vị nhỏ nhất trong định mức',
             'Khai báo Đơn vị mua hàng và Hệ số quy đổi (Conversion Factor)',
@@ -169,7 +169,7 @@ export const KNOWLEDGE_MEDIA_LIST: KnowledgeVideoItem[] = [
         duration: '03:45',
         thumbnailUrl: 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=600&auto=format&fit=crop&q=80',
         level: 'Cơ bản',
-        badge: 'Toàn bộ nhân viên 👥',
+        badge: 'Toàn bộ nhân viên',
         keySteps: [
             'Mở phân hệ Nhân sự (HR) trên máy tính hoặc điện thoại',
             'Bấm "Chấm Công Vào Ca" (Hệ thống xác thực tọa độ GPS hoặc IP văn phòng)',
