@@ -22,7 +22,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             { module: 'FINANCE', action: 'view' },
         ],
         audience: ["Kinh doanh","Kế hoạch sản xuất","Thủ kho","Kế toán"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'src/sales/sales.controller.ts:323',
             'src/products/products.controller.ts:164',
@@ -279,7 +279,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             { module: 'SALES', action: 'view' },
         ],
         audience: ["Điều phối nội bộ","Kế toán"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'src/projects/projects.controller.ts:51',
             'src/projects/projects.controller.ts:89',
@@ -361,7 +361,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             { module: 'FINANCE', action: 'view' },
         ],
         audience: ["Kinh doanh dịch vụ","Quản lý dự án","Kế toán"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'src/sales/sales.controller.ts:323',
             'src/projects/projects.controller.ts:51',
@@ -438,7 +438,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             { module: 'FINANCE', action: 'view' },
         ],
         audience: ["Thu ngân","Quản lý cửa hàng","Thủ kho"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/pages/PosPage.tsx:186',
             'src/sales/sales.controller.ts:26',
@@ -515,9 +515,9 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
             { module: 'FINANCE', action: 'view' },
         ],
         audience: ["Vận hành danh mục","Xử lý đơn","Thủ kho"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'frontend/src/pages/WebsiteProductsPage.tsx:62',
+            'frontend/src/pages/WebsiteProductsPage.tsx:63',
             'src/products/products.controller.ts:142',
             'src/sales/sales.controller.ts:174',
             'src/inventory/inventory.controller.ts:150',
