@@ -26,6 +26,7 @@ interface PfoDetailTabsProps {
     handleGeneratePo: (reqs?: any[]) => void;
     handleCalculateBom?: () => void;
     onRefreshDetails?: () => void;
+    onCreateProdOrder?: () => void;
 }
 
 const costModules = ['PRODUCTION', 'PURCHASE', 'FINANCE'];
@@ -33,7 +34,7 @@ const costModules = ['PRODUCTION', 'PURCHASE', 'FINANCE'];
 const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
     selectedPfo, pfoDetails, suppliers, loading, isMobile,
     handleSaveRouting, handleSaveReqs, handleGeneratePo, handleCalculateBom,
-    onRefreshDetails
+    onRefreshDetails, onCreateProdOrder
 }) => {
     const canCreateDelivery = usePermission('SALES', 'create');
     const canDeleteIssue = usePermission('INVENTORY', 'delete');
@@ -555,7 +556,10 @@ const PfoDetailTabs: React.FC<PfoDetailTabsProps> = ({
                         key: 'PRODUCTION_STATUS',
                         label: 'Tiến độ công đoạn (WO)',
                         children: (
-                            <ProductionStatusTab planId={selectedPfo.id} />
+                            <ProductionStatusTab
+                                planId={selectedPfo.id}
+                                onCreateProductionOrder={canCreateProduction ? onCreateProdOrder : undefined}
+                            />
                         )
                     },
                     {

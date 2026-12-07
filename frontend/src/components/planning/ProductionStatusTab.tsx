@@ -1,48 +1,50 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Steps, Card, Spin, message, Space, Tag, Popconfirm } from 'antd';
-import { DeleteOutlined } from '@ant-design/icons';
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import {
+    WorkOrderItem,
+    getCurrentStepIndex,
+    getWorkOrderStepAntdStatus,
+    normalizeWorkOrders,
+    sortWorkOrderSteps,
+} from './productionStatusHelpers';
 
 interface ProductionStatusTabProps {
     planId: number;
+    onCreateProductionOrder?: () => void;
 }
 
-const ProductionStatusTab: React.FC<ProductionStatusTabProps> = ({ planId }) => {
-    const { canCreate, canUpdate, canDelete } = usePermission('PRODUCTION');
+const ProductionStatusTab: React.FC<ProductionStatusTabProps> = ({ planId, onCreateProductionOrder }) => {
+    const { canView, canCreate, canUpdate, canDelete } = usePermission('PRODUCTION');
     const [loading, setLoading] = useState(false);
-    const [data, setData] = useState<any>(null);
+    const [workOrders, setWorkOrders] = useState<WorkOrderItem[]>([]);
 
     const fetchData = async () => {
+        if (!planId || !canView) {
+            setWorkOrders([]);
+            return;
+        }
         setLoading(true);
         try {
-            const res = await api.get(`/planning/${planId}/production-status`);
-            setData(res.data);
+            const res = await api.get(`/production/work-orders/plan/${planId}`);
+            setWorkOrders(normalizeWorkOrders(res.data));
         } catch (error) {
             console.error('Failed to load production status', error);
+            setWorkOrders([]);
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        if (planId) {
+        if (planId && canView) {
             fetchData();
+        } else {
+            setWorkOrders([]);
         }
-    }, [planId]);
-
-    const handleInitProduction = async () => {
-        setLoading(true);
-        try {
-            const res = await api.post(`/planning/${planId}/init-production`);
-            message.success(res.data.message);
-            fetchData();
-        } catch (error: any) {
-            message.error(error?.response?.data?.message || 'Khởi tạo thất bại');
-        } finally {
-            setLoading(false);
-        }
-    };
+    }, [planId, canView]);
 
     const handleUpdateStepStatus = async (stepId: number, currentStatus: string) => {
         const nextStatus = currentStatus === 'PENDING' ? 'IN_PROGRESS' : 'COMPLETED';
@@ -65,15 +67,32 @@ const ProductionStatusTab: React.FC<ProductionStatusTabProps> = ({ planId }) => 
         }
     };
 
+    if (!canView) {
+        return (
+            <div style={{ textAlign: 'center', padding: 50, color: '#888' }}>
+                Bạn không có quyền xem tiến độ công đoạn sản xuất (PRODUCTION:view).
+            </div>
+        );
+    }
+
     if (loading) return <div style={{ textAlign: 'center', padding: 50 }}><Spin /></div>;
 
-    if (!data?.workOrders || data.workOrders.length === 0) {
+    if (workOrders.length === 0) {
         return (
             <div style={{ textAlign: 'center', padding: 50 }}>
                 <h3>Kế hoạch này chưa có Lệnh Sản Xuất / WorkOrder</h3>
-                <p>Khởi tạo công đoạn sản xuất từ Product Routing hoặc Template mặc định</p>
-                {canCreate && (
-                    <Button type="primary" onClick={handleInitProduction}>Khởi tạo Công Đoạn Sản Xuất</Button>
+                <p style={{ color: '#666', marginBottom: 16 }}>
+                    Tạo Lệnh Sản Xuất (LSX) từ kế hoạch này để hệ thống tự động sinh WorkOrder và các công đoạn sản xuất.
+                </p>
+                {canCreate && onCreateProductionOrder && (
+                    <Button type="primary" icon={<PlusOutlined />} onClick={onCreateProductionOrder}>
+                        Tạo Lệnh SX
+                    </Button>
+                )}
+                {canCreate && !onCreateProductionOrder && (
+                    <p style={{ color: '#888' }}>
+                        Vui lòng sử dụng nút &quot;Tạo Lệnh SX&quot; ở thanh công cụ phía trên để khởi tạo lệnh sản xuất.
+                    </p>
                 )}
             </div>
         );
@@ -81,9 +100,9 @@ const ProductionStatusTab: React.FC<ProductionStatusTabProps> = ({ planId }) => 
 
     return (
         <div>
-            {data.workOrders.map((wo: any) => {
-                const steps = [...(wo.steps || [])].sort((a: any, b: any) => a.order_index - b.order_index);
-                
+            {workOrders.map((wo) => {
+                const steps = sortWorkOrderSteps(wo.steps);
+
                 return (
                     <Card
                         key={wo.id}
@@ -104,11 +123,9 @@ const ProductionStatusTab: React.FC<ProductionStatusTabProps> = ({ planId }) => 
                         <Steps
                             direction="horizontal"
                             size="small"
-                            current={steps.findIndex((s: any) => s.status !== 'COMPLETED')}
-                            items={steps.map((step: any) => {
-                                let status: any = 'wait';
-                                if (step.status === 'COMPLETED') status = 'finish';
-                                if (step.status === 'IN_PROGRESS') status = 'process';
+                            current={getCurrentStepIndex(steps)}
+                            items={steps.map((step) => {
+                                const status = getWorkOrderStepAntdStatus(step.status);
 
                                 return {
                                     title: step.step_name,
@@ -120,8 +137,8 @@ const ProductionStatusTab: React.FC<ProductionStatusTabProps> = ({ planId }) => 
                                             </div>
                                             <Space>
                                                 {canUpdate && step.status !== 'COMPLETED' && (
-                                                    <Button 
-                                                        size="small" 
+                                                    <Button
+                                                        size="small"
                                                         type={step.status === 'PENDING' ? 'default' : 'primary'}
                                                         onClick={() => handleUpdateStepStatus(step.id, step.status)}
                                                     >

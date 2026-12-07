@@ -110,6 +110,21 @@ const PlanningPage: React.FC = () => {
         setIsCreateProdOrderOpen(true);
     };
 
+    const handleOpenCreateProdOrderForPfo = () => {
+        if (!selectedPfo) return;
+        const firstItem = pfoDetails?.sales_order?.items?.[0];
+        setIsDrawerOpen(false);
+        openCreateProdOrder({
+            pfo_id: selectedPfo.id,
+            so_code:
+                pfoDetails?.sales_order?.order_code ||
+                selectedPfo?.sales_order_code ||
+                undefined,
+            product_id: firstItem?.product?.id || firstItem?.product_id,
+            quantity: Number(firstItem?.quantity || selectedPfo?.quantity || 1),
+        });
+    };
+
     // --- Handlers ---
     const handleCreatePfo = async (values: any) => {
         try {
@@ -440,19 +455,7 @@ const PlanningPage: React.FC = () => {
                             <Button
                                 type="default"
                                 icon={<PlusOutlined />}
-                                onClick={() => {
-                                    const firstItem = pfoDetails?.sales_order?.items?.[0];
-                                    setIsDrawerOpen(false);
-                                    openCreateProdOrder({
-                                        pfo_id: selectedPfo.id,
-                                        so_code:
-                                            pfoDetails?.sales_order?.order_code ||
-                                            selectedPfo?.sales_order_code ||
-                                            undefined,
-                                        product_id: firstItem?.product?.id || firstItem?.product_id,
-                                        quantity: Number(firstItem?.quantity || selectedPfo?.quantity || 1),
-                                    });
-                                }}
+                                onClick={handleOpenCreateProdOrderForPfo}
                             >
                                 Tạo Lệnh SX
                             </Button>
@@ -511,6 +514,7 @@ const PlanningPage: React.FC = () => {
                                 if (details) setPfoDetails(details);
                             }
                         }}
+                        onCreateProdOrder={canCreate ? handleOpenCreateProdOrderForPfo : undefined}
                     />
                 ) : (
                     <div style={{ textAlign: 'center', padding: 50 }}>Loading...</div>
