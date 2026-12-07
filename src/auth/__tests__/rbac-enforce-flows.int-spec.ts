@@ -677,7 +677,8 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
       );
       expect(poDetailAfterPay.status).toBe(200);
       expect(Number(poDetailAfterPay.body.paid_amount)).toBe(1000000);
-      expect(poDetailAfterPay.body.status).toBe('COMPLETED');
+      // Thanh toán đủ không tự chuyển trạng thái; PO giữ DELIVERED tới khi người dùng hoàn tất thủ công.
+      expect(poDetailAfterPay.body.status).toBe('DELIVERED');
     });
   });
 
