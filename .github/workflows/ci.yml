@@ -96,6 +96,12 @@ jobs:
       - name: Validate Knowledge Hub Registry & Coverage
         run: node scripts/kh-validate.mjs
 
+      - name: Check Frontend API Routes
+        run: npm run fe:route-check
+
+      - name: Test Frontend Route Check Script
+        run: node --test scripts/__tests__/fe-route-check.test.mjs
+
       - name: Run Frontend Build
         run: |
           cd frontend

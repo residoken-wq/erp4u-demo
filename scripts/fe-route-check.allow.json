@@ -1,0 +1,125 @@
+{
+  "entries": [
+    {
+      "method": "POST",
+      "path": "/sales/delivery/:id/email",
+      "reason": "chờ Owner, DEAD-CALL1 Q1/Q2",
+      "source": "frontend/src/components/sales/SalesDeliveries.tsx:2640"
+    },
+    {
+      "method": "GET",
+      "path": "/reports/print-production",
+      "reason": "chờ Owner, DEAD-CALL1 Q1/Q2",
+      "source": "frontend/src/pages/PrintReportDashboard.tsx:24"
+    },
+    {
+      "method": "POST",
+      "path": "/planning/gantt/:id/config",
+      "reason": "tab không còn render, DEAD-CALL2 (GanttChartTab không được import/render)",
+      "source": "frontend/src/components/planning/GanttChartTab.tsx:85"
+    },
+    {
+      "method": "GET",
+      "path": "/planning/summary-dashboard",
+      "reason": "tab không còn render, DEAD-CALL2 (MrpSummaryDashboardTab không được import/render)",
+      "source": "frontend/src/components/planning/MrpSummaryDashboardTab.tsx:37"
+    },
+    {
+      "method": "POST",
+      "path": "/planning/:id/sync-bod-followup",
+      "reason": "tab không còn render, DEAD-CALL2 (PlanDashboardTab không được import/render)",
+      "source": "frontend/src/components/planning/PlanDashboardTab.tsx:46"
+    },
+    {
+      "method": "POST",
+      "path": "/planning/:id/init-production",
+      "reason": "chờ Owner, DEAD-CALL2 Q1",
+      "source": "frontend/src/components/planning/ProductionStatusTab.tsx:37"
+    },
+    {
+      "method": "GET",
+      "path": "/planning/:id/production-status",
+      "reason": "chờ Owner, DEAD-CALL2 Q1 (tab Tiến độ công đoạn WO đang render, route không tồn tại)",
+      "source": "frontend/src/components/planning/ProductionStatusTab.tsx:19"
+    },
+    {
+      "method": "GET",
+      "path": "/planning/:id/history",
+      "reason": "tab không còn render, DEAD-CALL2 (VersionHistoryModal thuộc PlanDashboardTab)",
+      "source": "frontend/src/components/planning/VersionHistoryModal.tsx:27"
+    },
+    {
+      "method": "POST",
+      "path": "/upload/:type",
+      "reason": "đoạn động chọn loại import; backend có route cố định theo loại (UploadController: materials, products, boms, customers, suppliers, sales...)",
+      "source": "frontend/src/components/ExcelUploadModal.tsx:43"
+    },
+    {
+      "method": "DELETE",
+      "path": "/finance/:endpoint/:id",
+      "reason": "đoạn động chọn loại; backend có DELETE /finance/categories/:id và /finance/transactions/:id",
+      "source": "frontend/src/pages/FinancePage.tsx:390"
+    }
+  ],
+  "dynamic": [
+    {
+      "source": "frontend/src/components/planning/PfoQcPanel.tsx:66",
+      "routes": ["GET /planning/pfo/:id/qc"]
+    },
+    {
+      "source": "frontend/src/components/planning/PfoQcPanel.tsx:90",
+      "routes": ["POST /planning/pfo/:id/qc"]
+    },
+    {
+      "source": "frontend/src/components/products/ProductVariantsTab.tsx:51",
+      "routes": [
+        "POST /products/copy-bom",
+        "POST /products/copy-routings",
+        "POST /products/copy-logistics",
+        "POST /products/copy-semi-finished"
+      ]
+    },
+    {
+      "source": "frontend/src/components/purchasing/CreatePurchaseReturnModal.tsx:147",
+      "routes": [
+        "GET /inventory/purchase-returns/returnable/goods-issue/:id",
+        "GET /inventory/purchase-returns/returnable/po/:id"
+      ]
+    },
+    {
+      "source": "frontend/src/components/purchasing/POPayments.tsx:85",
+      "routes": ["GET /inventory/purchase-returns"]
+    },
+    {
+      "source": "frontend/src/components/sales/SalesReturnListPanel.tsx:84",
+      "routes": ["GET /sales/:id/returns", "GET /sales/returns"]
+    },
+    {
+      "source": "frontend/src/pages/DashboardPage.tsx:86",
+      "routes": ["GET /tasks"]
+    },
+    {
+      "source": "frontend/src/pages/inventory/SampleInventoryPage.tsx:535",
+      "routes": ["GET /customers/:id"]
+    },
+    {
+      "source": "frontend/src/pages/ManufacturersPage.tsx:156",
+      "routes": ["GET /inventory/supplier-stocks/:id"]
+    },
+    {
+      "source": "frontend/src/pages/ProductsPage.tsx:212",
+      "routes": ["GET /planning/booking-stats"]
+    },
+    {
+      "source": "frontend/src/pages/ProductsPage.tsx:358",
+      "routes": [
+        "POST /products/calculate-cost/:sku",
+        "GET /products/calculate-cost/:sku"
+      ]
+    },
+    {
+      "source": "frontend/src/pages/SocialOrdersPage.tsx:47",
+      "routes": ["GET /social/orders"]
+    }
+  ]
+}
