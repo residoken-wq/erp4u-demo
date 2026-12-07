@@ -197,8 +197,12 @@ export function matchRoutePattern(callMethod, callPath, targetMethod, targetPath
   for (let i = 0; i < targetSegs.length; i++) {
     const tSeg = targetSegs[i];
     const cSeg = callSegs[i];
-    if (tSeg.startsWith(':') || cSeg.startsWith(':')) {
+    if (tSeg.startsWith(':')) {
       continue;
+    }
+    // Đoạn động ở frontend (id, mã…) không được khớp với đoạn cố định của backend.
+    if (cSeg.startsWith(':')) {
+      return false;
     }
     if (tSeg !== cSeg) {
       return false;

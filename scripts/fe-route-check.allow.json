@@ -25,12 +25,6 @@
       "source": "frontend/src/components/planning/MrpSummaryDashboardTab.tsx:37"
     },
     {
-      "method": "PUT",
-      "path": "/purchasing/po/:id/semi-finished-products",
-      "reason": "chờ xử lý",
-      "source": "frontend/src/components/planning/PfoDetailTabs.tsx:770"
-    },
-    {
       "method": "POST",
       "path": "/planning/:id/sync-bod-followup",
       "reason": "tab không còn render, DEAD-CALL2 (PlanDashboardTab không được import/render)",
@@ -41,6 +35,30 @@
       "path": "/planning/:id/init-production",
       "reason": "chờ Owner, DEAD-CALL2 Q1",
       "source": "frontend/src/components/planning/ProductionStatusTab.tsx:37"
+    },
+    {
+      "method": "GET",
+      "path": "/planning/:id/production-status",
+      "reason": "chờ Owner, DEAD-CALL2 Q1 (tab Tiến độ công đoạn WO đang render, route không tồn tại)",
+      "source": "frontend/src/components/planning/ProductionStatusTab.tsx:19"
+    },
+    {
+      "method": "GET",
+      "path": "/planning/:id/history",
+      "reason": "tab không còn render, DEAD-CALL2 (VersionHistoryModal thuộc PlanDashboardTab)",
+      "source": "frontend/src/components/planning/VersionHistoryModal.tsx:27"
+    },
+    {
+      "method": "POST",
+      "path": "/upload/:type",
+      "reason": "đoạn động chọn loại import; backend có route cố định theo loại (UploadController: materials, products, boms, customers, suppliers, sales...)",
+      "source": "frontend/src/components/ExcelUploadModal.tsx:43"
+    },
+    {
+      "method": "DELETE",
+      "path": "/finance/:endpoint/:id",
+      "reason": "đoạn động chọn loại; backend có DELETE /finance/categories/:id và /finance/transactions/:id",
+      "source": "frontend/src/pages/FinancePage.tsx:390"
     }
   ]
 }

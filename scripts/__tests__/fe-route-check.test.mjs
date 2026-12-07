@@ -53,6 +53,8 @@ test('matches :param across dynamic segments and rejects wrong HTTP methods', ()
   assert.equal(normalizeRoutePath('products/123/?page=1#top'), '/products/123');
   assert.equal(matchRoutePattern('GET', '/products/:param/variants', 'GET', '/products/:id/variants'), true);
   assert.equal(matchRoutePattern('GET', '/products/42', 'GET', '/products/:id'), true);
+  // Đoạn động ở frontend không khớp đoạn cố định của backend (vd /planning/:id/production-status ≠ /planning/pfo/:id).
+  assert.equal(matchRoutePattern('GET', '/planning/:param/production-status', 'GET', '/planning/pfo/:id'), false);
   assert.equal(matchRoutePattern('POST', '/products/42', 'GET', '/products/:id'), false);
   assert.equal(matchRoutePattern('DELETE', '/products/42', 'ALL', '/products/:id'), true);
   assert.equal(matchRoutePattern('GET', '/products/42/extra', 'GET', '/products/:id'), false);
