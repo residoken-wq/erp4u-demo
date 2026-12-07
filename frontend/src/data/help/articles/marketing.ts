@@ -106,8 +106,15 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }],
         audience: ["Nhân viên quản lý kênh dùng Omnichannel Cloud"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
         evidence: [
+            'frontend/src/utils/premiumGuards.ts:83',
+            'frontend/src/utils/premiumGuards.ts:96',
+            'frontend/src/config/packages.ts:106',
+            'frontend/src/config/packages.ts:160',
+            'frontend/src/pages/MarketingPage.tsx:328',
+            'frontend/src/pages/TikTokInboxPage.tsx:62',
+            'frontend/src/pages/TikTokCommentsPage.tsx:64',
             'frontend/src/App.tsx:703',
             'frontend/src/pages/SocialChannelsPage.tsx:36',
             'frontend/src/pages/SocialChannelsPage.tsx:170',
@@ -127,7 +134,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): MKT-019-step-01-vi.webp — /social/channels, Nhân viên quản lý kênh dùng Omnichannel Cloud
             {
                 title: "1. Mở danh sách kênh",
-                description: "Vào “Kênh Bán Hàng Social” → “Quản lý Kênh” trên tenant có Omnichannel. Tìm Shop Demo 01 trong cột “Tên Shop” và đối chiếu “Nền tảng”.",
+                description: "Vào “Kênh Bán Hàng Social” → “Quản lý Kênh” trên tenant có Omnichannel. Tìm Shop Demo 01 trong cột “Tên Shop” và đối chiếu “Nền tảng”. Trong màn hình “Marketing”, TikTok Inbox và TikTok Comments cần gói MARKETING, add-on OMNICHANNEL và quyền MARKETING:view để xem danh sách. Cần thêm MARKETING:create để đồng bộ hoặc trả lời.",
             },
             {
                 title: "2. Kiểm tra số liệu",

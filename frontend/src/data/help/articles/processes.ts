@@ -657,8 +657,11 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'MARKETING', action: 'view' },
         ],
         audience: ['Nhân viên kinh doanh', 'Nhân viên marketing', 'Quản lý bán hàng'],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
         evidence: [
+            'frontend/src/utils/premiumGuards.ts:141',
+            'frontend/src/pages/DashboardPage.tsx:471',
+            'frontend/src/components/crm/LeadCarePanel.tsx:111',
             'frontend/src/App.tsx:649',
             'frontend/src/App.tsx:656',
             'frontend/src/pages/CustomersPage.tsx:50',
@@ -685,7 +688,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-010-step-02-vi.png — /customers, Nhân viên kinh doanh
             {
                 title: '2. Chăm sóc và cập nhật nhu cầu',
-                description: 'Mở chi tiết khách hàng trên /customers hoặc CRM (/sales), ghi nhận lịch sử trao đổi, nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001.',
+                description: 'Mở chi tiết khách hàng trên /customers hoặc CRM (/sales), ghi nhận lịch sử trao đổi, nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001. Khi mở chăm sóc lead từ Tổng quan, nút “Gợi ý AI” cần gói AI. Rê chuột lên nút mờ để xem lý do.',
             },
             // TODO(KH-014 screenshot): BP-010-step-03-vi.png — /sales, Nhân viên kinh doanh
             {

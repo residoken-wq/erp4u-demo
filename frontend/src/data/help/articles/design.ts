@@ -128,13 +128,19 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'update' },
         ],
         audience: ['Nhân viên thiết kế', 'Kỹ thuật xưởng in/thêu'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
         evidence: [
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/production/UnifiedDesignWorkflow.tsx:441',
             'frontend/src/components/production/UnifiedDesignWorkflow.tsx:445',
             'frontend/src/App.tsx:355',
             'frontend/src/App.tsx:617',
+            'frontend/src/utils/premiumGuards.ts:108',
+            'frontend/src/utils/premiumGuards.ts:133',
+            'frontend/src/components/production/UnifiedDesignWorkflow.tsx:329',
+            'frontend/src/components/production/UnifiedDesignWorkflow.tsx:1408',
+            'frontend/src/App.tsx:389',
+            'frontend/src/App.tsx:652',
             'frontend/src/pages/DesignManagementPage.tsx:24',
             'frontend/src/components/production/UnifiedDesignWorkflow.tsx:471',
             'frontend/src/components/production/UnifiedDesignWorkflow.tsx:475',
@@ -149,7 +155,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-005-step-01-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Chọn đơn hàng hoặc sản phẩm cần thiết kế",
-                description: "Mở tab “Xếp Sơ Đồ Đa Mặt” trong màn hình “Quản lý Thiết Kế & In Ấn”. Tại bước 1 “Chọn Đơn Hàng (PO_GC)”, chọn đơn gia công hoặc sản phẩm cần thiết kế sơ đồ in/thêu. Nếu thiếu quyền xem Mua hàng, dùng ô tìm theo mã PO hoặc nhà cung cấp để đối chiếu tham chiếu. Việc chọn dòng hàng và làm sơ đồ theo PO in cần quyền xem Mua hàng.",
+                description: "Mở tab “Xếp Sơ Đồ Đa Mặt” trong màn hình “Quản lý Thiết Kế & In Ấn”. Cần gói DESIGN và PRODUCT:view hoặc PRODUCTION:view để tải sơ đồ đã lưu. Tại bước 1 “Chọn Đơn Hàng (PO_GC)”, chọn đơn gia công hoặc sản phẩm cần thiết kế sơ đồ in/thêu. Nếu thiếu quyền xem Mua hàng, dùng ô tìm theo mã PO hoặc nhà cung cấp để đối chiếu tham chiếu. Việc chọn dòng hàng và làm sơ đồ theo PO in cần quyền xem Mua hàng.",
             },
             // TODO(KH-014 screenshot): DES-005-step-02-vi.png — /designs, Nhân viên thiết kế
             {
@@ -159,7 +165,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-005-step-03-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Xếp sơ đồ và lưu vào hệ thống",
-                description: "Chuyển sang bước 3 “Xếp Sơ Đồ Đa Mặt”, cấu hình khổ in/thêu (chiều rộng cuộn hoặc tấm), khoảng cách viền padding và tùy chọn xoay. Hệ thống tự động tính toán xếp chi tiết tối ưu và tỷ lệ che phủ. Đặt tên sơ đồ và bấm lưu để ghi dữ liệu sơ đồ in thêu qua API Cloud.",
+                description: "Chuyển sang bước 3 “Xếp Sơ Đồ Đa Mặt”, cấu hình khổ in/thêu (chiều rộng cuộn hoặc tấm), khoảng cách viền padding và tùy chọn xoay. Hệ thống tự động tính toán xếp chi tiết tối ưu và tỷ lệ che phủ. Đặt tên sơ đồ và bấm lưu để ghi dữ liệu sơ đồ in thêu qua API Cloud. Cần PRODUCT:create hoặc PRODUCTION:create để lưu sơ đồ mới, và PRODUCT:update hoặc PRODUCTION:update để lưu sửa đổi. Nếu đang làm theo PO trong màn hình này, cần thêm PURCHASE:update để lưu.",
             },
         ],
     },
