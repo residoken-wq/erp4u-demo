@@ -48,7 +48,7 @@ const PrintSheetManager: React.FC = () => {
     };
 
     const columns = [
-        { title: 'Tên trường', dataIndex: 'school_name', render: (t: string) => <b>{t}</b> },
+        { title: 'Tên đơn vị', dataIndex: 'school_name', render: (t: string) => <b>{t}</b> },
         { title: 'Sản phẩm', render: (r: any) => `${r.product_type} ${r.product_style ? `(${r.product_style})` : ''}` },
         { 
             title: 'File chốt thiết kế', 

@@ -252,7 +252,7 @@ export default function PortalB2BCustomizer({ slug, token, onClose }: Props) {
                                         <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                                     </div>
                                     <h3 className="font-bold text-lg mb-3 text-gray-800">Thiết Kế Mockup</h3>
-                                    <p className="text-sm text-gray-500 leading-relaxed">Lên phối cảnh 3D thực tế với màu sắc thương hiệu và logo trường một cách trực quan.</p>
+                                    <p className="text-sm text-gray-500 leading-relaxed">Lên phối cảnh 3D thực tế với màu sắc thương hiệu và logo đơn vị một cách trực quan.</p>
                                 </div>
                             </div>
 
@@ -266,7 +266,7 @@ export default function PortalB2BCustomizer({ slug, token, onClose }: Props) {
                                         <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     </div>
                                     <h3 className="font-bold text-lg mb-3 text-gray-800">Duyệt Mẫu Thực Tế</h3>
-                                    <p className="text-sm text-gray-500 leading-relaxed">Gửi mẫu thật đến tận nơi để nhà trường kiểm tra trực tiếp chất liệu và form dáng.</p>
+                                    <p className="text-sm text-gray-500 leading-relaxed">Gửi mẫu thật đến tận nơi để khách hàng kiểm tra trực tiếp chất liệu và form dáng.</p>
                                 </div>
                             </div>
 

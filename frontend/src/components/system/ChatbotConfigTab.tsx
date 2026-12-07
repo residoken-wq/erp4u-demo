@@ -389,7 +389,7 @@ export const ChatbotConfigTab: React.FC = () => {
               >
                 <Input.TextArea
                   rows={3}
-                  placeholder="Dạ em là {short_name}, trợ lý AI của ERP4U. Anh/chị đang chọn sản phẩm cho bé, đặt cho trường hay cần hỗ trợ đơn đã mua ạ?"
+                  placeholder="Dạ em là {short_name}, trợ lý AI của ERP4U. Anh/chị đang chọn sản phẩm cho cá nhân, đặt cho đơn vị hay cần hỗ trợ đơn đã mua ạ?"
                 />
               </Form.Item>
             </Card>

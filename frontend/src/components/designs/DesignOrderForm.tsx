@@ -65,7 +65,7 @@ const DesignOrderForm: React.FC<DesignOrderFormProps> = ({ initialValues, onSucc
         <Form form={form} layout="vertical" onFinish={handleFinish}>
             <Row gutter={16}>
                 <Col span={12}>
-                    <Form.Item label="Tên trường (Tiếng Việt/Anh)" name="school_name" rules={[{ required: true, message: 'Vui lòng nhập tên trường' }]}>
+                    <Form.Item label="Tên đơn vị (Tiếng Việt/Anh)" name="school_name" rules={[{ required: true, message: 'Vui lòng nhập tên đơn vị' }]}>
                         <Input />
                     </Form.Item>
                 </Col>

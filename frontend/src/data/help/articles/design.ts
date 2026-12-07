@@ -8,7 +8,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
         tags: ["Tạo đơn thiết kế", "Liên kết đơn", "Thiết kế", "DESIGN"],
-        summary: "Trong “Thiết kế In ấn & Thêu” → “Đơn Thiết Kế”, chọn “Tạo Đơn Thiết Kế”. Nhập thông tin khách hàng, trường học, sản phẩm và liên kết mã đơn hàng SO hoặc PO nếu có.",
+        summary: "Trong “Thiết kế In ấn & Thêu” → “Đơn Thiết Kế”, chọn “Tạo Đơn Thiết Kế”. Nhập thông tin khách hàng, đơn vị, sản phẩm và liên kết mã đơn hàng SO hoặc PO nếu có.",
         estimatedReadTime: '3 phút',
         updatedAt: '30/11/2026',
         type: 'howto',
@@ -52,7 +52,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): DES-001-step-02-vi.png — /designs, Nhân viên thiết kế
             {
                 title: "Nhập thông tin sản phẩm và liên kết đơn hàng",
-                description: "Nhập “Tên trường (Tiếng Việt/Anh)” ví dụ “Khách hàng Test 01” (bắt buộc). Nhập mã đơn bán hàng hoặc đơn mua gia công vào ô “Liên kết Đơn hàng (SO / PO)” (ví dụ: SO-2026-0001). Chọn “Loại sản phẩm” (Túi, Gối, Chăn, Tấm lót hoặc Bộ combo), nhập “Kích thước” (ví dụ: 50x41 cm) và “Số lượng đặt” (ví dụ: 100).",
+                description: "Nhập “Tên đơn vị (Tiếng Việt/Anh)” ví dụ “Khách hàng Test 01” (bắt buộc). Nhập mã đơn bán hàng hoặc đơn mua gia công vào ô “Liên kết Đơn hàng (SO / PO)” (ví dụ: SO-2026-0001). Chọn “Loại sản phẩm” (Túi, Gối, Chăn, Tấm lót hoặc Bộ combo), nhập “Kích thước” (ví dụ: 50x41 cm) và “Số lượng đặt” (ví dụ: 100).",
             },
             // TODO(KH-014 screenshot): DES-001-step-03-vi.png — /designs, Nhân viên thiết kế
             {
@@ -296,7 +296,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         category: 'DESIGN',
         categoryName: 'Thiết Kế & In Thêu',
         tags: ["Tra cứu thiết kế", "Danh sách đơn", "Tiến độ", "Thiết kế", "DESIGN"],
-        summary: "Tra cứu danh sách đơn thiết kế theo mã đơn, tên trường và bộ lọc trạng thái (Mới thu thập TT, Đang thiết kế, Khách đang duyệt, Khách đã chốt, Đang in) trên tab “Đơn Thiết Kế”.",
+        summary: "Tra cứu danh sách đơn thiết kế theo mã đơn, tên đơn vị và bộ lọc trạng thái (Mới thu thập TT, Đang thiết kế, Khách đang duyệt, Khách đã chốt, Đang in) trên tab “Đơn Thiết Kế”.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         type: 'howto',
@@ -321,8 +321,8 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): DES-012-step-01-vi.png — /designs, Nhân viên phụ trách thiết kế
             {
-                title: "Tìm kiếm đơn theo mã và tên trường",
-                description: "Mở menu “Thiết kế In ấn & Thêu” (/designs) và chọn tab “Đơn Thiết Kế”. Nhập mã đơn (ví dụ: DO-2026-0001) hoặc tên trường (ví dụ: Khách hàng Test 01) vào ô tìm kiếm “Tìm theo mã, tên trường...\". Danh sách hiển thị theo kết quả tìm kiếm ngay lập tức.",
+                title: "Tìm kiếm đơn theo mã và tên đơn vị",
+                description: "Mở menu “Thiết kế In ấn & Thêu” (/designs) và chọn tab “Đơn Thiết Kế”. Nhập mã đơn (ví dụ: DO-2026-0001) hoặc tên đơn vị (ví dụ: Khách hàng Test 01) vào ô tìm kiếm “Tìm theo mã, tên đơn vị...”. Danh sách hiển thị theo kết quả tìm kiếm ngay lập tức.",
             },
             // TODO(KH-014 screenshot): DES-012-step-02-vi.png — /designs, Nhân viên phụ trách thiết kế
             {
