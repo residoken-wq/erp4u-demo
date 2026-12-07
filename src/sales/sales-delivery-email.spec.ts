@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import * as nodemailer from 'nodemailer';
 import { PERMISSION_KEY, RBAC_KEY } from '../auth/permissions.decorator';
@@ -119,7 +119,7 @@ describe('SalesController & SalesService delivery email', () => {
     const deliveryRepo = {
       findOne: jest.fn().mockResolvedValue({
         id: 88,
-        sales_order: { customer: null },
+        sales_order: { customer: { email: 'demo01@example.com' } },
       }),
       update: jest.fn(),
     };
@@ -133,6 +133,71 @@ describe('SalesController & SalesService delivery email', () => {
 
     await expect(service.sendDeliveryEmail(88)).rejects.toThrow('SMTP Config missing');
     expect(mockSendMail).not.toHaveBeenCalled();
+    expect(deliveryRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a delivery with no customer email before configuring SMTP', async () => {
+    const deliveryRepo = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 89,
+        sales_order: { customer: { email: ' ' } },
+      }),
+      update: jest.fn(),
+    };
+    const systemService = { getSmtpConfig: jest.fn() };
+    const service = Object.assign(Object.create(SalesService.prototype), {
+      deliveryRepo,
+      systemService,
+    }) as SalesService;
+
+    await expect(service.sendDeliveryEmail(89)).rejects.toMatchObject({
+      constructor: BadRequestException,
+      message: 'Khách hàng chưa có email',
+    });
+    expect(systemService.getSmtpConfig).not.toHaveBeenCalled();
+    expect(mockCreateTransport).not.toHaveBeenCalled();
+    expect(mockSendMail).not.toHaveBeenCalled();
+    expect(deliveryRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('reports SMTP recipient rejection without exposing recipient data or marking the delivery sent', async () => {
+    const recipient = 'demo01@example.com';
+    const smtpResponse = `550 Recipient rejected: ${recipient}`;
+    mockSendMail.mockRejectedValue(Object.assign(new Error(smtpResponse), {
+      code: 'EENVELOPE',
+      response: smtpResponse,
+    }));
+    const deliveryRepo = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 90,
+        code: 'PXK-DEMO-02',
+        delivery_date: '2026-12-01',
+        items: [],
+        sales_order: { uuid: 'demo-uuid-02', customer: { email: recipient } },
+      }),
+      update: jest.fn(),
+    };
+    const systemService = {
+      getSmtpConfig: jest.fn().mockResolvedValue({
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_USER: 'noreply@example.com',
+      }),
+    };
+    const logger = { warn: jest.fn() };
+    const service = Object.assign(Object.create(SalesService.prototype), {
+      deliveryRepo,
+      systemService,
+      logger,
+    }) as SalesService;
+
+    await expect(service.sendDeliveryEmail(90)).rejects.toMatchObject({
+      message: 'Không thể gửi email thông báo giao hàng',
+      status: 500,
+    });
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+    expect(logger.warn.mock.calls).toEqual([
+      ['Gửi email giao hàng thất bại cho phiếu PXK-DEMO-02 (EENVELOPE)'],
+    ]);
     expect(deliveryRepo.update).not.toHaveBeenCalled();
   });
 });

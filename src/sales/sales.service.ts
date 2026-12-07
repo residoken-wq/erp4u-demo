@@ -2688,6 +2688,10 @@ export class SalesService {
 
         const order = delivery.sales_order;
         const customer = order.customer;
+        const customerEmail = customer?.email?.trim();
+        if (!customerEmail) {
+            throw new BadRequestException('Khách hàng chưa có email');
+        }
         const smtpConfig = await this.systemService.getSmtpConfig();
 
         if (!smtpConfig.SMTP_HOST || !smtpConfig.SMTP_USER) {
@@ -2747,12 +2751,19 @@ export class SalesService {
             </div>
         `;
 
-        await transporter.sendMail({
-            from: `"${smtpConfig.SMTP_FROM_NAME}" <${smtpConfig.SMTP_FROM_EMAIL}>`,
-            to: (customer && customer.email) || 'support@example.com', // Fallback for dev/demo or use contact email
-            subject: `[ERP4U] Thông Báo Giao Hàng - ${delivery.code}`,
-            html: html
-        });
+        try {
+            await transporter.sendMail({
+                from: `"${smtpConfig.SMTP_FROM_NAME}" <${smtpConfig.SMTP_FROM_EMAIL}>`,
+                to: customerEmail,
+                subject: `[ERP4U] Thông Báo Giao Hàng - ${delivery.code}`,
+                html,
+            });
+        } catch (error) {
+            const code = (error as { code?: unknown } | null)?.code;
+            const safeCode = typeof code === 'string' && /^E[A-Z0-9]{1,31}$/.test(code) ? ` (${code})` : '';
+            this.logger.warn(`Gửi email giao hàng thất bại cho phiếu ${delivery.code}${safeCode}`);
+            throw new HttpException('Không thể gửi email thông báo giao hàng', HttpStatus.INTERNAL_SERVER_ERROR);
+        }
 
         await this.deliveryRepo.update(delivery.id, { email_sent: true });
         return { ...delivery, email_sent: true };

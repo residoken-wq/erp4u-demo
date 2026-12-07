@@ -897,7 +897,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "4. Gửi Email thông báo giao hàng",
-                description: "Trên dòng phiếu giao trong danh sách, mở menu ba chấm và chọn “Gửi Email thông báo khách”, sau đó xác nhận gửi. Thao tác này yêu cầu quyền SALES:update (thiếu quyền thì mục này không hiển thị) và cần quản trị viên cấu hình email trước khi gửi.",
+                description: "Trên dòng phiếu giao trong danh sách, mở menu ba chấm và chọn “Gửi Email thông báo khách”, sau đó xác nhận gửi. Thao tác này yêu cầu quyền SALES:update (thiếu quyền thì mục này không hiển thị) , cần quản trị viên cấu hình email trước khi gửi và khách hàng của đơn phải có địa chỉ email (thiếu email thì hệ thống báo lỗi, không gửi).",
             },
         ],
     },

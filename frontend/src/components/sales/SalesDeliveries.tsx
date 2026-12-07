@@ -2640,8 +2640,20 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                             await api.post(`/sales/delivery/${r.id}/email`);
                                             message.success('Đã gửi email thành công');
                                             fetchHistory();
-                                        } catch (e) {
-                                            message.error('Lỗi gửi email: Cần cấu hình SMTP');
+                                        } catch (e: any) {
+                                            switch (e.response?.status) {
+                                                case 403:
+                                                    message.error('Bạn không có quyền gửi email thông báo giao hàng');
+                                                    break;
+                                                case 404:
+                                                    message.error('Phiếu giao hàng không còn tồn tại');
+                                                    break;
+                                                case 400:
+                                                    message.error(e.response.data?.message || 'Không thể gửi email thông báo giao hàng');
+                                                    break;
+                                                default:
+                                                    message.error('Không thể gửi email thông báo giao hàng. Vui lòng kiểm tra cấu hình SMTP.');
+                                            }
                                         }
                                     }
                                 });
