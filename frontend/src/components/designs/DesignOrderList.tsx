@@ -70,7 +70,7 @@ const DesignOrderList: React.FC = () => {
 
     const columns = [
         { title: 'Mã Đơn', dataIndex: 'code', render: (t: string) => <b>{t}</b> },
-        { title: 'Trường', dataIndex: 'school_name' },
+        { title: 'Đơn vị', dataIndex: 'school_name' },
         { title: 'Sản phẩm', render: (r: any) => `${r.product_type || ''} ${r.product_style ? `(${r.product_style})` : ''}` },
         { title: 'Số lượng', dataIndex: 'quantity', render: (t: number) => <b>{t}</b> },
         { 
@@ -137,7 +137,7 @@ const DesignOrderList: React.FC = () => {
             )}
             <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between' }}>
                 <Space>
-                    <Search placeholder="Tìm theo mã, tên trường..." onSearch={setSearchText} onChange={e => setSearchText(e.target.value)} style={{ width: 250 }} />
+                    <Search placeholder="Tìm theo mã, tên đơn vị..." onSearch={setSearchText} onChange={e => setSearchText(e.target.value)} style={{ width: 250 }} />
                     <Select value={statusFilter} onChange={setStatusFilter} style={{ width: 150 }}>
                         <Select.Option value="ALL">Tất cả trạng thái</Select.Option>
                         <Select.Option value="INFO_COLLECTED">Mới thu thập TT</Select.Option>

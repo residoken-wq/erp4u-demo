@@ -777,7 +777,7 @@ const ChatbotInboxPage: React.FC = () => {
                   <Descriptions.Item label="Màu sắc">
                     {detail.briefs[0].data?.colors || 'Chưa có'}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Tên trường">
+                  <Descriptions.Item label="Tên đơn vị">
                     {detail.briefs[0].data?.school_name || 'Chưa có'}
                   </Descriptions.Item>
                 </Descriptions>

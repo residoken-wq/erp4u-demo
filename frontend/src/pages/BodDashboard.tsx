@@ -15,7 +15,7 @@ import { buildFunnelStages, formatFunnelLabel } from '../utils/chartHelpers';
 
 const { RangePicker } = DatePicker;
 
-// ===================== BOD DASHBOARD: THE SCHOOL SALES ENGINE =====================
+// ===================== BẢNG ĐIỀU HÀNH KINH DOANH =====================
 
 const BodDashboard: React.FC = () => {
     const isMobile = useMobile();
@@ -731,7 +731,7 @@ const BodDashboard: React.FC = () => {
             }}>
                 <div>
                     <h2 style={{ margin: 0, fontSize: isMobile ? 18 : 24, fontWeight: 700 }}>
-                        The School Sales Engine
+                        Bảng điều hành kinh doanh
                     </h2>
                     <span style={{ color: '#888', fontSize: 13 }}>BOD Dashboard • Real-time</span>
                 </div>

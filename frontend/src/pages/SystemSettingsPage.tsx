@@ -1529,7 +1529,7 @@ const DeliveryNoticeTemplatesTab: React.FC = () => {
     const handleResetDefaults = () => {
         Modal.confirm({
             title: 'Khôi phục 4 mẫu chuẩn từ ERP4U?',
-            content: 'Thao tác này sẽ đặt lại danh sách mẫu về 4 mẫu chuẩn ban đầu (B2B trường học, Đi tỉnh chành xe, Giao từng phần, Rút gọn).',
+            content: 'Thao tác này sẽ đặt lại danh sách mẫu về 4 mẫu chuẩn ban đầu (Chuẩn B2B, Đi tỉnh chành xe, Giao từng phần, Rút gọn).',
             okText: 'Khôi phục',
             cancelText: 'Hủy',
             onOk: () => {

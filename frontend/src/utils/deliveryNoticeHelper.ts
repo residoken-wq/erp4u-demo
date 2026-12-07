@@ -47,7 +47,7 @@ export const PLACEHOLDER_GUIDE = [
 export const DEFAULT_DELIVERY_NOTICE_TEMPLATES: DeliveryNoticeTemplate[] = [
     {
         id: 'standard_b2b',
-        name: 'Mẫu 1: Chuẩn B2B / Trường Học (Thanh toán khi nhận hàng)',
+        name: 'Mẫu 1: Chuẩn B2B (Thanh toán khi nhận hàng)',
         type: 'B2B_STANDARD',
         isDefault: true,
         content: `THÔNG BÁO GIAO HÀNG

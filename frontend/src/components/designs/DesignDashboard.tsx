@@ -136,7 +136,7 @@ const DesignDashboard: React.FC = () => {
                             size="small"
                             columns={[
                                 { title: 'Mã', dataIndex: 'code' },
-                                { title: 'Trường', dataIndex: 'school_name' },
+                                { title: 'Đơn vị', dataIndex: 'school_name' },
                                 { title: 'Sản phẩm', dataIndex: 'product_type' },
                                 { title: 'Trạng thái', dataIndex: 'status', render: (t: string) => <Tag color="blue">{t}</Tag> },
                                 { title: 'Deadline', dataIndex: 'design_deadline', render: (t: string) => t ? new Date(t).toLocaleDateString() : '-' }

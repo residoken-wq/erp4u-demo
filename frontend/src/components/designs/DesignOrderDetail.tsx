@@ -140,7 +140,7 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
                     <Card title="Thông tin chi tiết" size="small">
                         <Descriptions column={2} size="small" bordered>
                             <Descriptions.Item label="Mã Đơn">{order.code}</Descriptions.Item>
-                            <Descriptions.Item label="Trường">{order.school_name}</Descriptions.Item>
+                            <Descriptions.Item label="Đơn vị">{order.school_name}</Descriptions.Item>
                             <Descriptions.Item label="Sản phẩm">{order.product_type} {order.product_style ? `(${order.product_style})` : ''}</Descriptions.Item>
                             <Descriptions.Item label="Kích thước">{order.dimensions}</Descriptions.Item>
                             <Descriptions.Item label="Số lượng">{order.quantity}</Descriptions.Item>
