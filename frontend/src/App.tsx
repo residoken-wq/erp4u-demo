@@ -29,7 +29,7 @@ import LoadingDisplay from './components/LoadingDisplay';
 import CopilotPanel from './components/copilot/CopilotPanel';
 import AnnouncementBanner from './components/common/AnnouncementBanner'; // <--- Import Announcement Banner
 import { LanguageSwitcher } from './components/common/LanguageSwitcher';
-import { hasPermission } from './utils/permissions';
+import { canAccessRbacLog, hasPermission } from './utils/permissions';
 import { allowedImportTypes } from './utils/importPermissions';
 
 ConfigProvider.config({
@@ -444,7 +444,7 @@ const AppShell: React.FC<AppShellProps> = ({
                 );
             }
 
-            if (hasPermission(currentUser, 'SYSTEM', 'view')) {
+            if (canAccessRbacLog(currentUser)) {
                 systemChildren.push(
                     getItem(<Link to="/system/rbac">Nhật ký RBAC</Link>, 'sys_rbac', <SafetyCertificateOutlined />)
                 );
@@ -677,14 +677,14 @@ const AppShell: React.FC<AppShellProps> = ({
                                                         <Route path="/announcements" element={renderRoute('/announcements', <AnnouncementsPage />)} />
                                                         <Route path="/system/logs" element={renderRoute('/system/logs', <ActivityLogPage />)} /> {/* <--- Activity Log Route */}
                                                         <Route path="/ai-dashboard" element={renderRoute('/ai-dashboard', <AiDashboardPage />)} />
-                                                        {hasPermission(currentUser, 'SYSTEM', 'view') && (
-                                                            <Route path="/system/rbac" element={renderRoute('/system/rbac', <RbacLogPage />)} />
-                                                        )}
                                                     </>
                                                 )}
 
                                                 {hasPerm('SYSTEM') && (
                                                     <Route path="/system/settings" element={renderRoute('/system/settings', <SystemSettingsPage />)} />
+                                                )}
+                                                {canAccessRbacLog(currentUser) && (
+                                                    <Route path="/system/rbac" element={renderRoute('/system/rbac', <RbacLogPage />)} />
                                                 )}
 
                                                 {subscription && (
