@@ -785,7 +785,7 @@ Nguồn `frontend/src/pages/ManufacturersPage.tsx`. Menu `/manufacturers` · Qu�
 
 ### MarketingPage
 
-Nguồn `frontend/src/pages/MarketingPage.tsx`. Menu `/marketing` · Quản trị.
+Nguồn `frontend/src/pages/MarketingPage.tsx`. Menu `/marketing` · Quản trị, Kinh doanh, Kế toán.
 
 | API backend | Tier / quyền | Gói | Vị trí frontend | Backend |
 | --- | --- | --- | --- | --- |
@@ -1098,7 +1098,7 @@ Nguồn `frontend/src/pages/PromotionPage.tsx`. Menu `/sales/promotions` · Qu�
 
 ### PurchasingPage
 
-Nguồn `frontend/src/pages/PurchasingPage.tsx`. Menu `/purchasing` · Quản trị, Mua hàng, Kế toán.
+Nguồn `frontend/src/pages/PurchasingPage.tsx`. Menu `/purchasing` · Quản trị, Mua hàng, Sản xuất, Kế toán.
 
 | API backend | Tier / quyền | Gói | Vị trí frontend | Backend |
 | --- | --- | --- | --- | --- |
@@ -1279,13 +1279,13 @@ Nguồn `frontend/src/pages/SalesStrategyDashboard.tsx`. Menu `/sales/strategy` 
 
 ### SocialChannelsPage
 
-Nguồn `frontend/src/pages/SocialChannelsPage.tsx`. Menu `/social/channels` · Quản trị.
+Nguồn `frontend/src/pages/SocialChannelsPage.tsx`. Menu `/social/channels` · Quản trị, Kinh doanh, Kế toán.
 
 [Route add-on (cloud)](#route-add-on-cloud).
 
 ### SocialOrdersPage
 
-Nguồn `frontend/src/pages/SocialOrdersPage.tsx`. Menu `/social/orders` · Quản trị.
+Nguồn `frontend/src/pages/SocialOrdersPage.tsx`. Menu `/social/orders` · Quản trị, Kinh doanh, Kế toán.
 
 [Route add-on (cloud)](#route-add-on-cloud).
 

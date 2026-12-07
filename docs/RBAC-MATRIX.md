@@ -44,6 +44,22 @@ ERP4U định nghĩa 7 nhóm người dùng chuẩn cho tenant mới theo nguyê
 > - Nhóm **Kế toán** có toàn quyền trên `FINANCE` kèm quyền xem giá vốn, đồng thời được xem đơn bán hàng (`SALES:view`) và đơn mua hàng (`PURCHASE:view`) để phục vụ đối soát công nợ.
 > - Nhóm **Nhân sự** phụ trách quản lý hồ sơ nhân sự, bảng lương và chấm công (`HR`).
 
+### Quyền thực tế sau seed RBAC_SEED_V1
+
+Bảng dưới đây áp dụng cho tenant mới khởi tạo từ 7 nhóm mẫu ở trên và đã chạy seed `RBAC_SEED_V1`.
+
+- **D1** chép quyền từ `PRODUCTION` sang `PURCHASE`.
+- **D2** chép quyền từ `SALES` sang `MARKETING`.
+
+Mỗi quy tắc chỉ chép khi nhóm có bản ghi quyền nguồn và chưa có bản ghi quyền đích. Seed giữ nguyên các bản ghi quyền đích đã có.
+
+| Mã Module | Quản trị | Kinh doanh | Kho | Mua hàng | Sản xuất | Kế toán | Nhân sự |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **MARKETING** | V,C,U,D | V,C,U,D | - | - | - | V | - |
+| **PURCHASE** | V,C,U,D | - | - | V,C,U,D | V,C,U,D | V | - |
+
+Chính sách D2 đang chờ Owner xác nhận.
+
 ---
 
 ## 2. Danh Sách API Màn Hình Chính Theo Module & Xử Lý Quyền
