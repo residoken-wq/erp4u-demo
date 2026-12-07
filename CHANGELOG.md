@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Thêm ô nhập và tạo token callback GHTK, Lalamove trong Cài đặt hệ thống, kèm trạng thái cấu hình và URL mẫu. (#210)
+
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
+- TikTok Inbox và Bình luận TikTok sử dụng gói Marketing. (#212)
+- Knowledge Hub cập nhật hướng dẫn theo phiên bản, cách xử lý khi thiếu quyền, thao tác thiết kế cho nhóm Sản xuất và điều kiện sử dụng tính năng trả phí. Thêm bài kích hoạt tài khoản (GS-002) và xử lý lỗi gửi thử Zalo ZNS, xem nhật ký (FAQ-036). (#208) (#211) (#213) (#216) (#217)
+
+### Fixed
+- Kiểm tra quyền chặt hơn khi xem hoặc thao tác trong Kho, Dự án và Mua hàng. (#209)
+- Kiểm tra gói và quyền chặt hơn khi sử dụng các tính năng AI, Thiết kế và Zalo ZNS. (#212) (#214)
+- Gọi đúng API khi lưu bán thành phẩm cho đơn mua gia công và khi tải giá vốn trên Bảng giá. (#218)
+
+### Kiểm thử và CI
+- CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
+
+### Lưu ý nâng cấp
+- Trong Cài đặt hệ thống → Vận Chuyển (GHTK & Lalamove), đặt token riêng cho từng hãng đang dùng và cập nhật URL callback trên cổng hãng. Để trống ô token khi lưu nếu muốn giữ token hiện tại. (#210)
+- Các nút premium có thể bị mờ khi thiếu gói hoặc quyền tương ứng. Quản trị viên có thể kiểm tra gói đang bật và quyền của nhóm người dùng. (#212) (#214)
+- Nhóm Sản xuất cần bật gói Thiết kế và có quyền xem, tạo, sửa hoặc xóa tương ứng trên Sản xuất (PRODUCTION) hoặc Sản phẩm (PRODUCT) để thao tác với đơn thiết kế, logo và mẫu in. (#213)
 
 ## [0.28.1] - 2026-12-07
 
