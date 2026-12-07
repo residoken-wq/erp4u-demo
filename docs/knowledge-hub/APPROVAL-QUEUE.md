@@ -1,0 +1,405 @@
+# Danh sách duyệt bài Knowledge Hub
+
+Lập ngày 07/12/2026 trên `main` sau v0.28.1. Có 291 bài, tất cả đang ở trạng thái `review`. Bài chỉ chuyển sang `approved` khi người duyệt xác nhận ([TEMPLATES.md](./TEMPLATES.md)). Agent không tự chuyển trạng thái.
+
+## Cách duyệt một bài
+
+1. Mở bài trong ERP (Trợ giúp → tìm theo ID) trên demo đang chạy v0.28.1 trở lên, đăng nhập bằng vai trò ghi trong bài.
+2. Mở màn hình ở cột "Mở màn hình" và làm theo từng bước. Đối chiếu tên nút, nhãn, quyền và kết quả với bài.
+3. Đánh dấu ô "Duyệt":
+   - `[x]`: nội dung đúng, chấp nhận.
+   - `[~]`: đúng nhưng cần sửa chữ nhỏ. Ghi cụ thể vào cột "Ghi chú".
+   - `[!]`: sai so với màn hình. Ghi bước sai vào "Ghi chú".
+4. Cột "Thiếu ảnh" là số chỗ còn đánh dấu chờ chụp màn hình. Bài vẫn duyệt được khi thiếu ảnh. Ảnh được bổ sung theo KH-014.
+5. Cột "Xác minh code" là commit và ngày agent đối chiếu bài với mã nguồn. Sau mỗi bản phát hành, bài liên quan có thể được xác minh lại.
+
+Sau mỗi lượt, gửi file đã đánh dấu cho Claude. Claude sẽ:
+- chuyển bài `[x]` sang `approved`;
+- giao agent sửa bài `[~]`;
+- giao agent sửa bài `[!]` rồi đưa vào lượt sau.
+
+Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự lượt ưu tiên những bài người dùng mới gặp trước go-live 05/01/2027.
+
+| Lượt | Nhóm | Số bài |
+| --- | --- | --- |
+| 1 | Bắt đầu, Vai trò | 19 |
+| 2 | Nền tảng chung | 29 |
+| 3 | Bán hàng | 20 |
+| 4 | Kho & mua hàng | 22 |
+| 5 | Sản xuất | 19 |
+| 6 | Quy trình nghiệp vụ | 16 |
+| 7 | Tài chính | 13 |
+| 8 | Câu hỏi thường gặp | 25 |
+| 9 | Câu hỏi thường gặp | 22 |
+| 10 | Quản trị & tích hợp | 13 |
+| 11 | Nhân sự, Dự án | 24 |
+| 12 | Thiết kế | 7 |
+| 13 | AI, Marketing | 26 |
+| 14 | Website & CMS, Ngành nghề | 21 |
+| 15 | Thuật ngữ | 15 |
+
+## Lượt 1 — Bắt đầu, Vai trò (19 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | GS-003 | Thiết lập hồ sơ doanh nghiệp | `/system/settings` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-004 | Điều hướng giao diện ERP4U | `/help` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-005 | Tạo người dùng và gán nhóm quyền | `/users` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-006 | Thiết lập danh mục sản phẩm | `/categories` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-007 | Nhập sản phẩm từ file Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | GS-008 | Tạo khách hàng đầu tiên | `/customers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-009 | Tạo sản phẩm đầu tiên | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-012 | Kiểm tra gói tính năng đang bật | `/subscription` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-011 | Theo dõi checklist triển khai | `/help` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | ROLE-001 | Hướng dẫn theo vai trò · Điều hành doanh nghiệp | `/` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-002 | Hướng dẫn theo vai trò · Nhân viên bán hàng | `/sales` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-003 | Hướng dẫn theo vai trò · Nhân viên mua hàng | `/purchasing` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-004 | Hướng dẫn theo vai trò · Nhân viên kho | `/inventory` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-005 | Hướng dẫn theo vai trò · Điều độ sản xuất | `/planning` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-006 | Hướng dẫn theo vai trò · Kế toán | `/finance` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-007 | Hướng dẫn theo vai trò · Nhân viên nhân sự | `/hr` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-008 | Hướng dẫn theo vai trò · Quản lý dự án | `/projects` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-009 | Hướng dẫn theo vai trò · Nhân viên marketing | `/marketing` | 0 | 362bb81 2026-12-07 | |
+| [ ] | ROLE-010 | Hướng dẫn theo vai trò · Quản trị hệ thống | `/users` | 0 | 362bb81 2026-12-07 | |
+
+## Lượt 2 — Nền tảng chung (29 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | COR-001 | Đăng nhập ERP4U | `/login` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-002 | Quên mật khẩu | `/login` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-003 | Xem hồ sơ cá nhân | `/profile` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-004 | Tạo và vô hiệu hóa người dùng | `/users` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-005 | Tạo nhóm và thiết lập quyền theo nhóm | `/users/groups` | 1 | 362bb81 2026-12-07 | |
+| [ ] | COR-007 | Kiểm tra tình trạng thực thi quyền RBAC | `/system/rbac` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-008 | Xem nhật ký hoạt động | `/system/logs` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-009 | Cấp và thu hồi API Key tích hợp | `/system/settings` | 1 | 8547ec7 2026-12-07 | |
+| [ ] | COR-010 | Tạo lead mới từ CRM | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-011 | Đổi phân loại lead và quản lý người liên hệ | `/customers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-012 | Xem chân dung khách hàng 360° | `/customers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-014 | Ghi khoản thu dư thành Credit khách hàng | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-015 | Tạo nhà cung cấp nguyên phụ liệu | `/suppliers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-016 | Thêm giá nguyên liệu cho nhà cung cấp | `/suppliers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-017 | Tạo sản phẩm lẻ | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-018 | Tạo biến thể từ sản phẩm có sẵn | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-019 | Tạo combo sản phẩm | `/combos` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-020 | Tạo danh mục sản phẩm | `/categories` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-021 | Thêm nhà gia công hoặc xưởng phụ | `/manufacturers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-022 | Tạo quy cách đóng gói | `/packing-specs` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-023 | Thêm khoản chi phí logistics cho sản phẩm | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-024 | Nhập khách hàng và nhà cung cấp từ Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | COR-025 | Nhập sản phẩm từ Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | COR-026 | Nhập nguyên liệu và định mức BOM từ Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | COR-027 | Tạo công việc và ghi thời gian làm | `/workspace` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-028 | Tạo thảo luận trong Không gian làm việc | `/workspace?tab=discussions` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-029 | Đăng thông báo nội bộ lên bảng tin | `/announcements` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-030 | Đọc thông báo ở đầu trang | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | COR-031 | Gửi bình luận trong một thảo luận | `/workspace/discussions/:id` | 1 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 3 — Bán hàng (20 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | SAL-001 | Tạo báo giá | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-002 | Tạo và tra cứu phiên bản báo giá | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-003 | Chia sẻ báo giá qua liên kết Portal | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-004 | Duyệt báo giá trên Portal | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-009 | Hủy đơn hàng bán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-010 | Đọc trạng thái đơn hàng bán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-011 | Theo dõi và cập nhật checklist đơn | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-012 | Theo dõi tiến độ qua lịch sử hoạt động | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-013 | Tạo bảng giá và thiết lập mức giá theo số lượng | `/sales/pricelist` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-015 | Tạo chương trình khuyến mãi | `/sales/promotions` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-018 | Nhập đơn bán từ Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | SAL-019 | Soạn hợp đồng từ mẫu trên đơn hàng | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-020 | Ghi nhận khoản đặt cọc đã thu | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-021 | Giữ kho cho đơn hàng bán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-022 | Tạo phiếu giao hàng từ đơn bán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-025 | Xem báo cáo bán hàng | `/sales/strategy` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-026 | Lọc báo cáo bán hàng trên BOD Dashboard | `/sales/bod` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-027 | Tra cứu tiến độ đơn hàng và lead trên BOD Follow Up | `/sales/bod-follow-up` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-008 | Xác nhận đơn hàng bán đang chờ | `/orders` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | SAL-017 | Nhập chỉ tiêu bán hàng theo tháng | `/sales/strategy` | 0 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 4 — Kho & mua hàng (22 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | INV-005 | Tra cứu tồn kho theo mã và đối chiếu nhật ký | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-006 | Đọc tồn khả dụng và các số liệu booking | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-007 | Giữ hàng cho đơn bán và duyệt booking | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-009 | Gửi yêu cầu bổ sung NPL từ PO gia công | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-010 | Tạo PO mua NPL từ lệnh sản xuất và gộp PO nháp | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-011 | Xác nhận hoặc từ chối PO trên Portal NCC | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-012 | Theo dõi PO và tiến độ giao hàng | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-013 | Nhập kho NPL theo PO và nhận từng phần | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-018 | Nhập thành phẩm từ PO gia công | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-019 | Xác nhận xuất kho cho đơn bán | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-020 | Điều chuyển sản phẩm sang kho lỗi | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-022 | Ghi điều chỉnh tăng hoặc giảm tồn kho | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-025 | Tra cứu phiếu giao nhận và mã vận đơn | `/inventory/deliveries` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-026 | Tạo vận đơn GHTK từ phiếu giao | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-027 | Đặt xe Lalamove từ phiếu giao | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-023 | Trả hàng nhà cung cấp và nhập hoàn NPL gia công | `/inventory` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-029 | Tra cứu tồn kho và lịch sử hàng mẫu | `/inventory/samples` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-021 | Lập và chốt phiếu kiểm kê kho | `/inventory/stocktake` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-001 | Quản lý danh mục kho | `/inventory/warehouses` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-004 | Lập và chốt phiếu tồn đầu kỳ | `/inventory/opening-stock` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-008 | Hoàn tác booking đã duyệt | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | INV-024 | Xử lý khách trả hàng từ đơn bán đến quyết toán | `/orders` | 0 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 5 — Sản xuất (19 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | PRD-002 | Bóc tách BOM và kiểm tra nhu cầu vật tư | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-003 | Thiết lập bán thành phẩm và BOM đầu vào | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-006 | Sao chép BOM giữa hai sản phẩm | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-007 | Tính lại giá vốn theo định mức sản phẩm | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-008 | Thêm công đoạn gia công vào sản phẩm | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-009 | Tạo công đoạn trong danh mục sản xuất | `/processes` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-014 | Gửi yêu cầu bổ sung NPL cho PFO | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-016 | Phân công xưởng theo công đoạn trên PFO | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-018 | Xuất và bàn giao NPL cho xưởng gia công | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-020 | Phát hành PO gia công từ PFO | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-022 | Nhận hàng gia công và xác nhận nhập kho | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-026 | Ghi lỗi và hướng xử lý trên phiếu QC | `/qc` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-030 | Xem báo cáo tổng hợp sản xuất | `/production-dashboard` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-031 | Xem công đoạn đã cấu hình cho sản phẩm | `/routes` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-019 | Ghi tiêu hao thực tế theo lệnh sản xuất | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-028 | Hoàn tất lệnh sản xuất và chốt nhập thành phẩm | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-023 | Ghi QC đầu mẫu trên lệnh sản xuất | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | PRD-024 | Kiểm tra giữa công đoạn trên lệnh sản xuất | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 6 — Quy trình nghiệp vụ (16 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | BP-001 | Từ báo giá đến xuất kho và thu tiền | `/sales` | 5 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-002 | Từ đơn mua đến nhập kho và trả nhà cung cấp | `/purchasing` | 4 | 8547ec7 2026-12-07 | |
+| [ ] | BP-003 | Từ định mức đến kế hoạch, kiểm tra chất lượng và nhập hàng | `/planning` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-004 | Đối chiếu và điều chỉnh chênh lệch tồn kho | `/inventory` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-005 | Đối chiếu công nợ và thu tiền khách hàng | `/finance` | 3 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-006 | Đối chiếu công nợ và thanh toán nhà cung cấp | `/finance` | 3 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-007 | Từ yêu cầu thiết kế đến duyệt mẫu và chuyển in | `/designs` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-008 | Gia công ngoài và quản lý cấp phát nguyên phụ liệu | `/planning` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-009 | Kiểm tra chất lượng sản phẩm và xử lý sau kiểm tra | `/qc` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-010 | Từ khách hàng tiềm năng đến khách hàng chính thức và đơn đầu tiên | `/customers` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-011 | Quản lý hồ sơ nhân viên từ tiếp nhận đến thôi việc | `/hr` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-012 | Từ chấm công, xét duyệt nghỉ phép đến chốt lương và chi trả | `/hr` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-013 | Quản lý dự án từ khởi tạo đến phân công, theo dõi và hoàn thành | `/projects` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-014 | Từ chiến dịch marketing đến chuyển đổi cơ hội và đơn hàng | `/marketing` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-015 | Từ trải nghiệm website cửa hàng đến đồng bộ đơn và xử lý bán hàng | `/orders` | 4 | 4a4ed4f 2026-12-04 | |
+| [ ] | BP-016 | Vận hành tác nghiệp với sự hỗ trợ của trợ lý Copilot | `/` | 4 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 7 — Tài chính (13 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | FIN-001 | Thêm danh mục thu chi | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-006 | Ghi nhận đặt cọc và các đợt thu theo đơn | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-009 | Đối chiếu các đợt thu trên đơn bán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-008 | Xem công nợ phải thu và phải trả | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-011 | Ghi nhận hoàn tiền khi khách trả dư | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-015 | Cập nhật thông tin và hạch toán giao dịch | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-016 | Xóa phiếu nháp và kiểm tra số đã thanh toán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-017 | Theo dõi biểu đồ dòng tiền | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-018 | Lập phiếu chi cước vận chuyển theo đơn | `/inventory/deliveries` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-021 | Xem báo cáo thu chi theo tháng hoặc năm | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-002 | Tra sổ quỹ theo tài khoản | `/finance` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-010 | Cấn trừ Credit khách hàng vào đơn bán | `/orders` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FIN-022 | Đối chiếu số dư và khóa kỳ kế toán | `/finance` | 0 | 8547ec7 2026-12-07 | |
+
+## Lượt 8 — Câu hỏi thường gặp (25 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | FAQ-001 | Đăng nhập bị từ chối | `/login` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-002 | Đặt lại mật khẩu quá ngắn | `/users` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-003 | Menu biến mất khi thiếu gói hoặc quyền | `/subscription` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-004 | Vì sao tôi không thấy menu/nút hoặc gặp thông báo không đủ quyền? | — | 0 | 362bb81 2026-12-07 | |
+| [ ] | FAQ-005 | Mẫu Excel không đúng loại dữ liệu | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | FAQ-006 | Thiếu mã sản phẩm hoặc mã nguyên liệu trong Excel BOM | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | FAQ-007 | Trùng số điện thoại khi nhập khách hàng | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | FAQ-008 | Excel chỉ nhập được một phần | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | FAQ-009 | Không chốt được đơn từ báo giá | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-011 | Portal không xác thực được người duyệt báo giá | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-012 | Không hủy được đơn đã hoàn thành hoặc đã giao | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-013 | Tạo phiếu xuất kho bị chặn vì thiếu hàng | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-014 | Booking và tồn khả dụng chưa đủ để xuất hàng | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-015 | Phiếu nhập báo lỗi khi xác nhận | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-016 | Điều chỉnh kho không lưu được | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-017 | Nháp đơn mua hàng thiếu mặt hàng | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-018 | Chưa nhập số lượng thực nhận cho đợt giao | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-019 | Không tải được chi tiết đơn mua | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-020 | Số tiền thanh toán PO không hợp lệ | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-021 | Lệnh sản xuất chưa tính BOM | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-022 | MRP có nguyên phụ liệu còn thiếu | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-024 | Phiếu QC cho kết quả không đạt | `/qc` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-025 | Không lưu được đợt thu tiền trên đơn bán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-026 | Đơn bán không còn trong bảng phải thu | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-027 | Khoản hoàn thu dư báo lỗi khi lưu | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 9 — Câu hỏi thường gặp (22 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | FAQ-028 | Không tải được báo cáo tài chính | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-037 | Không tìm thấy bài hướng dẫn | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-039 | Không tải lên được tệp chứng từ của SO | `/orders` | 1 | 43ea40c 2026-12-04 | |
+| [ ] | FAQ-040 | Yêu cầu bị chặn với mã PACKAGE_REQUIRED | `/subscription` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-029 | Thiếu bản ghi chấm công | `/hr` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-030 | Số dư phép năm khác số dự kiến | `/hr` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-031 | Số công trên phiếu lương khác dự kiến | `/hr` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-032 | Không mở được màn hình nhân sự | `/hr` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-033 | Gửi thử SMTP thất bại | `/system/settings` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-034 | Kiểm tra lỗi kết nối GHTK hoặc Lalamove | `/system/settings` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-035 | Thiếu nút hóa đơn VAT hoặc EasyInvoice từ chối tạo nháp | `/orders` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-010 | Đơn giá trên báo giá khác bảng giá | `/sales/pricelist` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-023 | Không tìm thấy lệnh kế hoạch sản xuất | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-041 | Khi nào điểm bài tuyển dụng trở thành điểm chính thức? | `/hr` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-042 | AI có gửi dữ liệu khách hàng ra ngoài không? | `/` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-049 | Vì sao không ghi được giao dịch vào kỳ đã khóa? | `/finance` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-047 | Vì sao không hoàn tất được lệnh sản xuất? | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-048 | Vì sao không chọn được dòng xuất để ghi tiêu hao? | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-045 | Vì sao không chốt được dòng kiểm kê? | `/inventory/stocktake` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-050 | Vì sao số sổ quỹ khác tổng thu chi? | `/finance` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-043 | Vì sao không chốt được tồn đầu kỳ? | `/inventory/opening-stock` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-044 | Vì sao không ghi được QC trên PFO? | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 10 — Quản trị & tích hợp (13 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | ADM-002 | Cấu hình banner, con dấu và màu mẫu in | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-003 | Tạo mẫu hợp đồng dùng lại trên đơn bán | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-004 | Tạo mẫu email gửi khách hàng | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-005 | Cấu hình máy chủ SMTP | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-012 | Kiểm tra quyền xem báo cáo thu chi | `/finance` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-014 | Đặt lại mật khẩu cho người dùng nội bộ | `/users` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-020 | Lấy URL webhook Lalamove | `/system/settings` | 2 | 8547ec7 2026-12-07 | |
+| [ ] | ADM-021 | Lưu cấu hình hóa đơn điện tử EasyInvoice | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-022 | Cấu hình GHTK và Lalamove | `/system/settings` | 2 | 8547ec7 2026-12-07 | |
+| [ ] | ADM-024 | Kiểm tra kết nối đối tác vận chuyển | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-018 | Tra cứu bộ lọc của API tích hợp | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-019 | Phân biệt phân trang màn hình và lỗi truy cập API | `/orders` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | ADM-026 | Khôi phục mẫu thông báo giao hàng | `/system/settings` | 0 | 8547ec7 2026-12-07 | |
+
+## Lượt 11 — Nhân sự, Dự án (24 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | HR-001 | Tạo và cập nhật hồ sơ nhân viên | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-006 | Tạo ca và đặt số ngày làm mỗi tuần | `/hr` | 3 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-007 | Ghi giờ vào và giờ ra | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-008 | Bổ sung bản ghi chấm công thiếu | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-009 | Điều chỉnh bản ghi chấm công | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-010 | Đăng ký nghỉ phép cho nhân viên | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-011 | Duyệt hoặc từ chối đơn nghỉ phép | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-012 | Xem số dư phép năm | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-016 | Tạo phiếu và tính lương theo ngày hoặc giờ | `/hr` | 3 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-017 | Lọc và kiểm tra danh sách lương theo tháng | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-019 | Xem chi tiết phiếu lương | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-020 | Tạo tin tuyển dụng ở trạng thái nháp | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-021 | Tra cứu hồ sơ ứng viên đã có | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-023 | Tạo và công bố đợt đánh giá 360 | `/hr` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | HR-026 | Duyệt bài đánh giá ứng viên và xác nhận điểm chính thức | `/hr` | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-001 | Tạo dự án chung | `/projects` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-002 | Quản lý thành viên dự án | `/projects/:id` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-003 | Kiểm tra quyền xem dự án | `/projects` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-004 | Thêm mốc vào dự án | `/projects` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-006 | Phân công công việc trong dự án | `/projects` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-007 | Đặt mức độ ưu tiên cho công việc | `/tasks` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-008 | Đổi trạng thái công việc dự án | `/projects` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-011 | Theo dõi tiến độ dự án | `/projects` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | PJT-012 | Đánh dấu dự án hoàn thành | `/projects` | 1 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 12 — Thiết kế (7 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | DES-001 | Tạo yêu cầu thiết kế và liên kết đơn hàng | `/designs` | 3 | 4a4ed4f 2026-12-04 | |
+| [ ] | DES-003 | Tải tệp thiết kế lên đơn thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | DES-005 | Xếp sơ đồ thiết kế in và thêu đa mặt | `/designs` | 3 | 4a4ed4f 2026-12-04 | |
+| [ ] | DES-007 | Gửi link demo thiết kế cho khách hàng duyệt | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | DES-010 | Duyệt và chốt mẫu thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | DES-011 | Chuyển đơn thiết kế đã chốt sang xưởng in | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | DES-012 | Tra cứu và theo dõi tiến độ đơn thiết kế | `/designs` | 2 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 13 — AI, Marketing (26 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | AI-001 | Xác định các việc Copilot hỗ trợ | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-002 | Kiểm tra gói và cấu hình AI trên Cloud | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-003 | Kiểm tra phạm vi dữ liệu của Copilot | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-004 | Mở Copilot và quản lý hội thoại | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-005 | Gửi câu hỏi cho ERP4U Copilot | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-006 | Kiểm tra nguồn tham khảo trong phản hồi | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-007 | Yêu cầu Copilot soạn nháp đơn mua hàng | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-008 | Duyệt bản nháp đơn mua hàng | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-009 | Bỏ bản nháp đang chờ | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-010 | Nhờ Copilot phân tích một cảnh báo | `/alerts` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-011 | Đính kèm chứng từ để Copilot đọc | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-012 | Đối chiếu dữ liệu đọc từ chứng từ mua hàng | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-013 | Nhập câu hỏi Copilot bằng giọng nói | `/` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-014 | Tiếp quản hội thoại chatbot bán hàng | `/chatbot/inbox` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-015 | Nhận biết khi hết hạn mức AI | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-016 | Đối chiếu quyền nhóm khi dùng AI | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-017 | Xử lý khi câu trả lời Copilot sai | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-018 | Quyền riêng tư khi dùng AI | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-019 | Đọc lịch sử của một hội thoại chatbot | `/chatbot/inbox/:id` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-020 | Tìm yêu cầu tư vấn và báo giá từ chatbot | `/chatbot/requests` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-021 | Kiểm tra chi tiết yêu cầu tư vấn từ chatbot | `/chatbot/requests/:id` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | AI-022 | Xem số liệu sử dụng trên AI Dashboard | `/ai-dashboard` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | MKT-001 | Tạo bản nháp chiến dịch marketing | `/marketing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | MKT-003 | Xem phân khúc khách hàng | `/marketing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | MKT-019 | Kiểm tra các kênh bán hàng Social | `/social/channels` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | MKT-020 | Lọc và xem đơn hàng từ kênh Social | `/social/orders` | 1 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 14 — Website & CMS, Ngành nghề (21 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | WEB-001 | Kiểm tra cấu hình trang chủ website | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-002 | Cập nhật banner cửa hàng | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-003 | Kiểm tra nội dung giới thiệu và chính sách | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-004 | Kiểm tra thiết lập ẩn trang trên website | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-005 | Quản lý bản ghi bài blog | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-006 | Đọc và lưu danh mục blog | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-007 | Tra cứu tệp dùng cho nội dung website | — | 0 | 43ea40c 2026-12-04 | |
+| [ ] | WEB-008 | Chọn sản phẩm hiển thị trên website | `/website-products` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-009 | Đặt giá và thứ tự sản phẩm website | `/website-products` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-010 | Kiểm tra dữ liệu SEO trả về cho website | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-011 | Mở trang sản phẩm từ màn hình quản trị | `/website-products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-012 | Xuất bản bài blog trên Cloud | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-013 | Gỡ bài blog khỏi danh sách công khai | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | WEB-014 | Tìm đơn hàng đến từ website | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | IND-001 | Playbook ERP4U cho ngành may mặc và đồng phục | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | IND-002 | Playbook ERP4U cho ngành thương mại và phân phối | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | IND-003 | Playbook ERP4U cho ngành sản xuất SME | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | IND-004 | Playbook ERP4U cho ngành giáo dục và đào tạo | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | IND-005 | Playbook ERP4U cho ngành dịch vụ chuyên nghiệp | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | IND-006 | Playbook ERP4U cho ngành bán lẻ | — | 0 | 4a4ed4f 2026-12-04 | |
+| [ ] | IND-007 | Playbook ERP4U cho ngành thương mại điện tử | — | 0 | 4a4ed4f 2026-12-04 | |
+
+## Lượt 15 — Thuật ngữ (15 bài)
+
+| Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| [ ] | GLO-001 | ERP4U và gói tính năng | `/subscription` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-002 | Môi trường triển khai và gói thuê bao | `/subscription` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-003 | RBAC và nhóm quyền | `/users/groups` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-004 | Dữ liệu danh mục | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-005 | Lead và khách hàng | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-006 | Báo giá và đơn hàng bán (SO) | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-007 | Đơn mua hàng (PO) và phiếu nhập kho (GRN) | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-008 | Nguyên phụ liệu (NPL) và bán thành phẩm (BTP) | `/inventory` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-009 | Định mức nguyên phụ liệu (BOM) | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-010 | Quy trình công đoạn và hoạch định nhu cầu vật tư (MRP) | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-011 | Giữ hàng (booking) và tồn khả dụng | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-012 | Phiếu kiểm tra chất lượng (QC) | `/qc` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-013 | Công nợ phải thu (AR) và phải trả (AP) | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-014 | Lợi nhuận đơn bán và dòng tiền | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GLO-015 | Lệnh sản xuất (PFO) và trạng thái chứng từ | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
