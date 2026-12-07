@@ -1,3 +1,4 @@
+import usePendingActions from '../hooks/usePendingActions';
 import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, BankOutlined, DollarOutlined, AppstoreOutlined, CalendarOutlined, StarFilled, StarOutlined, ShopOutlined, LinkOutlined, ReloadOutlined, HistoryOutlined, MoreOutlined, FilterOutlined, EnvironmentOutlined, PhoneOutlined, MailOutlined, FileTextOutlined } from '@ant-design/icons';
@@ -19,6 +20,8 @@ const { Text, Title } = Typography;
 const supplierModules = ['INVENTORY', 'PURCHASE'];
 
 const SuppliersPage: React.FC = () => {
+    const { pending, start, finish } = usePendingActions<'payment'>();
+    const submittingPayment = pending.has('payment');
     const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -418,25 +421,19 @@ const SuppliersPage: React.FC = () => {
         }
     ];
 
+    const allocationData = selectedDebtPOs.map((p: any) => ({
+        po_id: p.id,
+        poCode: p.po_code,
+        amount: allocations[p.id] || 0,
+    })).filter(a => a.amount > 0);
+    const totalAllocated = allocationData.reduce((sum, a) => sum + a.amount, 0);
+
     const handleBulkPayment = async () => {
         if (!canViewPO || !canPay) return;
+        if (allocationData.length === 0) return message.warning('Vui lòng nhập số tiền phân bổ lớn hơn 0 cho ít nhất 1 PO');
+        if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
+        if (!start('payment')) return;
         try {
-            const allocationData = selectedDebtPOs.map((p: any) => ({
-                po_id: p.id,
-                poCode: p.po_code,
-                amount: allocations[p.id] || 0
-            })).filter(a => a.amount > 0);
-
-            if (allocationData.length === 0) {
-                message.warning('Vui lòng nhập số tiền phân bổ lớn hơn 0 cho ít nhất 1 PO');
-                return;
-            }
-            if (!cashAccountId) {
-                message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
-                return;
-            }
-
-            const totalAllocated = allocationData.reduce((sum, a) => sum + a.amount, 0);
 
             await api.post('/finance/payment/bulk-po', {
                 poCode: selectedDebtPOs.map((p: any) => p.id), // Send IDs array as fallback
@@ -453,7 +450,11 @@ const SuppliersPage: React.FC = () => {
             message.success('Thanh toán thành công');
             setIsDebtModalOpen(false);
             fetchData(); // Reload main list
-        } catch (e) { message.error('Lỗi thanh toán'); }
+        } catch (e) {
+            message.error('Lỗi thanh toán');
+        } finally {
+            finish('payment');
+        }
     };
 
     return (
@@ -754,7 +755,7 @@ const SuppliersPage: React.FC = () => {
             </Drawer>
 
             {/* MODAL CÔNG NỢ (DEBT) - For Bulk Payment Action */}
-            <Modal title={`Quản Lý Công Nợ: ${currentSupplier?.name}`} open={isDebtModalOpen} onCancel={() => setIsDebtModalOpen(false)} width={900} footer={null}>
+            <Modal title={`Quản Lý Công Nợ: ${currentSupplier?.name}`} open={isDebtModalOpen} onCancel={() => { if (!submittingPayment) setIsDebtModalOpen(false); }} width={900} footer={null}>
                 <Row gutter={24}>
                     <Col span={16}>
                         <Table
@@ -846,9 +847,21 @@ const SuppliersPage: React.FC = () => {
                             <Form.Item label="Ghi chú">
                                 <Input.TextArea rows={2} value={paymentNote} onChange={e => setPaymentNote(e.target.value)} />
                             </Form.Item>
-                            <Button type="primary" block icon={<DollarOutlined />} onClick={handleBulkPayment} disabled={selectedDebtPOs.length === 0}>
-                                Thanh Toán ({selectedDebtPOs.length})
-                            </Button>
+                            <Popconfirm
+                                title={`Xác nhận chi ${totalAllocated.toLocaleString("vi-VN")} ₫ cho ${allocationData.length} PO?`}
+                                description={allocationData.map(a => a.poCode || `#${a.po_id}`).join(", ")}
+                                disabled={submittingPayment || !allocationData.length || !cashAccountId}
+                                onConfirm={handleBulkPayment}
+                            >
+                                <Button
+                                    type="primary" block icon={<DollarOutlined />}
+                                    onClick={!allocationData.length || !cashAccountId ? handleBulkPayment : undefined}
+                                    disabled={submittingPayment || selectedDebtPOs.length === 0}
+                                    loading={submittingPayment}
+                                >
+                                    Thanh Toán ({selectedDebtPOs.length})
+                                </Button>
+                            </Popconfirm>
                         </Form>
                     </Col>
                 </Row>
