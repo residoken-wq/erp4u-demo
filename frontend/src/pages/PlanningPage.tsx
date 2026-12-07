@@ -59,6 +59,7 @@ const PlanningPage: React.FC = () => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [selectedPfo, setSelectedPfo] = useState<any>(null);
     const [pfoDetails, setPfoDetails] = useState<any>(null);
+    const [prodStatusRefreshKey, setProdStatusRefreshKey] = useState(0);
 
     // BTP Preview Modal State
     const [isBtpPreviewModalOpen, setIsBtpPreviewModalOpen] = useState(false);
@@ -91,6 +92,7 @@ const PlanningPage: React.FC = () => {
                 otif: 95
             });
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
+        setProdStatusRefreshKey((prev) => prev + 1);
         setLoading(false);
     };
 
@@ -515,6 +517,7 @@ const PlanningPage: React.FC = () => {
                             }
                         }}
                         onCreateProdOrder={canCreate ? handleOpenCreateProdOrderForPfo : undefined}
+                        prodStatusRefreshKey={prodStatusRefreshKey}
                     />
                 ) : (
                     <div style={{ textAlign: 'center', padding: 50 }}>Loading...</div>
