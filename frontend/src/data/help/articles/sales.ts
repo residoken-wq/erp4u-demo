@@ -816,10 +816,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
+        verifiedAt: { sha: 'bf85a0e', date: '2026-12-07' },
         evidence: [
             'frontend/src/utils/premiumGuards.ts:163',
             'frontend/src/components/sales/SalesDeliveries.tsx:127',
+            'frontend/src/components/sales/SalesDeliveries.tsx:2630',
+            'frontend/src/components/sales/SalesDeliveries.tsx:2640',
             'frontend/src/components/sales/SalesDeliveries.tsx:2700',
             "frontend/src/components/sales/SalesDeliveries.tsx:2839",
             "frontend/src/components/sales/SalesDeliveries.tsx:2840",
@@ -829,6 +831,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/SalesPage.tsx:177",
             "frontend/src/pages/SalesPage.tsx:358",
             "src/sales/sales.controller.ts:13",
+            "src/sales/sales.controller.ts:183",
             "frontend/src/components/SalesOrderDetail.tsx:2141",
             "frontend/src/components/sales/SalesDeliveries.tsx:348",
             "frontend/src/components/sales/SalesDeliveries.tsx:1910",
@@ -844,6 +847,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "src/sales/sales.controller.ts:173",
             "src/sales/sales.controller.ts:174",
             "src/sales/sales.service.ts:2008",
+            "src/sales/sales.service.ts:2685",
             "frontend/src/App.tsx:605",
             "frontend/src/components/sales/SalesDeliveries.tsx:316",
             "frontend/src/components/sales/SalesDeliveries.tsx:1848",
@@ -869,12 +873,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["Tạo phiếu giao hàng từ đơn bán","Đơn Hàng (SO)"],
         summary: "Chuẩn bị SO đã lưu, thông tin người nhận và số lượng cần giao.",
         estimatedReadTime: "4 phút",
-        updatedAt: "04/12/2026",
+        updatedAt: "07/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kinh doanh tạo phiếu giao (nháp hoặc chờ xuất), duyệt phiếu nháp thành chính thức và cập nhật thông tin giao nhận khi phiếu chưa xuất với SALES:create / SALES:update. Chỉ bộ phận Kho (tại /inventory) bấm xác nhận xuất kho mới chuyển phiếu sang đã xuất (SHIPPED), trừ tồn, giải phóng giữ kho và tự động cập nhật trạng thái đơn bán.",
+                description: "Kinh doanh tạo phiếu giao (nháp hoặc chờ xuất), duyệt phiếu nháp thành chính thức và cập nhật thông tin giao nhận khi phiếu chưa xuất với SALES:create / SALES:update (gửi email thông báo giao hàng cho khách cũng cần quyền SALES:update). Chỉ bộ phận Kho (tại /inventory) bấm xác nhận xuất kho mới chuyển phiếu sang đã xuất (SHIPPED), trừ tồn, giải phóng giữ kho và tự động cập nhật trạng thái đơn bán.",
             },
             // TODO(KH-014 screenshot): SAL-022-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
             {
@@ -890,6 +894,10 @@ export const SALES_ARTICLES: HelpTopic[] = [
                 title: "3. Lưu, bàn giao kho và lưu ý khóa phiếu",
                 description: "Xác nhận trong hộp thoại “Tạo Phiếu Xuất Kho” rồi kiểm tra phiếu trong danh sách giao hàng của đơn. Bàn giao phiếu chính thức cho Kho xác nhận xuất theo INV-019. Sau khi Kho xác nhận xuất, trạng thái đơn bán tự chuyển sang “Giao 1 phần” hoặc “Đã giao hàng” theo tổng số lượng đã xuất. Nếu gặp “Lỗi lưu phiếu xuất kho”, kiểm tra số lượng và tồn khả dụng. Nút “Gửi Zalo ZNS Thông báo giao hàng” trên phiếu cần gói MARKETING và quyền SALES:update. Khi nút bị mờ, rê chuột để xem lý do.",
                 warning: "Vì sao không xóa hoặc sửa được phiếu giao? Phiếu đã xuất kho (SHIPPED/COMPLETED) không thể xóa, không đổi trạng thái hay sửa danh sách/số lượng hàng (sai thì lập phiếu trả hàng theo quy trình kho). Khi đơn đã hủy (CANCELLED), chỉ xóa được phiếu nháp hoặc chờ xuất để dọn phiếu treo.",
+            },
+            {
+                title: "4. Gửi Email thông báo giao hàng",
+                description: "Trên dòng phiếu giao trong danh sách, mở menu ba chấm và chọn “Gửi Email thông báo khách”, sau đó xác nhận gửi. Thao tác này yêu cầu quyền SALES:update (thiếu quyền thì mục này không hiển thị) và cần quản trị viên cấu hình email trước khi gửi.",
             },
         ],
     },
