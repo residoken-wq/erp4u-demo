@@ -1,13 +1,15 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
     Card, Row, Col, List, Avatar, Input, Button, Badge, Tag, Space,
-    Statistic, Spin, Empty, message, Tooltip, Typography
+    Statistic, Spin, Empty, message, Tooltip, Typography, Alert
 } from 'antd';
 import {
     MessageOutlined, SendOutlined, SyncOutlined, UserOutlined,
     InboxOutlined, CheckCircleOutlined, ClockCircleOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
+import { getTikTokInboxPermissions } from '../utils/premiumGuards';
 
 const { Text, Paragraph } = Typography;
 const { Search } = Input;
@@ -56,23 +58,43 @@ const TikTokInboxPage: React.FC = () => {
     const [sending, setSending] = useState(false);
     const [searchText, setSearchText] = useState('');
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const { canView, canCreate, canUpdate } = usePermission('MARKETING');
+    const { canViewList, canSyncInbox, canSyncConversation, canReply } = getTikTokInboxPermissions({
+        canView,
+        canCreate,
+        canUpdate,
+    });
 
     const fetchConversations = async () => {
+        if (!canViewList) {
+            setConversations([]);
+            setStats(null);
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const [convRes, statsRes] = await Promise.all([
                 api.get('/tiktok/inbox/conversations'),
                 api.get('/tiktok/inbox/stats'),
             ]);
-            setConversations(convRes.data);
+            setConversations(Array.isArray(convRes.data) ? convRes.data : []);
             setStats(statsRes.data);
-        } catch (e) {
-            // Silently handle - might not have TikTok connected yet
+        } catch (e: any) {
+            if (e.response?.status === 403) {
+                message.error('Bạn không có quyền xem TikTok Inbox (yêu cầu MARKETING:view).');
+            } else if (e.response?.status === 402) {
+                message.warning('Tính năng TikTok Inbox yêu cầu kích hoạt gói MARKETING.');
+            }
         }
         setLoading(false);
     };
 
     const syncConversations = async () => {
+        if (!canSyncInbox) {
+            message.error('Cần quyền MARKETING:create để đồng bộ hội thoại TikTok.');
+            return;
+        }
         setSyncing(true);
         try {
             await api.post('/tiktok/inbox/sync');
@@ -85,18 +107,24 @@ const TikTokInboxPage: React.FC = () => {
     };
 
     const fetchMessages = async (conv: Conversation) => {
+        if (!canViewList) {
+            message.error('Cần quyền MARKETING:view để xem tin nhắn TikTok.');
+            return;
+        }
         setSelectedConv(conv);
         setMsgLoading(true);
         try {
-            // Sync first, then get local
-            await api.post(`/tiktok/inbox/conversations/${conv.id}/sync`);
+            // Sync first when user has update permission, then get local messages
+            if (canSyncConversation) {
+                await api.post(`/tiktok/inbox/conversations/${conv.id}/sync`);
+            }
             const res = await api.get(`/tiktok/inbox/conversations/${conv.id}/messages`);
-            setMessages(res.data);
+            setMessages(Array.isArray(res.data) ? res.data : []);
         } catch (e) {
             // Try local only
             try {
                 const res = await api.get(`/tiktok/inbox/conversations/${conv.id}/messages`);
-                setMessages(res.data);
+                setMessages(Array.isArray(res.data) ? res.data : []);
             } catch {
                 setMessages([]);
             }
@@ -105,6 +133,10 @@ const TikTokInboxPage: React.FC = () => {
     };
 
     const handleSendReply = async () => {
+        if (!canReply) {
+            message.error('Cần quyền MARKETING:create để trả lời tin nhắn TikTok.');
+            return;
+        }
         if (!replyText.trim() || !selectedConv) return;
         setSending(true);
         try {
@@ -114,7 +146,7 @@ const TikTokInboxPage: React.FC = () => {
             setReplyText('');
             // Refresh messages
             const res = await api.get(`/tiktok/inbox/conversations/${selectedConv.id}/messages`);
-            setMessages(res.data);
+            setMessages(Array.isArray(res.data) ? res.data : []);
             message.success('Đã gửi tin nhắn');
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Gửi thất bại');
@@ -124,7 +156,7 @@ const TikTokInboxPage: React.FC = () => {
 
     useEffect(() => {
         fetchConversations();
-    }, []);
+    }, [canViewList]);
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -151,6 +183,15 @@ const TikTokInboxPage: React.FC = () => {
 
     return (
         <div>
+            {!canViewList && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    message="Không đủ quyền xem TikTok Inbox"
+                    description="Bạn cần quyền MARKETING:view để tải danh sách hội thoại và tin nhắn TikTok."
+                />
+            )}
             {/* Stats Row */}
             <Row gutter={16} style={{ marginBottom: 16 }}>
                 <Col span={6}>
@@ -206,15 +247,18 @@ const TikTokInboxPage: React.FC = () => {
                             </Space>
                         }
                         extra={
-                            <Tooltip title="Đồng bộ từ TikTok Shop">
-                                <Button
-                                    icon={<SyncOutlined spin={syncing} />}
-                                    size="small"
-                                    onClick={syncConversations}
-                                    loading={syncing}
-                                >
-                                    Sync
-                                </Button>
+                            <Tooltip title={canSyncInbox ? 'Đồng bộ từ TikTok Shop' : 'Cần quyền MARKETING:create để đồng bộ hội thoại.'}>
+                                <span>
+                                    <Button
+                                        icon={<SyncOutlined spin={syncing} />}
+                                        size="small"
+                                        onClick={syncConversations}
+                                        loading={syncing}
+                                        disabled={!canSyncInbox}
+                                    >
+                                        Sync
+                                    </Button>
+                                </span>
                             </Tooltip>
                         }
                         style={{ height: '100%' }}
@@ -394,20 +438,26 @@ const TikTokInboxPage: React.FC = () => {
                                     <Input
                                         value={replyText}
                                         onChange={(e) => setReplyText(e.target.value)}
-                                        onPressEnter={handleSendReply}
-                                        placeholder="Nhập tin nhắn..."
-                                        disabled={sending}
+                                        onPressEnter={() => {
+                                            if (canReply) handleSendReply();
+                                        }}
+                                        placeholder={canReply ? 'Nhập tin nhắn...' : 'Chỉ xem (cần quyền MARKETING:create để trả lời)'}
+                                        disabled={sending || !canReply}
                                         style={{ borderRadius: 20 }}
                                     />
-                                    <Button
-                                        type="primary"
-                                        icon={<SendOutlined />}
-                                        onClick={handleSendReply}
-                                        loading={sending}
-                                        disabled={!replyText.trim()}
-                                        shape="circle"
-                                        style={{ backgroundColor: '#fe2c55', borderColor: '#fe2c55' }}
-                                    />
+                                    <Tooltip title={!canReply ? 'Cần quyền MARKETING:create để trả lời tin nhắn.' : undefined}>
+                                        <span>
+                                            <Button
+                                                type="primary"
+                                                icon={<SendOutlined />}
+                                                onClick={handleSendReply}
+                                                loading={sending}
+                                                disabled={!canReply || !replyText.trim()}
+                                                shape="circle"
+                                                style={canReply ? { backgroundColor: '#fe2c55', borderColor: '#fe2c55' } : undefined}
+                                            />
+                                        </span>
+                                    </Tooltip>
                                 </div>
                             </>
                         )}

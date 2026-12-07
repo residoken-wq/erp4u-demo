@@ -23,6 +23,9 @@ import SalesReturnListPanel from './sales/SalesReturnListPanel';
 import { canOrderCreateReturn, getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import { canFetchOrderZnsLog } from '../utils/premiumGuards';
 import { cleanComboDescription } from '../utils/productDescription';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { confirmDraft } from './copilot/draftApi';
@@ -70,7 +73,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [copySearchText, setCopySearchText] = useState<string>('');
     const [loadingQuotesList, setLoadingQuotesList] = useState(false);
 
-    // Zalo ZNS State & Permissions (requires SALES:update)
+    // Zalo ZNS State & Permissions (requires MARKETING package + SALES:view/update)
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const isMarketingEnabled = !entitlementsLoading && isEnabled(PackageKey.MARKETING);
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
     const canCreateProject = usePermission('PROJECTS', 'create');
@@ -78,6 +83,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const canUpdateFinance = usePermission('FINANCE', 'update');
     const canViewFinance = usePermission('FINANCE', 'view');
     const canViewSales = usePermission('SALES', 'view');
+    const canFetchZnsLog = canFetchOrderZnsLog({
+        open,
+        orderId: initialData?.id,
+        isClone: initialData?.isClone,
+        entitlementsLoading,
+        isMarketingEnabled: isEnabled(PackageKey.MARKETING),
+        canViewSales,
+    });
     const canSyncVatInvoices = canUpdateSales || canUpdateFinance;
     const canManageVatInvoices = canSyncVatInvoices && initialData?.status !== 'CANCELLED';
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
@@ -742,9 +755,6 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 // Fetch Revisions only if not clone
                 if (!initialData?.isClone && initialData?.id) {
                     fetchRevisions(initialData.id);
-                    api.get(`/zns/orders/${initialData.id}/latest-log`)
-                        .then(res => setLatestZnsLog(res.data))
-                        .catch(() => setLatestZnsLog(null));
                 }
 
                 const custId = initialData?.customer_id || initialData?.customer?.id;
@@ -830,6 +840,24 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setActiveTab('1');
         }
     }, [open, initialData, isQuotation]);
+
+    useEffect(() => {
+        if (!canFetchZnsLog || !initialData?.id) {
+            setLatestZnsLog(null);
+            return;
+        }
+        let active = true;
+        api.get(`/zns/orders/${initialData.id}/latest-log`)
+            .then(res => {
+                if (active) setLatestZnsLog(res.data);
+            })
+            .catch(() => {
+                if (active) setLatestZnsLog(null);
+            });
+        return () => {
+            active = false;
+        };
+    }, [canFetchZnsLog, initialData?.id]);
 
     const calculateTotal = (items: any[]) => {
         const subtotal = items.reduce((sum, item) => sum + (Number(item.total_price) || 0), 0);
@@ -1232,7 +1260,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                             Đã xác nhận · {confirmedOrder.confirmed_by_name} · {dayjs(confirmedOrder.confirmed_at).format('HH:mm DD/MM/YYYY')}
                         </Tag>
                     )}
-                    {latestZnsLog && (
+                    {isMarketingEnabled && latestZnsLog && (
                         latestZnsLog.status === 'SUCCESS' ? (
                             <Tooltip title={`ZNS Xác nhận đã gửi lúc ${dayjs(latestZnsLog.created_at).format('HH:mm DD/MM/YYYY')} đến ${latestZnsLog.phone} (Mã tin: ${latestZnsLog.msg_id || 'OK'})`}>
                                 <Tag color="blue" icon={<CheckCircleOutlined />} style={{ cursor: 'pointer' }}>
@@ -1274,7 +1302,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             { key: 'hist', label: 'Lịch sử', icon: <HistoryOutlined />, onClick: () => setRevisionModalOpen(true) },
                                             ...(canDeleteSales ? [                                            { key: 'del_q', label: <span style={{color: 'red'}}>Xóa Báo Giá</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => confirmDelete('quote', initialData.id) }] : [])
                                         ] : []),
-                                        ...(!isQuotation && initialData.status !== 'CANCELLED' ? [
+                                        ...(isMarketingEnabled && !isQuotation && initialData.status !== 'CANCELLED' ? [
                                             canUpdateSales ? {
                                                 key: 'zns_send',
                                                 label: 'Gửi ZNS Xác Nhận',
@@ -1340,7 +1368,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     <Button loading={confirmingOrder}>Xác nhận đơn</Button>
                                 </Popconfirm>
                             )}
-                            {(!isQuotation && initialData && initialData.status !== 'CANCELLED') && (
+                            {(isMarketingEnabled && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
                                 canUpdateSales ? (
                                     <Button
                                         size="middle"
@@ -2295,18 +2323,20 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             </Modal>
 
             {/* SEND ZNS MODAL */}
-            <SendZnsModal
-                open={sendZnsModalOpen}
-                onCancel={() => setSendZnsModalOpen(false)}
-                onSuccess={() => {
-                    if (initialData?.id) {
-                        api.get(`/zns/orders/${initialData.id}/latest-log`)
-                            .then(res => setLatestZnsLog(res.data))
-                            .catch(() => {});
-                    }
-                }}
-                order={initialData}
-            />
+            {isMarketingEnabled && (
+                <SendZnsModal
+                    open={sendZnsModalOpen}
+                    onCancel={() => setSendZnsModalOpen(false)}
+                    onSuccess={() => {
+                        if (canFetchZnsLog && initialData?.id) {
+                            api.get(`/zns/orders/${initialData.id}/latest-log`)
+                                .then(res => setLatestZnsLog(res.data))
+                                .catch(() => {});
+                        }
+                    }}
+                    order={initialData}
+                />
+            )}
             {/* MODAL TẠO HÓA ĐƠN NHÁP EASYINVOICE */}
             <Modal
                 title="Xác nhận thông tin & Chọn sản phẩm xuất hóa đơn"
