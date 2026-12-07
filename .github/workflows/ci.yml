@@ -96,6 +96,11 @@ jobs:
       - name: Validate Knowledge Hub Registry & Coverage
         run: node scripts/kh-validate.mjs
 
+      - name: Check & Test Knowledge Hub Internal Links
+        run: |
+          npm run kh:link-check
+          node --test scripts/__tests__/kh-link-check.test.mjs
+
       - name: Check Frontend API Routes
         run: npm run fe:route-check
 
