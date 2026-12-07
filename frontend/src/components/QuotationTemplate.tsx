@@ -60,8 +60,8 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                     <div style={{ background: '#f8fafc', padding: 15, borderRadius: 8, height: '100%', border: '1px solid #e2e8f0' }}>
                         <h4 style={{ marginTop: 0, color: '#1e3a8a', borderBottom: '1px solid #cbd5e1', paddingBottom: 5, textTransform: 'uppercase', fontFamily: "'Outfit', sans-serif" }}>BÊN BÁN</h4>
                         <p style={{ marginBottom: 5 }}><b>{bankInfo.companyName || 'CÔNG TY TNHH ERP4U'}</b></p>
-                        <p style={{ marginBottom: 5 }}>📍 Số 123 Đường Demo, Phường Demo, Quận 1, TP. Hồ Chí Minh</p>
-                        <p style={{ marginBottom: 5 }}>📞 1900-0000 - 0900000001</p>
+                        <p style={{ marginBottom: 5 }}>Địa chỉ: Số 123 Đường Demo, Phường Demo, Quận 1, TP. Hồ Chí Minh</p>
+                        <p style={{ marginBottom: 5 }}>Điện thoại: 1900-0000 - 0900000001</p>
                         {bankInfo.hasTaxCode && <p style={{ marginBottom: 5 }}><b>MST:</b> {bankInfo.taxCode}</p>}
                         <p style={{ marginBottom: 5 }}><b>Email:</b> {(data.assigned_to?.email || data.created_by?.email || data.sale_agent?.email || data.sale_email)?.trim() || 'support@example.com'}</p>
                         <p style={{ marginBottom: 0 }}><b>Sale Agent:</b> {data.assigned_to?.full_name || data.created_by?.full_name || data.created_by?.name || data.sale_agent?.name || data.sale_name || '...'} - {data.assigned_to?.phone || data.created_by?.phone || data.sale_agent?.phone || data.sale_phone || '...'}</p>
@@ -71,8 +71,8 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                     <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: 15, borderRadius: 8, height: '100%' }}>
                         <h4 style={{ marginTop: 0, color: '#1e3a8a', borderBottom: '1px solid #bfdbfe', paddingBottom: 5, textTransform: 'uppercase', fontFamily: "'Outfit', sans-serif" }}>BÊN MUA</h4>
                         <p style={{ marginBottom: 5, fontSize: 15 }}><b>{customerName}</b></p>
-                        <p style={{ marginBottom: 5 }}>📍 {data.vat_address || data.shipping_address || '...'}</p>
-                        <p style={{ marginBottom: 5 }}>📞 {data.customer?.phone || data.receiver_phone || '...'}</p>
+                        <p style={{ marginBottom: 5 }}>Địa chỉ: {data.vat_address || data.shipping_address || '...'}</p>
+                        <p style={{ marginBottom: 5 }}>Điện thoại: {data.customer?.phone || data.receiver_phone || '...'}</p>
                         <p style={{ marginBottom: 5 }}><b>MST:</b> {data.vat_tax_code || '...'}</p>
                         {data.contact_name && (
                             <p style={{ marginBottom: 5 }}><b>Người liên hệ:</b> {data.contact_name} {data.contact_phone ? `- ${data.contact_phone}` : ''}</p>
@@ -197,7 +197,7 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                     <div style={{ width: 300, textAlign: 'center', border: '1px solid #ddd', padding: 10, borderRadius: 8 }}>
                         {Number(data.deposit_amount) > 0 && (
                             <div style={{ background: '#f9f0ff', padding: 10, borderRadius: 8, border: '1px solid #d3adf7', textAlign: 'center', marginBottom: 10 }}>
-                                <div style={{ color: '#722ed1', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>💰 Cần đặt cọc ({data.deposit_percent || 0}%)</div>
+                                <div style={{ color: '#722ed1', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần đặt cọc ({data.deposit_percent || 0}%)</div>
                                 <div style={{ fontSize: 16, fontWeight: '700', color: '#531dab' }}>{Number(data.deposit_amount).toLocaleString()} ₫</div>
                             </div>
                         )}

@@ -52,7 +52,7 @@ export const DEFAULT_DELIVERY_NOTICE_TEMPLATES: DeliveryNoticeTemplate[] = [
         isDefault: true,
         content: `THÔNG BÁO GIAO HÀNG
 
-Hàng hóa của {CUSTOMER_NAME} đang được vận chuyển đến Trường, ERP4U gửi Anh/Chị thông tin để Trường mình theo dõi nhận hàng và thanh toán ạ.
+Hàng hóa của {CUSTOMER_NAME} đang trên đường giao. ERP4U gửi thông tin để Quý khách theo dõi, nhận hàng và thanh toán.
 
 1. Thông tin hàng hóa:
 {ITEMS_LIST}
@@ -72,7 +72,7 @@ Người liên hệ: {CONTACT_NAME} - {CONTACT_PHONE}
 Khi nhận hàng, anh/chị vui lòng kiểm đếm và ký nhận vào phiếu xuất kho, scan/chụp gửi xác nhận với ERP4U về việc nhận đủ hàng và làm cơ sở để ERP4U tiếp nhận hỗ trợ hàng hóa về sự cố (nếu có).
 Trong vòng 3 - 5 ngày kể từ ngày nhận hàng, Khách hàng kiểm tra toàn bộ sản phẩm (chất liệu, kích thước...) và phản hồi nếu có lỗi sản xuất để ERP4U tiếp nhận xử lý kịp thời.
 
-Cảm ơn Chị và Quý Trường đã tin tưởng và đồng hành cùng ERP4U.
+Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng ERP4U.
 Trân trọng,
 {SALE_NAME} - ERP4U
 Hotline: {HOTLINE}`
@@ -84,13 +84,13 @@ Hotline: {HOTLINE}`
         isDefault: false,
         content: `THÔNG BÁO GIAO HÀNG
 
-Hàng hóa của {CUSTOMER_NAME} đã sản xuất xong, ERP4U gửi Anh/Chị thông tin để Trường mình theo dõi sắp xếp thanh toán và nhận hàng ạ.
+Hàng hóa của {CUSTOMER_NAME} đã sản xuất xong. ERP4U gửi thông tin để Quý khách sắp xếp thanh toán và nhận hàng.
 
 1. Thông tin hàng hóa:
 {ITEMS_LIST}
 
 2. Thời gian & Địa chỉ giao hàng:
-- Thời gian dự kiến: {DELIVERY_DATE} (hoặc khi nhận được xác nhận của trường)
+- Thời gian dự kiến: {DELIVERY_DATE} (hoặc khi nhận được xác nhận của Quý khách)
 - Địa chỉ nhận hàng: {DELIVERY_ADDRESS}
 - Đơn vị vận chuyển / Chành xe: {SHIPPING_CARRIER_INFO}
 - Người liên hệ: {CONTACT_NAME} - {CONTACT_PHONE}
@@ -99,7 +99,7 @@ Hàng hóa của {CUSTOMER_NAME} đã sản xuất xong, ERP4U gửi Anh/Chị t
 - Giá trị đơn hàng: {ORDER_TOTAL} đ
 - Đã tạm ứng: {PAID_AMOUNT} đ
 - Số tiền còn lại: {REMAINING_AMOUNT} đ
-👉 Hình thức: Thanh toán chuyển khoản trước khi giao hàng / gửi chành xe.
+- Hình thức: Thanh toán chuyển khoản trước khi giao hàng / gửi chành xe.
 - Thông tin chuyển khoản: {BANK_INFO}
 - Nội dung CK: {ORDER_CODE}
 
@@ -107,7 +107,7 @@ Hàng hóa của {CUSTOMER_NAME} đã sản xuất xong, ERP4U gửi Anh/Chị t
 Khi nhận hàng, anh/chị vui lòng kiểm đếm ký nhận số lượng vào phiếu xuất kho, đây là xác nhận về việc nhận đủ hàng và làm cơ sở để ERP4U tiếp nhận hỗ trợ hàng hóa về sự cố (lỗi sản xuất nếu có).
 Trong vòng 3 - 5 ngày kể từ ngày nhận hàng, Quý khách kiểm tra hàng hóa, nếu có lỗi sản xuất vui lòng phản hồi trong khoảng thời gian này để ERP4U tiếp nhận xử lý.
 
-Cảm ơn Chị và Quý Trường đã tin tưởng và đồng hành cùng ERP4U.
+Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng ERP4U.
 Trân trọng,
 {SALE_NAME} - ERP4U
 Hotline: {HOTLINE}`
@@ -117,7 +117,7 @@ Hotline: {HOTLINE}`
         name: 'Mẫu 3: Giao Hàng Từng Phần / Đợt (Có hẹn giao bù)',
         type: 'PARTIAL_DELIVERY',
         isDefault: false,
-        content: `📦 THÔNG BÁO GIAO HÀNG – ERP4U
+        content: `THÔNG BÁO GIAO HÀNG – ERP4U
 
 Theo trao đổi, thống nhất về việc giao nhận hàng và thanh toán, Em gửi thông tin giao hàng đợt này để mình sắp xếp nhân sự phụ trách nhận hàng ạ.
 Ngày giao hàng: {DELIVERY_DATE}
@@ -135,7 +135,7 @@ Người nhận: {CONTACT_NAME} - {CONTACT_PHONE}
 - Giá trị đơn hàng: {ORDER_TOTAL} đ
 - Đã tạm ứng: {PAID_AMOUNT} đ
 - Số tiền hàng còn lại: {REMAINING_AMOUNT} đ
-👉 Thanh toán khi nhận hàng đợt này: {REMAINING_AMOUNT} đ
+- Thanh toán khi nhận hàng đợt này: {REMAINING_AMOUNT} đ
 
 4. Lưu ý khi nhận hàng:
 - Anh/Chị vui lòng kiểm đếm & ký nhận trên Phiếu xuất kho.
@@ -144,7 +144,7 @@ Người nhận: {CONTACT_NAME} - {CONTACT_PHONE}
 5. Kiểm tra sản phẩm:
 Trong vòng 3–5 ngày sau khi nhận hàng, Anh/Chị vui lòng kiểm tra toàn bộ sản phẩm (chất liệu, kích thước...) và phản hồi nếu có lỗi sản xuất để ERP4U hỗ trợ kịp thời.
 
-Cảm ơn Chị và Quý Trường đã tin tưởng và đồng hành cùng ERP4U.
+Cảm ơn Anh/Chị và Quý khách đã tin tưởng và đồng hành cùng ERP4U.
 Trân trọng,
 {SALE_NAME} - ERP4U
 Hotline: {HOTLINE}`
@@ -155,9 +155,9 @@ Hotline: {HOTLINE}`
         type: 'QUICK_ZALO',
         isDefault: false,
         content: `Dạ em chào Anh/Chị {CONTACT_NAME} - {CUSTOMER_NAME},
-Hàng hóa của Trường mình đã sản xuất xong. ERP4U gửi thông tin giao hàng để Trường theo dõi và nhận hàng nhé:
+Hàng hóa của Quý khách đã sản xuất xong. ERP4U gửi thông tin để Anh/Chị theo dõi và nhận hàng nhé:
 
-📦 Đơn hàng: {ORDER_CODE} | Phiếu XK: {DELIVERY_CODE}
+- Đơn hàng: {ORDER_CODE} | Phiếu XK: {DELIVERY_CODE}
 - Ngày giao: {DELIVERY_DATE}
 - Hàng hóa giao đợt này:
 {ITEMS_LIST}
@@ -168,7 +168,7 @@ Hàng hóa của Trường mình đã sản xuất xong. ERP4U gửi thông tin 
 - Tiền hàng còn lại: {REMAINING_AMOUNT} đ ({PAYMENT_METHOD})
 
 Anh/Chị vui lòng kiểm đếm, ký nhận vào Phiếu xuất kho và phản hồi lại giúp ERP4U nếu có bất kỳ vấn đề gì trong vòng 3-5 ngày nhé ạ.
-Cảm ơn Quý Trường đã luôn đồng hành cùng ERP4U!
+Cảm ơn Quý khách đã luôn đồng hành cùng ERP4U!
 Hotline hỗ trợ: {HOTLINE}`
     }
 ];
@@ -206,10 +206,10 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
         products = []
     } = params;
 
-    const customerName = order.customer?.name || order.customer_name || 'Quý Trường';
+    const customerName = order.customer?.name || order.customer_name || 'Quý khách';
     const contactName = shipContactName || delivery.contact_name || order.receiver_name || order.contact_name || 'Anh/Chị';
     const contactPhone = shipContactPhone || delivery.contact_phone || order.receiver_phone || order.contact_phone || '';
-    const address = shipAddress || delivery.delivery_address || order.shipping_address || order.customer?.address || 'Tại trường';
+    const address = shipAddress || delivery.delivery_address || order.shipping_address || order.customer?.address || 'Theo địa chỉ đã thống nhất';
     const deliveryDateStr = shipDate 
         ? dayjs(shipDate).format('DD/MM/YYYY') 
         : (delivery.delivery_date ? dayjs(delivery.delivery_date).format('DD/MM/YYYY') : dayjs().format('DD/MM/YYYY'));
@@ -234,7 +234,7 @@ export function formatDeliveryNotice(templateContent: string, params: FormatNoti
 
             if (orderedQty > shipQty) {
                 const diff = orderedQty - shipQty;
-                backlogNotes.push(`➡️ Chênh lệch ${diff} ${unit} "${itemName}" sẽ được giao bổ sung vào đợt sau.`);
+                backlogNotes.push(`- Chênh lệch ${diff} ${unit} "${itemName}" sẽ được giao bổ sung vào đợt sau.`);
             }
         });
     } else if (order.items && order.items.length > 0) {
