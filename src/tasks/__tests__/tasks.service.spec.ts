@@ -1,0 +1,326 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { TasksService } from '../tasks.service';
+import { Task, TaskStatus } from '../task.entity';
+import { TaskTimeLog } from '../task-time-log.entity';
+import { NotificationsService } from '../../notifications/notifications.service';
+import { PermissionCacheService } from '../../auth/permission-cache.service';
+import { TENANT_REGISTRY } from '../../common/tenancy/tenant-registry.interface';
+import { TenantContext } from '../../common/tenancy/tenant-context';
+
+describe('TasksService (Unit Tests / TEST-COV5)', () => {
+  let tasks: any[];
+  let timeLogs: any[];
+  let nextTaskId: number;
+  let nextLogId: number;
+  let mockTaskRepo: any;
+  let mockTimeLogRepo: any;
+  let mockNotifications: any;
+  let mockPermCache: any;
+  let mockQueryBuilder: any;
+
+  async function createService(options?: { withTenantRegistry?: any; withPermCache?: boolean }) {
+    const providers: any[] = [
+      TasksService,
+      { provide: getRepositoryToken(Task), useValue: mockTaskRepo },
+      { provide: getRepositoryToken(TaskTimeLog), useValue: mockTimeLogRepo },
+      { provide: NotificationsService, useValue: mockNotifications },
+    ];
+    if (options?.withPermCache !== false) {
+      providers.push({ provide: PermissionCacheService, useValue: mockPermCache });
+    }
+    if (options?.withTenantRegistry) {
+      providers.push({ provide: TENANT_REGISTRY, useValue: options.withTenantRegistry });
+    }
+
+    const module: TestingModule = await Test.createTestingModule({ providers }).compile();
+    return module.get<TasksService>(TasksService);
+  }
+
+  beforeEach(() => {
+    tasks = [];
+    timeLogs = [];
+    nextTaskId = 1;
+    nextLogId = 1;
+
+    mockQueryBuilder = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getMany: jest.fn(async () => [...tasks]),
+    };
+
+    mockTaskRepo = {
+      createQueryBuilder: jest.fn(() => mockQueryBuilder),
+      create: jest.fn((data: any) => ({ ...data })),
+      save: jest.fn(async (entity: any) => {
+        const saved = { ...entity, id: entity.id || nextTaskId++ };
+        tasks.push(saved);
+        return saved;
+      }),
+      findOne: jest.fn(async ({ where }: any) => {
+        const found = tasks.find((t) => t.id === where?.id);
+        return found ? { ...found } : null;
+      }),
+      find: jest.fn(async () => [...tasks]),
+      update: jest.fn(async (id: number, partial: any) => {
+        const idx = tasks.findIndex((t) => t.id === id);
+        if (idx >= 0) tasks[idx] = { ...tasks[idx], ...partial };
+        return { affected: idx >= 0 ? 1 : 0 };
+      }),
+      delete: jest.fn(async (id: number) => {
+        tasks = tasks.filter((t) => t.id !== id);
+        return { affected: 1 };
+      }),
+    };
+
+    mockTimeLogRepo = {
+      create: jest.fn((data: any) => ({ ...data })),
+      save: jest.fn(async (entity: any) => {
+        if (!entity.id) {
+          const saved = { ...entity, id: nextLogId++ };
+          timeLogs.push(saved);
+          return saved;
+        }
+        const idx = timeLogs.findIndex((l) => l.id === entity.id);
+        if (idx >= 0) timeLogs[idx] = { ...timeLogs[idx], ...entity };
+        return entity;
+      }),
+      findOne: jest.fn(async ({ where }: any) => {
+        const found = timeLogs.find(
+          (l) => l.task_id === where?.task_id && l.user_id === where?.user_id && !l.end_time,
+        );
+        return found ? { ...found } : null;
+      }),
+      find: jest.fn(async ({ where }: any) => timeLogs.filter((l) => l.task_id === where?.task_id)),
+    };
+
+    mockNotifications = {
+      create: jest.fn(async (payload: any) => payload),
+    };
+
+    mockPermCache = {
+      hasAny: jest.fn(async (groupId: number, perms: { module: string; action: string }[]) => {
+        if (groupId === 99) return true; // Admin group has all PROJECTS permissions
+        if (groupId === 2) return perms.some((p) => p.action === 'view');
+        return false;
+      }),
+    };
+  });
+
+  describe('findAll & visibility scoping', () => {
+    it('restricts query to creator/assignee when user lacks PROJECTS:view and applies filters', async () => {
+      const service = await createService();
+      await service.findAll(
+        { assignee_id: 12, status_not: TaskStatus.DONE, limit: 20 },
+        { id: 5, groupId: 1 },
+      );
+
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        '(task.creator_id = :userId OR task.assignee_id = :userId)',
+        { userId: 5 },
+      );
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+        '(task.assignee_id = :assignee_id OR task.creator_id = :assignee_id)',
+        { assignee_id: 12 },
+      );
+      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith('task.status != :status_not', {
+        status_not: TaskStatus.DONE,
+      });
+      expect(mockQueryBuilder.take).toHaveBeenCalledWith(20);
+    });
+
+    it('skips creator/assignee scoping when user has PROJECTS:view', async () => {
+      const service = await createService();
+      await service.findAll(undefined, { userId: 1, group_id: 2 });
+
+      expect(mockQueryBuilder.andWhere).not.toHaveBeenCalledWith(
+        '(task.creator_id = :userId OR task.assignee_id = :userId)',
+        expect.anything(),
+      );
+    });
+  });
+
+  describe('create, update & notifications', () => {
+    it('sanitizes fields on create, sets creator_id, and notifies assignee only when different from creator', async () => {
+      const service = await createService();
+
+      const selfTask = await service.create(
+        { title: 'Viec Test 01', assignee_id: 10, creator_id: 999, unauthorized_field: 'x' },
+        { id: 10 },
+      );
+      expect(selfTask.creator_id).toBe(10);
+      expect((selfTask as any).unauthorized_field).toBeUndefined();
+      expect(mockNotifications.create).not.toHaveBeenCalled();
+
+      const assignedTask = await service.create(
+        { title: 'Viec Test 02', assignee_id: 20 },
+        { userId: 10 },
+      );
+      expect(assignedTask.creator_id).toBe(10);
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: 20,
+          type: 'INFO',
+        }),
+      );
+    });
+
+    it('throws NotFoundException or ForbiddenException on invalid update targets/actors', async () => {
+      const service = await createService();
+      await expect(service.update(404, { title: 'X' }, { id: 1 })).rejects.toThrow(NotFoundException);
+
+      tasks.push({ id: 1, title: 'Viec Test', creator_id: 10, assignee_id: 20, status: TaskStatus.TODO });
+      await expect(
+        service.update(1, { status: TaskStatus.IN_PROGRESS }, { id: 30, groupId: 1 }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('allows creator, assignee, or PROJECTS:update admin and sends reassignment + status notifications', async () => {
+      const service = await createService();
+      tasks.push({
+        id: 1,
+        title: 'Kiem tra mau Test 01',
+        creator_id: 10,
+        assignee_id: 20,
+        status: TaskStatus.TODO,
+      });
+
+      // Assignee transitions to DONE and reassigns to user 25
+      const updated = await service.update(
+        1,
+        { status: TaskStatus.DONE, assignee_id: 25, creator_id: 999 },
+        { id: 20, groupId: 1 },
+      );
+
+      expect(updated?.status).toBe(TaskStatus.DONE);
+      expect(updated?.creator_id).toBe(10);
+      // 1 assignment notification to 25 + 1 status notification to creator 10 + 1 status notification to assignee 25
+      expect(mockNotifications.create).toHaveBeenCalledTimes(3);
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 25, title: '📋 Bạn được giao việc mới' }),
+      );
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 10, type: 'SUCCESS' }),
+      );
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: 25, type: 'SUCCESS' }),
+      );
+
+      // Admin with PROJECTS:update can update unrelated task with custom status fallback
+      mockNotifications.create.mockClear();
+      await service.update(1, { status: 'CUSTOM_HOLD' }, { id: 99, groupId: 99 });
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'INFO',
+          message: expect.stringContaining('CUSTOM_HOLD'),
+        }),
+      );
+    });
+  });
+
+  describe('remove', () => {
+    it('enforces creator or PROJECTS:delete permission and blocks assignee from deleting', async () => {
+      const service = await createService();
+      await expect(service.remove(404, { id: 1 })).rejects.toThrow(NotFoundException);
+
+      tasks.push({ id: 1, title: 'Task A', creator_id: 10, assignee_id: 20 });
+      await expect(service.remove(1, { id: 20, groupId: 1 })).rejects.toThrow(ForbiddenException);
+
+      await service.remove(1, { id: 10, groupId: 1 });
+      expect(tasks).toHaveLength(0);
+
+      tasks.push({ id: 2, title: 'Task B', creator_id: 10, assignee_id: 20 });
+      await service.remove(2, { id: 99, groupId: 99 });
+      expect(tasks).toHaveLength(0);
+    });
+  });
+
+  describe('startTimer, stopTimer, getTaskLogs', () => {
+    it('validates NotFound and Forbidden across timer and log methods', async () => {
+      const service = await createService();
+      await expect(service.startTimer(999, 10)).rejects.toThrow(NotFoundException);
+      await expect(service.stopTimer(999, 10)).rejects.toThrow(NotFoundException);
+      await expect(service.getTaskLogs(999, 10)).rejects.toThrow(NotFoundException);
+
+      tasks.push({ id: 1, title: 'Timer Task', creator_id: 10, assignee_id: 20 });
+      await expect(service.startTimer(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
+      await expect(service.stopTimer(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
+      await expect(service.getTaskLogs(1, { id: 30, groupId: 1 })).rejects.toThrow(ForbiddenException);
+    });
+
+    it('starts idempotently, stops running timer with duration, and lists logs', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, title: 'Timer Task', creator_id: 10, assignee_id: 20 });
+
+      expect(await service.stopTimer(1, 20)).toBeNull();
+
+      const started = await service.startTimer(1, 20);
+      expect(started.user_id).toBe(20);
+
+      // Starting again returns existing running log without creating duplicate
+      const startedAgain = await service.startTimer(1, { id: 20 });
+      expect(startedAgain.id).toBe(started.id);
+      expect(timeLogs).toHaveLength(1);
+
+      // Set start_time 120s in past to assert duration calculation
+      timeLogs[0].start_time = new Date(Date.now() - 120_000);
+      const stopped = await service.stopTimer(1, 20, 'Hoan thanh test');
+      expect(stopped?.duration_seconds).toBeGreaterThanOrEqual(119);
+      expect(stopped?.description).toBe('Hoan thanh test');
+
+      const logs = await service.getTaskLogs(1, { id: 10, groupId: 1 });
+      expect(logs).toHaveLength(1);
+    });
+  });
+
+  describe('checkDeadlines cron', () => {
+    it('notifies assigned due tasks using default tenant when no registry is provided', async () => {
+      const service = await createService();
+      tasks.push(
+        { id: 1, title: 'Deadline Task', assignee: { id: 20 }, is_reminded: false },
+        { id: 2, title: 'Unassigned Task', assignee: null, is_reminded: false },
+      );
+
+      await service.checkDeadlines();
+
+      expect(mockNotifications.create).toHaveBeenCalledTimes(1);
+      expect(mockNotifications.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: 20,
+          type: 'WARNING',
+        }),
+      );
+      expect(mockTaskRepo.update).toHaveBeenCalledWith(1, { is_reminded: true });
+      expect(mockTaskRepo.update).not.toHaveBeenCalledWith(2, expect.anything());
+    });
+
+    it('iterates tenants from TenantRegistry and isolates errors per tenant', async () => {
+      const seenTenants: string[] = [];
+      const mockRegistry = {
+        list: jest.fn(async () => [
+          { tenantId: 'tenant_a', schema: 'tenant_a' },
+          { tenantId: 'tenant_b', schema: 'tenant_b' },
+        ]),
+      };
+      mockTaskRepo.find
+        .mockImplementationOnce(async () => {
+          seenTenants.push(TenantContext.current().tenantId);
+          throw new Error('DB error in tenant_a');
+        })
+        .mockImplementationOnce(async () => {
+          seenTenants.push(TenantContext.current().tenantId);
+          return [{ id: 5, title: 'Task Tenant B', assignee: { id: 50 }, is_reminded: false }];
+        });
+
+      const service = await createService({ withTenantRegistry: mockRegistry });
+      await expect(service.checkDeadlines()).resolves.toBeUndefined();
+
+      expect(seenTenants).toEqual(['tenant_a', 'tenant_b']);
+      expect(mockNotifications.create).toHaveBeenCalledTimes(1);
+      expect(mockTaskRepo.update).toHaveBeenCalledWith(5, { is_reminded: true });
+    });
+  });
+});
