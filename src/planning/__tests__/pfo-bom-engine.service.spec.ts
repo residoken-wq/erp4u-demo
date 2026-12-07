@@ -222,10 +222,7 @@ describe('PfoBomEngineService', () => {
             });
         });
 
-        // BUG: PfoBomEngineService.calculateMaterialRequirements (pfo-bom-engine.service.ts:217-222)
-        // omits `price` when calling `materialMap.set(d.id, ...)`, so line 355 `(data as any).price`
-        // evaluates to undefined and sets fallback `unit_price` to 0 instead of 45000 / 15000.
-        it.skip('assigns fallback default unit prices when BOMs and DB materials are empty', async () => {
+        it('assigns fallback default unit prices when BOMs and DB materials are empty', async () => {
             pfoRepo.findOne.mockResolvedValue({
                 id: 3,
                 code: 'PFO-03',
