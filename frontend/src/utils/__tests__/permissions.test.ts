@@ -1,6 +1,15 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { canAccessRbacLog, hasAnyPermission, hasPermission, isSystemAdmin } from '../permissions.ts';
+import {
+    canAccessDeliveries,
+    canAccessMaterials,
+    canAccessRbacLog,
+    canAccessSuppliers,
+    getInventoryMenuAccess,
+    hasAnyPermission,
+    hasPermission,
+    isSystemAdmin,
+} from '../permissions.ts';
 
 describe('permissions helper unit tests', () => {
     test('user named "admin" without permissions returns false', () => {
@@ -124,5 +133,128 @@ describe('permissions helper unit tests', () => {
         assert.strictEqual(canAccessRbacLog(systemOnlyUser), true);
         assert.strictEqual(canAccessRbacLog(usersOnlyUser), false);
         assert.strictEqual(canAccessRbacLog(null), false);
+    });
+
+    test('Kho hàng & NCC menu/route helpers grant OR access for Mua hàng, Kinh doanh, Kế toán', () => {
+        const purchasingUser = {
+            id: 30,
+            username: 'purchasing_staff',
+            permissions: [
+                { module_code: 'PURCHASE', can_view: true, can_create: true, can_update: true, can_delete: true },
+                { module_code: 'PRODUCT', can_view: true },
+            ],
+        };
+        const salesUser = {
+            id: 31,
+            username: 'sales_staff',
+            permissions: [{ module_code: 'SALES', can_view: true, can_create: true }],
+        };
+        const accountantUser = {
+            id: 32,
+            username: 'accountant',
+            permissions: [
+                { module_code: 'FINANCE', can_view: true, can_create: true },
+                { module_code: 'SALES', can_view: true },
+                { module_code: 'PURCHASE', can_view: true },
+            ],
+        };
+        const financeOnlyUser = {
+            id: 33,
+            username: 'finance_only',
+            permissions: [{ module_code: 'FINANCE', can_view: true, can_create: true }],
+        };
+        const inventoryUser = {
+            id: 34,
+            username: 'inventory_staff',
+            permissions: [{ module_code: 'INVENTORY', can_view: true }],
+        };
+        const hrUser = {
+            id: 35,
+            username: 'hr_staff',
+            permissions: [{ module_code: 'HR', can_view: true }],
+        };
+
+        // Mua hàng: /materials & /suppliers allowed, /inventory/deliveries & other inventory hidden
+        assert.strictEqual(canAccessMaterials(purchasingUser), true);
+        assert.strictEqual(canAccessSuppliers(purchasingUser), true);
+        assert.strictEqual(canAccessDeliveries(purchasingUser), false);
+        assert.deepStrictEqual(getInventoryMenuAccess(purchasingUser), {
+            materials: true,
+            suppliers: true,
+            deliveries: false,
+            otherInventoryItems: false,
+            showSection: true,
+        });
+
+        // Kinh doanh: /inventory/deliveries allowed, /materials & /suppliers & other inventory hidden
+        assert.strictEqual(canAccessMaterials(salesUser), false);
+        assert.strictEqual(canAccessSuppliers(salesUser), false);
+        assert.strictEqual(canAccessDeliveries(salesUser), true);
+        assert.deepStrictEqual(getInventoryMenuAccess(salesUser), {
+            materials: false,
+            suppliers: false,
+            deliveries: true,
+            otherInventoryItems: false,
+            showSection: true,
+        });
+
+        // Kế toán (FINANCE + SALES:view + PURCHASE:view): /materials, /suppliers, /inventory/deliveries allowed
+        assert.deepStrictEqual(getInventoryMenuAccess(accountantUser), {
+            materials: true,
+            suppliers: true,
+            deliveries: true,
+            otherInventoryItems: false,
+            showSection: true,
+        });
+
+        // FINANCE-only user without PURCHASE:view or SALES:view must not see /suppliers (GET /suppliers @AnyPerm has INVENTORY|PURCHASE)
+        assert.strictEqual(canAccessSuppliers(financeOnlyUser), false);
+        assert.deepStrictEqual(getInventoryMenuAccess(financeOnlyUser), {
+            materials: false,
+            suppliers: false,
+            deliveries: false,
+            otherInventoryItems: false,
+            showSection: false,
+        });
+
+        // Kho: all items allowed
+        assert.deepStrictEqual(getInventoryMenuAccess(inventoryUser), {
+            materials: true,
+            suppliers: true,
+            deliveries: true,
+            otherInventoryItems: true,
+            showSection: true,
+        });
+
+        // HR: section hidden
+        assert.deepStrictEqual(getInventoryMenuAccess(hrUser), {
+            materials: false,
+            suppliers: false,
+            deliveries: false,
+            otherInventoryItems: false,
+            showSection: false,
+        });
+
+        // Package/route gating: section hidden if all permitted routes are disabled
+        assert.deepStrictEqual(
+            getInventoryMenuAccess(purchasingUser, (path) => path === '/suppliers'),
+            {
+                materials: false,
+                suppliers: true,
+                deliveries: false,
+                otherInventoryItems: false,
+                showSection: true,
+            },
+        );
+        assert.deepStrictEqual(
+            getInventoryMenuAccess(purchasingUser, () => false),
+            {
+                materials: false,
+                suppliers: false,
+                deliveries: false,
+                otherInventoryItems: false,
+                showSection: false,
+            },
+        );
     });
 });
