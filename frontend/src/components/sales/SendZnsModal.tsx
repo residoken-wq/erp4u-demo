@@ -3,6 +3,9 @@ import { Modal, Input, Button, message, Alert, Card, Tag, Space, Spin, Radio } f
 import { SendOutlined, CheckCircleOutlined, CloseCircleOutlined, MessageOutlined, LinkOutlined, PhoneOutlined, UserOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
+import { canFetchOrderZnsLog, canSendOrderZns } from '../../utils/premiumGuards';
 import dayjs from 'dayjs';
 
 interface Props {
@@ -20,8 +23,23 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
   const [fetchingLog, setFetchingLog] = useState(false);
   const [resultMessage, setResultMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // RBAC: POST /zns/orders/:id/send-confirmation requires SALES:update
+  // RBAC & Package: GET /zns/orders/:id/latest-log requires MARKETING + SALES:view; POST send requires MARKETING + SALES:update
+  const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+  const isMarketingEnabled = !entitlementsLoading && isEnabled(PackageKey.MARKETING);
+  const canViewSales = usePermission('SALES', 'view');
   const canUpdateSales = usePermission('SALES', 'update');
+  const canFetchZnsLog = canFetchOrderZnsLog({
+    open,
+    orderId: order?.id,
+    entitlementsLoading,
+    isMarketingEnabled: isEnabled(PackageKey.MARKETING),
+    canViewSales,
+  });
+  const canSendZns = canSendOrderZns({
+    entitlementsLoading,
+    isMarketingEnabled: isEnabled(PackageKey.MARKETING),
+    canUpdateSales,
+  });
 
   useEffect(() => {
     if (open && order) {
@@ -31,17 +49,38 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
       setPhone(defaultPhone);
       setRecipientName(defaultName);
       setResultMessage(null);
-
-      // Fetch latest ZNS log for this order
-      setFetchingLog(true);
-      api.get(`/zns/orders/${order.id}/latest-log`)
-        .then(res => setLatestLog(res.data))
-        .catch(() => setLatestLog(null))
-        .finally(() => setFetchingLog(false));
     }
   }, [open, order]);
 
+  useEffect(() => {
+    if (!canFetchZnsLog || !order?.id) {
+      setLatestLog(null);
+      setFetchingLog(false);
+      return;
+    }
+
+    let active = true;
+    setFetchingLog(true);
+    api.get(`/zns/orders/${order.id}/latest-log`)
+      .then(res => {
+        if (active) setLatestLog(res.data);
+      })
+      .catch(() => {
+        if (active) setLatestLog(null);
+      })
+      .finally(() => {
+        if (active) setFetchingLog(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canFetchZnsLog, order?.id]);
+
   const handleSend = async () => {
+    if (!isMarketingEnabled) {
+      message.warning('Gói Marketing & Omnichannel chưa được kích hoạt.');
+      return;
+    }
     if (!canUpdateSales) {
       message.error('Cần quyền SALES:update để gửi ZNS');
       return;
@@ -118,16 +157,29 @@ export const SendZnsModal: React.FC<Props> = ({ open, onCancel, onSuccess, order
           type="primary"
           icon={<SendOutlined />}
           loading={loading}
-          disabled={!canUpdateSales}
-          title={!canUpdateSales ? "Cần quyền SALES:update để gửi tin ZNS." : undefined}
+          disabled={!canSendZns}
+          title={
+            !isMarketingEnabled
+              ? 'Gói Marketing & Omnichannel chưa được kích hoạt.'
+              : (!canUpdateSales ? 'Cần quyền SALES:update để gửi tin ZNS.' : undefined)
+          }
           onClick={handleSend}
-          style={canUpdateSales ? { background: '#0068ff', borderColor: '#0068ff' } : undefined}
+          style={canSendZns ? { background: '#0068ff', borderColor: '#0068ff' } : undefined}
         >
           Xác Nhận & Gửi ZNS
         </Button>,
       ]}
     >
-      {!canUpdateSales && (
+      {!entitlementsLoading && !isEnabled(PackageKey.MARKETING) && (
+        <Alert
+          style={{ marginBottom: 16 }}
+          type="warning"
+          showIcon
+          message="Gói Marketing & Omnichannel chưa được kích hoạt"
+          description="Tính năng xem lịch sử và gửi tin Zalo ZNS yêu cầu kích hoạt gói MARKETING."
+        />
+      )}
+      {isMarketingEnabled && !canUpdateSales && (
         <Alert
           style={{ marginBottom: 16 }}
           type="warning"

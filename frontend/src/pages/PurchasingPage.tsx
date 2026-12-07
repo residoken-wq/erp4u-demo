@@ -5,6 +5,9 @@ import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import { canFetchProductDesignMarkers } from '../utils/premiumGuards';
 import OutsourcingMaterialIssueModal from '../components/purchasing/OutsourcingMaterialIssueModal';
 import POPayments from '../components/purchasing/POPayments';
 import POBtpTab from '../components/purchasing/POBtpTab';
@@ -35,6 +38,12 @@ const PurchasingPage: React.FC = () => {
     const { canCreate: canCreateInventory, canView: canViewInventory } = usePermission('INVENTORY');
     // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
     const { canView: canViewDesign } = usePermission('PRODUCT');
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const canFetchDesignMarkers = canFetchProductDesignMarkers({
+        entitlementsLoading,
+        isDesignEnabled: isEnabled(PackageKey.DESIGN),
+        canViewDesign,
+    });
 
     const [isAiDraftModalOpen, setIsAiDraftModalOpen] = useState(false);
     const [aiDraftData, setAiDraftData] = useState<any>(null);
@@ -132,10 +141,15 @@ const PurchasingPage: React.FC = () => {
         api.get(`/lookups/suppliers`).then(res => setSuppliers(res.data)).catch(console.error);
         api.get(`/lookups/projects`).then(res => setProjects(res.data)).catch(console.error);
         api.get(`/system/company`).then(res => setCompanyConfig(res.data)).catch(console.error);
-        if (canViewDesign) {
-            api.get(`/designs/print-designs`).then(res => setPrintDesigns(res.data)).catch(() => ({ data: [] }));
+    }, []);
+
+    useEffect(() => {
+        if (!canFetchDesignMarkers) {
+            setPrintDesigns([]);
+            return;
         }
-    }, [canViewDesign]);
+        api.get(`/designs/print-designs`).then(res => setPrintDesigns(res.data)).catch(() => ({ data: [] }));
+    }, [canFetchDesignMarkers]);
 
     const handleStatusChange = async (id: number, status: string) => {
         if (!canUpdate) return;
@@ -2021,7 +2035,7 @@ const PurchasingPage: React.FC = () => {
                                                     style={{ width: '100%', minWidth: 400 }}
                                                     value={r.print_design_id || r.print_design?.id}
                                                     onDropdownVisibleChange={(open) => {
-                                                        if (open && canViewDesign) {
+                                                        if (open && canFetchDesignMarkers) {
                                                             api.get(`/designs/print-designs`).then(res => setPrintDesigns(res.data)).catch(() => ({ data: [] }));
                                                         }
                                                     }}

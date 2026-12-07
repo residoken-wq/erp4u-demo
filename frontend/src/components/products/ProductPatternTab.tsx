@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Form, Input, InputNumber, Button, Table, Row, Col, Card, Upload, message, Divider, Space, Typography, Modal, List } from 'antd';
+import { Form, Input, InputNumber, Button, Table, Row, Col, Card, Upload, message, Divider, Space, Typography, Modal, List, Alert } from 'antd';
 import { UploadOutlined, PlusOutlined, DeleteOutlined, CalculatorOutlined, SaveOutlined, CopyOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
+import { canFetchProductDesignMarkers } from '../../utils/premiumGuards';
 import { API_URL } from '../../config';
 import UnifiedDesignWorkflow from '../production/UnifiedDesignWorkflow';
 
@@ -18,6 +21,13 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     const canWriteProduct = usePermission('PRODUCT', 'update');
     const [loading, setLoading] = useState(false);
     const { canView: canViewDesign, canCreate: canCreateDesign, canUpdate: canUpdateDesign } = usePermission(designModules);
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const isDesignPackageEnabled = !entitlementsLoading && isEnabled(PackageKey.DESIGN);
+    const canFetchDesignMarkers = canFetchProductDesignMarkers({
+        entitlementsLoading,
+        isDesignEnabled: isEnabled(PackageKey.DESIGN),
+        canViewDesign,
+    });
     const [imageUrl, setImageUrl] = useState<string>('');
     const [details, setDetails] = useState<any[]>([]); // Danh sách chi tiết rập
     const [form] = Form.useForm();
@@ -37,11 +47,22 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     useEffect(() => {
         if (editingItem?.id) {
             fetchPattern();
-            fetchPrintDesigns();
         }
     }, [editingItem]);
 
+    useEffect(() => {
+        if (editingItem?.id && canFetchDesignMarkers) {
+            fetchPrintDesigns();
+        } else {
+            setPrintDesigns([]);
+        }
+    }, [editingItem?.id, canFetchDesignMarkers]);
+
     const fetchDesignsByCategory = async () => {
+        if (!isDesignPackageEnabled) {
+            message.warning('Tính năng sơ đồ thiết kế yêu cầu kích hoạt gói Thiết kế in/thêu (DESIGN).');
+            return;
+        }
         if (!canViewDesign) {
             message.warning('Cần quyền PRODUCT:view hoặc PRODUCTION:view để xem sơ đồ.');
             return;
@@ -62,6 +83,10 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     };
 
     const handleCopyDesign = async (design: any) => {
+        if (!isDesignPackageEnabled) {
+            message.warning('Tính năng sơ đồ thiết kế yêu cầu kích hoạt gói Thiết kế in/thêu (DESIGN).');
+            return;
+        }
         if (!canCreateDesign) {
             message.warning('Cần quyền PRODUCT:create hoặc PRODUCTION:create để sao chép sơ đồ.');
             return;
@@ -85,7 +110,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     };
 
     const fetchPrintDesigns = async () => {
-        if (!canViewDesign) {
+        if (!canFetchDesignMarkers || !editingItem?.id) {
             setPrintDesigns([]);
             return;
         }
@@ -314,7 +339,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
             size="small"
             extra={
                 <Space>
-                    {canCreateDesign && (
+                    {isDesignPackageEnabled && canCreateDesign && (
                         <>
                             <Button type="default" icon={<CopyOutlined />} onClick={fetchDesignsByCategory}>Copy Sơ đồ từ SP cùng loại</Button>
                             <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingMarker(null); setIsStandaloneModalVisible(true); }}>Tạo Sơ đồ Marker</Button>
@@ -323,21 +348,30 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
                 </Space>
             }
         >
-            <Table
-                dataSource={printDesigns}
-                rowKey="id"
-                pagination={false}
-                size="small"
-                columns={[
-                    { title: 'Mã Sơ đồ', dataIndex: 'code', render: (t) => <b>{t}</b> },
-                    { title: 'Tên Sơ đồ', dataIndex: 'name' },
-                    { title: 'Ngày tạo', dataIndex: 'created_at', render: (t) => new Date(t).toLocaleString() },
-                    { title: 'Khách hàng', render: (r: any) => r.customer?.name || '-' },
-                    { title: 'Loại', dataIndex: 'type' },
-                    { title: 'SL Mặt vải', render: (r: any) => r.tech_pack?.faces?.length || 0 },
-                    { title: 'Thao tác', render: (r: any) => canUpdateDesign ? <Button type="link" onClick={() => { setEditingMarker(r); setIsStandaloneModalVisible(true); }}>Sửa</Button> : null }
-                ]}
-            />
+            {!entitlementsLoading && !isEnabled(PackageKey.DESIGN) ? (
+                <Alert
+                    type="info"
+                    showIcon
+                    message="Tính năng thuộc gói Thiết kế in/thêu (DESIGN)"
+                    description="Kích hoạt gói DESIGN để quản lý và sao chép sơ đồ In/Thêu (Markers) cho sản phẩm."
+                />
+            ) : (
+                <Table
+                    dataSource={printDesigns}
+                    rowKey="id"
+                    pagination={false}
+                    size="small"
+                    columns={[
+                        { title: 'Mã Sơ đồ', dataIndex: 'code', render: (t) => <b>{t}</b> },
+                        { title: 'Tên Sơ đồ', dataIndex: 'name' },
+                        { title: 'Ngày tạo', dataIndex: 'created_at', render: (t) => new Date(t).toLocaleString() },
+                        { title: 'Khách hàng', render: (r: any) => r.customer?.name || '-' },
+                        { title: 'Loại', dataIndex: 'type' },
+                        { title: 'SL Mặt vải', render: (r: any) => r.tech_pack?.faces?.length || 0 },
+                        { title: 'Thao tác', render: (r: any) => canUpdateDesign ? <Button type="link" onClick={() => { setEditingMarker(r); setIsStandaloneModalVisible(true); }}>Sửa</Button> : null }
+                    ]}
+                />
+            )}
         </Card>
 
         <Modal 

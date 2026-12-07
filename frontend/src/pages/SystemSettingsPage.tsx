@@ -28,6 +28,7 @@ import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettings
 import { usePermission } from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
+import { canRenderSystemSettingsPackageTab } from '../utils/premiumGuards';
 import { getAiAdminSettings, AiAdminSettings } from '../components/copilot/voice/voiceApi';
 import { canAccessAiAdminSettings } from '../components/copilot/voice/voiceStateMachine';
 
@@ -42,8 +43,23 @@ const SystemSettingsPage: React.FC = () => {
         if (requestedTab === 'email' || requestedTab === 'company') setActiveTab(requestedTab);
     }, [requestedTab]);
     const canUpdateSystem = usePermission('SYSTEM', 'update');
-    const { isEnabled } = useEntitlements();
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
     const isAiPackageEnabled = isEnabled(PackageKey.AI);
+    const showZnsConfigTab = canRenderSystemSettingsPackageTab({
+        pkg: PackageKey.MARKETING,
+        entitlementsLoading,
+        isEnabled,
+    });
+    const showChatbotConfigTab = canRenderSystemSettingsPackageTab({
+        pkg: PackageKey.AI,
+        entitlementsLoading,
+        isEnabled,
+    });
+    const showAlertsConfigTab = canRenderSystemSettingsPackageTab({
+        pkg: PackageKey.AI,
+        entitlementsLoading,
+        isEnabled,
+    });
     const [aiSettingsProbe, setAiSettingsProbe] = useState<AiAdminSettings | null>(null);
     const [aiSettingsAvailable, setAiSettingsAvailable] = useState<boolean>(false);
 
@@ -209,16 +225,20 @@ const SystemSettingsPage: React.FC = () => {
                             ),
                             children: <div style={{ padding: '24px 32px' }}><ShippingCarriersTab /></div>
                         },
-                        {
-                            key: 'zns',
-                            label: (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                                    <MessageOutlined style={{ fontSize: 16, color: '#0068ff' }} />
-                                    <span>Zalo ZNS (OA)</span>
-                                </div>
-                            ),
-                            children: <div style={{ padding: '24px 32px' }}><ZnsConfigTab /></div>
-                        },
+                        ...(showZnsConfigTab
+                            ? [
+                                {
+                                    key: 'zns',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <MessageOutlined style={{ fontSize: 16, color: '#0068ff' }} />
+                                            <span>Zalo ZNS (OA)</span>
+                                        </div>
+                                    ),
+                                    children: <div style={{ padding: '24px 32px' }}><ZnsConfigTab /></div>
+                                },
+                            ]
+                            : []),
                         {
                             key: 'operations',
                             label: (
@@ -229,26 +249,34 @@ const SystemSettingsPage: React.FC = () => {
                             ),
                             children: <div style={{ padding: '24px 32px' }}><OperationsConfigTab /></div>
                         },
-                        {
-                            key: 'chatbot',
-                            label: (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                                    <RobotOutlined style={{ fontSize: 16 }} />
-                                    <span>Trợ lý AI website</span>
-                                </div>
-                            ),
-                            children: <div style={{ padding: '24px 32px' }}><ChatbotConfigTab /></div>
-                        },
-                        {
-                            key: 'alerts',
-                            label: (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                                    <AlertOutlined style={{ fontSize: 16 }} />
-                                    <span>Cảnh Báo & Dự Báo (AI)</span>
-                                </div>
-                            ),
-                            children: <div style={{ padding: '24px 32px' }}><AlertAdminSettingsTab /></div>
-                        },
+                        ...(showChatbotConfigTab
+                            ? [
+                                {
+                                    key: 'chatbot',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <RobotOutlined style={{ fontSize: 16 }} />
+                                            <span>Trợ lý AI website</span>
+                                        </div>
+                                    ),
+                                    children: <div style={{ padding: '24px 32px' }}><ChatbotConfigTab /></div>
+                                },
+                            ]
+                            : []),
+                        ...(showAlertsConfigTab
+                            ? [
+                                {
+                                    key: 'alerts',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <AlertOutlined style={{ fontSize: 16 }} />
+                                            <span>Cảnh Báo & Dự Báo (AI)</span>
+                                        </div>
+                                    ),
+                                    children: <div style={{ padding: '24px 32px' }}><AlertAdminSettingsTab /></div>
+                                },
+                            ]
+                            : []),
                         ...(showAiSettingsTab
                             ? [
                                 {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
     Card, Table, Button, Tag, Input, Space, Statistic, Row, Col,
-    message, Modal, Form, Select, Tooltip, Avatar, Badge, Empty, Spin
+    message, Modal, Form, Select, Tooltip, Avatar, Badge, Empty, Spin, Alert
 } from 'antd';
 import {
     CommentOutlined, SyncOutlined, SendOutlined, LikeOutlined,
@@ -9,6 +9,8 @@ import {
     EyeOutlined, VideoCameraOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
+import usePermission from '../hooks/usePermission';
+import { getTikTokCommentsPermissions } from '../utils/premiumGuards';
 
 const { TextArea } = Input;
 const { Option } = Select;
@@ -58,7 +60,21 @@ const TikTokCommentsPage: React.FC = () => {
     const [filterReplied, setFilterReplied] = useState<string>('');
     const [filterVideoId, setFilterVideoId] = useState<string>('');
 
+    const { canView, canCreate, canUpdate } = usePermission('MARKETING');
+    const { canViewList, canSyncComments, canReply } = getTikTokCommentsPermissions({
+        canView,
+        canCreate,
+        canUpdate,
+    });
+
     const fetchData = async () => {
+        if (!canViewList) {
+            setComments([]);
+            setStats(null);
+            setChannels([]);
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const params: any = {};
@@ -71,20 +87,28 @@ const TikTokCommentsPage: React.FC = () => {
                 api.get('/tiktok/comments/stats'),
                 api.get('/tiktok/auth/channels'),
             ]);
-            setComments(commentsRes.data);
+            setComments(Array.isArray(commentsRes.data) ? commentsRes.data : []);
             setStats(statsRes.data);
-            setChannels(channelsRes.data);
-        } catch (e) {
-            // May not have TikTok connected
+            setChannels(Array.isArray(channelsRes.data) ? channelsRes.data : []);
+        } catch (e: any) {
+            if (e.response?.status === 403) {
+                message.error('Bạn không có quyền xem bình luận TikTok (yêu cầu MARKETING:view).');
+            } else if (e.response?.status === 402) {
+                message.warning('Tính năng TikTok Comments yêu cầu kích hoạt gói MARKETING.');
+            }
         }
         setLoading(false);
     };
 
     useEffect(() => {
         fetchData();
-    }, [filterSentiment, filterReplied, filterVideoId]);
+    }, [canViewList, filterSentiment, filterReplied, filterVideoId]);
 
     const handleSync = async () => {
+        if (!canSyncComments) {
+            message.error('Cần quyền MARKETING:create để đồng bộ bình luận TikTok.');
+            return;
+        }
         if (!channelIdToSync || !videoIdToSync.trim()) {
             message.warning('Vui lòng chọn kênh và nhập Video ID');
             return;
@@ -106,6 +130,10 @@ const TikTokCommentsPage: React.FC = () => {
     };
 
     const handleReply = async () => {
+        if (!canReply) {
+            message.error('Cần quyền MARKETING:update để trả lời bình luận TikTok.');
+            return;
+        }
         if (!replyText.trim() || !selectedComment) return;
         setSendingReply(true);
         try {
@@ -123,6 +151,10 @@ const TikTokCommentsPage: React.FC = () => {
     };
 
     const openReplyModal = (comment: Comment) => {
+        if (!canReply) {
+            message.error('Cần quyền MARKETING:update để trả lời bình luận TikTok.');
+            return;
+        }
         setSelectedComment(comment);
         setReplyText('');
         setReplyModalOpen(true);
@@ -222,14 +254,17 @@ const TikTokCommentsPage: React.FC = () => {
             width: 80,
             render: (_: any, record: Comment) => (
                 <Space>
-                    <Tooltip title="Trả lời">
-                        <Button
-                            icon={<SendOutlined />}
-                            size="small"
-                            type={record.is_replied ? 'default' : 'primary'}
-                            onClick={() => openReplyModal(record)}
-                            style={!record.is_replied ? { backgroundColor: '#fe2c55', borderColor: '#fe2c55' } : {}}
-                        />
+                    <Tooltip title={canReply ? 'Trả lời' : 'Cần quyền MARKETING:update để trả lời bình luận.'}>
+                        <span>
+                            <Button
+                                icon={<SendOutlined />}
+                                size="small"
+                                type={record.is_replied ? 'default' : 'primary'}
+                                disabled={!canReply}
+                                onClick={() => openReplyModal(record)}
+                                style={canReply && !record.is_replied ? { backgroundColor: '#fe2c55', borderColor: '#fe2c55' } : undefined}
+                            />
+                        </span>
                     </Tooltip>
                 </Space>
             ),
@@ -238,6 +273,15 @@ const TikTokCommentsPage: React.FC = () => {
 
     return (
         <div>
+            {!canViewList && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    message="Không đủ quyền xem bình luận TikTok"
+                    description="Bạn cần quyền MARKETING:view để tải danh sách bình luận và thống kê TikTok."
+                />
+            )}
             {/* Stats */}
             <Row gutter={16} style={{ marginBottom: 16 }}>
                 <Col span={4}>
@@ -308,13 +352,24 @@ const TikTokCommentsPage: React.FC = () => {
                     </Space>
                 }
                 extra={
-                    <Button
-                        icon={<SyncOutlined />}
-                        onClick={() => setSyncModalOpen(true)}
-                        style={{ backgroundColor: '#fe2c55', borderColor: '#fe2c55', color: '#fff' }}
-                    >
-                        Sync Comments
-                    </Button>
+                    <Tooltip title={!canSyncComments ? 'Cần quyền MARKETING:create để đồng bộ bình luận.' : undefined}>
+                        <span>
+                            <Button
+                                icon={<SyncOutlined />}
+                                disabled={!canSyncComments}
+                                onClick={() => {
+                                    if (!canSyncComments) {
+                                        message.error('Cần quyền MARKETING:create để đồng bộ bình luận TikTok.');
+                                        return;
+                                    }
+                                    setSyncModalOpen(true);
+                                }}
+                                style={canSyncComments ? { backgroundColor: '#fe2c55', borderColor: '#fe2c55', color: '#fff' } : undefined}
+                            >
+                                Sync Comments
+                            </Button>
+                        </span>
+                    </Tooltip>
                 }
             >
                 {/* Filter Bar */}
@@ -372,7 +427,11 @@ const TikTokCommentsPage: React.FC = () => {
                 onCancel={() => setReplyModalOpen(false)}
                 onOk={handleReply}
                 okText="Gửi trả lời"
-                okButtonProps={{ loading: sendingReply, style: { backgroundColor: '#fe2c55', borderColor: '#fe2c55' } }}
+                okButtonProps={{
+                    loading: sendingReply,
+                    disabled: !canReply,
+                    style: canReply ? { backgroundColor: '#fe2c55', borderColor: '#fe2c55' } : undefined,
+                }}
                 width={600}
             >
                 {selectedComment && (
@@ -404,7 +463,7 @@ const TikTokCommentsPage: React.FC = () => {
                 onCancel={() => setSyncModalOpen(false)}
                 onOk={handleSync}
                 okText="Đồng bộ"
-                okButtonProps={{ loading: syncing }}
+                okButtonProps={{ loading: syncing, disabled: !canSyncComments }}
             >
                 <Space direction="vertical" style={{ width: '100%' }} size="middle">
                     <div>
