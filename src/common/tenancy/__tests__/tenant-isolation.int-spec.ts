@@ -14,6 +14,7 @@ import { Customer, CustomerType } from '../../../customers/customer.entity';
 import { buildDataSourceOptions } from '../../../database/data-source';
 import { EmailService } from '../../../common/services/email.service';
 import { SystemConfig } from '../../../system/system-config.entity';
+import { stopBackgroundJobs } from '../../../test-utils/stop-background-jobs';
 import {
   DEFAULT_TENANT_CONTEXT,
   TenantContext,
@@ -113,6 +114,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    stopBackgroundJobs(app);
 
     dataSource = moduleRef.get(DataSource);
     rbacAccessLogService = moduleRef.get(RbacAccessLogService);
@@ -463,6 +465,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
 
       // Booting app triggers onApplicationBootstrap -> TenantSeedRunner under TENANCY_STRICT=true
       await strictApp.init();
+      stopBackgroundJobs(strictApp);
 
       // 1. Verify seed ran in tenant_a schema
       const configsA = await adminDs.query(
