@@ -2627,7 +2627,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             onClick: () => openUploadModal(r)
                         });
 
-                        moreMenuItems.push({
+                        if (canUpdateSales) moreMenuItems.push({
                             key: 'send_email',
                             icon: <MailOutlined style={{ color: '#722ed1' }} />,
                             label: 'Gửi Email thông báo khách',

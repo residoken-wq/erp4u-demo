@@ -178,6 +178,13 @@ export class SalesController {
     @Put('delivery/:deliveryId')
     updateDelivery(@Param('deliveryId') deliveryId: number, @Body() b: any) { return this.s.updateDelivery(deliveryId, b); }
 
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post('delivery/:deliveryId/email')
+    sendDeliveryEmail(@Param('deliveryId', ParseIntPipe) deliveryId: number) {
+        return this.s.sendDeliveryEmail(deliveryId);
+    }
+
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get(':code/payments')

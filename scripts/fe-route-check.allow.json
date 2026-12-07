@@ -1,12 +1,6 @@
 {
   "entries": [
     {
-      "method": "POST",
-      "path": "/sales/delivery/:id/email",
-      "reason": "chờ Owner, DEAD-CALL1 Q1/Q2",
-      "source": "frontend/src/components/sales/SalesDeliveries.tsx:2640"
-    },
-    {
       "method": "GET",
       "path": "/reports/print-production",
       "reason": "chờ Owner, DEAD-CALL1 Q1/Q2",
