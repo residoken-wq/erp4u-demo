@@ -15,6 +15,7 @@ import {
 } from 'antd';
 import { RobotOutlined, PlusOutlined, DeleteOutlined, ShoppingCartOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import usePermission from '../../hooks/usePermission';
 import { confirmDraft } from '../copilot/draftApi';
 import { mapDraftValidationErrors } from '../copilot/draftRoutes';
 import { buildPurchaseOrderDraftPayload } from '../copilot/draftPayloads';
@@ -38,6 +39,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
   suppliers = [],
   onSuccess,
 }) => {
+  const canCreatePurchase = usePermission('PURCHASE', 'create');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<any[]>([]);
@@ -100,6 +102,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
   }, [items]);
 
   const handleSubmit = async (values: any) => {
+    if (!canCreatePurchase) return;
     if (!draftId) {
       message.error('Không tìm thấy mã nháp');
       return;
@@ -216,6 +219,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
         </Button>,
         <Button
           key="save"
+          disabled={!canCreatePurchase}
           type="primary"
           loading={loading}
           onClick={() => form.submit()}
