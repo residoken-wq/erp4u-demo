@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
+import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
@@ -53,6 +54,7 @@ const FinancePage: React.FC = () => {
     const [salesOrders, setSalesOrders] = useState<any[]>([]); 
     const [cashAccounts, setCashAccounts] = useState<any[]>([]);
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>(0);
+    const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
     const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
     const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
 
@@ -80,6 +82,7 @@ const FinancePage: React.FC = () => {
     });
     const [pendingReturnCount, setPendingReturnCount] = useState(0);
     const [pendingPurchaseReturnCount, setPendingPurchaseReturnCount] = useState(0);
+    const [purchaseReturnsUnavailableMessage, setPurchaseReturnsUnavailableMessage] = useState<string | null>(null);
     const [filterMonth, setFilterMonth] = useState(dayjs());
     const [pageSize, setPageSize] = useState<number>(10); // <--- State for Page Size
 
@@ -144,9 +147,13 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 api.get(`/sales`).catch(() => ({ data: [] })),
                 api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] })),
-                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`).catch(() => ({ data: [] })),
+                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`)
+                    .then(({ data }) => ({ data, unavailableMessage: null }))
+                    .catch(classifyListError),
                 api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
-                api.get(`/finance/cash-accounts/unclassified`).catch(() => ({ data: { total: 0 } })),
+                api.get(`/finance/cash-accounts/unclassified`)
+                    .then(({ data }) => ({ data, unavailableMessage: null }))
+                    .catch(error => ({ data: { total: 0 }, unavailableMessage: classifyListError(error).unavailableMessage })),
             ]);
             setTransactions(Array.isArray(resTrans.data) ? resTrans.data : []);
             setCategories(Array.isArray(resCat.data) ? resCat.data : []);
@@ -157,8 +164,10 @@ const FinancePage: React.FC = () => {
             setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             setPendingReturnCount(Array.isArray(resRet.data) ? resRet.data.length : 0);
             setPendingPurchaseReturnCount(Array.isArray(resPurRet.data) ? resPurRet.data.length : 0);
+            setPurchaseReturnsUnavailableMessage(resPurRet.unavailableMessage);
             setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
             setUnclassifiedCount(Number(resUnclass.data?.total || 0));
+            setUnclassifiedUnavailableMessage(resUnclass.unavailableMessage);
             setLedgerRefreshKey(k => k + 1);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
@@ -1493,7 +1502,13 @@ const FinancePage: React.FC = () => {
                     // --- TAB TRẢ HÀNG NCC / HOÀN NPL ---
                     ...(hasPerm('FINANCE') ? [{
                         key: 'PURCHASE_RETURNS',
-                        label: <span><RollbackOutlined /> Trả hàng NCC <Badge count={pendingPurchaseReturnCount} offset={[5, 0]} /></span>,
+                        label: (
+                            <span>
+                                <RollbackOutlined /> Trả hàng NCC {purchaseReturnsUnavailableMessage
+                                    ? <Tooltip title={purchaseReturnsUnavailableMessage}><span>—</span></Tooltip>
+                                    : <Badge count={pendingPurchaseReturnCount} offset={[5, 0]} />}
+                            </span>
+                        ),
                         children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
@@ -1508,7 +1523,11 @@ const FinancePage: React.FC = () => {
                             label: (
                                 <span>
                                     <WalletOutlined /> Quỹ & Phân bổ
-                                    {unclassifiedCount > 0 && (
+                                    {unclassifiedUnavailableMessage ? (
+                                        <Tooltip title={`Giao dịch chưa phân loại: ${unclassifiedUnavailableMessage}`}>
+                                            <span style={{ marginLeft: 6 }}>—</span>
+                                        </Tooltip>
+                                    ) : unclassifiedCount > 0 && (
                                         <Badge count={unclassifiedCount} style={{ marginLeft: 6, backgroundColor: '#fa8c16' }} />
                                     )}
                                 </span>
