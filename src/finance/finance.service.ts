@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
-import { BadRequestException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
+import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
 import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, summarizeOrderPayments, paymentStatus } from './order-payment';
@@ -372,16 +373,98 @@ export class FinanceService {
         return saved;
     }
 
+    private resolveClientRequestId(data: any, headerKey?: string): string | null {
+        const raw = headerKey ?? data?.client_request_id ?? data?.clientRequestId;
+        if (raw === undefined || raw === null) return null;
+        const trimmed = String(raw).trim();
+        if (!trimmed) return null;
+        if (trimmed.length > 64 || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
+            throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
+        }
+        return trimmed;
+    }
+
+    private paymentRequestFingerprint(payload: unknown): string {
+        return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    }
+
+    private async acquirePaymentIdempotencyLock(clientRequestId: string, manager?: EntityManager) {
+        const dbType = manager?.connection?.options?.type || this.transRepo?.manager?.connection?.options?.type;
+        if (manager && typeof manager.query === 'function' && dbType === 'postgres') {
+            await manager.query(
+                "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+                [PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId],
+            );
+        }
+    }
+
+    private async findIdempotentPayment(
+        repo: Repository<Transaction>,
+        clientRequestId: string,
+        fingerprint: string,
+        isFallbackMatch: (existing: Transaction) => boolean,
+        manager?: EntityManager,
+    ): Promise<Transaction | null> {
+        await this.acquirePaymentIdempotencyLock(clientRequestId, manager);
+        const existing = await repo.findOne({ where: { client_request_id: clientRequestId } });
+        if (!existing) return null;
+        const matches = existing.client_request_fingerprint != null
+            ? existing.client_request_fingerprint === fingerprint
+            : isFallbackMatch(existing);
+        if (!matches) {
+            throw new ConflictException('client_request_id đã được sử dụng cho yêu cầu thanh toán khác');
+        }
+        return this.sanitizeTransaction(existing);
+    }
+
     // Payment Sales (Thu tiền)
-    async createPayment(data: any) {
-        return this.transRepo.manager.transaction(async manager => {
-            const repo = manager.getRepository(Transaction);
+    async createPayment(data: any, clientRequestIdHeader?: string) {
+        const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
+        const amountNum = Number(data?.amount);
+        const amountCents = Number.isFinite(amountNum) ? Math.round(amountNum * 100) : null;
+        const type = data?.type || 'INCOME';
+        const status = data?.status || 'COMPLETED';
+        const rawAccountId = data?.cash_account_id ?? data?.account_id;
+        const refCode = data?.refCode != null ? String(data.refCode).trim() : null;
+        const fingerprint = clientRequestId
+            ? this.paymentRequestFingerprint({
+                scope: 'SO_PAYMENT',
+                type,
+                status,
+                amountCents,
+                refCode,
+                date: data?.date != null ? normalizeDateOnly(data.date) : null,
+                note: data?.note ?? null,
+                partner: (data?.customerName ?? data?.partnerName) ?? null,
+                cash_account_id: rawAccountId != null ? Number(rawAccountId) : null,
+                allocations: data?.allocations ?? null,
+                attachments: Array.isArray(data?.attachments) ? data.attachments : [],
+            })
+            : null;
+
+        return this.runInTransaction(async manager => {
+            const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+            if (clientRequestId && fingerprint) {
+                const replay = await this.findIdempotentPayment(
+                    repo,
+                    clientRequestId,
+                    fingerprint,
+                    (existing) =>
+                        existing.reference_type === 'SALES' &&
+                        existing.type === type &&
+                        existing.status === status &&
+                        Math.round(Number(existing.amount) * 100) === amountCents &&
+                        (existing.reference_code ?? null) === refCode,
+                    manager,
+                );
+                if (replay) return replay;
+            }
+
             const txDate = normalizeDateOnly(data.date);
             await this.assertPeriodOpenForDate(txDate, manager, {
                 contextLabel: 'tạo phiếu thu đơn bán',
             });
 
-            const rawAccountId = data.cash_account_id ?? data.account_id;
             let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
             if (this.cashAccountsService) {
                 resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
@@ -391,16 +474,17 @@ export class FinanceService {
             }
             const trans = repo.create({
                 date: txDate,
-                type: data.type || 'INCOME',
-                amount: Number(data.amount),
+                type,
+                amount: amountNum,
                 reference_code: data.refCode,
                 reference_type: 'SALES',
                 description: data.note,
                 partner_name: data.customerName || data.partnerName, // Support both keys
                 attachments: data.attachments || [], // <--- Save Attachments
                 allocations: data.allocations || null, // Lưu JSON phân bổ
-                status: data.status || 'COMPLETED',
+                status,
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
+                ...(clientRequestId ? { client_request_id: clientRequestId, client_request_fingerprint: fingerprint } : {}),
             });
             await this.assertSalesReceiptParent(trans, manager);
             const savedTrans = await repo.save(trans);
@@ -410,7 +494,7 @@ export class FinanceService {
                 await this.syncReceiptOrders(savedTrans, manager);
             }
 
-            return savedTrans;
+            return this.sanitizeTransaction(savedTrans);
         });
     }
 
@@ -438,7 +522,8 @@ export class FinanceService {
     }
 
     // --- CẬP NHẬT: THANH TOÁN PO (CHI TIỀN) ---
-    async createPOPayment(data: any) {
+    async createPOPayment(data: any, clientRequestIdHeader?: string) {
+        const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
         // Hỗ trợ truyền mảng poCode hoặc string
         const poCodes = Array.isArray(data.poCode) ? data.poCode : [data.poCode].filter(Boolean);
         
@@ -453,7 +538,7 @@ export class FinanceService {
         }
 
         const isSingle = poCodes.length === 1;
-        const refCode = isSingle ? String(poCodes[0]) : (data.reference_code || `BULK-PO-${Date.now()}`);
+        const refCode = isSingle ? String(poCodes[0]) : data.reference_code;
         const allocations = data.allocations || (isSingle ? [{ poCode: String(poCodes[0]), amount: Number(data.amount) }] : null);
 
         return this.createBulkPoPayment({
@@ -469,19 +554,66 @@ export class FinanceService {
             partnerName: partnerName,
             allocations: allocations,
             cash_account_id: data.cash_account_id ?? data.account_id,
-        });
+            status: data.status,
+            ...(clientRequestId ? { client_request_id: clientRequestId } : {}),
+        }, clientRequestId ?? undefined);
     }
 
-    async createBulkPoPayment(data: any) {
+    async createBulkPoPayment(data: any, clientRequestIdHeader?: string) {
+        const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
+        const totalAmount = Number(data?.amount);
+        const rawAccountId = data?.cash_account_id ?? data?.account_id;
+        const status = data?.status || 'COMPLETED';
+        const allocations = Array.isArray(data?.allocations) ? data.allocations : [];
+        const single = data?.po_ids?.length === 1 ? data.po_ids[0] : null;
+        const splits = allocations.length || single == null ? allocations : [
+            /^\d+$/.test(String(single)) ? { po_id: Number(single), amount: totalAmount }
+                : { poCode: String(single), amount: totalAmount },
+        ];
+        const fingerprint = clientRequestId
+            ? this.paymentRequestFingerprint({
+                scope: 'PO_PAYMENT',
+                status,
+                amountCents: Number.isFinite(totalAmount) ? Math.round(totalAmount * 100) : null,
+                date: data?.date != null ? normalizeDateOnly(data.date) : null,
+                reference_code: data?.reference_code != null ? String(data.reference_code).trim() : null,
+                note: data?.note ?? null,
+                vatCode: data?.vatCode ?? null,
+                vatUrl: data?.vatUrl ?? null,
+                attachments: Array.isArray(data?.attachments) ? data.attachments : [],
+                supplier_id: data?.supplier_id != null ? Number(data.supplier_id) : null,
+                partnerName: data?.partnerName ?? null,
+                cash_account_id: rawAccountId != null ? Number(rawAccountId) : null,
+                splits: splits.map((s: any) => ({
+                    po_id: s?.po_id != null ? Number(s.po_id) : null,
+                    poCode: s?.poCode != null ? String(s.poCode).trim() : null,
+                    amountCents: Number.isFinite(Number(s?.amount)) ? Math.round(Number(s.amount) * 100) : null,
+                })),
+            })
+            : null;
+
         // data: { po_ids: any[], reference_code?: string, amount: number, note: string, date: Date, vatCode, vatUrl, attachments?: string[], partnerName, supplier_id, allocations: any[], cash_account_id }
         return this.runInTransaction(async (manager) => {
             const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+            if (clientRequestId && fingerprint) {
+                const replay = await this.findIdempotentPayment(
+                    repo,
+                    clientRequestId,
+                    fingerprint,
+                    (existing) =>
+                        this.isPurchasePayment(existing) &&
+                        existing.status === status &&
+                        Math.round(Number(existing.amount) * 100) === Math.round(totalAmount * 100),
+                    manager,
+                );
+                if (replay) return replay;
+            }
+
             const txDate = normalizeDateOnly(data.date);
             await this.assertPeriodOpenForDate(txDate, manager, {
                 contextLabel: 'tạo phiếu chi mua hàng',
             });
 
-            const rawAccountId = data.cash_account_id ?? data.account_id;
             let resolvedAccountId = rawAccountId != null ? Number(rawAccountId) : undefined;
             if (this.cashAccountsService) {
                 resolvedAccountId = await this.cashAccountsService.resolveAccountForWrite(rawAccountId, {
@@ -490,17 +622,10 @@ export class FinanceService {
                 });
             }
 
-            const totalAmount = Number(data.amount);
             if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
                 throw new BadRequestException('Số tiền phiếu chi đơn mua phải lớn hơn 0');
             }
 
-            const allocations = Array.isArray(data.allocations) ? data.allocations : [];
-            const single = data.po_ids?.length === 1 ? data.po_ids[0] : null;
-            const splits = allocations.length || single == null ? allocations : [
-                /^\d+$/.test(String(single)) ? { po_id: Number(single), amount: totalAmount }
-                    : { poCode: String(single), amount: totalAmount },
-            ];
             if (splits.length === 0) {
                 throw new BadRequestException('Phiếu chi đơn mua phải có danh sách phân bổ hợp lệ cho từng đơn mua (PO)');
             }
@@ -518,7 +643,6 @@ export class FinanceService {
                 throw new BadRequestException('Tổng tiền phân bổ các đơn mua phải bằng tổng số tiền phiếu chi');
             }
 
-            const status = data.status || 'COMPLETED';
             let savedSplits = splits;
             if (status === 'COMPLETED') {
                 savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
@@ -562,10 +686,11 @@ export class FinanceService {
                 attachments: data.attachments || null,
                 allocations: savedSplits.length ? savedSplits : null,
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
+                ...(clientRequestId ? { client_request_id: clientRequestId, client_request_fingerprint: fingerprint } : {}),
             });
             const savedTrans = await repo.save(trans);
 
-            return savedTrans;
+            return this.sanitizeTransaction(savedTrans);
         });
     }
 

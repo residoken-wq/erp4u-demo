@@ -12,6 +12,7 @@ import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId, isCashFlowReferenceType } from '../../utils/cashAccountHelpers';
 import { isOrderRefundItem, summarizeOrderPaymentHistory } from '../../utils/orderPayment.ts';
+import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId.ts';
 
 interface Props {
     orderId: number;
@@ -47,6 +48,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [overpaymentAction, setOverpaymentAction] = useState<'REFUND' | 'CREDIT'>('CREDIT');
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
+    const [paymentRequestId, setPaymentRequestId] = useState('');
+    const [submittingPayment, setSubmittingPayment] = useState(false);
     const [qrModalData, setQrModalData] = useState<any>(null);
     const [creditSummary, setCreditSummary] = useState<{ credit_balance: number; order_offsets: any[] }>({ credit_balance: 0, order_offsets: [] });
     const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
@@ -159,7 +162,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const remainingAmount = Math.max(0, Math.round(totalAmount - returnedOrderAmount - realTimePaidAmount));
 
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
-        if (!(editingPayment ? canUpdate : canCreate)) return;
+        if (!(editingPayment ? canUpdate : canCreate) || submittingPayment) return;
         if (amount <= 0) return message.warning('Nhập số tiền hợp lệ');
         if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
 
@@ -174,6 +177,12 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             finalNote += ` | Số dư: ${overpayment.toLocaleString()}đ - ${overpaymentAction === 'REFUND' ? 'Hoàn tiền' : 'Tạo Credit cho KH'}`;
         }
 
+        const requestId = editingPayment ? '' : resolveStableRequestId(paymentRequestId, `so-pay-${orderId}`);
+        if (!editingPayment && requestId !== paymentRequestId) {
+            setPaymentRequestId(requestId);
+        }
+
+        setSubmittingPayment(true);
         try {
             if (editingPayment) {
                 // 1. Cập nhật thanh toán nháp hiện có
@@ -198,6 +207,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     attachments: attachments,
                     status: targetStatus,
                     cash_account_id: cashAccountId,
+                    client_request_id: requestId,
                 });
 
                 // 2. If overpayment and COMPLETED, handle based on action
@@ -209,6 +219,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                 type: 'ADD',
                                 reference_code: orderCode,
                                 note: `Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
+                                idempotencyKey: `${requestId}-credit`.slice(0, 64),
                             });
                             message.success(`Đã tạo Credit ${overpayment.toLocaleString()}đ cho khách hàng!`);
                         } else {
@@ -231,6 +242,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 }
 
                 message.success(targetStatus === 'DRAFT' ? 'Đã tạo yêu cầu thanh toán (Nháp)!' : 'Đã lưu thanh toán!');
+                setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
             }
 
             setIsModalOpen(false);
@@ -246,6 +258,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             onSuccess(); // Báo cho parent reload nếu cần
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi lưu thanh toán');
+        } finally {
+            setSubmittingPayment(false);
         }
     };
 
@@ -378,6 +392,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         setDate(dayjs());
         setAttachments([]);
         setCashAccountId(pickDefaultCashAccountId(cashAccounts));
+        setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
         setIsModalOpen(true);
     };
 
@@ -758,10 +773,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     <Button key="cancel" onClick={() => { setIsModalOpen(false); setEditingPayment(null); }}>
                         Hủy
                     </Button>,
-                    <Button key="draft" type="default" onClick={() => handlePayment('DRAFT')} style={{ borderColor: '#faad14', color: '#faad14' }}>
+                    <Button key="draft" type="default" loading={submittingPayment} disabled={submittingPayment} onClick={() => handlePayment('DRAFT')} style={{ borderColor: '#faad14', color: '#faad14' }}>
                         {editingPayment ? 'Lưu Nháp' : 'Tạo Nháp (Lấy QR)'}
                     </Button>,
-                    <Button key="submit" type="primary" disabled={!editingPayment && amount > remainingAmount && overpaymentAction === 'CREDIT' && !canCreateCredit} onClick={() => handlePayment('COMPLETED')}>
+                    <Button key="submit" type="primary" loading={submittingPayment} disabled={submittingPayment || (!editingPayment && amount > remainingAmount && overpaymentAction === 'CREDIT' && !canCreateCredit)} onClick={() => handlePayment('COMPLETED')}>
                         {editingPayment ? 'Xác Nhận Đã Thu' : 'Lưu Đã Thu Tiền'}
                     </Button>
                 ]}
