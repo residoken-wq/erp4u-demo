@@ -1,5 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
+import { apiKeysUi, groupUser, inventoryUi, inventoryWriteControls } from './permissionUiFixture.ts';
 import {
     canAccessDeliveries,
     canAccessMaterials,
@@ -163,11 +164,7 @@ describe('permissions helper unit tests', () => {
             username: 'finance_only',
             permissions: [{ module_code: 'FINANCE', can_view: true, can_create: true }],
         };
-        const inventoryUser = {
-            id: 34,
-            username: 'inventory_staff',
-            permissions: [{ module_code: 'INVENTORY', can_view: true }],
-        };
+        const inventoryUser = groupUser('Kho');
         const hrUser = {
             id: 35,
             username: 'hr_staff',
@@ -256,5 +253,58 @@ describe('permissions helper unit tests', () => {
                 showSection: false,
             },
         );
+    });
+});
+
+describe('seeded role permissions and application UI', () => {
+    const paths = ['/materials', '/suppliers', '/inventory/deliveries'];
+    const cases = [
+        { group: 'Quản trị', allowed: paths },
+        { group: 'Sản xuất', allowed: paths },
+        { group: 'Kho', allowed: paths },
+        { group: 'Kinh doanh', allowed: ['/inventory/deliveries'] },
+        { group: 'Mua hàng', allowed: ['/materials', '/suppliers'] },
+        { group: 'Kế toán', allowed: paths },
+        { group: 'Nhân sự', allowed: [] },
+    ];
+
+    for (const { group, allowed } of cases) {
+        test(`${group}: menu links and direct URLs match view permissions`, () => {
+            const user = groupUser(group);
+            const ui = inventoryUi(user);
+            const helperAccess = [canAccessMaterials(user), canAccessSuppliers(user), canAccessDeliveries(user)];
+            assert.deepStrictEqual(paths.filter((_, index) => helperAccess[index]), allowed);
+            assert.deepStrictEqual(paths.filter((path) => ui.menuPaths.includes(path)), allowed);
+            assert.deepStrictEqual(paths.filter((path) => ui.canOpen(path)), allowed);
+        });
+    }
+
+    test('Sản xuất sees no write controls on the three screens, while Kho can write', () => {
+        assert.deepStrictEqual(inventoryWriteControls(groupUser('Sản xuất')), {
+            materials: [false, false, false],
+            suppliers: [false, false, false],
+            deliveries: [false],
+        });
+        assert.deepStrictEqual(inventoryWriteControls(groupUser('Kho')), {
+            materials: [true, true, true],
+            suppliers: [true, true, true],
+            deliveries: [true],
+        });
+    });
+
+    test('Quản trị sees the API Keys list and both actions', () => {
+        assert.deepStrictEqual(apiKeysUi(groupUser('Quản trị')), { buttons: ['Tạo API Key', 'Thu hồi'] });
+    });
+
+    test('Nhân sự cannot see the API Keys tab', () => {
+        assert.strictEqual(apiKeysUi(groupUser('Nhân sự')), null);
+    });
+
+    test('SYSTEM:view and USERS:view expose the API Keys list without write actions', () => {
+        const user = { permissions: [
+            { module_code: 'SYSTEM', can_view: true },
+            { module_code: 'USERS', can_view: true },
+        ] };
+        assert.deepStrictEqual(apiKeysUi(user), { buttons: [] });
     });
 });
