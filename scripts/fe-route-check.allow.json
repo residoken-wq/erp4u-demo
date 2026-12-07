@@ -60,5 +60,66 @@
       "reason": "đoạn động chọn loại; backend có DELETE /finance/categories/:id và /finance/transactions/:id",
       "source": "frontend/src/pages/FinancePage.tsx:390"
     }
+  ],
+  "dynamic": [
+    {
+      "source": "frontend/src/components/planning/PfoQcPanel.tsx:66",
+      "routes": ["GET /planning/pfo/:id/qc"]
+    },
+    {
+      "source": "frontend/src/components/planning/PfoQcPanel.tsx:90",
+      "routes": ["POST /planning/pfo/:id/qc"]
+    },
+    {
+      "source": "frontend/src/components/products/ProductVariantsTab.tsx:51",
+      "routes": [
+        "POST /products/copy-bom",
+        "POST /products/copy-routings",
+        "POST /products/copy-logistics",
+        "POST /products/copy-semi-finished"
+      ]
+    },
+    {
+      "source": "frontend/src/components/purchasing/CreatePurchaseReturnModal.tsx:147",
+      "routes": [
+        "GET /inventory/purchase-returns/returnable/goods-issue/:id",
+        "GET /inventory/purchase-returns/returnable/po/:id"
+      ]
+    },
+    {
+      "source": "frontend/src/components/purchasing/POPayments.tsx:85",
+      "routes": ["GET /inventory/purchase-returns"]
+    },
+    {
+      "source": "frontend/src/components/sales/SalesReturnListPanel.tsx:84",
+      "routes": ["GET /sales/:id/returns", "GET /sales/returns"]
+    },
+    {
+      "source": "frontend/src/pages/DashboardPage.tsx:86",
+      "routes": ["GET /tasks"]
+    },
+    {
+      "source": "frontend/src/pages/inventory/SampleInventoryPage.tsx:535",
+      "routes": ["GET /customers/:id"]
+    },
+    {
+      "source": "frontend/src/pages/ManufacturersPage.tsx:156",
+      "routes": ["GET /inventory/supplier-stocks/:id"]
+    },
+    {
+      "source": "frontend/src/pages/ProductsPage.tsx:212",
+      "routes": ["GET /planning/booking-stats"]
+    },
+    {
+      "source": "frontend/src/pages/ProductsPage.tsx:358",
+      "routes": [
+        "POST /products/calculate-cost/:sku",
+        "GET /products/calculate-cost/:sku"
+      ]
+    },
+    {
+      "source": "frontend/src/pages/SocialOrdersPage.tsx:47",
+      "routes": ["GET /social/orders"]
+    }
   ]
 }

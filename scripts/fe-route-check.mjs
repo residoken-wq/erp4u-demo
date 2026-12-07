@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const ts = require('typescript');
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
+const VALID_DYNAMIC_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'ALL']);
 const QUERY_IDENT_RE = /^(query|qs|queryString|search|params)$/i;
 
 /**
@@ -295,6 +296,55 @@ export function loadBackendRoutes(rootDir) {
   }));
 }
 
+export function parseRouteSpec(spec) {
+  const trimmed = String(spec ?? '').trim();
+  const match = /^([A-Za-z]+)\s+(\S+)$/.exec(trimmed);
+  if (!match) {
+    throw new Error(`Invalid route spec "${spec}": expected "<METHOD> <path>"`);
+  }
+  const method = match[1].toUpperCase();
+  if (!VALID_DYNAMIC_METHODS.has(method)) {
+    throw new Error(`Invalid HTTP method "${method}" in route spec "${spec}"`);
+  }
+  return {
+    method,
+    path: normalizeRoutePath(match[2]),
+    raw: trimmed,
+  };
+}
+
+function normalizeSourceLoc(source) {
+  return String(source ?? '').trim().replace(/\\/g, '/');
+}
+
+function splitSourceLoc(source) {
+  const norm = normalizeSourceLoc(source);
+  const lastColon = norm.lastIndexOf(':');
+  if (lastColon <= 0) {
+    return { file: norm, line: 0 };
+  }
+  const maybeLine = Number(norm.slice(lastColon + 1));
+  if (Number.isInteger(maybeLine) && maybeLine > 0) {
+    return { file: norm.slice(0, lastColon), line: maybeLine };
+  }
+  return { file: norm, line: 0 };
+}
+
+function normalizeDynamicEntry(item, idx = 0) {
+  if (!item?.source || !Array.isArray(item?.routes) || item.routes.length === 0) {
+    throw new Error(`Dynamic allowlist entry #${idx + 1} must specify source and non-empty routes`);
+  }
+  return {
+    source: normalizeSourceLoc(item.source),
+    routes: item.routes.map((r) => (typeof r === 'string' ? parseRouteSpec(r) : {
+      method: String(r.method).toUpperCase(),
+      path: normalizeRoutePath(r.path),
+      raw: `${String(r.method).toUpperCase()} ${normalizeRoutePath(r.path)}`,
+    })),
+    ...(item.reason ? { reason: String(item.reason) } : {}),
+  };
+}
+
 export function loadAllowlist(allowlistPath) {
   if (!existsSync(allowlistPath)) {
     return [];
@@ -316,6 +366,25 @@ export function loadAllowlist(allowlistPath) {
   });
 }
 
+export function loadDynamicAllowlist(allowlistPath) {
+  if (!existsSync(allowlistPath)) {
+    return [];
+  }
+  const raw = JSON.parse(readFileSync(allowlistPath, 'utf8'));
+  if (Array.isArray(raw) || raw?.dynamic === undefined) {
+    return [];
+  }
+  const items = Array.isArray(raw.dynamic)
+    ? raw.dynamic
+    : raw.dynamic && typeof raw.dynamic === 'object'
+      ? [raw.dynamic]
+      : null;
+  if (!items) {
+    throw new Error(`Invalid dynamic format in ${allowlistPath}: expected dynamic array or object`);
+  }
+  return items.map((item, idx) => normalizeDynamicEntry(item, idx));
+}
+
 export function collectFrontendFiles(frontendSrcDir, out = []) {
   if (!existsSync(frontendSrcDir)) return out;
   const entries = readdirSync(frontendSrcDir, { withFileTypes: true });
@@ -334,16 +403,58 @@ export function collectFrontendFiles(frontendSrcDir, out = []) {
   return out;
 }
 
-export function checkFrontendCalls(calls, { routes, addonPrefixes, allowlist }) {
+export function checkFrontendCalls(calls, { routes, addonPrefixes, allowlist, dynamic = [] }) {
   const matched = [];
   const addon = [];
   const allowlisted = [];
+  const dynamicResolved = [];
   const unanalyzable = [];
   const unmatched = [];
 
+  const normalizedDynamic = dynamic.map((item, idx) => normalizeDynamicEntry(item, idx));
+  const dynamicBySource = new Map();
+
+  for (const dyn of normalizedDynamic) {
+    const { file, line } = splitSourceLoc(dyn.source);
+    const verifiedRoutes = dyn.routes.map((spec) => {
+      const coreMatch = routes.find((r) =>
+        matchRoutePattern(spec.method, spec.path, r.method, r.path),
+      );
+      if (coreMatch) {
+        return { ...spec, status: 'core', matchedRoute: coreMatch };
+      }
+      if (isAddonPath(spec.path, addonPrefixes)) {
+        return { ...spec, status: 'addon' };
+      }
+      unmatched.push({
+        file,
+        line,
+        method: spec.method,
+        path: spec.path,
+        kind: 'dynamic-declared',
+        raw: spec.raw,
+        source: dyn.source,
+      });
+      return { ...spec, status: 'unmatched' };
+    });
+
+    const list = dynamicBySource.get(dyn.source) || [];
+    list.push({ ...dyn, verifiedRoutes });
+    dynamicBySource.set(dyn.source, list);
+  }
+
   for (const call of calls) {
     if (call.kind === 'dynamic' || call.path === null) {
-      unanalyzable.push(call);
+      const sourceKey = `${normalizeSourceLoc(call.file)}:${call.line}`;
+      const dynEntries = dynamicBySource.get(sourceKey) || [];
+      const matchingEntry = dynEntries.find((entry) =>
+        entry.verifiedRoutes.some((vr) => vr.method === 'ALL' || vr.method === call.method),
+      );
+      if (matchingEntry) {
+        dynamicResolved.push({ ...call, dynamicEntry: matchingEntry });
+      } else {
+        unanalyzable.push(call);
+      }
       continue;
     }
 
@@ -376,6 +487,7 @@ export function checkFrontendCalls(calls, { routes, addonPrefixes, allowlist }) 
     matched,
     addon,
     allowlisted,
+    dynamic: dynamicResolved,
     unanalyzable,
     unmatched,
   };
@@ -390,6 +502,7 @@ export function runRouteCheck(options = {}) {
   const routes = options.routes || loadBackendRoutes(rootDir);
   const addonPrefixes = options.addonPrefixes || loadAddonPrefixes(rootDir);
   const allowlist = options.allowlist || loadAllowlist(allowlistPath);
+  const dynamic = options.dynamic || loadDynamicAllowlist(allowlistPath);
 
   const files = collectFrontendFiles(frontendSrcDir);
   const calls = [];
@@ -400,7 +513,7 @@ export function runRouteCheck(options = {}) {
   }
 
   return {
-    ...checkFrontendCalls(calls, { routes, addonPrefixes, allowlist }),
+    ...checkFrontendCalls(calls, { routes, addonPrefixes, allowlist, dynamic }),
     filesScanned: files.length,
     backendRoutesCount: routes.length,
     addonPrefixes,
@@ -428,8 +541,8 @@ function main() {
   console.log(
     `fe-route-check: scanned=${result.totalCalls} (${result.filesScanned} files, ${result.backendRoutesCount} core routes), ` +
       `matched=${result.matched.length}, addon=${result.addon.length}, ` +
-      `allowlist=${result.allowlisted.length}, unanalyzable=${result.unanalyzable.length}, ` +
-      `unmatched=${result.unmatched.length}`,
+      `allowlist=${result.allowlisted.length}, dynamic=${result.dynamic.length}, ` +
+      `unanalyzable=${result.unanalyzable.length}, unmatched=${result.unmatched.length}`,
   );
 
   if (result.unmatched.length > 0) {

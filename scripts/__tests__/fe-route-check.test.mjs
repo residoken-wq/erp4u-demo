@@ -7,8 +7,10 @@ import {
   extractApiCallsFromSource,
   loadAddonPrefixes,
   loadAllowlist,
+  loadDynamicAllowlist,
   matchRoutePattern,
   normalizeRoutePath,
+  parseRouteSpec,
   runRouteCheck,
 } from '../fe-route-check.mjs';
 
@@ -136,4 +138,90 @@ test('loadAddonPrefixes reads cloud add-on prefixes from repo config files', () 
     assert.ok(prefixes.includes(expected), `Expected ${expected} in addon prefixes`);
   }
   assert.ok(!prefixes.includes('/marketing'), 'Core-backed /marketing must not be treated as add-on prefix');
+});
+
+test('verifies declared dynamic routes against core/addon and fails on missing routes', () => {
+  const routes = [
+    { method: 'GET', path: '/tasks' },
+    { method: 'GET', path: '/products/calculate-cost/:sku' },
+    { method: 'POST', path: '/products/calculate-cost/:sku' },
+  ];
+  const addonPrefixes = ['/social'];
+  const calls = [
+    { file: 'frontend/src/pages/Dashboard.tsx', line: 10, method: 'GET', kind: 'dynamic', raw: 'taskUrl', path: null },
+    { file: 'frontend/src/pages/Products.tsx', line: 20, method: 'POST', kind: 'dynamic', raw: 'url', path: null },
+    { file: 'frontend/src/pages/Products.tsx', line: 20, method: 'GET', kind: 'dynamic', raw: 'url', path: null },
+    { file: 'frontend/src/pages/Social.tsx', line: 30, method: 'GET', kind: 'dynamic', raw: 'url', path: null },
+    { file: 'frontend/src/pages/Other.tsx', line: 40, method: 'DELETE', kind: 'dynamic', raw: 'url', path: null },
+  ];
+
+  const okResult = checkFrontendCalls(calls, {
+    routes,
+    addonPrefixes,
+    allowlist: [],
+    dynamic: [
+      { source: 'frontend/src/pages/Dashboard.tsx:10', routes: ['GET /tasks'] },
+      {
+        source: 'frontend/src/pages/Products.tsx:20',
+        routes: ['POST /products/calculate-cost/:sku', 'GET /products/calculate-cost/:sku'],
+      },
+      { source: 'frontend/src/pages/Social.tsx:30', routes: ['GET /social/orders'] },
+    ],
+  });
+  assert.equal(okResult.dynamic.length, 4);
+  assert.equal(okResult.unanalyzable.length, 1);
+  assert.equal(okResult.unanalyzable[0].file, 'frontend/src/pages/Other.tsx');
+  assert.equal(okResult.unmatched.length, 0);
+
+  // Declared route missing in core/addon must fail via unmatched
+  const failResult = checkFrontendCalls(calls.slice(0, 2), {
+    routes,
+    addonPrefixes,
+    allowlist: [],
+    dynamic: [
+      { source: 'frontend/src/pages/Dashboard.tsx:10', routes: ['GET /tasks', 'GET /does-not-exist'] },
+      // Only GET declared at line 20 -> POST call at line 20 stays unanalyzable
+      { source: 'frontend/src/pages/Products.tsx:20', routes: ['GET /products/calculate-cost/:sku'] },
+    ],
+  });
+  assert.deepEqual(
+    failResult.unmatched.map((u) => `${u.method} ${u.path} (${u.file}:${u.line})`),
+    ['GET /does-not-exist (frontend/src/pages/Dashboard.tsx:10)'],
+  );
+  assert.equal(failResult.unanalyzable.length, 1);
+  assert.equal(failResult.unanalyzable[0].method, 'POST');
+});
+
+test('runRouteCheck loads and validates dynamic declarations from allowlist file', (t) => {
+  const tmp = mkdtempSync(join(process.cwd(), '.fe-route-check-dyn-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+
+  mkdirSync(join(tmp, 'frontend', 'src', 'pages'), { recursive: true });
+  mkdirSync(join(tmp, 'scripts'), { recursive: true });
+
+  writeFileSync(
+    join(tmp, 'frontend', 'src', 'pages', 'Dash.tsx'),
+    'const u = flag ? "/a" : "/b"; api.get(u);\n',
+  );
+  writeFileSync(
+    join(tmp, 'scripts', 'fe-route-check.allow.json'),
+    JSON.stringify({
+      entries: [],
+      dynamic: { source: 'frontend/src/pages/Dash.tsx:1', routes: ['GET /a', 'GET /b'] },
+    }),
+  );
+
+  const ok = runRouteCheck({
+    rootDir: tmp,
+    routes: [{ method: 'GET', path: '/a' }, { method: 'GET', path: '/b' }],
+    addonPrefixes: ['/ai'],
+  });
+  assert.equal(ok.dynamic.length, 1);
+  assert.equal(ok.unanalyzable.length, 0);
+  assert.equal(ok.unmatched.length, 0);
+
+  const badDyn = join(tmp, 'scripts', 'bad-dyn.allow.json');
+  writeFileSync(badDyn, JSON.stringify({ entries: [], dynamic: [{ source: 'a.tsx:1', routes: ['BAD /x'] }] }));
+  assert.throws(() => loadDynamicAllowlist(badDyn), /Invalid HTTP method/);
+  assert.throws(() => parseRouteSpec('/missing-method'), /expected "<METHOD> <path>"/);
 });
