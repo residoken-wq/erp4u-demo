@@ -58,7 +58,7 @@ const PriceListsPage: React.FC = () => {
     useEffect(() => {
         if (!canCreate) return;
         api.get('/lookups/products').then(({ data }) => {
-            setProducts(data.map((p: any) => ({ label: p.sku + ' - ' + p.name, value: p.sku })));
+            setProducts(data.map((p: any) => ({ id: p.id, label: p.sku + ' - ' + p.name, value: p.sku })));
         }).catch(() => message.error('Lỗi tải sản phẩm áp dụng'));
     }, [canCreate]);
 
@@ -136,10 +136,10 @@ const PriceListsPage: React.FC = () => {
         if (!sku) return message.warning('Vui lòng chọn sản phẩm trước');
 
         const prod = products.find(p => p.value === sku);
-        if (!prod) return message.error('Không tìm thấy thông tin sản phẩm');
+        if (!prod?.id) return message.error('Không tìm thấy thông tin sản phẩm');
 
-        // FIX: Fetch product detail để lấy cost_price chính xác
-        api.get(`/products/${prod.value}/sku`).then(res => {
+        // Fetch product detail by ID to get accurate cost_price
+        api.get(`/products/${prod.id}`).then(res => {
             setAiProduct(res.data);
             setIsAiModalOpen(true);
         }).catch(() => message.error('Lỗi lấy giá vốn sản phẩm'));
