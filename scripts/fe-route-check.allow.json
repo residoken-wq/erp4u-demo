@@ -15,13 +15,13 @@
     {
       "method": "POST",
       "path": "/planning/gantt/:id/config",
-      "reason": "chờ xử lý",
+      "reason": "tab không còn render, DEAD-CALL2 (GanttChartTab không được import/render)",
       "source": "frontend/src/components/planning/GanttChartTab.tsx:85"
     },
     {
       "method": "GET",
       "path": "/planning/summary-dashboard",
-      "reason": "chờ xử lý",
+      "reason": "tab không còn render, DEAD-CALL2 (MrpSummaryDashboardTab không được import/render)",
       "source": "frontend/src/components/planning/MrpSummaryDashboardTab.tsx:37"
     },
     {
@@ -33,13 +33,13 @@
     {
       "method": "POST",
       "path": "/planning/:id/sync-bod-followup",
-      "reason": "chờ xử lý",
+      "reason": "tab không còn render, DEAD-CALL2 (PlanDashboardTab không được import/render)",
       "source": "frontend/src/components/planning/PlanDashboardTab.tsx:46"
     },
     {
       "method": "POST",
       "path": "/planning/:id/init-production",
-      "reason": "chờ xử lý",
+      "reason": "chờ Owner, DEAD-CALL2 Q1",
       "source": "frontend/src/components/planning/ProductionStatusTab.tsx:37"
     }
   ]
