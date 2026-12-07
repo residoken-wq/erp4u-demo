@@ -1829,9 +1829,13 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'delete' },
         ],
         audience: ['Nhân viên sản xuất', 'Nhân viên thiết kế'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
         evidence: [
-            'frontend/src/App.tsx:617',
+            'frontend/src/App.tsx:169',
+            'frontend/src/App.tsx:355',
+            'frontend/src/App.tsx:618',
+            'frontend/src/config/packages.ts:90',
+            'frontend/src/config/packages.ts:163',
             'src/auth/default-group-templates.ts:74',
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderForm.tsx:19',
@@ -1843,7 +1847,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Kiểm tra gói Thiết kế',
-                description: 'Nếu không thấy mục “Thiết kế In ấn & Thêu”, nhờ quản trị viên kiểm tra gói Thiết kế và quyền xem PRODUCT:view hoặc PRODUCTION:view.',
+                description: 'Mở “Thiết kế In ấn & Thêu” (/designs). Khi đã cài add-on Thiết kế nhưng gói DESIGN chưa bật, cả màn hình bị khóa. Nếu không thấy mục này trong menu, nhờ quản trị viên kiểm tra quyền xem PRODUCT:view hoặc PRODUCTION:view.',
             },
             {
                 title: 'Kiểm tra quyền theo thao tác',

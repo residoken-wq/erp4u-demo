@@ -446,8 +446,10 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
+        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
         evidence: [
+            'frontend/src/components/copilot/CopilotPanel.tsx:263',
+            'frontend/src/components/copilot/voice/voiceStateMachine.ts:425',
             'frontend/src/utils/premiumGuards.ts:124',
             'frontend/src/App.tsx:700',
             'frontend/src/components/help/HelpAiAssistant.tsx:509',
@@ -464,7 +466,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): AI-013-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
                 title: "1. Bật micro trong Copilot",
-                description: "Mic của Trợ lý AI trong Trung tâm trợ giúp chỉ hiện khi gói AI đã bật và cấu hình giọng nói cho phép. Copilot cũng cần gói AI. Sau khi quản trị viên bật giọng nói, bấm “Nhập bằng giọng nói (Micro)”, đọc thông báo, đồng ý và cấp quyền micro. Ở chế độ Gemini, âm thanh được gửi để nhận dạng. Ở chế độ trình duyệt, trình duyệt xử lý yêu cầu nhận dạng.",
+                description: "Mic của Trợ lý AI trong Trung tâm trợ giúp chỉ hiện khi gói AI đã bật và cấu hình giọng nói cho phép. Copilot chỉ hiện khi gói AI được bật. Khi quản trị viên tắt giọng nói, nút micro trong Copilot bị ẩn. Khi đã bật giọng nói và nút hiển thị, bấm “Nhập bằng giọng nói (Micro)”, đọc thông báo, đồng ý và cấp quyền micro. Ở chế độ Gemini, âm thanh được gửi để nhận dạng. Ở chế độ trình duyệt, trình duyệt xử lý yêu cầu nhận dạng.",
             },
             // TODO(KH-014 screenshot): AI-013-step-02-vi.png — /, Người dùng ERP đã đăng nhập
             {
