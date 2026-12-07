@@ -122,11 +122,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ['Tài khoản', 'Phân quyền', '403', '402', 'Gói tính năng'],
         summary: 'Kiểm tra quyền của tài khoản và gói của doanh nghiệp, rồi gửi yêu cầu cho quản trị viên.',
         estimatedReadTime: '2 phút',
-        updatedAt: '07/12/2026',
+        updatedAt: '08/12/2026',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng'],
-        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
+        verifiedAt: { sha: '9cbee1c', date: '2026-12-08' },
         evidence: [
             'frontend/src/App.tsx:212',
             'frontend/src/App.tsx:339',
@@ -147,24 +147,25 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/auth/permissions.guard.ts:41',
             'src/auth/rbac.controller.ts:51',
             'src/auth/rbac.controller.ts:52',
+            'frontend/src/utils/aiErrorMessages.ts:3',
         ],
-        related: ['FAQ-003', 'COR-004', 'COR-005', 'GLO-003'],
+        related: ['FAQ-003', 'COR-004', 'COR-005', 'GLO-003', 'AI-015'],
         steps: [
             {
                 title: '1. Kiểm tra dấu hiệu',
-                description: 'Khi thực thi quyền (ENFORCE), menu có thể bị ẩn và nút thao tác có thể bị ẩn hoặc khóa. Thông báo không đủ quyền (403) thường nghĩa là nhóm của bạn thiếu quyền xem hoặc quyền thực hiện thao tác. Mã 402 cho biết doanh nghiệp chưa có gói cần thiết đang hoạt động. Menu vắng có thể do quyền hoặc gói. Trong một số biểu mẫu, bạn vẫn có thể chọn tham chiếu theo mã, tên hoặc trạng thái.',
+                description: 'Khi thực thi quyền (ENFORCE), menu có thể bị ẩn và nút thao tác có thể bị ẩn hoặc khóa. Thông báo không đủ quyền (403) thường nghĩa là nhóm của bạn thiếu quyền xem hoặc quyền thực hiện thao tác. Với lỗi 402, đọc nội dung thông báo để biết cần kiểm tra gói, cấu hình AI hoặc hạn mức AI, đọc chứng từ hay nhận dạng giọng nói. Xem AI-015 để đối chiếu thông báo. Menu vắng có thể do quyền hoặc gói. Trong một số biểu mẫu, bạn vẫn có thể chọn tham chiếu theo mã, tên hoặc trạng thái.',
             },
             {
                 title: '2. Gửi yêu cầu cho quản trị viên',
-                description: 'Gửi tên màn hình hoặc đường dẫn, thao tác cần làm, mã lỗi hoặc nội dung thông báo và lý do nghiệp vụ. Nếu gặp 403 hoặc thiếu nút, nhờ kiểm tra nhóm đang gán và quyền của thao tác. Nếu gặp 402, nhờ kiểm tra gói của doanh nghiệp.',
+                description: 'Gửi quản trị viên tenant tên màn hình hoặc đường dẫn, thao tác cần làm, mã lỗi hoặc nội dung thông báo và lý do nghiệp vụ. Nếu gặp 403 hoặc thiếu nút, nhờ kiểm tra nhóm đang gán và quyền của thao tác. Nếu gặp 402, nhờ kiểm tra gói, cấu hình AI hoặc hạn mức theo nội dung thông báo.',
             },
             {
                 title: '3. Quản trị viên kiểm tra và cấp quyền',
                 description: 'Vào “Hệ thống & Phân quyền” → “Nhóm & Phân quyền”, mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết trong “Ma trận phân quyền” và lưu. Thay đổi áp dụng cho cả nhóm. Nếu tài khoản cần chuyển nhóm, quản trị viên thực hiện tại màn “Danh sách User”. Thử mở lại màn hình và thao tác sau khi quyền hoặc gói được điều chỉnh.',
             },
             {
-                title: '2. Khi thấy nút bị mờ',
-                description: 'Rê chuột lên nút mờ để xem gợi ý. Nếu thiếu gói (402 hoặc PACKAGE_REQUIRED), quản trị viên tenant cần mua hoặc kích hoạt gói. Nếu thiếu quyền (403), quản trị viên tenant cần cấp quyền qua nhóm phù hợp.',
+                title: '4. Khi thấy nút bị mờ',
+                description: 'Rê chuột lên nút mờ để xem gợi ý. Nếu thông báo cho biết thiếu gói (PACKAGE_REQUIRED), quản trị viên tenant cần mua hoặc kích hoạt gói. Nếu thiếu quyền (403), quản trị viên tenant cần cấp quyền qua nhóm phù hợp.',
             },
         ],
     },
@@ -1136,12 +1137,13 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         tags: ['Nền tảng', 'Xử lý lỗi'],
         summary: 'Hướng dẫn xử lý: yêu cầu bị chặn với mã PACKAGE_REQUIRED.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '08/12/2026',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'create' }],
         audience: ['Người dùng', 'Người quản lý người dùng'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '9cbee1c', date: '2026-12-08' },
         evidence: [
+            'frontend/src/utils/aiErrorMessages.ts:17',
             'frontend/src/App.tsx:653',
             'frontend/src/App.tsx:172',
             'src/common/packages/me-entitlements.controller.ts:10',
@@ -1152,13 +1154,13 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/users/users.controller.ts:69',
             'src/users/user-quota.service.ts:56',
         ],
-        related: ['FAQ-003', 'GS-001', 'GLO-001'],
+        related: ['FAQ-003', 'GS-001', 'GLO-001', 'AI-015'],
         deepLink: { label: 'Mở màn hình', path: '/subscription' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-040-step-01-vi.png — /help/:articleId?, Người dùng
             {
                 title: '1. Khi gặp “PACKAGE_REQUIRED”',
-                description: 'Gửi quản trị viên tên màn hình và mã gói trong thông báo. Nhờ kiểm tra gói đang bật cho môi trường sử dụng. Khi gói đã được cấp, mở lại màn hình và thử bằng tài khoản có quyền phù hợp.',
+                description: 'Ở các tính năng AI, thông báo là “Tính năng yêu cầu gói <Tên gói>. Liên hệ quản trị viên để nâng cấp.” hoặc “Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.” nếu thiếu tên gói. Gửi quản trị viên tenant tên màn hình và nội dung thông báo để kiểm tra gói đang bật. Khi gói đã được cấp, mở lại màn hình và thử bằng tài khoản có quyền phù hợp. Nếu thông báo nói về cấu hình AI, API key hoặc hạn mức, xem AI-015.',
             },
             // TODO(KH-014 screenshot): FAQ-040-step-02-vi.png — /users, Người quản lý người dùng
             {
