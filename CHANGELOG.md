@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kiểm tra quyền chặt hơn khi xem hoặc thao tác trong Kho, Dự án và Mua hàng. (#209)
 - Kiểm tra gói và quyền chặt hơn khi sử dụng các tính năng AI, Thiết kế và Zalo ZNS. (#212) (#214)
 - Gọi đúng API khi lưu bán thành phẩm cho đơn mua gia công và khi tải giá vốn trên Bảng giá. (#218)
+- Yêu cầu quyền `SYSTEM:view` khi truy cập `/system/rbac` để khớp với menu và API. (#225)
 
 ### Kiểm thử và CI
 - CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
