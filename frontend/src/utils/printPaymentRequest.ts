@@ -410,7 +410,7 @@ export const handlePrintPaymentRequest = (options: PrintPaymentRequestOptions) =
     <div class="preview-toolbar no-print">
         <span class="badge">${mode === 'pdf' ? 'Mẫu 1: DNTT PDF (Có mộc & Chữ ký GĐ)' : 'Mẫu 2: In DNTT (Ký sống & đóng dấu thực tế)'}</span>
         <button class="preview-btn" onclick="window.print()">
-            🖨️ ${mode === 'pdf' ? 'Tải PDF / In' : 'In Ngay'}
+            ${mode === 'pdf' ? 'Tải PDF / In' : 'In Ngay'}
         </button>
         <button class="preview-btn secondary" onclick="window.close()">
             Đóng

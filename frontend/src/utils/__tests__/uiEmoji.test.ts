@@ -9,15 +9,12 @@ import { fileURLToPath } from 'node:url';
 const allowlist = [
     { file: 'App.tsx', count: 1, reason: 'Legal copyright symbol' },
     { file: 'components/crm/CustomerPortrait360Tab.tsx', count: 4, reason: 'HTML templates used to prefill and save customer notes' },
-    { file: 'components/QuotationTemplate.tsx', count: 5, reason: 'Printed quotation for customers' },
     { file: 'components/sales/SalesDeliveries.tsx', count: 1, reason: 'External-link arrow' },
     { file: 'pages/CrmPage.tsx', count: 1, reason: 'Follow-up note sent to the API' },
     { file: 'pages/PortalDashboardPage.tsx', count: 1, reason: 'Legal copyright symbol' },
     { file: 'pages/PortalLoginPage.tsx', count: 1, reason: 'Legal copyright symbol' },
     { file: 'pages/SalesStrategyDashboard.tsx', count: 1, reason: 'Notification message sent to the API' },
-    { file: 'utils/deliveryNoticeHelper.ts', count: 5, reason: 'Customer-facing delivery notice' },
     { file: 'utils/orderNoteParser.ts', count: 14, reason: 'Website order-note format and parsing' },
-    { file: 'utils/printPaymentRequest.ts', count: 1, reason: 'Print and PDF template' },
 ];
 
 function* sourceFiles(directory: string): Generator<string> {
