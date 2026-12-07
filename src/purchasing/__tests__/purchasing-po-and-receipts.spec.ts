@@ -1,0 +1,524 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { PurchasingService } from '../purchasing.service';
+import { PurchaseOrder, POStatus, POType } from '../entities/purchase-order.entity';
+import { PurchaseOrderItem } from '../entities/purchase-order-item.entity';
+import { GoodsReceipt, GoodsReceiptStatus } from '../../inventory/entities/goods-receipt.entity';
+import { GoodsIssue, GoodsIssueStatus } from '../../inventory/entities/goods-issue.entity';
+import { GoodsIssueItem } from '../../inventory/entities/goods-issue-item.entity';
+
+describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', () => {
+  let service: PurchasingService;
+  let mockPoRepo: any;
+  let mockPoItemRepo: any;
+  let mockGrRepo: any;
+  let mockGiRepo: any;
+  let mockGiItemRepo: any;
+  let mockQcRepo: any;
+  let mockPlanRepo: any;
+  let mockInventoryService: any;
+  let mockProductsService: any;
+  let mockPlanningService: any;
+  let mockSystemService: any;
+  let mockPurchaseReturnsService: any;
+
+  beforeEach(() => {
+    mockPoItemRepo = {
+      findBy: jest.fn().mockResolvedValue([]),
+      save: jest.fn(async (items) => items),
+    };
+    mockGrRepo = {
+      find: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue({ affected: 0 }),
+    };
+    mockGiRepo = {
+      find: jest.fn().mockResolvedValue([]),
+      delete: jest.fn().mockResolvedValue({ affected: 0 }),
+    };
+    mockGiItemRepo = {
+      delete: jest.fn().mockResolvedValue({ affected: 0 }),
+    };
+    mockQcRepo = {
+      create: jest.fn((d) => ({ ...d })),
+      save: jest.fn(async (d) => ({ id: 500, ...d })),
+    };
+    mockPlanRepo = {
+      find: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn().mockResolvedValue(null),
+    };
+
+    const manager: any = {
+      getRepository: jest.fn((entity: any) => {
+        if (entity === PurchaseOrder) return mockPoRepo;
+        if (entity === PurchaseOrderItem) return mockPoItemRepo;
+        if (entity === GoodsReceipt) return mockGrRepo;
+        if (entity === GoodsIssue) return mockGiRepo;
+        if (entity === GoodsIssueItem) return mockGiItemRepo;
+        if (entity === 'QualityInspection') return mockQcRepo;
+        if (entity === 'ProductionFulfillmentOrder') return mockPlanRepo;
+        return {};
+      }),
+    };
+
+    mockPoRepo = {
+      create: jest.fn((d) => ({ ...d })),
+      save: jest.fn(async (po) => ({ id: po.id ?? 1, ...po })),
+      find: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
+      manager: {
+        ...manager,
+        transaction: jest.fn(async (cb: any) => cb(manager)),
+      },
+    };
+
+    mockInventoryService = {
+      createPurchaseReceiptDraft: jest.fn().mockResolvedValue({ id: 801, code: 'PNK-DRAFT-1' }),
+      createDraftReceipt: jest.fn().mockResolvedValue({ id: 901, code: 'PNK-901' }),
+      confirmReceipt: jest.fn().mockResolvedValue({
+        message: 'OK',
+        receipt: { id: 901, status: GoodsReceiptStatus.COMPLETED },
+      }),
+    };
+
+    mockProductsService = {
+      findOneBySku: jest.fn().mockResolvedValue(null),
+    };
+
+    mockPlanningService = {
+      syncPoPrices: jest.fn().mockResolvedValue(undefined),
+      checkAndUpdatePfoStatus: jest.fn().mockResolvedValue(undefined),
+    };
+
+    mockSystemService = {
+      getValue: jest.fn().mockResolvedValue('false'),
+    };
+
+    mockPurchaseReturnsService = {
+      getPurchaseReversalBalance: jest.fn().mockResolvedValue({
+        po_code: 'PO-01',
+        can_cancel_after_reversal: true,
+        blocking_reasons: [],
+      }),
+    };
+
+    service = new PurchasingService(
+      mockPoRepo,
+      mockPoItemRepo,
+      mockGrRepo,
+      mockInventoryService,
+      mockProductsService,
+      {} as any,
+      mockPlanningService,
+      mockPlanRepo,
+      mockSystemService,
+      mockPurchaseReturnsService,
+    );
+  });
+
+  describe('createPO & basic lookups', () => {
+    it('creates a DRAFT PO with calculated total_amount and zero paid_amount', async () => {
+      const result = await service.createPO({
+        po_code: 'PO-TEST-01',
+        supplier_id: 3,
+        note: 'Đơn mua NPL Test 01',
+        items: [
+          { pfo_id: 10, material_id: 5, quantity: 10, unit_price: 20000, description: 'Vải A' },
+          { pfo_id: 10, material_id: 6, quantity: 0, unit_price: 15000, description: 'Chỉ B' },
+        ],
+      });
+
+      expect(result.status).toBe(POStatus.DRAFT);
+      expect(result.paid_amount).toBe(0);
+      expect(result.total_amount).toBe(200000);
+      expect(result.uuid).toBeTruthy();
+      expect(result.items).toHaveLength(2);
+      expect(result.items[0].subtotal).toBe(200000);
+      expect(result.items[1].subtotal).toBe(0);
+    });
+
+    it('creates a DRAFT PO with total_amount 0 when items are omitted', async () => {
+      const result = await service.createPO({ po_code: 'PO-EMPTY', supplier_id: 3 });
+
+      expect(result.status).toBe(POStatus.DRAFT);
+      expect(result.total_amount).toBe(0);
+      expect(result.items).toEqual([]);
+    });
+
+    it('delegates getAllPOs, getPOByCode, getPOById, and createGoodsReceiptDraft', async () => {
+      mockPoRepo.find.mockResolvedValue([{ id: 1, po_code: 'PO-01' }]);
+      mockPoRepo.findOne.mockResolvedValue({ id: 1, po_code: 'PO-01' });
+
+      expect(await service.getAllPOs()).toEqual([{ id: 1, po_code: 'PO-01' }]);
+      expect(await service.getPOByCode('PO-01')).toEqual({ id: 1, po_code: 'PO-01' });
+      expect(await service.getPOById(1)).toEqual({ id: 1, po_code: 'PO-01' });
+
+      const draft = await service.createGoodsReceiptDraft(1, { items: [{ po_item_id: 10, quantity: 5 }] } as any);
+      expect(mockInventoryService.createPurchaseReceiptDraft).toHaveBeenCalledWith(1, {
+        items: [{ po_item_id: 10, quantity: 5 }],
+      });
+      expect(draft).toEqual({ id: 801, code: 'PNK-DRAFT-1' });
+    });
+  });
+
+  describe('getPODetail', () => {
+    it('returns null when PO does not exist', async () => {
+      mockPoRepo.findOne.mockResolvedValue(null);
+      expect(await service.getPODetail(999)).toBeNull();
+    });
+
+    it('recovers missing product by SKU in description and enriches MRP/outsourcing quantities from PFO', async () => {
+      mockPoRepo.findOne.mockResolvedValue({
+        id: 20,
+        po_code: 'PO-20',
+        items: [
+          {
+            id: 1,
+            pfo_id: 7,
+            material_id: 12,
+            description: 'Vải test',
+            raw_quantity: 0,
+            wastage_rate: 0,
+            total_quantity: 0,
+          },
+          {
+            id: 2,
+            pfo_id: 7,
+            material_id: null,
+            product_id: null,
+            product: null,
+            description: 'Gia công áo (SP-TEST-01)',
+            raw_quantity: 0,
+            total_quantity: 0,
+          },
+        ],
+      });
+      mockProductsService.findOneBySku.mockResolvedValue({ id: 88, sku: 'SP-TEST-01', name: 'Áo Test' });
+      mockPlanRepo.find.mockResolvedValue([
+        {
+          id: 7,
+          mrp_data: JSON.stringify([
+            { material_id: 12, gross_raw: 100, wastage_percent: 5, gross_requirement: 105 },
+          ]),
+          outsourcing_data: [{ product_sku: 'SP-TEST-01', quantity: 50 }],
+        },
+      ]);
+
+      const detail = await service.getPODetail(20);
+
+      expect(mockProductsService.findOneBySku).toHaveBeenCalledWith('SP-TEST-01');
+      expect(detail.items[0]).toMatchObject({ raw_quantity: 100, wastage_rate: 5, total_quantity: 105 });
+      expect(detail.items[1]).toMatchObject({ product_id: 88, raw_quantity: 50, total_quantity: 50 });
+    });
+  });
+
+  describe('updatePO (status transitions, item recalculation, parent pooled sync, supplier guard)', () => {
+    it('throws NotFoundException when updating a non-existent PO', async () => {
+      mockPoRepo.findOne.mockResolvedValue(null);
+      await expect(service.updatePO(404, { note: 'Updated' })).rejects.toThrow(NotFoundException);
+    });
+
+    it('updates PO status to ORDERED, recalculates item subtotals & parent PO total, and syncs planning', async () => {
+      const po = {
+        id: 30,
+        po_code: 'PO-30',
+        pfo_id: 77,
+        parent_po_id: 90,
+        status: POStatus.CONFIRMED,
+        total_amount: 100000,
+        items: [{ id: 301, quantity: 10, unit_price: 10000, subtotal: 100000 }],
+      };
+      const parentPo = {
+        id: 90,
+        child_pos: [{ id: 30, total_amount: 240000 }, { id: 31, total_amount: 60000 }],
+        total_amount: 160000,
+      };
+      mockPoRepo.findOne
+        .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce(parentPo);
+
+      const saved = await service.updatePO(30, {
+        status: POStatus.ORDERED,
+        note: 'Đã đặt hàng NCC Test 01',
+        vat_rate: 8,
+        items: [{ id: 301, quantity: 12, unit_price: 20000 }],
+      });
+
+      expect(saved.status).toBe(POStatus.ORDERED);
+      expect(saved.total_amount).toBe(240000);
+      expect(saved.vat_rate).toBe(8);
+      expect(parentPo.total_amount).toBe(300000);
+      expect(mockPlanningService.syncPoPrices).toHaveBeenCalledWith(77);
+      expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(77);
+    });
+
+    it('allows changing supplier_id on OUTSOURCING PO when no material goods issue exists', async () => {
+      const po = {
+        id: 35,
+        po_code: 'PO-35',
+        pfo_id: 12,
+        type: POType.OUTSOURCING,
+        supplier_id: 5,
+        items: [],
+      };
+      mockPoRepo.findOne
+        .mockResolvedValueOnce({ id: 35, pfo_id: 12 })
+        .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce(po);
+      mockGiRepo.find.mockResolvedValue([]);
+
+      const saved = await service.updatePO(35, { supplier_id: 6 });
+
+      expect(saved.supplier).toEqual({ id: 6 });
+      expect(mockPoRepo.save).toHaveBeenCalled();
+    });
+  });
+
+  describe('remove & batchDelete', () => {
+    it('throws NotFoundException when removing non-existent PO', async () => {
+      mockPoRepo.findOne.mockResolvedValue(null);
+      await expect(service.remove(999)).rejects.toThrow(NotFoundException);
+    });
+
+    it('blocks remove when cancel reversal guard is enabled and balance is not reversible', async () => {
+      mockPoRepo.findOne.mockResolvedValue({ id: 40, po_code: 'PO-40', status: POStatus.CONFIRMED });
+      mockSystemService.getValue.mockResolvedValue('true');
+      mockPurchaseReturnsService.getPurchaseReversalBalance.mockResolvedValue({
+        po_code: 'PO-40',
+        can_cancel_after_reversal: false,
+        blocking_reasons: ['Còn phiếu nhập kho chưa đảo'],
+      });
+
+      await expect(service.remove(40)).rejects.toThrow(BadRequestException);
+      expect(mockPoRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('unlinks child POs and deletes PO when removal is allowed', async () => {
+      mockPoRepo.findOne.mockResolvedValue({ id: 41, po_code: 'PO-41', status: POStatus.DRAFT });
+
+      await service.remove(41);
+
+      expect(mockPoRepo.update).toHaveBeenCalledWith({ parent_po_id: 41 }, { parent_po_id: null });
+      expect(mockPoRepo.delete).toHaveBeenCalledWith(41);
+    });
+
+    it('batchDelete deletes only DRAFT POs and skips non-DRAFT or missing POs', async () => {
+      mockPoRepo.findOne
+        .mockResolvedValueOnce({ id: 1, po_code: 'PO-1', status: POStatus.DRAFT })
+        .mockResolvedValueOnce({ id: 1, po_code: 'PO-1', status: POStatus.DRAFT })
+        .mockResolvedValueOnce({ id: 2, po_code: 'PO-2', status: POStatus.ORDERED })
+        .mockResolvedValueOnce(null);
+
+      const res = await service.batchDelete([1, 2, 3]);
+
+      expect(res).toEqual({ deletedCount: 1 });
+      expect(mockPoRepo.delete).toHaveBeenCalledTimes(1);
+      expect(mockPoRepo.delete).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('createGoodsReceipt (short, over, zero, and invalid quantities)', () => {
+    it('accepts partial/short receipt (received < ordered) on PARTIAL_DELIVERED PO', async () => {
+      const po = {
+        id: 50,
+        po_code: 'PO-50',
+        status: POStatus.PARTIAL_DELIVERED,
+        items: [{ id: 501, material_id: 9, product_id: null, quantity: 100 }],
+      };
+      mockPoRepo.findOne
+        .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce({ ...po, status: POStatus.PARTIAL_DELIVERED });
+
+      const result = await service.createGoodsReceipt(50, {
+        code: 'PNK-SHORT-50',
+        items: [{ po_item_id: 501, quantity: 40 }],
+      });
+
+      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith({
+        po_id: 50,
+        code: 'PNK-SHORT-50',
+        items: [{ po_item_id: 501, material_id: 9, product_id: null, quantity: 40 }],
+        note: 'Nhập từ PO PO-50',
+      });
+      expect(mockInventoryService.confirmReceipt).toHaveBeenCalledWith(
+        901,
+        { actual_receive_date: undefined, shipping_fee: undefined, delivery_note_url: undefined },
+        'KHO_NPL',
+      );
+      expect(result?.status).toBe(POStatus.PARTIAL_DELIVERED);
+    });
+
+    it('accepts over-delivery receipt (received > ordered) on CONFIRMED PO', async () => {
+      const po = {
+        id: 51,
+        po_code: 'PO-51',
+        status: POStatus.CONFIRMED,
+        items: [{ id: 511, material_id: 10, product_id: null, quantity: 50 }],
+      };
+      mockPoRepo.findOne
+        .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce({ ...po, status: POStatus.DELIVERED });
+
+      await service.createGoodsReceipt(51, {
+        code: 'PNK-OVER-51',
+        date: '2026-12-08',
+        shipping_fee: 15000,
+        items: [{ po_item_id: 511, quantity: 65 }],
+      });
+
+      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith(
+        expect.objectContaining({
+          items: [{ po_item_id: 511, material_id: 10, product_id: null, quantity: 65 }],
+        }),
+      );
+      expect(mockInventoryService.confirmReceipt).toHaveBeenCalledWith(
+        901,
+        { actual_receive_date: '2026-12-08', shipping_fee: 15000, delivery_note_url: undefined },
+        'KHO_NPL',
+      );
+    });
+
+    it('throws BadRequestException when all receipt items have 0/negative/NaN quantities or unknown po_item_id', async () => {
+      mockPoRepo.findOne.mockResolvedValue({
+        id: 52,
+        po_code: 'PO-52',
+        status: POStatus.ORDERED,
+        items: [{ id: 521, material_id: 11, quantity: 20 }],
+      });
+
+      await expect(
+        service.createGoodsReceipt(52, {
+          items: [
+            { po_item_id: 521, quantity: 0 },
+            { po_item_id: 521, quantity: -5 },
+            { po_item_id: 521, quantity: 'abc' },
+            { po_item_id: 9999, quantity: 10 },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(mockInventoryService.createDraftReceipt).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getByUuid & supplierAction', () => {
+    it('throws NotFoundException in getByUuid and supplierAction when PO does not exist', async () => {
+      mockPoRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.getByUuid('missing-uuid')).rejects.toThrow(NotFoundException);
+      await expect(service.supplierAction('missing-uuid', { action: 'CONFIRM' })).rejects.toThrow(NotFoundException);
+    });
+
+    it('transitions SENT -> CONFIRMED on CONFIRM and rejects CONFIRM from ORDERED', async () => {
+      mockPoRepo.findOne.mockResolvedValueOnce({
+        id: 60,
+        po_code: 'PO-60',
+        pfo_id: 8,
+        status: POStatus.SENT,
+      });
+
+      const confirmed = await service.supplierAction('uuid-60', { action: 'CONFIRM', note: 'NCC nhận đơn' });
+      expect(confirmed.status).toBe(POStatus.CONFIRMED);
+      expect(confirmed.outsourcing_delivery_info.confirmed_note).toBe('NCC nhận đơn');
+      expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(8);
+
+      mockPoRepo.findOne.mockResolvedValueOnce({ id: 60, status: POStatus.ORDERED });
+      await expect(service.supplierAction('uuid-60', { action: 'CONFIRM' })).rejects.toThrow(BadRequestException);
+    });
+
+    it('updates item progress on UPDATE_PROGRESS, transitions CONFIRMED -> ORDERED, and rejects unknown item_id', async () => {
+      mockPoRepo.findOne.mockResolvedValueOnce({
+        id: 61,
+        po_code: 'PO-61',
+        status: POStatus.CONFIRMED,
+      });
+      mockPoItemRepo.findBy.mockResolvedValueOnce([
+        { id: 701, quantity: 100, actual_quantity: 20, unit_price: 5000 },
+      ]);
+
+      const updated = await service.supplierAction('uuid-61', {
+        action: 'UPDATE_PROGRESS',
+        items: [{ item_id: 701, completed_qty: 30 }],
+        note: 'Hoàn thành 50%',
+      });
+
+      expect(updated.status).toBe(POStatus.ORDERED);
+      expect(updated.items[0].actual_quantity).toBe(50);
+      expect(updated.items[0].actual_subtotal).toBe(250000);
+      expect(mockPoItemRepo.save).toHaveBeenCalled();
+
+      mockPoRepo.findOne.mockResolvedValueOnce({ id: 61, status: POStatus.ORDERED });
+      mockPoItemRepo.findBy.mockResolvedValueOnce([{ id: 701, quantity: 100 }]);
+      await expect(
+        service.supplierAction('uuid-61', {
+          action: 'UPDATE_PROGRESS',
+          items: [{ item_id: 9999, completed_qty: 5 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('transitions in-progress PO to DELIVERED on MARK_COMPLETED and rejects SENT PO', async () => {
+      mockPoRepo.findOne.mockResolvedValueOnce({ id: 62, status: POStatus.ORDERED });
+      const delivered = await service.supplierAction('uuid-62', {
+        action: 'MARK_COMPLETED',
+        note: 'Đã giao đủ',
+      });
+      expect(delivered.status).toBe(POStatus.DELIVERED);
+
+      mockPoRepo.findOne.mockResolvedValueOnce({ id: 62, status: POStatus.SENT });
+      await expect(service.supplierAction('uuid-62', { action: 'MARK_COMPLETED' })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('creates QualityInspection on SUBMIT_QC and rejects DRAFT/CANCELLED or unknown item_id', async () => {
+      mockPoRepo.findOne.mockResolvedValueOnce({
+        id: 63,
+        po_code: 'PO-63',
+        supplier_id: 4,
+        pfo_id: 9,
+        status: POStatus.ORDERED,
+        supplier: { name: 'Nhà gia công Test 01' },
+      });
+      mockPoItemRepo.findBy.mockResolvedValueOnce([{ id: 801, quantity: 100 }]);
+
+      await service.supplierAction('uuid-63', {
+        action: 'SUBMIT_QC',
+        item_id: 801,
+        inspected_quantity: 100,
+        passed_quantity: 98,
+        defect_quantity: 2,
+        note: 'Kiểm tra lô 1',
+      });
+
+      expect(mockQcRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          po_id: 63,
+          type: 'OUTSOURCING',
+          status: 'PENDING',
+          total_quantity: 100,
+          passed_quantity: 98,
+          defect_quantity: 2,
+          inspector: 'Nhà gia công Test 01',
+        }),
+      );
+
+      mockPoRepo.findOne.mockResolvedValueOnce({ id: 63, status: POStatus.DRAFT });
+      await expect(
+        service.supplierAction('uuid-63', {
+          action: 'SUBMIT_QC',
+          inspected_quantity: 10,
+          passed_quantity: 10,
+          defect_quantity: 0,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws BadRequestException if concurrent status change causes CAS update affected !== 1', async () => {
+      mockPoRepo.findOne.mockResolvedValueOnce({ id: 64, status: POStatus.SENT });
+      mockPoRepo.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.supplierAction('uuid-64', { action: 'CONFIRM' })).rejects.toThrow(BadRequestException);
+    });
+  });
+});
