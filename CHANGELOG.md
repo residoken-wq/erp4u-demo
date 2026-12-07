@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tài liệu
 - Ghi rõ quyền thực tế của các nhóm sau khi chạy seed RBAC. (#233)
+- Thêm hướng dẫn kiểm thử và các bước kiểm tra trong CI. (#242)
+- Knowledge Hub sửa đường dẫn tới Gợi ý AI, ghi rõ trang Thiết kế bị khoá khi thiếu gói và cách dùng Copilot, micro theo giao diện hiện tại. (#244)
+- Đồng bộ tài liệu sẵn sàng ENFORCE và danh mục route theo quyền với mã nguồn hiện tại. (#245)
 
 ### Lưu ý nâng cấp
 - Trong Cài đặt hệ thống → Vận Chuyển (GHTK & Lalamove), đặt token riêng cho từng hãng đang dùng và cập nhật URL callback trên cổng hãng. Để trống ô token khi lưu nếu muốn giữ token hiện tại. (#210)
