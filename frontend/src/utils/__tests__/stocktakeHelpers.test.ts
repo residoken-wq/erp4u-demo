@@ -5,6 +5,7 @@ import {
   buildStocktakeCsvSheet,
   computeStocktakeClientSummary,
   formatStocktakeScopeCategory,
+  matchStocktakeCsvRows,
   parseStocktakeCsv,
 } from '../stocktakeHelpers.ts';
 
@@ -55,6 +56,63 @@ describe('stocktakeHelpers (INV-021)', () => {
     const rows = parseStocktakeCsv('PRODUCT,SP-001,-2,Sai');
     assert.equal(rows.length, 1);
     assert.ok(rows[0].error);
+  });
+
+  it('round-trips neutralized text and warehouse codes with numeric quantities', () => {
+    const sample = {
+      item_type: 'PRODUCT',
+      item_code: '+SP-001',
+      item_name: '@Áo',
+      unit: '-cái',
+      book_quantity: -3,
+      counted_quantity: 0,
+      note: '="Ghi chú",\nDòng tiếp',
+      warehouse_code: 'KHO_A',
+    };
+    const csv = buildStocktakeCsvSheet([sample, { ...sample, item_code: "'+SP-001" }]);
+    assert.ok(csv.includes("'+SP-001,'@Áo,'-cái,-3,0,"));
+    const rows = parseStocktakeCsv(csv);
+    assert.equal(rows[0].code, sample.item_code);
+    assert.equal(rows[0].warehouse_code, sample.warehouse_code);
+    assert.equal(rows[0].counted_quantity, 0);
+    assert.equal(rows[0].note, sample.note);
+    assert.equal(rows[1].code, "'+SP-001");
+    assert.equal(rows[1].lineNumber, 4);
+    assert.equal(matchStocktakeCsvRows(rows, [sample]).matches.get(0), rows[0]);
+
+    const tabCode = { ...sample, item_code: '\tSP-001' };
+    const plainCode = { ...sample, item_code: 'SP-001' };
+    const lines = [tabCode, plainCode];
+    const { matches, errors } = matchStocktakeCsvRows(
+      parseStocktakeCsv(buildStocktakeCsvSheet(lines)),
+      lines,
+    );
+    assert.deepEqual(Array.from(matches.values(), (row) => row.code), ['\tSP-001', 'SP-001']);
+    assert.deepEqual(errors, []);
+  });
+
+  it('matches each warehouse independently and reports duplicate and unknown source lines', () => {
+    const rows = parseStocktakeCsv([
+      'item_type,code,counted_quantity,note,warehouse_code',
+      'PRODUCT,SP-001,2,,KHO_A',
+      '',
+      'PRODUCT,SP-001,3,,KHO_B',
+      'PRODUCT,sp-001,9,,KHO_A',
+      'PRODUCT,SP-001,4,,KHO_C',
+      'PRODUCT,SP-001,5,,',
+    ].join('\n'));
+    const lines = ['KHO_A', 'KHO_B'].map((warehouse_code) => ({
+      item_type: 'PRODUCT', item_code: 'SP-001', warehouse_code,
+    }));
+    const { matches, errors } = matchStocktakeCsvRows(rows, lines);
+    assert.deepEqual(Array.from(matches.values(), (row) => row.counted_quantity), [2, 3]);
+    assert.deepEqual(errors, [
+      'Dòng 5: Trùng với dòng 2',
+      'Dòng 6: Mã SP-001 không thuộc phiếu kiểm kê tại kho đã chọn',
+      'Dòng 7: Không xác định được dòng cho mã SP-001; kiểm tra mã kho',
+    ]);
+    const legacyRows = parseStocktakeCsv('PRODUCT,SP-001,6,');
+    assert.equal(matchStocktakeCsvRows(legacyRows, [lines[0]]).matches.get(0)?.counted_quantity, 6);
   });
 
   it('computes summary distinguishing uncounted vs zero count variance', () => {
