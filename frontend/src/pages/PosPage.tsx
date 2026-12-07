@@ -433,6 +433,7 @@ const PosPage: React.FC = () => {
                         disabled={checkingOut}
                         value={shippingFee}
                         min={0}
+                        precision={0}
                         onChange={(val) => setShippingFee(val === null ? 0 : Number(val))}
                         formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                         parser={(value) => value!.replace(/\$\s?|(,*)/g, '') as any}
