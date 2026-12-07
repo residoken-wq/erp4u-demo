@@ -567,9 +567,13 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/purchasing',
         '/api/inventory/stocks',
         '/api/planning',
+        '/api/planning/pfo/701/pos',
         '/api/finance/transactions',
         '/api/hr/employees',
         '/api/users/groups',
+        '/api/products/packing-specs',
+        '/api/shipping/config',
+        '/api/shipping/lalamove/config',
         // Khoá hành vi các module không thuộc quyền Kinh doanh (ENFORCE-TEST1)
         '/api/materials',
         '/api/categories',
@@ -581,13 +585,10 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/lookups/projects',
         '/api/lookups/products',
         '/api/lookups/users',
+        '/api/lookups/user-groups',
+        '/api/lookups/pfos',
       ],
-      enforceRisks: [
-        'GET /users/groups trên màn hình Bảng giá /sales/pricelist (PriceListPage.tsx:39 gọi Promise.all gãy cả trang vì thiếu USERS:view)',
-        'GET /planning và GET /planning/pfo/:id/pos trên màn hình /sales/bod-follow-up (BodFollowUpPage.tsx:81 thiếu PRODUCTION:view)',
-        'GET /products/packing-specs trên màn hình /orders và /sales (SalesDeliveries.tsx:312 thiếu PRODUCT:view)',
-        'GET /shipping/config và GET /shipping/lalamove/config trên /sales và /orders (SalesDeliveries.tsx:195 thiếu SYSTEM:view)',
-      ],
+      enforceRisks: [],
       allowedWrites: [
         {
           method: 'post',
@@ -669,13 +670,30 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           payload: { name: 'Nhom KD hack tao' },
           description: 'Kinh doanh không được phép tạo/sửa nhóm người dùng (USERS:create)',
         },
+        {
+          method: 'post',
+          path: '/api/shipping/config',
+          payload: { partnerCode: 'TEST' },
+          description: 'Kinh doanh không được cấu hình hãng vận chuyển (SYSTEM:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/payment',
+          payload: { orderCode: 'SO-MTRX-01', amount: 100000 },
+          description: 'Kinh doanh không được ghi nhận thanh toán đơn hàng (FINANCE:create, Q02=A)',
+        },
+        {
+          method: 'delete',
+          path: '/api/upload/files/matrix-test.png',
+          description: 'Kinh doanh không được xóa tệp trên server (CMS:delete, Q03=A)',
+        },
+        {
+          method: 'post',
+          path: '/api/upload/materials',
+          description: 'Kinh doanh không được import nguyên vật liệu (INVENTORY:create | PRODUCT:create)',
+        },
       ],
-      enforceRiskWrites: [
-        'POST /shipping/config trên /sales và /orders (SalesDeliveries.tsx:195 cấu hình hãng vận chuyển thiếu SYSTEM:create)',
-        'POST /finance/payment hoặc POST /finance/transactions trên /sales và /orders (ghi nhận thanh toán đơn hàng thiếu FINANCE:create)',
-        'DELETE /upload/files/:filename trên /sales và /orders (dọn tệp tài liệu đính kèm thiếu CMS:delete)',
-        'POST /upload/materials trên /upload (nhập danh sách NVL từ Excel thiếu INVENTORY:create | PRODUCT:create)',
-      ],
+      enforceRiskWrites: [],
     },
     {
       roleName: 'Kho',
@@ -710,6 +728,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       ],
       deniedApis: [
         '/api/sales',
+        '/api/customers',
         '/api/purchasing',
         '/api/finance/transactions',
         '/api/hr/employees',
@@ -725,13 +744,12 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/lookups/suppliers',
         '/api/lookups/products',
         '/api/lookups/materials',
+        '/api/lookups/customers',
+        '/api/lookups/sales-orders',
+        '/api/lookups/purchase-orders',
+        '/api/lookups/processes',
       ],
-      enforceRisks: [
-        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
-        'GET /customers và GET /sales trên màn hình Kho hàng mẫu /inventory/samples (SampleInventoryPage:38-55 tải khách hàng/SO thiếu SALES:view)',
-        'GET /purchasing trên màn hình /inventory và /suppliers (InventoryPage:125, SuppliersPage:90 thiếu PURCHASE:view)',
-        'GET /processes trên màn hình Nhà gia công /manufacturers (ManufacturersPage:48-69 tải công đoạn thiếu PRODUCTION:view)',
-      ],
+      enforceRisks: [],
       allowedWrites: [
         {
           method: 'post',
@@ -813,13 +831,39 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           payload: { name: 'Nhom do Kho tao' },
           description: 'Kho không được phép tạo/sửa nhóm quyền (USERS:create)',
         },
+        {
+          method: 'post',
+          path: '/api/processes/seed',
+          description: 'Kho không được khởi tạo công đoạn mẫu (PRODUCTION:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/payment/bulk-po',
+          payload: { po_ids: [801], amount: 100000 },
+          description: 'Kho không được thanh toán gộp PO (FINANCE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/upload/products',
+          description: 'Kho không được import sản phẩm (PRODUCT:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/upload/combos',
+          description: 'Kho không được import combo (PRODUCT:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/upload/customers',
+          description: 'Kho không được import khách hàng (SALES:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/upload/sales',
+          description: 'Kho không được import đơn bán hàng (SALES:create)',
+        },
       ],
-      enforceRiskWrites: [
-        'POST /processes/seed trên /manufacturers (ManufacturersPage:48 khởi tạo công đoạn thiếu PRODUCTION:create)',
-        'POST /finance/payment/bulk-po trên /suppliers (SuppliersPage:90 thanh toán đơn mua thiếu FINANCE:create)',
-        'POST /upload/products và POST /upload/combos trên /upload (import sản phẩm thiếu PRODUCT:create)',
-        'POST /upload/customers và POST /upload/sales trên /upload (import khách hàng/đơn hàng thiếu SALES:create)',
-      ],
+      enforceRiskWrites: [],
     },
     {
       roleName: 'Mua hàng',
@@ -854,12 +898,16 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       deniedApis: [
         '/api/sales',
         '/api/inventory/stocks',
+        '/api/inventory/goods-issue',
         '/api/finance/transactions',
+        '/api/finance/history/PO-MTRX-01',
         '/api/hr/employees',
         '/api/users/groups',
         // Khoá hành vi các module không thuộc quyền Mua hàng (ENFORCE-TEST1)
         '/api/projects',
         '/api/planning',
+        '/api/planning/booking-stats',
+        '/api/planning/bookings/SKU-MTRX-01',
         '/api/qc',
         '/api/processes',
       ],
@@ -867,13 +915,9 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/lookups/suppliers',
         '/api/lookups/products',
         '/api/lookups/projects',
+        '/api/lookups/processes',
       ],
-      enforceRisks: [
-        'POST /inventory/goods-receipt/draft và GET /inventory/goods-issue trên /purchasing (PurchasingPage:1152 tạo phiếu kho và xuất NPL thiếu INVENTORY:create/view)',
-        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
-        'GET /processes, GET /planning/booking-stats, GET /planning/bookings/:sku trên /products (ProductsPage:145 thiếu PRODUCTION:view)',
-        'GET /finance/history/:refCode và POST /finance/payment/po trên tab thanh toán PO (thiếu FINANCE:view/create)',
-      ],
+      enforceRisks: [],
       allowedWrites: [
         {
           method: 'post',
@@ -956,13 +1000,38 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           payload: { sku: 'SKU-MH-DENIED', name: 'San pham Mua hang tao' },
           description: 'Mua hàng chỉ có PRODUCT:view, không được tạo sản phẩm (PRODUCT:create)',
         },
+        {
+          method: 'post',
+          path: '/api/categories',
+          payload: { code: 'CAT-MH-DENIED', name: 'Danh muc Mua hang tao' },
+          description: 'Mua hàng không được tạo danh mục sản phẩm (PRODUCT:create, Q04=A)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/goods-receipt/draft',
+          payload: { po_id: 803, items: [] },
+          description: 'Mua hàng không gọi route kho trực tiếp (INVENTORY:create; dùng POST /purchasing/:id/goods-receipt-draft theo Q2-C)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/goods-issue',
+          payload: { type: 'OUTSOURCING', items: [] },
+          description: 'Mua hàng không được tạo phiếu xuất kho NPL (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/finance/payment/po',
+          payload: { poCode: 'PO-MTRX-01', amount: 100000 },
+          description: 'Mua hàng không được ghi nhận thanh toán PO (FINANCE:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/planning/pfo/701/request-material',
+          payload: { material_id: 901, quantity: 1 },
+          description: 'Mua hàng không được yêu cầu bổ sung NPL kế hoạch sản xuất (PRODUCTION:create)',
+        },
       ],
-      enforceRiskWrites: [
-        'POST /inventory/goods-receipt/draft và POST /inventory/goods-issue trên /purchasing (PurchasingPage:1152 tạo phiếu kho và xuất NPL thiếu INVENTORY:create)',
-        'POST /finance/payment/po trên tab thanh toán đơn mua hàng /purchasing (thiếu FINANCE:create)',
-        'POST /products và POST /categories trên danh mục và sản phẩm (thiếu PRODUCT:create)',
-        'POST /planning/pfo/:id/request-material trên /purchasing (yêu cầu thêm NPL gia công thiếu PRODUCTION:create)',
-      ],
+      enforceRiskWrites: [],
     },
     {
       roleName: 'Sản xuất',
@@ -1016,15 +1085,11 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/lookups/products',
         '/api/lookups/suppliers',
         '/api/lookups/warehouses',
+        '/api/lookups/purchase-orders',
+        '/api/lookups/customers',
+        '/api/lookups/sales-orders',
       ],
-      enforceRisks: [
-        'GET /purchasing trên màn hình QC /qc (QCPage.tsx:59-71 Promise.all tải đồng thời QC và PO thiếu PURCHASE:view làm mất cả trang QC)',
-        'GET /purchasing trên /production-dashboard, /inventory, /suppliers (thiếu PURCHASE:view)',
-        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
-        'GET /customers và GET /sales trên /inventory/samples (SampleInventoryPage:38-55 thiếu SALES:view)',
-        'POST /inventory/adjust trên /inventory (InventoryPage:816 nút điều chỉnh thiếu INVENTORY:create)',
-        'POST /products/:id/routings trên /routes (ProductionRoutePage:71 lưu định tuyến thiếu PRODUCT:update)',
-      ],
+      enforceRisks: [],
       allowedWrites: [
         {
           method: 'post',
@@ -1106,14 +1171,32 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           payload: { name: 'Nhom do SX tao' },
           description: 'Sản xuất không được phép sửa nhóm quyền (USERS:create)',
         },
+        {
+          method: 'post',
+          path: '/api/products/101/routings',
+          payload: [{ step_name: '1. Noi vai', is_required: true }],
+          description: 'Sản xuất không được lưu định tuyến sản phẩm (PRODUCT:update, Q01=A)',
+        },
+        {
+          method: 'put',
+          path: '/api/purchasing/801',
+          payload: { note: 'SX sua PO' },
+          description: 'Sản xuất không được cập nhật đơn mua hàng (PURCHASE:update, Q06=A)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/samples/transactions',
+          payload: { type: 'EXPORT', items: [{ product_id: 101, quantity: 1 }] },
+          description: 'Sản xuất chỉ có INVENTORY:view, không được tạo phiếu kho mẫu (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/goods-receipt/1/confirm',
+          payload: { items: [] },
+          description: 'Sản xuất chỉ có INVENTORY:view, không được duyệt nhập kho (INVENTORY:create)',
+        },
       ],
-      enforceRiskWrites: [
-        'POST /inventory/adjust trên /inventory (InventoryPage:816 nút điều chỉnh kho thiếu INVENTORY:create)',
-        'POST /products/:id/routings trên /routes (ProductionRoutePage:71 lưu định tuyến thiếu PRODUCT:update)',
-        'PUT /purchasing/:id trên /designs và /products (thiếu PURCHASE:update khi sửa PO gia công)',
-        'POST /inventory/samples/transactions trên /inventory/samples (thiếu INVENTORY:create khi xuất mẫu)',
-        'POST /inventory/goods-receipt/:id/confirm trên /inventory (thiếu INVENTORY:create khi duyệt phiếu nhập kho)',
-      ],
+      enforceRiskWrites: [],
     },
     {
       roleName: 'Kế toán',
@@ -1150,7 +1233,9 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/hr/employees',
         '/api/planning',
         '/api/inventory/stocks',
+        '/api/inventory/goods-issue',
         '/api/users/groups',
+        '/api/products/packing-specs',
         // Khoá hành vi các module không thuộc quyền Kế toán (ENFORCE-TEST1)
         '/api/projects',
         '/api/categories',
@@ -1161,15 +1246,9 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/lookups/customers',
         '/api/lookups/suppliers',
         '/api/lookups/projects',
+        '/api/lookups/user-groups',
       ],
-      enforceRisks: [
-        'GET /users/groups trên màn hình Bảng giá /sales/pricelist (PriceListPage.tsx:39 gọi Promise.all gãy cả trang vì thiếu USERS:view)',
-        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
-        'POST /inventory/goods-receipt/draft và GET /inventory/goods-issue trên /purchasing (thiếu INVENTORY:create/view)',
-        'GET /products/packing-specs trên /sales và /orders (SalesDeliveries.tsx:312 thiếu PRODUCT:view)',
-        'POST /sales, PUT /sales/:id trên màn hình bán hàng (Kế toán chỉ có SALES:view, thiếu SALES:create/update)',
-        'POST /purchasing, PUT /purchasing/:id trên màn hình mua hàng (Kế toán chỉ có PURCHASE:view, thiếu PURCHASE:create/update)',
-      ],
+      enforceRisks: [],
       allowedWrites: [
         {
           method: 'post',
@@ -1296,13 +1375,31 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           payload: { userId: 2, customerName: 'Khach hang Matrix 01', message: 'Test reminder' },
           description: 'Kế toán chỉ có SALES:view, không được gửi push reminder (SALES:update)',
         },
+        {
+          method: 'put',
+          path: '/api/purchasing/801',
+          payload: { status: 'DELIVERED' },
+          description: 'Kế toán chỉ có PURCHASE:view, không được cập nhật đơn mua hàng (PURCHASE:update, Q14=A)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/goods-receipt/draft',
+          payload: { po_id: 803, items: [] },
+          description: 'Kế toán không được tạo phiếu nhập kho nháp (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/inventory/goods-issue',
+          payload: { type: 'OUTSOURCING', items: [] },
+          description: 'Kế toán không được tạo phiếu xuất kho NPL (INVENTORY:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/projects/from-so/601',
+          description: 'Kế toán không được tạo dự án từ đơn bán hàng (PROJECTS:create, Q12=A)',
+        },
       ],
-      enforceRiskWrites: [
-        'POST /sales và PUT /sales/:id trên màn hình bán hàng (Kế toán chỉ có SALES:view, thiếu SALES:create/update)',
-        'POST /purchasing và PUT /purchasing/:id trên màn hình mua hàng (Kế toán chỉ có PURCHASE:view, thiếu PURCHASE:create/update)',
-        'POST /inventory/goods-receipt/draft và POST /inventory/goods-issue trên /purchasing (thiếu INVENTORY:create)',
-        'POST /projects/from-so/:soId trên /sales (tạo dự án từ đơn hàng thiếu PROJECTS:create)',
-      ],
+      enforceRiskWrites: [],
     },
     {
       roleName: 'Nhân sự',
@@ -1346,6 +1443,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         '/api/planning',
         '/api/finance/transactions',
         '/api/users/groups',
+        '/api/upload/list',
         // Khoá hành vi các module không thuộc quyền Nhân sự (ENFORCE-TEST1)
         '/api/projects',
         '/api/materials',
@@ -1355,13 +1453,9 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
       lookupApis: [
         '/api/lookups/users',
         '/api/lookups/employees',
+        '/api/lookups/user-groups',
       ],
-      enforceRisks: [
-        'GET /projects trên menu /projects (App.tsx:399-401 hiện menu theo gói nhưng API 403 vì thiếu PROJECTS:view)',
-        'POST /finance/transactions trên tab Bảng lương /hr (PayslipTab.tsx:131 liên kết phiếu lương với tài chính thiếu FINANCE:create)',
-        'GET /upload/list trên /hr và /workspace (RichTextEditor thiếu CMS:view)',
-        'GET /users/groups trên /workspace (DiscussionsPage:45 thiếu USERS:view)',
-      ],
+      enforceRisks: [],
       allowedWrites: [
         {
           method: 'post',
@@ -1437,12 +1531,24 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           payload: { name: 'Nhom do NS tao' },
           description: 'Nhân sự không được phép tạo/sửa nhóm người dùng (USERS:create)',
         },
+        {
+          method: 'post',
+          path: '/api/projects',
+          payload: { title: 'Du an NS denied', status: 'ACTIVE' },
+          description: 'Nhân sự không được tạo dự án nội bộ (PROJECTS:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/upload/materials',
+          description: 'Nhân sự không được import nguyên vật liệu (INVENTORY:create | PRODUCT:create)',
+        },
+        {
+          method: 'post',
+          path: '/api/upload/products',
+          description: 'Nhân sự không được import sản phẩm (PRODUCT:create)',
+        },
       ],
-      enforceRiskWrites: [
-        'POST /finance/transactions trên tab Bảng lương /hr (PayslipTab.tsx:131 liên kết phiếu lương với tài chính thiếu FINANCE:create)',
-        'POST /projects trên menu /projects (tham gia dự án nội bộ thiếu PROJECTS:create)',
-        'POST /upload/materials và POST /upload/products trên /upload (import danh sách thiếu INVENTORY:create | PRODUCT:create)',
-      ],
+      enforceRiskWrites: [],
     },
   ];
 

@@ -45,9 +45,14 @@ const ProjectsPage: React.FC = () => {
 
     const navigate = useNavigate();
     const isMobile = useMobile();
-    const { canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
+    const { canView, canCreate, canUpdate, canDelete } = usePermission('PROJECTS');
 
     const fetchData = async () => {
+        if (!canView) {
+            setProjects([]);
+            setManagers([]);
+            return;
+        }
         setLoading(true);
         try {
             const [resProjects, resUsers] = await Promise.all([
@@ -60,9 +65,13 @@ const ProjectsPage: React.FC = () => {
         setLoading(false);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => {
+        if (!canView) return;
+        fetchData();
+    }, [canView]);
 
     const handleSave = async (values: any) => {
+        if (!(editingProject ? canUpdate : canCreate)) return;
         try {
             const payload = {
                 ...values,
@@ -83,6 +92,7 @@ const ProjectsPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         if (!window.confirm('Are you sure you want to delete this project?')) return;
         try {
             await api.delete(`/projects/${id}`);
@@ -197,6 +207,11 @@ const ProjectsPage: React.FC = () => {
 
     return (
         <div style={{ paddingBottom: 24 }}>
+            {!canView && (
+                <Card bordered={false} style={{ marginBottom: 16, borderRadius: 16 }}>
+                    <Text type="secondary">Cần quyền PROJECTS:view để xem danh sách dự án.</Text>
+                </Card>
+            )}
             {/* Top Statistics Row */}
             <Row gutter={[16, 16]} style={{ marginBottom: 24 }}>
                 <Col xs={12} sm={12} md={6}>
@@ -395,7 +410,7 @@ const ProjectsPage: React.FC = () => {
             {/* Create/Edit Modal */}
             <Modal
                 title={editingProject ? "Edit Project" : "New Project"}
-                open={isModalOpen}
+                open={isModalOpen && (editingProject ? canUpdate : canCreate)}
                 onCancel={() => setIsModalOpen(false)}
                 onOk={() => form.submit()}
                 width={600}
