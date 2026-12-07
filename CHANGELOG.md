@@ -10,6 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 
+## [0.28.1] - 2026-12-07
+
+### Changed
+- Bỏ emoji trong nội dung trợ giúp và đồng bộ nhãn được trích với giao diện hiện tại. (#204)
+- Bỏ các tiêu đề và nhãn mang nghĩa trường học trên giao diện: Dashboard BOD đổi thành "Bảng điều hành kinh doanh", nhãn "Trường"/"Tên trường" ở Thiết kế và hộp chat đổi thành "Đơn vị"/"Tên đơn vị". Dữ liệu đã lưu không đổi. (#205)
+- Mẫu thông báo giao hàng mặc định bỏ emoji và xưng hô trung tính ("Quý khách", "Anh/Chị"); báo giá in và phiếu đề nghị thanh toán bỏ emoji. (#206)
+
+### Fixed
+- Kịch bản dữ liệu mẫu khóa kỳ (S08) dừng trước khi ghi dữ liệu khi tenant còn kỳ trước đang mở, kèm danh sách kỳ còn mở. (#203)
+
+### Lưu ý nâng cấp
+- Mẫu thông báo giao hàng tenant đã lưu giữ nguyên. Muốn dùng mẫu mới, vào Cài đặt hệ thống → Mẫu thông báo giao hàng → Khôi phục 4 mẫu chuẩn; thao tác thay toàn bộ danh sách mẫu đã lưu. (#206)
+
 ## [0.28.0] - 2026-12-06
 
 ### Added
