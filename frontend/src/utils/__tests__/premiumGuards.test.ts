@@ -116,12 +116,12 @@ describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP2)', () => {
 
     assert.deepEqual(
       getTikTokInboxPermissions({ canView: true, canCreate: true, canUpdate: false }),
-      { canViewList: true, canSyncInbox: true, canSyncConversation: false, canReply: false },
+      { canViewList: true, canSyncInbox: true, canSyncConversation: true, canReply: true },
     );
 
     assert.deepEqual(
       getTikTokInboxPermissions({ canView: true, canCreate: false, canUpdate: true }),
-      { canViewList: true, canSyncInbox: false, canSyncConversation: true, canReply: true },
+      { canViewList: true, canSyncInbox: false, canSyncConversation: false, canReply: false },
     );
 
     assert.deepEqual(

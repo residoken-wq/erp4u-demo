@@ -134,7 +134,7 @@ const TikTokInboxPage: React.FC = () => {
 
     const handleSendReply = async () => {
         if (!canReply) {
-            message.error('Cần quyền MARKETING:update để trả lời tin nhắn TikTok.');
+            message.error('Cần quyền MARKETING:create để trả lời tin nhắn TikTok.');
             return;
         }
         if (!replyText.trim() || !selectedConv) return;
@@ -441,11 +441,11 @@ const TikTokInboxPage: React.FC = () => {
                                         onPressEnter={() => {
                                             if (canReply) handleSendReply();
                                         }}
-                                        placeholder={canReply ? 'Nhập tin nhắn...' : 'Chỉ xem (cần quyền MARKETING:update để trả lời)'}
+                                        placeholder={canReply ? 'Nhập tin nhắn...' : 'Chỉ xem (cần quyền MARKETING:create để trả lời)'}
                                         disabled={sending || !canReply}
                                         style={{ borderRadius: 20 }}
                                     />
-                                    <Tooltip title={!canReply ? 'Cần quyền MARKETING:update để trả lời tin nhắn.' : undefined}>
+                                    <Tooltip title={!canReply ? 'Cần quyền MARKETING:create để trả lời tin nhắn.' : undefined}>
                                         <span>
                                             <Button
                                                 type="primary"

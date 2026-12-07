@@ -59,8 +59,9 @@ export function getTikTokInboxPermissions(flags: MarketingPermissionFlags) {
   return {
     canViewList: Boolean(flags.canView),
     canSyncInbox: Boolean(flags.canCreate),
-    canSyncConversation: Boolean(flags.canUpdate),
-    canReply: Boolean(flags.canUpdate),
+    // Cloud: mọi POST /tiktok/* (sync, reply) đều @Perm MARKETING:create
+    canSyncConversation: Boolean(flags.canCreate),
+    canReply: Boolean(flags.canCreate),
   };
 }
 
@@ -71,7 +72,7 @@ export function getTikTokCommentsPermissions(flags: MarketingPermissionFlags) {
   return {
     canViewList: Boolean(flags.canView),
     canSyncComments: Boolean(flags.canCreate),
-    canReply: Boolean(flags.canUpdate),
+    canReply: Boolean(flags.canCreate),
   };
 }
 

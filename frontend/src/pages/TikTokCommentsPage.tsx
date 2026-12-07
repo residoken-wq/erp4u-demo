@@ -131,7 +131,7 @@ const TikTokCommentsPage: React.FC = () => {
 
     const handleReply = async () => {
         if (!canReply) {
-            message.error('Cần quyền MARKETING:update để trả lời bình luận TikTok.');
+            message.error('Cần quyền MARKETING:create để trả lời bình luận TikTok.');
             return;
         }
         if (!replyText.trim() || !selectedComment) return;
@@ -152,7 +152,7 @@ const TikTokCommentsPage: React.FC = () => {
 
     const openReplyModal = (comment: Comment) => {
         if (!canReply) {
-            message.error('Cần quyền MARKETING:update để trả lời bình luận TikTok.');
+            message.error('Cần quyền MARKETING:create để trả lời bình luận TikTok.');
             return;
         }
         setSelectedComment(comment);
@@ -254,7 +254,7 @@ const TikTokCommentsPage: React.FC = () => {
             width: 80,
             render: (_: any, record: Comment) => (
                 <Space>
-                    <Tooltip title={canReply ? 'Trả lời' : 'Cần quyền MARKETING:update để trả lời bình luận.'}>
+                    <Tooltip title={canReply ? 'Trả lời' : 'Cần quyền MARKETING:create để trả lời bình luận.'}>
                         <span>
                             <Button
                                 icon={<SendOutlined />}
