@@ -25,6 +25,7 @@ import { ZnsConfigTab } from '../components/settings/ZnsConfigTab';
 import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
+import { generateShippingWebhookToken, shippingWebhookTokenError, shippingWebhookTokenPayload, shippingWebhookTokenStatus } from '../utils/shippingWebhookToken';
 import { usePermission } from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
@@ -1972,7 +1973,63 @@ const EasyInvoiceConfigTab: React.FC = () => {
     );
 };
 
+const ShippingWebhookFields: React.FC<{
+    carrier: 'ghtk' | 'lalamove';
+    configured: boolean;
+    saving: boolean;
+}> = ({ carrier, configured, saving }) => {
+    const form = Form.useFormInstance();
+    const callbackUrl = `${window.location.origin}/api/shipping/webhook/${carrier}?token=<token>`;
+
+    return (
+        <>
+            <Form.Item
+                name="webhookToken"
+                label="Token callback"
+                preserve={false}
+                extra={shippingWebhookTokenStatus(configured)}
+                rules={[{
+                    validator: (_, value) => {
+                        const error = shippingWebhookTokenError(value);
+                        return error ? Promise.reject(new Error(error)) : Promise.resolve();
+                    },
+                }]}
+            >
+                <Input.Password autoComplete="new-password" disabled={saving} placeholder="Để trống để giữ token hiện tại" />
+            </Form.Item>
+            <Space wrap style={{ marginBottom: 16 }}>
+                <Button disabled={saving} onClick={() => form.setFieldValue('webhookToken', generateShippingWebhookToken())}>
+                    Tạo ngẫu nhiên
+                </Button>
+                <Typography.Text>Lưu lại token trước khi bấm lưu cấu hình để dán vào URL callback trên cổng hãng.</Typography.Text>
+            </Space>
+            <Form.Item
+                label="URL callback mẫu"
+                extra="Thay <token> bằng token đã mã hóa URL trước khi dán vào cổng hãng."
+            >
+                <Input
+                    readOnly
+                    value={callbackUrl}
+                    addonAfter={
+                        <Button type="text" size="small" icon={<CopyOutlined />} onClick={async () => {
+                            try {
+                                await navigator.clipboard.writeText(callbackUrl);
+                                message.success('Đã sao chép URL callback mẫu!');
+                            } catch {
+                                message.error('Không thể sao chép URL callback mẫu');
+                            }
+                        }}>
+                            Sao chép URL mẫu
+                        </Button>
+                    }
+                />
+            </Form.Item>
+        </>
+    );
+};
+
 const GhtkConfigTab: React.FC = () => {
+    const canSaveConfig = usePermission('SYSTEM', 'create');
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -2028,9 +2085,11 @@ const GhtkConfigTab: React.FC = () => {
     };
 
     const handleSubmit = async (values: any) => {
+        if (!canSaveConfig || submitting) return;
         setSubmitting(true);
         try {
             const payload: any = {
+                ...shippingWebhookTokenPayload(values.webhookToken),
                 isSandbox: values.GHTK_SANDBOX,
                 apiUrl: values.GHTK_API_URL,
                 partnerCode: values.GHTK_PARTNER_CODE,
@@ -2041,6 +2100,7 @@ const GhtkConfigTab: React.FC = () => {
                 payload.token = values.GHTK_TOKEN.trim();
             }
             await api.post('/shipping/config', payload);
+            form.setFieldValue('webhookToken', '');
             message.success('Đã lưu cấu hình GHTK thành công!');
             fetchConfig();
         } catch (e: any) {
@@ -2124,6 +2184,14 @@ const GhtkConfigTab: React.FC = () => {
                         </Col>
                     </Row>
 
+                    {canSaveConfig && (
+                        <ShippingWebhookFields
+                            carrier="ghtk"
+                            configured={currentConfig?.webhookTokenConfigured === true}
+                            saving={submitting}
+                        />
+                    )}
+
                     {testResult && (
                         <Alert
                             type={testResult.success ? 'success' : 'error'}
@@ -2140,9 +2208,11 @@ const GhtkConfigTab: React.FC = () => {
                     )}
 
                     <Space size="middle">
-                        <Button type="primary" style={{ background: '#008444', borderColor: '#008444' }} icon={<SaveOutlined />} onClick={form.submit} loading={submitting} size="large">
-                            Lưu Cấu Hình
-                        </Button>
+                        {canSaveConfig && (
+                            <Button type="primary" style={{ background: '#008444', borderColor: '#008444' }} icon={<SaveOutlined />} onClick={form.submit} loading={submitting} size="large">
+                                Lưu Cấu Hình
+                            </Button>
+                        )}
                         <Button icon={<ThunderboltOutlined />} onClick={handleTest} loading={testing} size="large">
                             Kiểm Tra Kết Nối
                         </Button>
@@ -2154,6 +2224,7 @@ const GhtkConfigTab: React.FC = () => {
 };
 
 const LalamoveConfigTab: React.FC = () => {
+    const canSaveConfig = usePermission('SYSTEM', 'create');
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -2222,10 +2293,12 @@ const LalamoveConfigTab: React.FC = () => {
     };
 
     const handleSubmit = async (values: any) => {
+        if (!canSaveConfig || submitting) return;
         setSubmitting(true);
         try {
             const isSandbox = values.LALAMOVE_SANDBOX;
             const payload: any = {
+                ...shippingWebhookTokenPayload(values.webhookToken),
                 isSandbox,
                 apiUrl: isSandbox ? 'https://rest.sandbox.lalamove.com' : 'https://rest.lalamove.com',
                 market: values.LALAMOVE_MARKET || 'VN',
@@ -2242,6 +2315,7 @@ const LalamoveConfigTab: React.FC = () => {
                 payload.apiSecret = values.LALAMOVE_API_SECRET.trim();
             }
             await api.post('/shipping/lalamove/config', payload);
+            form.setFieldValue('webhookToken', '');
             message.success('Đã lưu cấu hình Lalamove thành công!');
             fetchConfig();
         } catch (e: any) {
@@ -2326,25 +2400,6 @@ const LalamoveConfigTab: React.FC = () => {
                                 <Input placeholder="Mặc định: VN" />
                             </Form.Item>
                         </Col>
-                        <Col span={8}>
-                            <Form.Item 
-                                label="Webhook Callback URL (Cấu hình trên Lalamove Portal)"
-                                extra="Copy dán chính xác URL này vào trường Webhook URL trên Lalamove Partner Portal"
-                            >
-                                <Input 
-                                    readOnly 
-                                    value={`${window.location.origin}/api/shipping/webhook/lalamove`} 
-                                    addonAfter={
-                                        <Tooltip title="Copy Webhook URL">
-                                            <CopyOutlined onClick={() => {
-                                                navigator.clipboard.writeText(`${window.location.origin}/api/shipping/webhook/lalamove`);
-                                                message.success('Đã copy Webhook URL!');
-                                            }} style={{ cursor: 'pointer' }} />
-                                        </Tooltip>
-                                    } 
-                                />
-                            </Form.Item>
-                        </Col>
                     </Row>
 
                     <Divider orientation="left" style={{ margin: '12px 0 20px 0' }}>
@@ -2413,6 +2468,14 @@ const LalamoveConfigTab: React.FC = () => {
                         />
                     )}
 
+                    {canSaveConfig && (
+                        <ShippingWebhookFields
+                            carrier="lalamove"
+                            configured={currentConfig?.webhookTokenConfigured === true}
+                            saving={submitting}
+                        />
+                    )}
+
                     {testResult && (
                         <Alert
                             type={testResult.success ? 'success' : 'error'}
@@ -2429,9 +2492,11 @@ const LalamoveConfigTab: React.FC = () => {
                     )}
 
                     <Space size="middle">
-                        <Button type="primary" style={{ background: '#eb6100', borderColor: '#eb6100' }} icon={<SaveOutlined />} onClick={form.submit} loading={submitting} size="large">
-                            Lưu Cấu Hình Lalamove
-                        </Button>
+                        {canSaveConfig && (
+                            <Button type="primary" style={{ background: '#eb6100', borderColor: '#eb6100' }} icon={<SaveOutlined />} onClick={form.submit} loading={submitting} size="large">
+                                Lưu Cấu Hình Lalamove
+                            </Button>
+                        )}
                         <Button icon={<ThunderboltOutlined />} onClick={handleTest} loading={testing} size="large">
                             Kiểm Tra Kết Nối (HMAC SHA-256)
                         </Button>
