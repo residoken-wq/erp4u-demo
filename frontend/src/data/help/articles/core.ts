@@ -189,8 +189,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }],
         audience: ['Người quản lý nhóm người dùng'],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: '362bb81', date: '2026-12-07' },
         evidence: [
+            'frontend/src/App.tsx:430',
+            'frontend/src/App.tsx:459',
+            'frontend/src/pages/UserGroupsPage.tsx:201',
             'frontend/src/App.tsx:708',
             'frontend/src/pages/UserGroupsPage.tsx:37',
             'frontend/src/pages/UserGroupsPage.tsx:120',
@@ -204,14 +207,14 @@ export const CORE_ARTICLES: HelpTopic[] = [
             'src/users/users.service.ts:304',
             'src/users/users.service.ts:365',
         ],
-        related: ['COR-004', 'COR-007', 'GLO-003', 'ADM-012'],
+        related: ['COR-004', 'FAQ-004', 'COR-007', 'GLO-003', 'ADM-012'],
         title: 'Tạo nhóm và thiết lập quyền theo nhóm',
         category: 'ALL',
         categoryName: 'CORE',
         tags: ['Nhóm & Phân quyền', 'Tạo nhóm'],
         summary: 'Tạo nhóm và thiết lập quyền theo nhóm.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '07/12/2026',
         deepLink: { label: 'Nhóm & Phân quyền', path: '/users/groups' },
         steps: [
             // TODO(KH-014 screenshot): COR-005-step-01-vi.png — /users/groups, Người quản lý nhóm người dùng
@@ -225,7 +228,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kiểm tra và cập nhật',
-                description: 'Tìm nhóm vừa tạo rồi mở “Phân quyền” để đối chiếu các ô đã chọn. Khi sửa nhóm hiện có, kiểm tra lại toàn bộ ma trận trước khi lưu vì danh sách quyền được gửi lại theo nội dung biểu mẫu.',
+                description: 'Nếu người dùng báo thiếu menu, nút hoặc gặp lỗi 403, kiểm tra nhóm đang gán cho tài khoản. Mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết theo thao tác và kiểm tra toàn bộ ma trận trước khi lưu. Thay đổi áp dụng cho cả nhóm. Quyền mở danh sách nhóm là USERS:view, còn lưu quyền nhóm cần USERS:create.',
             },
         ],
     },
