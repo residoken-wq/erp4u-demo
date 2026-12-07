@@ -36,20 +36,34 @@ describe('GanttService', () => {
       expect(result).toEqual([]);
       expect(mockPlanRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { status: In([PfoStatus.DRAFT, PfoStatus.DRAFT, PfoStatus.IN_PRODUCTION]) },
+          where: { status: In([PfoStatus.DRAFT, PfoStatus.IN_PRODUCTION]) },
           order: { id: 'DESC' },
         }),
       );
       expect(mockPoRepo.find).not.toHaveBeenCalled();
     });
 
-    // BUG: GanttService.getGanttData passes relation 'sales_orders' (plural) in planRepo.find()
-    // while ProductionFulfillmentOrder entity defines 'sales_order' (singular), and duplicates PfoStatus.DRAFT.
-    it.skip('BUG: queries singular relation sales_order without duplicate PfoStatus.DRAFT', async () => {
+    it('queries singular relation sales_order without duplicate PfoStatus.DRAFT', async () => {
       await service.getGanttData();
       expect(mockPlanRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: { status: In([PfoStatus.DRAFT, PfoStatus.IN_PRODUCTION]) },
           relations: expect.arrayContaining(['sales_order']),
+        }),
+      );
+    });
+
+    it('passes exact nested sales_order relations to planRepo.find', async () => {
+      await service.getGanttData();
+      expect(mockPlanRepo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          relations: [
+            'sales_order',
+            'sales_order.items',
+            'sales_order.items.product',
+            'sales_order.items.product.routings',
+            'sales_order.items.product.routings.process',
+          ],
         }),
       );
     });
