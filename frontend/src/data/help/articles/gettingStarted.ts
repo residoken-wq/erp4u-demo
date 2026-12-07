@@ -477,6 +477,11 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 title: "3. Ghi lại gói cần kiểm tra",
                 description: "Nếu màn hình công việc báo gói chưa được kích hoạt, ghi tên gói trong thông báo và liên hệ quản trị viên. Ở bản Core độc lập hoặc Demo, mục “Gói dịch vụ” có thể vắng mặt.",
             },
+            {
+                title: "4. Kiểm tra sau khi đổi gói",
+                description: "Trên Cloud, thao tác đổi hoặc nâng cấp gói cần quyền SYSTEM:update. Sau khi đổi gói, tải lại trang Gói dịch vụ để thấy gói thuê bao và danh sách tính năng mới ngay. Phiên đăng nhập hiện tại vẫn dùng được.",
+                tip: "Khi hết hạn dùng thử, hệ thống chuyển về Starter. Khi đã chạm hoặc vượt giới hạn người dùng của gói (max_users), hệ thống chặn tạo thêm người dùng.",
+            },
         ],
     },
     {
@@ -525,6 +530,47 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             {
                 title: "Xử lý lỗi tải hoặc lưu",
                 description: "Nếu thấy “Không thể tải checklist”, chọn Thử lại. Nếu thấy “Không thể lưu trạng thái triển khai”, kiểm tra quyền SYSTEM:update và tải lại checklist để đối chiếu trạng thái trước khi thử lại.",
+            },
+        ],
+    },
+    {
+        id: "GS-002",
+        type: 'howto',
+        status: 'review',
+        packages: [PackageKey.CORE],
+        permissions: [],
+        audience: ["Người mới đăng ký hoặc quản trị viên nhận email kích hoạt"],
+        verifiedAt: { sha: '54c3f1f', date: '2026-12-07' },
+        evidence: [
+            'frontend/src/pages/ActivatePage.tsx:56',
+            'frontend/src/pages/ActivatePage.tsx:64',
+            'frontend/src/pages/ActivatePage.tsx:204',
+            'frontend/src/pages/ActivatePage.tsx:220',
+            'frontend/src/pages/ActivatePage.tsx:256',
+            'frontend/src/App.tsx:485',
+            'frontend/src/App.tsx:488',
+        ],
+        related: ['COR-001', 'GS-012'],
+        title: "Kích hoạt tài khoản ERP4U",
+        category: 'ALL',
+        categoryName: 'Bắt đầu',
+        tags: ['Kích hoạt tài khoản', 'OTP email', 'Dùng thử'],
+        summary: "Xác nhận email khi tự đăng ký trên Cloud hoặc dùng liên kết kích hoạt do quản trị viên gửi để đặt mật khẩu.",
+        estimatedReadTime: '3 phút',
+        updatedAt: '07/12/2026',
+        steps: [
+            {
+                title: "Nếu tự đăng ký trên Cloud, xác nhận OTP qua email",
+                description: "Đăng ký trên site và nhập mã OTP nhận qua email trong thời hạn hiệu lực. Sau 5 lần nhập sai, hệ thống khóa xác minh. Khi xác minh thành công, tài khoản được cấp 30 ngày dùng thử.",
+            },
+            // TODO(KH-014 screenshot): GS-002-step-02-vi.png — /activate, che mã kích hoạt và địa chỉ email
+            {
+                title: "Nếu nhận liên kết kích hoạt, đặt mật khẩu",
+                description: "Khi quản trị viên tạo tổ chức và gửi email kích hoạt, mở liên kết trong email. Liên kết dùng một lần. Nếu liên kết hết hạn, liên hệ quản trị viên để xin liên kết mới. Điền “Mật khẩu mới” với ít nhất 10 ký tự, điền “Nhập lại mật khẩu mới” rồi chọn “KÍCH HOẠT TÀI KHOẢN”.",
+            },
+            {
+                title: "Đăng nhập sau khi kích hoạt",
+                description: "Khi kích hoạt thành công, hệ thống chuyển sang trang đăng nhập. Nhập email tài khoản nếu ô email còn trống, rồi dùng mật khẩu vừa đặt để đăng nhập.",
             },
         ],
     },

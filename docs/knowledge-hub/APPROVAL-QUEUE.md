@@ -1,6 +1,6 @@
 # Danh sách duyệt bài Knowledge Hub
 
-Lập ngày 07/12/2026 trên `main` sau v0.28.1. Có 291 bài, tất cả đang ở trạng thái `review`. Bài chỉ chuyển sang `approved` khi người duyệt xác nhận ([TEMPLATES.md](./TEMPLATES.md)). Agent không tự chuyển trạng thái.
+Lập ngày 07/12/2026 trên `main` sau v0.28.1. Có 294 bài (291 ban đầu, thêm GS-002, FAQ-036, FAQ-051 ngày 07/12), tất cả đang ở trạng thái `review`. Bài chỉ chuyển sang `approved` khi người duyệt xác nhận ([TEMPLATES.md](./TEMPLATES.md)). Agent không tự chuyển trạng thái.
 
 ## Cách duyệt một bài
 
@@ -49,7 +49,8 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | GS-007 | Nhập sản phẩm từ file Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
 | [x ] | GS-008 | Tạo khách hàng đầu tiên | `/customers` | 1 | 4a4ed4f 2026-12-04 | |
 | [x ] | GS-009 | Tạo sản phẩm đầu tiên | `/products` | 1 | 4a4ed4f 2026-12-04 | |
-| [x ] | GS-012 | Kiểm tra gói tính năng đang bật | `/subscription` | 1 | 4a4ed4f 2026-12-04 | |
+| [ ] | GS-002 | Kích hoạt tài khoản ERP4U | `/activate` qua liên kết email | 1 | 54c3f1f 2026-12-07 | Bài mới (#217, cloud #125). Kiểm tra OTP, liên kết và đăng nhập sau kích hoạt. |
+| [x ] | GS-012 | Kiểm tra gói tính năng đang bật | `/subscription` | 1 | 4a4ed4f 2026-12-04 | Nội dung bổ sung bước 4 (sau khi đổi gói, hết hạn dùng thử, max_users) ở #217 — xem lại phần mới. |
 | [ x] | GS-011 | Theo dõi checklist triển khai | `/help` | 0 | 4a4ed4f 2026-12-04 | |
 | [ x] | ROLE-001 | Hướng dẫn theo vai trò · Điều hành doanh nghiệp | `/` | 0 | 362bb81 2026-12-07 | |
 | [ x] | ROLE-002 | Hướng dẫn theo vai trò · Nhân viên bán hàng | `/sales` | 0 | 362bb81 2026-12-07 | |
@@ -256,6 +257,8 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | FAQ-033 | Gửi thử SMTP thất bại | `/system/settings` | 1 | 4a4ed4f 2026-12-04 | |
 | [ x] | FAQ-034 | Kiểm tra lỗi kết nối GHTK hoặc Lalamove | `/system/settings` | 1 | 4a4ed4f 2026-12-04 | |
 | [ x] | FAQ-035 | Thiếu nút hóa đơn VAT hoặc EasyInvoice từ chối tạo nháp | `/orders` | 2 | 4a4ed4f 2026-12-04 | |
+| [ ] | FAQ-036 | Gửi thử ZNS báo lỗi / xem nhật ký | `/system/settings` | 1 | 54c3f1f 2026-12-07 | Bài mới (#217, cloud #125). Kiểm tra dòng FAILED; demo không gửi thật. |
+| [ ] | FAQ-051 | Nhóm Sản xuất có thể tạo, sửa và xóa thiết kế không? | `/designs` | 0 | 9e00086 2026-12-07 | Bài mới (#213). Kiểm tra theo quyền nhóm Sản xuất. |
 | [ x] | FAQ-010 | Đơn giá trên báo giá khác bảng giá | `/sales/pricelist` | 1 | 4a4ed4f 2026-12-04 | |
 | [ x] | FAQ-023 | Không tìm thấy lệnh kế hoạch sản xuất | `/planning` | 1 | 4a4ed4f 2026-12-04 | |
 | [x ] | FAQ-041 | Khi nào điểm bài tuyển dụng trở thành điểm chính thức? | `/hr` | 0 | 4a4ed4f 2026-12-04 | |

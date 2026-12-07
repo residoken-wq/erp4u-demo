@@ -1851,4 +1851,48 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             },
         ],
     },
+    {
+        id: 'FAQ-036',
+        type: 'troubleshooting',
+        status: 'review',
+        title: 'Gửi thử ZNS báo lỗi / xem nhật ký',
+        category: 'ALL',
+        categoryName: 'Quản trị & tích hợp',
+        tags: ['Zalo ZNS', 'Gửi thử', 'Nhật ký ZNS'],
+        summary: 'Đọc trạng thái và thông báo trong lịch sử gửi ZNS để chuyển lỗi cấu hình hoặc lỗi nhà cung cấp cho người phụ trách.',
+        estimatedReadTime: '2 phút',
+        updatedAt: '07/12/2026',
+        packages: [PackageKey.MARKETING],
+        permissions: [{ module: 'SYSTEM', action: 'view' }],
+        audience: ['Quản trị hệ thống', 'Người phụ trách tích hợp Zalo ZNS'],
+        verifiedAt: { sha: '54c3f1f', date: '2026-12-07' },
+        evidence: [
+            'frontend/src/App.tsx:433',
+            'frontend/src/App.tsx:687',
+            'frontend/src/pages/SystemSettingsPage.tsx:49',
+            'frontend/src/pages/SystemSettingsPage.tsx:236',
+            'frontend/src/utils/premiumGuards.ts:77',
+            'frontend/src/components/settings/ZnsConfigTab.tsx:94',
+            'frontend/src/components/settings/ZnsConfigTab.tsx:341',
+            'frontend/src/components/settings/ZnsConfigTab.tsx:394',
+            'frontend/src/components/settings/ZnsConfigTab.tsx:414',
+        ],
+        related: ['GS-012', 'ADM-005'],
+        deepLink: { label: 'Cấu hình Email (SMTP)', path: '/system/settings' },
+        steps: [
+            {
+                title: 'Mở tab “Zalo ZNS (OA)”',
+                description: 'Trong “Hệ thống & Phân quyền”, mở “Cấu hình Email (SMTP)”. Cần SYSTEM:view để mở màn hình và gói MARKETING đang bật để thấy tab. Nhờ người phụ trách tích hợp có quyền ZNS trên Cloud thực hiện gửi thử nếu tài khoản của bạn bị từ chối.',
+            },
+            // TODO(KH-014 screenshot): FAQ-036-step-02-vi.png — /system/settings, che số điện thoại trong lịch sử
+            {
+                title: 'Đọc dòng gửi thử trong lịch sử',
+                description: 'Sau khi gửi thử trên môi trường có hỗ trợ, xem “Lịch Sử Gửi Tin ZNS Gần Nhất (25 lần)”. Chọn “Làm mới lịch sử” nếu cần. Nếu chưa có cấu hình, ZNS đang tắt hoặc nhà cung cấp báo lỗi, Cloud ghi một dòng FAILED, hiển thị “Thất bại” kèm mã lỗi và thông báo tiếng Việt ở “Ghi chú / Thông báo”. Demo không gửi tin thật.',
+            },
+            {
+                title: 'Chuyển lỗi cho người phụ trách',
+                description: 'Gửi thời điểm thử và nội dung thông báo cho quản trị viên phụ trách ZNS. Họ kiểm tra cấu hình và mục “Kích hoạt tính năng Zalo ZNS”. Nếu cấu hình đã đúng mà lỗi đến từ nhà cung cấp, người phụ trách liên hệ bộ phận hỗ trợ Zalo.',
+            },
+        ],
+    },
 ];
