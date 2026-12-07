@@ -248,8 +248,10 @@ export class ProductionService {
     });
   }
 
-  async getAllOrders() {
+  async getAllOrders(filters?: { pfoId?: number }) {
+    const pfoId = filters?.pfoId;
     return this.prodRepo.find({
+      ...(pfoId !== undefined ? { where: { pfo_id: pfoId } } : {}),
       order: { created_at: 'DESC' },
       relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
     });

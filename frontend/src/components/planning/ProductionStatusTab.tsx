@@ -50,7 +50,7 @@ const ProductionStatusTab: React.FC<ProductionStatusTabProps> = ({
             const res = await api.get(`/production/work-orders/plan/${planId}`);
             const normalizedWos = normalizeWorkOrders(res.data);
             if (normalizedWos.length === 0) {
-                const ordersRes = await api.get('/production/orders');
+                const ordersRes = await api.get('/production/orders', { params: { pfo_id: planId } });
                 setPlanOrders(findProductionOrdersForPlan(ordersRes.data, planId));
             } else {
                 setPlanOrders([]);

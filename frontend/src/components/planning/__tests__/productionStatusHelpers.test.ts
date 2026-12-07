@@ -275,6 +275,7 @@ describe('ProductionStatusTab component API flow', () => {
                 return { status: 200, statusText: 'OK', data: [], headers: {}, config };
             }
             if (config.url === '/production/orders') {
+                assert.deepEqual(config.params, { pfo_id: 10 });
                 const data = phase === 'empty'
                     ? []
                     : [{ id: 55, code: 'LSX-261207-01', pfo_id: 10, status: 'PLANNED' }];
@@ -435,6 +436,7 @@ describe('ProductionStatusTab component API flow', () => {
                 return { status: 200, statusText: 'OK', data: [], headers: {}, config };
             }
             if (config.url === '/production/orders') {
+                assert.deepEqual(config.params, { pfo_id: 22 });
                 return {
                     status: 200,
                     statusText: 'OK',
