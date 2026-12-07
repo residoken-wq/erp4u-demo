@@ -15,7 +15,8 @@ export function normalizeHelpSearch(value: string): string {
 export function canViewHelpTopic(topic: HelpTopic, ctx: HelpSearchContext): boolean {
     return (!topic.packages?.length || topic.packages.some(ctx.isPackageEnabled))
         && (!topic.permissions?.length || topic.permissions.some(
-            ({ module, action }) => hasPermission(ctx.user, module, action)
+            ({ module, orModule, action }) => hasPermission(ctx.user, module, action)
+                || (orModule !== undefined && hasPermission(ctx.user, orModule, action))
         ))
         && (topic.status !== 'draft' || hasPermission(ctx.user, 'SYSTEM', 'update'));
 }

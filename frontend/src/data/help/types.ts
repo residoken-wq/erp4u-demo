@@ -42,7 +42,8 @@ interface HelpTopicContent {
 interface HelpArticleMetadata {
     type: 'howto' | 'tutorial' | 'reference' | 'explanation' | 'process' | 'troubleshooting';
     packages: PackageKey[];
-    permissions: { module: string; action: PermAction }[];
+    /** Either module can grant the same action when orModule is set. */
+    permissions: { module: string; orModule?: string; action: PermAction }[];
     audience: string[];
     verifiedAt: { sha: string; date: string };
     evidence: string[];

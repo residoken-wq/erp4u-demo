@@ -71,3 +71,13 @@ test('resolves canonical and legacy IDs and filters inaccessible related links',
     }
     assert.deepEqual(getRelatedHelpTopics(reference, [...topics, reference], publicContext), [order, review]);
 });
+
+test('alternative permission module (orModule) grants visibility for the same action', () => {
+    const design = topic('design', { packages: [], permissions: [{ module: 'PRODUCT', orModule: 'PRODUCTION', action: 'update' }] });
+    const ctx = (module_code: string, can_update: boolean) =>
+        ({ isPackageEnabled: () => true, user: { permissions: [{ module_code, can_update }] } });
+    assert.deepEqual(searchHelpTopics([design], '', ctx('PRODUCTION', true) as never), [design]);
+    assert.deepEqual(searchHelpTopics([design], '', ctx('PRODUCT', true) as never), [design]);
+    assert.deepEqual(searchHelpTopics([design], '', ctx('PRODUCTION', false) as never), []);
+    assert.deepEqual(searchHelpTopics([design], '', ctx('SALES', true) as never), []);
+});
