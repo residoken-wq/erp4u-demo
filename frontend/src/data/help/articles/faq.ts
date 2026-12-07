@@ -126,8 +126,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng'],
-        verifiedAt: { sha: '9cbee1c', date: '2026-12-08' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/utils/fetchFallback.ts:25',
+            'frontend/src/pages/FinancePage.tsx:1527',
+            'frontend/src/pages/ProductionDashboardPage.tsx:158',
             'frontend/src/App.tsx:212',
             'frontend/src/App.tsx:339',
             'frontend/src/App.tsx:430',
@@ -165,6 +168,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '4. Khi thấy nút bị mờ',
+                tip: 'Dấu “—” cạnh huy hiệu ở Tài chính hoặc tại chỉ số đơn mua trên Dashboard Sản xuất cho biết dữ liệu chưa tải được do thiếu gói hoặc quyền, không phải số 0. Rê chuột lên dấu có chú giải hoặc đọc cảnh báo. Nếu thấy “Bạn không có quyền xem dữ liệu này”, nhờ quản trị viên tenant kiểm tra quyền xem của nhóm. Nếu thông báo yêu cầu nâng cấp gói, nhờ kiểm tra gói đang bật.',
                 description: 'Rê chuột lên nút mờ để xem gợi ý. Nếu thông báo cho biết thiếu gói (PACKAGE_REQUIRED), quản trị viên tenant cần mua hoặc kích hoạt gói. Nếu thiếu quyền (403), quản trị viên tenant cần cấp quyền qua nhóm phù hợp.',
             },
         ],
@@ -1141,8 +1145,9 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'create' }],
         audience: ['Người dùng', 'Người quản lý người dùng'],
-        verifiedAt: { sha: '9cbee1c', date: '2026-12-08' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/utils/fetchFallback.ts:15',
             'frontend/src/utils/aiErrorMessages.ts:17',
             'frontend/src/App.tsx:653',
             'frontend/src/App.tsx:172',
@@ -1160,7 +1165,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-040-step-01-vi.png — /help/:articleId?, Người dùng
             {
                 title: '1. Khi gặp “PACKAGE_REQUIRED”',
-                description: 'Ở các tính năng AI, thông báo là “Tính năng yêu cầu gói <Tên gói>. Liên hệ quản trị viên để nâng cấp.” hoặc “Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.” nếu thiếu tên gói. Gửi quản trị viên tenant tên màn hình và nội dung thông báo để kiểm tra gói đang bật. Khi gói đã được cấp, mở lại màn hình và thử bằng tài khoản có quyền phù hợp. Nếu thông báo nói về cấu hình AI, API key hoặc hạn mức, xem AI-015.',
+                tip: 'Thông báo thiếu gói cũng xuất hiện trong cảnh báo tải danh sách hoặc chú giải của dấu “—”. Dữ liệu ở mục đó chưa tải được. Gửi quản trị viên tenant tên màn hình và nguyên văn thông báo để kiểm tra gói đang bật.',
+                description: 'Thông báo là “Tính năng yêu cầu gói <Tên gói>. Liên hệ quản trị viên để nâng cấp.” hoặc “Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.” nếu thiếu tên gói. Gửi quản trị viên tenant tên màn hình và nội dung thông báo để kiểm tra gói đang bật. Khi gói đã được cấp, mở lại màn hình và thử bằng tài khoản có quyền phù hợp. Nếu thông báo nói về cấu hình AI, API key hoặc hạn mức, xem AI-015.',
             },
             // TODO(KH-014 screenshot): FAQ-040-step-02-vi.png — /users, Người quản lý người dùng
             {
