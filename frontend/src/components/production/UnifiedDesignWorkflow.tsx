@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Steps, Card, Table, Button, Select, InputNumber, Row, Col, Space, message, Upload, Divider, Switch, Tabs, Input, Tag, Alert, Modal, List } from 'antd';
+import { Steps, Card, Table, Button, Select, InputNumber, Row, Col, Space, message, Upload, Divider, Switch, Tabs, Input, Tag, Alert, Modal, List, Tooltip } from 'antd';
 import { UploadOutlined, FilePdfOutlined, FileImageOutlined, PlusOutlined, DeleteOutlined, SaveOutlined, CopyOutlined, LockOutlined, UnlockOutlined, SearchOutlined } from '@ant-design/icons';
 import { Stage, Layer, Rect as KonvaRect, Image as KonvaImage, Transformer, Group, Text as KonvaText, Arrow as KonvaArrow, Line as KonvaLine } from 'react-konva';
 import useImage from 'use-image';
@@ -7,9 +7,13 @@ import { jsPDF } from 'jspdf';
 import api from '../../utils/api';
 import OrderReferenceLookup from '../common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { PackageKey } from '../../config/packages';
+import { canFetchProductDesignMarkers, canSavePrintDesign } from '../../utils/premiumGuards';
 import { packMultipleBins, Bin, Rect, BinResult, packContinuous } from '../../utils/binPacking';
 
 const { Step } = Steps;
+const DESIGN_MODULES = ['PRODUCT', 'PRODUCTION'];
 
 // A custom component to handle image loading in Konva
 const URLImage = ({ image, x, y, width, height, isSelected, onSelect, onChange }: any) => {
@@ -319,6 +323,22 @@ interface UnifiedDesignWorkflowProps {
 
 const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standaloneProduct, onStandaloneComplete, initialMarker }) => {
     const canUpdatePurchase = usePermission('PURCHASE', 'update');
+    const { canView: canViewDesign, canCreate: canCreateDesign, canUpdate: canUpdateDesign } = usePermission(DESIGN_MODULES);
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const isDesignEnabled = isEnabled(PackageKey.DESIGN);
+    const canViewDesigns = canFetchProductDesignMarkers({
+        entitlementsLoading,
+        isDesignEnabled,
+        canViewDesign,
+    });
+    const isEditingMarker = Boolean(initialMarker && initialMarker.id);
+    const canSaveDesign = canSavePrintDesign({
+        entitlementsLoading,
+        isDesignEnabled,
+        isEdit: isEditingMarker,
+        canCreateDesign,
+        canUpdateDesign,
+    });
     // --- Global State ---
     const [currentStep, setCurrentStep] = useState(0);
 
@@ -357,10 +377,12 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     const [saveDesignName, setSaveDesignName] = useState('');
 
     useEffect(() => {
-        if (isCopyModalVisible) {
+        if (isCopyModalVisible && canViewDesigns) {
             fetchSavedDesigns();
+        } else if (!canViewDesigns) {
+            setSavedDesigns([]);
         }
-    }, [isCopyModalVisible]);
+    }, [isCopyModalVisible, canViewDesigns]);
 
     useEffect(() => {
         if (initialMarker && initialMarker.tech_pack && initialMarker.tech_pack.faces) {
@@ -380,6 +402,10 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     }, [initialMarker]);
 
     const fetchSavedDesigns = async () => {
+        if (!canViewDesigns) {
+            setSavedDesigns([]);
+            return;
+        }
         try {
             const res = await api.get('/designs/print-designs');
             setSavedDesigns(res.data);
@@ -408,6 +434,16 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     };
 
     const handleSaveDesign = () => {
+        if (!canSaveDesign) {
+            message.warning(
+                entitlementsLoading || !isDesignEnabled
+                    ? 'Tính năng lưu sơ đồ yêu cầu kích hoạt gói Thiết kế in/thêu (DESIGN).'
+                    : isEditingMarker
+                        ? 'Cần quyền PRODUCT:update hoặc PRODUCTION:update để cập nhật sơ đồ.'
+                        : 'Cần quyền PRODUCT:create hoặc PRODUCTION:create để lưu sơ đồ.',
+            );
+            return;
+        }
         if (!standaloneProduct && selectedPo && !canUpdatePurchase) return;
         if (!selectedItem) {
             message.warning('Chưa chọn sản phẩm!');
@@ -418,6 +454,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
     };
 
     const confirmSaveDesign = async () => {
+        if (!canSaveDesign) return;
         if (!standaloneProduct && selectedPo && !canUpdatePurchase) return;
         setIsSaveNameModalVisible(false);
         try {
@@ -667,7 +704,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
 
         const nextStepIsPack = (!standaloneProduct && currentStep === 1) || (standaloneProduct && currentStep === 0);
         
-        if (nextStepIsPack && selectedItem?.product_id) {
+        if (nextStepIsPack && selectedItem?.product_id && canViewDesigns) {
             try {
                 const res = await api.get(`/designs/print-designs?product_id=${selectedItem.product_id}`);
                 const markers = Array.isArray(res.data) ? res.data : [];
@@ -1061,7 +1098,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                                                 setSelectedItem(r);
                                                 
                                                 // Tích hợp dữ liệu từ DesignOrder nếu có
-                                                if (r.design_order_id) {
+                                                if (r.design_order_id && canViewDesigns) {
                                                     try {
                                                         const res = await api.get(`/designs/orders/${r.design_order_id}`);
                                                         const designOrder = res.data;
@@ -1152,7 +1189,27 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                 <div style={{ marginBottom: 16 }}>
                     <Space>
                         <Button type="dashed" icon={<PlusOutlined />} onClick={handleAddFace}>Thêm Mặt Vải / Chi tiết</Button>
-                        <Button type="primary" ghost icon={<CopyOutlined />} onClick={() => setIsCopyModalVisible(true)}>Sao chép từ Sơ đồ mẫu</Button>
+                        <Tooltip
+                            title={
+                                !canViewDesigns
+                                    ? entitlementsLoading || !isDesignEnabled
+                                        ? 'Tính năng yêu cầu kích hoạt gói Thiết kế in/thêu (DESIGN).'
+                                        : 'Cần quyền PRODUCT:view hoặc PRODUCTION:view để xem sơ đồ mẫu.'
+                                    : undefined
+                            }
+                        >
+                            <span>
+                                <Button
+                                    type="primary"
+                                    ghost
+                                    icon={<CopyOutlined />}
+                                    disabled={!canViewDesigns}
+                                    onClick={() => setIsCopyModalVisible(true)}
+                                >
+                                    Sao chép từ Sơ đồ mẫu
+                                </Button>
+                            </span>
+                        </Tooltip>
                     </Space>
                 </div>
                 <Tabs type="card" activeKey={activeFaceKey} onChange={setActiveFaceKey}>
@@ -1348,7 +1405,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
                     {Object.keys(resultsByFace).length > 0 && (
                         <Card title="Xuất File & Lưu Sơ Đồ" size="small" style={{ marginTop: 16 }}>
                             <Space direction="vertical" style={{ width: '100%' }}>
-                                {(standaloneProduct || !selectedPo || canUpdatePurchase) && <Button block icon={<SaveOutlined />} type="primary" onClick={handleSaveDesign}>Lưu Sơ Đồ</Button>}
+                                {canSaveDesign && (standaloneProduct || !selectedPo || canUpdatePurchase) && <Button block icon={<SaveOutlined />} type="primary" onClick={handleSaveDesign}>Lưu Sơ Đồ</Button>}
                                 <Button block icon={<FilePdfOutlined />} onClick={exportToPDF} style={{ color: '#cf1322', borderColor: '#cf1322' }}>Xuất PDF Gộp</Button>
                                 <Button block icon={<FileImageOutlined />} onClick={exportToPNG}>Xuất PNG Rời</Button>
                             </Space>
@@ -1734,7 +1791,7 @@ const UnifiedDesignWorkflow: React.FC<UnifiedDesignWorkflowProps> = ({ standalon
             <div style={{ marginTop: 24, textAlign: 'right' }}>
                 {currentStep > 0 && <Button style={{ margin: '0 8px' }} onClick={handlePrev}>Quay Lại</Button>}
                 {currentStep < steps.length - 1 && <Button type="primary" onClick={handleNext}>Tiếp Tục</Button>}
-                {currentStep === steps.length - 1 && (standaloneProduct || !selectedPo || canUpdatePurchase) && <Button type="primary" style={{ background: '#52c41a' }} onClick={handleSaveDesign}>Hoàn Thành</Button>}
+                {currentStep === steps.length - 1 && canSaveDesign && (standaloneProduct || !selectedPo || canUpdatePurchase) && <Button type="primary" style={{ background: '#52c41a' }} onClick={handleSaveDesign}>Hoàn Thành</Button>}
             </div>
 
             <Modal title="Chọn Sơ đồ mẫu để Sao chép" open={isCopyModalVisible} onCancel={() => setIsCopyModalVisible(false)} footer={null} width={600}>

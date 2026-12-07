@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { Modal, Form, Select, InputNumber, Button, Row, Col, Typography, Divider, message, Spin, Alert } from 'antd';
+import { Modal, Form, Select, InputNumber, Button, Row, Col, Typography, Divider, message, Spin, Alert, Tooltip } from 'antd';
 import { RobotOutlined, ThunderboltOutlined, RiseOutlined, SafetyOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import { getAiActionState } from '../utils/premiumGuards';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -18,8 +21,17 @@ const AiPricingModal: React.FC<Props> = ({ open, onClose, productName, costPrice
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [suggestion, setSuggestion] = useState<any>(null);
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const aiPricingGuard = getAiActionState({
+        entitlementsLoading,
+        isAiEnabled: isEnabled(PackageKey.AI),
+    });
 
     const handleAnalyze = async () => {
+        if (!aiPricingGuard.allowed) {
+            message.warning(aiPricingGuard.reason || 'Tính năng yêu cầu kích hoạt gói AI.');
+            return;
+        }
         try {
             const values = await form.validateFields();
             setLoading(true);
@@ -96,9 +108,13 @@ const AiPricingModal: React.FC<Props> = ({ open, onClose, productName, costPrice
                         </Form.Item>
                     </Col>
                 </Row>
-                <Button type="primary" onClick={handleAnalyze} loading={loading} block icon={<RobotOutlined />} size="large">
-                    Phân Tích & Gợi Ý
-                </Button>
+                <Tooltip title={aiPricingGuard.reason}>
+                    <span style={{ display: 'block' }}>
+                        <Button type="primary" onClick={handleAnalyze} loading={loading} disabled={!aiPricingGuard.allowed} block icon={<RobotOutlined />} size="large">
+                            Phân Tích & Gợi Ý
+                        </Button>
+                    </span>
+                </Tooltip>
             </Form>
 
             {suggestion && (

@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography } from 'antd';
+import { Table, Button, message, Card, Modal, Form, Input, DatePicker, Select, Tag, Drawer, Row, Col, InputNumber, Divider, Space, Typography, Tooltip } from 'antd';
 import { PlusOutlined, SettingOutlined, CalendarOutlined, RiseOutlined, FallOutlined, TeamOutlined, RobotOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import { getAiActionState } from '../utils/premiumGuards';
 import AiPricingModal from '../components/AiPricingModal';
 import dayjs from 'dayjs';
 // API_URL is handled by api client baseURL
@@ -34,6 +37,11 @@ const PriceListsPage: React.FC = () => {
     // AI States
     const [isAiModalOpen, setIsAiModalOpen] = useState(false);
     const [aiProduct, setAiProduct] = useState<any>(null);
+    const { isEnabled, loading: entitlementsLoading } = useEntitlements();
+    const aiPricingGuard = getAiActionState({
+        entitlementsLoading,
+        isAiEnabled: isEnabled(PackageKey.AI),
+    });
 
     // Load Data
     const fetchData = async () => {
@@ -119,6 +127,10 @@ const PriceListsPage: React.FC = () => {
     };
 
     const openAiModal = () => {
+        if (!aiPricingGuard.allowed) {
+            message.warning(aiPricingGuard.reason || 'Tính năng yêu cầu kích hoạt gói AI.');
+            return;
+        }
         // Lấy thông tin sản phẩm đang chọn trong form
         const sku = formRule.getFieldValue('product_sku');
         if (!sku) return message.warning('Vui lòng chọn sản phẩm trước');
@@ -238,7 +250,19 @@ const PriceListsPage: React.FC = () => {
                 {canCreate && <div style={{ background: '#fff', padding: 20, borderRadius: 8, marginBottom: 15, boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
                         <div style={{ fontWeight: 600, color: '#0050b3', textTransform: 'uppercase', fontSize: 13 }}>Thêm / Cập nhật Giá Sỉ</div>
-                        <Button type="dashed" size="small" icon={<RobotOutlined style={{ color: '#272F72' }} />} onClick={openAiModal}>AI Trợ Giá</Button>
+                        <Tooltip title={aiPricingGuard.reason}>
+                            <span>
+                                <Button
+                                    type="dashed"
+                                    size="small"
+                                    icon={<RobotOutlined style={{ color: aiPricingGuard.allowed ? '#272F72' : undefined }} />}
+                                    disabled={!aiPricingGuard.allowed}
+                                    onClick={openAiModal}
+                                >
+                                    AI Trợ Giá
+                                </Button>
+                            </span>
+                        </Tooltip>
                     </div>
 
                     <Form form={formRule} layout="vertical" onFinish={handleAddRule}>
@@ -288,7 +312,7 @@ const PriceListsPage: React.FC = () => {
             </Drawer>
 
             <AiPricingModal
-                open={isAiModalOpen}
+                open={isAiModalOpen && aiPricingGuard.allowed}
                 onClose={() => setIsAiModalOpen(false)}
                 productName={aiProduct?.name}
                 costPrice={Number(aiProduct?.cost_price) || 0}
