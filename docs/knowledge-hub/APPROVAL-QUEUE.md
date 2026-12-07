@@ -169,7 +169,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | PRD-031 | Xem công đoạn đã cấu hình cho sản phẩm | `/routes` | 1 | 730bc11 2026-12-07 | |
 | [x ] | PRD-019 | Ghi tiêu hao thực tế theo lệnh sản xuất | `/planning` | 0 | 730bc11 2026-12-07 | |
 | [ x] | PRD-028 | Hoàn tất lệnh sản xuất và chốt nhập thành phẩm | `/planning` | 0 | 730bc11 2026-12-07 | |
-| [ x] | PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | `/planning` | 0 | 730bc11 2026-12-07 | |
+| [ x] | PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | `/planning` | 0 | 42cab65 2026-12-07 | Sửa theo #228 (draft) — xem lại khi duyệt PR |
 | [ x] | PRD-023 | Ghi QC đầu mẫu trên lệnh sản xuất | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
 | [ x] | PRD-024 | Kiểm tra giữa công đoạn trên lệnh sản xuất | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
 
