@@ -1,5 +1,7 @@
 # Sẵn sàng bật RBAC ENFORCE
 
+*Cập nhật 07/12/2026.*
+
 **Demo 16/12 và SaaS 23/12.** Owner đã chốt đủ 14 quyết định ENFORCE. Hai bảng luồng chính và rủi ro theo nhóm mẫu đã ghi cách xử lý cho từng dòng thuộc các quyết định này. Bảng đối chiếu #83 theo dõi riêng premium và ZNS.
 
 ## Quyết định Owner
@@ -182,7 +184,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/inventory` | `GET /purchasing` | PURCHASE:view | Phụ | Tách dữ liệu phụ khỏi tải chính. Dùng lookup tối giản nếu chỉ chọn tham chiếu hoặc Owner duyệt quyền đọc theo luồng. | **LOOKUP2b** — Dùng lookup `/lookups/purchase-orders` cho tham chiếu PO khi thiếu `PURCHASE:view`. Giữ cổng truy cập dữ liệu PO đầy đủ. `InventoryPage.tsx:201–222, 1092, 1501, 2056–2082` |
 | `/manufacturers` | `PUT /suppliers/:id` | INVENTORY:update \| PURCHASE:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q07 = A** — Ẩn thao tác ghi nhà cung cấp và giá ngoài quyền. Vai trò được phân công thực hiện với quyền INVENTORY hoặc PURCHASE tương ứng. |
 | `/manufacturers` | `POST /suppliers`<br>`POST /suppliers/price` | INVENTORY:create \| PURCHASE:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q07 = A** — Ẩn thao tác ghi nhà cung cấp và giá ngoài quyền. Vai trò được phân công thực hiện với quyền INVENTORY hoặc PURCHASE tương ứng. |
-| `/manufacturers` | `DELETE /suppliers/:id` | INVENTORY:delete \| PURCHASE:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q07 = A** — Ẩn thao tác ghi nhà cung cấp và giá ngoài quyền. Vai trò được phân công thực hiện với quyền INVENTORY hoặc PURCHASE tương ứng. |
+| `/manufacturers` | `DELETE /suppliers/:id`<br>`DELETE /suppliers/material-price/:id` | INVENTORY:delete \| PURCHASE:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q07 = A** — Ẩn thao tác ghi nhà cung cấp và giá ngoài quyền. Vai trò được phân công thực hiện với quyền INVENTORY hoặc PURCHASE tương ứng. |
 | `/materials` | `PUT /materials/:id` | INVENTORY:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q08 = A** — Ẩn thao tác ghi nguyên phụ liệu ngoài quyền. Kho hoặc vai trò được phân công thực hiện theo quyền INVENTORY tương ứng. |
 | `/materials` | `POST /materials` | INVENTORY:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q08 = A** — Ẩn thao tác ghi nguyên phụ liệu ngoài quyền. Kho hoặc vai trò được phân công thực hiện theo quyền INVENTORY tương ứng. |
 | `/materials` | `DELETE /materials/:id` | INVENTORY:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q08 = A** — Ẩn thao tác ghi nguyên phụ liệu ngoài quyền. Kho hoặc vai trò được phân công thực hiện theo quyền INVENTORY tương ứng. |
@@ -191,6 +193,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/packing-specs` | `DELETE /products/packing-specs/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q04 = A** — Ẩn hoặc khóa thao tác ghi ngoài quyền. Vai trò quản trị dữ liệu sản phẩm được phân công thực hiện theo quyền PRODUCT tương ứng. |
 | `/planning` | `POST /sales/:id/delivery` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q09 = A** — Ẩn tạo giao hàng ngoài quyền. Vai trò giao hàng được phân công thực hiện với SALES:create. |
 | `/planning` | `DELETE /inventory/goods-issue/:id` | INVENTORY:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q09 = A** — Ẩn xóa phiếu xuất ngoài quyền. Vai trò Kho được phân công thực hiện với INVENTORY:delete. |
+| `/planning` | `PUT /purchasing/:id` | PURCHASE:update | Phụ | Dùng quyền cập nhật PO khi lưu bán thành phẩm gia công. | Dự báo 403 cho nhóm Sản xuất nếu gửi request. Quản trị có quyền qua RBAC. |
 | `/routes` | `POST /products/:id/routings` | PRODUCT:update | Chính | Sản xuất xem định tuyến. | **Đã quyết Q01 = A** — Giao diện ẩn nút lưu và mở biểu mẫu chỉ xem khi thiếu PRODUCT:update. Vai trò được phân công có quyền này lưu định tuyến. |
 | `/products` | `PUT /products/:id`<br>`POST /products/:id/boms`<br>`POST /products/:id/routings`<br>`POST /products/:id/pattern`<br>`POST /products/:id/logistics` | PRODUCT:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q04 = A** — Ẩn hoặc khóa thao tác ghi ngoài quyền. Vai trò quản trị dữ liệu sản phẩm được phân công thực hiện theo quyền PRODUCT tương ứng. |
 | `/products` | `POST /products`<br>`POST /products/create-variant`<br>`POST /products/copy-bom`<br>`POST /products/copy-routings`<br>`POST /products/copy-logistics`<br>`POST /products/copy-semi-finished`<br>`POST /products/:id/components` | PRODUCT:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q04 = A** — Ẩn hoặc khóa thao tác ghi ngoài quyền. Vai trò quản trị dữ liệu sản phẩm được phân công thực hiện theo quyền PRODUCT tương ứng. |
@@ -285,7 +288,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 
 ### Rủi ro premium và ZNS đối chiếu với #83
 
-Các trạng thái dưới đây mô tả cổng quyền và khả năng tải dữ liệu quan sát được trên frontend. Việc ghép hợp đồng API add-on cho môi trường lắp đặt vẫn được theo dõi ở mục *Lời gọi chưa ghép với inventory core*.
+Các trạng thái dưới đây mô tả cổng quyền và khả năng tải dữ liệu quan sát được trên frontend. Xem [Route add-on (cloud)](#route-add-on-cloud) để theo dõi quyền API theo hợp đồng cloud.
 
 | Màn hình / luồng | Rủi ro | Trạng thái |
 | --- | --- | --- |
@@ -318,7 +321,7 @@ Menu được tính từ `App.tsx` và `hasPerm`. Các nhóm trong cột menu đ
 
 Nguồn `frontend/src/pages/ActivatePage.tsx`. Không có mục menu trực tiếp trong App.
 
-Chưa ghép route core: `POST /auth/activate`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### ActivityLogPage
 
@@ -339,7 +342,7 @@ Không phát hiện lời gọi HTTP thuộc phạm vi rà trong trang hoặc c�
 
 Nguồn `frontend/src/pages/AiDashboardPage.tsx`. Menu `/ai-dashboard` · Quản trị.
 
-Chưa ghép route core: `GET /ai/analytics`, `GET /ai/proactive`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### AlertsPage
 
@@ -349,7 +352,7 @@ Nguồn `frontend/src/pages/AlertsPage.tsx`. Menu `/alerts` · Quản trị, Kin
 | --- | --- | --- | --- | --- |
 | `GET /me/entitlements` | `AUTH AUTH` | `CORE` | `hooks/useEntitlements.ts:61`<br>`hooks/useEntitlements.ts:112` | `src/common/packages/me-entitlements.controller.ts:59` |
 
-Chưa ghép route core: `GET /alerts`, `POST /alerts/~/acknowledge`, `POST /alerts/~/snooze`, `POST /ai/documents`, `GET /ai/documents/~`, `PATCH /ai/documents/~`, `POST /ai/documents/~/link`, `GET /ai/documents/by-ref`, `GET /ai/documents/~/file`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### AnnouncementsPage
 
@@ -388,7 +391,7 @@ Nguồn `frontend/src/pages/CategoriesPage.tsx`. Menu `/categories` · Quản tr
 
 Nguồn `frontend/src/pages/chatbot/ChatbotInboxPage.tsx`. Menu `/chatbot/inbox` · Quản trị.
 
-Chưa ghép route core: `GET /chatbot/admin/inbox/outbox`, `POST /chatbot/admin/inbox/outbox/run`, `GET /chatbot/admin/inbox/conversations`, `GET /chatbot/admin/inbox/conversations/~`, `POST /chatbot/admin/inbox/conversations/~/take`, `POST /chatbot/admin/inbox/conversations/~/release`, `POST /chatbot/admin/inbox/conversations/~/messages`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### ChatbotRequestsPage
 
@@ -398,7 +401,7 @@ Nguồn `frontend/src/pages/chatbot/ChatbotRequestsPage.tsx`. Menu `/chatbot/req
 | --- | --- | --- | --- | --- |
 | `GET /users` | `AUTH AUTH` | `CORE` | `pages/chatbot/ChatbotRequestsPage.tsx:117` | `src/users/users.controller.ts:37` |
 
-Chưa ghép route core: `GET /chatbot/admin/inbox/requests`, `GET /chatbot/admin/inbox/requests/~`, `PUT /chatbot/admin/inbox/requests/~`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### CombosPage
 
@@ -495,7 +498,7 @@ Nguồn `frontend/src/pages/CrmPage.tsx`. Menu `/sales` · Quản trị, Kinh do
 | `PUT /sales/comment/:id` | `PERM SALES:update` | `SALES` | `components/sales/SalesComments.tsx:141` | `src/sales/sales.controller.ts:145` |
 | `PUT /sales/delivery/:deliveryId` | `PERM SALES:update` | `SALES` | `components/sales/SalesDeliveries.tsx:1420`<br>`components/sales/SalesDeliveries.tsx:1726`<br>`components/sales/SalesDeliveries.tsx:1767`<br>`components/sales/SalesDeliveries.tsx:2422` | `src/sales/sales.controller.ts:177` |
 
-Chưa ghép route core: `GET /zns/orders/~/latest-log`, `POST /zns/deliveries/~/send-notice`, `POST /sales/delivery/~/email`, `POST /zns/orders/~/send-confirmation`.
+[Route add-on (cloud)](#route-add-on-cloud) · [Lời gọi chờ Owner quyết](#lời-gọi-chờ-owner-quyết).
 
 ### CustomersPage
 
@@ -518,7 +521,7 @@ Nguồn `frontend/src/pages/CustomersPage.tsx`. Menu `/customers` · Quản tr�
 | `PUT /customers/:id` | `PERM SALES:update` | `CORE` | `pages/CustomersPage.tsx:121` | `src/customers/customers.controller.ts:35` |
 | `PUT /customers/:id/portrait-notes` | `PERM SALES:update` | `CORE` | `components/crm/CustomerPortrait360Tab.tsx:97` | `src/customers/customers.controller.ts:104` |
 
-Chưa ghép route core: `POST /ai/suggest-reply`, `POST /ai/customer-360-summary`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### DashboardPage
 
@@ -535,7 +538,7 @@ Nguồn `frontend/src/pages/DashboardPage.tsx`. Menu `/` · Quản trị, Kinh d
 | `GET /tasks` | `AUTH AUTH` | `CORE` | `pages/DashboardPage.tsx:86` | `src/tasks/tasks.controller.ts:24` |
 | `POST /customers/:id/comment` | `PERM SALES:create` | `CORE` | `components/crm/LeadCarePanel.tsx:51` | `src/customers/customers.controller.ts:78` |
 
-Chưa ghép route core: `POST /ai/suggest-reply`, `GET /alerts/summary`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### DeliveriesManagementPage
 
@@ -557,9 +560,9 @@ Nguồn `frontend/src/pages/DesignManagementPage.tsx`. Menu `/designs` · Quản
 | --- | --- | --- | --- | --- |
 | `GET /purchasing` | `PERM PURCHASE:view` | `INVENTORY` | `components/production/UnifiedDesignWorkflow.tsx:514` | `src/purchasing/purchasing.controller.ts:22` |
 | `POST /upload/image` | `AUTH AUTH` | `CORE` | `components/production/UnifiedDesignWorkflow.tsx:539`<br>`components/designs/DesignOrderDetail.tsx:72` | `src/upload/upload.controller.ts:136` |
-| `PUT /purchasing/:id` | `PERM PURCHASE:update` | `INVENTORY` | `components/production/UnifiedDesignWorkflow.tsx:419` | `src/purchasing/purchasing.controller.ts:49` |
+| `PUT /purchasing/:id` | `PERM PURCHASE:update` | `INVENTORY` | `components/production/UnifiedDesignWorkflow.tsx:419` | `src/purchasing/purchasing.controller.ts:67` |
 
-Chưa ghép route core: `GET /designs/print-designs`, `PUT /designs/print-designs/~`, `POST /designs/print-designs`, `GET /designs/orders/~`, `GET /designs/orders`, `DELETE /designs/orders/~`, `PUT /designs/orders/~`, `POST /designs/orders`, `PUT /designs/orders/~/status`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### DiscussionDetailPage
 
@@ -625,7 +628,7 @@ Nguồn `frontend/src/pages/FinancePage.tsx`. Menu `/finance` · Quản trị, K
 | `PUT /finance/transactions/:id` | `PERM FINANCE:update` | `FINANCE` | `pages/FinancePage.tsx:198`<br>`pages/FinancePage.tsx:292` | `src/finance/finance.controller.ts:34` |
 | `PUT /finance/transactions/:id/approve` | `PERM FINANCE:update` | `FINANCE` | `pages/FinancePage.tsx:314` | `src/finance/finance.controller.ts:37` |
 
-Chưa ghép route core: `POST /ai/documents`, `GET /ai/documents/~`, `PATCH /ai/documents/~`, `POST /ai/documents/~/link`, `GET /ai/documents/by-ref`, `GET /ai/documents/~/file`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### HelpPage
 
@@ -749,7 +752,7 @@ Nguồn `frontend/src/pages/InventoryPage.tsx`. Menu `/inventory` · Quản tr�
 | `PUT /inventory/goods-issue/:id` | `PERM INVENTORY:create` | `INVENTORY` | `pages/InventoryPage.tsx:550` | `src/inventory/inventory.controller.ts:162` |
 | `PUT /inventory/shipping-carriers/:id` | `PERM INVENTORY:update` | `INVENTORY` | `pages/InventoryPage.tsx:578` | `src/inventory/inventory.controller.ts:139` |
 
-Chưa ghép route core: `POST /ai/documents`, `GET /ai/documents/~`, `PATCH /ai/documents/~`, `POST /ai/documents/~/link`, `GET /ai/documents/by-ref`, `GET /ai/documents/~/file`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### LoginPage
 
@@ -767,17 +770,18 @@ Nguồn `frontend/src/pages/ManufacturersPage.tsx`. Menu `/manufacturers` · Qu�
 | API backend | Tier / quyền | Gói | Vị trí frontend | Backend |
 | --- | --- | --- | --- | --- |
 | `DELETE /suppliers/:id` | `PERM INVENTORY:delete \| PURCHASE:delete` | `CORE` | `pages/ManufacturersPage.tsx:88` | `src/suppliers/suppliers.controller.ts:50` |
+| `DELETE /suppliers/material-price/:id` | `PERM INVENTORY:delete \| PURCHASE:delete` | `CORE` | `pages/ManufacturersPage.tsx:194` | `src/suppliers/suppliers.controller.ts:64` |
 | `GET /inventory/supplier-stocks/:supplierId` | `PERM INVENTORY:view` | `INVENTORY` | `pages/ManufacturersPage.tsx:117` | `src/inventory/inventory.controller.ts:225` |
 | `GET /materials` | `PERM INVENTORY:view \| PURCHASE:view` | `INVENTORY` | `pages/ManufacturersPage.tsx:52` | `src/materials/materials.controller.ts:17` |
 | `GET /processes` | `PERM PRODUCTION:view` | `PRODUCTION` | `pages/ManufacturersPage.tsx:61`<br>`pages/ManufacturersPage.tsx:64` | `src/processes/processes.controller.ts:12` |
 | `GET /products` | `PERM PRODUCT:view \| PURCHASE:view \| PRODUCTION:view \| SALES:view \| INVENTORY:view` | `CORE` | `pages/ManufacturersPage.tsx:56` | `src/products/products.controller.ts:59` |
 | `GET /suppliers` | `PERM INVENTORY:view \| PURCHASE:view` | `CORE` | `pages/ManufacturersPage.tsx:45` | `src/suppliers/suppliers.controller.ts:24` |
+| `GET /suppliers/:id` | `PERM INVENTORY:view \| PURCHASE:view` | `CORE` | `pages/ManufacturersPage.tsx:139` | `src/suppliers/suppliers.controller.ts:30` |
 | `POST /processes/seed` | `PERM PRODUCTION:create` | `PRODUCTION` | `pages/ManufacturersPage.tsx:63` | `src/processes/processes.controller.ts:21` |
 | `POST /suppliers` | `PERM INVENTORY:create \| PURCHASE:create` | `CORE` | `pages/ManufacturersPage.tsx:82` | `src/suppliers/suppliers.controller.ts:18` |
 | `POST /suppliers/price` | `PERM INVENTORY:create \| PURCHASE:create` | `CORE` | `pages/ManufacturersPage.tsx:131` | `src/suppliers/suppliers.controller.ts:71` |
 | `PUT /suppliers/:id` | `PERM INVENTORY:update \| PURCHASE:update` | `CORE` | `pages/ManufacturersPage.tsx:81` | `src/suppliers/suppliers.controller.ts:44` |
 
-Chưa ghép route core: `GET /suppliers/~/prices`, `DELETE /suppliers/price/~`.
 
 ### MarketingPage
 
@@ -793,7 +797,7 @@ Nguồn `frontend/src/pages/MarketingPage.tsx`. Menu `/marketing` · Quản tr�
 | `PUT /marketing/campaigns/:id` | `PERM MARKETING:update` | `MARKETING` | `pages/MarketingPage.tsx:71` | `src/marketing/marketing.controller.ts:43` |
 | `PUT /marketing/campaigns/:id/status` | `PERM MARKETING:update` | `MARKETING` | `pages/MarketingPage.tsx:96` | `src/marketing/marketing.controller.ts:52` |
 
-Chưa ghép route core: `GET /tiktok/inbox/conversations`, `GET /tiktok/inbox/stats`, `POST /tiktok/inbox/sync`, `POST /tiktok/inbox/conversations/~/sync`, `GET /tiktok/inbox/conversations/~/messages`, `POST /tiktok/inbox/conversations/~/reply`, `GET /tiktok/comments`, `GET /tiktok/comments/stats`, `GET /tiktok/auth/channels`, `POST /tiktok/comments/sync`, `POST /tiktok/comments/~/reply`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### MaterialsPage
 
@@ -853,8 +857,8 @@ Nguồn `frontend/src/pages/PlanningPage.tsx`. Menu `/planning` · Quản trị,
 | `POST /sales/:id/delivery` | `PERM SALES:create` | `SALES` | `components/planning/PendingOrdersTab.tsx:83`<br>`components/planning/PfoDetailTabs.tsx:706` | `src/sales/sales.controller.ts:173` |
 | `PUT /planning/pfo/:id/custom-quantities` | `PERM PRODUCTION:update` | `PRODUCTION` | `components/planning/PfoDetailTabs.tsx:262` | `src/planning/planning.controller.ts:113` |
 | `PUT /planning/pfo/:id/status` | `PERM PRODUCTION:update` | `PRODUCTION` | `components/planning/PfoKanbanBoard.tsx:170` | `src/planning/planning.controller.ts:101` |
+| `PUT /purchasing/:id` | `PERM PURCHASE:update` | `INVENTORY` | `components/planning/PfoDetailTabs.tsx:774` | `src/purchasing/purchasing.controller.ts:67` |
 
-Chưa ghép route core: `PUT /purchasing/po/~/semi-finished-products`.
 
 ### PortalDashboardPage
 
@@ -936,19 +940,20 @@ Nguồn `frontend/src/pages/PriceListPage.tsx`. Menu `/sales/pricelist` · Quả
 | API backend | Tier / quyền | Gói | Vị trí frontend | Backend |
 | --- | --- | --- | --- | --- |
 | `GET /products` | `PERM PRODUCT:view \| PURCHASE:view \| PRODUCTION:view \| SALES:view \| INVENTORY:view` | `CORE` | `pages/PriceListPage.tsx:38` | `src/products/products.controller.ts:59` |
+| `GET /products/:id` | `PERM PRODUCT:view \| PURCHASE:view \| PRODUCTION:view \| SALES:view \| INVENTORY:view` | `CORE` | `pages/PriceListPage.tsx:130` | `src/products/products.controller.ts:90` |
 | `GET /sales/price-lists` | `PERM SALES:view` | `SALES` | `pages/PriceListPage.tsx:37` | `src/sales/sales.controller.ts:38` |
 | `GET /sales/price-lists/:id/rules` | `PERM SALES:view` | `SALES` | `pages/PriceListPage.tsx:79` | `src/sales/sales.controller.ts:48` |
 | `GET /users/groups` | `PERM USERS:view` | `CORE` | `pages/PriceListPage.tsx:39` | `src/users/users.controller.ts:102` |
 | `POST /sales/price-lists` | `PERM SALES:create` | `SALES` | `pages/PriceListPage.tsx:63` | `src/sales/sales.controller.ts:33` |
 | `POST /sales/price-lists/:id/rules` | `PERM SALES:create` | `SALES` | `pages/PriceListPage.tsx:87` | `src/sales/sales.controller.ts:43` |
 
-Chưa ghép route core: `GET /products/~/sku`, `POST /ai/pricing`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### PrintReportDashboard
 
 Nguồn `frontend/src/pages/PrintReportDashboard.tsx`. Menu `/print-production` · Quản trị, Mua hàng, Sản xuất.
 
-Chưa ghép route core: `GET /reports/print-production`.
+[Lời gọi chờ Owner quyết](#lời-gọi-chờ-owner-quyết).
 
 ### ProcessesPage
 
@@ -1025,7 +1030,7 @@ Nguồn `frontend/src/pages/ProductsPage.tsx`. Menu `/products` · Quản trị,
 | `PUT /products/:id` | `PERM PRODUCT:update` | `CORE` | `pages/ProductsPage.tsx:236`<br>`pages/ProductsPage.tsx:261`<br>`components/products/ProductSemiFinishedTab.tsx:264` | `src/products/products.controller.ts:141` |
 | `PUT /purchasing/:id` | `PERM PURCHASE:update` | `INVENTORY` | `components/production/UnifiedDesignWorkflow.tsx:419` | `src/purchasing/purchasing.controller.ts:49` |
 
-Chưa ghép route core: `GET /designs/print-designs`, `POST /designs/print-designs`, `PUT /designs/print-designs/~`, `GET /designs/orders/~`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### ProfilePage
 
@@ -1045,7 +1050,7 @@ Nguồn `frontend/src/pages/ProfilePage.tsx`. Menu `/profile` · Quản trị, K
 | `POST /hr/me/leaves` | `AUTH selfOr(HR:create)` | `HR` | `pages/ProfilePage.tsx:117` | `src/hr/hr-me.controller.ts:98` |
 | `POST /hr/me/reviews/:id/submit` | `AUTH selfOr(HR:create)` | `HR` | `components/hr/EmployeeReviewTab.tsx:57` | `src/hr/hr-me.controller.ts:182` |
 
-Chưa ghép route core: `GET /alerts/prefs`, `PUT /alerts/prefs`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### ProjectDetailPage
 
@@ -1110,7 +1115,7 @@ Nguồn `frontend/src/pages/PurchasingPage.tsx`. Menu `/purchasing` · Quản tr
 | `GET /lookups/projects` | `AUTH AUTH` | `CORE` | `pages/PurchasingPage.tsx:115` | `src/lookups/lookups.controller.ts:58` |
 | `GET /lookups/suppliers` | `AUTH AUTH` | `CORE` | `pages/PurchasingPage.tsx:114` | `src/lookups/lookups.controller.ts:29` |
 | `GET /me/entitlements` | `AUTH AUTH` | `CORE` | `hooks/useEntitlements.ts:61`<br>`hooks/useEntitlements.ts:112` | `src/common/packages/me-entitlements.controller.ts:59` |
-| `GET /planning/pfo/:id` | `PERM PRODUCTION:view \| PURCHASE:view` | `PRODUCTION` | `pages/PurchasingPage.tsx:286` | `src/planning/planning.controller.ts:89` |
+| `GET /planning/pfo/:id` | `PERM PRODUCTION:view \| PURCHASE:view` | `PRODUCTION` | `pages/PurchasingPage.tsx:325` | `src/planning/planning.controller.ts:89` |
 | `GET /products` | `PERM PRODUCT:view \| PURCHASE:view \| PRODUCTION:view \| SALES:view \| INVENTORY:view` | `CORE` | `pages/PurchasingPage.tsx:113` | `src/products/products.controller.ts:59` |
 | `GET /products/:sku/boms` | `PERM PRODUCT:view \| PURCHASE:view \| PRODUCTION:view \| SALES:view \| INVENTORY:view` | `CORE` | `components/purchasing/POBtpTab.tsx:210` | `src/products/products.controller.ts:203` |
 | `GET /products/combo/:sku` | `PERM PRODUCT:view \| PURCHASE:view \| PRODUCTION:view \| SALES:view \| INVENTORY:view` | `CORE` | `components/purchasing/POBtpTab.tsx:202` | `src/products/products.controller.ts:239` |
@@ -1132,9 +1137,9 @@ Nguồn `frontend/src/pages/PurchasingPage.tsx`. Menu `/purchasing` · Quản tr
 | `POST /purchasing/batch-delete` | `PERM PURCHASE:create` | `INVENTORY` | `pages/PurchasingPage.tsx:141` | `src/purchasing/purchasing.controller.ts:54` |
 | `POST /purchasing/create-pooled` | `PERM PURCHASE:create` | `INVENTORY` | `pages/PurchasingPage.tsx:759` | `src/purchasing/purchasing.controller.ts:35` |
 | `POST /upload/file` | `AUTH AUTH` | `CORE` | `components/common/AttachmentUpload.tsx:51` | `src/upload/upload.controller.ts:206` |
-| `PUT /purchasing/:id` | `PERM PURCHASE:update` | `INVENTORY` | `pages/PurchasingPage.tsx:774`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:90`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:150`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:242`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:268`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:280`<br>`components/purchasing/POBtpTab.tsx:376` | `src/purchasing/purchasing.controller.ts:49` |
+| `PUT /purchasing/:id` | `PERM PURCHASE:update` | `INVENTORY` | `pages/PurchasingPage.tsx:157`<br>`pages/PurchasingPage.tsx:774`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:90`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:150`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:242`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:268`<br>`components/purchasing/OutsourcingMaterialIssueModal.tsx:280`<br>`components/purchasing/POBtpTab.tsx:376` | `src/purchasing/purchasing.controller.ts:49` |
 
-Chưa ghép route core: `GET /designs/print-designs`, `PUT /purchasing/~/status`, `GET /planning/~`, `POST /ai/documents`, `GET /ai/documents/~`, `PATCH /ai/documents/~`, `POST /ai/documents/~/link`, `GET /ai/documents/by-ref`, `GET /ai/documents/~/file`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### QCPage
 
@@ -1260,7 +1265,7 @@ Nguồn `frontend/src/pages/SalesPage.tsx`. Menu `/orders` · Quản trị, Kinh
 | `PUT /sales/comment/:id` | `PERM SALES:update` | `SALES` | `components/sales/SalesComments.tsx:141` | `src/sales/sales.controller.ts:145` |
 | `PUT /sales/delivery/:deliveryId` | `PERM SALES:update` | `SALES` | `components/sales/SalesDeliveries.tsx:1420`<br>`components/sales/SalesDeliveries.tsx:1726`<br>`components/sales/SalesDeliveries.tsx:1767`<br>`components/sales/SalesDeliveries.tsx:2422` | `src/sales/sales.controller.ts:177` |
 
-Chưa ghép route core: `GET /zns/orders/~/latest-log`, `POST /zns/deliveries/~/send-notice`, `POST /sales/delivery/~/email`, `POST /zns/orders/~/send-confirmation`.
+[Route add-on (cloud)](#route-add-on-cloud) · [Lời gọi chờ Owner quyết](#lời-gọi-chờ-owner-quyết).
 
 ### SalesStrategyDashboard
 
@@ -1276,13 +1281,13 @@ Nguồn `frontend/src/pages/SalesStrategyDashboard.tsx`. Menu `/sales/strategy` 
 
 Nguồn `frontend/src/pages/SocialChannelsPage.tsx`. Menu `/social/channels` · Quản trị.
 
-Chưa ghép route core: `GET /social/channels`, `GET /social/channels/~/stats`, `PUT /social/channels/~`, `POST /social/channels`, `DELETE /social/channels/~`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### SocialOrdersPage
 
 Nguồn `frontend/src/pages/SocialOrdersPage.tsx`. Menu `/social/orders` · Quản trị.
 
-Chưa ghép route core: `GET /social/orders`, `POST /social/orders/~/sync`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### SubscriptionPage
 
@@ -1347,7 +1352,7 @@ Nguồn `frontend/src/pages/SystemSettingsPage.tsx`. Menu `/system/settings` · 
 | `POST /system/templates` | `PERM SYSTEM:create` | `CORE` | `pages/SystemSettingsPage.tsx:894` | `src/system/system.controller.ts:115` |
 | `POST /upload/image` | `AUTH AUTH` | `CORE` | `pages/SystemSettingsPage.tsx:501`<br>`components/system/ChatbotConfigTab.tsx:156` | `src/upload/upload.controller.ts:136` |
 
-Chưa ghép route core: `GET /zns/config`, `GET /zns/logs`, `POST /zns/config`, `POST /zns/refresh-token`, `POST /zns/test-connection`, `GET /chatbot/admin/config`, `GET /chatbot/admin/status`, `PUT /chatbot/admin/config`, `GET /alerts/settings`, `GET /alerts/runs`, `PUT /alerts/settings`, `POST /alerts/run`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### TasksPage
 
@@ -1366,13 +1371,13 @@ Nguồn `frontend/src/pages/TasksPage.tsx`. Không có mục menu trực tiếp 
 
 Nguồn `frontend/src/pages/TikTokCommentsPage.tsx`. Không có mục menu trực tiếp trong App.
 
-Chưa ghép route core: `GET /tiktok/comments`, `GET /tiktok/comments/stats`, `GET /tiktok/auth/channels`, `POST /tiktok/comments/sync`, `POST /tiktok/comments/~/reply`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### TikTokInboxPage
 
 Nguồn `frontend/src/pages/TikTokInboxPage.tsx`. Không có mục menu trực tiếp trong App.
 
-Chưa ghép route core: `GET /tiktok/inbox/conversations`, `GET /tiktok/inbox/stats`, `POST /tiktok/inbox/sync`, `POST /tiktok/inbox/conversations/~/sync`, `GET /tiktok/inbox/conversations/~/messages`, `POST /tiktok/inbox/conversations/~/reply`.
+[Route add-on (cloud)](#route-add-on-cloud).
 
 ### UploadPage
 
@@ -1441,105 +1446,89 @@ Nguồn `frontend/src/pages/WorkSpacePage.tsx`. Menu `/workspace` · Quản tr�
 | `POST /tasks` | `AUTH AUTH` | `CORE` | `pages/TasksPage.tsx:117` | `src/tasks/tasks.controller.ts:42` |
 | `PUT /tasks/:id` | `AUTH AUTH` | `CORE` | `pages/TasksPage.tsx:114` | `src/tasks/tasks.controller.ts:48` |
 
-## Lời gọi chưa ghép với inventory core
+## Route add-on (cloud)
 
-Các API AI, thiết kế, chatbot, social/TikTok, ZNS và báo cáo in cần đối chiếu hợp đồng add-on ở môi trường lắp đặt. Các URL core chưa ghép cần xác nhận bằng hợp đồng route, middleware hoặc cấu hình gateway. Chưa có căn cứ tính các dòng này là 403 do RBAC.
+Dự báo 200/403 tại cổng quyền khi gửi request hợp lệ, với add-on đã bật và các điều kiện nghiệp vụ liên quan được đáp ứng. Dự báo dùng 7 nhóm trong `src/auth/default-group-templates.ts` sau khi áp dụng seed `src/auth/rbac-seed.service.ts` cho tenant mới (gồm D1 chép PRODUCTION sang PURCHASE và D2 chép SALES sang MARKETING khi chưa có quyền đích). Route có nhiều quyền chỉ cần thỏa một quyền (OR). Với `AUTH`, các điều kiện kiểm tra thêm trong service được ghi theo từng dòng. Quyền của route scan phụ thuộc loại tài liệu hoặc chứng từ tham chiếu. Mức Chính áp dụng cho chức năng chính của màn hình hoặc luồng được nêu, mức Phụ áp dụng cho dữ liệu bổ trợ và thao tác tùy chọn.
 
-| Frontend | Lời gọi | Màn hình |
+| API | Màn hình | `@Perm` | Mức và dự báo theo nhóm |
+| --- | --- | --- | --- |
+| `GET /ai/analytics` | AiDashboardPage | `USERS:view` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /ai/customer-360-summary` | CustomersPage | `SALES:view` | Phụ · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /ai/documents` | AlertsPage, FinancePage, InventoryPage, PurchasingPage | AUTH | Phụ · `PURCHASE:create` → 200 Quản trị, Mua hàng, Sản xuất; 403 các nhóm còn lại<br>`INVENTORY:create` → 200 Quản trị, Kho; 403 các nhóm còn lại<br>`FINANCE:create` → 200 Quản trị, Kế toán; 403 các nhóm còn lại |
+| `GET /ai/documents/:id` | AlertsPage, FinancePage, InventoryPage, PurchasingPage | AUTH | Phụ · `PURCHASE:view` → 200 Quản trị, Mua hàng, Sản xuất, Kế toán; 403 các nhóm còn lại<br>`INVENTORY:view` → 200 Quản trị, Kho, Sản xuất; 403 các nhóm còn lại<br>`FINANCE:view` → 200 Quản trị, Kế toán; 403 các nhóm còn lại |
+| `PATCH /ai/documents/:id` | AlertsPage, FinancePage, InventoryPage, PurchasingPage | AUTH | Phụ · `PURCHASE:create` → 200 Quản trị, Mua hàng, Sản xuất; 403 các nhóm còn lại<br>`INVENTORY:create` → 200 Quản trị, Kho; 403 các nhóm còn lại<br>`FINANCE:create` → 200 Quản trị, Kế toán; 403 các nhóm còn lại; còn kiểm tra chủ bản scan khi đổi loại |
+| `GET /ai/documents/:id/file` | AlertsPage, FinancePage, InventoryPage, PurchasingPage | AUTH | Phụ · `PURCHASE:view` → 200 Quản trị, Mua hàng, Sản xuất, Kế toán; 403 các nhóm còn lại<br>`INVENTORY:view` → 200 Quản trị, Kho, Sản xuất; 403 các nhóm còn lại<br>`FINANCE:view` → 200 Quản trị, Kế toán; 403 các nhóm còn lại |
+| `POST /ai/documents/:id/link` | AlertsPage, FinancePage, InventoryPage, PurchasingPage | AUTH | Phụ · `PURCHASE:view` → 200 Quản trị, Mua hàng, Sản xuất, Kế toán; 403 các nhóm còn lại<br>`INVENTORY:view` → 200 Quản trị, Kho, Sản xuất; 403 các nhóm còn lại<br>`FINANCE:view` → 200 Quản trị, Kế toán; 403 các nhóm còn lại |
+| `GET /ai/documents/by-ref` | AlertsPage, FinancePage, InventoryPage, PurchasingPage | AUTH | Phụ · `PURCHASE:view` → 200 Quản trị, Mua hàng, Sản xuất, Kế toán; 403 các nhóm còn lại<br>`INVENTORY:view` → 200 Quản trị, Kho, Sản xuất; 403 các nhóm còn lại<br>`FINANCE:view` → 200 Quản trị, Kế toán; 403 các nhóm còn lại |
+| `POST /ai/pricing` | PriceListPage | AUTH | Phụ · 200 cả 7 nhóm |
+| `GET /ai/proactive` | AiDashboardPage | AUTH | Phụ · 200 cả 7 nhóm (route cũ trả mảng rỗng) |
+| `POST /ai/suggest-reply` | CustomersPage, DashboardPage | AUTH | Phụ · 200 cả 7 nhóm |
+| `GET /alerts` | AlertsPage | AUTH | Chính · 200 cả 7 nhóm; danh sách lọc theo quyền module |
+| `POST /alerts/:id/acknowledge` | AlertsPage | AUTH | Phụ · 200 với nhóm có quyền module của cảnh báo; 403 với nhóm thiếu quyền đó |
+| `POST /alerts/:id/snooze` | AlertsPage | AUTH | Phụ · 200 với nhóm có quyền module của cảnh báo; 403 với nhóm thiếu quyền đó |
+| `GET /alerts/prefs` | ProfilePage | AUTH | Chính · 200 cả 7 nhóm |
+| `PUT /alerts/prefs` | ProfilePage | AUTH | Chính · 200 cả 7 nhóm |
+| `POST /alerts/run` | SystemSettingsPage | `SYSTEM:update` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /alerts/runs` | SystemSettingsPage | `SYSTEM:view` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /alerts/settings` | SystemSettingsPage | `SYSTEM:view` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `PUT /alerts/settings` | SystemSettingsPage | `SYSTEM:update` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /alerts/summary` | DashboardPage | AUTH | Phụ · 200 cả 7 nhóm; số đếm lọc theo quyền module |
+| `POST /auth/activate` | ActivatePage | PUBLIC | Chính · 200 cả 7 nhóm (kể cả chưa đăng nhập, với yêu cầu kích hoạt hợp lệ) |
+| `GET /chatbot/admin/config` | SystemSettingsPage | `SYSTEM:view` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `PUT /chatbot/admin/config` | SystemSettingsPage | `SYSTEM:update` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /chatbot/admin/inbox/conversations` | ChatbotInboxPage | `CHATBOT:view` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /chatbot/admin/inbox/conversations/:id` | ChatbotInboxPage | `CHATBOT:view` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /chatbot/admin/inbox/conversations/:id/messages` | ChatbotInboxPage | `CHATBOT:update` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /chatbot/admin/inbox/conversations/:id/release` | ChatbotInboxPage | `CHATBOT:update` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /chatbot/admin/inbox/conversations/:id/take` | ChatbotInboxPage | `CHATBOT:update` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /chatbot/admin/inbox/outbox` | ChatbotInboxPage | `CHATBOT:view` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /chatbot/admin/inbox/outbox/run` | ChatbotInboxPage | `CHATBOT:update` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /chatbot/admin/inbox/requests` | ChatbotRequestsPage | `CHATBOT:view` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /chatbot/admin/inbox/requests/:id` | ChatbotRequestsPage | `CHATBOT:view` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `PUT /chatbot/admin/inbox/requests/:id` | ChatbotRequestsPage | `CHATBOT:update` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /chatbot/admin/status` | SystemSettingsPage | `SYSTEM:view` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `GET /designs/orders` | DesignManagementPage | `PRODUCT:view` \| `PRODUCTION:view` | Chính · 200 Quản trị, Mua hàng, Sản xuất; 403 các nhóm còn lại |
+| `POST /designs/orders` | DesignManagementPage | `PRODUCT:create` \| `PRODUCTION:create` | Chính · 200 Quản trị, Sản xuất; 403 các nhóm còn lại |
+| `DELETE /designs/orders/:id` | DesignManagementPage | `PRODUCT:delete` \| `PRODUCTION:delete` | Chính · 200 Quản trị, Sản xuất; 403 các nhóm còn lại |
+| `GET /designs/orders/:id` | DesignManagementPage, ProductsPage | `PRODUCT:view` \| `PRODUCTION:view` | Chính trong Đơn thiết kế; Phụ ở Sản phẩm · 200 Quản trị, Mua hàng, Sản xuất; 403 các nhóm còn lại |
+| `PUT /designs/orders/:id` | DesignManagementPage | `PRODUCT:update` \| `PRODUCTION:update` | Chính · 200 Quản trị, Sản xuất; 403 các nhóm còn lại |
+| `PUT /designs/orders/:id/status` | DesignManagementPage | `PRODUCT:update` \| `PRODUCTION:update` | Chính · 200 Quản trị, Sản xuất; 403 các nhóm còn lại |
+| `GET /designs/print-designs` | DesignManagementPage, ProductsPage, PurchasingPage | `PRODUCT:view` \| `PRODUCTION:view` | Chính trong Thiết kế / In; Phụ ở Sản phẩm và Đơn mua hàng · 200 Quản trị, Mua hàng, Sản xuất; 403 các nhóm còn lại |
+| `POST /designs/print-designs` | DesignManagementPage, ProductsPage | `PRODUCT:create` \| `PRODUCTION:create` | Chính trong Thiết kế / In; Phụ ở Sản phẩm · 200 Quản trị, Sản xuất; 403 các nhóm còn lại |
+| `PUT /designs/print-designs/:id` | DesignManagementPage, ProductsPage | `PRODUCT:update` \| `PRODUCTION:update` | Chính trong Thiết kế / In; Phụ ở Sản phẩm · 200 Quản trị, Sản xuất; 403 các nhóm còn lại |
+| `GET /social/channels` | SocialChannelsPage | `MARKETING:view` | Chính · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /social/channels` | SocialChannelsPage | `MARKETING:create` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `DELETE /social/channels/:id` | SocialChannelsPage | `MARKETING:delete` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `PUT /social/channels/:id` | SocialChannelsPage | `MARKETING:update` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `GET /social/channels/:id/stats` | SocialChannelsPage | `MARKETING:view` | Phụ · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `GET /social/orders` | SocialOrdersPage | `MARKETING:view` | Chính · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /social/orders/:id/sync` | SocialOrdersPage | `MARKETING:create` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `GET /tiktok/auth/channels` | MarketingPage, TikTokCommentsPage | `MARKETING:view` | Chính khi chọn kênh TikTok; Phụ ở tổng quan Marketing · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `GET /tiktok/comments` | MarketingPage, TikTokCommentsPage | `MARKETING:view` | Chính · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /tiktok/comments/:id/reply` | MarketingPage, TikTokCommentsPage | `MARKETING:create` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `GET /tiktok/comments/stats` | MarketingPage, TikTokCommentsPage | `MARKETING:view` | Phụ · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /tiktok/comments/sync` | MarketingPage, TikTokCommentsPage | `MARKETING:create` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `GET /tiktok/inbox/conversations` | MarketingPage, TikTokInboxPage | `MARKETING:view` | Chính · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `GET /tiktok/inbox/conversations/:id/messages` | MarketingPage, TikTokInboxPage | `MARKETING:view` | Chính · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /tiktok/inbox/conversations/:id/reply` | MarketingPage, TikTokInboxPage | `MARKETING:create` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `POST /tiktok/inbox/conversations/:id/sync` | MarketingPage, TikTokInboxPage | `MARKETING:create` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `GET /tiktok/inbox/stats` | MarketingPage, TikTokInboxPage | `MARKETING:view` | Phụ · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /tiktok/inbox/sync` | MarketingPage, TikTokInboxPage | `MARKETING:create` | Chính · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `GET /zns/config` | SystemSettingsPage | `SYSTEM:view` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /zns/config` | SystemSettingsPage | `SYSTEM:update` | Chính · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /zns/deliveries/:id/send-notice` | CrmPage, SalesPage | `SALES:update` | Phụ · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `GET /zns/logs` | SystemSettingsPage | `SALES:view` | Phụ · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `GET /zns/orders/:id/latest-log` | CrmPage, SalesPage | `SALES:view` | Phụ · 200 Quản trị, Kinh doanh, Kế toán; 403 các nhóm còn lại |
+| `POST /zns/orders/:id/send-confirmation` | CrmPage, SalesPage | `SALES:update` | Phụ · 200 Quản trị, Kinh doanh; 403 các nhóm còn lại |
+| `POST /zns/refresh-token` | SystemSettingsPage | `SYSTEM:update` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+| `POST /zns/test-connection` | SystemSettingsPage | `SYSTEM:update` | Phụ · 200 Quản trị; 403 các nhóm còn lại |
+
+## Lời gọi chờ Owner quyết
+
+| API | Màn hình | Trạng thái |
 | --- | --- | --- |
-| `frontend/src/components/AiPricingModal.tsx:33` | `POST '/ai/pricing'` | PriceListPage |
-| `frontend/src/components/crm/CustomerPortrait360Tab.tsx:111` | `POST '/ai/customer-360-summary'` | CustomersPage |
-| `frontend/src/components/crm/LeadCarePanel.tsx:68` | `POST `/ai/suggest-reply`` | CustomersPage, DashboardPage |
-| `frontend/src/components/dashboard/AlertsSummaryWidget.tsx:52` | `GET '/alerts/summary'` | DashboardPage |
-| `frontend/src/components/designs/DesignDashboard.tsx:26` | `GET '/designs/orders'` | DesignManagementPage |
-| `frontend/src/components/designs/DesignOrderDetail.tsx:43` | `GET `/designs/orders/${orderId}`` | DesignManagementPage |
-| `frontend/src/components/designs/DesignOrderDetail.tsx:53` | `PUT `/designs/orders/${orderId}/status`` | DesignManagementPage |
-| `frontend/src/components/designs/DesignOrderDetail.tsx:74` | `PUT `/designs/orders/${orderId}`` | DesignManagementPage |
-| `frontend/src/components/designs/DesignOrderForm.tsx:38` | `PUT `/designs/orders/${initialValues.id}`` | DesignManagementPage |
-| `frontend/src/components/designs/DesignOrderForm.tsx:41` | `POST '/designs/orders'` | DesignManagementPage |
-| `frontend/src/components/designs/DesignOrderList.tsx:28` | `GET '/designs/orders'` | DesignManagementPage |
-| `frontend/src/components/designs/DesignOrderList.tsx:38` | `DELETE `/designs/orders/${id}`` | DesignManagementPage |
-| `frontend/src/components/designs/PrintSheetManager.tsx:20` | `GET '/designs/orders?status=SENT_TO_PRINT,PRINTING,PRINT_DONE'` | DesignManagementPage |
-| `frontend/src/components/documents/documentScanApi.ts:43` | `POST '/ai/documents'` | AlertsPage, FinancePage, InventoryPage, PurchasingPage |
-| `frontend/src/components/documents/documentScanApi.ts:71` | `GET `/ai/documents/${id}`` | AlertsPage, FinancePage, InventoryPage, PurchasingPage |
-| `frontend/src/components/documents/documentScanApi.ts:86` | `PATCH `/ai/documents/${id}`` | AlertsPage, FinancePage, InventoryPage, PurchasingPage |
-| `frontend/src/components/documents/documentScanApi.ts:98` | `POST `/ai/documents/${id}/link`` | AlertsPage, FinancePage, InventoryPage, PurchasingPage |
-| `frontend/src/components/documents/documentScanApi.ts:113` | `GET '/ai/documents/by-ref'` | AlertsPage, FinancePage, InventoryPage, PurchasingPage |
-| `frontend/src/components/documents/documentScanApi.ts:130` | `GET `/ai/documents/${id}/file`` | AlertsPage, FinancePage, InventoryPage, PurchasingPage |
-| `frontend/src/components/planning/PfoDetailTabs.tsx:735` | `PUT `/purchasing/po/${selectedPoGc.id}/semi-finished-products`` | PlanningPage |
-| `frontend/src/components/production/UnifiedDesignWorkflow.tsx:354` | `GET '/designs/print-designs'` | DesignManagementPage, ProductsPage |
-| `frontend/src/components/production/UnifiedDesignWorkflow.tsx:409` | `PUT `/designs/print-designs/${initialMarker.id}`` | DesignManagementPage, ProductsPage |
-| `frontend/src/components/production/UnifiedDesignWorkflow.tsx:413` | `POST '/designs/print-designs'` | DesignManagementPage, ProductsPage |
-| `frontend/src/components/production/UnifiedDesignWorkflow.tsx:637` | `GET `/designs/print-designs?product_id=${selectedItem.product_id}`` | DesignManagementPage, ProductsPage |
-| `frontend/src/components/production/UnifiedDesignWorkflow.tsx:1023` | `GET `/designs/orders/${r.design_order_id}`` | DesignManagementPage, ProductsPage |
-| `frontend/src/components/products/ProductPatternTab.tsx:45` | `GET `/designs/print-designs?category_id=${editingItem.category_id}`` | ProductsPage |
-| `frontend/src/components/products/ProductPatternTab.tsx:65` | `POST '/designs/print-designs'` | ProductsPage |
-| `frontend/src/components/products/ProductPatternTab.tsx:76` | `GET `/designs/print-designs?product_id=${editingItem.id}`` | ProductsPage |
-| `frontend/src/components/sales/SalesDeliveries.tsx:1420` | `POST `/zns/deliveries/${selectedDeliveryForZns.id}/send-notice`` | CrmPage, SalesPage |
-| `frontend/src/components/sales/SalesDeliveries.tsx:2544` | `POST `/sales/delivery/${r.id}/email`` | CrmPage, SalesPage |
-| `frontend/src/components/sales/SendZnsModal.tsx:37` | `GET `/zns/orders/${order.id}/latest-log`` | CrmPage, SalesPage |
-| `frontend/src/components/sales/SendZnsModal.tsx:58` | `POST `/zns/orders/${order.id}/send-confirmation`` | CrmPage, SalesPage |
-| `frontend/src/components/SalesOrderDetail.tsx:680` | `GET `/zns/orders/${initialData.id}/latest-log`` | CrmPage, SalesPage |
-| `frontend/src/components/SalesOrderDetail.tsx:2196` | `GET `/zns/orders/${initialData.id}/latest-log`` | CrmPage, SalesPage |
-| `frontend/src/components/settings/AlertAdminSettingsTab.tsx:70` | `GET '/alerts/settings'` | SystemSettingsPage |
-| `frontend/src/components/settings/AlertAdminSettingsTab.tsx:116` | `GET '/alerts/runs?limit=15'` | SystemSettingsPage |
-| `frontend/src/components/settings/AlertAdminSettingsTab.tsx:168` | `PUT '/alerts/settings'` | SystemSettingsPage |
-| `frontend/src/components/settings/AlertAdminSettingsTab.tsx:191` | `POST '/alerts/run'` | SystemSettingsPage |
-| `frontend/src/components/settings/AlertUserPrefsTab.tsx:35` | `GET '/alerts/prefs'` | ProfilePage |
-| `frontend/src/components/settings/AlertUserPrefsTab.tsx:70` | `PUT '/alerts/prefs'` | ProfilePage |
-| `frontend/src/components/settings/ZnsConfigTab.tsx:22` | `GET '/zns/config'` | SystemSettingsPage |
-| `frontend/src/components/settings/ZnsConfigTab.tsx:47` | `GET '/zns/logs?limit=25'` | SystemSettingsPage |
-| `frontend/src/components/settings/ZnsConfigTab.tsx:64` | `POST '/zns/config'` | SystemSettingsPage |
-| `frontend/src/components/settings/ZnsConfigTab.tsx:77` | `POST '/zns/refresh-token'` | SystemSettingsPage |
-| `frontend/src/components/settings/ZnsConfigTab.tsx:94` | `POST '/zns/test-connection'` | SystemSettingsPage |
-| `frontend/src/components/system/ChatbotConfigTab.tsx:122` | `GET '/chatbot/admin/config'` | SystemSettingsPage |
-| `frontend/src/components/system/ChatbotConfigTab.tsx:123` | `GET '/chatbot/admin/status'` | SystemSettingsPage |
-| `frontend/src/components/system/ChatbotConfigTab.tsx:194` | `PUT '/chatbot/admin/config'` | SystemSettingsPage |
-| `frontend/src/components/system/ChatbotConfigTab.tsx:199` | `GET '/chatbot/admin/status'` | SystemSettingsPage |
-| `frontend/src/pages/ActivatePage.tsx:56` | `POST '/auth/activate'` | ActivatePage |
-| `frontend/src/pages/AiDashboardPage.tsx:17` | `GET '/ai/analytics'` | AiDashboardPage |
-| `frontend/src/pages/AiDashboardPage.tsx:18` | `GET '/ai/proactive'` | AiDashboardPage |
-| `frontend/src/pages/AlertsPage.tsx:126` | `GET '/alerts'` | AlertsPage |
-| `frontend/src/pages/AlertsPage.tsx:155` | `POST `/alerts/${id}/acknowledge`` | AlertsPage |
-| `frontend/src/pages/AlertsPage.tsx:171` | `POST `/alerts/${id}/snooze`` | AlertsPage |
-| `frontend/src/pages/chatbot/ChatbotInboxPage.tsx:140` | `GET '/chatbot/admin/inbox/outbox'` | ChatbotInboxPage |
-| `frontend/src/pages/chatbot/ChatbotInboxPage.tsx:151` | `POST '/chatbot/admin/inbox/outbox/run'` | ChatbotInboxPage |
-| `frontend/src/pages/chatbot/ChatbotInboxPage.tsx:171` | `GET '/chatbot/admin/inbox/conversations'` | ChatbotInboxPage |
-| `frontend/src/pages/chatbot/ChatbotInboxPage.tsx:192` | `GET `/chatbot/admin/inbox/conversations/${convId}`` | ChatbotInboxPage |
-| `frontend/src/pages/chatbot/ChatbotInboxPage.tsx:239` | `POST `/chatbot/admin/inbox/conversations/${selectedId}/take`` | ChatbotInboxPage |
-| `frontend/src/pages/chatbot/ChatbotInboxPage.tsx:252` | `POST `/chatbot/admin/inbox/conversations/${selectedId}/release`` | ChatbotInboxPage |
-| `frontend/src/pages/chatbot/ChatbotInboxPage.tsx:266` | `POST `/chatbot/admin/inbox/conversations/${selectedId}/messages`` | ChatbotInboxPage |
-| `frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:137` | `GET '/chatbot/admin/inbox/requests'` | ChatbotRequestsPage |
-| `frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:157` | `GET `/chatbot/admin/inbox/requests/${reqId}`` | ChatbotRequestsPage |
-| `frontend/src/pages/chatbot/ChatbotRequestsPage.tsx:198` | `PUT `/chatbot/admin/inbox/requests/${detail.id}`` | ChatbotRequestsPage |
-| `frontend/src/pages/ManufacturersPage.tsx:106` | `GET `/suppliers/${id}/prices`` | ManufacturersPage |
-| `frontend/src/pages/ManufacturersPage.tsx:149` | `DELETE `/suppliers/price/${priceId}`` | ManufacturersPage |
-| `frontend/src/pages/PriceListPage.tsx:103` | `GET `/products/${prod.value}/sku`` | PriceListPage |
-| `frontend/src/pages/PrintReportDashboard.tsx:24` | `GET '/reports/print-production'` | PrintReportDashboard |
-| `frontend/src/pages/PurchasingPage.tsx:118` | `GET `/designs/print-designs`` | PurchasingPage |
-| `frontend/src/pages/PurchasingPage.tsx:124` | `PUT `/purchasing/${id}/status`` | PurchasingPage |
-| `frontend/src/pages/PurchasingPage.tsx:290` | `GET `/planning/${pfoId}`` | PurchasingPage |
-| `frontend/src/pages/PurchasingPage.tsx:1859` | `GET `/designs/print-designs`` | PurchasingPage |
-| `frontend/src/pages/SocialChannelsPage.tsx:31` | `GET '/social/channels'` | SocialChannelsPage |
-| `frontend/src/pages/SocialChannelsPage.tsx:35` | `GET `/social/channels/${channel.id}/stats`` | SocialChannelsPage |
-| `frontend/src/pages/SocialChannelsPage.tsx:51` | `PUT `/social/channels/${editingItem.id}`` | SocialChannelsPage |
-| `frontend/src/pages/SocialChannelsPage.tsx:54` | `POST '/social/channels'` | SocialChannelsPage |
-| `frontend/src/pages/SocialChannelsPage.tsx:66` | `DELETE `/social/channels/${id}`` | SocialChannelsPage |
-| `frontend/src/pages/SocialOrdersPage.tsx:45` | `GET url` | SocialOrdersPage |
-| `frontend/src/pages/SocialOrdersPage.tsx:59` | `POST `/social/orders/${orderId}/sync`` | SocialOrdersPage |
-| `frontend/src/pages/TikTokCommentsPage.tsx:70` | `GET '/tiktok/comments'` | MarketingPage, TikTokCommentsPage |
-| `frontend/src/pages/TikTokCommentsPage.tsx:71` | `GET '/tiktok/comments/stats'` | MarketingPage, TikTokCommentsPage |
-| `frontend/src/pages/TikTokCommentsPage.tsx:72` | `GET '/tiktok/auth/channels'` | MarketingPage, TikTokCommentsPage |
-| `frontend/src/pages/TikTokCommentsPage.tsx:94` | `POST '/tiktok/comments/sync'` | MarketingPage, TikTokCommentsPage |
-| `frontend/src/pages/TikTokCommentsPage.tsx:112` | `POST `/tiktok/comments/${selectedComment.id}/reply`` | MarketingPage, TikTokCommentsPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:64` | `GET '/tiktok/inbox/conversations'` | MarketingPage, TikTokInboxPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:65` | `GET '/tiktok/inbox/stats'` | MarketingPage, TikTokInboxPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:78` | `POST '/tiktok/inbox/sync'` | MarketingPage, TikTokInboxPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:92` | `POST `/tiktok/inbox/conversations/${conv.id}/sync`` | MarketingPage, TikTokInboxPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:93` | `GET `/tiktok/inbox/conversations/${conv.id}/messages`` | MarketingPage, TikTokInboxPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:98` | `GET `/tiktok/inbox/conversations/${conv.id}/messages`` | MarketingPage, TikTokInboxPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:111` | `POST `/tiktok/inbox/conversations/${selectedConv.id}/reply`` | MarketingPage, TikTokInboxPage |
-| `frontend/src/pages/TikTokInboxPage.tsx:116` | `GET `/tiktok/inbox/conversations/${selectedConv.id}/messages`` | MarketingPage, TikTokInboxPage |
+| `POST /sales/delivery/:id/email` | CrmPage, SalesPage | 404 — chờ Owner quyết (DEAD-CALL1 Q1) |
+| `GET /reports/print-production` | PrintReportDashboard | 404 — chờ Owner quyết (DEAD-CALL1 Q2) |
 
 ## Khoảng trống kiểm thử role matrix
 
