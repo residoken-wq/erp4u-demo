@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import { hasPermission, isSystemAdmin } from '../permissions.ts';
+import { canAccessRbacLog, hasAnyPermission, hasPermission, isSystemAdmin } from '../permissions.ts';
 
 describe('permissions helper unit tests', () => {
     test('user named "admin" without permissions returns false', () => {
@@ -91,5 +91,38 @@ describe('permissions helper unit tests', () => {
         assert.strictEqual(hasPermission(userWithCost, 'PRODUCT', 'viewCost'), true);
         assert.strictEqual(hasPermission(userWithoutCost, 'PRODUCT', 'view_cost_price'), false);
         assert.strictEqual(hasPermission(userWithoutCost, 'PRODUCT', 'viewCost'), false);
+    });
+
+    test('hasAnyPermission evaluates OR requirements', () => {
+        const purchasingUser = {
+            id: 20,
+            username: 'purchasing',
+            permissions: [{ module_code: 'PURCHASE', can_view: true }],
+        };
+        assert.strictEqual(
+            hasAnyPermission(purchasingUser, [['INVENTORY', 'view'], ['PURCHASE', 'view']]),
+            true,
+        );
+        assert.strictEqual(
+            hasAnyPermission(purchasingUser, [['INVENTORY', 'view'], ['SALES', 'view']]),
+            false,
+        );
+        assert.strictEqual(hasAnyPermission(null, [['SYSTEM', 'view']]), false);
+    });
+
+    test('canAccessRbacLog matches SYSTEM:view without requiring USERS:view', () => {
+        const systemOnlyUser = {
+            id: 21,
+            username: 'sys_auditor',
+            permissions: [{ module_code: 'SYSTEM', can_view: true }],
+        };
+        const usersOnlyUser = {
+            id: 22,
+            username: 'user_mgr',
+            permissions: [{ module_code: 'USERS', can_view: true }],
+        };
+        assert.strictEqual(canAccessRbacLog(systemOnlyUser), true);
+        assert.strictEqual(canAccessRbacLog(usersOnlyUser), false);
+        assert.strictEqual(canAccessRbacLog(null), false);
     });
 });
