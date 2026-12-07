@@ -5,7 +5,7 @@ import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
-import { canFetchProductDesignMarkers } from '../../utils/premiumGuards';
+import { canFetchProductDesignMarkers, canSavePrintDesign } from '../../utils/premiumGuards';
 import { API_URL } from '../../config';
 import UnifiedDesignWorkflow from '../production/UnifiedDesignWorkflow';
 
@@ -36,6 +36,35 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
     
     const [isStandaloneModalVisible, setIsStandaloneModalVisible] = useState(false);
     const [editingMarker, setEditingMarker] = useState<any>(null);
+    const canOpenStandaloneModal = canSavePrintDesign({
+        entitlementsLoading,
+        isDesignEnabled: isEnabled(PackageKey.DESIGN),
+        isEdit: Boolean(editingMarker && editingMarker.id),
+        canCreateDesign,
+        canUpdateDesign,
+    });
+
+    const openStandaloneDesignModal = (marker: any | null) => {
+        const canOpen = canSavePrintDesign({
+            entitlementsLoading,
+            isDesignEnabled: isEnabled(PackageKey.DESIGN),
+            isEdit: Boolean(marker && marker.id),
+            canCreateDesign,
+            canUpdateDesign,
+        });
+        if (!canOpen) {
+            message.warning(
+                !isDesignPackageEnabled
+                    ? 'Tính năng sơ đồ thiết kế yêu cầu kích hoạt gói Thiết kế in/thêu (DESIGN).'
+                    : marker?.id
+                        ? 'Cần quyền PRODUCT:update hoặc PRODUCTION:update để sửa sơ đồ.'
+                        : 'Cần quyền PRODUCT:create hoặc PRODUCTION:create để tạo sơ đồ.',
+            );
+            return;
+        }
+        setEditingMarker(marker);
+        setIsStandaloneModalVisible(true);
+    };
     const [isCopyModalVisible, setIsCopyModalVisible] = useState(false);
     const [categoryDesigns, setCategoryDesigns] = useState<any[]>([]);
     const [searchCopyText, setSearchCopyText] = useState('');
@@ -341,8 +370,10 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
                 <Space>
                     {isDesignPackageEnabled && canCreateDesign && (
                         <>
-                            <Button type="default" icon={<CopyOutlined />} onClick={fetchDesignsByCategory}>Copy Sơ đồ từ SP cùng loại</Button>
-                            <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingMarker(null); setIsStandaloneModalVisible(true); }}>Tạo Sơ đồ Marker</Button>
+                            {canViewDesign && (
+                                <Button type="default" icon={<CopyOutlined />} onClick={fetchDesignsByCategory}>Copy Sơ đồ từ SP cùng loại</Button>
+                            )}
+                            <Button type="primary" icon={<PlusOutlined />} onClick={() => openStandaloneDesignModal(null)}>Tạo Sơ đồ Marker</Button>
                         </>
                     )}
                 </Space>
@@ -368,7 +399,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
                         { title: 'Khách hàng', render: (r: any) => r.customer?.name || '-' },
                         { title: 'Loại', dataIndex: 'type' },
                         { title: 'SL Mặt vải', render: (r: any) => r.tech_pack?.faces?.length || 0 },
-                        { title: 'Thao tác', render: (r: any) => canUpdateDesign ? <Button type="link" onClick={() => { setEditingMarker(r); setIsStandaloneModalVisible(true); }}>Sửa</Button> : null }
+                        { title: 'Thao tác', render: (r: any) => isDesignPackageEnabled && canUpdateDesign ? <Button type="link" onClick={() => openStandaloneDesignModal(r)}>Sửa</Button> : null }
                     ]}
                 />
             )}
@@ -376,7 +407,7 @@ const ProductPatternTab: React.FC<ProductPatternTabProps> = ({ editingItem }) =>
 
         <Modal 
             title={editingMarker ? "Sửa Sơ đồ Marker" : "Tạo Sơ đồ Marker"} 
-            open={isStandaloneModalVisible} 
+            open={isStandaloneModalVisible && canOpenStandaloneModal}
             onCancel={() => setIsStandaloneModalVisible(false)} 
             footer={null} 
             width="95%"

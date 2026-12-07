@@ -8,6 +8,10 @@ import {
   getTikTokCommentsPermissions,
   canFetchProductDesignMarkers,
   canRenderSystemSettingsPackageTab,
+  canFetchAiVoiceConfig,
+  canSavePrintDesign,
+  getAiActionState,
+  getDeliveryZnsActionState,
 } from '../premiumGuards.ts';
 
 describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP2)', () => {
@@ -179,6 +183,135 @@ describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP2)', () => {
         isEnabled: enabled,
       }),
       false,
+    );
+  });
+});
+
+describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP3)', () => {
+  it('guards GET /ai/voice/config until entitlements resolve with AI package enabled', () => {
+    assert.equal(canFetchAiVoiceConfig({ entitlementsLoading: false, isAiEnabled: true }), true);
+    assert.equal(canFetchAiVoiceConfig({ entitlementsLoading: true, isAiEnabled: true }), false);
+    assert.equal(canFetchAiVoiceConfig({ entitlementsLoading: false, isAiEnabled: false }), false);
+  });
+
+  it('guards POST/PUT /designs/print-designs by DESIGN package and create/update permission', () => {
+    assert.equal(
+      canSavePrintDesign({
+        entitlementsLoading: false,
+        isDesignEnabled: true,
+        isEdit: false,
+        canCreateDesign: true,
+        canUpdateDesign: false,
+      }),
+      true,
+    );
+    assert.equal(
+      canSavePrintDesign({
+        entitlementsLoading: false,
+        isDesignEnabled: true,
+        isEdit: true,
+        canCreateDesign: true,
+        canUpdateDesign: false,
+      }),
+      false,
+    );
+    assert.equal(
+      canSavePrintDesign({
+        entitlementsLoading: false,
+        isDesignEnabled: true,
+        isEdit: true,
+        canCreateDesign: false,
+        canUpdateDesign: true,
+      }),
+      true,
+    );
+    assert.equal(
+      canSavePrintDesign({
+        entitlementsLoading: false,
+        isDesignEnabled: false,
+        isEdit: false,
+        canCreateDesign: true,
+        canUpdateDesign: true,
+      }),
+      false,
+    );
+    assert.equal(
+      canSavePrintDesign({
+        entitlementsLoading: true,
+        isDesignEnabled: true,
+        isEdit: false,
+        canCreateDesign: true,
+        canUpdateDesign: true,
+      }),
+      false,
+    );
+  });
+
+  it('computes AI button state + tooltip reason for AI package and optional @Perm', () => {
+    assert.deepEqual(
+      getAiActionState({ entitlementsLoading: true, isAiEnabled: true, hasPermission: true }),
+      { allowed: false, reason: 'Đang kiểm tra gói dịch vụ...' },
+    );
+    assert.deepEqual(
+      getAiActionState({ entitlementsLoading: false, isAiEnabled: false, hasPermission: true }),
+      { allowed: false, reason: 'Tính năng yêu cầu kích hoạt gói AI.' },
+    );
+    assert.deepEqual(
+      getAiActionState({
+        entitlementsLoading: false,
+        isAiEnabled: true,
+        hasPermission: false,
+        permissionLabel: 'SALES:view',
+      }),
+      { allowed: false, reason: 'Cần quyền SALES:view để sử dụng tính năng AI này.' },
+    );
+    assert.deepEqual(
+      getAiActionState({
+        entitlementsLoading: false,
+        isAiEnabled: true,
+        hasPermission: true,
+        permissionLabel: 'SALES:view',
+      }),
+      { allowed: true },
+    );
+    assert.deepEqual(
+      getAiActionState({ entitlementsLoading: false, isAiEnabled: true }),
+      { allowed: true },
+    );
+  });
+
+  it('computes delivery ZNS button state + tooltip reason for MARKETING package and SALES:update', () => {
+    assert.deepEqual(
+      getDeliveryZnsActionState({
+        entitlementsLoading: true,
+        isMarketingEnabled: true,
+        canUpdateSales: true,
+      }),
+      { allowed: false, reason: 'Đang kiểm tra gói dịch vụ...' },
+    );
+    assert.deepEqual(
+      getDeliveryZnsActionState({
+        entitlementsLoading: false,
+        isMarketingEnabled: false,
+        canUpdateSales: true,
+      }),
+      { allowed: false, reason: 'Tính năng yêu cầu kích hoạt gói Marketing (ZNS).' },
+    );
+    assert.deepEqual(
+      getDeliveryZnsActionState({
+        entitlementsLoading: false,
+        isMarketingEnabled: true,
+        canUpdateSales: false,
+      }),
+      { allowed: false, reason: 'Cần quyền SALES:update để gửi ZNS Thông báo giao hàng.' },
+    );
+    assert.deepEqual(
+      getDeliveryZnsActionState({
+        entitlementsLoading: false,
+        isMarketingEnabled: true,
+        canUpdateSales: true,
+      }),
+      { allowed: true },
     );
   });
 });
