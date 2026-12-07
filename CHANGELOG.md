@@ -20,9 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kiểm tra gói và quyền chặt hơn khi sử dụng các tính năng AI, Thiết kế và Zalo ZNS. (#212) (#214)
 - Gọi đúng API khi lưu bán thành phẩm cho đơn mua gia công và khi tải giá vốn trên Bảng giá. (#218)
 - Yêu cầu quyền `SYSTEM:view` khi truy cập `/system/rbac` để khớp với menu và API. (#225)
+- Giữ đơn giá vật tư mặc định khi cơ sở dữ liệu chưa có vật tư và BOM. (#239)
 
 ### Kiểm thử và CI
 - CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
+- CI kiểm tra liên kết nội bộ trong Knowledge Hub khớp với các đường dẫn frontend. (#232)
+- Cô lập lịch chạy nền trong kiểm thử tích hợp tenant, hoàn thiện ma trận kiểm thử gói và quyền trên giao diện, bổ sung kiểm thử đơn vị cho mua hàng, bán hàng, kế hoạch, tồn kho và tài chính. (#234) (#235) (#237) (#238) (#240)
+
+### Tài liệu
+- Ghi rõ quyền thực tế của các nhóm sau khi chạy seed RBAC. (#233)
 
 ### Lưu ý nâng cấp
 - Trong Cài đặt hệ thống → Vận Chuyển (GHTK & Lalamove), đặt token riêng cho từng hãng đang dùng và cập nhật URL callback trên cổng hãng. Để trống ô token khi lưu nếu muốn giữ token hiện tại. (#210)
