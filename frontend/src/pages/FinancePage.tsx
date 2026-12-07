@@ -1,3 +1,5 @@
+import usePendingActions from '../hooks/usePendingActions';
+import { paymentVoucherNumber } from '../utils/paymentVoucherNumber';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
@@ -43,6 +45,7 @@ const hasPerm = (moduleCode: string) => {
 };
 
 const FinancePage: React.FC = () => {
+    const { pending, start, finish } = usePendingActions<number>();
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
@@ -367,7 +370,7 @@ const FinancePage: React.FC = () => {
     };
 
     const handleConfirmApprove = async (values: any) => {
-        if (!approvingTrans) return;
+        if (!approvingTrans || !start(approvingTrans.id, 'approve')) return;
         try {
             const res = await api.put(`/finance/transactions/${approvingTrans.id}/approve`, {
                 date: values.date?.format('YYYY-MM-DD'),
@@ -387,6 +390,8 @@ const FinancePage: React.FC = () => {
             }
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi khi duyệt phiếu chi');
+        } finally {
+            finish(approvingTrans.id);
         }
     };
 
@@ -396,8 +401,10 @@ const FinancePage: React.FC = () => {
     };
 
     const handleDelete = async (endpoint: string, id: number) => {
-        try { await api.delete(`/finance/${endpoint}/${id}`); message.success('Đã xóa'); fetchData(); }
+        if (endpoint === 'transactions' && !start(id, 'delete')) return;
+        try { await api.delete(`/finance/${endpoint}/${id}`); message.success('Đã xóa'); await fetchData(); }
         catch (e: any) { message.error(e?.response?.data?.message || 'Không thể xóa (có thể đang có dữ liệu liên quan)'); }
+        finally { if (endpoint === 'transactions') finish(id); }
     };
 
     // --- CUSTOMER & REFERENCE HELPERS ---
@@ -577,6 +584,8 @@ const FinancePage: React.FC = () => {
                                 type="primary" 
                                 style={{ background: '#52c41a', borderColor: '#52c41a' }} 
                                 icon={<CheckCircleOutlined />} 
+                                loading={pending.get(r.id) === 'approve'}
+                                disabled={pending.has(r.id)}
                                 onClick={() => handleOpenApprove(r)} 
                             />
                         </Tooltip>
@@ -590,7 +599,19 @@ const FinancePage: React.FC = () => {
                         />
                     </Tooltip>
                     {canUpdate && <Button size="small" icon={<EditOutlined style={{ color: '#fa8c16' }} />} onClick={() => handleEditTransaction(r)} />}
-                    {canDelete && <Popconfirm title="Xác nhận xóa giao dịch này?" onConfirm={() => handleDelete('transactions', r.id)}><Button size="small" danger icon={<DeleteOutlined />} type="text" /></Popconfirm>}
+                    {canDelete && (
+                        <Popconfirm
+                            title={`Xóa phiếu ${paymentVoucherNumber(r.id, type)} với số tiền ${Number(r.amount).toLocaleString('vi-VN')} ₫?`}
+                            disabled={pending.has(r.id)}
+                            onConfirm={() => handleDelete('transactions', r.id)}
+                        >
+                            <Button
+                                size="small" danger type="text" icon={<DeleteOutlined />}
+                                loading={pending.get(r.id) === 'delete'}
+                                disabled={pending.has(r.id)}
+                            />
+                        </Popconfirm>
+                    )}
                 </Space>
             )
         }
@@ -1875,10 +1896,11 @@ const FinancePage: React.FC = () => {
 
             {/* MODAL DUYỆT PHIẾU CHI NHANH (1-CLICK DRAFT -> COMPLETED) */}
             <Modal
-                title={<span><CheckCircleOutlined style={{ color: '#52c41a', marginRight: 8 }} />Duyệt Phiếu Chi #{approvingTrans?.id}</span>}
+                title={<span><CheckCircleOutlined style={{ color: '#52c41a', marginRight: 8 }} />Duyệt Phiếu Chi {approvingTrans && paymentVoucherNumber(approvingTrans.id, 'EXPENSE')}</span>}
                 open={isApproveModalOpen}
-                onCancel={() => { setIsApproveModalOpen(false); setApprovingTrans(null); }}
+                onCancel={() => { if (!pending.has(approvingTrans?.id)) { setIsApproveModalOpen(false); setApprovingTrans(null); } }}
                 onOk={() => formApprove.submit()}
+                confirmLoading={pending.has(approvingTrans?.id)}
                 okText="Xác nhận chi & Hoàn tất"
                 okButtonProps={{ style: { background: '#52c41a', borderColor: '#52c41a' } }}
                 width={560}

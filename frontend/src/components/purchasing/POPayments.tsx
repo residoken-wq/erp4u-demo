@@ -1,3 +1,4 @@
+import usePendingActions from '../../hooks/usePendingActions';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, Statistic, Row, Col, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Alert, Tooltip, Popconfirm, Card, Space } from 'antd';
 import { DollarOutlined, PlusOutlined, DeleteOutlined, InfoCircleOutlined, CheckCircleOutlined, RollbackOutlined, LinkOutlined } from '@ant-design/icons';
@@ -25,6 +26,8 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     const [settleReturnId, setSettleReturnId] = useState<number | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const { pending, start, finish } = usePendingActions<'payment'>();
+    const submitting = pending.has('payment');
     const [amount, setAmount] = useState<number>(0);
     const [type, setType] = useState('PAYMENT');
     const [note, setNote] = useState('');
@@ -34,7 +37,6 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
     const [paymentRequestId, setPaymentRequestId] = useState('');
-    const [submitting, setSubmitting] = useState(false);
 
     const fetchHistory = async () => {
         if (!po?.id) return;
@@ -206,12 +208,11 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
         if (amount <= 0) return message.warning('Vui lòng nhập số tiền hợp lệ (> 0)');
         if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
 
+        if (!start('payment')) return;
         const requestId = resolveStableRequestId(paymentRequestId, `po-pay-${po?.id ?? 'new'}`);
         if (requestId !== paymentRequestId) {
             setPaymentRequestId(requestId);
         }
-
-        setSubmitting(true);
         try {
             const prefix = type === 'DEPOSIT' ? '[ĐẶT CỌC]' : type === 'FINAL' ? '[TẤT TOÁN]' : '[THANH TOÁN]';
             const finalNote = `${prefix} ${note}`.trim();
@@ -238,7 +239,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
             console.error(e);
             message.error(e.response?.data?.message || 'Lỗi khi ghi nhận thanh toán');
         } finally {
-            setSubmitting(false);
+            finish('payment');
         }
     };
 
@@ -598,9 +599,11 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     </div>
                 }
                 open={isModalOpen && canCreate}
-                onCancel={() => setIsModalOpen(false)}
+                onCancel={() => { if (!submitting) setIsModalOpen(false); }}
                 onOk={handlePayment}
                 confirmLoading={submitting}
+                okButtonProps={{ disabled: submitting }}
+                cancelButtonProps={{ disabled: submitting }}
                 okText="Xác nhận chi tiền"
                 cancelText="Hủy"
                 width={600}
