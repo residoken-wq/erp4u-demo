@@ -235,6 +235,7 @@ const InventoryPage: React.FC = () => {
     }, [canViewPlanning]);
 
     const handleAdjust = async (values: any) => {
+        if (!canCreate) return;
         try {
             await api.post('/inventory/adjust', values);
             message.success('Điều chỉnh thành công');
@@ -293,6 +294,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleTransfer = async () => {
+        if (!canCreate) return;
         try {
             const values = await transferForm.validateFields();
             if (!transferTarget) return;
@@ -326,6 +328,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleConvertBtp = async () => {
+        if (!canCreate) return;
         try {
             const values = await convertBtpForm.validateFields();
             if (!convertBtpTarget) return;
@@ -359,6 +362,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleConfirmReceipt = async () => {
+        if (!canCreate) return;
         try {
             const values = await confirmReceiptForm.validateFields();
             if (!selectedReceipt) return;
@@ -383,6 +387,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleDeleteReceipt = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/inventory/goods-receipt/${id}`);
             message.success('Đã hủy phiếu nhập');
@@ -393,6 +398,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleConfirmExport = async (id: number) => {
+        if (!canCreate) return;
         try {
             // Defaulting to KHO_TP for now as per requirement, but could be selectable
             await api.post(`/inventory/deliveries/${id}/confirm`, { warehouse: 'KHO_TP' });
@@ -601,7 +607,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleConfirmGiSubmit = async () => {
-        if (!selectedGiForConfirm) return;
+        if (!canCreate || !selectedGiForConfirm) return;
         try {
             await api.post(`/inventory/goods-issue/${selectedGiForConfirm.id}/confirm`, {
                 supplier_id: bulkSupplierId,
@@ -637,7 +643,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleEditGiSubmit = async () => {
-        if (!selectedGiForEdit) return;
+        if (!canCreate || !selectedGiForEdit) return;
         try {
             const values = await editGiForm.validateFields();
             await api.put(`/inventory/goods-issue/${selectedGiForEdit.id}`, {
@@ -665,6 +671,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleSaveCarrier = async () => {
+        if (editingCarrier ? !canUpdate : !canCreate) return;
         try {
             const values = await carrierForm.validateFields();
             if (editingCarrier) {
@@ -682,6 +689,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleDeleteCarrier = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/inventory/shipping-carriers/${id}`);
             message.success('Đã xóa đơn vị vận chuyển');
@@ -851,6 +859,7 @@ const InventoryPage: React.FC = () => {
     // --- ADMIN RESET ---
 
     const handleSystemReset = async () => {
+        if (!canDelete) return;
         if (resetCode !== 'RESET') return message.error('Mã xác nhận không đúng');
         try {
             await api.post('/inventory/reset');
@@ -1620,7 +1629,7 @@ const InventoryPage: React.FC = () => {
             </Card>
 
             {/* MODAL ĐIỀU CHỈNH */}
-            <Modal title="Phiếu Điều Chỉnh Kho" open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()} okText="Xác nhận">
+            <Modal title="Phiếu Điều Chỉnh Kho" open={isModalOpen && canCreate} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()} okText="Xác nhận">
                 <Form form={form} layout="vertical" onFinish={handleAdjust} initialValues={{ type: 'IMPORT', itemType: 'PRODUCT', warehouse: 'KHO_TP', quantity: 1 }}>
 
                     <Form.Item name="warehouse" label="Chọn Kho tác động" rules={[{ required: true }]}>
@@ -1660,7 +1669,7 @@ const InventoryPage: React.FC = () => {
             {/* MODAL RESET ADMIN */}
             <Modal
                 title={<span style={{ color: 'red' }}><AlertOutlined /> DANGER ZONE: Reset Inventory</span>}
-                open={isResetModalOpen}
+                open={isResetModalOpen && canDelete}
                 onCancel={() => setIsResetModalOpen(false)}
                 onOk={handleSystemReset}
                 okText="Xác nhận XÓA HẾT"
@@ -1685,7 +1694,7 @@ const InventoryPage: React.FC = () => {
             {/* MODAL CHUYỂN KHO (TRANSFER) */}
             <Modal
                 title={transferTarget?.title}
-                open={isTransferModalOpen}
+                open={isTransferModalOpen && canCreate}
                 onCancel={() => setIsTransferModalOpen(false)}
                 onOk={handleTransfer}
                 okText="Xác nhận Chuyển"
@@ -1721,7 +1730,7 @@ const InventoryPage: React.FC = () => {
             {/* MODAL CHUYỂN ĐỔI BTP */}
             <Modal
                 title={`Chuyển đổi BTP: ${convertBtpTarget?.name || ''}`}
-                open={isConvertBtpModalOpen}
+                open={isConvertBtpModalOpen && canCreate}
                 onCancel={() => setIsConvertBtpModalOpen(false)}
                 onOk={handleConvertBtp}
                 okText="Xác nhận Chuyển đổi"
@@ -1763,7 +1772,7 @@ const InventoryPage: React.FC = () => {
             {/* MODAL ĐƠN VỊ VẬN CHUYỂN */}
             <Modal
                 title={editingCarrier ? 'Cập nhật ĐVVC' : 'Thêm Đơn vị vận chuyển'}
-                open={isCarrierModalOpen}
+                open={isCarrierModalOpen && (editingCarrier ? canUpdate : canCreate)}
                 onCancel={() => setIsCarrierModalOpen(false)}
                 onOk={handleSaveCarrier}
                 okText="Lưu"
@@ -1805,7 +1814,7 @@ const InventoryPage: React.FC = () => {
             {/* MODAL XÁC NHẬN NHẬP KHO */}
             <Modal
                 title="Xác nhận nhận hàng & Nhập kho"
-                open={isConfirmReceiptModalOpen}
+                open={isConfirmReceiptModalOpen && canCreate}
                 onCancel={() => setIsConfirmReceiptModalOpen(false)}
                 onOk={handleConfirmReceipt}
                 okText="Xác nhận Nhập Kho"
@@ -1918,7 +1927,7 @@ const InventoryPage: React.FC = () => {
                         )}
                     </div>
                 }
-                open={isConfirmGiModalOpen}
+                open={isConfirmGiModalOpen && canCreate}
                 onCancel={() => setIsConfirmGiModalOpen(false)}
                 onOk={handleConfirmGiSubmit}
                 width={900}
@@ -2024,7 +2033,7 @@ const InventoryPage: React.FC = () => {
                         })()}
                     </div>
                 }
-                open={isEditGiModalOpen}
+                open={isEditGiModalOpen && canCreate}
                 onCancel={() => setIsEditGiModalOpen(false)}
                 onOk={handleEditGiSubmit}
                 width={900}

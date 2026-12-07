@@ -138,6 +138,7 @@ const PurchasingPage: React.FC = () => {
     }, [canViewDesign]);
 
     const handleStatusChange = async (id: number, status: string) => {
+        if (!canUpdate) return;
         try {
             await api.put(`/purchasing/${id}`, { status });
             message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
@@ -151,6 +152,7 @@ const PurchasingPage: React.FC = () => {
     };
 
     const handleDelete = async (id: number) => {
+        if (!canDelete) return;
         try {
             await api.delete(`/purchasing/${id}`);
             message.success('Đã xóa PO');
@@ -159,6 +161,7 @@ const PurchasingPage: React.FC = () => {
     };
 
     const handleBatchDelete = async (ids: number[]) => {
+        if (!canDelete) return;
         try {
             const res = await api.post(`/purchasing/batch-delete`, { ids });
             message.success(`Đã xóa ${res.data?.deletedCount || 0} PO (DRAFT)`);
@@ -767,6 +770,7 @@ const PurchasingPage: React.FC = () => {
     }, [activeTab]);
 
     const handleCreatePooledPO = async () => {
+        if (!canCreate) return;
         // Hỗ trợ gộp từ cả tab chính (MATERIAL/OUTSOURCING) lẫn tab REQ
         const selected = (activeTab === 'MATERIAL' || activeTab === 'OUTSOURCING') ? selectedMainRows : selectedReqs;
         if (selected.length === 0) return message.warning('Chọn ít nhất 1 PO để gộp');
@@ -804,6 +808,7 @@ const PurchasingPage: React.FC = () => {
     // }, []);
 
     const proceedCreatePooled = async (supId: number | null) => {
+        if (!canCreate) return;
         try {
             await api.post(`/purchasing/create-pooled`, {
                 supplier_id: supId,
@@ -1805,7 +1810,7 @@ const PurchasingPage: React.FC = () => {
                                                 </Tooltip>
                                             );
                                         })()}
-                                        {currentPO?.status !== 'DELIVERED' && (
+                                        {canUpdate && currentPO?.status !== 'DELIVERED' && (
                                             <Popconfirm title="Xác nhận đã giao đủ hàng?" onConfirm={() => handleStatusChange(currentPO.id, 'DELIVERED')}>
                                                 <Button type="primary" style={{ background: '#52c41a', borderColor: '#52c41a' }} size="small" icon={<CheckCircleOutlined />}>Đã giao đủ</Button>
                                             </Popconfirm>
