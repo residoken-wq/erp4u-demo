@@ -193,8 +193,12 @@ test('Knowledge Hub article metadata, related IDs and routes are valid', () => {
         for (const key of article.packages ?? []) {
             assert.ok(packages.has(key), id + ': unknown package ' + key);
         }
-        for (const { module, action } of article.permissions ?? []) {
+        for (const { module, orModule, action } of article.permissions ?? []) {
             assert.ok(permissionModules.has(module), id + ': unknown permission module ' + module);
+            if (orModule !== undefined) {
+                assert.ok(permissionModules.has(orModule), id + ': unknown alternative permission module ' + orModule);
+                assert.notEqual(orModule, module, id + ': duplicate permission module');
+            }
             assert.ok(permissionActions.has(action), id + ': unknown permission action ' + action);
         }
         for (const link of related ?? []) {
