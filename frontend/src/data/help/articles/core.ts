@@ -465,8 +465,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ['Kinh doanh', 'Kế toán'],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
         evidence: [
+            'frontend/src/utils/premiumGuards.ts:141',
+            'frontend/src/components/crm/CustomerPortrait360Tab.tsx:70',
+            'frontend/src/components/crm/CustomerPortrait360Tab.tsx:533',
             'frontend/src/App.tsx:638',
             'frontend/src/pages/CustomersPage.tsx:216',
             'frontend/src/pages/CustomersPage.tsx:425',
@@ -486,7 +489,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kế toán tra cứu chân dung với SALES:view. Chuyển yêu cầu cập nhật ghi chú chân dung cho Kinh doanh có SALES:update.",
+                description: "Kế toán tra cứu chân dung với SALES:view. Chuyển yêu cầu cập nhật ghi chú chân dung cho Kinh doanh có SALES:update. Nút “AI Phân tích 360°” cần gói AI và quyền SALES:view. Khi nút bị mờ, rê chuột để xem lý do.",
             },
             // TODO(KH-014 screenshot): COR-012-step-01-vi.png — /customers, Nhân viên bán hàng
             {

@@ -135,8 +135,13 @@ export const HELP_TOPICS: HelpTopic[] = [
             { module: 'PRODUCT', action: 'update' },
         ],
         audience: ["Nhân viên kỹ thuật rập"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
         evidence: [
+            'frontend/src/utils/premiumGuards.ts:108',
+            'frontend/src/utils/premiumGuards.ts:133',
+            'frontend/src/components/products/ProductPatternTab.tsx:18',
+            'frontend/src/components/products/ProductPatternTab.tsx:371',
+            'frontend/src/components/production/UnifiedDesignWorkflow.tsx:329',
             'frontend/src/App.tsx:614',
             'frontend/src/pages/ProductsPage.tsx:757',
             'frontend/src/pages/ProductsPage.tsx:1355',
@@ -163,7 +168,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         steps: [
             {
                 title: "1. Mở thông tin rập",
-                description: "Trong “Sản phẩm (Lẻ)”, mở biểu tượng bút chì trên dòng Sản phẩm Test 01, chọn “Sơ đồ & Định mức” rồi đến “Sơ đồ Rập (Marker)”.",
+                description: "Trong “Sản phẩm (Lẻ)”, mở biểu tượng bút chì trên dòng Sản phẩm Test 01, chọn “Sơ đồ & Định mức” rồi đến “Sơ đồ Rập (Marker)”. Trong tab này, phần sơ đồ in/thêu cần gói DESIGN. Cần PRODUCT:view hoặc PRODUCTION:view để xem sơ đồ, PRODUCT:create hoặc PRODUCTION:create để tạo, PRODUCT:update hoặc PRODUCTION:update để sửa. Sao chép sơ đồ mẫu cần cả quyền xem và quyền tạo.",
             },
             // TODO(KH-014 screenshot): PRD-010-step-02-vi.png — /products, Nhân viên kỹ thuật rập
             {

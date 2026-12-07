@@ -446,8 +446,11 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
         evidence: [
+            'frontend/src/utils/premiumGuards.ts:124',
+            'frontend/src/App.tsx:700',
+            'frontend/src/components/help/HelpAiAssistant.tsx:509',
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
             "frontend/src/components/copilot/copilotApi.ts:431",
@@ -461,7 +464,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): AI-013-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
                 title: "1. Bật micro trong Copilot",
-                description: "Sau khi quản trị viên bật giọng nói, bấm “Nhập bằng giọng nói (Micro)”, đọc thông báo, đồng ý và cấp quyền micro. Ở chế độ Gemini, âm thanh được gửi để nhận dạng. Ở chế độ trình duyệt, trình duyệt xử lý yêu cầu nhận dạng.",
+                description: "Mic của Trợ lý AI trong Trung tâm trợ giúp chỉ hiện khi gói AI đã bật và cấu hình giọng nói cho phép. Copilot cũng cần gói AI. Sau khi quản trị viên bật giọng nói, bấm “Nhập bằng giọng nói (Micro)”, đọc thông báo, đồng ý và cấp quyền micro. Ở chế độ Gemini, âm thanh được gửi để nhận dạng. Ở chế độ trình duyệt, trình duyệt xử lý yêu cầu nhận dạng.",
             },
             // TODO(KH-014 screenshot): AI-013-step-02-vi.png — /, Người dùng ERP đã đăng nhập
             {

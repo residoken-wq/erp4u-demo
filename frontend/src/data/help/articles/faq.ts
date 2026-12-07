@@ -126,7 +126,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng'],
-        verifiedAt: { sha: '362bb81', date: '2026-12-07' },
+        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
         evidence: [
             'frontend/src/App.tsx:212',
             'frontend/src/App.tsx:339',
@@ -139,6 +139,14 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/auth/rbac.guard.ts:163',
             'src/common/packages/entitlement.guard.ts:37',
             'src/users/users.controller.ts:124',
+            'frontend/src/utils/premiumGuards.ts:141',
+            'frontend/src/utils/premiumGuards.ts:163',
+            'frontend/src/components/sales/SalesDeliveries.tsx:2700',
+            'frontend/src/App.tsx:722',
+            'frontend/src/pages/RbacLogPage.tsx:1',
+            'src/auth/permissions.guard.ts:41',
+            'src/auth/rbac.controller.ts:51',
+            'src/auth/rbac.controller.ts:52',
         ],
         related: ['FAQ-003', 'COR-004', 'COR-005', 'GLO-003'],
         steps: [
@@ -153,6 +161,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Quản trị viên kiểm tra và cấp quyền',
                 description: 'Vào “Hệ thống & Phân quyền” → “Nhóm & Phân quyền”, mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết trong “Ma trận phân quyền” và lưu. Thay đổi áp dụng cho cả nhóm. Nếu tài khoản cần chuyển nhóm, quản trị viên thực hiện tại màn “Danh sách User”. Thử mở lại màn hình và thao tác sau khi quyền hoặc gói được điều chỉnh.',
+            },
+            {
+                title: '2. Khi thấy nút bị mờ',
+                description: 'Rê chuột lên nút mờ để xem gợi ý. Nếu thiếu gói (402 hoặc PACKAGE_REQUIRED), quản trị viên tenant cần mua hoặc kích hoạt gói. Nếu thiếu quyền (403), quản trị viên tenant cần cấp quyền qua nhóm phù hợp.',
             },
         ],
     },
