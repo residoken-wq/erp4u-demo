@@ -615,6 +615,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.service.ts:598',
             'src/inventory/inventory.service.ts:793',
             'src/inventory/inventory.service.ts:804',
+            'src/inventory/inventory.controller.ts:69',
+            'src/inventory/inventory.service.ts:359',
         ],
         related: ['BP-004'],
         deepLink: { label: 'Mở màn hình', path: '/inventory' },
@@ -623,6 +625,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             {
                 title: '1. Khi gặp “Lỗi điều chỉnh kho”',
                 description: 'Trong “Điều Chỉnh Kho”, đối chiếu kho, mã SP/NPL và số lượng chênh lệch với kiểm đếm. Sau khi sửa dữ liệu, bấm “Xác nhận” và kiểm tra phát sinh tại “Nhật Ký GD”.',
+            },
+            {
+                title: '2. Khi báo “Sản phẩm COMBO không có tồn riêng”',
+                description: 'Sản phẩm COMBO không có tồn riêng: tồn của COMBO được tính từ các sản phẩm thành phần. Điều chỉnh tồn từng sản phẩm thành phần thay vì mã COMBO. Phiếu kiểm kê cũng bỏ qua mã COMBO.',
             },
         ],
     },
