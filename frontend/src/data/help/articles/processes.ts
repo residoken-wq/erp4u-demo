@@ -657,7 +657,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'MARKETING', action: 'view' },
         ],
         audience: ['Nhân viên kinh doanh', 'Nhân viên marketing', 'Quản lý bán hàng'],
-        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
+        verifiedAt: { sha: '8e1f516', date: '2026-12-09' },
         evidence: [
             'frontend/src/App.tsx:326',
             'frontend/src/pages/CustomersPage.tsx:415',
@@ -676,7 +676,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/customers/customers.controller.ts:67',
             'src/customers/customers.service.ts:34',
             'src/sales/sales.controller.ts:343',
-            'src/sales/sales.service.ts:1276',
+            'src/sales/sales.service.ts:1395',
         ],
         related: ['COR-003', 'COR-004', 'SAL-001', 'SAL-005', 'SAL-006', 'MKT-001', 'BP-001', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/customers' },
