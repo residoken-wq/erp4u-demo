@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nút xác nhận xuất kho NPL, lưu phiếu xuất và đẩy đơn GHTK hiển thị trạng thái đang xử lý và không gửi hai lần khi bấm liên tiếp. (#289)
 - Nhắc hạn công việc không gửi thông báo trùng. (#300)
 - Mở CSV kiểm kê bằng bảng tính không làm dữ liệu bị hiểu thành công thức. Tệp CSV nhập tồn đầu kỳ hoặc kiểm kê được giới hạn ở 5 MB và 5.000 dòng. (#301)
+- Ở chế độ ghi nhận (SHADOW), truy cập chức năng nội bộ vẫn phải đăng nhập. (#298)
+- Thông báo và nhật ký hệ thống không còn emoji trang trí. (#312)
+- Đọc số tiền bằng chữ hiển thị đúng với số có hàng trăm bằng 0, số âm và từ nghìn tỷ trở lên; tách địa chỉ nhận diện các dạng viết tắt P., X., TT. (#315)
 
 ### Kiểm thử và CI
 - CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
@@ -46,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bổ sung kiểm thử đơn vị cho lọc ngày và xử lý kỳ kế toán, chuyển trạng thái chứng từ, số tổng hợp tài chính, sản phẩm, kế hoạch/PFO, nhà cung cấp, nhân sự, thông báo, email và tài khoản quỹ. (#280) (#285) (#287) (#288) (#290) (#291)
 - Bổ sung kiểm thử đơn vị cho cách lập hóa đơn VAT, lưu tệp cục bộ, trả hàng bán, tra cứu, tồn kho, phiếu kho, giới hạn tần suất và kho. (#293) (#294) (#296)
 - Bổ sung kiểm thử đơn vị cho trả hàng mua, sản xuất, cấu hình tenant, người dùng, dữ liệu khởi tạo câu hỏi đánh giá nhân sự, ngữ cảnh người dùng, khách hàng và kỳ kế toán. (#299) (#302)
+- Bổ sung kiểm thử đơn vị cho mã hóa, khởi tạo dữ liệu tenant, thảo luận, kho hàng mẫu, mức sử dụng, chế độ demo, thông báo, API agent, hệ thống, công việc và các hàm tiện ích frontend. (#308) (#310) (#311) (#313) (#316)
 
 ### Tài liệu
 - Ghi rõ quyền thực tế của các nhóm sau khi chạy seed RBAC. (#233)
