@@ -767,11 +767,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         });
     };
 
-    const handleDeleteDelivery = async (deliveryId: number) => {
+    const handleDeleteDelivery = async (deliveryId: number, deliveryCode: string) => {
         if (!canDeleteSales) return;
         Modal.confirm({
-            title: 'Xóa Phiếu Xuất Kho?',
-            content: 'Bạn có chắc muốn xóa phiếu này? Nếu đã xuất kho, tồn kho sẽ được hoàn lại.',
+            title: `Xóa phiếu xuất kho ${deliveryCode}?`,
+            content: 'Thao tác không thể hoàn tác. Nếu đã xuất kho, tồn kho sẽ được hoàn lại.',
             okText: 'Xóa',
             cancelText: 'Hủy',
             okButtonProps: { danger: true },
@@ -2665,7 +2665,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 label: deleteBlockReason ? <Tooltip title={deleteBlockReason}><span>Xóa phiếu xuất</span></Tooltip> : 'Xóa phiếu xuất',
                                 danger: true,
                                 disabled: Boolean(deleteBlockReason),
-                                onClick: () => !deleteBlockReason && handleDeleteDelivery(r.id)
+                                onClick: () => !deleteBlockReason && handleDeleteDelivery(r.id, r.code)
                             });
                         }
 

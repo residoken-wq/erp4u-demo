@@ -1588,8 +1588,8 @@ const InventoryPage: React.FC = () => {
                                                         </Button>
                                                     </Tooltip>
                                                 )}
-                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
-                                                    <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
+                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn xóa phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
+                                                    <Button danger size="small" icon={<DeleteOutlined />}>Xóa</Button>
                                                 </Popconfirm>}
                                                 <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
                                             </Space>

@@ -754,7 +754,7 @@ const FinancePage: React.FC = () => {
                     {/* Nút Edit */}
                     {canUpdate && <Button size="small" icon={<EditOutlined />} onClick={() => handleEditCat(r)} />}
                     {/* Nút Delete */}
-                    {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDelete('categories', r.id)}>
+                    {canDelete && <Popconfirm title={`Xóa danh mục thu chi ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete('categories', r.id)}>
                         <Button size="small" danger icon={<DeleteOutlined />} />
                     </Popconfirm>}
                 </Space>

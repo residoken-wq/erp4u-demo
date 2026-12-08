@@ -1227,7 +1227,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         if (!canDeleteSales) return;
         Modal.confirm({
             title: 'Xác nhận xóa',
-            content: `Bạn có chắc chắn muốn xóa ${type === 'quote' ? 'báo giá' : 'đơn hàng'} này?`,
+            content: `Xóa ${type === 'quote' ? 'báo giá' : 'đơn hàng'} ${initialData.order_code}? Thao tác không thể hoàn tác.`,
             okText: 'Xóa',
             cancelText: 'Hủy',
             okButtonProps: { danger: true },
