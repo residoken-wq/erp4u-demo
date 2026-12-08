@@ -2455,6 +2455,18 @@ export class SalesService {
             }
 
             const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
+            const effectiveBookingMap = new Map<number, number>();
+            const getEffectiveBooking = (prod: Product): number => {
+                const id = Number(prod.id);
+                if (!effectiveBookingMap.has(id)) {
+                    effectiveBookingMap.set(
+                        id,
+                        Math.max(Number(prod.booking_stock || 0), Number(prod.approved_booking_stock || 0)),
+                    );
+                }
+                return effectiveBookingMap.get(id)!;
+            };
+
             for (const reqItem of itemsToBook) {
                 const orderItem = order.items.find(i => i.id === reqItem.itemId);
                 if (!orderItem) continue;
@@ -2474,17 +2486,22 @@ export class SalesService {
                     const components = comboComponentsByItemId.get(orderItem.id) ?? [];
                     let canBookCombo = true;
 
-                    // 1. Verify using real stock
+                    // 1. Verify using real stock minus total booking (TEMPORARY + CONFIRMED) and prior lines in this request
+                    const neededByChildId = new Map<number, number>();
                     for (const comp of components) {
                         const child = lockedProducts.get(comp.child_product?.id) ?? comp.child_product;
+                        if (!child) continue;
+                        const childId = Number(child.id);
                         const neededQty = qtyToBook * Number(comp.quantity);
-                        const realStock = stockMap.get(child.id) || 0;
-                        const available = realStock - Number(child.approved_booking_stock || 0);
+                        const prevNeeded = neededByChildId.get(childId) || 0;
+                        const realStock = stockMap.get(childId) || 0;
+                        const available = realStock - getEffectiveBooking(child) - prevNeeded;
                         if (available < neededQty) {
                             canBookCombo = false;
                             errors.push(`Thành phần ${child.sku} của Combo ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${neededQty})`);
                             break;
                         }
+                        neededByChildId.set(childId, prevNeeded + neededQty);
                     }
 
                     if (canBookCombo) {
@@ -2498,6 +2515,7 @@ export class SalesService {
                             }))
                             .sort((a, b) => a.id - b.id);
                         for (const inc of increments) {
+                            effectiveBookingMap.set(Number(inc.id), getEffectiveBooking(inc.child) + inc.neededQty);
                             inc.child.booking_stock = Number(inc.child.booking_stock || 0) + inc.neededQty;
                             if (manager) {
                                 await this.incrementBooking(manager, inc.id, inc.neededQty);
@@ -2515,15 +2533,16 @@ export class SalesService {
                         bookedCount++;
                     }
                 } else {
-                    // NORMAL PRODUCT - Use real stock from inventory
+                    // NORMAL PRODUCT - Use real stock from inventory minus total booking (TEMPORARY + CONFIRMED)
                     const lockedProduct = lockedProducts.get(product.id) ?? product;
                     const realStock = stockMap.get(product.id) || 0;
-                    const available = realStock - Number(lockedProduct.approved_booking_stock || 0);
+                    const available = realStock - getEffectiveBooking(lockedProduct);
                     if (available < qtyToBook) {
                         errors.push(`Sản phẩm ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${qtyToBook})`);
                         continue;
                     }
 
+                    effectiveBookingMap.set(Number(product.id), getEffectiveBooking(lockedProduct) + qtyToBook);
                     lockedProduct.booking_stock = Number(lockedProduct.booking_stock || 0) + qtyToBook;
                     if (manager) {
                         await this.incrementBooking(manager, product.id, qtyToBook);
