@@ -95,14 +95,22 @@ export class FinanceService {
         return rows.map(row => this.sanitizeTransaction(row));
     }
 
-    async getTransactionsByRefCodes(refCodes: string[], manager?: EntityManager) {
+    async getTransactionsByRefCodes(
+        refCodes: string[],
+        manager?: EntityManager,
+        options?: { includeOrderAllocations?: boolean },
+    ) {
         if (!refCodes || refCodes.length === 0) return [];
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        // includeOrderAllocations: cũng lấy phiếu gộp có allocations[].refCode trùng mã đơn
+        // (chỉ dùng cho luồng theo đơn bán; người gọi phải tính theo phần phân bổ).
         return repo.find({
-            where: [
-                { reference_code: In(refCodes) },
-                { allocations: matchOrderAllocation(refCodes) },
-            ],
+            where: options?.includeOrderAllocations
+                ? [
+                    { reference_code: In(refCodes) },
+                    { allocations: matchOrderAllocation(refCodes) },
+                ]
+                : { reference_code: In(refCodes) },
             order: { date: 'DESC', created_at: 'DESC' },
         });
     }

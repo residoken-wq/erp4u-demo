@@ -2275,6 +2275,7 @@ export class SalesReturnService {
     const txs = await this.financeService.getTransactionsByRefCodes(
       [orderCode],
       manager,
+      { includeOrderAllocations: true },
     );
     return (txs || []).filter(
       (t: any) =>
@@ -2376,6 +2377,7 @@ export class SalesReturnService {
         ? this.financeService.getTransactionsByRefCodes(
             [order.order_code],
             manager,
+            { includeOrderAllocations: true },
           )
         : Promise.resolve([]),
     ]);
@@ -3380,6 +3382,7 @@ export class SalesReturnService {
         ? this.financeService.getTransactionsByRefCodes(
             [order.order_code],
             manager,
+            { includeOrderAllocations: true },
           )
         : Promise.resolve([]),
     ]);
