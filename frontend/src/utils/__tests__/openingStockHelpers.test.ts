@@ -47,6 +47,20 @@ describe('openingStockHelpers', () => {
     assert.ok(rows[1].error);
   });
 
+  it('keeps the original CSV line number for errors after blank rows', () => {
+    const csv = [
+      'item_type,code,quantity,unit_cost',
+      'PRODUCT,SP-001,10,1000',
+      '',
+      '   ',
+      'PRODUCT,SP-002,-5,1000',
+    ].join('\r\n');
+
+    const rows = parseOpeningStockCsv(csv);
+    assert.deepEqual(rows.map(({ lineNumber }) => lineNumber), [2, 5]);
+    assert.equal(rows[1].error, 'Số lượng phải là số >= 0');
+  });
+
   it('computes client reconciliation totals accurately', () => {
     const totals = computeClientVoucherTotals([
       { quantity: 10, unit_cost: 50000 },
