@@ -103,16 +103,6 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     await runMigrationsForSchema(TENANT_A.schema);
     await runMigrationsForSchema(TENANT_B.schema);
 
-    // Người dùng test có thật trong từng schema để JWT qua được resolveSessionUser.
-    for (const schema of [TENANT_A.schema, TENANT_B.schema]) {
-      await adminDs.query(
-        `INSERT INTO "${schema}"."user_groups" ("id", "name", "description") VALUES (1, 'Admin', 'Admin group') ON CONFLICT DO NOTHING`,
-      );
-      await adminDs.query(
-        `INSERT INTO "${schema}"."users" ("id", "username", "password", "full_name", "group_id", "is_active")
-         VALUES (9001, 'isolation_test_admin', 'not-a-login-password', 'Isolation Test Admin', 1, true) ON CONFLICT DO NOTHING`,
-      );
-    }
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -131,6 +121,15 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    // Người dùng test có thật trong từng schema (sau seed khi khởi động) để JWT qua được resolveSessionUser.
+    for (const schema of [TENANT_A.schema, TENANT_B.schema]) {
+      await adminDs.query(
+        `INSERT INTO "${schema}"."users" ("id", "username", "password", "full_name", "group_id", "is_active")
+         VALUES (9001, 'isolation_test_admin', 'not-a-login-password', 'Isolation Test Admin',
+                 (SELECT "id" FROM "${schema}"."user_groups" ORDER BY "id" LIMIT 1), true)
+         ON CONFLICT DO NOTHING`,
+      );
+    }
     stopBackgroundJobs(app);
 
     dataSource = moduleRef.get(DataSource);
