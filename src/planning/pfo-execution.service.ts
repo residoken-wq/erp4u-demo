@@ -144,7 +144,7 @@ export class PfoExecutionService {
             return work(undefined);
         };
 
-        return runInTx(async (txManager) => {
+        const qcRecord = await runInTx(async (txManager) => {
             const pfoRepo = txManager ? txManager.getRepository(ProductionFulfillmentOrder) : this.pfoRepo;
             const milestoneRepo = txManager ? txManager.getRepository(PfoMilestone) : this.milestoneRepo;
             const qcRepo = txManager ? txManager.getRepository(PfoQcRecord) : this.qcRepo;
@@ -176,11 +176,6 @@ export class PfoExecutionService {
                 }
             }
 
-            // Hard stop: không lưu bản ghi dở khi FINAL_INCOMING bị REJECT
-            if (data.stage === QcStage.FINAL_INCOMING && data.result === QcResult.REJECT) {
-                throw new BadRequestException('Lô hàng bị REJECT tại khâu Incoming QC. Không được phép nhập kho thành phẩm.');
-            }
-
             const qcRecord = qcRepo.create({
                 pfo_id: pfoId,
                 qc_stage: data.stage,
@@ -209,5 +204,14 @@ export class PfoExecutionService {
 
             return qcRecord;
         });
+
+        // Hard stop: bản ghi FINAL_INCOMING REJECT đã được lưu (commit) để chặn hoàn tất lệnh
+        // (ProductionService.evaluateCompletionPreconditions đọc bản ghi FINAL_INCOMING mới nhất),
+        // sau đó mới báo lỗi để không nhập kho thành phẩm.
+        if (data.stage === QcStage.FINAL_INCOMING && data.result === QcResult.REJECT) {
+            throw new BadRequestException('Lô hàng bị REJECT tại khâu Incoming QC. Không được phép nhập kho thành phẩm.');
+        }
+
+        return qcRecord;
     }
 }

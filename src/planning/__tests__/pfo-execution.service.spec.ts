@@ -336,7 +336,7 @@ describe('PfoExecutionService (TEST-COV16)', () => {
       expect(pfoRepo.save).not.toHaveBeenCalled();
     });
 
-    it('throws BadRequestException hard stop on FINAL_INCOMING REJECT inside transaction without saving a dangling record', async () => {
+    it('persists FINAL_INCOMING REJECT record (blocks completion) then throws hard stop without moving PFO status', async () => {
       const pfo = { id: 10, status: PfoStatus.QC };
       pfoRepo.findOne.mockResolvedValueOnce(pfo);
 
@@ -352,7 +352,8 @@ describe('PfoExecutionService (TEST-COV16)', () => {
       ).rejects.toThrow(/REJECT/);
 
       expect(pfoRepo.manager.transaction).toHaveBeenCalledTimes(1);
-      expect(qcRepo.save).not.toHaveBeenCalled();
+      expect(qcRepo.save).toHaveBeenCalledTimes(1);
+      expect(qcRepo.save.mock.calls[0][0]).toMatchObject({ qc_stage: QcStage.FINAL_INCOMING, result: QcResult.REJECT });
       expect(pfoRepo.save).not.toHaveBeenCalled();
     });
 
