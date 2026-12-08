@@ -1,7 +1,9 @@
 import axios from 'axios';
+import * as crypto from 'crypto';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { LalamoveService } from '../lalamove.service';
 import { SalesOrderStatus } from '../../../sales/sales-order.entity';
+import { DemoModeService } from '../../../common/services/demo-mode.service';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -412,6 +414,157 @@ describe('LalamoveService', () => {
             expect(res.cost).toBe(245000);
             expect(delivery.status).toBe('COMPLETED');
             expect(delivery.shipping_metadata.lalamove.pod.image).toBe('https://example.com/pod7.jpg');
+        });
+    });
+
+    describe('production no-mock guard & sandbox resolution', () => {
+        const origNodeEnv = process.env.NODE_ENV;
+        const origDemoMode = process.env.DEMO_MODE;
+        const origLalamoveSandbox = process.env.LALAMOVE_SANDBOX;
+        const origLalamoveEnv = process.env.LALAMOVE_ENVIRONMENT;
+
+        const createLalamoveWithRealDemo = () => {
+            const realDemoMode = new DemoModeService({
+                get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : undefined),
+            } as any);
+            return new LalamoveService(mockConfigRepo, mockDeliveryRepo, mockOrderRepo, realDemoMode);
+        };
+
+        afterEach(() => {
+            if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+            else process.env.NODE_ENV = origNodeEnv;
+            if (origDemoMode === undefined) delete process.env.DEMO_MODE;
+            else process.env.DEMO_MODE = origDemoMode;
+            if (origLalamoveSandbox === undefined) delete process.env.LALAMOVE_SANDBOX;
+            else process.env.LALAMOVE_SANDBOX = origLalamoveSandbox;
+            if (origLalamoveEnv === undefined) delete process.env.LALAMOVE_ENVIRONMENT;
+            else process.env.LALAMOVE_ENVIRONMENT = origLalamoveEnv;
+        });
+
+        it('respects LALAMOVE_SANDBOX=false in env even when key has no pk_prod_ prefix', async () => {
+            const randomKey = `key_${crypto.randomBytes(6).toString('hex')}`;
+            const randomSecret = `sec_${crypto.randomBytes(8).toString('hex')}`;
+            process.env.LALAMOVE_SANDBOX = 'false';
+            mockConfigRepo.find.mockResolvedValueOnce([
+                { key: 'LALAMOVE_API_KEY', value: randomKey },
+                { key: 'LALAMOVE_API_SECRET', value: randomSecret },
+            ]);
+
+            const cfg = await service.getConfig();
+            expect(cfg.isSandbox).toBe(false);
+            expect(cfg.apiUrl).toBe('https://rest.lalamove.com');
+        });
+
+        it('rejects order placement, priority fee, and cancel without running mock when NODE_ENV=production, DEMO_MODE is off, and keys are missing', async () => {
+            process.env.NODE_ENV = 'production';
+            delete process.env.DEMO_MODE;
+            const prodService = createLalamoveWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 201,
+                code: 'PXK-201',
+                status: 'DRAFT',
+                delivery_address: 'Số 5, Quận 1, TP.HCM',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+
+            await expect(prodService.pushDeliveryToLalamove(201, { serviceType: 'MOTORCYCLE' })).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị'),
+            );
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.get).not.toHaveBeenCalled();
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 202,
+                tracking_code: `ORD-${crypto.randomBytes(4).toString('hex')}`,
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            await expect(prodService.addPriorityFee(202, 20000)).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị'),
+            );
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 203,
+                status: 'SHIPPED',
+                tracking_code: `ORD-${crypto.randomBytes(4).toString('hex')}`,
+                shipping_metadata: { lalamove: {} },
+            });
+            await expect(prodService.cancelOrder(203)).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị'),
+            );
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.delete).not.toHaveBeenCalled();
+
+            // Quotation keeps mock with is_mock: true
+            const quo = await prodService.getQuotation({
+                serviceType: 'VAN_500KG',
+                stops: [
+                    { coordinates: { lat: '10.8', lng: '106.6' }, address: 'Kho Demo' },
+                    { coordinates: { lat: '10.7', lng: '106.7' }, address: 'Khách Demo' },
+                ],
+            });
+            expect((quo as any).is_mock).toBe(true);
+        });
+
+        it('allows mock order placement and cancel in production when DEMO_MODE=true', async () => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'true';
+            const prodDemoService = createLalamoveWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 204,
+                code: 'PXK-204',
+                status: 'DRAFT',
+                delivery_address: 'Số 5, Quận 1, TP.HCM',
+                contact_phone: '0900000001',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.77', lng: '106.70' }] });
+
+            const createRes = await prodDemoService.pushDeliveryToLalamove(204, { serviceType: 'MOTORCYCLE' });
+            expect(createRes.is_mock).toBe(true);
+            expect(createRes.tracking_code).toMatch(/^LLM_/);
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 205,
+                status: 'SHIPPED',
+                tracking_code: createRes.tracking_code,
+                shipping_metadata: { lalamove: {} },
+            });
+            const cancelRes = await prodDemoService.cancelOrder(205);
+            expect(cancelRes.success).toBe(true);
+            expect(mockedAxios.delete).not.toHaveBeenCalled();
+        });
+
+        it('keeps mock order placement and cancel in non-production when keys are missing', async () => {
+            process.env.NODE_ENV = 'development';
+            delete process.env.DEMO_MODE;
+            const devService = createLalamoveWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 206,
+                code: 'PXK-206',
+                status: 'DRAFT',
+                delivery_address: 'Số 5, Quận 1, TP.HCM',
+                contact_phone: '0900000001',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.77', lng: '106.70' }] });
+
+            const createRes = await devService.pushDeliveryToLalamove(206, { serviceType: 'MOTORCYCLE' });
+            expect(createRes.is_mock).toBe(true);
+            expect(createRes.tracking_code).toMatch(/^LLM_/);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 207,
+                status: 'SHIPPED',
+                tracking_code: createRes.tracking_code,
+                shipping_metadata: { lalamove: {} },
+            });
+            const cancelRes = await devService.cancelOrder(207);
+            expect(cancelRes.success).toBe(true);
         });
     });
 });

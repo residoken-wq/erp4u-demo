@@ -7,7 +7,7 @@ import axios from 'axios';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { DemoModeService } from '../../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
 
@@ -768,6 +768,10 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
 
+        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị');
+        }
+
         // 1. Đồng bộ kích thước kiện và số lượng kiện
         const pkgLength = options.package_length !== undefined && options.package_length !== null
             ? Number(options.package_length)
@@ -1124,7 +1128,18 @@ export class GhtkService {
             throw new BadRequestException('Phiếu này chưa có mã vận đơn để hủy');
         }
 
+        if (this.demoModeService.guard('GHTK (cancel)', deliveryId)) {
+            delivery.shipping_status_id = -1;
+            delivery.shipping_status_text = 'Đã hủy đơn GHTK (Demo Mode)';
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
+            return { success: true, message: 'Đã hủy đơn GHTK mô phỏng (demo mode)', demo: true };
+        }
+
         const { headers, cfg } = await this.getHeaders();
+
+        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị');
+        }
 
         if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
             delivery.shipping_status_id = -1;

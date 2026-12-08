@@ -8,7 +8,7 @@ import * as crypto from 'crypto';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { DemoModeService } from '../../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
 
@@ -251,6 +251,24 @@ export const normalizeLalamoveServiceType = (serviceType?: string): string => {
     return s || 'VAN';
 };
 
+function resolveLalamoveSandbox(
+    apiKey: string,
+    explicitSandbox?: string,
+    explicitEnvironment?: string,
+): boolean {
+    if (explicitSandbox !== undefined && explicitSandbox.trim() !== '') {
+        return explicitSandbox.trim().toLowerCase() === 'true';
+    }
+    if (apiKey.startsWith('pk_prod_')) {
+        return false;
+    }
+    const envName = (explicitEnvironment || '').trim().toUpperCase();
+    if (envName) {
+        return envName === 'SANDBOX';
+    }
+    return apiKey.startsWith('pk_test_');
+}
+
 @Injectable()
 export class LalamoveService {
     private readonly logger = new Logger(LalamoveService.name);
@@ -293,14 +311,13 @@ export class LalamoveService {
         const apiKey = (configMap.get('LALAMOVE_API_KEY') || readLegacyEnv('LALAMOVE_API_KEY') || '').trim();
         const apiSecret = (configMap.get('LALAMOVE_API_SECRET') || readLegacyEnv('LALAMOVE_API_SECRET') || '').trim();
 
-        const envSandbox = (readLegacyEnv('LALAMOVE_SANDBOX') || '').toLowerCase() === 'true' || 
-                           (readLegacyEnv('LALAMOVE_ENVIRONMENT') || '').toUpperCase() === 'SANDBOX';
-        
-        // Tự động suy đoán môi trường dựa trên tiền tố API Key nếu chưa từng được lưu trong DB
-        const defaultSandbox = apiKey.startsWith('pk_prod_') ? false : (envSandbox || true);
-        const isSandbox = configMap.has('LALAMOVE_SANDBOX')
-            ? (configMap.get('LALAMOVE_SANDBOX') || '').toLowerCase() === 'true'
-            : defaultSandbox;
+        const isSandbox = resolveLalamoveSandbox(
+            apiKey,
+            configMap.has('LALAMOVE_SANDBOX')
+                ? configMap.get('LALAMOVE_SANDBOX')
+                : readLegacyEnv('LALAMOVE_SANDBOX'),
+            readLegacyEnv('LALAMOVE_ENVIRONMENT'),
+        );
 
         const defaultUrl = isSandbox 
             ? 'https://rest.sandbox.lalamove.com' 
@@ -349,16 +366,11 @@ export class LalamoveService {
         ]);
         const apiKey = (cfg['LALAMOVE_API_KEY'] || '').trim();
         const apiSecret = (cfg['LALAMOVE_API_SECRET'] || '').trim();
-        const envSandbox =
-            (cfg['LALAMOVE_SANDBOX'] || '').toLowerCase() === 'true' ||
-            (cfg['LALAMOVE_ENVIRONMENT'] || '').toUpperCase() === 'SANDBOX';
-        const defaultSandbox = apiKey.startsWith('pk_prod_')
-            ? false
-            : envSandbox || true;
-        const isSandbox =
-            cfg['LALAMOVE_SANDBOX'] !== undefined
-                ? cfg['LALAMOVE_SANDBOX'].toLowerCase() === 'true'
-                : defaultSandbox;
+        const isSandbox = resolveLalamoveSandbox(
+            apiKey,
+            cfg['LALAMOVE_SANDBOX'],
+            cfg['LALAMOVE_ENVIRONMENT'],
+        );
         const defaultUrl = isSandbox
             ? 'https://rest.sandbox.lalamove.com'
             : 'https://rest.lalamove.com';
@@ -767,6 +779,13 @@ export class LalamoveService {
         }
 
         const config = await this.getConfig();
+        const isDemoGuarded = this.demoModeService.guard(
+            'Lalamove',
+            delivery.code || String(delivery.id),
+        );
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
 
         // 1. Chuẩn bị tọa độ điểm lấy (Kho ERP4U)
         const pickLat = options.senderLat ? String(options.senderLat) : String(config.defaultPickLat);
@@ -798,7 +817,7 @@ export class LalamoveService {
         const serviceType = options.serviceType || 'VAN_500KG';
 
         // 3. Nếu Demo Mode hoặc chưa cấu hình Key -> Tạo đơn mô phỏng
-        if (this.demoModeService.guard('Lalamove', delivery.code || String(delivery.id)) || !config.apiKey || !config.apiSecret) {
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret) {
             return this.createMockOrder(delivery, serviceType, pickAddress, dropAddress, senderPhone, recipientPhone);
         }
 
@@ -1059,7 +1078,11 @@ export class LalamoveService {
         const config = await this.getConfig();
         const orderId = delivery.tracking_code;
 
-        if (this.demoModeService.guard('Lalamove (priority-fee)', orderId) || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        const isDemoGuarded = this.demoModeService.guard('Lalamove (priority-fee)', orderId);
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             return { success: true, message: `[Demo] Đã thêm ${priorityFee.toLocaleString()}đ phí ưu tiên cho tài xế.` };
         }
 
@@ -1093,7 +1116,11 @@ export class LalamoveService {
         const config = await this.getConfig();
         const orderId = delivery.tracking_code;
 
-        if (this.demoModeService.guard('Lalamove (cancel)', orderId) || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        const isDemoGuarded = this.demoModeService.guard('Lalamove (cancel)', orderId);
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             delivery.shipping_status_text = 'CANCELED';
             if (delivery.shipping_metadata?.lalamove) {
                 delivery.shipping_metadata.lalamove.status = 'CANCELED';
