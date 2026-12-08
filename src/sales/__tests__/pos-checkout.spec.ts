@@ -622,7 +622,18 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       );
     });
 
-    it('throws 400 when client_request_id contains percent, backslash or spaces', async () => {
+    it('accepts legacy pos_<ts>_<rand> ids (older clients / queued offline orders)', async () => {
+      const legacyId = `pos_${Date.now()}_abc123x`;
+      const legacyDto = plainToInstance(PosCheckoutDto, {
+        items: [{ product_id: 101, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id: legacyId,
+      });
+      expect(await validate(legacyDto)).toHaveLength(0);
+      expect(escapeSqlLikePattern(legacyId)).toBe(legacyId.replace(/_/g, '\\_'));
+    });
+
+    it('throws 400 when client_request_id contains percent, dot or spaces', async () => {
       const basePrefix = randomUUID().slice(0, 8);
       for (const badId of [`${basePrefix}%1`, `${basePrefix}.1`, `${basePrefix} 1`]) {
         await expect(
