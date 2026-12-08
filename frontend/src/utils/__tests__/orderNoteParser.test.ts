@@ -68,8 +68,7 @@ describe('orderNoteParser', () => {
         assert.equal(malformed.addressParts?.province, 'Cần Thơ');
     });
 
-    // BUG: line 83 (remainingUnpaid > 0 ? remainingUnpaid : totalAmount) returns totalAmount when paid_amount === total_amount on a COD order
-    it.skip('returns 0 suggestedCodAmount when a COD order is already fully paid', () => {
+    it('returns 0 suggestedCodAmount when a COD order is already fully paid', () => {
         const note = '📦 ĐƠN HÀNG TỪ WEBSITE\nThanh toán: COD';
         const parsed = parseWebsiteOrderNote(note, { total_amount: 500000, paid_amount: 500000 });
         assert.equal(parsed.suggestedCodAmount, 0);
