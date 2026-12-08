@@ -17,6 +17,8 @@ interface Props {
 
 const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     const canPostFinance = usePermission('FINANCE', 'create');
+    const canUpdateHr = usePermission('HR', 'update');
+    const canPayPayslip = canPostFinance && canUpdateHr;
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [viewPayslip, setViewPayslip] = useState<any>(null);
@@ -149,25 +151,16 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     };
 
     const handlePay = async () => {
-        if (!payingPayslip) return;
+        if (!payingPayslip || payingSubmitting) return;
         if (!payAccountId) {
             return message.warning('Vui lòng chọn quỹ / tài khoản chi lương');
         }
         setPayingSubmitting(true);
         try {
-            // Create expense transaction for salary payment
-            await api.post('/finance/transactions', {
-                type: 'EXPENSE',
-                category: 'CP_Lương',
-                amount: payingPayslip.net_salary,
-                date: new Date().toISOString().split('T')[0],
-                description: `Thanh toán lương tháng ${payingPayslip.month}/${payingPayslip.year} - ${payingPayslip.employee?.full_name}`,
-                reference_type: 'PAYSLIP',
-                reference_code: `PAYSLIP-${payingPayslip.id}`,
+            await api.post(`/hr/payslips/${payingPayslip.id}/pay`, {
                 cash_account_id: payAccountId,
+                paid_date: new Date().toISOString(),
             });
-            // Update payslip status
-            await api.put(`/hr/payslips/${payingPayslip.id}`, { is_paid: true, paid_date: new Date() });
             message.success('Đã thanh toán và tạo phiếu chi!');
             setPayingPayslip(null);
             onRefresh();
@@ -204,7 +197,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             render: (_: any, r: any) => (
                 <Space size="small">
                     <Button size="small" onClick={() => setViewPayslip(r)}>Xem</Button>
-                    {canPostFinance && !r.is_paid && (
+                    {canPayPayslip && !r.is_paid && (
                         <Button size="small" type="primary" icon={<DollarOutlined />} onClick={() => openPayModal(r)}>Thanh toán</Button>
                     )}
                     {r.is_paid ? (
@@ -348,9 +341,13 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             <Modal
                 title={`Xác nhận thanh toán lương - ${payingPayslip?.employee?.full_name || ''}`}
                 open={!!payingPayslip}
-                onCancel={() => setPayingPayslip(null)}
+                onCancel={() => { if (!payingSubmitting) setPayingPayslip(null); }}
                 onOk={handlePay}
                 confirmLoading={payingSubmitting}
+                okButtonProps={{ disabled: payingSubmitting }}
+                cancelButtonProps={{ disabled: payingSubmitting }}
+                maskClosable={!payingSubmitting}
+                closable={!payingSubmitting}
                 okText="Xác nhận chi lương"
             >
                 {payingPayslip && (
