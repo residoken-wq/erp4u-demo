@@ -19,6 +19,11 @@ import { API_URL } from '../../config';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import { parseWebsiteOrderNote, ParsedShippingInfo, smartParseVietnameseAddress, VIETNAM_PROVINCES } from '../../utils/orderNoteParser';
+import {
+    calculateDeliveryItemsValue,
+    calculateDeliveryLineValue,
+    calculateGhtkDeclaredValue,
+} from '../../utils/deliveryValue';
 import { 
     DEFAULT_DELIVERY_NOTICE_TEMPLATES, 
     DeliveryNoticeTemplate, 
@@ -642,7 +647,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 });
 
             // Tính tổng tiền hàng của đợt giao này
-            const deliveryTotalValue = deliveryProducts.reduce((sum: number, p: any) => sum + (Number(p.price || 0) * Number(p.quantity || 1)), 0);
+            const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, delivery.sales_order?.total_amount);
 
             // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
             let sendDist = extractAddressString(parsed.district || ghtkDistrict);
@@ -675,7 +680,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 package_count: delivery.package_count || packageCount || 1,
                 packing_spec_name: delivery.packing_spec_name || packingSpecName || null,
                 // Giá trị & sản phẩm đợt giao
-                value: deliveryTotalValue > 0 ? deliveryTotalValue : (Number(delivery.sales_order?.total_amount) || 0),
+                value: deliveryDeclaredValue,
                 products: deliveryProducts,
             });
             const isMockPush = res.data?.is_mock;
@@ -708,10 +713,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const deliveryProducts = (delivery.items && delivery.items.length > 0)
             ? delivery.items
             : (order?.items || []);
-        const totalVal = deliveryProducts.reduce((sum: number, it: any) => {
-            const soItem = order?.items?.find((si: any) => si.sku === it.sku);
-            return sum + (Number(it.quantity || 1) * Number(soItem?.unit_price || 0));
-        }, 0);
+        const totalVal = calculateGhtkDeclaredValue(
+            deliveryProducts.map((it: any) => {
+                const soItem = order?.items?.find((si: any) => si.sku === it.sku);
+                return {
+                    quantity: Number(it.quantity || 1),
+                    unit_price: Number(soItem?.unit_price || 0),
+                };
+            }),
+            delivery.sales_order?.total_amount,
+        );
 
         const isPostDelivery = (delivery.shipping_metadata?.pick_option === 'post') || ghtkPickOption === 'post';
         const summaryContent = (
@@ -725,7 +736,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <b>Hình thức gửi:</b> {isPostDelivery ? 'Giao tại bưu cục / cửa hàng GHTK (Shop tự mang gửi)' : 'Shipper GHTK đến lấy tại kho'}
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
-                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal ? totalVal.toLocaleString('vi-VN') : (Number(delivery.sales_order?.total_amount) || 0).toLocaleString('vi-VN')} đ</span>
+                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal.toLocaleString('vi-VN')} đ</span>
                     </div>
                     {(delivery.packing_spec_name || packingSpecName) && (
                         <div style={{ gridColumn: 'span 2' }}><b>Quy cách:</b> {delivery.packing_spec_name || packingSpecName}</div>
@@ -1188,10 +1199,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             delivered,
             pending,
             remaining,
-            totalVal: ordered * price,
-            deliveredVal: delivered * price,
-            pendingVal: pending * price,
-            remainingVal: remaining * price,
+            totalVal: calculateDeliveryLineValue(ordered, price),
+            deliveredVal: calculateDeliveryLineValue(delivered, price),
+            pendingVal: calculateDeliveryLineValue(pending, price),
+            remainingVal: calculateDeliveryLineValue(remaining, price),
             bookingStatus: item.booking_status || 'NONE',
             bookedQuantity: item.booked_quantity || 0,
             isCombo,
@@ -1866,7 +1877,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 price: Number(soItem?.unit_price) || 0
                             };
                         });
-                        const deliveryTotalValue = deliveryProducts.reduce((sum: number, p: any) => sum + (Number(p.price || 0) * Number(p.quantity || 1)), 0);
+                        const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order?.total_amount);
 
                         // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
                         let modalDist = extractAddressString(ghtkDistrict);
@@ -1898,7 +1909,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             package_height: packageHeight !== null && packageHeight !== undefined ? Number(packageHeight) : null,
                             package_count: packageCount || 1,
                             packing_spec_name: packingSpecName || null,
-                            value: deliveryTotalValue > 0 ? deliveryTotalValue : (Number(order?.total_amount) || 0),
+                            value: deliveryDeclaredValue,
                             products: deliveryProducts
                         });
                         const isMockPush = pushRes.data?.is_mock;
@@ -3732,14 +3743,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             width: 130,
                             align: 'right',
                             render: (_: any, r: any) => {
-                                const lineTotal = (Number(r.quantity) || 0) * (Number(r.unitPrice) || 0);
+                                const lineTotal = calculateDeliveryLineValue(r.quantity, r.unitPrice);
                                 return <span style={{ fontWeight: 500 }}>{lineTotal.toLocaleString('vi-VN')} đ</span>;
                             }
                         }
                     ]} 
                     summary={(pageData) => {
                         const totalQty = pageData.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
-                        const totalAmt = pageData.reduce((sum, r) => sum + ((Number(r.quantity) || 0) * (Number(r.unitPrice) || 0)), 0);
+                        const totalAmt = calculateDeliveryItemsValue(
+                            pageData.map((r) => ({ quantity: r.quantity, unit_price: r.unitPrice })),
+                        );
                         return (
                             <Table.Summary fixed>
                                 <Table.Summary.Row style={{ background: '#f8fafc', fontWeight: 600 }}>
