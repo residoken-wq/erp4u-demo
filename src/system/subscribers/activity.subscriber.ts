@@ -4,6 +4,35 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { ActivityLog } from '../entities/activity-log.entity';
 import { UserContextService } from '../../common/services/user-context.service';
 
+const sensitiveAuditKeys = new Set([
+    'password',
+    'password_hash',
+    'password_reset_hash',
+    'token',
+    'api_token',
+    'access_token',
+    'refresh_token',
+    'portal_token',
+    'token_hash',
+    'token_hint',
+    'otp',
+    'otp_code',
+    'secret',
+    'secret_key',
+].map(normalizeAuditKey));
+
+function normalizeAuditKey(key: string): string {
+    return key.replace(/_/g, '').toLowerCase();
+}
+
+function isSensitiveAuditKey(key: string): boolean {
+    return sensitiveAuditKeys.has(normalizeAuditKey(key));
+}
+
+function serializeAuditValue(value: unknown): string | undefined {
+    return JSON.stringify(value, (key, entry) => isSensitiveAuditKey(key) ? undefined : entry);
+}
+
 @Injectable()
 @EventSubscriber()
 export class ActivitySubscriber implements EntitySubscriberInterface {
@@ -59,15 +88,14 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
         updatedColumns.forEach(col => {
             const prop = col.propertyName;
             // Skip timestamps if managed automatically and not business logic
-            if (prop === 'updated_at') return;
+            if (prop === 'updated_at' || isSensitiveAuditKey(prop) || isSensitiveAuditKey(col.databaseName ?? prop)) return;
 
-            const vOld = oldEntity[prop];
-            const vNew = newEntity[prop];
+            const vOld = serializeAuditValue(oldEntity[prop]);
+            const vNew = serializeAuditValue(newEntity[prop]);
 
-            // Simple strict equality check. Warning: Date objects might need special handling.
-            if (JSON.stringify(vOld) !== JSON.stringify(vNew)) {
-                oldValue[prop] = vOld;
-                newValue[prop] = vNew;
+            if (vOld !== vNew) {
+                oldValue[prop] = vOld === undefined ? undefined : JSON.parse(vOld);
+                newValue[prop] = vNew === undefined ? undefined : JSON.parse(vNew);
             }
         });
 
@@ -97,7 +125,7 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
                 username: user?.username || 'System',
                 full_name: user?.full_name || user?.username || 'System',
                 description: desc,
-                details: action === 'UPDATE' ? details : (fullNewEntity ? { new: fullNewEntity } : null)
+                details: action === 'UPDATE' ? details : (fullNewEntity ? { new: JSON.parse(serializeAuditValue(fullNewEntity)!) } : null)
             }, { listeners: false });
         } catch (e) {
             console.error('Logging Failed', e);

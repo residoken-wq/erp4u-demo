@@ -632,14 +632,14 @@ export class LalamoveService {
 
                 if (res.data && res.data.length > 0) {
                     const item = res.data[0];
-                    this.logger.log(`Geocoding successful for query "${queryStr}": lat=${item.lat}, lng=${item.lon}`);
+                    this.logger.log('Lalamove geocoding: Nominatim match');
                     return {
                         lat: String(Number(item.lat).toFixed(7)),
                         lng: String(Number(item.lon).toFixed(7)),
                     };
                 }
-            } catch (e: any) {
-                this.logger.warn(`Nominatim query failed for "${queryStr}": ${e.message}`);
+            } catch {
+                this.logger.warn('Lalamove geocoding: Nominatim query failed');
             }
         }
 
@@ -649,7 +649,7 @@ export class LalamoveService {
         for (const provKey of provinceKeys) {
             if (lower.includes(provKey)) {
                 const coord = VIETNAM_PROVINCE_COORDINATES[provKey];
-                this.logger.log(`Geocoding matched province fallback "${provKey}" for address "${clean}": lat=${coord.lat}, lng=${coord.lng}`);
+                this.logger.log('Lalamove geocoding: province fallback match');
                 return coord;
             }
         }
@@ -1330,10 +1330,15 @@ export class LalamoveService {
      * Xử lý Webhook nhận callback sự kiện từ Lalamove
      */
     async handleWebhook(body: any) {
-        this.logger.log(`Received Lalamove Webhook: ${JSON.stringify(body)}`);
-
         const orderData = body?.data?.order || body?.data;
         const event = body?.eventType || body?.event || body?.data?.event;
+        const orderRef = orderData?.orderId;
+        const status = orderData?.status;
+        this.logger.log(`Lalamove webhook: ${JSON.stringify({
+            event: typeof event === 'string' ? event : 'unknown',
+            status: typeof status === 'string' ? status : 'unknown',
+            orderId: typeof orderRef === 'string' || typeof orderRef === 'number' ? orderRef : 'unknown',
+        })}`);
 
         if (!orderData || !orderData.orderId) {
             return { success: true, message: 'Ignored: No orderId found' };

@@ -1228,9 +1228,6 @@ export class SalesService {
         if (data.contract_status !== undefined) order.contract_status = data.contract_status;
 
         if (data.items) {
-            console.log('--- UPDATING ITEMS ---');                    // DEBUG
-            console.log(JSON.stringify(data.items, null, 2));         // DEBUG
-
             // --- PRESERVE BOOKING DATA FROM OLD ITEMS ---
             const oldItems = order.items || [];
             const bookingMap = new Map<string, { booking_status: string, booked_quantity: number, booking_expires_at: Date | null }>();
