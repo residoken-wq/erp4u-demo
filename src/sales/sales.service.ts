@@ -292,7 +292,7 @@ export class SalesService {
             if (assigneeId && Number(assigneeId) !== Number(data.user_id)) {
                 await this.notificationsService.create({
                     user_id: Number(assigneeId),
-                    title: '📦 Bạn được giao đơn hàng mới',
+                    title: 'Bạn được giao đơn hàng mới',
                     message: `Bạn được giao phụ trách đơn hàng ${saved.order_code}`,
                     type: 'INFO',
                     link: saved.status === 'QUOTATION' ? `/sales?order=${saved.id}&highlight=order-${saved.id}` : `/orders?order=${saved.id}&highlight=order-${saved.id}`,
@@ -1349,7 +1349,7 @@ export class SalesService {
             if (Number(newAssigneeId) !== currentUserId) {
                 await this.notificationsService.create({
                     user_id: Number(newAssigneeId),
-                    title: '📦 Bạn được giao đơn hàng',
+                    title: 'Bạn được giao đơn hàng',
                     message: `Đơn hàng ${saved.order_code} đã được chuyển giao cho bạn.`,
                     type: 'INFO',
                     link: saved.status === 'QUOTATION' ? `/sales?order=${saved.id}&highlight=order-${saved.id}` : `/orders?order=${saved.id}&highlight=order-${saved.id}`,
@@ -1364,7 +1364,7 @@ export class SalesService {
             if (newAssigneeId && Number(newAssigneeId) !== currentUserId) {
                 await this.notificationsService.create({
                     user_id: Number(newAssigneeId),
-                    title: '🔄 Cập nhật trạng thái đơn hàng',
+                    title: 'Cập nhật trạng thái đơn hàng',
                     message: `Đơn hàng ${saved.order_code} đã chuyển sang: ${saved.status}`,
                     type: 'INFO',
                     link: saved.status === 'QUOTATION' ? `/sales?order=${saved.id}&highlight=order-${saved.id}` : `/orders?order=${saved.id}&highlight=order-${saved.id}`,
@@ -3811,7 +3811,7 @@ export class SalesService {
     async sendPushReminder(data: { userId: number; customerName: string; message: string; senderId?: number; senderName?: string }) {
         await this.notificationsService.create({
             user_id: data.userId,
-            title: `⚡ Nhắc nhở: ${data.customerName}`,
+            title: `Nhắc nhở: ${data.customerName}`,
             message: data.message || `Hãy follow-up khách hàng ${data.customerName} ngay!`,
             type: 'WARNING',
             link: '/sales',

@@ -1297,7 +1297,7 @@ export class GhtkService {
 </head>
 <body>
     <div class="no-print" style="margin-bottom: 12px; text-align: center;">
-        <button onclick="window.print()" style="background:#008444;color:#fff;border:none;padding:8px 18px;font-size:14px;border-radius:4px;cursor:pointer;font-weight:bold;">🖨️ In nhãn ngay</button>
+        <button onclick="window.print()" style="background:#008444;color:#fff;border:none;padding:8px 18px;font-size:14px;border-radius:4px;cursor:pointer;font-weight:bold;">In nhãn ngay</button>
         <span style="margin-left: 10px; color: #666; font-size: 12px;">(Nhãn mô phỏng dành cho đơn chạy thử nghiệm)</span>
     </div>
     <div class="label-container">
@@ -1441,7 +1441,7 @@ export class GhtkService {
 </head>
 <body>
     <div class="error-card">
-        <div class="icon-box">⚠️</div>
+        <div class="icon-box">!</div>
         <h2>Không thể tải nhãn in GHTK</h2>
         <div class="tracking-badge">${trackingCode || 'Chưa có mã vận đơn'}</div>
         <div class="msg">${message || 'Đã có lỗi xảy ra khi yêu cầu nhãn in từ hãng GHTK'}</div>
