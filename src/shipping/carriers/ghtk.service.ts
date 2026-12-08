@@ -759,8 +759,8 @@ export class GhtkService {
             };
         }
 
-        // Cho phép đẩy đè nếu mã hiện tại là mã Demo (GHTK-DEMO-...) hoặc bị hủy hoặc force = true
-        const isDemoTracking = delivery.tracking_code?.startsWith('GHTK-DEMO');
+        // Cho phép đẩy đè nếu mã hiện tại là mã mô phỏng hoặc bị hủy hoặc force = true
+        const isDemoTracking = this.isDemoTrackingCode(delivery.tracking_code);
         const isCancelled = delivery.shipping_status_id === -1;
         if (delivery.tracking_code && delivery.shipping_carrier === 'GHTK' && !isDemoTracking && !isCancelled && !options.force) {
             throw new BadRequestException(`Phiếu này đã có mã vận đơn GHTK: ${delivery.tracking_code}. Nếu cần tạo lại, hãy hủy vận đơn cũ trước.`);
@@ -1113,6 +1113,10 @@ export class GhtkService {
         }
     }
 
+    private isDemoTrackingCode(trackingCode?: string | null): boolean {
+        return !!trackingCode && (trackingCode.startsWith('GHTK-DEMO') || trackingCode.startsWith('DEMO-GHTK'));
+    }
+
     /**
      * Hủy vận đơn GHTK
      */
@@ -1126,7 +1130,7 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
 
-        if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
+        if (this.demoModeService.guard('GHTK (cancel)', deliveryId) || !cfg.token || this.isDemoTrackingCode(delivery.tracking_code)) {
             delivery.shipping_status_id = -1;
             delivery.shipping_status_text = 'Đã hủy đơn GHTK (Mô phỏng)';
             await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
@@ -1193,7 +1197,7 @@ export class GhtkService {
         const trackingCode = delivery.tracking_code;
 
         // Nếu là đơn hàng chạy mô phỏng (demo) hoặc chưa cấu hình Token GHTK
-        if (!cfg.token || trackingCode.startsWith('GHTK-DEMO')) {
+        if (!cfg.token || this.isDemoTrackingCode(trackingCode)) {
             const html = this.renderDemoLabelHtml(delivery, pageSize);
             return {
                 buffer: Buffer.from(html, 'utf8'),
@@ -1468,7 +1472,7 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
 
-        if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
+        if (!cfg.token || this.isDemoTrackingCode(delivery.tracking_code)) {
             return {
                 success: true,
                 tracking_code: delivery.tracking_code,
