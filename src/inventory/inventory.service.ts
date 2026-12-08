@@ -129,32 +129,46 @@ export class InventoryService {
 
   async getAllStocks() {
     const stocks = await this.stockRepo.find();
-    
-    for (const stock of stocks) {
-      if (stock.warehouse_code === 'KHO_BTP' && stock.item_type === 'PRODUCT') {
-        try {
-          const pos = await this.stockRepo.manager.query(`
-            SELECT semi_finished_products 
-            FROM purchase_orders 
-            WHERE type = 'OUTSOURCING' 
-            AND semi_finished_products IS NOT NULL
-            LIMIT 10
-          `);
-          
-          for (const row of pos) {
-            const list = typeof row.semi_finished_products === 'string' ? JSON.parse(row.semi_finished_products) : row.semi_finished_products;
-            if (Array.isArray(list)) {
-              const btp = list.find((b: any) => Number(b.product_id) === Number(stock.item_id));
-              if (btp && btp.btp_name) {
-                (stock as any).btp_name = btp.btp_name;
-                break;
-              }
-            }
-          }
-        } catch (e) {}
+    const btpStocks = stocks.filter(
+      stock => stock.warehouse_code === 'KHO_BTP' && stock.item_type === 'PRODUCT',
+    );
+    if (btpStocks.length === 0) return stocks;
+
+    const pos = await this.stockRepo.manager.query(`
+      SELECT semi_finished_products
+      FROM purchase_orders
+      WHERE type = 'OUTSOURCING'
+      AND semi_finished_products IS NOT NULL
+      ORDER BY id DESC
+      LIMIT 10
+    `).catch(() => []);
+
+    const btpNames = new Map<number, string>();
+    for (const { semi_finished_products: products } of pos) {
+      let list: unknown;
+      try {
+        list = typeof products === 'string' ? JSON.parse(products) : products;
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(list)) continue;
+
+      const seenInPo = new Set<number>();
+      for (const btp of list) {
+        const productId = Number(btp?.product_id);
+        if (Number.isNaN(productId) || seenInPo.has(productId)) continue;
+        seenInPo.add(productId);
+        if (btp.btp_name && !btpNames.has(productId)) {
+          btpNames.set(productId, btp.btp_name);
+        }
       }
     }
-    
+
+    for (const stock of btpStocks) {
+      const name = btpNames.get(Number(stock.item_id));
+      if (name !== undefined) Object.assign(stock, { btp_name: name });
+    }
+
     return stocks;
   }
 
