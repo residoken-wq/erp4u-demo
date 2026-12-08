@@ -3,7 +3,7 @@ import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, lo
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, Like, IsNull } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -55,6 +55,11 @@ import {
 import { SalesReturnService } from './sales-return.service';
 
 export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
+export const POS_CLIENT_REQUEST_ID_REGEX = /^[A-Za-z0-9-]{8,64}$/;
+
+export function escapeSqlLikePattern(value: string): string {
+    return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
@@ -304,19 +309,50 @@ export class SalesService {
         return saved;
     }
 
+    private resolvePosTenantKey(): string | null {
+        try {
+            const ctx = TenantContext.current();
+            const tenantId = typeof ctx?.tenantId === 'string' ? ctx.tenantId.trim() : '';
+            const schema = typeof ctx?.schema === 'string' ? ctx.schema.trim() : '';
+            if (!tenantId && !schema) return null;
+            return `${tenantId}:${schema}`;
+        } catch {
+            return null;
+        }
+    }
+
+    private resolvePosUserKey(actor?: any): string {
+        const rawUserId = actor?.id ?? actor?.userId ?? actor?.sub ?? actor?.username;
+        if (rawUserId !== undefined && rawUserId !== null) {
+            const normalized = String(rawUserId).trim();
+            if (normalized !== '') return normalized;
+        }
+        return 'anonymous';
+    }
+
     async posCheckout(dto: PosCheckoutDto, actor?: any, clientRequestIdHeader?: string) {
         const rawRequestId = clientRequestIdHeader || dto.client_request_id;
         const clientRequestId = rawRequestId ? String(rawRequestId).trim() : '';
+        const tenantKey = this.resolvePosTenantKey();
+        const userKey = this.resolvePosUserKey(actor);
+        const posCacheKey = clientRequestId && tenantKey
+            ? `${tenantKey}:${userKey}:${clientRequestId}`
+            : null;
 
         // 1. Validate client_request_id and check in-memory cache
         if (clientRequestId) {
-            if (clientRequestId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(clientRequestId)) {
-                throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
+            if (!POS_CLIENT_REQUEST_ID_REGEX.test(clientRequestId)) {
+                throw new BadRequestException('client_request_id không hợp lệ (8-64 ký tự, chỉ gồm [A-Za-z0-9-])');
             }
 
-            const cached = this.posIdempotencyCache.get(clientRequestId);
-            if (cached && Date.now() < cached.expiresAt) {
-                return cached.order;
+            if (posCacheKey) {
+                const cached = this.posIdempotencyCache.get(posCacheKey);
+                if (cached) {
+                    if (Date.now() < cached.expiresAt) {
+                        return cached.order;
+                    }
+                    this.posIdempotencyCache.delete(posCacheKey);
+                }
             }
         }
 
@@ -438,9 +474,15 @@ export class SalesService {
                     );
                 }
 
+                const escapedClientRequestId = escapeSqlLikePattern(clientRequestId);
                 const existingOrder = await manager.getRepository(SalesOrder).findOne({
                     where: [
-                        { payment_note: Like(`%[client_request_id:${clientRequestId}]%`) }
+                        {
+                            payment_note: Raw(
+                                (column) => `${column} LIKE :clientRequestPattern ESCAPE '\\'`,
+                                { clientRequestPattern: `%[client_request_id:${escapedClientRequestId}]%` },
+                            ),
+                        },
                     ],
                     relations: ['items', 'items.product']
                 });
@@ -693,8 +735,8 @@ export class SalesService {
 
         const resultOrder = result.order;
 
-        if (clientRequestId) {
-            this.posIdempotencyCache.set(clientRequestId, { order: resultOrder, expiresAt: Date.now() + 60000 });
+        if (posCacheKey) {
+            this.posIdempotencyCache.set(posCacheKey, { order: resultOrder, expiresAt: Date.now() + 60000 });
         }
 
         if (!result.isExisting) {
