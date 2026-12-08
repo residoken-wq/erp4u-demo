@@ -720,13 +720,13 @@ export class FinanceService {
         const locked = await this.lockWritableTransaction(id, manager);
         if (locked) {
             const trans = locked.row;
-            if (trans.type === 'EXPENSE') {
+            if (trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
                 const rawSplits = Array.isArray(trans.allocations) ? trans.allocations : [];
                 const splits = rawSplits.length
                     ? rawSplits
                     : (this.isPurchasePayment(trans) && trans.reference_code ? [{ poCode: trans.reference_code, amount: trans.amount }] : []);
                 await this.updatePurchasePayments(splits, -1, manager, locked.purchase);
-                if (this.isPurchasePayment(trans) && trans.supplier_id && trans.status !== 'DRAFT' && typeof this.suppliersService?.adjustDebt === 'function') {
+                if (this.isPurchasePayment(trans) && trans.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(trans.supplier_id, Number(trans.amount || 0), manager);
                 }
             }
