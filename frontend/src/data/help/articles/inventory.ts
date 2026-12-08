@@ -949,7 +949,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Hàng (SO)'],
         summary: 'Mở biểu mẫu đặt xe. Xác nhận đặt xe.',
         estimatedReadTime: '3 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): INV-027-step-01-vi.png — /orders, Nhân viên bán hàng phụ trách giao nhận
@@ -959,7 +959,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Kiểm tra điểm lấy, điểm giao và giá',
-                description: 'Chọn loại xe, đối chiếu địa chỉ, tọa độ và thông tin người nhận. Nếu thay đổi thông tin, chọn “Lấy lại báo giá”. Kiểm tra chế độ tích hợp và cước trước khi tiếp tục.',
+                description: 'Chọn loại xe, đối chiếu địa chỉ và thông tin người nhận. Nhấn “Lấy tọa độ & báo giá” (hoặc nhập tọa độ thủ công rồi chọn “Lấy lại báo giá”) để xác định tọa độ và xem cước. Kiểm tra chế độ tích hợp và cước trước khi tiếp tục.',
             },
             {
                 title: '3. Xác nhận đặt xe',
