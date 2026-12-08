@@ -64,7 +64,9 @@ export class InventoryController {
       dto.ref,
       dto.note,
       dto.warehouse,
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      undefined,
+      { rejectCombo: true },
     );
   }
 
