@@ -1,5 +1,5 @@
 import { Perm, AnyPerm, AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Post, Get, Delete, Param, Res, Body, Req, UseInterceptors, UploadedFile, BadRequestException, Query, Inject, Optional, forwardRef } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, PayloadTooLargeException, UseFilters, Controller, Post, Get, Delete, Param, Res, Body, Req, UseInterceptors, UploadedFile, BadRequestException, Query, Inject, Optional, forwardRef } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UploadService } from './upload.service';
 import { Response } from 'express';
@@ -15,6 +15,35 @@ import { PermissionCacheService } from '../auth/permission-cache.service';
 const EXCEL_FILE_UPLOAD_OPTIONS = {
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit for Excel imports
 };
+
+const MEDIA_FILE_UPLOAD_OPTIONS = { limits: { fileSize: 20 * 1024 * 1024 } };
+const WATERMARK_FILE_UPLOAD_OPTIONS = { limits: { fileSize: 5 * 1024 * 1024 } };
+
+const IMAGE_SIGNATURES = [
+  Buffer.from([0xff, 0xd8, 0xff]),
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from('GIF87a'),
+  Buffer.from('GIF89a'),
+];
+
+function validateImageSignature(buffer: Buffer): void {
+  const isWebP = buffer.toString('latin1', 0, 4) === 'RIFF'
+    && buffer.toString('latin1', 8, 12) === 'WEBP';
+  if (!isWebP && !IMAGE_SIGNATURES.some(signature => buffer.subarray(0, signature.length).equals(signature))) {
+    throw new BadRequestException('Tệp phải là ảnh JPEG, PNG, WebP hoặc GIF.');
+  }
+}
+
+@Catch(PayloadTooLargeException)
+class UploadSizeExceptionFilter implements ExceptionFilter {
+  catch(exception: PayloadTooLargeException, host: ArgumentsHost): void {
+    const statusCode = exception.getStatus();
+    host.switchToHttp().getResponse<Response>().status(statusCode).json({
+      statusCode,
+      message: 'Tệp vượt quá giới hạn dung lượng.',
+    });
+  }
+}
 
 @Controller('upload')
 @CorePackage()
@@ -139,9 +168,11 @@ export class UploadController {
 
   @AuthOnly()
   @Post('image')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeExceptionFilter)
+  @UseInterceptors(FileInterceptor('file', MEDIA_FILE_UPLOAD_OPTIONS))
   async uploadImage(@UploadedFile() file: Express.Multer.File, @Body('source') source?: string) {
     if (!file) throw new BadRequestException('Chua chon file!');
+    validateImageSignature(file.buffer);
     return this.uploadService.uploadImage(file, source);
   }
 
@@ -209,7 +240,8 @@ export class UploadController {
 
   @AuthOnly()
   @Post('file')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeExceptionFilter)
+  @UseInterceptors(FileInterceptor('file', MEDIA_FILE_UPLOAD_OPTIONS))
   async uploadFile(@UploadedFile() file: Express.Multer.File, @Body('source') source?: string) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
     return this.uploadService.uploadFile(file, source);
@@ -218,9 +250,11 @@ export class UploadController {
   // --- WATERMARK MANAGEMENT ---
   @Perm('CMS', 'create')
   @Post('watermark/image')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeExceptionFilter)
+  @UseInterceptors(FileInterceptor('file', WATERMARK_FILE_UPLOAD_OPTIONS))
   async uploadWatermarkImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file watermark!');
+    validateImageSignature(file.buffer);
     return this.uploadService.setWatermarkImage(file, 'watermark_config');
   }
 
@@ -239,9 +273,11 @@ export class UploadController {
   // --- B2B WATERMARK MANAGEMENT ---
   @Perm('CMS', 'create')
   @Post('watermark/b2b/image')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeExceptionFilter)
+  @UseInterceptors(FileInterceptor('file', WATERMARK_FILE_UPLOAD_OPTIONS))
   async uploadWatermarkB2BImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file watermark B2B!');
+    validateImageSignature(file.buffer);
     return this.uploadService.setWatermarkImage(file, 'watermark_b2b_config');
   }
 
