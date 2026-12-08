@@ -1,4 +1,4 @@
-import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
@@ -148,46 +148,49 @@ export class SalesService {
     async createPriceListRule(id: number, data: any) { return this.priceListRuleRepo.save(this.priceListRuleRepo.create({ ...data, price_list_id: id })); }
     async getPriceListRules(id: number) { return this.priceListRuleRepo.find({ where: { price_list_id: id } }); }
 
+    private async lockOrderCodePrefix(codePrefix: string, manager?: EntityManager): Promise<void> {
+        if (!manager || typeof manager.query !== 'function') return;
+        const dbType = this.dataSource?.options?.type || (manager as any)?.connection?.options?.type;
+        if (dbType && dbType !== 'postgres') return;
+        await manager.query(
+            "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+            [ORDER_CODE_LOCK_NAMESPACE, codePrefix],
+        );
+    }
+
     // --- HELPER: GENERATE ORDER CODE ---
-    async generateOrderCode(type: 'SO' | 'QUOTE' | 'SO_WEB'): Promise<string> {
+    async generateOrderCode(type: 'SO' | 'QUOTE' | 'SO_WEB', manager?: EntityManager): Promise<string> {
         // SO_WEB = Website order: SO_Web_0001
         // SO = Regular order: SO-YYMM-0001
         // QUOTE = Quotation: BG-YYMM-0001
+        const repo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
 
+        let codePrefix: string;
+        let separator: '_' | '-';
         if (type === 'SO_WEB') {
-            // Website orders: SO_Web_xxxx (simple sequential)
-            const codePrefix = 'SO_Web_';
-            const lastOrder = await this.orderRepo.createQueryBuilder('order')
-                .where('order.order_code LIKE :code', { code: `${codePrefix}%` })
-                .orderBy('order.id', 'DESC')
-                .getOne();
-
-            let sequence = 1;
-            if (lastOrder) {
-                const parts = lastOrder.order_code.split('_');
-                const lastSeq = parseInt(parts[parts.length - 1]);
-                if (!isNaN(lastSeq)) sequence = lastSeq + 1;
-            }
-            return `${codePrefix}${String(sequence).padStart(4, '0')}`;
+            codePrefix = 'SO_Web_';
+            separator = '_';
+        } else {
+            const prefix = type === 'SO' ? 'SO' : 'BG'; // BG = Báo Giá
+            const now = new Date();
+            const year = String(now.getFullYear()).slice(-2);
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            codePrefix = `${prefix}-${year}${month}-`;
+            separator = '-';
         }
 
-        // Regular SO and QUOTE: XX-YYMM-0001
-        const prefix = type === 'SO' ? 'SO' : 'BG'; // BG = Báo Giá
-        const now = new Date();
-        const year = String(now.getFullYear()).slice(-2);
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const codePrefix = `${prefix}-${year}${month}-`;
+        await this.lockOrderCodePrefix(codePrefix, manager);
 
-        // Tìm mã lớn nhất trong tháng hiện tại để tăng số thứ tự
-        const lastOrder = await this.orderRepo.createQueryBuilder('order')
+        // Tìm mã lớn nhất trong kỳ hiện tại để tăng số thứ tự
+        const lastOrder = await repo.createQueryBuilder('order')
             .where('order.order_code LIKE :code', { code: `${codePrefix}%` })
             .orderBy('order.id', 'DESC')
             .getOne();
 
         let sequence = 1;
         if (lastOrder) {
-            const parts = lastOrder.order_code.split('-');
-            const lastSeq = parseInt(parts[parts.length - 1]);
+            const parts = lastOrder.order_code.split(separator);
+            const lastSeq = parseInt(parts[parts.length - 1], 10);
             if (!isNaN(lastSeq)) sequence = lastSeq + 1;
         }
 
@@ -195,16 +198,6 @@ export class SalesService {
     }
 
     async createOrder(data: any) {
-        // --- AUTO GENERATE CODE IF NEEDED ---
-        let orderCode = data.order_code;
-        const isWebOrder = data.order_source === 'WEBSITE';
-
-        if (!orderCode || orderCode.startsWith('AUTO-')) {
-            // Use SO_WEB for website orders, QUOTE for quotations, SO for regular
-            const codeType = data.is_quotation ? 'QUOTE' : (isWebOrder ? 'SO_WEB' : 'SO');
-            orderCode = await this.generateOrderCode(codeType);
-        }
-
         let customerName = data.customer_name;
         if (data.customer_id === -1) {
             customerName = 'Sản Xuất Nội Bộ';
@@ -213,73 +206,93 @@ export class SalesService {
             if (cust) customerName = cust.name;
         }
 
-        const order = this.orderRepo.create({
-            order_code: orderCode,
-            customer: (data.customer_id && data.customer_id !== -1) ? { id: data.customer_id } : null,
-            customer_name: customerName,
-            order_date: data.order_date,
-            delivery_date: data.delivery_date,
-            status: data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING,
-            uuid: uuidv4(),
-            vat_company_name: data.vat_company_name, vat_tax_code: data.vat_tax_code, vat_address: data.vat_address, vat_rate: Number(data.vat_rate) || 0,
-            vat_invoice_link: data.vat_invoice_link, vat_email: data.vat_email,
-            require_invoice: data.require_invoice !== undefined ? data.require_invoice : true,
-            shipping_address: data.shipping_address, receiver_name: data.receiver_name, receiver_phone: data.receiver_phone, shipping_carrier: data.shipping_carrier, shipping_fee: Number(data.shipping_fee) || 0,
-            discount_rate: Number(data.discount_rate) || 0,
-            discount_amount: Number(data.discount_amount) || 0,
-            deposit_percent: Number(data.deposit_percent) || 0,
-            deposit_amount: Number(data.deposit_amount) || 0,
-            payment_note: data.payment_note, terms_content: data.terms_content, note: data.note,
-            assigned_to: data.assigned_to_id ? { id: data.assigned_to_id } as any : null,
-            paid_amount: 0,
-            payment_status: PaymentStatus.UNPAID,
-            order_source: data.order_source === 'WEBSITE' ? 'WEBSITE' : 'ERP'
-        });
-
         const validItems = (data.items || []).filter((i: any) => i.sku);
-        let itemsTotal = 0;
-
-        const orderItems = await Promise.all(validItems.map(async (itemData: any) => {
+        const resolvedItems = await Promise.all(validItems.map(async (itemData: any, index: number) => {
             const qty = Number(itemData.quantity) || 0;
             const price = Number(itemData.unit_price || itemData.price) || 0;
             const sub = qty * price;
-            itemsTotal += sub;
-
             const product = await this.productsService.findOneBySku(itemData.sku);
-
-            return this.orderRepo.manager.create(SalesOrderItem, {
-                sku: itemData.sku,
-                product: product,
-                quantity: qty,
-                unit_price: price,
-                subtotal: sub,
-                variant_color: itemData.variant_color,
-                vat_content: itemData.vat_content,
-                sample_image: itemData.sample_image,
-                image_url: itemData.image_url || (product ? product.image_url : null), // <--- Prioritize User Input
-                position: validItems.indexOf(itemData) + 1, // Save Position
-                price_ranges: itemData.price_ranges,
-                customer_note: itemData.customer_note,
-                internal_note: itemData.internal_note
-            });
+            return { itemData, qty, price, sub, product, position: index + 1 };
         }));
 
-        order.items = orderItems;
+        const executeCreate = async (manager?: EntityManager) => {
+            const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+            const itemManager = manager ?? this.orderRepo.manager;
 
-        const calc = calculateOrderTotals({
-            items: orderItems,
-            discount_rate: order.discount_rate,
-            discount_amount: order.discount_amount,
-            vat_rate: order.vat_rate,
-            shipping_fee: order.shipping_fee,
-        });
-        order.discount_amount = calc.discountAmount;
-        order.total_amount = calc.totalAmount;
-        order.status = data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING;
-        order.paid_amount = 0;
-        order.payment_status = PaymentStatus.UNPAID;
+            // --- AUTO GENERATE CODE IF NEEDED ---
+            let orderCode = data.order_code;
+            const isWebOrder = data.order_source === 'WEBSITE';
 
-        const saved = await this.orderRepo.save(order);
+            if (!orderCode || orderCode.startsWith('AUTO-')) {
+                // Use SO_WEB for website orders, QUOTE for quotations, SO for regular
+                const codeType = data.is_quotation ? 'QUOTE' : (isWebOrder ? 'SO_WEB' : 'SO');
+                orderCode = await this.generateOrderCode(codeType, manager);
+            }
+
+            const order = orderRepo.create({
+                order_code: orderCode,
+                customer: (data.customer_id && data.customer_id !== -1) ? { id: data.customer_id } : null,
+                customer_name: customerName,
+                order_date: data.order_date,
+                delivery_date: data.delivery_date,
+                status: data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING,
+                uuid: uuidv4(),
+                vat_company_name: data.vat_company_name, vat_tax_code: data.vat_tax_code, vat_address: data.vat_address, vat_rate: Number(data.vat_rate) || 0,
+                vat_invoice_link: data.vat_invoice_link, vat_email: data.vat_email,
+                require_invoice: data.require_invoice !== undefined ? data.require_invoice : true,
+                shipping_address: data.shipping_address, receiver_name: data.receiver_name, receiver_phone: data.receiver_phone, shipping_carrier: data.shipping_carrier, shipping_fee: Number(data.shipping_fee) || 0,
+                discount_rate: Number(data.discount_rate) || 0,
+                discount_amount: Number(data.discount_amount) || 0,
+                deposit_percent: Number(data.deposit_percent) || 0,
+                deposit_amount: Number(data.deposit_amount) || 0,
+                payment_note: data.payment_note, terms_content: data.terms_content, note: data.note,
+                assigned_to: data.assigned_to_id ? { id: data.assigned_to_id } as any : null,
+                paid_amount: 0,
+                payment_status: PaymentStatus.UNPAID,
+                order_source: data.order_source === 'WEBSITE' ? 'WEBSITE' : 'ERP'
+            });
+
+            const orderItems = resolvedItems.map(({ itemData, qty, price, sub, product, position }) =>
+                itemManager.create(SalesOrderItem, {
+                    sku: itemData.sku,
+                    product: product,
+                    quantity: qty,
+                    unit_price: price,
+                    subtotal: sub,
+                    variant_color: itemData.variant_color,
+                    vat_content: itemData.vat_content,
+                    sample_image: itemData.sample_image,
+                    image_url: itemData.image_url || (product ? product.image_url : null), // <--- Prioritize User Input
+                    position, // Save Position
+                    price_ranges: itemData.price_ranges,
+                    customer_note: itemData.customer_note,
+                    internal_note: itemData.internal_note
+                }),
+            );
+
+            order.items = orderItems;
+
+            const calc = calculateOrderTotals({
+                items: orderItems,
+                discount_rate: order.discount_rate,
+                discount_amount: order.discount_amount,
+                vat_rate: order.vat_rate,
+                shipping_fee: order.shipping_fee,
+            });
+            order.discount_amount = calc.discountAmount;
+            order.total_amount = calc.totalAmount;
+            order.status = data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING;
+            order.paid_amount = 0;
+            order.payment_status = PaymentStatus.UNPAID;
+
+            return await orderRepo.save(order);
+        };
+
+        const saved = this.dataSource?.transaction
+            ? await this.dataSource.transaction(executeCreate)
+            : (this.orderRepo.manager?.transaction
+                ? await this.orderRepo.manager.transaction(executeCreate)
+                : await executeCreate());
 
         // AUTO-INIT CHECKLIST
         await this.applyChecklistStage(saved.id, saved.status);
@@ -562,7 +575,7 @@ export class SalesService {
                 posExportComponentsByIdx.push(capturedComponents);
             }
 
-            const orderCode = await this.generateOrderCode('SO');
+            const orderCode = await this.generateOrderCode('SO', manager);
 
             const order = manager.getRepository(SalesOrder).create({
                 order_code: orderCode,
