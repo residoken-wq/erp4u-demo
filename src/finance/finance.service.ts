@@ -19,6 +19,7 @@ import { AccountingPeriodService, normalizeDateOnly } from './accounting-periods
 import { Customer } from '../customers/customer.entity';
 import { CustomerCredit, CreditTransactionType } from '../customers/customer-credit.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
+import { monthBoundsVN, yearBoundsVN } from '../common/business-date';
 import {
     isCashFlowReferenceType,
     isCashFlowTransaction,
@@ -64,9 +65,8 @@ export class FinanceService {
         let where: any = {};
         if (month) {
             const [y, m] = month.split('-');
-            const start = new Date(Number(y), Number(m) - 1, 1);
-            const end = new Date(Number(y), Number(m), 0);
-            where.date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { startDate, endDate } = monthBoundsVN(Number(y), Number(m));
+            where.date = Between(startDate, endDate);
         }
         if (type && type !== 'ALL') {
             where.type = type;
@@ -865,13 +865,11 @@ export class FinanceService {
 
         if (month) {
             const [y, m] = month.split('-');
-            const start = new Date(Number(y), Number(m) - 1, 1);
-            const end = new Date(Number(y), Number(m), 0);
-            where.date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { startDate, endDate } = monthBoundsVN(Number(y), Number(m));
+            where.date = Between(startDate, endDate);
         } else if (year) {
-            const start = new Date(Number(year), 0, 1);
-            const end = new Date(Number(year), 11, 31);
-            where.date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { startDate, endDate } = yearBoundsVN(Number(year));
+            where.date = Between(startDate, endDate);
         }
 
         const transactions = await this.transRepo.find({ where, order: { date: 'ASC' } });
@@ -898,9 +896,8 @@ export class FinanceService {
         let whereCondition: any = { status: Not(In([SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED])) };
         if (month) {
             const [y, m] = month.split('-');
-            const start = new Date(Number(y), Number(m) - 1, 1);
-            const end = new Date(Number(y), Number(m), 0);
-            whereCondition.order_date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { start, end } = monthBoundsVN(Number(y), Number(m));
+            whereCondition.order_date = Between(start, end);
         }
 
         // Lấy danh sách SO (bỏ QUOTATION, CANCELLED) - load relation customer để fallback tên

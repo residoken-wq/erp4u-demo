@@ -7,6 +7,7 @@ import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
 import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { CorePackage } from '../common/packages/requires-package.decorator';
+import { dayBoundsVN, monthBoundsVN, todayVN } from '../common/business-date';
 
 @Controller('system/dashboard')
 @CorePackage()
@@ -22,14 +23,13 @@ export class DashboardController {
     @Get('stats')
     async getStats() {
         // 1. Sales Stats
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+        const todayStr = todayVN();
+        const { start: todayStart, end: todayEnd } = dayBoundsVN(todayStr);
+        const { start: startOfMonth } = monthBoundsVN(todayStr.slice(0, 7));
 
         const ordersToday = await this.orderRepo.count({
             where: {
-                order_date: Between(today, new Date(today.getTime() + 86400000))
+                order_date: Between(todayStart, todayEnd)
             }
         });
 

@@ -1,4 +1,5 @@
 import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { dayBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
@@ -2951,13 +2952,15 @@ export class SalesService {
         startDate?: string; endDate?: string;
         assignedToId?: number; productType?: string;
     }) {
-        const start = filters.startDate ? new Date(filters.startDate) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-        const end = filters.endDate ? new Date(filters.endDate) : new Date();
-        end.setHours(23, 59, 59, 999);
+        const todayStr = todayVN();
+        const startBizDate = filters.startDate ? toBusinessDate(filters.startDate) : `${todayStr.slice(0, 7)}-01`;
+        const endBizDate = filters.endDate ? toBusinessDate(filters.endDate) : todayStr;
+        const { start } = dayBoundsVN(startBizDate);
+        const { end } = dayBoundsVN(endBizDate);
 
         // Previous period (same duration)
-        const duration = end.getTime() - start.getTime();
-        const prevStart = new Date(start.getTime() - duration);
+        const durationMs = end.getTime() - start.getTime() + 1;
+        const prevStart = new Date(start.getTime() - durationMs);
         const prevEnd = new Date(start.getTime() - 1);
 
         // === 1. KPI CARDS ===
@@ -3123,8 +3126,8 @@ export class SalesService {
     }
 
     private async sumOrderPaidRevenueInRange(start: Date, end: Date, assignedToId?: number): Promise<number> {
-        const startStr = start.toISOString().split('T')[0];
-        const endStr = end.toISOString().split('T')[0];
+        const startStr = toBusinessDate(start);
+        const endStr = toBusinessDate(end);
 
         if (assignedToId) {
             const assignedOrders = await this.orderRepo.find({
@@ -3731,8 +3734,8 @@ export class SalesService {
             });
             const relevantOrders = customerOrders.filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED);
             const orderCodes = relevantOrders.map(o => o.order_code);
-            const startStr = start.toISOString().split('T')[0];
-            const endStr = end.toISOString().split('T')[0];
+            const startStr = toBusinessDate(start);
+            const endStr = toBusinessDate(end);
             const receipts = orderCodes.length > 0 ? await findOrderPayments(this.transRepo, orderCodes) : [];
             const receiptsInRange = receipts.filter(t => {
                 const d = String(t.date || '').slice(0, 10);
