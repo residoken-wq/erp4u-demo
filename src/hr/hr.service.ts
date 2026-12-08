@@ -22,6 +22,21 @@ import { AI_ASSISTANT_SERVICE, AiAssistantBridge } from '../common/extension-poi
 import { EmailService } from '../common/services/email.service';
 import { randomUUID } from 'crypto';
 
+const PAYSLIP_CALC_INPUT_FIELDS: ReadonlyArray<keyof Payslip> = [
+    'employee_id',
+    'base_salary',
+    'standard_work_days',
+    'actual_work_days',
+    'allowance_meal',
+    'allowance_transport',
+    'allowance_phone',
+    'bonus',
+    'include_insurance',
+    'union_fee',
+    'tax_income',
+    'other_deductions',
+];
+
 @Injectable()
 export class HrService {
     private readonly logger = new Logger(HrService.name);
@@ -396,8 +411,11 @@ export class HrService {
         return this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
     }
 
-    async createPayslip(data: Partial<Payslip>) {
-        if (data.id != null) await this.assertPayslipEditable(data.id);
+    private hasPayslipCalculationInput(data: Partial<Payslip>): boolean {
+        return PAYSLIP_CALC_INPUT_FIELDS.some((field) => data[field] !== undefined);
+    }
+
+    private async applyPayslipCalculation(data: Partial<Payslip>): Promise<void> {
         // Fetch employee to check work shift type
         let calcType = AttendanceCalcType.DAILY;
         if (data.employee_id) {
@@ -465,7 +483,11 @@ export class HrService {
             Number(data.other_deductions || 0);
 
         data.net_salary = data.gross_income - totalDeductions;
+    }
 
+    async createPayslip(data: Partial<Payslip>) {
+        if (data.id != null) await this.assertPayslipEditable(data.id);
+        await this.applyPayslipCalculation(data);
         const payslip = this.payslipRepo.create(data);
         return this.payslipRepo.save(payslip);
     }
@@ -477,14 +499,30 @@ export class HrService {
     }
 
     async updatePayslip(id: number, data: Partial<Payslip>) {
-        const existing = await this.assertPayslipEditable(id);
+        const existing = await this.payslipRepo.findOne({ where: { id } });
         if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
-        // Recalculate if salary data changed
-        if (data.base_salary || data.actual_work_days) {
-            const merged = { ...existing, ...data };
-            return this.createPayslip({ ...merged, id });
+
+        const hasSalaryInput = this.hasPayslipCalculationInput(data);
+        if (existing.is_paid) {
+            if (hasSalaryInput) {
+                throw new BadRequestException('Phiếu lương đã thanh toán, không thể sửa các trường tính lương.');
+            }
+            throw new ConflictException('Phiếu lương đã được thanh toán.');
         }
-        await this.payslipRepo.update(id, data);
+
+        const definedUpdates = Object.fromEntries(
+            Object.entries(data).filter(([, value]) => value !== undefined),
+        ) as Partial<Payslip>;
+
+        // Recalculate whenever any salary calculation input is provided (including 0 or false)
+        if (hasSalaryInput) {
+            const merged: Partial<Payslip> = { ...existing, ...definedUpdates, id };
+            await this.applyPayslipCalculation(merged);
+            const payslip = this.payslipRepo.create(merged);
+            return this.payslipRepo.save(payslip);
+        }
+
+        await this.payslipRepo.update(id, definedUpdates);
         return this.payslipRepo.findOne({ where: { id }, relations: ['employee'] });
     }
 
