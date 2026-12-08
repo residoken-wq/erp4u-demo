@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bổ sung kiểm thử đơn vị cho thông báo, GHTK, Lalamove, khách hàng, Gantt, API agent, vật tư, mua hàng, nhật ký truy cập và dữ liệu khởi tạo RBAC, hệ thống và thảo luận. (#265) (#266) (#270)
 - Bổ sung kiểm thử đơn vị cho hành vi xóa, trừ tồn, giữ chỗ và cách tính tiền. (#274) (#275) (#278)
 - Bổ sung kiểm thử đơn vị cho lọc ngày và xử lý kỳ kế toán, chuyển trạng thái chứng từ, số tổng hợp tài chính, sản phẩm, kế hoạch/PFO, nhà cung cấp, nhân sự, thông báo, email và tài khoản quỹ. (#280) (#285) (#287) (#288) (#290) (#291)
+- Bổ sung kiểm thử đơn vị cho cách lập hóa đơn VAT, lưu tệp cục bộ, trả hàng bán, tra cứu, tồn kho, phiếu kho, giới hạn tần suất và kho. (#293) (#294) (#296)
 
 ### Tài liệu
 - Ghi rõ quyền thực tế của các nhóm sau khi chạy seed RBAC. (#233)
