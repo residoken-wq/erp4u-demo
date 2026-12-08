@@ -96,8 +96,7 @@ describe('orderNoteParser', () => {
         assert.equal(provWithWard.district, 'TP. Vũng Tàu');
     });
 
-    // BUG: regex literals in smartParseVietnameseAddress (lines 212, 220, 228) double-escape `\\s+` and `\\.`, so unpunctuated addresses without commas fail to match ward/district/hamlet
-    it.skip('parses unpunctuated Vietnamese addresses without commas', () => {
+    it('parses unpunctuated Vietnamese addresses without commas', () => {
         const noComma = smartParseVietnameseAddress('Số 10 Ấp 2 Xã Tân Hiệp Huyện Hóc Môn TPHCM');
         assert.equal(noComma.province, 'Hồ Chí Minh');
         assert.equal(noComma.district, 'Huyện Hóc Môn');
@@ -106,10 +105,16 @@ describe('orderNoteParser', () => {
         assert.equal(noComma.street, 'Số 10');
     });
 
-    // BUG: regexes in smartParseVietnameseAddress use double-escaped `p\\.`, `x\\.`, `tt\\.` inside regex literals, matching literal backslash instead of dot
-    it.skip('parses abbreviated ward prefixes like "P." and "TT."', () => {
+    it('parses abbreviated ward and district prefixes like "P.", "TT.", and "TX."', () => {
         const res = smartParseVietnameseAddress('123 Lê Lợi, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh');
         assert.equal(res.ward, 'P. Bến Nghé');
         assert.equal(res.district, 'Quận 1');
+        assert.equal(res.street, '123 Lê Lợi');
+
+        const townRes = smartParseVietnameseAddress('45 Quốc lộ 1, TT. Bến Lức Huyện Bến Lức Long An');
+        assert.equal(townRes.province, 'Long An');
+        assert.equal(townRes.district, 'Huyện Bến Lức');
+        assert.equal(townRes.ward, 'TT. Bến Lức');
+        assert.equal(townRes.street, '45 Quốc lộ 1');
     });
 });

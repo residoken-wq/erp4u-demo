@@ -31,20 +31,24 @@ describe('numberToWords', () => {
         assert.equal(numberToWords(12500.99), 'Mười hai nghìn năm trăm đồng');
     });
 
-    // BUG: numberToWords uses Math.abs(num) and drops the negative sign (returns "Một trăm nghìn đồng")
-    it.skip('prefixes negative amounts with "Âm"', () => {
+    it('prefixes negative amounts with "Âm"', () => {
         assert.equal(numberToWords(-100000), 'Âm một trăm nghìn đồng');
+        assert.equal(numberToWords(-1005), 'Âm một nghìn không trăm lẻ năm đồng');
+        assert.equal(numberToWords(-0.4), 'Không đồng');
     });
 
-    // BUG: line 50 requires blockCount > 0 to pad leading zeros, so 1005 becomes "Một nghìn năm đồng" instead of "Một nghìn không trăm lẻ năm đồng"
-    it.skip('reads zero-padded hundreds/tens in trailing block (e.g. 1005, 1000001)', () => {
+    it('reads zero-padded hundreds/tens in trailing block (e.g. 1005, 1000001)', () => {
         assert.equal(numberToWords(1005), 'Một nghìn không trăm lẻ năm đồng');
         assert.equal(numberToWords(1000001), 'Một triệu không trăm lẻ một đồng');
+        assert.equal(numberToWords(1500000), 'Một triệu năm trăm nghìn đồng');
+        assert.equal(numberToWords(1000050), 'Một triệu không trăm năm mươi đồng');
     });
 
-    // BUG: at >= 10^12 lines 52-53 push "tỷ " before blocks[4] ("nghìn tỷ"), producing "Một nghìn tỷ tỷ đồng"; at 10^18 blocks[6] is undefined
-    it.skip('formats trillions and quintillions without duplicated "tỷ" or undefined', () => {
+    it('formats trillions and quadrillions without duplicated "tỷ" and returns string for >= 10^18', () => {
         assert.equal(numberToWords(1_000_000_000_000), 'Một nghìn tỷ đồng');
+        assert.equal(numberToWords(1_001_000_000_000), 'Một nghìn không trăm lẻ một tỷ đồng');
+        assert.equal(numberToWords(1_000_000_000_000_000), 'Một triệu tỷ đồng');
+        assert.equal(numberToWords(1_000_000_000_000_000_000), '1000000000000000000');
         assert.ok(!numberToWords(1_000_000_000_000_000_000).includes('undefined'));
     });
 });
