@@ -287,7 +287,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Nhập lý do và xác nhận",
                 description: "Trong “Xác nhận hủy đơn hàng”, nhập lý do vào “Nhập lý do hủy đơn...” rồi chọn “Xác nhận Hủy”. Kiểm tra thông báo “Đã hủy đơn hàng” và trạng thái CANCELLED. Hệ thống giải phóng hàng đang giữ cho đơn và tự xóa hóa đơn VAT nháp của đơn. Khi đơn đã hủy còn phiếu giao nháp (DRAFT) hoặc chờ xuất (PENDING_EXPORT), vẫn có thể xóa các phiếu này để giải phóng giữ kho treo.",
-                warning: "Máy chủ từ chối hủy đơn đã hoàn thành hoặc đã giao hàng. Với đơn đã hủy, phiếu giao đã xuất kho không thể xóa; mọi giao dịch tài chính và vận đơn mới trên đơn hủy cũng bị khóa (chỉ hủy hoặc đồng bộ trạng thái hủy vận đơn).",
+                warning: "Máy chủ từ chối hủy đơn đã hoàn thành, đã giao hàng hoặc đã có phiếu giao xuất kho một phần (cần lập phiếu trả hàng/hoàn kho trước khi huỷ). Với đơn đã hủy, phiếu giao đã xuất kho không thể xóa; mọi giao dịch tài chính và vận đơn mới trên đơn hủy cũng bị khóa (chỉ hủy hoặc đồng bộ trạng thái hủy vận đơn).",
             },
         ],
     },
