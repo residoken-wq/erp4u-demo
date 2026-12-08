@@ -195,6 +195,42 @@ export class SalesService {
     }
 
     async createOrder(data: any) {
+        const saved = await this.createOrderCore(data);
+        await this.runPostCreateOrderEffects(saved, data);
+        return saved;
+    }
+
+    async createOrderFromPromotion(promotionId: number, orderData: any) {
+        const runInTx = async (manager?: EntityManager) => {
+            const promoRepo = manager ? manager.getRepository(Promotion) : this.promotionRepo;
+            const result = await promoRepo
+                .createQueryBuilder()
+                .update(Promotion)
+                .set({ used_count: () => 'used_count + 1' })
+                .where('id = :id', { id: promotionId })
+                .andWhere('(max_uses IS NULL OR used_count < max_uses)')
+                .execute();
+
+            if (!result.affected) {
+                throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
+            }
+
+            return this.createOrderCore(orderData, manager);
+        };
+
+        const saved = this.dataSource
+            ? await this.dataSource.transaction((manager) => runInTx(manager))
+            : await runInTx();
+
+        await this.runPostCreateOrderEffects(saved, orderData);
+        return saved;
+    }
+
+    private async createOrderCore(data: any, manager?: EntityManager) {
+        const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
+        const itemManager = manager || this.orderRepo.manager;
+
         // --- AUTO GENERATE CODE IF NEEDED ---
         let orderCode = data.order_code;
         const isWebOrder = data.order_source === 'WEBSITE';
@@ -209,11 +245,16 @@ export class SalesService {
         if (data.customer_id === -1) {
             customerName = 'Sản Xuất Nội Bộ';
         } else if (!customerName && data.customer_id) {
-            const cust = await this.customerRepo.findOne({ where: { id: data.customer_id } });
+            const cust = await customerRepo.findOne({ where: { id: data.customer_id } });
             if (cust) customerName = cust.name;
         }
 
-        const order = this.orderRepo.create({
+        const vatRate = data.vat_rate !== undefined && data.vat_rate !== null ? Number(data.vat_rate) : 0;
+        const shippingFee = data.shipping_fee !== undefined && data.shipping_fee !== null ? Number(data.shipping_fee) : 0;
+        const discountRate = data.discount_rate !== undefined && data.discount_rate !== null ? Number(data.discount_rate) : 0;
+        const discountAmount = data.discount_amount !== undefined && data.discount_amount !== null ? Number(data.discount_amount) : 0;
+
+        const order = orderRepo.create({
             order_code: orderCode,
             customer: (data.customer_id && data.customer_id !== -1) ? { id: data.customer_id } : null,
             customer_name: customerName,
@@ -221,12 +262,12 @@ export class SalesService {
             delivery_date: data.delivery_date,
             status: data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING,
             uuid: uuidv4(),
-            vat_company_name: data.vat_company_name, vat_tax_code: data.vat_tax_code, vat_address: data.vat_address, vat_rate: Number(data.vat_rate) || 0,
+            vat_company_name: data.vat_company_name, vat_tax_code: data.vat_tax_code, vat_address: data.vat_address, vat_rate: vatRate,
             vat_invoice_link: data.vat_invoice_link, vat_email: data.vat_email,
             require_invoice: data.require_invoice !== undefined ? data.require_invoice : true,
-            shipping_address: data.shipping_address, receiver_name: data.receiver_name, receiver_phone: data.receiver_phone, shipping_carrier: data.shipping_carrier, shipping_fee: Number(data.shipping_fee) || 0,
-            discount_rate: Number(data.discount_rate) || 0,
-            discount_amount: Number(data.discount_amount) || 0,
+            shipping_address: data.shipping_address, receiver_name: data.receiver_name, receiver_phone: data.receiver_phone, shipping_carrier: data.shipping_carrier, shipping_fee: shippingFee,
+            discount_rate: discountRate,
+            discount_amount: discountAmount,
             deposit_percent: Number(data.deposit_percent) || 0,
             deposit_amount: Number(data.deposit_amount) || 0,
             payment_note: data.payment_note, terms_content: data.terms_content, note: data.note,
@@ -237,17 +278,16 @@ export class SalesService {
         });
 
         const validItems = (data.items || []).filter((i: any) => i.sku);
-        let itemsTotal = 0;
 
         const orderItems = await Promise.all(validItems.map(async (itemData: any) => {
-            const qty = Number(itemData.quantity) || 0;
-            const price = Number(itemData.unit_price || itemData.price) || 0;
+            const qty = Number(itemData.quantity);
+            const rawPrice = itemData.unit_price !== undefined ? itemData.unit_price : itemData.price;
+            const price = rawPrice === undefined || rawPrice === null ? 0 : Number(rawPrice);
             const sub = qty * price;
-            itemsTotal += sub;
 
             const product = await this.productsService.findOneBySku(itemData.sku);
 
-            return this.orderRepo.manager.create(SalesOrderItem, {
+            return itemManager.create(SalesOrderItem, {
                 sku: itemData.sku,
                 product: product,
                 quantity: qty,
@@ -279,8 +319,10 @@ export class SalesService {
         order.paid_amount = 0;
         order.payment_status = PaymentStatus.UNPAID;
 
-        const saved = await this.orderRepo.save(order);
+        return orderRepo.save(order);
+    }
 
+    private async runPostCreateOrderEffects(saved: SalesOrder, data: any) {
         // AUTO-INIT CHECKLIST
         await this.applyChecklistStage(saved.id, saved.status);
 
@@ -300,8 +342,6 @@ export class SalesService {
                 });
             }
         }
-
-        return saved;
     }
 
     async posCheckout(dto: PosCheckoutDto, actor?: any, clientRequestIdHeader?: string) {
@@ -3899,6 +3939,28 @@ export class SalesService {
         }
     }
 
+    async getActiveProductForPortal(identifier: { sku?: string; product_id?: number }) {
+        let product: any = null;
+        if (identifier.sku) {
+            product = await this.productsService.findOneBySku(String(identifier.sku).trim());
+        } else if (identifier.product_id !== undefined && identifier.product_id !== null) {
+            const pid = Number(identifier.product_id);
+            if (!Number.isInteger(pid) || pid <= 0) {
+                throw new BadRequestException('product_id không hợp lệ');
+            }
+            product = await this.productsService.findOne(pid);
+        }
+        if (!product || product.is_active === false) {
+            throw new BadRequestException('Sản phẩm không tồn tại hoặc đã ngừng kinh doanh');
+        }
+        return {
+            id: product.id,
+            sku: product.sku,
+            name: product.name,
+            base_price: Number(product.base_price),
+        };
+    }
+
     async getPromotionWithProducts(promotionId: number, customerId: number) {
         const promotion = await this.promotionRepo.findOne({ where: { id: promotionId } });
         if (!promotion) throw new NotFoundException('Promotion not found');
@@ -3910,9 +3972,19 @@ export class SalesService {
         }
 
         // Check if promotion is active
+        const toYmd = (d: Date | string) =>
+            d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
         const today = new Date().toISOString().split('T')[0];
-        if (!promotion.is_active || promotion.start_date > new Date(today) || promotion.end_date < new Date(today)) {
+        if (!promotion.is_active || toYmd(promotion.start_date) > today || toYmd(promotion.end_date) < today) {
             throw new NotFoundException('Promotion is no longer active');
+        }
+
+        if (
+            promotion.max_uses !== null &&
+            promotion.max_uses !== undefined &&
+            Number(promotion.used_count || 0) >= Number(promotion.max_uses)
+        ) {
+            throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
         }
 
         // If no applicable products, return empty products list
