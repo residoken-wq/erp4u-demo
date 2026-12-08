@@ -2559,125 +2559,86 @@ export class SalesService {
             : [DEFAULT_TENANT_CONTEXT];
 
         for (const tenant of tenants) {
-            await TenantContext.run(tenant, async () => {
-                if (this.entitlementProvider && !(await this.entitlementProvider.isEnabled(PackageKey.SALES))) {
-                    this.logger.debug(`Package SALES is not enabled for tenant ${tenant.tenantId}, skipping checkExpiredBookings cron`);
-                    return;
-                }
-                try {
+            try {
+                await TenantContext.run(tenant, async () => {
+                    if (this.entitlementProvider && !(await this.entitlementProvider.isEnabled(PackageKey.SALES))) {
+                        this.logger.debug(`Package SALES is not enabled for tenant ${tenant.tenantId}, skipping checkExpiredBookings cron`);
+                        return;
+                    }
+
                     const now = new Date();
-                    const expiredCandidates = await this.itemRepo.find({
-                        where: {
-                            booking_status: BookingStatus.TEMPORARY,
-                            booking_expires_at: LessThan(now)
-                        },
-                        relations: ['product']
-                    });
-
-                    if (expiredCandidates.length === 0) return;
-
-                    const txRunner = this.dataSource?.transaction
-                        ? this.dataSource.transaction.bind(this.dataSource)
-                        : (this.itemRepo.manager?.transaction
-                            ? this.itemRepo.manager.transaction.bind(this.itemRepo.manager)
-                            : null);
+                    const expiryCriteria = {
+                        booking_status: BookingStatus.TEMPORARY,
+                        booking_expires_at: LessThan(now),
+                    };
+                    const candidates = await this.itemRepo.find({ where: expiryCriteria });
+                    const transactionHost = this.dataSource ?? this.itemRepo.manager;
 
                     let expiredCount = 0;
-                    const processExpired = async (manager?: EntityManager) => {
-                        let itemsToExpire = expiredCandidates;
-                        if (manager) {
-                            const orderIds = [...new Set(
-                                expiredCandidates
-                                    .map(item => Number(item.order_id || item.order?.id))
-                                    .filter(id => Number.isSafeInteger(id) && id > 0),
-                            )].sort((a, b) => a - b);
-                            const ordersRepo = manager.getRepository(SalesOrder);
-                            if (typeof ordersRepo?.findOne === 'function') {
-                                for (const orderId of orderIds) {
-                                    await ordersRepo.findOne({ where: { id: orderId }, lock: { mode: 'pessimistic_write' } });
-                                }
-                            }
-                            const candidateIds = expiredCandidates.map(item => item.id).filter(Boolean);
-                            const itemsRepo = manager.getRepository(SalesOrderItem);
-                            if (candidateIds.length > 0 && typeof itemsRepo?.find === 'function') {
-                                itemsToExpire = await itemsRepo.find({
-                                    where: {
-                                        id: In(candidateIds),
-                                        booking_status: BookingStatus.TEMPORARY,
-                                        booking_expires_at: LessThan(now),
-                                    },
-                                    relations: ['product', 'product.components', 'product.components.child_product'],
+                    for (const candidate of candidates) {
+                        const expired = await transactionHost.transaction(async manager => {
+                            const orderId = Number(candidate.order_id || candidate.order?.id);
+                            if (Number.isSafeInteger(orderId) && orderId > 0) {
+                                await manager.getRepository(SalesOrder).findOne({
+                                    where: { id: orderId },
+                                    lock: { mode: 'pessimistic_write' },
                                 });
                             }
-                        }
 
-                        if (itemsToExpire.length === 0) return;
+                            const items = manager.getRepository(SalesOrderItem);
+                            const criteria = { id: candidate.id, ...expiryCriteria };
+                            const item = await items.findOne({
+                                where: criteria,
+                                relations: ['product', 'product.components', 'product.components.child_product'],
+                            });
+                            if (!item) return false;
 
-                        const releases: Array<{ productId: number; product: Product; quantity: number }> = [];
-                        for (const item of itemsToExpire) {
+                            const { affected } = await items.update(criteria, {
+                                booking_status: BookingStatus.EXPIRED,
+                                booked_quantity: 0,
+                                booking_expires_at: null,
+                            });
+                            if (!affected) return false;
+
                             const bookedQty = Number(item.booked_quantity || 0);
                             const product = item.product;
                             if (product && bookedQty > 0) {
+                                const releases: Array<{ productId: number; quantity: number }> = [];
                                 if (product.product_type === 'COMBO') {
                                     const components = product.components?.length
                                         ? product.components
                                         : await this.productsService.getComboComponents(product.sku);
-                                    for (const comp of components) {
-                                        const child = comp.child_product;
-                                        if (child) {
+                                    for (const component of components) {
+                                        if (component.child_product) {
                                             releases.push({
-                                                productId: child.id,
-                                                product: child,
-                                                quantity: bookedQty * Number(comp.quantity),
+                                                productId: component.child_product.id,
+                                                quantity: bookedQty * Number(component.quantity),
                                             });
                                         }
                                     }
                                 } else {
-                                    releases.push({
-                                        productId: product.id,
-                                        product,
-                                        quantity: bookedQty,
-                                    });
+                                    releases.push({ productId: product.id, quantity: bookedQty });
+                                }
+
+                                releases.sort((a, b) => a.productId - b.productId);
+                                await this.lockProductsAscending(manager, releases.map(release => release.productId));
+                                for (const release of releases) {
+                                    await this.decrementBooking(manager, release.productId, release.quantity, false);
                                 }
                             }
-                        }
 
-                        releases.sort((a, b) => a.productId - b.productId);
-                        if (manager && releases.length > 0) {
-                            await this.lockProductsAscending(manager, releases.map(r => r.productId));
-                        }
-                        for (const release of releases) {
-                            if (manager) {
-                                await this.decrementBooking(manager, release.productId, release.quantity, false);
-                            } else {
-                                release.product.booking_stock = Math.max(0, Number(release.product.booking_stock || 0) - release.quantity);
-                                await this.productsService.update(release.productId, { booking_stock: release.product.booking_stock });
-                            }
-                        }
-
-                        const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
-                        for (const item of itemsToExpire) {
-                            item.booking_status = BookingStatus.EXPIRED;
-                            item.booked_quantity = 0;
-                            item.booking_expires_at = null;
-                            await itemRepo.save(item);
-                            expiredCount++;
-                        }
-                    };
-
-                    if (txRunner) {
-                        await txRunner(processExpired);
-                    } else {
-                        await processExpired();
+                            return true;
+                        });
+                        if (expired) expiredCount++;
                     }
 
                     if (expiredCount > 0) {
                         this.logger.log(`[tenant=${tenant.tenantId}] Expired ${expiredCount} temporary bookings.`);
                     }
-                } catch (err: any) {
-                    this.logger.error(`[tenant=${tenant.tenantId}] checkExpiredBookings failed: ${err?.message}`);
-                }
-            });
+                });
+            } catch {
+                this.logger.error(`[tenant=${tenant.tenantId}] checkExpiredBookings failed`);
+            }
         }
     }
 
