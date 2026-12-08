@@ -3,7 +3,7 @@ import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, lo
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, Like } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, Like, IsNull } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -1638,7 +1638,7 @@ export class SalesService {
             await assertPermission(user, this.permCache, 'SALES', 'view');
         }
         return this.commentRepo.find({
-            where: { order: { id: orderId }, deleted_at: null as any },
+            where: { order: { id: orderId }, deleted_at: IsNull() },
             order: { created_at: 'ASC' }
         });
     }

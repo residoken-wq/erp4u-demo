@@ -717,7 +717,7 @@ const PurchasingPage: React.FC = () => {
                             </Tooltip>
                         </Popconfirm>
                     )}
-                    {r.status === 'DRAFT' && canDelete && (<Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>)}
+                    {r.status === 'DRAFT' && canDelete && (<Popconfirm title={`Xóa đơn mua hàng nháp ${r.po_code}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>)}
                 </Space>
             )
         }

@@ -342,7 +342,7 @@ const SuppliersPage: React.FC = () => {
                     </Tooltip>}
                     {canDelete && <Tooltip title="Xóa">
                         <Button type="text" danger icon={<DeleteOutlined />} onClick={() => Modal.confirm({
-                            title: 'Xóa Nhà Cung Cấp?', content: 'Hành động này không thể hoàn tác.', onOk: () => handleDelete(r.id)
+                            title: `Xóa nhà cung cấp ${r.code} — ${r.name}?`, content: 'Thao tác không thể hoàn tác.', onOk: () => handleDelete(r.id)
                         })} />
                     </Tooltip>}
                 </Space>

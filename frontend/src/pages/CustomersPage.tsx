@@ -244,7 +244,7 @@ const CustomersPage: React.FC = () => {
                         setIsModalOpen(true);
                         fetchOrders(r.id); // Load lịch sử mua hàng
                     }} />}
-                    {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
+                    {canDelete && <Popconfirm title={`Xóa khách hàng ${r.code} — ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
                 </Space>
             ),
         },
