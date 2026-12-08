@@ -1,10 +1,11 @@
+import * as crypto from 'crypto';
 import { EncryptionService } from '../encryption.service';
 
 describe('EncryptionService (COV22)', () => {
   const prevKey = process.env.ENCRYPTION_KEY;
 
   beforeEach(() => {
-    process.env.ENCRYPTION_KEY = 'test-cov22-encryption-key-material-32bytes';
+    process.env.ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
   });
 
   afterAll(() => {
@@ -62,7 +63,12 @@ describe('EncryptionService (COV22)', () => {
     expect(service1.decrypt('zzzz:yyyy:xxxx')).toBe('zzzz:yyyy:xxxx');
 
     // Wrong key cannot decrypt
-    process.env.ENCRYPTION_KEY = 'different-cov22-encryption-key-material-32';
+    const currentKey = process.env.ENCRYPTION_KEY;
+    let wrongKey = crypto.randomBytes(32).toString('hex');
+    while (wrongKey === currentKey) {
+      wrongKey = crypto.randomBytes(32).toString('hex');
+    }
+    process.env.ENCRYPTION_KEY = wrongKey;
     const service2 = new EncryptionService();
     expect(service2.decrypt(cipher)).toBe(cipher);
   });
