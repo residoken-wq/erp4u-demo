@@ -1,26 +1,27 @@
-import { IsNotEmpty, IsEnum, IsNumber, IsString, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsEnum, IsNumber, IsPositive, IsString, IsOptional } from 'class-validator';
 
 export class CreateInventoryDto {
-  @IsNotEmpty()
-  @IsEnum(['IMPORT', 'EXPORT'])
+  @IsNotEmpty({ message: 'Loại giao dịch không được để trống' })
+  @IsEnum(['IMPORT', 'EXPORT'], { message: 'type phải là IMPORT hoặc EXPORT' })
   type: 'IMPORT' | 'EXPORT';
 
-  @IsNotEmpty()
-  @IsEnum(['PRODUCT', 'MATERIAL'])
+  @IsNotEmpty({ message: 'Loại hàng hóa không được để trống' })
+  @IsEnum(['PRODUCT', 'MATERIAL'], { message: 'itemType phải là PRODUCT hoặc MATERIAL' })
   itemType: 'PRODUCT' | 'MATERIAL';
 
-  @IsNotEmpty()
-  @IsNumber()
+  @IsNotEmpty({ message: 'Vui lòng chọn sản phẩm hoặc nguyên phụ liệu' })
+  @IsNumber({ allowNaN: false, allowInfinity: false }, { message: 'itemId phải là số hợp lệ' })
   itemId: number;
 
   // --- MỚI: BẮT BUỘC CHỌN KHO ---
   @IsNotEmpty({ message: 'Vui lòng chọn Kho!' })
-  @IsString()
+  @IsString({ message: 'Kho phải là chuỗi' })
   warehouse: string;
   // -----------------------------
 
-  @IsNotEmpty()
-  @IsNumber()
+  @IsNotEmpty({ message: 'Vui lòng nhập số lượng' })
+  @IsNumber({ allowNaN: false, allowInfinity: false }, { message: 'Số lượng phải là số hợp lệ' })
+  @IsPositive({ message: 'Số lượng phải lớn hơn 0' })
   quantity: number;
 
   @IsOptional()
