@@ -20,6 +20,7 @@ import { Customer } from '../customers/customer.entity';
 import { CustomerCredit, CreditTransactionType } from '../customers/customer-credit.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import {
+    getActiveCashAccountsInitialBalance,
     isCashFlowReferenceType,
     isCashFlowTransaction,
     normalizeReferenceType,
@@ -886,11 +887,14 @@ export class FinanceService {
     }
 
     async getSummary() {
-        const all = await this.transRepo.find({ where: { status: 'COMPLETED' } });
+        const [all, initialBalance] = await Promise.all([
+            this.transRepo.find({ where: { status: 'COMPLETED' } }),
+            getActiveCashAccountsInitialBalance(this.cashAccountsService),
+        ]);
         const cashFlowTxs = all.filter(t => isCashFlowTransaction(t));
         const income = cashFlowTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
         const expense = cashFlowTxs.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
-        return { income, expense, balance: income - expense };
+        return { income, expense, balance: initialBalance + income - expense };
     }
 
     // --- PHÂN TÍCH LỢI NHUẬN SO (NÂNG CẤP: trả thêm chi tiết transactions) ---
