@@ -51,10 +51,7 @@ describe('helpToc', () => {
     );
   });
 
-  // BUG: getHelpSections already applies encodeURIComponent(topic.id) when creating `anchor`,
-  // and getHelpSectionAnchor applies encodeURIComponent(anchor) a second time (`%` -> `%25`),
-  // so `#${anchor}` fails to match when topic.id has spaces, slashes, or Vietnamese diacritics.
-  it.skip('resolves `#${anchor}` hash without double-encoding when topic.id has Vietnamese characters', () => {
+  it('resolves `#${anchor}` hash without double-encoding when topic.id has Vietnamese characters', () => {
     const vnTopic = {
       id: 'hướng-dẫn',
       steps: [{ title: 'Bước 1', description: 'Chi tiết' }],
