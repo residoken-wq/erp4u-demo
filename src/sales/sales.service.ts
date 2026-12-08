@@ -880,16 +880,11 @@ export class SalesService {
     }
 
     async isCancelReversalGuardEnabled(): Promise<boolean> {
-        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
-            return false;
-        }
         try {
-            const raw = await this.systemService.getValue(SALES_CANCEL_REQUIRE_REVERSAL_KEY);
-            if (raw === null || raw === undefined) return false;
-            const normalized = String(raw).trim().toLowerCase();
-            return normalized === 'true' || normalized === '1';
+            const raw = await this.systemService?.getValue(SALES_CANCEL_REQUIRE_REVERSAL_KEY);
+            return !['false', '0', 'off'].includes(String(raw).trim().toLowerCase());
         } catch {
-            return false;
+            return true;
         }
     }
 
@@ -919,9 +914,11 @@ export class SalesService {
             if (await this.isCancelReversalGuardEnabled()) {
                 const balance = await this.getSalesReversalBalance(order.id, manager);
                 if (!balance.can_cancel_after_reversal) {
-                    throw new BadRequestException(
-                        `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
-                    );
+                    throw new BadRequestException({
+                        code: 'SALES_CANCEL_REVERSAL_REQUIRED',
+                        message: `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
+                        blocking_reasons: balance.blocking_reasons,
+                    });
                 }
             }
             const invoices = this.normalizeVatInvoices(order.vat_invoice_data);

@@ -507,6 +507,7 @@ function createAccountingHarness() {
     returnService,
     financeService,
     salesService,
+    systemService,
     customersService,
     sourceService,
     easyInvoiceService,
@@ -1223,7 +1224,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(updatedOrder7.vat_invoice_data[0].items[0].quantity).toBe(1);
   });
 
-  it('computes getSalesReversalBalance and toggles cancelOrder guard via SALES_CANCEL_REQUIRE_REVERSAL (default false)', async () => {
+  it('blocks cancellation by default until the sales balance is reversed', async () => {
     const h = createAccountingHarness();
     h.state.products.push({ id: 501, sku: 'R1-SKU', name: 'SP R1', cost_price: 40000 });
     h.state.customers.push({ id: 50, name: 'Khách R1', credit_balance: 0 });
@@ -1284,11 +1285,15 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(bal1.unresolved_vat_count).toBe(1);
     expect(bal1.can_cancel_after_reversal).toBe(false);
 
-    // When flag is enabled ('true'), cancelOrder MUST block!
-    h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', 'true');
-    await expect(h.salesService.cancelOrder(8, 'Hủy thử')).rejects.toThrow(
-      BadRequestException,
-    );
+    const blocked = {
+      response: {
+        code: 'SALES_CANCEL_REVERSAL_REQUIRED',
+        blocking_reasons: bal1.blocking_reasons,
+      },
+    };
+    await expect(h.salesService.cancelOrder(8, 'Hủy thử')).rejects.toMatchObject(blocked);
+    h.systemService.getValue.mockRejectedValueOnce(new Error('Configuration unavailable'));
+    await expect(h.salesService.cancelOrder(8, 'Hủy thử')).rejects.toMatchObject(blocked);
 
     // Reverse everything: return 2, refund 150k, resolve VAT
     const r = await h.returnService.createDraft(8, {
@@ -1310,20 +1315,41 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(bal2.unresolved_vat_count).toBe(0);
     expect(bal2.can_cancel_after_reversal).toBe(true);
 
-    // Now cancelOrder passes even with guard enabled!
+    h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', 'true');
     const cancelledOrder = await h.salesService.cancelOrder(8, 'Đã đảo đủ chứng từ');
     expect(cancelledOrder.status).toBe(SalesOrderStatus.CANCELLED);
+  });
 
-    // Verify default flag = false allows cancelling unreversed PARTIAL_DELIVERY SO (STATE-FIX-D3 intact)
-    h.state.systemConfigs.delete('SALES_CANCEL_REQUIRE_REVERSAL');
+  it.each([null, 'false', ' 0 ', 'OFF', 'invalid', new Error('Configuration unavailable')])(
+    'allows cancellation without sales postings for configuration %s',
+    async (config) => {
+      const h = createAccountingHarness();
+      if (config instanceof Error) h.systemService.getValue.mockRejectedValueOnce(config);
+      else h.systemService.getValue.mockResolvedValueOnce(config);
+      h.state.orders.push({ id: 9, order_code: 'SO-R1-09', status: SalesOrderStatus.SO_PENDING });
+      await expect(h.salesService.cancelOrder(9, 'Hủy thử')).resolves.toMatchObject({
+        status: SalesOrderStatus.CANCELLED,
+      });
+    },
+  );
+
+  it.each(['false', ' 0 ', 'OFF'])('allows cancellation with a sales receipt when configured %s', async (config) => {
+    const h = createAccountingHarness();
+    h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', config);
     h.state.orders.push({
       id: 9,
-      order_code: 'SO-D3-DEFAULT',
+      order_code: 'SO-R1-09',
       status: SalesOrderStatus.PARTIAL_DELIVERY,
       order_date: new Date(),
     });
-    const d3Cancelled = await h.salesService.cancelOrder(9, 'Default D3');
-    expect(d3Cancelled.status).toBe(SalesOrderStatus.CANCELLED);
+    h.state.transactions.push({
+      type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES',
+      reference_code: 'SO-R1-09', amount: 150000,
+    });
+    expect((await h.returnService.getSalesReversalBalance(9)).can_cancel_after_reversal).toBe(false);
+    await expect(h.salesService.cancelOrder(9, 'Hủy thử')).resolves.toMatchObject({
+      status: SalesOrderStatus.CANCELLED,
+    });
   });
 
   it('enforces FINANCE:update RBAC on settle and vat endpoints', async () => {

@@ -1169,8 +1169,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setCancelReason('');
             onSuccess();
             onClose();
-        } catch {
-            message.error('Lỗi khi hủy đơn');
+        } catch (error: any) {
+            message.error(error.response?.data?.message || 'Lỗi khi hủy đơn');
         }
     };
 

@@ -3222,7 +3222,7 @@ export class PurchaseReturnsService {
     );
   }
 
-  // Nền R2 (tắt theo cờ PO_CANCEL_REQUIRE_REVERSAL=false mặc định)
+  // Số dư đảo R2 dùng để kiểm tra khi hủy hoặc xóa PO.
   async getPurchaseReversalBalance(poId: number, manager?: EntityManager) {
     const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
     const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);

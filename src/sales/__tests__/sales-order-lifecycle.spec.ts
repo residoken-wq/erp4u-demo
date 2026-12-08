@@ -86,6 +86,7 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       find: jest.fn().mockResolvedValue([]),
     };
     mockSystemService = {
+      getValue: jest.fn().mockResolvedValue('false'),
       logAction: jest.fn(async () => ({})),
     };
     mockDeliveryRepo = { findOne: jest.fn().mockResolvedValue(null) };

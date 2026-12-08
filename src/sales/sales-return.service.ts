@@ -3327,7 +3327,7 @@ export class SalesReturnService {
     );
   }
 
-  // Task 3 (4): Foundation for R1 (guarded behind SALES_CANCEL_REQUIRE_REVERSAL=false by default)
+  // R1 reversal balance for the sales cancellation guard.
   async getSalesReversalBalance(
     orderId: number,
     manager?: EntityManager,
