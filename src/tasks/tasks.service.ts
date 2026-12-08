@@ -337,18 +337,30 @@ export class TasksService {
 
                     for (const task of tasks) {
                         if (task.assignee) {
-                            // Tạo thông báo
-                            await this.notificationsService.create({
-                                title: '⏰ Nhắc nhở công việc',
-                                message: `Công việc "${task.title}" sắp đến hạn hoặc đã quá hạn!`,
-                                type: 'WARNING',
-                                user_id: task.assignee.id,
-                                link: `/tasks?task=${task.id}&highlight=task-${task.id}`,
-                                is_read: false
-                            });
+                            const claim = await this.taskRepo.update(
+                                { id: task.id, is_reminded: false },
+                                { is_reminded: true },
+                            );
+                            if (!claim.affected) continue;
 
-                            // Đánh dấu đã nhắc để không spam
-                            await this.taskRepo.update(task.id, { is_reminded: true });
+                            try {
+                                await this.notificationsService.create({
+                                    title: '⏰ Nhắc nhở công việc',
+                                    message: `Công việc "${task.title}" sắp đến hạn hoặc đã quá hạn!`,
+                                    type: 'WARNING',
+                                    user_id: task.assignee.id,
+                                    link: `/tasks?task=${task.id}&highlight=task-${task.id}`,
+                                    is_read: false
+                                });
+                            } catch (err: any) {
+                                this.logger.error(`[tenant=${tenant.tenantId}] Reminder for Task ${task.id} failed: ${err?.message}`);
+                                try {
+                                    await this.taskRepo.update(task.id, { is_reminded: false });
+                                } catch (resetErr: any) {
+                                    this.logger.error(`[tenant=${tenant.tenantId}] Resetting reminder for Task ${task.id} failed: ${resetErr?.message}`);
+                                }
+                                continue;
+                            }
                             this.logger.log(`[tenant=${tenant.tenantId}] Reminded User ${task.assignee.id} about Task ${task.id}`);
                         }
                     }
