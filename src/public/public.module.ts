@@ -10,7 +10,6 @@ import { SystemModule } from '../system/system.module';
 import { PortalOtp } from './entities/portal-otp.entity';
 import { PortalSession } from './entities/portal-session.entity';
 import { SalesOrder } from '../sales/sales-order.entity';
-import { WizardConfig } from '../website/entities/wizard-config.entity';
 import { HrModule } from '../hr/hr.module';
 import { EmailService } from '../common/services/email.service';
 import { DemoModeService } from '../common/services/demo-mode.service';
@@ -20,7 +19,7 @@ import { DemoModeService } from '../common/services/demo-mode.service';
         TypeOrmModule.forFeature([
             Customer, CustomerContact, SystemConfig,
             // Portal entities
-            PortalOtp, PortalSession, SalesOrder, WizardConfig
+            PortalOtp, PortalSession, SalesOrder
         ]),
         SalesModule,
         SystemModule,

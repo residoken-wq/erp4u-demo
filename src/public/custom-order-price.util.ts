@@ -1,11 +1,39 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
-import {
-  WizardCategoryL1,
-  WizardCategoryL2,
-  WizardConfigData,
-  WizardCustomizationStep,
-  WizardOption,
-} from '../website/entities/wizard-config.entity';
+
+export interface CustomOrderWizardOption {
+  id: string;
+  name: string;
+  price_modifier?: number;
+}
+
+export interface CustomOrderWizardStep {
+  id: string;
+  label: string;
+  options?: CustomOrderWizardOption[];
+}
+
+export interface CustomOrderWizardPriceTier {
+  min_quantity: number;
+  max_quantity?: number;
+  base_price: number;
+}
+
+export interface CustomOrderWizardSubcategory {
+  id: string;
+  name: string;
+  customization_steps?: CustomOrderWizardStep[];
+  price_tiers?: CustomOrderWizardPriceTier[];
+}
+
+export interface CustomOrderWizardCategory {
+  id: string;
+  name: string;
+  subcategories?: CustomOrderWizardSubcategory[];
+}
+
+export interface CustomOrderWizardConfig {
+  categories?: CustomOrderWizardCategory[];
+}
 
 export const MAX_CUSTOM_ORDER_QUANTITY = 1_000_000;
 
@@ -29,15 +57,15 @@ export interface CustomOrderPricingResult {
   unitPrice: number;
   basePrice: number;
   totalModifier: number;
-  matchedCategory: WizardCategoryL1;
-  matchedSubcategory: WizardCategoryL2;
+  matchedCategory: CustomOrderWizardCategory;
+  matchedSubcategory: CustomOrderWizardSubcategory;
   resolvedSelections: ResolvedCustomOrderSelection[];
 }
 
 function findCategory(
-  categories: WizardCategoryL1[],
+  categories: CustomOrderWizardCategory[],
   categoryKey: string,
-): WizardCategoryL1 | undefined {
+): CustomOrderWizardCategory | undefined {
   const normalized = categoryKey.trim();
   return (
     categories.find((cat) => cat.id === normalized) ??
@@ -46,9 +74,9 @@ function findCategory(
 }
 
 function findSubcategory(
-  subcategories: WizardCategoryL2[],
+  subcategories: CustomOrderWizardSubcategory[],
   subcategoryKey: string,
-): WizardCategoryL2 | undefined {
+): CustomOrderWizardSubcategory | undefined {
   const normalized = subcategoryKey.trim();
   return (
     subcategories.find((sub) => sub.id === normalized) ??
@@ -57,9 +85,9 @@ function findSubcategory(
 }
 
 function findStep(
-  steps: WizardCustomizationStep[],
+  steps: CustomOrderWizardStep[],
   selection: CustomOrderSelectionInput,
-): WizardCustomizationStep | undefined {
+): CustomOrderWizardStep | undefined {
   if (typeof selection.step_id === 'string' && selection.step_id.trim()) {
     const stepId = selection.step_id.trim();
     return steps.find((step) => step.id === stepId);
@@ -75,9 +103,9 @@ function findStep(
 }
 
 function findOption(
-  options: WizardOption[],
+  options: CustomOrderWizardOption[],
   selection: CustomOrderSelectionInput,
-): WizardOption | undefined {
+): CustomOrderWizardOption | undefined {
   if (typeof selection.option_id === 'string' && selection.option_id.trim()) {
     const optionId = selection.option_id.trim();
     return options.find((opt) => opt.id === optionId);
@@ -113,7 +141,7 @@ export function validateCustomOrderQuantity(quantity: unknown): number {
  * Never reads client-supplied modifier or total_price.
  */
 export function resolveCustomOrderPricing(
-  config: WizardConfigData | null | undefined,
+  config: unknown,
   category: string,
   subcategory: string,
   selections: CustomOrderSelectionInput[],
@@ -121,7 +149,9 @@ export function resolveCustomOrderPricing(
 ): CustomOrderPricingResult {
   const validQuantity = validateCustomOrderQuantity(quantity);
 
-  if (!config || !Array.isArray(config.categories) || config.categories.length === 0) {
+  const parsedConfig =
+    config && typeof config === 'object' ? (config as CustomOrderWizardConfig) : null;
+  if (!parsedConfig || !Array.isArray(parsedConfig.categories) || parsedConfig.categories.length === 0) {
     throw new HttpException(
       'Chưa cấu hình danh mục sản phẩm tự thiết kế',
       HttpStatus.BAD_REQUEST,
@@ -131,7 +161,7 @@ export function resolveCustomOrderPricing(
   if (typeof category !== 'string' || !category.trim()) {
     throw new HttpException('Danh mục sản phẩm không hợp lệ', HttpStatus.BAD_REQUEST);
   }
-  const matchedCategory = findCategory(config.categories, category);
+  const matchedCategory = findCategory(parsedConfig.categories, category);
   if (!matchedCategory) {
     throw new HttpException('Danh mục sản phẩm không tồn tại', HttpStatus.BAD_REQUEST);
   }
@@ -248,7 +278,7 @@ export function resolveCustomOrderPricing(
  * Pure helper returning server-computed unit price from WizardConfig data.
  */
 export function computeCustomOrderUnitPrice(
-  config: WizardConfigData | null | undefined,
+  config: unknown,
   category: string,
   subcategory: string,
   selections: CustomOrderSelectionInput[],

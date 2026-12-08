@@ -1,11 +1,11 @@
 jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
 import { HttpStatus, Logger } from '@nestjs/common';
-import { WizardConfigData } from '../../website/entities/wizard-config.entity';
+import { WebsiteWizardConfigBridge } from '../../common/extension-points';
 import { computeCustomOrderUnitPrice, MAX_CUSTOM_ORDER_QUANTITY } from '../custom-order-price.util';
 import { PortalController } from '../portal.controller';
 
-const sampleWizardConfig: WizardConfigData = {
+const sampleWizardConfig = {
     hero_title: 'Tự thiết kế sản phẩm B2B',
     categories: [
         {
@@ -129,7 +129,9 @@ describe('computeCustomOrderUnitPrice', () => {
 });
 
 describe('PortalController.createCustomOrder', () => {
-    const buildController = () => {
+    const buildController = (
+        websiteServiceOverride?: Partial<WebsiteWizardConfigBridge> | null,
+    ) => {
         const customer = {
             id: 42,
             name: 'Khách hàng Demo 01',
@@ -149,12 +151,14 @@ describe('PortalController.createCustomOrder', () => {
                 customer_id: 42,
             })),
         };
-        const wizardConfigRepo = {
-            findOne: jest.fn(async () => ({
-                key: 'wizard_products',
-                value: sampleWizardConfig,
-            })),
-        };
+        const websiteService: WebsiteWizardConfigBridge | undefined =
+            websiteServiceOverride === null
+                ? undefined
+                : websiteServiceOverride !== undefined
+                ? (websiteServiceOverride as WebsiteWizardConfigBridge)
+                : {
+                      getWizardProducts: jest.fn(async () => sampleWizardConfig),
+                  };
         const salesService = {
             createOrder: jest.fn(async (dto) => ({
                 id: 99,
@@ -173,10 +177,10 @@ describe('PortalController.createCustomOrder', () => {
             {} as any,
             salesService as any,
             {} as any,
-            wizardConfigRepo as any,
+            websiteService as any,
         );
 
-        return { controller, salesService, customerRepo, wizardConfigRepo };
+        return { controller, salesService, customerRepo, websiteService };
     };
 
     afterEach(() => {
@@ -293,5 +297,27 @@ describe('PortalController.createCustomOrder', () => {
         }
 
         expect(salesService.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when websiteService bridge is missing or lacks getWizardProducts', async () => {
+        for (const bridge of [null, {}]) {
+            const { controller, salesService } = buildController(bridge as any);
+            await expect(
+                controller.createCustomOrder(
+                    'khach-hang-demo-42',
+                    'Bearer valid-token',
+                    {
+                        category_id: 'BEDDING',
+                        subcategory_id: 'SLEEPING_BAG',
+                        quantity: 50,
+                        selections: [{ step_id: 'B1', option_id: 'SIZE_S' }],
+                    },
+                ),
+            ).rejects.toMatchObject({
+                status: HttpStatus.BAD_REQUEST,
+                message: 'Chưa bật chức năng đặt hàng tự thiết kế',
+            });
+            expect(salesService.createOrder).not.toHaveBeenCalled();
+        }
     });
 });

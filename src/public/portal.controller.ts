@@ -1,5 +1,5 @@
 import { Public } from '../auth/public.decorator';
-import { Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards, Logger, Optional } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards, Logger, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
@@ -7,7 +7,6 @@ import { CustomerContact } from '../customers/customer-contact.entity';
 import { PortalOtp } from './entities/portal-otp.entity';
 import { PortalSession } from './entities/portal-session.entity';
 import { SalesOrder } from '../sales/sales-order.entity';
-import { WizardConfig } from '../website/entities/wizard-config.entity';
 import { EmailService } from '../common/services/email.service';
 import { SalesService } from '../sales/sales.service';
 import { SystemConfig } from '../system/system-config.entity';
@@ -15,13 +14,11 @@ import * as crypto from 'crypto';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { RateLimit, RateLimitGuard, RateLimitService } from '../common/security/rate-limit';
+import { WEBSITE_SERVICE, WebsiteWizardConfigBridge } from '../common/extension-points';
 import {
-    computeCustomOrderUnitPrice,
     CustomOrderSelectionInput,
     resolveCustomOrderPricing,
 } from './custom-order-price.util';
-
-export { computeCustomOrderUnitPrice };
 
 @Controller('public/portal')
 @UseGuards(RateLimitGuard)
@@ -45,8 +42,8 @@ export class PortalController {
         private readonly salesService: SalesService,
         private readonly rateLimitService: RateLimitService,
         @Optional()
-        @InjectRepository(WizardConfig)
-        private readonly wizardConfigRepo?: Repository<WizardConfig>,
+        @Inject(WEBSITE_SERVICE)
+        private readonly websiteService?: WebsiteWizardConfigBridge,
     ) { }
 
     // ============================================================
@@ -729,21 +726,19 @@ export class PortalController {
         }
 
         try {
-            if (!this.wizardConfigRepo) {
+            if (!this.websiteService || typeof this.websiteService.getWizardProducts !== 'function') {
                 throw new HttpException(
-                    'Chưa cấu hình dữ liệu sản phẩm tự thiết kế',
+                    'Chưa bật chức năng đặt hàng tự thiết kế',
                     HttpStatus.BAD_REQUEST,
                 );
             }
 
-            const wizardConfig = await this.wizardConfigRepo.findOne({
-                where: { key: 'wizard_products' },
-            });
+            const wizardConfigValue = await this.websiteService.getWizardProducts();
             const categoryKey = body?.category_id !== undefined ? body.category_id : (body?.category ?? '');
             const subcategoryKey = body?.subcategory_id !== undefined ? body.subcategory_id : (body?.subcategory ?? '');
 
             const pricing = resolveCustomOrderPricing(
-                wizardConfig?.value,
+                wizardConfigValue,
                 categoryKey,
                 subcategoryKey,
                 body?.selections,
