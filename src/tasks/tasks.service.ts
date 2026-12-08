@@ -115,7 +115,7 @@ export class TasksService {
         // Notify assignee when assigned
         if (task.assignee_id && task.assignee_id !== task.creator_id) {
             await this.notificationsService.create({
-                title: '📋 Bạn được giao việc mới',
+                title: 'Bạn được giao việc mới',
                 message: `Công việc "${task.title}" đã được giao cho bạn.`,
                 type: 'INFO',
                 user_id: task.assignee_id,
@@ -159,7 +159,7 @@ export class TasksService {
         // Notify if assignee changed
         if (sanitized.assignee_id && sanitized.assignee_id !== oldAssigneeId && sanitized.assignee_id !== updatedTask?.creator_id) {
             await this.notificationsService.create({
-                title: '📋 Bạn được giao việc mới',
+                title: 'Bạn được giao việc mới',
                 message: `Công việc "${updatedTask?.title}" đã được giao cho bạn.`,
                 type: 'INFO',
                 user_id: sanitized.assignee_id,
@@ -182,7 +182,7 @@ export class TasksService {
             // Notify creator (if different from who changed it)
             if (updatedTask?.creator_id && updatedTask.creator_id !== updatedTask.assignee_id) {
                 await this.notificationsService.create({
-                    title: '🔄 Cập nhật trạng thái công việc',
+                    title: 'Cập nhật trạng thái công việc',
                     message: `Công việc "${updatedTask.title}" đã chuyển sang: ${statusLabel}`,
                     type: sanitized.status === 'DONE' ? 'SUCCESS' : 'INFO',
                     user_id: updatedTask.creator_id,
@@ -195,7 +195,7 @@ export class TasksService {
             // Notify assignee (if different from who changed it and different from creator)
             if (updatedTask?.assignee_id && updatedTask.assignee_id !== updatedTask.creator_id) {
                 await this.notificationsService.create({
-                    title: '🔄 Cập nhật trạng thái công việc',
+                    title: 'Cập nhật trạng thái công việc',
                     message: `Công việc "${updatedTask.title}" đã chuyển sang: ${statusLabel}`,
                     type: sanitized.status === 'DONE' ? 'SUCCESS' : 'INFO',
                     user_id: updatedTask.assignee_id,
@@ -345,7 +345,7 @@ export class TasksService {
 
                             try {
                                 await this.notificationsService.create({
-                                    title: '⏰ Nhắc nhở công việc',
+                                    title: 'Nhắc nhở công việc',
                                     message: `Công việc "${task.title}" sắp đến hạn hoặc đã quá hạn!`,
                                     type: 'WARNING',
                                     user_id: task.assignee.id,

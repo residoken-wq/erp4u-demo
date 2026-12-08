@@ -305,11 +305,11 @@ describe('DiscussionsService (COV22)', () => {
       expect(notificationsService.create).toHaveBeenCalledTimes(2);
       expect(notificationsService.create).toHaveBeenNthCalledWith(
         1,
-        expect.objectContaining({ user_id: 2, title: '📢 Có người nhắc đến bạn' }),
+        expect.objectContaining({ user_id: 2, title: 'Có người nhắc đến bạn' }),
       );
       expect(notificationsService.create).toHaveBeenNthCalledWith(
         2,
-        expect.objectContaining({ user_id: 3, title: '💬 Thảo luận mới trong nhóm' }),
+        expect.objectContaining({ user_id: 3, title: 'Thảo luận mới trong nhóm' }),
       );
     });
   });
@@ -428,11 +428,11 @@ describe('DiscussionsService (COV22)', () => {
       expect(notificationsService.create).toHaveBeenCalledTimes(2);
       expect(notificationsService.create).toHaveBeenNthCalledWith(
         1,
-        expect.objectContaining({ user_id: 1, title: '📢 Có người nhắc đến bạn' }),
+        expect.objectContaining({ user_id: 1, title: 'Có người nhắc đến bạn' }),
       );
       expect(notificationsService.create).toHaveBeenNthCalledWith(
         2,
-        expect.objectContaining({ user_id: 3, title: '💬 Bình luận mới' }),
+        expect.objectContaining({ user_id: 3, title: 'Bình luận mới' }),
       );
     });
 

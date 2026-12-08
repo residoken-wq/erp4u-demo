@@ -456,7 +456,7 @@ export class PortalController {
                     quantity: i.quantity,
                     unit_price: i.unit_price,
                 })),
-                note: body.note ? `📦 Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)\nKhách ghi chú: ${body.note}` : `📦 Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)`,
+                note: body.note ? `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)\nKhách ghi chú: ${body.note}` : `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)`,
                 order_source: 'B2B_PORTAL',
             });
 
@@ -589,7 +589,7 @@ export class PortalController {
                 is_quotation: true,
                 discount_rate: discountRate,
                 discount_amount: discountAmount,
-                note: `🎁 Đặt hàng từ chương trình KM: ${promotion.name} (Portal B2B)`,
+                note: `Đặt hàng từ chương trình KM: ${promotion.name} (Portal B2B)`,
                 order_source: 'B2B_PORTAL_PROMO',
             });
 
@@ -718,7 +718,7 @@ export class PortalController {
             
             // Build description from selections
             const descLines = body.selections.map(s => `- ${s.step_label}: ${s.option_name}`);
-            const fullNote = `🎨 ĐẶT HÀNG TỰ THIẾT KẾ (B2B PORTAL)\nDanh mục: ${body.category} > ${body.subcategory}\nCấu hình:\n${descLines.join('\n')}\n\nGhi chú khách: ${body.notes || 'Không có'}`;
+            const fullNote = `ĐẶT HÀNG TỰ THIẾT KẾ (B2B PORTAL)\nDanh mục: ${body.category} > ${body.subcategory}\nCấu hình:\n${descLines.join('\n')}\n\nGhi chú khách: ${body.notes || 'Không có'}`;
 
             // Create quotation
             const newOrder = await this.salesService.createOrder({

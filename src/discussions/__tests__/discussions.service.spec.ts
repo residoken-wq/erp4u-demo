@@ -283,11 +283,11 @@ describe('DiscussionsService (coverage)', () => {
       expect(notificationsService.create).toHaveBeenCalledTimes(2);
       expect(notificationsService.create).toHaveBeenNthCalledWith(
         1,
-        expect.objectContaining({ user_id: 1, title: '📢 Có người nhắc đến bạn' }),
+        expect.objectContaining({ user_id: 1, title: 'Có người nhắc đến bạn' }),
       );
       expect(notificationsService.create).toHaveBeenNthCalledWith(
         2,
-        expect.objectContaining({ user_id: 2, title: '💬 Bình luận mới' }),
+        expect.objectContaining({ user_id: 2, title: 'Bình luận mới' }),
       );
     });
 
