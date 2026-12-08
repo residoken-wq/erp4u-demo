@@ -3,7 +3,7 @@ import { Row, Col, Typography, Table, Tag, Image } from 'antd';
 import { CheckCircleFilled } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { cleanComboDescription } from '../utils/productDescription';
-import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
+import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
 
 const { Title, Text } = Typography;
 
@@ -19,13 +19,13 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
     const docTitle = isOrder ? "ĐƠN ĐẶT HÀNG" : "BẢNG BÁO GIÁ";
 
     const paidAmount = Number(data.paid_amount) || 0;
-    const remainingAmount = Number(data.total_amount) - paidAmount;
-    const finalAmount = remainingAmount > 0 ? remainingAmount : Number(data.total_amount);
+    const remainingAmount = Math.round(Number(data.total_amount) - paidAmount);
+    const finalAmount = roundVietQRAmount(remainingAmount > 0 ? remainingAmount : Number(data.total_amount));
 
     const customerName = data.customer?.name || data.customer_name || data.receiver_name || 'Khách lẻ';
     const bankInfo = getCompanyBankInfo(data.company_info || data.companyConfig);
     const qrLink = generateVietQRUrl(bankInfo, {
-        amount: Math.floor(finalAmount),
+        amount: finalAmount,
         orderCode: data.order_code,
     });
 
@@ -211,7 +211,7 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
 
                         <div style={{ background: '#f6ffed', padding: 10, borderRadius: 8, border: '1px solid #b7eb8f', textAlign: 'center', marginBottom: 10 }}>
                             <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
-                            <div style={{ fontSize: 18, fontWeight: '800', color: '#389e0d' }}>{(Number(data.total_amount) - paidAmount).toLocaleString()} ₫</div>
+                            <div style={{ fontSize: 18, fontWeight: '800', color: '#389e0d' }}>{remainingAmount.toLocaleString()} ₫</div>
                         </div>
                         {bankInfo.hasBankInfo && qrLink ? (
                             <>

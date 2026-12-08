@@ -297,3 +297,20 @@ export function formatStocktakeScopeCategory(
   const found = (categories || []).find((c) => String(c?.id ?? '').trim() === raw);
   return found?.name ? String(found.name).trim() : raw;
 }
+
+export function computeStocktakeLineVariance(
+  countedQuantity: number | null | undefined,
+  bookQuantity: number | null | undefined,
+  unitCost?: number | null,
+): { diff: number; varianceValue: number } | null {
+  if (countedQuantity === null || countedQuantity === undefined) return null;
+  const counted = Number(countedQuantity);
+  const book = Number(bookQuantity ?? 0);
+  if (!Number.isFinite(counted) || !Number.isFinite(book)) return null;
+  const rawDiff = round2(counted - book);
+  const diff = Object.is(rawDiff, -0) ? 0 : rawDiff;
+  const cost = Number(unitCost || 0);
+  const rawVal = Math.round(diff * (Number.isFinite(cost) ? cost : 0));
+  const varianceValue = Object.is(rawVal, -0) ? 0 : rawVal;
+  return { diff, varianceValue };
+}

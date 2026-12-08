@@ -8,7 +8,7 @@ import { API_URL } from '../config';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import { getVietQRBankCode } from '../utils/vietqr';
-import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
+import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { isSystemAdmin } from '../utils/permissions';
 import PackageLockedPage from './PackageLockedPage';
@@ -291,7 +291,7 @@ const PortalQuotePage: React.FC = () => {
         } else if (paidAmount > 0) {
             qrAmount = remaining > 0 ? remaining : 0;
         }
-        qrAmount = Math.floor(qrAmount);
+        qrAmount = roundVietQRAmount(qrAmount);
 
         const rawBankCode = getVietQRBankCode(sellerBankName);
         const qrLink = `https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${qrAmount}&addInfo=${data.order_code}&accountName=${encodeURIComponent(sellerBankHolder)}`;
@@ -1794,20 +1794,23 @@ const PortalQuotePage: React.FC = () => {
                                     return (
                                         <div style={{ textAlign: 'center', marginBottom: 20, padding: 10, background: '#fcfcfc', borderRadius: 8 }}>
                                             <div style={{ fontSize: 12, color: '#999', marginBottom: 8 }}>Quét mã để thanh toán</div>
-                                            {pendingDrafts.map((draft: any) => (
+                                            {pendingDrafts.map((draft: any) => {
+                                                const roundedDraftAmount = roundVietQRAmount(draft.amount);
+                                                return (
                                                 <div key={draft.id} style={{ marginBottom: 12, padding: 12, border: '1px solid #faad14', borderRadius: 8, background: '#fffbe6' }}>
                                                     <div style={{ color: '#d46b08', fontWeight: 'bold', marginBottom: 8, fontSize: 14 }}>YÊU CẦU THANH TOÁN</div>
-                                                    <img 
-                                                        src={`https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${Math.floor(draft.amount)}&addInfo=${encodeURIComponent(data.order_code)}&accountName=${encodeURIComponent(sellerBankHolder)}`} 
+                                                    <img
+                                                        src={`https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${roundedDraftAmount}&addInfo=${encodeURIComponent(data.order_code)}&accountName=${encodeURIComponent(sellerBankHolder)}`}
                                                         alt="VietQR" 
                                                         style={{ width: 160, borderRadius: 6 }} 
                                                     />
                                                     <div style={{ marginTop: 8, fontSize: 13, textAlign: 'left', lineHeight: '1.6', background: '#fff', padding: '8px 12px', borderRadius: 6, border: '1px solid #ffe58f' }}>
-                                                        <div>Số tiền: <b style={{ color: '#cf1322', fontSize: 15 }}>{Number(draft.amount).toLocaleString()}đ</b></div>
+                                                        <div>Số tiền: <b style={{ color: '#cf1322', fontSize: 15 }}>{roundedDraftAmount.toLocaleString()}đ</b></div>
                                                         {draft.description && <div>Nội dung CK: <b>{draft.description}</b></div>}
                                                     </div>
                                                 </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     );
                                 }
@@ -1834,7 +1837,7 @@ const PortalQuotePage: React.FC = () => {
                                     return (
                                         <div style={{ textAlign: 'center', marginBottom: 20, padding: 10, background: '#fcfcfc', borderRadius: 8 }}>
                                             <div style={{ fontSize: 12, color: '#999', marginBottom: 8 }}>Quét mã để thanh toán</div>
-                                            <img src={`https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${Math.floor(qrAmount)}&addInfo=${encodeURIComponent(data.order_code)}&accountName=${encodeURIComponent(sellerBankHolder)}`} alt="VietQR" style={{ width: 160 }} />
+                                            <img src={`https://img.vietqr.io/image/${rawBankCode}-${sellerBankAccount}-compact2.jpg?amount=${roundVietQRAmount(qrAmount)}&addInfo=${encodeURIComponent(data.order_code)}&accountName=${encodeURIComponent(sellerBankHolder)}`} alt="VietQR" style={{ width: 160 }} />
                                         </div>
                                     );
                                 }
