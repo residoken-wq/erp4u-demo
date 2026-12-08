@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ngưng đồng bộ tự động từ upstream; repo phát triển độc lập.
 - TikTok Inbox và Bình luận TikTok sử dụng gói Marketing. (#212)
 - Knowledge Hub cập nhật hướng dẫn theo phiên bản, cách xử lý khi thiếu quyền, thao tác thiết kế cho nhóm Sản xuất và điều kiện sử dụng tính năng trả phí. Thêm bài kích hoạt tài khoản (GS-002) và xử lý lỗi gửi thử Zalo ZNS, xem nhật ký (FAQ-036). (#208) (#211) (#213) (#216) (#217)
+- Danh sách tồn kho tải nhanh hơn khi có nhiều dòng tồn kho bán thành phẩm. (#277)
 
 ### Fixed
 - Kiểm tra quyền chặt hơn khi xem hoặc thao tác trong Kho, Dự án và Mua hàng. (#209)
@@ -28,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Khoá nút trong lúc gửi để tránh ghi trùng ở thanh toán đơn bán, đơn mua, POS, phiếu thu chi và xác nhận nhập/xuất kho. Hộp xác nhận nêu mã chứng từ và số tiền. POS giữ cùng mã yêu cầu khi thử lại một lần chốt giỏ. (#259)
 - Biểu đồ Gantt trong Kế hoạch tải được dữ liệu đơn hàng liên kết. (#267)
 - Đơn giá trên đơn mua cho phép tối đa 2 chữ số thập phân. Lương cơ bản và phí POS chỉ nhận số nguyên không âm. Số tiền trên nháp đơn mua hiển thị theo định dạng Việt Nam. (#269)
+- Hộp xác nhận xóa nêu loại đối tượng, mã hoặc tên và cảnh báo thao tác không thể hoàn tác. Nút xóa phiếu nhập hiển thị đúng nhãn “Xóa”. Bình luận đã xóa trên đơn bán không xuất hiện lại. (#273)
+- Khi nhập Excel, hộp thoại hiển thị cảnh báo và kết quả nhập đơn bán đếm theo số đơn. Khi nhập CSV tồn đầu kỳ, thông báo lỗi chỉ đúng số dòng trong tệp gốc. (#279)
 
 ### Kiểm thử và CI
 - CI kiểm tra lời gọi API frontend khớp với route backend. Bổ sung kiểm thử chuỗi nghiệp vụ qua nhiều nhóm quyền khi bật ENFORCE, gồm kiểm tra quyền ghi dữ liệu. (#219) (#223) (#224)
@@ -36,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kiểm thử thông báo lỗi 402 khi chuyển giọng nói thành văn bản và bổ sung kiểm thử đơn vị cho tài chính, kho, trả hàng mua, sản xuất, QC, công việc, phân tích và marketing. (#249) (#250) (#252)
 - Bổ sung kiểm thử đơn vị cho danh mục, quy trình công đoạn, dự án và nhân sự. (#258)
 - Bổ sung kiểm thử đơn vị cho thông báo, GHTK, Lalamove, khách hàng, Gantt, API agent, vật tư, mua hàng, nhật ký truy cập và dữ liệu khởi tạo RBAC, hệ thống và thảo luận. (#265) (#266) (#270)
+- Bổ sung kiểm thử đơn vị cho hành vi xóa, trừ tồn, giữ chỗ và cách tính tiền. (#274) (#275) (#278)
 
 ### Tài liệu
 - Ghi rõ quyền thực tế của các nhóm sau khi chạy seed RBAC. (#233)
