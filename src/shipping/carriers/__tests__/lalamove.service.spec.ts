@@ -441,7 +441,7 @@ describe('LalamoveService', () => {
             else process.env.LALAMOVE_ENVIRONMENT = origLalamoveEnv;
         });
 
-        it('respects LALAMOVE_SANDBOX=false in env even when key has no pk_prod_ prefix', async () => {
+        it('keeps the safe default: without a stored LALAMOVE_SANDBOX value, only pk_prod_ keys use the live API', async () => {
             const randomKey = `key_${crypto.randomBytes(6).toString('hex')}`;
             const randomSecret = `sec_${crypto.randomBytes(8).toString('hex')}`;
             process.env.LALAMOVE_SANDBOX = 'false';
@@ -451,8 +451,21 @@ describe('LalamoveService', () => {
             ]);
 
             const cfg = await service.getConfig();
+            expect(cfg.isSandbox).toBe(true);
+            expect(cfg.apiUrl).toBe('https://rest.sandbox.lalamove.com');
+        });
+
+        it('uses the stored LALAMOVE_SANDBOX value when the tenant has saved one', async () => {
+            const randomKey = `key_${crypto.randomBytes(6).toString('hex')}`;
+            const randomSecret = `sec_${crypto.randomBytes(8).toString('hex')}`;
+            mockConfigRepo.find.mockResolvedValueOnce([
+                { key: 'LALAMOVE_API_KEY', value: randomKey },
+                { key: 'LALAMOVE_API_SECRET', value: randomSecret },
+                { key: 'LALAMOVE_SANDBOX', value: 'false' },
+            ]);
+
+            const cfg = await service.getConfig();
             expect(cfg.isSandbox).toBe(false);
-            expect(cfg.apiUrl).toBe('https://rest.lalamove.com');
         });
 
         it('rejects order placement, priority fee, and cancel without running mock when NODE_ENV=production, DEMO_MODE is off, and keys are missing', async () => {

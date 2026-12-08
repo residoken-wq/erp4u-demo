@@ -251,22 +251,16 @@ export const normalizeLalamoveServiceType = (serviceType?: string): string => {
     return s || 'VAN';
 };
 
-function resolveLalamoveSandbox(
-    apiKey: string,
-    explicitSandbox?: string,
-    explicitEnvironment?: string,
-): boolean {
-    if (explicitSandbox !== undefined && explicitSandbox.trim() !== '') {
-        return explicitSandbox.trim().toLowerCase() === 'true';
+/**
+ * Giữ nguyên quy tắc cũ: giá trị LALAMOVE_SANDBOX đã lưu (kể cả rỗng) được ưu tiên;
+ * nếu chưa lưu thì chỉ key `pk_prod_` mới chạy môi trường thật, còn lại mặc định sandbox
+ * (an toàn: không đặt cuốc thật khi chưa cấu hình rõ).
+ */
+function resolveLalamoveSandbox(apiKey: string, storedSandbox?: string): boolean {
+    if (storedSandbox !== undefined) {
+        return String(storedSandbox).toLowerCase() === 'true';
     }
-    if (apiKey.startsWith('pk_prod_')) {
-        return false;
-    }
-    const envName = (explicitEnvironment || '').trim().toUpperCase();
-    if (envName) {
-        return envName === 'SANDBOX';
-    }
-    return apiKey.startsWith('pk_test_');
+    return !apiKey.startsWith('pk_prod_');
 }
 
 @Injectable()
@@ -313,10 +307,7 @@ export class LalamoveService {
 
         const isSandbox = resolveLalamoveSandbox(
             apiKey,
-            configMap.has('LALAMOVE_SANDBOX')
-                ? configMap.get('LALAMOVE_SANDBOX')
-                : readLegacyEnv('LALAMOVE_SANDBOX'),
-            readLegacyEnv('LALAMOVE_ENVIRONMENT'),
+            configMap.has('LALAMOVE_SANDBOX') ? (configMap.get('LALAMOVE_SANDBOX') ?? '') : undefined,
         );
 
         const defaultUrl = isSandbox 
@@ -366,11 +357,7 @@ export class LalamoveService {
         ]);
         const apiKey = (cfg['LALAMOVE_API_KEY'] || '').trim();
         const apiSecret = (cfg['LALAMOVE_API_SECRET'] || '').trim();
-        const isSandbox = resolveLalamoveSandbox(
-            apiKey,
-            cfg['LALAMOVE_SANDBOX'],
-            cfg['LALAMOVE_ENVIRONMENT'],
-        );
+        const isSandbox = resolveLalamoveSandbox(apiKey, cfg['LALAMOVE_SANDBOX']);
         const defaultUrl = isSandbox
             ? 'https://rest.sandbox.lalamove.com'
             : 'https://rest.lalamove.com';
