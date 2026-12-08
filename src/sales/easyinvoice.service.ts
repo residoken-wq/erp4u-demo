@@ -100,7 +100,7 @@ export class EasyInvoiceService {
         return `${signature}:${nonce}:${timestamp}:${username}:${password}:${taxCode}`;
     }
 
-    private async requestApi(endpoint: string, data: any, method: 'post' | 'get' = 'post', responseType: any = 'json') {
+    private async requestApi(endpoint: string, data: any, method: 'post' | 'get' = 'post', responseType: any = 'json', timeout?: number) {
         const config = await this.getConfig();
         const baseUrl = config.url.endsWith('/') ? config.url : `${config.url}/`;
         const fullUrl = `${baseUrl}${endpoint}`;
@@ -117,7 +117,8 @@ export class EasyInvoiceService {
                         'Authentication': token,
                         'Content-Type': 'application/json'
                     },
-                    responseType: responseType
+                    responseType: responseType,
+                    timeout,
                 })
             );
             return { data: response.data, headers: response.headers };
@@ -351,7 +352,7 @@ export class EasyInvoiceService {
             Serial: serial || config.serial || undefined,
         };
 
-        const result = await this.requestApi('api/business/removeUnsignedInvoice', payload);
+        const result = await this.requestApi('api/business/removeUnsignedInvoice', payload, 'post', 'json', 15_000);
         if (result.data.Status !== 2 && result.data.Status !== '2') {
             throw new Error(`Lỗi xóa HĐ nháp: ${result.data.Message}`);
         }

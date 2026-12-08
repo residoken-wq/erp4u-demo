@@ -4300,10 +4300,16 @@ export class SalesService {
         if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
-        return this.removeDraftVatInvoice(order, invoices, ikey);
+        return this.removeDraftVatInvoice(order, invoices, ikey, this.orderRepo, { requireConfirmation: true });
     }
 
-    private async removeDraftVatInvoice(order: SalesOrder, invoices: VatInvoiceRecord[], ikey: string, orders = this.orderRepo) {
+    private async removeDraftVatInvoice(
+        order: SalesOrder,
+        invoices: VatInvoiceRecord[],
+        ikey: string,
+        orders = this.orderRepo,
+        { requireConfirmation = false } = {},
+    ) {
         const invoiceIndex = invoices.findIndex(i => i.ikey === ikey);
         if (invoiceIndex === -1) {
             throw new NotFoundException(`Không tìm thấy hóa đơn với mã ikey: ${ikey}`);
@@ -4314,11 +4320,16 @@ export class SalesService {
             throw new BadRequestException('Chỉ có thể xóa hóa đơn ở trạng thái Bản nháp (chưa ký số).');
         }
 
-        // Cố gắng gọi EasyInvoice xóa nếu có thể
         try {
             await this.easyInvoiceService.removeDraftInvoice(target.ikey, target.pattern, target.serial);
         } catch (e: any) {
             this.logger.warn(`Could not remove draft from EasyInvoice server: ${e.message}`);
+            if (requireConfirmation) {
+                throw new HttpException(
+                    'Chưa xoá được nháp bên EasyInvoice, vui lòng thử lại hoặc đồng bộ trạng thái',
+                    HttpStatus.BAD_GATEWAY,
+                );
+            }
         }
 
         // Xóa khỏi danh sách hóa đơn của order
