@@ -58,7 +58,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
   let jwtService: JwtService;
   // RbacGuard toàn cục yêu cầu xác thực cả ở SHADOW: gửi JWT hợp lệ gắn đúng tenant.
   const bearerFor = (tid: string) =>
-    `Bearer ${jwtService.sign({ sub: 1, username: 'isolation_test_admin', group_id: 1, tid })}`;
+    `Bearer ${jwtService.sign({ sub: 9001, username: 'isolation_test_admin', group_id: 1, tid })}`;
   let dataSource: DataSource;
   let rbacAccessLogService: RbacAccessLogService;
   let tenantConfigService: TenantConfigService;
@@ -102,6 +102,17 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
 
     await runMigrationsForSchema(TENANT_A.schema);
     await runMigrationsForSchema(TENANT_B.schema);
+
+    // Người dùng test có thật trong từng schema để JWT qua được resolveSessionUser.
+    for (const schema of [TENANT_A.schema, TENANT_B.schema]) {
+      await adminDs.query(
+        `INSERT INTO "${schema}"."user_groups" ("id", "name", "description") VALUES (1, 'Admin', 'Admin group') ON CONFLICT DO NOTHING`,
+      );
+      await adminDs.query(
+        `INSERT INTO "${schema}"."users" ("id", "username", "password", "full_name", "group_id", "is_active")
+         VALUES (9001, 'isolation_test_admin', 'not-a-login-password', 'Isolation Test Admin', 1, true) ON CONFLICT DO NOTHING`,
+      );
+    }
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
