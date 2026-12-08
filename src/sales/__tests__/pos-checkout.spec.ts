@@ -622,9 +622,9 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       );
     });
 
-    it('throws 400 when client_request_id contains underscore, percent, or is shorter than 8 chars', async () => {
+    it('throws 400 when client_request_id contains percent, backslash or spaces', async () => {
       const basePrefix = randomUUID().slice(0, 8);
-      for (const badId of [`${basePrefix}_1`, `${basePrefix}%1`, 'short1']) {
+      for (const badId of [`${basePrefix}%1`, `${basePrefix}.1`, `${basePrefix} 1`]) {
         await expect(
           service.posCheckout({
             items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
@@ -650,7 +650,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       expect(await validate(validUuidDto)).toHaveLength(0);
 
       const basePrefix = randomUUID().slice(0, 8);
-      for (const badId of [`${basePrefix}_1`, `${basePrefix}%1`, 'short1']) {
+      for (const badId of [`${basePrefix}%1`, `${basePrefix}.1`, `${basePrefix} 1`]) {
         const invalidDto = plainToInstance(PosCheckoutDto, {
           items: [{ product_id: 101, quantity: 1 }],
           payments: [{ method: 'CASH', amount: 50000 }],

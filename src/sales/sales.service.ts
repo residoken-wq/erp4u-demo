@@ -55,7 +55,7 @@ import {
 import { SalesReturnService } from './sales-return.service';
 
 export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
-export const POS_CLIENT_REQUEST_ID_REGEX = /^[A-Za-z0-9-]{8,64}$/;
+export const POS_CLIENT_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function escapeSqlLikePattern(value: string): string {
     return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
@@ -342,7 +342,7 @@ export class SalesService {
         // 1. Validate client_request_id and check in-memory cache
         if (clientRequestId) {
             if (!POS_CLIENT_REQUEST_ID_REGEX.test(clientRequestId)) {
-                throw new BadRequestException('client_request_id không hợp lệ (8-64 ký tự, chỉ gồm [A-Za-z0-9-])');
+                throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
             }
 
             if (posCacheKey) {
