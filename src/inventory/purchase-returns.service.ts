@@ -1561,12 +1561,33 @@ export class PurchaseReturnsService {
       );
 
       if (dto.submit) {
+        let resolvedPoId = dto.po_id;
+        const childPoIds = (dto.items || [])
+          .map((i) => i.child_po_id)
+          .filter((id): id is number => Boolean(id));
+
+        if (!resolvedPoId && dto.goods_receipt_id) {
+          const receiptRepo = this.getRepo(
+            GoodsReceipt,
+            this.receiptRepo,
+            manager,
+          );
+          const receipt = await receiptRepo.findOne({
+            where: { id: dto.goods_receipt_id },
+          });
+          if (receipt?.po_id) {
+            resolvedPoId = receipt.po_id;
+          }
+          const receiptChildPoId = (receipt as any)?.child_po_id;
+          if (receiptChildPoId) {
+            childPoIds.push(receiptChildPoId);
+          }
+        }
+
         await this.lockSourceParents(
           {
-            poId: dto.po_id,
-            childPoIds: dto.items
-              ?.map((i) => i.child_po_id)
-              .filter((id): id is number => Boolean(id)),
+            poId: resolvedPoId,
+            childPoIds,
             goodsReceiptId: dto.goods_receipt_id,
             goodsIssueId: dto.goods_issue_id,
           },
