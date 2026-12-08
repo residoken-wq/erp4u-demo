@@ -6,17 +6,19 @@ import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
+import { mergePayslipFromServer } from '../../utils/payslipHelpers';
 
 const { Option } = Select;
 
 interface Props {
     employees: any[];
     payslips: any[];
-    onRefresh: () => void;
+    onRefresh: () => void | Promise<void>;
 }
 
 const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     const canPostFinance = usePermission('FINANCE', 'create');
+    const [localPayslips, setLocalPayslips] = useState<any[]>(payslips);
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [viewPayslip, setViewPayslip] = useState<any>(null);
@@ -37,6 +39,10 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             .catch(() => setCashAccounts([]));
     }, []);
 
+    React.useEffect(() => {
+        setLocalPayslips(payslips);
+    }, [payslips]);
+
     const formatMoney = (v: any) => {
         const num = Number(v) || 0;
         return num.toLocaleString('vi-VN');
@@ -46,7 +52,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     const [dateRange, setDateRange] = useState<any>(null);
 
     const filteredPayslips = useMemo(() => {
-        let result = payslips;
+        let result = localPayslips;
         if (searchText) {
             result = result.filter(p => p.employee?.full_name?.toLowerCase().includes(searchText.toLowerCase()));
         }
@@ -60,7 +66,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             });
         }
         return result;
-    }, [payslips, searchText, dateRange]);
+    }, [localPayslips, searchText, dateRange]);
 
     const totalFilteredNetSalary = useMemo(() => {
         return filteredPayslips.reduce((sum, p) => sum + (Number(p.net_salary) || 0), 0);
@@ -112,17 +118,24 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
 
     const handleSave = async (values: any) => {
         try {
-            if (editing) {
-                await api.put(`/hr/payslips/${editing.id}`, values);
-                message.success('Đã cập nhật phiếu lương');
-            } else {
-                await api.post('/hr/payslips', values);
-                message.success('Đã tạo phiếu lương');
+            const res = editing
+                ? await api.put(`/hr/payslips/${editing.id}`, values)
+                : await api.post('/hr/payslips', values);
+            const saved = res?.data;
+            if (saved && typeof saved === 'object') {
+                setLocalPayslips((prev) => mergePayslipFromServer(prev, saved, employees));
+                if (viewPayslip?.id === saved.id) {
+                    setViewPayslip((prev: any) => mergePayslipFromServer(prev ? [prev] : [], saved, employees)[0]);
+                }
+                if (payingPayslip?.id === saved.id) {
+                    setPayingPayslip((prev: any) => mergePayslipFromServer(prev ? [prev] : [], saved, employees)[0]);
+                }
             }
+            message.success(editing ? 'Đã cập nhật phiếu lương' : 'Đã tạo phiếu lương');
             setModal(false);
             form.resetFields();
             setEditing(null);
-            onRefresh();
+            await onRefresh();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu phiếu'); }
     };
 
@@ -167,10 +180,13 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
                 cash_account_id: payAccountId,
             });
             // Update payslip status
-            await api.put(`/hr/payslips/${payingPayslip.id}`, { is_paid: true, paid_date: new Date() });
+            const res = await api.put(`/hr/payslips/${payingPayslip.id}`, { is_paid: true, paid_date: new Date() });
+            if (res?.data && typeof res.data === 'object') {
+                setLocalPayslips((prev) => mergePayslipFromServer(prev, res.data, employees));
+            }
             message.success('Đã thanh toán và tạo phiếu chi!');
             setPayingPayslip(null);
-            onRefresh();
+            await onRefresh();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi thanh toán');
         } finally {
@@ -227,7 +243,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     return (
         <>
             <Space style={{ marginBottom: 16 }}>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); setModal(true); }}>
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); form.resetFields(); setModal(true); }}>
                     Tạo phiếu lương
                 </Button>
                 <Input.Search
@@ -254,8 +270,14 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
                 pagination={{ pageSize: 10, showSizeChanger: false }}
             />
 
-            {/* Create Modal */}
-            <Modal title="Tạo phiếu lương" open={modal} onCancel={() => setModal(false)} onOk={() => form.submit()} width={650}>
+            {/* Create / Edit Modal */}
+            <Modal
+                title={editing ? 'Cập nhật phiếu lương' : 'Tạo phiếu lương'}
+                open={modal}
+                onCancel={() => { setModal(false); setEditing(null); form.resetFields(); }}
+                onOk={() => form.submit()}
+                width={650}
+            >
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
                         <Select onChange={async (id) => {

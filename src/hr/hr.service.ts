@@ -22,6 +22,104 @@ import { AI_ASSISTANT_SERVICE, AiAssistantBridge } from '../common/extension-poi
 import { EmailService } from '../common/services/email.service';
 import { randomUUID } from 'crypto';
 
+const PAYSLIP_CALC_FIELDS: (keyof Payslip)[] = [
+    'employee_id',
+    'base_salary',
+    'standard_work_days',
+    'actual_work_days',
+    'allowance_meal',
+    'allowance_transport',
+    'allowance_phone',
+    'bonus',
+    'include_insurance',
+    'union_fee',
+    'tax_income',
+    'other_deductions',
+];
+
+const PAYSLIP_ZERO_IF_NULL_FIELDS: (keyof Payslip)[] = [
+    'base_salary',
+    'actual_work_days',
+    'allowance_meal',
+    'allowance_transport',
+    'allowance_phone',
+    'bonus',
+    'union_fee',
+    'tax_income',
+    'other_deductions',
+];
+
+/**
+ * Pure payslip calculation matching createPayslip rules so create & update share one formula.
+ */
+export function calculatePayslipTotals<T extends Partial<Payslip>>(
+    data: T,
+    calcType: AttendanceCalcType = AttendanceCalcType.DAILY,
+): T {
+    const result: any = { ...data };
+    for (const field of PAYSLIP_ZERO_IF_NULL_FIELDS) {
+        if (result[field] === null) result[field] = 0;
+    }
+    if (result.standard_work_days === null) result.standard_work_days = 26;
+
+    // Calculate derived values
+    const actual = Number(result.actual_work_days) || 0;
+    const standard = Number(result.standard_work_days) || 26;
+    const base = Number(result.base_salary) || 0;
+
+    if (calcType === AttendanceCalcType.HOURLY) {
+        // For hourly employees, actual_work_days represents total hours worked
+        // Formula: base_salary (hourly rate) * actual hours
+        result.actual_salary = Math.round((base * actual) / 1000) * 1000;
+    } else {
+        // For daily employees, actual_work_days represents days worked
+        // Formula: ROUND(base_salary / standard_work_days * actual_work_days, -3) = rounds to nearest 1000
+        // Using standard_work_days instead of fixed 25 for better accuracy
+        result.actual_salary = Math.round((base / standard * actual) / 1000) * 1000;
+    }
+
+    const meal = Number(result.allowance_meal) || 0;
+    const transport = Number(result.allowance_transport) || 0;
+    const phone = Number(result.allowance_phone) || 0;
+    const bonus = Number(result.bonus) || 0;
+
+    result.gross_income = result.actual_salary + meal + transport + phone + bonus;
+
+    // Insurance calculations
+    if (result.include_insurance !== false) {
+        const insuranceBase = calcType === AttendanceCalcType.HOURLY ? result.actual_salary : base;
+
+        // Company contributions (based on insuranceBase)
+        result.bhxh_company = Math.round(insuranceBase * 0.175);
+        result.bhyt_company = Math.round(insuranceBase * 0.03);
+        result.bhtn_company = Math.round(insuranceBase * 0.01);
+
+        // Employee contributions
+        result.bhxh_employee = Math.round(insuranceBase * 0.08);
+        result.bhyt_employee = Math.round(insuranceBase * 0.015);
+        result.bhtn_employee = Math.round(insuranceBase * 0.01);
+    } else {
+        result.bhxh_company = 0;
+        result.bhyt_company = 0;
+        result.bhtn_company = 0;
+        result.bhxh_employee = 0;
+        result.bhyt_employee = 0;
+        result.bhtn_employee = 0;
+    }
+
+    // Net salary
+    const totalDeductions =
+        Number(result.bhxh_employee) +
+        Number(result.bhyt_employee) +
+        Number(result.bhtn_employee) +
+        Number(result.union_fee || 0) +
+        Number(result.tax_income || 0) +
+        Number(result.other_deductions || 0);
+
+    result.net_salary = result.gross_income - totalDeductions;
+    return result;
+}
+
 @Injectable()
 export class HrService {
     private readonly logger = new Logger(HrService.name);
@@ -396,77 +494,20 @@ export class HrService {
         return this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
     }
 
+    private async resolvePayslipCalcType(employeeId?: number): Promise<AttendanceCalcType> {
+        if (!employeeId) return AttendanceCalcType.DAILY;
+        const employee = await this.employeeRepo.findOne({
+            where: { id: employeeId },
+            relations: ['work_shift']
+        });
+        return employee?.work_shift?.calc_type ?? AttendanceCalcType.DAILY;
+    }
+
     async createPayslip(data: Partial<Payslip>) {
         if (data.id != null) await this.assertPayslipEditable(data.id);
-        // Fetch employee to check work shift type
-        let calcType = AttendanceCalcType.DAILY;
-        if (data.employee_id) {
-            const employee = await this.employeeRepo.findOne({
-                where: { id: data.employee_id },
-                relations: ['work_shift']
-            });
-            if (employee && employee.work_shift) {
-                calcType = employee.work_shift.calc_type;
-            }
-        }
-
-        // Calculate derived values
-        const actual = Number(data.actual_work_days) || 0;
-        const standard = Number(data.standard_work_days) || 26;
-        const base = Number(data.base_salary) || 0;
-
-        if (calcType === AttendanceCalcType.HOURLY) {
-            // For hourly employees, actual_work_days represents total hours worked
-            // Formula: base_salary (hourly rate) * actual hours
-            data.actual_salary = Math.round((base * actual) / 1000) * 1000;
-        } else {
-            // For daily employees, actual_work_days represents days worked
-            // Formula: ROUND(base_salary / standard_work_days * actual_work_days, -3) = rounds to nearest 1000
-            // Using standard_work_days instead of fixed 25 for better accuracy
-            data.actual_salary = Math.round((base / standard * actual) / 1000) * 1000;
-        }
-
-        const meal = Number(data.allowance_meal) || 0;
-        const transport = Number(data.allowance_transport) || 0;
-        const phone = Number(data.allowance_phone) || 0;
-        const bonus = Number(data.bonus) || 0;
-
-        data.gross_income = data.actual_salary + meal + transport + phone + bonus;
-
-        // Insurance calculations
-        if (data.include_insurance !== false) {
-            const insuranceBase = calcType === AttendanceCalcType.HOURLY ? data.actual_salary : base;
-
-            // Company contributions (based on insuranceBase)
-            data.bhxh_company = Math.round(insuranceBase * 0.175);
-            data.bhyt_company = Math.round(insuranceBase * 0.03);
-            data.bhtn_company = Math.round(insuranceBase * 0.01);
-
-            // Employee contributions
-            data.bhxh_employee = Math.round(insuranceBase * 0.08);
-            data.bhyt_employee = Math.round(insuranceBase * 0.015);
-            data.bhtn_employee = Math.round(insuranceBase * 0.01);
-        } else {
-            data.bhxh_company = 0;
-            data.bhyt_company = 0;
-            data.bhtn_company = 0;
-            data.bhxh_employee = 0;
-            data.bhyt_employee = 0;
-            data.bhtn_employee = 0;
-        }
-
-        // Net salary
-        const totalDeductions =
-            Number(data.bhxh_employee) +
-            Number(data.bhyt_employee) +
-            Number(data.bhtn_employee) +
-            Number(data.union_fee || 0) +
-            Number(data.tax_income || 0) +
-            Number(data.other_deductions || 0);
-
-        data.net_salary = data.gross_income - totalDeductions;
-
-        const payslip = this.payslipRepo.create(data);
+        const calcType = await this.resolvePayslipCalcType(data.employee_id);
+        const calculated = calculatePayslipTotals(data, calcType);
+        const payslip = this.payslipRepo.create(calculated);
         return this.payslipRepo.save(payslip);
     }
 
@@ -479,10 +520,24 @@ export class HrService {
     async updatePayslip(id: number, data: Partial<Payslip>) {
         const existing = await this.assertPayslipEditable(id);
         if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
-        // Recalculate if salary data changed
-        if (data.base_salary || data.actual_work_days) {
-            const merged = { ...existing, ...data };
-            return this.createPayslip({ ...merged, id });
+        // Recalculate whenever any salary, attendance, allowance, bonus, insurance, or deduction field is provided (including 0)
+        const shouldRecalculate = PAYSLIP_CALC_FIELDS.some((field) => data[field] !== undefined);
+        if (shouldRecalculate) {
+            const definedUpdates = Object.fromEntries(
+                Object.entries(data).filter(([, value]) => value !== undefined),
+            ) as Partial<Payslip>;
+            const merged: Partial<Payslip> = { ...existing, ...definedUpdates, id };
+            if (
+                definedUpdates.employee_id !== undefined &&
+                definedUpdates.employee_id !== existing.employee_id &&
+                definedUpdates.employee === undefined
+            ) {
+                delete merged.employee;
+            }
+            const calcType = await this.resolvePayslipCalcType(merged.employee_id);
+            const calculated = calculatePayslipTotals(merged, calcType);
+            const payslip = this.payslipRepo.create(calculated);
+            return this.payslipRepo.save(payslip);
         }
         await this.payslipRepo.update(id, data);
         return this.payslipRepo.findOne({ where: { id }, relations: ['employee'] });

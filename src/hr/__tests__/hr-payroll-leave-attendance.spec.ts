@@ -411,22 +411,121 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       expect(updated.net_salary).toBe(13000000);
     });
 
-    // BUG: updatePayslip checks `if (data.base_salary || data.actual_work_days)` so passing 0 skips recalculation
-    it.skip('BUG: recalculates payslip when actual_work_days is updated to 0', async () => {
-      const existing = {
+    it('recalculates payslip when actual_work_days is updated to 0 (DAILY & HOURLY)', async () => {
+      const existingDaily = {
         id: 9,
         employee_id: 1,
         base_salary: 10000000,
         standard_work_days: 26,
         actual_work_days: 20,
-        include_insurance: false,
+        allowance_meal: 500000,
+        bonus: 200000,
+        include_insurance: true,
         is_paid: false,
       };
-      mockPayslipRepo.findOne.mockResolvedValue(existing);
+      mockPayslipRepo.findOne.mockResolvedValueOnce(existingDaily);
+      mockEmployeeRepo.findOne.mockResolvedValueOnce({ id: 1, work_shift: { calc_type: AttendanceCalcType.DAILY } });
 
-      const updated = await service.updatePayslip(9, { actual_work_days: 0 });
-      expect(updated.actual_salary).toBe(0);
-      expect(updated.net_salary).toBe(0);
+      const updatedDaily = await service.updatePayslip(9, { actual_work_days: 0 });
+      expect(updatedDaily.actual_salary).toBe(0);
+      expect(updatedDaily.gross_income).toBe(700000);
+      // DAILY insurance is still based on base_salary (10,000,000 * 10.5% = 1,050,000)
+      expect(updatedDaily.bhxh_employee).toBe(800000);
+      expect(updatedDaily.net_salary).toBe(700000 - 1050000);
+
+      const existingHourly = {
+        id: 10,
+        employee_id: 2,
+        base_salary: 50000,
+        standard_work_days: 26,
+        actual_work_days: 100,
+        bonus: 300000,
+        include_insurance: true,
+        is_paid: false,
+      };
+      mockPayslipRepo.findOne.mockResolvedValueOnce(existingHourly);
+      mockEmployeeRepo.findOne.mockResolvedValueOnce({ id: 2, work_shift: { calc_type: AttendanceCalcType.HOURLY } });
+
+      const updatedHourly = await service.updatePayslip(10, { actual_work_days: 0 });
+      expect(updatedHourly.actual_salary).toBe(0);
+      expect(updatedHourly.gross_income).toBe(300000);
+      expect(updatedHourly.bhxh_employee).toBe(0);
+      expect(updatedHourly.net_salary).toBe(300000);
+    });
+
+    it('recalculates gross_income and net_salary when allowances change', async () => {
+      const existing = {
+        id: 11,
+        employee_id: 1,
+        base_salary: 10000000,
+        standard_work_days: 26,
+        actual_work_days: 26,
+        allowance_meal: 500000,
+        allowance_transport: 200000,
+        allowance_phone: 100000,
+        bonus: 0,
+        include_insurance: false,
+        union_fee: 100000,
+        is_paid: false,
+      };
+      mockPayslipRepo.findOne.mockResolvedValueOnce(existing);
+      mockEmployeeRepo.findOne.mockResolvedValueOnce({ id: 1, work_shift: null });
+
+      const updated = await service.updatePayslip(11, {
+        allowance_meal: 800000,
+        allowance_transport: 400000,
+      });
+      expect(updated.actual_salary).toBe(10000000);
+      expect(updated.gross_income).toBe(11300000);
+      expect(updated.net_salary).toBe(11200000);
+    });
+
+    it('recalculates gross_income and net_salary when bonus is reset to 0 or deductions change', async () => {
+      const existing = {
+        id: 12,
+        employee_id: 1,
+        base_salary: 10000000,
+        standard_work_days: 26,
+        actual_work_days: 26,
+        allowance_meal: 500000,
+        bonus: 1500000,
+        include_insurance: false,
+        union_fee: 100000,
+        tax_income: 300000,
+        other_deductions: 50000,
+        is_paid: false,
+      };
+      mockPayslipRepo.findOne.mockResolvedValueOnce(existing);
+      mockEmployeeRepo.findOne.mockResolvedValueOnce({ id: 1, work_shift: null });
+
+      const resetBonus = await service.updatePayslip(12, { bonus: 0 });
+      expect(resetBonus.gross_income).toBe(10500000);
+      expect(resetBonus.net_salary).toBe(10050000);
+
+      mockPayslipRepo.findOne.mockResolvedValueOnce({ ...existing, bonus: 0 });
+      mockEmployeeRepo.findOne.mockResolvedValueOnce({ id: 1, work_shift: null });
+
+      const zeroDeductions = await service.updatePayslip(12, {
+        union_fee: 0,
+        tax_income: 0,
+        other_deductions: 0,
+      });
+      expect(zeroDeductions.net_salary).toBe(10500000);
+    });
+
+    it('keeps paid payslip locked when updating allowances, bonus, or work days', async () => {
+      mockPayslipRepo.findOne.mockResolvedValue({
+        id: 13,
+        employee_id: 1,
+        base_salary: 10000000,
+        is_paid: true,
+      });
+
+      await expect(service.updatePayslip(13, { allowance_meal: 900000 })).rejects.toThrow(ConflictException);
+      await expect(service.updatePayslip(13, { bonus: 0 })).rejects.toThrow(ConflictException);
+      await expect(service.updatePayslip(13, { actual_work_days: 0 })).rejects.toThrow(ConflictException);
+      expect(mockPayslipRepo.save).not.toHaveBeenCalled();
+      expect(mockPayslipRepo.update).not.toHaveBeenCalled();
     });
 
     it('findPayslips & findOnePayslip query repository with filters', async () => {
