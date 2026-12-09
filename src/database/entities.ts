@@ -51,6 +51,8 @@ import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
 import { PurchaseReturn } from '../inventory/entities/purchase-return.entity';
 import { PurchaseReturnItem } from '../inventory/entities/purchase-return-item.entity';
+import { CostFormulaDefinition } from '../inventory/cost-formula/entities/cost-formula-definition.entity';
+import { CostFormulaVersion } from '../inventory/cost-formula/entities/cost-formula-version.entity';
 
 import { ProductionOrder } from '../production/entities/production-order.entity';
 import { ProductionConsumption } from '../production/entities/production-consumption.entity';
@@ -175,6 +177,7 @@ export const CORE_ENTITIES = [
   StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
   PurchaseReturn, PurchaseReturnItem,
+  CostFormulaDefinition, CostFormulaVersion,
   ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
   Transaction, TransactionCategory, CashAccount, AccountingPeriod, AccountingPeriodReconciliation,

@@ -37,6 +37,11 @@ import { WarehousesController } from './warehouses.controller';
 import { InventoryVouchersService } from './inventory-vouchers.service';
 import { InventoryVouchersController } from './inventory-vouchers.controller';
 import { AuthModule } from '../auth/auth.module';
+import { Category } from '../categories/category.entity';
+import { CostFormulaDefinition } from './cost-formula/entities/cost-formula-definition.entity';
+import { CostFormulaVersion } from './cost-formula/entities/cost-formula-version.entity';
+import { CostFormulasService } from './cost-formula/cost-formulas.service';
+import { CostFormulasController } from './cost-formula/cost-formulas.controller';
 
 @Module({
   imports: [
@@ -66,6 +71,9 @@ import { AuthModule } from '../auth/auth.module';
       Warehouse,
       InventoryVoucher,
       InventoryVoucherItem,
+      Category,
+      CostFormulaDefinition,
+      CostFormulaVersion,
     ]),
     ProductsModule, // <--- Register ProductsModule
     AuthModule,
@@ -80,6 +88,7 @@ import { AuthModule } from '../auth/auth.module';
     PurchaseReturnsController,
     WarehousesController,
     InventoryVouchersController,
+    CostFormulasController,
   ],
   providers: [
     InventoryService,
@@ -87,6 +96,7 @@ import { AuthModule } from '../auth/auth.module';
     PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
+    CostFormulasService,
   ],
   exports: [
     InventoryService,
@@ -94,6 +104,7 @@ import { AuthModule } from '../auth/auth.module';
     PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
+    CostFormulasService,
   ],
 })
 export class InventoryModule { }
