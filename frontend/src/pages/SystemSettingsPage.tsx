@@ -12,7 +12,7 @@ import {
     QrcodeOutlined, BgColorsOutlined, CheckCircleOutlined, ReloadOutlined, 
     SafetyCertificateOutlined, EyeOutlined, ProjectOutlined, DollarOutlined,
     GlobalOutlined, BankOutlined, PhoneOutlined, PictureOutlined, CarOutlined, ThunderboltOutlined,
-    SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined, WarningOutlined
+    SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined, WarningOutlined, CalculatorOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
 import { getVietQRBankCode } from '../utils/vietqr';
@@ -25,6 +25,7 @@ import { ZnsConfigTab } from '../components/settings/ZnsConfigTab';
 import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
+import CostFormulaSettingsTab from '../components/settings/cost-formula/CostFormulaSettingsTab';
 import { generateShippingWebhookToken, shippingWebhookTokenError, shippingWebhookTokenPayload, shippingWebhookTokenStatus } from '../utils/shippingWebhookToken';
 import { usePermission } from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
@@ -61,6 +62,14 @@ const SystemSettingsPage: React.FC = () => {
         entitlementsLoading,
         isEnabled,
     });
+    const costFormulaPerm = usePermission('COST_FORMULA');
+    const showCostFormulaTab =
+        canRenderSystemSettingsPackageTab({
+            pkg: PackageKey.INVENTORY,
+            entitlementsLoading,
+            isEnabled,
+        }) &&
+        (costFormulaPerm.canView || costFormulaPerm.canCreate || costFormulaPerm.canUpdate);
     const [aiSettingsProbe, setAiSettingsProbe] = useState<AiAdminSettings | null>(null);
     const [aiSettingsAvailable, setAiSettingsAvailable] = useState<boolean>(false);
 
@@ -98,6 +107,12 @@ const SystemSettingsPage: React.FC = () => {
             setActiveTab('company');
         }
     }, [showAiSettingsTab, activeTab]);
+
+    useEffect(() => {
+        if (requestedTab === 'cost_formula' && showCostFormulaTab) {
+            setActiveTab('cost_formula');
+        }
+    }, [requestedTab, showCostFormulaTab]);
 
     return (
         <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 40 }}>
@@ -250,6 +265,20 @@ const SystemSettingsPage: React.FC = () => {
                             ),
                             children: <div style={{ padding: '24px 32px' }}><OperationsConfigTab /></div>
                         },
+                        ...(showCostFormulaTab
+                            ? [
+                                {
+                                    key: 'cost_formula',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <CalculatorOutlined style={{ fontSize: 16 }} />
+                                            <span>Công thức giá vốn</span>
+                                        </div>
+                                    ),
+                                    children: <div style={{ padding: '24px 32px' }}><CostFormulaSettingsTab /></div>
+                                },
+                            ]
+                            : []),
                         ...(showChatbotConfigTab
                             ? [
                                 {

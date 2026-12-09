@@ -76,6 +76,15 @@ import {
   runWithNegativeStockOverride,
 } from './inventory-policy.service';
 import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
+import { SupplierMaterial } from '../suppliers/supplier-material.entity';
+import { CostFormulasService } from './cost-formula/cost-formulas.service';
+import {
+  allocateShippingFee,
+  computeGoodStockBefore,
+  EvaluatedItemCostResult,
+  evaluateVersionForItem,
+  recordCostOnStockHistory,
+} from './cost-formula/cost-formula-apply.helper';
 
 class GoodsIssueContextChanged extends Error {}
 
@@ -117,6 +126,7 @@ export class InventoryService {
     @Optional() private systemService?: SystemService,
     @Optional() private warehousesService?: WarehousesService,
     @Optional() private inventoryPolicyService?: InventoryPolicyService,
+    @Optional() private costFormulasService?: CostFormulasService,
   ) { }
 
   runWithNegativeStockPolicy<T>(allowNegative: boolean, fn: () => Promise<T>): Promise<T> {
@@ -962,6 +972,9 @@ export class InventoryService {
     const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
     const poItemRepo = manager ? manager.getRepository(PurchaseOrderItem) : this.poItemRepo;
     const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
+    const materialRepo = manager ? manager.getRepository(Material) : this.materialRepo;
+    const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+    const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
     const supplierRepo = manager ? manager.getRepository(Supplier) : this.supplierRepo;
 
     if (manager) {
@@ -1071,10 +1084,111 @@ export class InventoryService {
 
     // 1. Loop items and import to stock
     let totalValue = 0;
+    const formulaAtTime = new Date();
+    const poItemByReceiptItem = new Map<GoodsReceiptItem, PurchaseOrderItem | null>();
 
     for (const item of sortedItems) {
+      let poItem: PurchaseOrderItem | null = null;
+      if (receipt.po_id && item.po_item_id) {
+        poItem =
+          (receipt.purchase_order?.items || []).find((pi) => pi.id === item.po_item_id) ??
+          (await poItemRepo.findOne({ where: { id: item.po_item_id } })) ??
+          null;
+      }
+      poItemByReceiptItem.set(item, poItem);
+    }
+
+    const allocatedShipping = this.costFormulasService
+      ? allocateShippingFee(
+          Number(receipt.shipping_fee || 0),
+          sortedItems.map((it) => {
+            const poIt = poItemByReceiptItem.get(it);
+            const unitPrice = poIt
+              ? Number(poIt.unit_price || 0)
+              : Number(it.return_snapshot?.unit_price || 0);
+            const qty = Number(it.quantity || 0);
+            return { value: qty * unitPrice, quantity: qty };
+          }),
+        )
+      : [];
+
+    for (let idx = 0; idx < sortedItems.length; idx += 1) {
+      const item = sortedItems[idx];
+      const poItem = poItemByReceiptItem.get(item) ?? null;
+
       if (item.material_id) {
-        await this.adjustStock(
+        let evaluatedCost: EvaluatedItemCostResult | null = null;
+        if (this.costFormulasService) {
+          const material = await materialRepo.findOne({ where: { id: item.material_id } });
+          if (material) {
+            const categoryId = await this.costFormulasService.resolveCategoryIdForItem(material as any, manager);
+            const version = await this.costFormulasService.resolveEffectiveVersion(
+              'MATERIAL_PURCHASE',
+              categoryId,
+              formulaAtTime,
+              manager,
+            );
+            if (version) {
+              const { rawStockBefore, stockBefore } = await computeGoodStockBefore(
+                stockRepo,
+                'MATERIAL',
+                item.material_id,
+              );
+              let preferredSupplierPrice = 0;
+              if (manager && typeof manager.getRepository === 'function') {
+                try {
+                  const smRepo = manager.getRepository(SupplierMaterial);
+                  if (smRepo && typeof smRepo.findOne === 'function') {
+                    const pref = await smRepo.findOne({
+                      where: { material_id: item.material_id, is_preferred: true },
+                      order: { updated_at: 'DESC' },
+                    });
+                    if (pref) preferredSupplierPrice = Number(pref.price || 0);
+                  }
+                } catch {
+                  preferredSupplierPrice = 0;
+                }
+              }
+              const unitPrice = poItem
+                ? Number(poItem.unit_price || 0)
+                : Number(item.return_snapshot?.unit_price || 0);
+              const receiptQty = Number(item.quantity || 0);
+              const currentCost =
+                Number(material.cost_price) || Number(material.cost_per_unit) || 0;
+              const conversionFactor =
+                Number(material.conversion_factor) > 0 ? Number(material.conversion_factor) : 1;
+              const vatRate = Number(
+                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
+              );
+              const shippingFeeTotal = Number(receipt.shipping_fee || 0);
+              const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const unitCost =
+                unitPrice / conversionFactor +
+                (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
+
+              evaluatedCost = evaluateVersionForItem({
+                version,
+                scope: 'MATERIAL_PURCHASE',
+                itemCode: material.code || `NPL#${item.material_id}`,
+                vars: {
+                  unit_price: unitPrice,
+                  receipt_qty: receiptQty,
+                  stock_before: stockBefore,
+                  current_cost: currentCost,
+                  shipping_fee_total: shippingFeeTotal,
+                  shipping_fee_allocated: shippingFeeAllocated,
+                  vat_rate: vatRate,
+                  conversion_factor: conversionFactor,
+                  preferred_supplier_price: preferredSupplierPrice,
+                },
+                rawStockBefore,
+                unitCost,
+              });
+            }
+          }
+        }
+
+        const history = await this.adjustStock(
           'IMPORT',
           'MATERIAL',
           item.material_id,
@@ -1085,13 +1199,94 @@ export class InventoryService {
           updated_by,
           manager,
         );
+        if (evaluatedCost) {
+          await materialRepo.update(item.material_id, { cost_price: evaluatedCost.costAfter });
+          await recordCostOnStockHistory(historyRepo, history, evaluatedCost);
+        }
       } else if (item.product_id) {
         let targetWarehouse = warehouseCode === 'KHO_NPL' ? 'KHO_TP' : warehouseCode;
         if (receipt.purchase_order?.type === 'OUTSOURCING' && !item.po_item_id) {
           targetWarehouse = 'KHO_BTP';
         }
 
-        await this.adjustStock(
+        let evaluatedCost: EvaluatedItemCostResult | null = null;
+        let product: Product | null = null;
+        if (
+          this.costFormulasService &&
+          receipt.purchase_order?.type === POType.OUTSOURCING
+        ) {
+          product = await productRepo.findOne({ where: { id: item.product_id } });
+          if (product) {
+            const categoryId = await this.costFormulasService.resolveCategoryIdForItem(product, manager);
+            const version = await this.costFormulasService.resolveEffectiveVersion(
+              'PRODUCT_OUTSOURCING',
+              categoryId,
+              formulaAtTime,
+              manager,
+            );
+            if (version) {
+              const { rawStockBefore, stockBefore } = await computeGoodStockBefore(
+                stockRepo,
+                'PRODUCT',
+                item.product_id,
+              );
+              let bomCost = 0;
+              let routingCost = 0;
+              let logisticsCost = 0;
+              let btpCost = 0;
+              if (
+                product.sku &&
+                typeof this.productsService?.calculateCostPrice === 'function'
+              ) {
+                try {
+                  const calc = await this.productsService.calculateCostPrice(product.sku, false);
+                  bomCost = Number(calc?.breakdowns?.boms ?? 0);
+                  routingCost = Number(calc?.breakdowns?.routings ?? 0);
+                  logisticsCost = Number(calc?.breakdowns?.logistics ?? 0);
+                  btpCost = Number(calc?.breakdowns?.btp ?? calc?.breakdowns?.components ?? 0);
+                } catch {
+                  // Fallback to 0 when product cost breakdown is unavailable
+                }
+              }
+              const unitPrice = poItem
+                ? Number(poItem.unit_price || 0)
+                : Number(item.return_snapshot?.unit_price || 0);
+              const receiptQty = Number(item.quantity || 0);
+              const currentCost = Number(product.cost_price || 0);
+              const vatRate = Number(
+                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
+              );
+              const shippingFeeTotal = Number(receipt.shipping_fee || 0);
+              const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const unitCost =
+                unitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
+
+              evaluatedCost = evaluateVersionForItem({
+                version,
+                scope: 'PRODUCT_OUTSOURCING',
+                itemCode: product.sku || `SP#${item.product_id}`,
+                vars: {
+                  unit_price: unitPrice,
+                  receipt_qty: receiptQty,
+                  stock_before: stockBefore,
+                  current_cost: currentCost,
+                  shipping_fee_total: shippingFeeTotal,
+                  shipping_fee_allocated: shippingFeeAllocated,
+                  vat_rate: vatRate,
+                  conversion_factor: 1,
+                  bom_cost: bomCost,
+                  routing_cost: routingCost,
+                  logistics_cost: logisticsCost,
+                  btp_cost: btpCost,
+                },
+                rawStockBefore,
+                unitCost,
+              });
+            }
+          }
+        }
+
+        const history = await this.adjustStock(
           'IMPORT',
           'PRODUCT',
           item.product_id,
@@ -1102,12 +1297,16 @@ export class InventoryService {
           updated_by,
           manager,
         );
+        if (evaluatedCost) {
+          await productRepo.update(item.product_id, { cost_price: evaluatedCost.costAfter });
+          await recordCostOnStockHistory(historyRepo, history, evaluatedCost);
+        }
 
         // [MỚI] Tự động trừ Tồn kho NPL của NCC dựa trên Định mức (BOM)
         if (receipt.purchase_order && receipt.purchase_order.supplier_id) {
-          const product = await productRepo.findOne({ where: { id: item.product_id } });
-          if (product) {
-            const boms = await this.productsService.getProductBOM(product.sku);
+          const prodForBom = product ?? (await productRepo.findOne({ where: { id: item.product_id } }));
+          if (prodForBom) {
+            const boms = await this.productsService.getProductBOM(prodForBom.sku);
             const sortedBoms = [...(boms || [])].sort(
               (a, b) => Number(a.material_id || 0) - Number(b.material_id || 0),
             );
@@ -1120,7 +1319,7 @@ export class InventoryService {
                   -qtyConsumed,
                   SupplierTransactionType.CONSUME_NPL,
                   receipt.code,
-                  `Khấu trừ NPL sản xuất ${product.sku} (SL: ${item.quantity})`,
+                  `Khấu trừ NPL sản xuất ${prodForBom.sku} (SL: ${item.quantity})`,
                   manager,
                 );
               }
@@ -1130,19 +1329,16 @@ export class InventoryService {
       }
 
       // Calculate Debt: Find PO Price & snapshot giá trả hàng
-      if (receipt.po_id && item.po_item_id) {
-        const poItem = await poItemRepo.findOne({ where: { id: item.po_item_id } });
-        if (poItem) {
-          item.return_snapshot = {
-            unit_price: Number(poItem.unit_price),
-            vat_rate: Number(receipt.purchase_order?.vat_rate || 0),
-            product_id: item.product_id || null,
-          };
-          if (typeof receiptItemRepo?.save === 'function') {
-            await receiptItemRepo.save(item);
-          }
-          totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
+      if (receipt.po_id && item.po_item_id && poItem) {
+        item.return_snapshot = {
+          unit_price: Number(poItem.unit_price),
+          vat_rate: Number(receipt.purchase_order?.vat_rate || 0),
+          product_id: item.product_id || null,
+        };
+        if (typeof receiptItemRepo?.save === 'function') {
+          await receiptItemRepo.save(item);
         }
+        totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
       }
     }
 
