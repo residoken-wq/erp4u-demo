@@ -805,7 +805,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Ghi lượng chênh lệch và kiểm tra lại',
                 description: 'Chọn “Mã hàng”, nhập “Số lượng” chênh lệch và ghi “Mã tham chiếu” như DC-TEST-01 nếu có. Ví dụ tồn 20 và đếm thực tế 18 thì xuất 2. Chọn “Xác nhận” và đối chiếu “Tồn sau” trong “Nhật Ký GD”.',
-                warning: 'Kiểm tra số lượng trước khi xuất điều chỉnh. Backend hiện cho phép tồn âm.',
+                warning: 'Số lượng nhập vào phải lớn hơn 0. Mặc định hệ thống chặn xuất vượt tồn; chỉ khi bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống mới cho phép tồn âm.',
             },
         ],
     },
