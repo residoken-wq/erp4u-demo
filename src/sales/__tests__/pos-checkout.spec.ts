@@ -96,6 +96,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
     mockSystemService = {
       getValue: jest.fn(async (key: string) => {
+        if (key === 'POS_SHIFT_REQUIRED') return 'false';
         if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'false';
         if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
         return null;
@@ -271,6 +272,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
     it('throws 400 and prevents checkout when stock is insufficient and ALLOW_NEGATIVE_STOCK_POS=false', async () => {
       mockInventoryService.getStockQuantity.mockResolvedValueOnce(2); // only 2 in stock
       mockSystemService.getValue.mockImplementation(async (key: string) => {
+        if (key === 'POS_SHIFT_REQUIRED') return 'false';
         if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'false';
         if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
         return null;
@@ -290,6 +292,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
     it('allows checkout when ALLOW_NEGATIVE_STOCK_POS=true even if stock is insufficient', async () => {
       mockInventoryService.getStockQuantity.mockResolvedValueOnce(2);
       mockSystemService.getValue.mockImplementation(async (key: string) => {
+        if (key === 'POS_SHIFT_REQUIRED') return 'false';
         if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'true';
         if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
         return null;

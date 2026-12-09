@@ -21,6 +21,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'PRODUCT', name: 'Quản lý Sản phẩm', group: 'Nghiệp vụ' },
   { code: 'SALES', name: 'Bán hàng (Sales/CRM)', group: 'Nghiệp vụ' },
   { code: 'SALES_RETURN_APPROVE', name: 'Duyệt phiếu trả hàng (Quản lý bán hàng)', group: 'Nghiệp vụ' },
+  { code: 'POS_SHIFT', name: 'Ca thu ngân POS', group: 'Nghiệp vụ' },
   { code: 'PROJECTS', name: 'Dự án', group: 'Nghiệp vụ' },
   { code: 'MARKETING', name: 'Marketing & Kênh bán (Social/TikTok)', group: 'Nghiệp vụ' },
   { code: 'INVENTORY', name: 'Kho & Tồn kho', group: 'Nghiệp vụ' },
