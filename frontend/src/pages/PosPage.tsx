@@ -1,7 +1,7 @@
 import usePendingActions from '../hooks/usePendingActions';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space } from 'antd';
-import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined } from '@ant-design/icons';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip } from 'antd';
+import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined, ClockCircleOutlined, ShopOutlined, SwapOutlined, HistoryOutlined, LockOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -13,6 +13,18 @@ import CreateSalesReturnModal from '../components/sales/CreateSalesReturnModal';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
+import OpenPosShiftModal from '../components/sales/OpenPosShiftModal';
+import PosShiftCashMovementModal from '../components/sales/PosShiftCashMovementModal';
+import ClosePosShiftModal from '../components/sales/ClosePosShiftModal';
+import PosShiftHistoryDrawer from '../components/sales/PosShiftHistoryDrawer';
+import { formatCurrencyVND } from '../utils/alertsHelper';
+import {
+    CurrentPosShiftResponse,
+    PosShiftRecord,
+    getPosCheckoutShiftBlockReason,
+    isPosShiftCheckoutError,
+    isShiftFromPreviousDay,
+} from '../utils/posShiftHelpers';
 
 const { Header, Content } = Layout;
 const { Title, Text } = Typography;
@@ -58,11 +70,53 @@ const PosPage: React.FC = () => {
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
     const { canCreate: canCreateSales } = usePermission('SALES');
+    const {
+        canView: canViewShift,
+        canCreate: canCreateShift,
+        canUpdate: canUpdateShift,
+        canDelete: canDeleteShift,
+    } = usePermission('POS_SHIFT');
+    const [posShiftRequired, setPosShiftRequired] = useState<boolean>(true);
+    const [currentShift, setCurrentShift] = useState<PosShiftRecord | null>(null);
+    const [shiftLoading, setShiftLoading] = useState<boolean>(false);
+    const [openShiftModalVisible, setOpenShiftModalVisible] = useState<boolean>(false);
+    const [cashMovementModalVisible, setCashMovementModalVisible] = useState<boolean>(false);
+    const [reportShiftModalOpen, setReportShiftModalOpen] = useState<boolean>(false);
+    const [reportShiftTarget, setReportShiftTarget] = useState<PosShiftRecord | null>(null);
+    const [historyDrawerVisible, setHistoryDrawerVisible] = useState<boolean>(false);
+    const [historyRefreshKey, setHistoryRefreshKey] = useState<number>(0);
     const [posReturnPickerOpen, setPosReturnPickerOpen] = useState(false);
     const [posOrders, setPosOrders] = useState<any[]>([]);
     const [posOrdersLoading, setPosOrdersLoading] = useState(false);
     const [posOrderSearch, setPosOrderSearch] = useState('');
     const [selectedPosOrderForReturn, setSelectedPosOrderForReturn] = useState<any>(null);
+
+    const currentUserId = useMemo(() => {
+        try {
+            const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('user') : null;
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return Number(parsed?.id ?? parsed?.userId) || null;
+        } catch {
+            return null;
+        }
+    }, []);
+
+    const fetchCurrentShift = useCallback(async () => {
+        if (!canViewShift) {
+            setCurrentShift(null);
+            return;
+        }
+        setShiftLoading(true);
+        try {
+            const res = await api.get<CurrentPosShiftResponse>('/sales/pos/shifts/current');
+            setCurrentShift(res.data?.shift ?? null);
+        } catch {
+            setCurrentShift(null);
+        } finally {
+            setShiftLoading(false);
+        }
+    }, [canViewShift]);
 
     const openPosReturnPicker = async () => {
         setPosReturnPickerOpen(true);
@@ -83,11 +137,12 @@ const PosPage: React.FC = () => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const [resProd, resCust, resCompany, resAllowNegative, resAccounts] = await Promise.allSettled([
+                const [resProd, resCust, resCompany, resAllowNegative, resShiftReq, resAccounts] = await Promise.allSettled([
                     api.get('/products'),
                     api.get('/customers'),
                     api.get('/system/company'),
                     api.get('/system/config/ALLOW_NEGATIVE_STOCK_POS'),
+                    api.get('/system/config/POS_SHIFT_REQUIRED'),
                     api.get('/lookups/cash-accounts'),
                 ]);
                 if (resProd.status === 'fulfilled') setProducts(resProd.value.data || []);
@@ -95,6 +150,12 @@ const PosPage: React.FC = () => {
                 if (resCompany.status === 'fulfilled') setCompanyConfig(resCompany.value.data || null);
                 if (resAllowNegative.status === 'fulfilled') {
                     setAllowNegativeStock(resAllowNegative.value.data?.value === 'true');
+                }
+                if (resShiftReq.status === 'fulfilled') {
+                    const rawVal = String(resShiftReq.value.data?.value ?? '').trim().toLowerCase();
+                    if (rawVal === 'false' || rawVal === '0' || rawVal === 'no' || rawVal === 'off') {
+                        setPosShiftRequired(false);
+                    }
                 }
                 if (resAccounts.status === 'fulfilled') {
                     const list = Array.isArray(resAccounts.value.data) ? resAccounts.value.data : [];
@@ -109,6 +170,10 @@ const PosPage: React.FC = () => {
         };
         fetchData();
     }, []);
+
+    useEffect(() => {
+        fetchCurrentShift();
+    }, [fetchCurrentShift]);
 
     // Helper: Add to Cart
     const addToCart = (product: Product) => {
@@ -213,6 +278,7 @@ const PosPage: React.FC = () => {
         ],
         billing_address: 'Tại quầy',
         notes: 'Đơn bán lẻ POS',
+        ...(currentShift?.id ? { pos_shift_id: currentShift.id } : {}),
     };
     const checkoutSignature = JSON.stringify(checkoutPayload);
     useEffect(() => {
@@ -254,17 +320,166 @@ const PosPage: React.FC = () => {
                 setPrintModalVisible(true);
             }
         } catch (error: any) {
-            const errMsg = error?.response?.data?.message || error?.message || 'Lỗi thanh toán';
+            const status = error?.response?.status;
+            const rawMsg = error?.response?.data?.message || error?.message || 'Lỗi thanh toán';
+            const errMsg = Array.isArray(rawMsg) ? rawMsg.join(', ') : String(rawMsg);
             message.error(`Thanh toán thất bại: ${errMsg}`);
+            if (isPosShiftCheckoutError(status, errMsg)) {
+                fetchCurrentShift();
+            }
         } finally {
             finish('checkout');
         }
     };
     const totalQty = cart.reduce((acc, item) => acc + item.qty, 0);
 
+    const checkoutShiftBlockReason = getPosCheckoutShiftBlockReason({
+        currentShift,
+        shiftLoading,
+        canViewShift,
+        shiftRequired: posShiftRequired,
+    });
+    const previousDayShift = isShiftFromPreviousDay(currentShift);
+
+    const openShiftReportModal = (shift: PosShiftRecord) => {
+        setReportShiftTarget(shift);
+        setReportShiftModalOpen(true);
+    };
+
+    const renderShiftStatusBar = () => (
+        <div style={{ marginBottom: isMobile ? 8 : 12 }}>
+            {!canViewShift ? (
+                <Alert
+                    type="info"
+                    showIcon
+                    message="Bạn chưa có quyền xem thông tin ca thu ngân (POS_SHIFT:view)."
+                />
+            ) : currentShift ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div
+                        style={{
+                            background: '#fff',
+                            border: '1px solid #d9d9d9',
+                            borderRadius: 8,
+                            padding: isMobile ? '8px 10px' : '10px 14px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                        }}
+                    >
+                        <Space wrap size={isMobile ? 6 : 12}>
+                            <Tag color="green" icon={<ClockCircleOutlined />} style={{ marginRight: 0 }}>
+                                Đang mở ca
+                            </Tag>
+                            <Text strong>{currentShift.shift_code}</Text>
+                            <Text type="secondary">
+                                <ShopOutlined style={{ marginRight: 4 }} />
+                                Quầy: <Text strong>{currentShift.register_code}</Text>
+                            </Text>
+                            <Text type="secondary">
+                                Mở lúc: <Text strong>{dayjs(currentShift.opened_at).format('DD/MM HH:mm')}</Text>
+                            </Text>
+                            <Text type="secondary">
+                                Tiền đầu ca: <Text strong>{formatCurrencyVND(currentShift.opening_cash)}</Text>
+                            </Text>
+                        </Space>
+                        <Space wrap size={8}>
+                            {canCreateShift && (
+                                <Button
+                                    size="small"
+                                    icon={<SwapOutlined />}
+                                    onClick={() => setCashMovementModalVisible(true)}
+                                >
+                                    Nộp/Rút tiền
+                                </Button>
+                            )}
+                            {canUpdateShift && (
+                                <Button
+                                    size="small"
+                                    danger
+                                    icon={<LockOutlined />}
+                                    onClick={() => openShiftReportModal(currentShift)}
+                                >
+                                    Đóng ca
+                                </Button>
+                            )}
+                            {canViewShift && (
+                                <Button
+                                    size="small"
+                                    icon={<HistoryOutlined />}
+                                    onClick={() => setHistoryDrawerVisible(true)}
+                                >
+                                    Lịch sử ca
+                                </Button>
+                            )}
+                        </Space>
+                    </div>
+                    {previousDayShift && (
+                        <Alert
+                            type="warning"
+                            showIcon
+                            message={`Ca ${currentShift.shift_code} được mở từ ngày ${dayjs(currentShift.business_date).format('DD/MM/YYYY')}. Vui lòng đóng ca cũ trước khi mở ca ngày hôm nay.`}
+                            action={
+                                canUpdateShift ? (
+                                    <Button
+                                        size="small"
+                                        type="primary"
+                                        danger
+                                        onClick={() => openShiftReportModal(currentShift)}
+                                    >
+                                        Đóng ca
+                                    </Button>
+                                ) : undefined
+                            }
+                        />
+                    )}
+                </div>
+            ) : (
+                <Alert
+                    type="warning"
+                    showIcon
+                    message={
+                        shiftLoading
+                            ? 'Đang tải trạng thái ca thu ngân...'
+                            : 'Chưa có ca thu ngân đang mở. Vui lòng mở ca làm việc để thanh toán POS.'
+                    }
+                    action={
+                        <Space wrap>
+                            {canCreateShift ? (
+                                <Button
+                                    size="small"
+                                    type="primary"
+                                    icon={<ShopOutlined />}
+                                    disabled={shiftLoading}
+                                    onClick={() => setOpenShiftModalVisible(true)}
+                                >
+                                    Mở ca
+                                </Button>
+                            ) : (
+                                <Tag>Thiếu quyền mở ca (POS_SHIFT:create)</Tag>
+                            )}
+                            {canViewShift && (
+                                <Button
+                                    size="small"
+                                    icon={<HistoryOutlined />}
+                                    onClick={() => setHistoryDrawerVisible(true)}
+                                >
+                                    Lịch sử ca
+                                </Button>
+                            )}
+                        </Space>
+                    }
+                />
+            )}
+        </div>
+    );
+
     // --- RENDER HELPERS ---
     const renderProductGrid = () => (
         <Content style={{ padding: '16px', overflowY: 'auto', background: '#f0f2f5', height: '100%', scrollbarWidth: 'thin' }}>
+            {renderShiftStatusBar()}
             <div style={{ marginBottom: 16, display: 'flex', gap: 10 }}>
                 <Input
                     prefix={<SearchOutlined style={{ color: '#ccc' }} />}
@@ -490,11 +705,26 @@ const PosPage: React.FC = () => {
                         <Button block type="dashed" size="large" onClick={() => navigate('/orders')}>Thoát</Button>
                     </Col>
                     <Col span={12}>
-                        <Button block type="primary" size="large" icon={<WalletOutlined />} onClick={handleCheckout} loading={checkingOut} disabled={checkingOut || cart.length === 0}>
-                            Thanh Toán
-                        </Button>
+                        <Tooltip title={checkoutShiftBlockReason || ''}>
+                            <Button
+                                block
+                                type="primary"
+                                size="large"
+                                icon={<WalletOutlined />}
+                                onClick={handleCheckout}
+                                loading={checkingOut}
+                                disabled={checkingOut || cart.length === 0 || Boolean(checkoutShiftBlockReason)}
+                            >
+                                Thanh Toán
+                            </Button>
+                        </Tooltip>
                     </Col>
                 </Row>
+                {checkoutShiftBlockReason && (
+                    <Text type="danger" style={{ display: 'block', fontSize: 12, marginTop: 8 }}>
+                        {checkoutShiftBlockReason}
+                    </Text>
+                )}
             </div>
         </div>
     );
@@ -566,6 +796,57 @@ const PosPage: React.FC = () => {
                     setSelectedPosOrderForReturn(null);
                 }}
             />
+
+            <OpenPosShiftModal
+                open={openShiftModalVisible}
+                cashAccounts={cashAccounts}
+                canCreate={canCreateShift}
+                onClose={() => setOpenShiftModalVisible(false)}
+                onSuccess={(summary) => {
+                    setCurrentShift(summary.shift);
+                    setHistoryRefreshKey((k) => k + 1);
+                }}
+            />
+
+            <PosShiftCashMovementModal
+                open={cashMovementModalVisible}
+                shift={currentShift}
+                canCreate={canCreateShift}
+                onClose={() => setCashMovementModalVisible(false)}
+                onSuccess={(summary) => {
+                    setCurrentShift(summary.shift);
+                    setHistoryRefreshKey((k) => k + 1);
+                }}
+            />
+
+            <ClosePosShiftModal
+                open={reportShiftModalOpen}
+                shiftId={reportShiftTarget?.id ?? null}
+                canClose={
+                    reportShiftTarget
+                        ? reportShiftTarget.cashier_id === currentUserId
+                            ? canUpdateShift
+                            : canDeleteShift
+                        : canUpdateShift
+                }
+                onClose={() => setReportShiftModalOpen(false)}
+                onClosed={(result) => {
+                    if (currentShift?.id === result.shift.id) {
+                        setCurrentShift(null);
+                    }
+                    setHistoryRefreshKey((k) => k + 1);
+                }}
+            />
+
+            <PosShiftHistoryDrawer
+                open={historyDrawerVisible}
+                canView={canViewShift}
+                refreshKey={historyRefreshKey}
+                onClose={() => setHistoryDrawerVisible(false)}
+                onSelectShift={(shift) => {
+                    openShiftReportModal(shift);
+                }}
+            />
         </>
     );
 
@@ -575,6 +856,9 @@ const PosPage: React.FC = () => {
 
         return (
             <div style={{ height: 'calc(100vh - 64px)', display: 'flex', flexDirection: 'column', background: '#fff', overflow: 'hidden' }}>
+                <div style={{ padding: '8px 12px 0 12px' }}>
+                    {renderShiftStatusBar()}
+                </div>
                 {/* 1. SEARCH & QUICK ADD */}
                 <div style={{ padding: '12px 12px 0 12px' }}>
                     <Select
