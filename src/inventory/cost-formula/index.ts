@@ -7,3 +7,4 @@ export * from './entities/cost-formula-version.entity';
 export * from './dto/cost-formula.dto';
 export * from './cost-formulas.service';
 export * from './cost-formulas.controller';
+export * from './cost-formula-apply.helper';

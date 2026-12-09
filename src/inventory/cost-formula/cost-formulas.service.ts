@@ -510,6 +510,34 @@ export class CostFormulasService {
     });
   }
 
+  async resolveCategoryIdForItem(
+    item: { category_id?: number | null; category?: string | null } | null | undefined,
+    manager?: EntityManager,
+  ): Promise<number | null> {
+    if (!item) {
+      return null;
+    }
+    if (item.category_id != null && Number.isFinite(Number(item.category_id))) {
+      return Number(item.category_id);
+    }
+    const rawCat = typeof item.category === 'string' ? item.category.trim() : '';
+    if (!rawCat) {
+      return null;
+    }
+    try {
+      const repo = manager ? manager.getRepository(Category) : this.categoryRepo;
+      if (!repo || typeof repo.findOne !== 'function') {
+        return null;
+      }
+      const matched = await repo.findOne({
+        where: [{ code: rawCat }, { name: rawCat }],
+      });
+      return matched?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async resolveEffectiveVersion(
     scope: CostFormulaScope,
     categoryId?: number | null,
