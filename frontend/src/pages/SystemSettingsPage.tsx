@@ -2646,6 +2646,13 @@ const OperationsConfigTab: React.FC = () => {
 
             <Card title="Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
                 <NumberConfigItem label="Thời hạn cho phép khách trả hàng (ngày)" configKey="SALES_RETURN_WINDOW_DAYS" defaultValue={30} unit="ngày" />
+                <Divider style={{ margin: '16px 0' }} />
+                <SwitchConfigItem
+                    label="Bắt buộc hoàn tiền khi huỷ đơn đã thu"
+                    description="Khi bật, không cho phép huỷ đơn bán đã thu tiền, đã xuất kho hoặc đã xuất hoá đơn VAT trước khi hoàn tiền/ghi có hoặc đảo chứng từ."
+                    configKey="SALES_CANCEL_REQUIRE_REVERSAL"
+                    defaultValue={true}
+                />
             </Card>
 
             <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
@@ -3035,6 +3042,73 @@ const NumberConfigItem = ({ label, configKey, defaultValue, unit = 'VNĐ' }: { l
                 <span style={{ color: '#888' }}>{unit}</span>
                 <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Lưu</Button>
             </div>
+        </Form.Item>
+    );
+};
+
+const SwitchConfigItem = ({
+    label,
+    description,
+    configKey,
+    defaultValue = true,
+}: {
+    label: string;
+    description?: string;
+    configKey: string;
+    defaultValue?: boolean;
+}) => {
+    const [checked, setChecked] = useState<boolean>(defaultValue);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/${configKey}`)
+            .then(res => {
+                const raw = res.data?.value;
+                if (raw === null || raw === undefined || String(raw).trim() === '') {
+                    setChecked(defaultValue);
+                    return;
+                }
+                const normalized = String(raw).trim().toLowerCase();
+                if (normalized === 'false' || normalized === '0') {
+                    setChecked(false);
+                } else if (normalized === 'true' || normalized === '1') {
+                    setChecked(true);
+                } else {
+                    setChecked(defaultValue);
+                }
+            })
+            .catch(() => {
+                setChecked(defaultValue);
+            });
+    }, [configKey, defaultValue]);
+
+    const handleChange = async (next: boolean) => {
+        const prev = checked;
+        setChecked(next);
+        setLoading(true);
+        try {
+            await api.post(`/system/config`, {
+                key: configKey,
+                value: next ? 'true' : 'false',
+                description: label,
+            });
+            message.success('Đã lưu');
+        } catch (e) {
+            setChecked(prev);
+            message.error('Lỗi lưu');
+        }
+        setLoading(false);
+    };
+
+    return (
+        <Form.Item label={label} extra={description} style={{ marginBottom: 0 }}>
+            <Switch
+                checked={checked}
+                loading={loading}
+                onChange={handleChange}
+                checkedChildren="Bật"
+                unCheckedChildren="Tắt"
+            />
         </Form.Item>
     );
 };
