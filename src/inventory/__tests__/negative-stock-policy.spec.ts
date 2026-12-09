@@ -376,13 +376,16 @@ describe('Negative Stock Policy (ALLOW_NEGATIVE_STOCK) & Positive Quantity Guard
       expect(inventoryService.transferStock).not.toHaveBeenCalled();
     });
 
-    it('rejects quantity <= 0 in adjustStock and transferStock even when ALLOW_NEGATIVE_STOCK = true', async () => {
+    it('rejects negative quantity in adjustStock and quantity <= 0 in transferStock even when ALLOW_NEGATIVE_STOCK = true', async () => {
       const { service, stocks } = createHarness({ allowNegative: 'true' });
 
-      for (const badQty of [0, -3, Number.NaN]) {
+      for (const badQty of [-3, Number.NaN]) {
         await expect(
           service.adjustStock('EXPORT', 'PRODUCT', 10, badQty, 'REF', 'Âm thành cộng', 'KHO_TP', 'tester'),
-        ).rejects.toThrow('Số lượng phải lớn hơn 0');
+        ).rejects.toThrow('Số lượng không được âm');
+      }
+
+      for (const badQty of [0, -3, Number.NaN]) {
 
         await expect(
           service.transferStock('PRODUCT', 10, badQty, 'KHO_TP', 'KHO_BTP', 'Chuyển âm', 'tester'),

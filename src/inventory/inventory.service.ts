@@ -335,8 +335,10 @@ export class InventoryService {
     warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
     const numericQty = Number(quantity);
-    if (!Number.isFinite(numericQty) || numericQty <= 0) {
-      throw new BadRequestException('Số lượng phải lớn hơn 0');
+    // Số âm làm EXPORT thành tăng tồn (và ngược lại) nên luôn chặn. Số 0 vẫn cho qua như cũ vì nhiều luồng
+    // nội bộ (nhập theo PO, xuất NVL, phiếu đầu kỳ) có thể có dòng 0; chỗ người dùng nhập đã chặn <= 0 riêng.
+    if (!Number.isFinite(numericQty) || numericQty < 0) {
+      throw new BadRequestException('Số lượng không được âm');
     }
 
     // C5: Mọi ghi tồn đều đi trong transaction và khoá theo thứ tự chuẩn (Warehouse -> Master -> InventoryStock)
