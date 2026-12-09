@@ -229,7 +229,7 @@ describe('PosShiftsService', () => {
         return [];
       }),
       getRepository: jest.fn((entity: any) => {
-        const name = entity?.name;
+        const name = typeof entity === 'string' ? entity : entity?.name;
         if (name === 'PosShift') return shiftRepo;
         if (name === 'PosShiftCashMovement') return movementRepo;
         if (name === 'SalesOrder') return orderRepo;
@@ -244,6 +244,7 @@ describe('PosShiftsService', () => {
     const dataSource: any = {
       options: { type: options?.dbType || 'postgres' },
       transaction: jest.fn(async (fn: any) => fn(entityManager)),
+      getRepository: (entity: any) => entityManager.getRepository(entity),
     };
 
     const financeService: any = {
@@ -280,8 +281,6 @@ describe('PosShiftsService', () => {
       movementRepo,
       orderRepo,
       returnRepo,
-      transRepo,
-      cashAccountRepo,
       userRepo,
       dataSource,
       financeService,

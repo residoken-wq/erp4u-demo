@@ -16,9 +16,7 @@ import { POS_SHIFT_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
 import { todayVN } from '../../common/business-date';
 import { toSafeCashAccountDto } from '../../finance/cash-account.utils';
 import { CashAccountsService } from '../../finance/cash-accounts.service';
-import { CashAccount } from '../../finance/entities/cash-account.entity';
 import { FinanceService } from '../../finance/finance.service';
-import { Transaction } from '../../finance/transaction.entity';
 import { User } from '../../users/entities/user.entity';
 import { SalesOrder, SalesOrderStatus } from '../sales-order.entity';
 import { SalesReturn, SalesReturnStatus } from '../sales-return.entity';
@@ -40,6 +38,13 @@ export function fromCents(cents: number): number {
   return Math.round(cents) / 100;
 }
 
+// Entity Transaction/CashAccount thuộc gói FINANCE: lấy repository theo tên entity
+// (getRepository('Transaction')) thay vì import class, để giữ ranh giới module.
+type Transaction = any;
+type CashAccount = any;
+const TRANSACTION_ENTITY = 'Transaction';
+const CASH_ACCOUNT_ENTITY = 'CashAccount';
+
 @Injectable()
 export class PosShiftsService {
   constructor(
@@ -51,10 +56,6 @@ export class PosShiftsService {
     private readonly orderRepo: Repository<SalesOrder>,
     @InjectRepository(SalesReturn)
     private readonly returnRepo: Repository<SalesReturn>,
-    @InjectRepository(Transaction)
-    private readonly transRepo: Repository<Transaction>,
-    @InjectRepository(CashAccount)
-    private readonly cashAccountRepo: Repository<CashAccount>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
     @Optional()
@@ -68,6 +69,21 @@ export class PosShiftsService {
     @Optional()
     private readonly permCache?: PermissionCacheService,
   ) {}
+
+  private resolveFinanceRepo(entityName: string): Repository<any> {
+    if (typeof this.dataSource?.getRepository === 'function') {
+      return this.dataSource.getRepository(entityName);
+    }
+    return this.shiftRepo.manager.getRepository(entityName);
+  }
+
+  private get transRepo(): Repository<Transaction> {
+    return this.resolveFinanceRepo(TRANSACTION_ENTITY);
+  }
+
+  private get cashAccountRepo(): Repository<CashAccount> {
+    return this.resolveFinanceRepo(CASH_ACCOUNT_ENTITY);
+  }
 
   private getActorId(actor: any): number {
     const id = Number(actor?.id ?? actor?.userId);
@@ -106,8 +122,8 @@ export class PosShiftsService {
         if (entity === PosShiftCashMovement) return this.movementRepo;
         if (entity === SalesOrder) return this.orderRepo;
         if (entity === SalesReturn) return this.returnRepo;
-        if (entity === Transaction) return this.transRepo;
-        if (entity === CashAccount) return this.cashAccountRepo;
+        if (entity === TRANSACTION_ENTITY) return this.transRepo;
+        if (entity === CASH_ACCOUNT_ENTITY) return this.cashAccountRepo;
         if (entity === User) return this.userRepo;
         return undefined;
       },
@@ -254,7 +270,7 @@ export class PosShiftsService {
     manager?: EntityManager,
   ): Promise<PosShift> {
     const userRepo = this.getRepo(User, this.userRepo, manager);
-    const accRepo = this.getRepo(CashAccount, this.cashAccountRepo, manager);
+    const accRepo = this.getRepo(CASH_ACCOUNT_ENTITY, this.cashAccountRepo, manager);
     const hydrated: PosShift = { ...shift };
     if (!hydrated.cashier && hydrated.cashier_id && typeof userRepo?.findOne === 'function') {
       hydrated.cashier = (await userRepo.findOne({ where: { id: hydrated.cashier_id } })) as User;
@@ -311,9 +327,9 @@ export class PosShiftsService {
   private async buildSummaryInTx(shift: PosShift, manager: EntityManager) {
     const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
     const returnRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
-    const txRepo = this.getRepo(Transaction, this.transRepo, manager);
+    const txRepo = this.getRepo(TRANSACTION_ENTITY, this.transRepo, manager);
     const movementRepo = this.getRepo(PosShiftCashMovement, this.movementRepo, manager);
-    const accRepo = this.getRepo(CashAccount, this.cashAccountRepo, manager);
+    const accRepo = this.getRepo(CASH_ACCOUNT_ENTITY, this.cashAccountRepo, manager);
 
     const hydratedShift = await this.hydrateShiftRelations(shift, manager);
 
@@ -507,7 +523,7 @@ export class PosShiftsService {
         );
 
         const shiftRepo = this.getRepo(PosShift, this.shiftRepo, manager);
-        const accRepo = this.getRepo(CashAccount, this.cashAccountRepo, manager);
+        const accRepo = this.getRepo(CASH_ACCOUNT_ENTITY, this.cashAccountRepo, manager);
 
         const existingCashierShift = await shiftRepo.findOne({
           where: { cashier_id: actorId, status: 'OPEN' },
@@ -636,7 +652,7 @@ export class PosShiftsService {
           this.movementRepo,
           manager,
         );
-        const txRepo = this.getRepo(Transaction, this.transRepo, manager);
+        const txRepo = this.getRepo(TRANSACTION_ENTITY, this.transRepo, manager);
 
         const shift = await shiftRepo.findOne({
           where: { id: shiftId },
@@ -759,7 +775,7 @@ export class PosShiftsService {
       return await this.runInTransaction(async (manager) => {
         await this.acquireAdvisoryLock(manager, `close:${shiftId}`);
         const shiftRepo = this.getRepo(PosShift, this.shiftRepo, manager);
-        const txRepo = this.getRepo(Transaction, this.transRepo, manager);
+        const txRepo = this.getRepo(TRANSACTION_ENTITY, this.transRepo, manager);
 
         const shift = await shiftRepo.findOne({
           where: { id: shiftId },

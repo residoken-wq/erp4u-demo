@@ -181,11 +181,11 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
         if (entity === PosShift) return mockShiftRepo;
         if (entity === SalesOrder) return mockOrderRepo;
         if (entity === SalesOrderItem) return mockItemRepo;
-        if (entity === Transaction) return mockTransRepo;
+        if (entity === Transaction || entity === 'Transaction') return mockTransRepo;
         if (entity === Product) return mockProductRepo;
         if (entity === Customer) return { findOne: jest.fn().mockResolvedValue(null) };
         if (entity === InventoryStock) return { findOne: jest.fn().mockResolvedValue({ quantity: 100 }) };
-        if (entity === CashAccount) return mockCashAccountRepo;
+        if (entity === CashAccount || entity === 'CashAccount') return mockCashAccountRepo;
         if (entity === PosShiftCashMovement) return { find: jest.fn().mockResolvedValue([]) };
         if (entity === SalesReturn) return { find: jest.fn().mockResolvedValue([]) };
         if (entity === User) return { findOne: jest.fn().mockResolvedValue({ id: 1, username: 'cashier1', full_name: 'Thu ngân 1' }) };
@@ -197,6 +197,7 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
     const mockDataSource: any = {
       options: { type: 'postgres' },
       transaction: jest.fn(async (cb: any) => cb(mockManager)),
+      getRepository: (entity: any) => mockManager.getRepository(entity),
     };
 
     const mockSystemService: any = {
@@ -278,8 +279,6 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
       { find: jest.fn().mockResolvedValue([]) } as any,
       mockOrderRepo,
       { find: jest.fn().mockResolvedValue([]) } as any,
-      mockTransRepo,
-      mockCashAccountRepo,
       { findOne: jest.fn().mockResolvedValue({ id: 1, username: 'cashier1', full_name: 'Thu ngân 1' }) } as any,
       mockDataSource,
       mockFinanceService,

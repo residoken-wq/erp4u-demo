@@ -44,7 +44,6 @@ import { PosShift } from './pos-shifts/pos-shift.entity';
 import { PosShiftCashMovement } from './pos-shifts/pos-shift-cash-movement.entity';
 import { PosShiftsService } from './pos-shifts/pos-shifts.service';
 import { PosShiftsController } from './pos-shifts/pos-shifts.controller';
-import { CashAccount } from '../finance/entities/cash-account.entity';
 import { Product } from '../products/product.entity';
 import { ProductComponent } from '../products/product-component.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -79,7 +78,6 @@ import { HrModule } from '../hr/hr.module';
       SalesReturnVatLink,
       PosShift,
       PosShiftCashMovement,
-      CashAccount,
       Product,
       ProductComponent,
     ]),
