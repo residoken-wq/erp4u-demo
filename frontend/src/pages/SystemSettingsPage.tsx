@@ -2648,6 +2648,8 @@ const OperationsConfigTab: React.FC = () => {
                 <NumberConfigItem label="Thời hạn cho phép khách trả hàng (ngày)" configKey="SALES_RETURN_WINDOW_DAYS" defaultValue={30} unit="ngày" />
             </Card>
 
+            <PurchaseVatBasisConfigCard />
+
             <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
                 <LinkConfigItem label="Folder Ảnh Sản Phẩm (Google Drive)" configKey="SALES_SHARED_DRIVE_LINK" placeholder="https://drive.google.com/..." />
             </Card>
@@ -3036,6 +3038,61 @@ const NumberConfigItem = ({ label, configKey, defaultValue, unit = 'VNĐ' }: { l
                 <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Lưu</Button>
             </div>
         </Form.Item>
+    );
+};
+
+const PurchaseVatBasisConfigCard: React.FC = () => {
+    const [basis, setBasis] = useState<'POST_VAT' | 'PRE_VAT'>('POST_VAT');
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/PURCHASE_VAT_BASIS`)
+            .then(res => {
+                const raw = String(res?.data?.value ?? '').trim().toUpperCase();
+                setBasis(raw === 'PRE_VAT' ? 'PRE_VAT' : 'POST_VAT');
+            })
+            .catch(() => setBasis('POST_VAT'));
+    }, []);
+
+    const handleSave = async () => {
+        setLoading(true);
+        try {
+            await api.post(`/system/config`, {
+                key: 'PURCHASE_VAT_BASIS',
+                value: basis,
+                description: 'Cơ sở tính tổng PO và công nợ NCC (trước/sau VAT)',
+            });
+            message.success('Đã lưu cơ sở tính VAT mua hàng');
+        } catch (e) {
+            message.error('Lỗi lưu cấu hình cơ sở tính VAT mua hàng');
+        }
+        setLoading(false);
+    };
+
+    return (
+        <Card title="Tổng PO & Công Nợ Nhà Cung Cấp (Trước / Sau VAT)" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+            <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message="Lưu ý: Đổi giữa kỳ chỉ áp dụng cho chứng từ mới."
+            />
+            <Form.Item label="Cơ sở tính tổng PO, ghi nhận công nợ khi nhập và hoàn trả NCC" style={{ marginBottom: 12 }}>
+                <Radio.Group value={basis} onChange={e => setBasis(e.target.value)}>
+                    <Space direction="vertical">
+                        <Radio value="POST_VAT">
+                            <b>Sau VAT (Mặc định)</b> — Tổng PO, công nợ NCC khi nhập kho và giảm nợ trả hàng đều tính gồm VAT
+                        </Radio>
+                        <Radio value="PRE_VAT">
+                            <b>Trước VAT</b> — Tổng PO, công nợ NCC khi nhập kho và giảm nợ trả hàng chỉ tính trên giá chưa VAT
+                        </Radio>
+                    </Space>
+                </Radio.Group>
+            </Form.Item>
+            <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
+                Lưu cấu hình VAT mua hàng
+            </Button>
+        </Card>
     );
 };
 

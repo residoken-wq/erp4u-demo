@@ -65,6 +65,10 @@ const PfoStatus = {
 import * as dayjs from 'dayjs';
 
 import { SystemService } from '../system/system.service';
+import {
+  calculatePurchaseAmountByVatBasis,
+  getPurchaseVatBasis,
+} from '../purchasing/purchase-vat-basis.util';
 
 class GoodsIssueContextChanged extends Error {}
 
@@ -1100,8 +1104,15 @@ export class InventoryService {
     }
 
     // 2. Update Supplier Debt
-    // Cộng thêm phí vận chuyển vào công nợ
-    const totalDebt = totalValue + Number(receipt.shipping_fee || 0);
+    // Cộng thêm phí vận chuyển và VAT (nếu cấu hình POST_VAT) vào công nợ
+    const vatBasis = await getPurchaseVatBasis(this.systemService);
+    const vatRate = Number(receipt.purchase_order?.vat_rate || 0);
+    const { totalAmount: totalDebt } = calculatePurchaseAmountByVatBasis({
+      preVatGoodsAmount: totalValue,
+      vatRate,
+      shippingFee: Number(receipt.shipping_fee || 0),
+      vatBasis,
+    });
 
     if (receipt.purchase_order && receipt.purchase_order.supplier_id && totalDebt > 0) {
       const supplier = await supplierRepo.findOne({
@@ -1109,7 +1120,7 @@ export class InventoryService {
         ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
       });
       if (supplier) {
-        supplier.debt = Number(supplier.debt || 0) + totalDebt;
+        supplier.debt = Math.round(Number(supplier.debt || 0) + totalDebt);
         await supplierRepo.save(supplier);
       }
     }
@@ -1118,7 +1129,7 @@ export class InventoryService {
     if (receipt.po_id) {
       const po = await poRepo.findOne({ where: { id: receipt.po_id } });
       if (po) {
-        po.total_amount = Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0);
+        po.total_amount = Math.round(Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0));
         await poRepo.save(po);
       }
     }
