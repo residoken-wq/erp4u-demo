@@ -40,6 +40,11 @@ import { SalesReturnVatLink } from './sales-return-vat-link.entity';
 import { SalesReturnSourceService } from './sales-return-source.service';
 import { SalesReturnService } from './sales-return.service';
 import { SalesReturnController } from './sales-return.controller';
+import { PosShift } from './pos-shifts/pos-shift.entity';
+import { PosShiftCashMovement } from './pos-shifts/pos-shift-cash-movement.entity';
+import { PosShiftsService } from './pos-shifts/pos-shifts.service';
+import { PosShiftsController } from './pos-shifts/pos-shifts.controller';
+import { CashAccount } from '../finance/entities/cash-account.entity';
 import { Product } from '../products/product.entity';
 import { ProductComponent } from '../products/product-component.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -72,6 +77,9 @@ import { HrModule } from '../hr/hr.module';
       SalesReturnItem,
       SalesReturnSettlement,
       SalesReturnVatLink,
+      PosShift,
+      PosShiftCashMovement,
+      CashAccount,
       Product,
       ProductComponent,
     ]),
@@ -86,8 +94,8 @@ import { HrModule } from '../hr/hr.module';
     AuthModule,
     HttpModule
   ],
-  controllers: [SalesReturnController, SalesController],
-  providers: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService],
-  exports: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService],
+  controllers: [SalesReturnController, PosShiftsController, SalesController],
+  providers: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService, PosShiftsService],
+  exports: [SalesService, EasyInvoiceService, SalesReturnSourceService, SalesReturnService, PosShiftsService],
 })
 export class SalesModule { }
