@@ -36,6 +36,7 @@ import { WarehousesService } from './warehouses.service';
 import { WarehousesController } from './warehouses.controller';
 import { InventoryVouchersService } from './inventory-vouchers.service';
 import { InventoryVouchersController } from './inventory-vouchers.controller';
+import { InventoryPolicyService } from './inventory-policy.service';
 import { AuthModule } from '../auth/auth.module';
 import { Category } from '../categories/category.entity';
 import { CostFormulaDefinition } from './cost-formula/entities/cost-formula-definition.entity';
@@ -96,6 +97,7 @@ import { CostFormulasController } from './cost-formula/cost-formulas.controller'
     PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
+    InventoryPolicyService,
     CostFormulasService,
   ],
   exports: [
@@ -104,6 +106,7 @@ import { CostFormulasController } from './cost-formula/cost-formulas.controller'
     PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
+    InventoryPolicyService,
     CostFormulasService,
   ],
 })

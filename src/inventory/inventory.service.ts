@@ -65,6 +65,13 @@ const PfoStatus = {
 import * as dayjs from 'dayjs';
 
 import { SystemService } from '../system/system.service';
+import {
+  getNegativeStockOverride,
+  InventoryPolicyService,
+  readAllowNegativeStock,
+  runWithNegativeStockOverride,
+} from './inventory-policy.service';
+import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
 import { SupplierMaterial } from '../suppliers/supplier-material.entity';
 import { CostFormulasService } from './cost-formula/cost-formulas.service';
 import {
@@ -114,8 +121,24 @@ export class InventoryService {
     @Optional() @InjectRepository(PurchaseReturnItem) private purchaseReturnItemRepo?: Repository<PurchaseReturnItem>,
     @Optional() private systemService?: SystemService,
     @Optional() private warehousesService?: WarehousesService,
+    @Optional() private inventoryPolicyService?: InventoryPolicyService,
     @Optional() private costFormulasService?: CostFormulasService,
   ) { }
+
+  runWithNegativeStockPolicy<T>(allowNegative: boolean, fn: () => Promise<T>): Promise<T> {
+    return runWithNegativeStockOverride(allowNegative, fn);
+  }
+
+  private async isNegativeStockAllowed(): Promise<boolean> {
+    const override = getNegativeStockOverride();
+    if (override !== undefined) {
+      return override;
+    }
+    if (this.inventoryPolicyService && typeof this.inventoryPolicyService.allowNegativeStock === 'function') {
+      return this.inventoryPolicyService.allowNegativeStock();
+    }
+    return readAllowNegativeStock(this.systemService);
+  }
 
   // --- SHIPPING CARRIER MANAGEMENT ---
   async getAllShippingCarriers() {
@@ -322,6 +345,12 @@ export class InventoryService {
   ) {
     warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
+    const numericQty = Number(quantity);
+    // Số âm làm EXPORT thành tăng tồn (và ngược lại) nên luôn chặn. Số 0 vẫn cho qua như cũ vì nhiều luồng
+    // nội bộ (nhập theo PO, xuất NVL, phiếu đầu kỳ) có thể có dòng 0; chỗ người dùng nhập đã chặn <= 0 riêng.
+    if (!Number.isFinite(numericQty) || numericQty < 0) {
+      throw new BadRequestException('Số lượng không được âm');
+    }
 
     // C5: Mọi ghi tồn đều đi trong transaction và khoá theo thứ tự chuẩn (Warehouse -> Master -> InventoryStock)
     if (!manager && typeof this.stockRepo?.manager?.transaction === 'function') {
@@ -405,11 +434,21 @@ export class InventoryService {
     }
 
     // 3. Tính toán
-    const change = type === 'EXPORT' ? -Number(quantity) : Number(quantity);
-    stockRecord.quantity = Number(stockRecord.quantity) + change;
+    const currentQty = Number(stockRecord.quantity);
+    const change = type === 'EXPORT' ? -numericQty : numericQty;
+    const nextQty = currentQty + change;
 
-    // Nếu xuất quá tồn kho (tùy nghiệp vụ, ở đây cho phép âm hoặc chặn)
-    // if (stockRecord.quantity < 0) throw new BadRequestException('Không đủ tồn kho để xuất');
+    // Kiểm tra tồn âm trong transaction sau khi khoá dòng tồn (mặc định chặn trừ khi cờ ALLOW_NEGATIVE_STOCK bật)
+    if (type === 'EXPORT' && nextQty < 0) {
+      const allowNegative = await this.isNegativeStockAllowed();
+      if (!allowNegative) {
+        throw new BadRequestException(
+          `Không đủ tồn kho để xuất ${itemCode} tại kho ${warehouse} (tồn hiện có: ${currentQty}, cần xuất: ${numericQty})`,
+        );
+      }
+    }
+
+    stockRecord.quantity = nextQty;
 
     await stockRepo.save(stockRecord);
 
@@ -429,7 +468,7 @@ export class InventoryService {
     // 5. Ghi Log
     const history = historyRepo.create({
       type, item_type: itemType, item_id: itemId, item_code: itemCode,
-      quantity: quantity,
+      quantity: numericQty,
       balance_after: stockRecord.quantity, // Balance của riêng kho này
       warehouse: warehouse, // Ghi nhận kho
       reference_code: refCode || 'MANUAL',
@@ -536,6 +575,10 @@ export class InventoryService {
   ) {
     if (!fromWh || !toWh) throw new BadRequestException('Vui lòng chọn đủ 2 kho');
     if (fromWh === toWh) throw new BadRequestException('Kho đi và kho đến phải khác nhau');
+    const numericQty = Number(quantity);
+    if (!Number.isFinite(numericQty) || numericQty <= 0) {
+      throw new BadRequestException('Số lượng chuyển kho phải lớn hơn 0');
+    }
 
     const runTransfer = async (manager?: EntityManager) => {
       if (manager) {
@@ -554,10 +597,10 @@ export class InventoryService {
       }
 
       // Xuất kho nguồn
-      await this.adjustStock('EXPORT', itemType, itemId, quantity, `TRANSFER_OUT`, `Chuyển tới ${toWh}: ${note}`, fromWh, updated_by, manager);
+      await this.adjustStock('EXPORT', itemType, itemId, numericQty, `TRANSFER_OUT`, `Chuyển tới ${toWh}: ${note}`, fromWh, updated_by, manager);
 
       // Nhập kho đích
-      await this.adjustStock('IMPORT', itemType, itemId, quantity, `TRANSFER_IN`, `Nhận từ ${fromWh}: ${note}`, toWh, updated_by, manager);
+      await this.adjustStock('IMPORT', itemType, itemId, numericQty, `TRANSFER_IN`, `Nhận từ ${fromWh}: ${note}`, toWh, updated_by, manager);
 
       return { message: 'Chuyển kho thành công' };
     };
@@ -1446,8 +1489,7 @@ export class InventoryService {
       const order = await lockFinanceRow(orders, { id: entry.order_id });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
       if (order.status === SalesOrderStatus.CANCELLED) {
-        const config = await this.systemService?.getValue('SALES_CANCEL_REQUIRE_REVERSAL');
-        if (['1', 'true'].includes(String(config).trim().toLowerCase())) {
+        if (await isSystemFlagEnabled(this.systemService, 'SALES_CANCEL_REQUIRE_REVERSAL', true)) {
           throw new BadRequestException('Đơn bán đã hủy');
         }
         throw new BadRequestException('Không thể xác nhận xuất kho: đơn hàng đã bị hủy (CANCELLED)');
@@ -2258,7 +2300,13 @@ export class InventoryService {
       for (const inputItem of body.items) {
         const matchedItem = gi.items.find(i => i.id === inputItem.id);
         if (matchedItem) {
-          if (inputItem.quantity !== undefined) matchedItem.quantity = inputItem.quantity;
+          if (inputItem.quantity !== undefined) {
+            const qty = Number(inputItem.quantity);
+            if (!Number.isFinite(qty) || qty <= 0) {
+              throw new BadRequestException('Số lượng xuất kho phải lớn hơn 0');
+            }
+            matchedItem.quantity = qty;
+          }
           if (inputItem.supplier_id !== undefined) matchedItem.supplier_id = inputItem.supplier_id;
           await giItemRepo.save(matchedItem);
         }

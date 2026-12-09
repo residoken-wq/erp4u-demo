@@ -628,8 +628,8 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
           if (entity === WorkOrder) return woRepo;
           if (entity === ProductionFulfillmentOrder) return pfoRepo;
           if (entity === Product) return productRepo;
-          if (entity === InventoryStock) return stockRepo;
-          if (entity === StockHistory) return historyRepo;
+          if (entity === InventoryStock || entity === 'InventoryStock') return stockRepo;
+          if (entity === StockHistory || entity === 'StockHistory') return historyRepo;
           if (entity === PfoQcRecord || entity === GoodsReceipt) return emptyRepo;
           return emptyRepo;
         }),

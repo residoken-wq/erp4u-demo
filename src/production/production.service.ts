@@ -14,8 +14,6 @@ import { InventoryService } from '../inventory/inventory.service';
 import { WarehousesService } from '../inventory/warehouses.service';
 import { lockMastersInOrder, lockRowsByIdInOrder, lockStocksInOrder, lockWarehousesInOrder, sortUniqueNumericIds } from '../inventory/inventory-lock.helper';
 import { ProductsService } from '../products/products.service';
-import { InventoryStock } from '../inventory/inventory-stock.entity';
-import { StockHistory } from '../inventory/stock-history.entity';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 import {
   computeGoodStockBefore,
@@ -1509,7 +1507,7 @@ export class ProductionService {
               manager,
             );
             if (version) {
-              const stockRepo = manager.getRepository(InventoryStock);
+              const stockRepo = manager.getRepository<any>('InventoryStock');
               const { rawStockBefore, stockBefore } = await computeGoodStockBefore(
                 stockRepo,
                 'PRODUCT',
@@ -1568,7 +1566,7 @@ export class ProductionService {
             await prodRepoForCost.update(order.product_id, { cost_price: evaluatedCost.costAfter });
           }
           if (typeof manager.getRepository === 'function') {
-            const historyRepo = manager.getRepository(StockHistory);
+            const historyRepo = manager.getRepository<any>('StockHistory');
             await recordCostOnStockHistory(historyRepo, history, evaluatedCost);
           }
         }
