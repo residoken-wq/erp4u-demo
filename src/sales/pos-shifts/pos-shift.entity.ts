@@ -12,8 +12,6 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
-import { CashAccount } from '../../finance/entities/cash-account.entity';
-import { Transaction } from '../../finance/transaction.entity';
 import type { PosShiftCashMovement } from './pos-shift-cash-movement.entity';
 
 export type PosShiftStatus = 'OPEN' | 'CLOSED';
@@ -65,12 +63,12 @@ export class PosShift {
   @Column({ type: 'int' })
   cashier_id: number;
 
-  @ManyToOne(() => CashAccount, { onDelete: 'RESTRICT' })
+  @ManyToOne('CashAccount', { onDelete: 'RESTRICT' })
   @JoinColumn({
     name: 'cash_account_id',
     foreignKeyConstraintName: 'FK_pos_shifts_cash_account',
   })
-  cash_account: CashAccount;
+  cash_account: any;
 
   @Column({ type: 'int' })
   cash_account_id: number;
@@ -127,12 +125,12 @@ export class PosShift {
   @Column({ type: 'varchar', length: 64, nullable: true })
   close_request_key: string | null;
 
-  @ManyToOne(() => Transaction, { nullable: true, onDelete: 'SET NULL' })
+  @ManyToOne('Transaction', { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({
     name: 'difference_transaction_id',
     foreignKeyConstraintName: 'FK_pos_shifts_difference_transaction',
   })
-  difference_transaction: Transaction | null;
+  difference_transaction: any;
 
   @Column({ type: 'int', nullable: true })
   difference_transaction_id: number | null;
