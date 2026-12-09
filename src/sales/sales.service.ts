@@ -762,10 +762,18 @@ export class SalesService {
 
         let result: { order: SalesOrder; isExisting: boolean };
         try {
-            if (this.dataSource?.transaction) {
-                result = await this.dataSource.transaction(executeInTransaction);
+            const runPosTx = () => (
+                this.dataSource?.transaction
+                    ? this.dataSource.transaction(executeInTransaction)
+                    : executeInTransaction(this.orderRepo.manager)
+            );
+            const runWithPolicy = (this.inventoryService as {
+                runWithNegativeStockPolicy?: <T>(allow: boolean, fn: () => Promise<T>) => Promise<T>;
+            })?.runWithNegativeStockPolicy;
+            if (typeof runWithPolicy === 'function') {
+                result = await runWithPolicy.call(this.inventoryService, allowNegative, runPosTx);
             } else {
-                result = await executeInTransaction(this.orderRepo.manager);
+                result = await runPosTx();
             }
         } catch (err: any) {
             this.logger.error(`POS Checkout thất bại: ${err.message}`);

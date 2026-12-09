@@ -36,6 +36,7 @@ import { WarehousesService } from './warehouses.service';
 import { WarehousesController } from './warehouses.controller';
 import { InventoryVouchersService } from './inventory-vouchers.service';
 import { InventoryVouchersController } from './inventory-vouchers.controller';
+import { InventoryPolicyService } from './inventory-policy.service';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
@@ -87,6 +88,7 @@ import { AuthModule } from '../auth/auth.module';
     PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
+    InventoryPolicyService,
   ],
   exports: [
     InventoryService,
@@ -94,6 +96,7 @@ import { AuthModule } from '../auth/auth.module';
     PurchaseReturnsService,
     WarehousesService,
     InventoryVouchersService,
+    InventoryPolicyService,
   ],
 })
 export class InventoryModule { }
