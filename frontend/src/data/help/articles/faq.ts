@@ -624,6 +624,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
                 title: '1. Khi gặp “Lỗi điều chỉnh kho”',
                 description: 'Trong “Điều Chỉnh Kho”, đối chiếu kho, mã SP/NPL và số lượng chênh lệch với kiểm đếm. Sau khi sửa dữ liệu, bấm “Xác nhận” và kiểm tra phát sinh tại “Nhật Ký GD”.',
             },
+            {
+                title: '2. Khi xuất điều chỉnh vượt tồn hiện có',
+                description: 'Mặc định hệ thống chặn điều chỉnh giảm làm tồn xuống dưới 0. Kiểm kê lại số tồn thực tế rồi nhập số giảm không vượt tồn. Nếu doanh nghiệp chấp nhận tồn âm tạm thời, quản trị bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống.',
+            },
         ],
     },
 

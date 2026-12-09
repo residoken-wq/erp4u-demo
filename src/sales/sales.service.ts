@@ -1,4 +1,5 @@
 import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { todayVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
@@ -31,6 +32,7 @@ import { User } from '../users/entities/user.entity';
 import { v4 as uuidv4 } from 'uuid';
 import { SalesOrderVersion } from './sales-order-version.entity';
 import { SystemService } from '../system/system.service';
+import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesTarget } from './sales-target.entity';
 import { Customer } from '../customers/customer.entity';
@@ -53,8 +55,11 @@ import {
     computeOrderReturnProgressStatus,
 } from './sales-return-source.service';
 import { SalesReturnService } from './sales-return.service';
+import { PosShift } from './pos-shifts/pos-shift.entity';
 
 export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
+export const POS_SHIFT_REQUIRED_KEY = 'POS_SHIFT_REQUIRED';
+export const POS_SHIFT_REQUIRE_SAME_DAY_KEY = 'POS_SHIFT_REQUIRE_SAME_DAY';
 export const POS_CLIENT_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function escapeSqlLikePattern(value: string): string {
@@ -143,6 +148,9 @@ export class SalesService {
         private readonly salesReturnSourceService?: SalesReturnSourceService,
         @Optional()
         private readonly salesReturnService?: SalesReturnService,
+        @Optional()
+        @InjectRepository(PosShift)
+        private readonly posShiftRepo?: Repository<PosShift>,
     ) { }
 
 
@@ -370,6 +378,111 @@ export class SalesService {
         return 'anonymous';
     }
 
+    async isSystemFlagEnabled(key: string, defaultValue = false): Promise<boolean> {
+        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
+            return defaultValue;
+        }
+        try {
+            const raw = await this.systemService.getValue(key);
+            if (raw === null || raw === undefined) return defaultValue;
+            const normalized = String(raw).trim().toLowerCase();
+            if (!normalized) return defaultValue;
+            if (normalized === 'false' || normalized === '0' || normalized === 'no' || normalized === 'off') {
+                return false;
+            }
+            if (normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'on') {
+                return true;
+            }
+            return defaultValue;
+        } catch {
+            return defaultValue;
+        }
+    }
+
+    private normalizeShiftBusinessDate(value: string | Date | null | undefined): string {
+        if (value instanceof Date) {
+            return value.toISOString().slice(0, 10);
+        }
+        return String(value || '').trim().slice(0, 10);
+    }
+
+    /**
+     * Resolve and lock the cashier's OPEN POS shift BEFORE Warehouse -> Product -> InventoryStock locks.
+     * When POS_SHIFT_REQUIRED is disabled, returns the matching OPEN shift id if present, otherwise null.
+     */
+    private async resolvePosShiftForCheckoutInTx(
+        manager: EntityManager,
+        dto: PosCheckoutDto,
+        actor?: any,
+    ): Promise<number | null> {
+        const shiftRequired = await this.isSystemFlagEnabled(POS_SHIFT_REQUIRED_KEY, true);
+        const requireSameDay = await this.isSystemFlagEnabled(POS_SHIFT_REQUIRE_SAME_DAY_KEY, true);
+        const posShiftRepo = manager?.getRepository?.(PosShift) ?? this.posShiftRepo;
+        const actorId = Number(actor?.id ?? actor?.userId);
+        const hasValidActorId = Number.isInteger(actorId) && actorId > 0;
+        const hasRequestedShiftId = dto.pos_shift_id !== undefined && dto.pos_shift_id !== null;
+        const requestedShiftId = hasRequestedShiftId ? Number(dto.pos_shift_id) : null;
+
+        if (hasRequestedShiftId && (!Number.isInteger(requestedShiftId) || (requestedShiftId as number) <= 0)) {
+            if (shiftRequired) {
+                throw new BadRequestException('pos_shift_id không hợp lệ (phải là số nguyên dương)');
+            }
+            return null;
+        }
+
+        if (!hasValidActorId) {
+            if (shiftRequired) {
+                throw new BadRequestException('Chưa mở ca thu ngân. Không xác định được thu ngân thực hiện thanh toán POS');
+            }
+            return null;
+        }
+
+        if (!posShiftRepo || typeof posShiftRepo.findOne !== 'function') {
+            if (shiftRequired) {
+                throw new BadRequestException('Chưa mở ca thu ngân. Không thể kiểm tra thông tin ca thu ngân');
+            }
+            return null;
+        }
+
+        const shift = requestedShiftId !== null
+            ? await posShiftRepo.findOne({
+                where: { id: requestedShiftId },
+                lock: { mode: 'pessimistic_write' },
+            })
+            : await posShiftRepo.findOne({
+                where: { cashier_id: actorId, status: 'OPEN' },
+                order: { opened_at: 'DESC', id: 'DESC' },
+                lock: { mode: 'pessimistic_write' },
+            });
+
+        if (!shiftRequired) {
+            if (shift && Number(shift.cashier_id) === actorId && shift.status === 'OPEN') {
+                return shift.id;
+            }
+            return null;
+        }
+
+        if (!shift) {
+            throw new BadRequestException('Chưa mở ca thu ngân. Vui lòng mở ca làm việc trước khi thanh toán POS');
+        }
+        if (Number(shift.cashier_id) !== actorId) {
+            throw new BadRequestException('Chưa mở ca thu ngân hợp lệ: ca thu ngân được chọn thuộc người khác');
+        }
+        if (shift.status !== 'OPEN') {
+            throw new BadRequestException(`Chưa mở ca thu ngân: ca ${shift.shift_code || '#' + shift.id} đã đóng`);
+        }
+        if (requireSameDay) {
+            const shiftDate = this.normalizeShiftBusinessDate(shift.business_date);
+            const currentDate = todayVN();
+            if (shiftDate !== currentDate) {
+                throw new BadRequestException(
+                    `Ca thu ngân ${shift.shift_code || '#' + shift.id} thuộc ngày ${shiftDate} khác ngày hiện tại (${currentDate}). Vui lòng đóng ca cũ trước khi bán`,
+                );
+            }
+        }
+        return shift.id;
+    }
+
     async posCheckout(dto: PosCheckoutDto, actor?: any, clientRequestIdHeader?: string) {
         const rawRequestId = clientRequestIdHeader || dto.client_request_id;
         const clientRequestId = rawRequestId ? String(rawRequestId).trim() : '';
@@ -531,6 +644,9 @@ export class SalesService {
                 }
             }
 
+            // Lock POS shift row (pessimistic_write) BEFORE Warehouse -> Product -> InventoryStock locks
+            const posShiftId = await this.resolvePosShiftForCheckoutInTx(manager, dto, actor);
+
             const nowStr = new Date().toISOString().split('T')[0];
             if (payments.some((p: any) => Number(p.amount) > 0) && this.financeService?.assertPeriodOpenForDate) {
                 await this.financeService.assertPeriodOpenForDate(nowStr, manager, {
@@ -665,6 +781,7 @@ export class SalesService {
                 payment_note: clientRequestId ? `[client_request_id:${clientRequestId}] ${dto.notes || ''}` : (dto.notes || ''),
                 contract_variables: clientRequestId ? { client_request_id: clientRequestId } : null,
                 require_invoice: false,
+                pos_shift_id: posShiftId,
             });
 
             const savedOrder = await manager.getRepository(SalesOrder).save(order);
@@ -723,6 +840,7 @@ export class SalesService {
                         date: nowStr,
                         partner_name: savedOrder.customer_name || 'Khách lẻ',
                         description: `Thanh toán POS đơn ${savedOrder.order_code} (${p.method || 'CASH'})`,
+                        pos_shift_id: posShiftId,
                         ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                     });
                     await manager.getRepository(Transaction).save(trans);
@@ -762,10 +880,18 @@ export class SalesService {
 
         let result: { order: SalesOrder; isExisting: boolean };
         try {
-            if (this.dataSource?.transaction) {
-                result = await this.dataSource.transaction(executeInTransaction);
+            const runPosTx = () => (
+                this.dataSource?.transaction
+                    ? this.dataSource.transaction(executeInTransaction)
+                    : executeInTransaction(this.orderRepo.manager)
+            );
+            const runWithPolicy = (this.inventoryService as {
+                runWithNegativeStockPolicy?: <T>(allow: boolean, fn: () => Promise<T>) => Promise<T>;
+            })?.runWithNegativeStockPolicy;
+            if (typeof runWithPolicy === 'function') {
+                result = await runWithPolicy.call(this.inventoryService, allowNegative, runPosTx);
             } else {
-                result = await executeInTransaction(this.orderRepo.manager);
+                result = await runPosTx();
             }
         } catch (err: any) {
             this.logger.error(`POS Checkout thất bại: ${err.message}`);
@@ -962,17 +1088,7 @@ export class SalesService {
     }
 
     async isCancelReversalGuardEnabled(): Promise<boolean> {
-        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
-            return false;
-        }
-        try {
-            const raw = await this.systemService.getValue(SALES_CANCEL_REQUIRE_REVERSAL_KEY);
-            if (raw === null || raw === undefined) return false;
-            const normalized = String(raw).trim().toLowerCase();
-            return normalized === 'true' || normalized === '1';
-        } catch {
-            return false;
-        }
+        return isSystemFlagEnabled(this.systemService, SALES_CANCEL_REQUIRE_REVERSAL_KEY, true);
     }
 
     async getSalesReversalBalance(orderId: number, manager?: EntityManager) {
