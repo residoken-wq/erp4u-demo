@@ -48,6 +48,9 @@ export class StockHistory {
   @Column({ nullable: true })
   updated_by: string;
 
+  @CreateDateColumn()
+  created_at: Date;
+
   @Column({ type: 'numeric', precision: 18, scale: 4, nullable: true })
   unit_cost: number | null;
 
@@ -70,6 +73,4 @@ export class StockHistory {
   @Column({ type: 'jsonb', nullable: true })
   cost_inputs_snapshot: Record<string, unknown> | null;
 
-  @CreateDateColumn()
-  created_at: Date;
 }
