@@ -468,9 +468,10 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
         adjustStock: jest.fn(async () => ({ id: posHistId++ })),
       };
       const mockSystemService = {
-        getValue: jest.fn(async (k: string) =>
-          k === 'ALLOW_NEGATIVE_STOCK_POS' ? 'false' : '10',
-        ),
+        getValue: jest.fn(async (k: string) => {
+          if (k === 'POS_SHIFT_REQUIRED') return 'false';
+          return k === 'ALLOW_NEGATIVE_STOCK_POS' ? 'false' : '10';
+        }),
         logAction: jest.fn(),
       };
       const mockManager: any = {
