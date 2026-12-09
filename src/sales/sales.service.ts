@@ -31,6 +31,7 @@ import { User } from '../users/entities/user.entity';
 import { v4 as uuidv4 } from 'uuid';
 import { SalesOrderVersion } from './sales-order-version.entity';
 import { SystemService } from '../system/system.service';
+import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesTarget } from './sales-target.entity';
 import { Customer } from '../customers/customer.entity';
@@ -970,17 +971,7 @@ export class SalesService {
     }
 
     async isCancelReversalGuardEnabled(): Promise<boolean> {
-        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
-            return false;
-        }
-        try {
-            const raw = await this.systemService.getValue(SALES_CANCEL_REQUIRE_REVERSAL_KEY);
-            if (raw === null || raw === undefined) return false;
-            const normalized = String(raw).trim().toLowerCase();
-            return normalized === 'true' || normalized === '1';
-        } catch {
-            return false;
-        }
+        return isSystemFlagEnabled(this.systemService, SALES_CANCEL_REQUIRE_REVERSAL_KEY, true);
     }
 
     async getSalesReversalBalance(orderId: number, manager?: EntityManager) {

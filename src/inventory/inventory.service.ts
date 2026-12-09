@@ -71,6 +71,7 @@ import {
   readAllowNegativeStock,
   runWithNegativeStockOverride,
 } from './inventory-policy.service';
+import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
 
 class GoodsIssueContextChanged extends Error {}
 
@@ -1292,8 +1293,7 @@ export class InventoryService {
       const order = await lockFinanceRow(orders, { id: entry.order_id });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
       if (order.status === SalesOrderStatus.CANCELLED) {
-        const config = await this.systemService?.getValue('SALES_CANCEL_REQUIRE_REVERSAL');
-        if (['1', 'true'].includes(String(config).trim().toLowerCase())) {
+        if (await isSystemFlagEnabled(this.systemService, 'SALES_CANCEL_REQUIRE_REVERSAL', true)) {
           throw new BadRequestException('Đơn bán đã hủy');
         }
         throw new BadRequestException('Không thể xác nhận xuất kho: đơn hàng đã bị hủy (CANCELLED)');
