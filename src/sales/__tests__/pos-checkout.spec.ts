@@ -1,4 +1,9 @@
-import { SalesService } from '../sales.service';
+import { randomUUID } from 'crypto';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { SalesService, escapeSqlLikePattern } from '../sales.service';
+import { PosCheckoutDto } from '../dto/pos-checkout.dto';
+import { TenantContext } from '../../common/tenancy/tenant-context';
 import { SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
 import { BadRequestException } from '@nestjs/common';
 import { Customer } from '../../customers/customer.entity';
@@ -326,6 +331,142 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       // Inventory adjust was called only once for the first execution
       expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(1);
     });
+
+    it('isolates posIdempotencyCache by user within the same tenant', async () => {
+      const requestId = randomUUID();
+      const tenant = { tenantId: 'tenant-alpha', schema: 'tenant_alpha' };
+
+      const orderUser1 = await TenantContext.run(tenant, () =>
+        service.posCheckout(
+          {
+            items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+            payments: [{ method: 'CASH', amount: 50000 }],
+            client_request_id: requestId,
+          },
+          { id: 101, username: 'cashier-a' },
+        ),
+      );
+
+      const orderUser2 = await TenantContext.run(tenant, () =>
+        service.posCheckout(
+          {
+            items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+            payments: [{ method: 'CASH', amount: 50000 }],
+            client_request_id: requestId,
+          },
+          { id: 202, username: 'cashier-b' },
+        ),
+      );
+
+      expect(orderUser2).not.toBe(orderUser1);
+      expect(orderUser2.id).not.toBe(orderUser1.id);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(2);
+    });
+
+    it('isolates posIdempotencyCache by tenant for the same user and client_request_id', async () => {
+      const requestId = randomUUID();
+      const actor = { id: 101, username: 'cashier-a' };
+
+      const orderTenantA = await TenantContext.run(
+        { tenantId: 'tenant-alpha', schema: 'tenant_alpha' },
+        () =>
+          service.posCheckout(
+            {
+              items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+              payments: [{ method: 'CASH', amount: 50000 }],
+              client_request_id: requestId,
+            },
+            actor,
+          ),
+      );
+
+      const orderTenantB = await TenantContext.run(
+        { tenantId: 'tenant-beta', schema: 'tenant_beta' },
+        () =>
+          service.posCheckout(
+            {
+              items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+              payments: [{ method: 'CASH', amount: 50000 }],
+              client_request_id: requestId,
+            },
+            actor,
+          ),
+      );
+
+      expect(orderTenantB).not.toBe(orderTenantA);
+      expect(orderTenantB.id).not.toBe(orderTenantA.id);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns cached order on retry by the same user in the same tenant', async () => {
+      const requestId = randomUUID();
+      const tenant = { tenantId: 'tenant-alpha', schema: 'tenant_alpha' };
+      const actor = { id: 101, username: 'cashier-a' };
+      const dto = {
+        items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id: requestId,
+      };
+
+      const first = await TenantContext.run(tenant, () => service.posCheckout(dto, actor));
+      const retry = await TenantContext.run(tenant, () => service.posCheckout(dto, actor));
+
+      expect(retry).toBe(first);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips in-memory cache and relies on DB lookup when tenant cannot be resolved', async () => {
+      const prevStrict = process.env.TENANCY_STRICT;
+      process.env.TENANCY_STRICT = 'true';
+      try {
+        const requestId = randomUUID();
+        const actor = { id: 101, username: 'cashier-a' };
+        const dto = {
+          items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+          payments: [{ method: 'CASH', amount: 50000 }],
+          client_request_id: requestId,
+        };
+
+        const first = await service.posCheckout(dto, actor);
+        mockOrderRepo.findOne.mockResolvedValueOnce(first);
+
+        const second = await service.posCheckout(dto, actor);
+        expect(second).toBe(first);
+        expect(mockOrderRepo.findOne).toHaveBeenCalledTimes(2);
+        expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(1);
+      } finally {
+        if (prevStrict === undefined) {
+          delete process.env.TENANCY_STRICT;
+        } else {
+          process.env.TENANCY_STRICT = prevStrict;
+        }
+      }
+    });
+
+    it('uses ESCAPE backslash in DB LIKE query and escapes %, _, \\ characters', async () => {
+      expect(escapeSqlLikePattern('abc_%\\123')).toBe('abc\\_\\%\\\\123');
+
+      const requestId = randomUUID();
+      await TenantContext.run({ tenantId: 'tenant-alpha', schema: 'tenant_alpha' }, () =>
+        service.posCheckout(
+          {
+            items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+            payments: [{ method: 'CASH', amount: 50000 }],
+            client_request_id: requestId,
+          },
+          { id: 101, username: 'cashier-a' },
+        ),
+      );
+
+      expect(mockOrderRepo.findOne).toHaveBeenCalledTimes(1);
+      const findArg = mockOrderRepo.findOne.mock.calls[0][0];
+      const paymentNoteOperator = findArg.where[0].payment_note;
+      expect(paymentNoteOperator.type).toBe('raw');
+      expect(paymentNoteOperator.getSql('order.payment_note')).toContain("LIKE :clientRequestPattern ESCAPE '\\'");
+      expect(paymentNoteOperator.objectLiteralParameters).toEqual({
+        clientRequestPattern: `%[client_request_id:${requestId}]%`,
+      });
+    });
   });
 
   describe('Payment validation', () => {
@@ -479,6 +620,56 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       await expect(service.posCheckout(dtoWithTooLongId as any)).rejects.toThrow(
         /client_request_id không hợp lệ/i,
       );
+    });
+
+    it('accepts legacy pos_<ts>_<rand> ids (older clients / queued offline orders)', async () => {
+      const legacyId = `pos_${Date.now()}_abc123x`;
+      const legacyDto = plainToInstance(PosCheckoutDto, {
+        items: [{ product_id: 101, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id: legacyId,
+      });
+      expect(await validate(legacyDto)).toHaveLength(0);
+      expect(escapeSqlLikePattern(legacyId)).toBe(legacyId.replace(/_/g, '\\_'));
+    });
+
+    it('throws 400 when client_request_id contains percent, dot or spaces', async () => {
+      const basePrefix = randomUUID().slice(0, 8);
+      for (const badId of [`${basePrefix}%1`, `${basePrefix}.1`, `${basePrefix} 1`]) {
+        await expect(
+          service.posCheckout({
+            items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
+            payments: [{ method: 'CASH', amount: 50000 }],
+            client_request_id: badId,
+          } as any),
+        ).rejects.toThrow(/client_request_id không hợp lệ/i);
+      }
+    });
+
+    it('validates PosCheckoutDto client_request_id with @IsOptional() and safe regex', async () => {
+      const validOptionalDto = plainToInstance(PosCheckoutDto, {
+        items: [{ product_id: 101, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+      });
+      expect(await validate(validOptionalDto)).toHaveLength(0);
+
+      const validUuidDto = plainToInstance(PosCheckoutDto, {
+        items: [{ product_id: 101, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id: randomUUID(),
+      });
+      expect(await validate(validUuidDto)).toHaveLength(0);
+
+      const basePrefix = randomUUID().slice(0, 8);
+      for (const badId of [`${basePrefix}%1`, `${basePrefix}.1`, `${basePrefix} 1`]) {
+        const invalidDto = plainToInstance(PosCheckoutDto, {
+          items: [{ product_id: 101, quantity: 1 }],
+          payments: [{ method: 'CASH', amount: 50000 }],
+          client_request_id: badId,
+        });
+        const errors = await validate(invalidDto);
+        expect(errors.some((e) => e.property === 'client_request_id')).toBe(true);
+      }
     });
   });
 

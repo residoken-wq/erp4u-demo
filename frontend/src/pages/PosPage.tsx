@@ -231,7 +231,9 @@ const PosPage: React.FC = () => {
             if (checkoutAttempt.current?.signature !== checkoutSignature) {
                 checkoutAttempt.current = {
                     signature: checkoutSignature,
-                    id: `pos_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+                    id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                        ? crypto.randomUUID()
+                        : `pos-${Date.now()}-${Math.random().toString(36).substring(2, 10)}`,
                 };
             }
             const clientRequestId = checkoutAttempt.current.id;
