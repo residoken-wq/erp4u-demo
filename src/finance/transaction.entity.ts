@@ -1,6 +1,7 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { TransactionCategory } from './transaction-category.entity';
 import { CashAccount } from './entities/cash-account.entity';
+import { PosShift } from '../sales/pos-shifts/pos-shift.entity';
 
 @Entity('transactions')
 @Index('IDX_transactions_cash_account_date', ['cash_account_id', 'date'])
@@ -95,4 +96,12 @@ export class Transaction {
 
   @Column({ type: 'date', nullable: true })
   business_date: string | null;
+
+  @ManyToOne(() => PosShift, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'pos_shift_id', foreignKeyConstraintName: 'FK_transactions_pos_shift' })
+  pos_shift: PosShift | null;
+
+  @Index('IDX_transactions_pos_shift_id')
+  @Column({ type: 'int', nullable: true })
+  pos_shift_id: number | null;
 }
