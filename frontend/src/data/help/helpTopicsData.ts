@@ -635,7 +635,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             {
                 title: "3. Thanh toán",
                 description: "Kiểm tra tổng tiền và phương thức thanh toán rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
-                warning: "Khi bật cấu hình ca thu ngân (mặc định POS_SHIFT_REQUIRED và POS_SHIFT_REQUIRE_SAME_DAY), cần có ca đang mở trong ngày trước khi thanh toán.",
+                warning: "Cần mở ca thu ngân trong ngày trước khi thanh toán. Nếu ca của hôm trước chưa đóng, đóng ca đó rồi mở ca mới. Quản trị có thể tắt yêu cầu này trong Cài đặt.",
             },
         ],
     },
