@@ -9,7 +9,7 @@ import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import useMobile from '../../hooks/useMobile';
 import { getVietQRBankCode } from '../../utils/vietqr';
-import { getCompanyBankInfo, roundVietQRAmount } from '../../utils/companyBankHelper';
+import { buildVietQRImageSrc, getCompanyBankInfo, roundVietQRAmount } from '../../utils/companyBankHelper';
 import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId, isCashFlowReferenceType } from '../../utils/cashAccountHelpers';
@@ -864,7 +864,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 >
                     <div style={{ textAlign: 'center' }}>
                         <img
-                            src={`https://img.vietqr.io/image/${qrModalData.bankCode}-${qrModalData.bankAccount}-compact2.jpg?amount=${roundedQrAmount}&addInfo=${encodeURIComponent(qrModalData.description)}&accountName=${encodeURIComponent(qrModalData.bankHolder)}`}
+                            src={buildVietQRImageSrc(qrModalData.bankCode, qrModalData.bankAccount, { amount: roundedQrAmount, addInfo: qrModalData.description }) || undefined}
                             alt="VietQR" 
                             style={{ width: '100%', maxWidth: 280, borderRadius: 8, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }} 
                         />

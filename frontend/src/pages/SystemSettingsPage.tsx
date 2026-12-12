@@ -17,6 +17,7 @@ import {
 import api from '../utils/api';
 import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MB } from '../utils/uploadLimits';
 import { getVietQRBankCode } from '../utils/vietqr';
+import { buildVietQRImageSrc } from '../utils/companyBankHelper';
 import ReactQuill from 'react-quill';
 import { API_URL } from '../config';
 import dayjs from 'dayjs';
@@ -404,7 +405,7 @@ const CompanyConfigTab: React.FC = () => {
 
     const rawBankCode = getVietQRBankCode(bankValues.bank);
     const qrTestUrl = bankValues.account 
-        ? `https://img.vietqr.io/image/${rawBankCode}-${bankValues.account}-compact2.jpg?amount=100000&addInfo=TEST_PAYMENT&accountName=${encodeURIComponent(bankValues.holder)}`
+        ? (buildVietQRImageSrc(rawBankCode, bankValues.account, { amount: 100000, addInfo: 'TEST PAYMENT' }) || '')
         : '';
 
     if (loading) return <div style={{ textAlign: 'center', padding: 50 }}><Spin size="large" tip="Đang tải dữ liệu..." /></div>;
