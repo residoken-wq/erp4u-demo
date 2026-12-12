@@ -31,7 +31,8 @@ export const DEFAULT_GROUP_TEMPLATES: DefaultGroupTemplate[] = [
   {
     name: 'Quản trị',
     description: 'Toàn quyền quản trị hệ thống ERP4U',
-    permissions: PERMISSION_MODULES.map((m) => ({
+    // Scope bypass is assigned explicitly after tenant review.
+    permissions: PERMISSION_MODULES.filter((m) => m.code !== 'SALES_SCOPE_ALL').map((m) => ({
       module_code: m.code,
       can_view: true,
       can_create: true,

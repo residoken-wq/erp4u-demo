@@ -127,9 +127,11 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
     expect(group.permissions.some((p) => p.module_code === 'SALES')).toBe(false);
   });
 
-  it('Quản trị has all modules with full CRUD and view_cost_price', () => {
+  it('Quản trị has full CRUD and view_cost_price on modules seeded by default', () => {
     const group = DEFAULT_GROUP_TEMPLATES.find((g) => g.name === 'Quản trị')!;
-    expect(group.permissions.length).toBe(PERMISSION_MODULES.length);
+    expect(group.permissions.map((p) => p.module_code)).toEqual(
+      PERMISSION_MODULES.map((m) => m.code).filter((code) => code !== 'SALES_SCOPE_ALL'),
+    );
     for (const p of group.permissions) {
       expect(p.can_view).toBe(true);
       expect(p.can_create).toBe(true);
