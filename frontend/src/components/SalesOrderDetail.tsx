@@ -1154,7 +1154,11 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const handleOrderTransition = async (action: 'convert' | 'mark-deposited' | 'start-production' | 'production-sample-approval', approved?: boolean) => {
         if (!initialData?.id || !(action === 'convert' ? canCreateSales : canUpdateSales)) return;
         try {
-            await api.post(`/sales/${initialData.id}/${action}`, action === 'convert' ? { accepted: true } : { approved });
+            const id = initialData.id;
+            if (action === 'convert') await api.post(`/sales/${id}/convert`, { accepted: true });
+            else if (action === 'mark-deposited') await api.post(`/sales/${id}/mark-deposited`, { approved });
+            else if (action === 'start-production') await api.post(`/sales/${id}/start-production`, { approved });
+            else await api.post(`/sales/${id}/production-sample-approval`, { approved });
             message.success('Đã cập nhật trạng thái đơn hàng');
             onSuccess();
             onClose();
