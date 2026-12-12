@@ -1,4 +1,6 @@
 import { HttpService } from '@nestjs/axios';
+import { BadRequestException } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { of } from 'rxjs';
 import { DemoModeService } from '../../common/services/demo-mode.service';
 import { SystemService } from '../../system/system.service';
@@ -27,6 +29,16 @@ describe('EasyInvoice draft totals', () => {
 
     beforeEach(() => {
         request.mockReset().mockReturnValue(of({ data: { Status: 2, Data: { Ikey: 'TEST-SO-01' } } }));
+    });
+
+    it('rejects a deletion response without EasyInvoice confirmation', async () => {
+        request.mockReturnValue(of({ data: { Status: 0, Message: 'Test deletion declined' } }));
+
+        await expect(service.removeDraftInvoice('TEST-DRAFT')).rejects.toThrow('Test deletion declined');
+        expect(request).toHaveBeenCalledWith(expect.objectContaining({
+            url: 'https://example.com/api/business/removeUnsignedInvoice',
+            timeout: 15_000,
+        }));
     });
 
     it.each([
@@ -174,15 +186,132 @@ describe('Sales VAT invoice lifecycle', () => {
         });
     });
 
-    it('logs an EasyInvoice deletion error but still removes the draft from JSONB and reports success', async () => {
+    it('logs an EasyInvoice deletion error and reports a bad gateway error', async () => {
         order.vat_invoice_data = [draft];
         removeDraftInvoice.mockRejectedValue(new Error('Test provider error'));
 
         await expect(controller.deleteDraftVatInvoice(1, draft.ikey))
-            .resolves.toMatchObject({ success: true, data: [] });
+            .rejects.toMatchObject({ status: 502 });
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('Test provider error'));
-        expect(update).toHaveBeenCalledWith(1, { vat_invoice_data: [], vat_invoice_link: '' });
+        expect(update).not.toHaveBeenCalled();
     });
 
-    it.skip('BUG: retain the draft and report an unconfirmed deletion when EasyInvoice fails', () => {});
+    it('retains the draft and reports an unconfirmed deletion when EasyInvoice times out', async () => {
+        order.vat_invoice_data.push(draft);
+        removeDraftInvoice.mockRejectedValue(new Error('Test provider timeout'));
+
+        await expect(controller.deleteDraftVatInvoice(1, draft.ikey)).rejects.toMatchObject({
+            status: 502,
+            message: 'Chưa xoá được nháp bên EasyInvoice, vui lòng thử lại hoặc đồng bộ trạng thái',
+        });
+        expect(order.vat_invoice_data).toEqual([signed, draft]);
+        expect(update).not.toHaveBeenCalled();
+    });
+});
+
+describe('EasyInvoice production no-mock guard', () => {
+    const origNodeEnv = process.env.NODE_ENV;
+    const origDemoMode = process.env.DEMO_MODE;
+    const request = jest.fn();
+
+    const makeOrder = (): SalesOrder => ({
+        order_code: 'TEST-SO-CFG1',
+        vat_rate: 10,
+        vat_company_name: 'Khách hàng Demo 01',
+        items: [{ sku: 'SKU-01', quantity: 1, unit_price: 10000 }],
+    } as SalesOrder);
+
+    const createService = (cfg: Record<string, string>) => {
+        const realDemoMode = new DemoModeService({
+            get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : undefined),
+        } as any);
+        return new EasyInvoiceService(
+            { request } as unknown as HttpService,
+            { getEasyInvoiceConfig: jest.fn().mockResolvedValue(cfg) } as unknown as SystemService,
+            realDemoMode,
+        );
+    };
+
+    beforeEach(() => {
+        request.mockReset().mockReturnValue(of({ data: { Status: 2, Data: { Ikey: 'TEST-SO-CFG1' } } }));
+    });
+
+    afterEach(() => {
+        if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = origNodeEnv;
+        if (origDemoMode === undefined) delete process.env.DEMO_MODE;
+        else process.env.DEMO_MODE = origDemoMode;
+    });
+
+    it('throws BadRequestException when NODE_ENV=production, DEMO_MODE is off, and URL or credentials are missing', async () => {
+        process.env.NODE_ENV = 'production';
+        delete process.env.DEMO_MODE;
+
+        const randomUser = `usr_${crypto.randomBytes(4).toString('hex')}`;
+        const randomPass = crypto.randomBytes(8).toString('hex');
+
+        // Missing URL even with credentials should fail and never fall back to http:// test URL
+        const missingUrlSvc = createService({
+            EASYINVOICE_URL: '',
+            EASYINVOICE_USERNAME: randomUser,
+            EASYINVOICE_PASSWORD: randomPass,
+            EASYINVOICE_TAX_CODE: '0100000001',
+        });
+        await expect(missingUrlSvc.createDraftInvoice(makeOrder())).rejects.toThrow(
+            new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị'),
+        );
+        expect(request).not.toHaveBeenCalled();
+
+        // Missing credentials should also fail with clear BadRequestException
+        const missingCredsSvc = createService({
+            EASYINVOICE_URL: 'https://example.com/',
+            EASYINVOICE_USERNAME: '',
+            EASYINVOICE_PASSWORD: '',
+            EASYINVOICE_TAX_CODE: '',
+        });
+        await expect(missingCredsSvc.createDraftInvoice(makeOrder())).rejects.toThrow(
+            new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị'),
+        );
+        await expect(missingCredsSvc.removeDraftInvoice('TEST-SO-CFG1')).rejects.toThrow(
+            new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị'),
+        );
+        expect(request).not.toHaveBeenCalled();
+    });
+
+    it('returns mock invoice when NODE_ENV=production and DEMO_MODE=true even without config', async () => {
+        process.env.NODE_ENV = 'production';
+        process.env.DEMO_MODE = 'true';
+
+        const svc = createService({});
+        const draftRes = await svc.createDraftInvoice(makeOrder());
+        expect(draftRes.apiResult).toEqual(expect.objectContaining({ demo: true, Ikey: 'TEST-SO-CFG1' }));
+
+        const removeRes = await svc.removeDraftInvoice('TEST-SO-CFG1');
+        expect(removeRes.Status).toBe(2);
+        expect(request).not.toHaveBeenCalled();
+    });
+
+    it('keeps non-production behavior (demo mock when DEMO_MODE=true; default test URL fallback when URL empty)', async () => {
+        process.env.NODE_ENV = 'development';
+        process.env.DEMO_MODE = 'true';
+
+        const demoSvc = createService({});
+        const draftDemo = await demoSvc.createDraftInvoice(makeOrder());
+        expect(draftDemo.apiResult).toEqual(expect.objectContaining({ demo: true }));
+        expect(request).not.toHaveBeenCalled();
+
+        delete process.env.DEMO_MODE;
+        const randomUser = `usr_${crypto.randomBytes(4).toString('hex')}`;
+        const randomPass = crypto.randomBytes(8).toString('hex');
+        const devSvc = createService({
+            EASYINVOICE_URL: '',
+            EASYINVOICE_USERNAME: randomUser,
+            EASYINVOICE_PASSWORD: randomPass,
+            EASYINVOICE_TAX_CODE: '0100000001',
+        });
+        await devSvc.createDraftInvoice(makeOrder());
+        expect(request).toHaveBeenCalledWith(expect.objectContaining({
+            url: 'http://api.softdreams.vn/api/publish/importInvoice',
+        }));
+    });
 });

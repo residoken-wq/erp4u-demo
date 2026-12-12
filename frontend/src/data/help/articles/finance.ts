@@ -5,7 +5,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-001',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -51,7 +51,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'update' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -128,7 +128,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-009',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -183,7 +183,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-008',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -239,7 +239,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-011',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'FINANCE', action: 'create' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -295,7 +295,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-015',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'update' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -348,7 +348,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-016',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'FINANCE', action: 'delete' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -406,7 +406,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-017',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -463,7 +463,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-018',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -519,7 +519,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-021',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
@@ -567,7 +567,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-002',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
@@ -616,7 +616,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-010',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE, PackageKey.SALES],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
@@ -666,7 +666,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
     {
         id: 'FIN-022',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],

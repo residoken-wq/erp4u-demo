@@ -30,7 +30,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-001',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Điều hành doanh nghiệp",
         category: 'ALL',
         categoryName: 'Theo vai trò',
@@ -84,7 +84,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-002',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Nhân viên bán hàng",
         category: 'SALES',
         categoryName: 'Theo vai trò',
@@ -139,7 +139,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-003',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Nhân viên mua hàng",
         category: 'INVENTORY',
         categoryName: 'Theo vai trò',
@@ -198,7 +198,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-004',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Nhân viên kho",
         category: 'INVENTORY',
         categoryName: 'Theo vai trò',
@@ -264,7 +264,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-005',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Điều độ sản xuất",
         category: 'PRODUCTION',
         categoryName: 'Theo vai trò',
@@ -337,7 +337,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-006',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Kế toán",
         category: 'FINANCE',
         categoryName: 'Theo vai trò',
@@ -409,7 +409,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-007',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Nhân viên nhân sự",
         category: 'HR',
         categoryName: 'Theo vai trò',
@@ -459,7 +459,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-008',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Quản lý dự án",
         category: 'ALL',
         categoryName: 'Theo vai trò',
@@ -508,7 +508,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-009',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Nhân viên marketing",
         category: 'ALL',
         categoryName: 'Theo vai trò',
@@ -558,7 +558,7 @@ export const ROLE_ARTICLES: HelpTopic[] = [
     {
         id: 'ROLE-010',
         type: 'tutorial',
-        status: 'review',
+        status: 'approved',
         title: "Hướng dẫn theo vai trò · Quản trị hệ thống",
         category: 'ALL',
         categoryName: 'Theo vai trò',
