@@ -26,9 +26,18 @@ import { createHash, randomUUID } from 'crypto';
 import { isEmail } from 'class-validator';
 import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { TenantContext } from '../common/tenancy/tenant-context';
+import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
+const CANDIDATE_EMAIL_STALE_MS = 10 * 60_000;
+type CandidateEmailStatus = 'SENDING' | 'SENT' | 'FAILED';
+
+function maskEmail(address: string): string {
+    const at = address.lastIndexOf('@');
+    if (at <= 0) return '***';
+    return `${address[0]}***${address.slice(at)}`;
+}
 const HTML_ENTITIES: Record<string, string> = {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 };
@@ -80,9 +89,15 @@ export class HrService {
         @Optional() private readonly tenantConfigService?: TenantConfigService,
     ) { }
 
-    private getCandidatePortalUrl(token: string): string {
-        const baseUrl = this.configService.get<string>('PUBLIC_APP_URL') || 'http://localhost:5173';
-        return `${baseUrl.replace(/\/+$/, '')}/portal/recruitment/${token}`;
+    private async getCandidatePortalUrl(token: string): Promise<URL> {
+        const base = await resolveTenantPublicAppUrl(
+            this.tenantConfigService,
+            () => this.configService.get<string>('PUBLIC_APP_URL'),
+        );
+        if (!base) {
+            throw new BadRequestException('Chưa cấu hình địa chỉ cổng ứng viên (PUBLIC_APP_URL) cho doanh nghiệp này.');
+        }
+        return new URL(`${base.href.replace(/\/+$/, '')}/portal/recruitment/${token}`);
     }
 
     // ==================== WORK SHIFT ====================
@@ -772,10 +787,7 @@ export class HrService {
 
         const to = candidate.email?.trim();
         if (!to || !isEmail(to)) throw new BadRequestException('Địa chỉ email của ứng viên không hợp lệ.');
-        const portal = new URL(this.getCandidatePortalUrl(encodeURIComponent(candidate.portal_token)));
-        if (portal.protocol !== 'https:' && portal.protocol !== 'http:') {
-            throw new BadRequestException('Địa chỉ cổng ứng viên không hợp lệ.');
-        }
+        const portal = await this.getCandidatePortalUrl(encodeURIComponent(candidate.portal_token));
         const link = `<p><a href="${escapeHtml(portal.href)}">Truy cập Cổng ứng viên</a></p>`;
         const score = candidate.overall_score == null ? '' :
             `<p>Điểm bài đánh giá: ${escapeHtml(candidate.overall_score)}/10.</p>`;
@@ -816,10 +828,13 @@ export class HrService {
 
         const subject = `[ERP4U] ${title}`;
         const html = `<h2>Chào ${escapeHtml(candidate.name)},</h2>${body}<p>Trân trọng,<br>Phòng Nhân sự</p>`;
-        const last = await logs.findOne({
+        // Failed attempts are not deliveries; SENDING counts because the message may have gone out.
+        const recent = await logs.find({
             where: { module: 'HR', action: CANDIDATE_EMAIL_SENT, entity_id: String(id) },
             order: { id: 'DESC' },
+            take: 20,
         });
+        const last = recent.find(log => log.details?.status !== 'FAILED');
         const versionData = [TenantContext.current().tenantId, id, to, subject, html, last?.id];
         const previewVersion = createHash('sha256').update(JSON.stringify(versionData)).digest('hex');
         return { to, subject, html, previewVersion, lastSentAt: last?.timestamp ?? null };
@@ -835,20 +850,39 @@ export class HrService {
     }) {
         await this.requireCandidateEmailEnabled();
         const smtp = await this.emailService.getResolvedSmtpConfig();
-        return this.candidateRepo.manager.transaction(async manager => {
+
+        // Step 1: short transaction that reserves the send with a SENDING log row.
+        const { email, logId, details } = await this.candidateRepo.manager.transaction(async manager => {
             const candidate = await manager.findOne(Candidate, {
                 where: { id },
                 lock: { mode: 'pessimistic_write' },
             });
             if (!candidate) throw new NotFoundException('Không tìm thấy ứng viên.');
 
-            const email = await this.buildCandidateEmail(id, manager);
-            if (previewVersion !== email.previewVersion) {
+            const recent = await manager.getRepository(ActivityLog).find({
+                where: { module: 'HR', action: CANDIDATE_EMAIL_SENT, entity_id: String(id) },
+                order: { id: 'DESC' },
+                take: 20,
+            });
+            const staleBefore = Date.now() - CANDIDATE_EMAIL_STALE_MS;
+            const inFlight = recent.some(log => log.details?.status === 'SENDING'
+                && new Date(log.timestamp).getTime() > staleBefore);
+            if (inFlight) {
+                throw new ConflictException('Email cho ứng viên này đang được gửi. Vui lòng thử lại sau.');
+            }
+
+            const built = await this.buildCandidateEmail(id, manager);
+            if (previewVersion !== built.previewVersion) {
                 throw new ConflictException('Nội dung hoặc lịch sử gửi đã thay đổi. Vui lòng mở lại bản xem trước.');
             }
             await this.requireCandidateEmailEnabled(manager);
-            await this.emailService.sendRequiredHtmlMail(email.to, email.subject, email.html, smtp);
-            await manager.save(ActivityLog, {
+            const logDetails = {
+                subject: built.subject,
+                previewVersion: built.previewVersion,
+                recipient: maskEmail(built.to),
+                status: 'SENDING' as CandidateEmailStatus,
+            };
+            const saved = await manager.save(ActivityLog, {
                 user_id: user.id ?? user.userId,
                 username: user.username,
                 full_name: user.full_name,
@@ -856,10 +890,30 @@ export class HrService {
                 action: CANDIDATE_EMAIL_SENT,
                 entity_id: String(id),
                 description: 'Gửi email ứng viên',
-                details: { subject: email.subject },
+                details: logDetails,
             });
-            return { success: true };
+            return { email: built, logId: saved.id, details: logDetails };
         });
+
+        // Step 2: SMTP runs outside the transaction and row lock.
+        try {
+            await this.emailService.sendRequiredHtmlMail(email.to, email.subject, email.html, smtp);
+        } catch (error) {
+            await this.markCandidateEmailLog(logId, { ...details, status: 'FAILED', error: 'SMTP_SEND_FAILED' });
+            throw error;
+        }
+        // Step 3: record the outcome.
+        await this.markCandidateEmailLog(logId, { ...details, status: 'SENT' });
+        return { success: true };
+    }
+
+    private async markCandidateEmailLog(logId: number, details: Record<string, unknown>) {
+        try {
+            await this.activityLogRepo.update(logId, { details: details as object });
+        } catch {
+            // The SENDING row stays and expires after CANDIDATE_EMAIL_STALE_MS.
+            this.logger.warn(`Candidate email log ${logId} status could not be updated`);
+        }
     }
 
     async updateCandidate(id: number, data: Partial<Candidate>) {
