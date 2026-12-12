@@ -5,7 +5,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-002',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -62,7 +62,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-003',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -121,7 +121,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -171,7 +171,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-007',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -211,7 +211,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-008',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCT', action: 'view' },
@@ -261,7 +261,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-009',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -303,7 +303,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-014',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -352,7 +352,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-016',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -402,7 +402,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-018',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -463,7 +463,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-020',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -518,7 +518,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-022',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -594,7 +594,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION, PackageKey.INVENTORY],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -646,7 +646,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-030',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -692,7 +692,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: "PRD-031",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCT', action: 'view' }],
         audience: ["Nhân viên sản xuất"],
@@ -733,7 +733,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-019',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCTION', action: 'create' }],
         audience: ['Điều độ sản xuất', 'Nhân viên sản xuất'],
@@ -777,7 +777,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-028',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCTION', action: 'create' }],
         audience: ['Điều độ sản xuất', 'Nhân viên sản xuất'],
@@ -827,7 +827,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-015',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -848,13 +848,22 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             'frontend/src/components/planning/ProductionOrdersTab.tsx:893',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:562',
             'frontend/src/App.tsx:634',
-            'frontend/src/pages/PlanningPage.tsx:364',
-            'frontend/src/pages/PlanningPage.tsx:436',
-            'frontend/src/pages/PlanningPage.tsx:543',
+            'frontend/src/App.tsx:626',
+            'frontend/src/pages/PlanningPage.tsx:365',
+            'frontend/src/pages/PlanningPage.tsx:457',
+            'frontend/src/pages/PlanningPage.tsx:519',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:437',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:510',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:666',
-            'frontend/src/components/planning/PfoDetailTabs.tsx:565',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:558',
+            'frontend/src/components/planning/PfoDetailTabs.tsx:562',
+            'frontend/src/components/planning/ProductionStatusTab.tsx:50',
+            'frontend/src/components/planning/ProductionStatusTab.tsx:53',
+            'frontend/src/components/planning/ProductionStatusTab.tsx:129',
+            'frontend/src/components/planning/ProductionStatusTab.tsx:145',
+            'frontend/src/components/planning/ProductionStatusTab.tsx:152',
+            'frontend/src/components/planning/ProductionStatusTab.tsx:170',
+            'src/production/production.controller.ts:49',
             'src/production/production.controller.ts:126',
             'src/production/production.service.ts:107',
         ],
@@ -870,7 +879,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: '1. Mở biểu mẫu tạo lệnh',
-                description: 'Trong “Lập Kế Hoạch SX”, bấm “Tạo Lệnh SX”. Có thể tạo lệnh độc lập, chọn một đơn bán trong “Danh sách cần lập KHSX” trước khi bấm, hoặc mở chi tiết PFO và bấm nút tại đó để điền sẵn liên kết kế hoạch.',
+                description: 'Trong “Lập Kế Hoạch SX”, bấm “Tạo Lệnh SX”. Có thể tạo lệnh độc lập, chọn một đơn bán trong “Danh sách cần lập KHSX” trước khi bấm, hoặc mở chi tiết PFO (trên thanh công cụ hoặc tại tab “Tiến độ công đoạn (WO)” khi PFO chưa có Lệnh SX) và bấm “Tạo Lệnh SX” để điền sẵn liên kết kế hoạch.',
             },
             {
                 title: '2. Điền thông tin và tạo lệnh',
@@ -883,14 +892,14 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '4. Xem tiến độ trên PFO',
-                description: 'Nếu lệnh được liên kết PFO, mở chi tiết PFO và chọn “Tiến độ công đoạn (WO)”. Đối chiếu ProductionOrder ID và WorkOrder ID để xác định công đoạn thuộc đúng lệnh. Tab yêu cầu quyền xem Sản xuất.',
+                description: 'Mở chi tiết PFO và chọn tab “Tiến độ công đoạn (WO)” để xem danh sách WorkOrder và các công đoạn gắn với kế hoạch (đọc từ Lệnh SX của PFO). Đối chiếu mã LSX (ProductionOrder) và WO (WorkOrder) để xác định đúng lệnh. Nếu PFO chưa có Lệnh SX và bạn có quyền PRODUCTION:create, bấm “Tạo Lệnh SX” ngay trong tab để mở biểu mẫu tạo lệnh điền sẵn thông tin PFO; sau khi tạo thành công, tab tự tải lại dữ liệu. Nếu PFO đã có Lệnh SX nhưng sản phẩm chưa có Product Routing nên chưa sinh WorkOrder, tab ẩn nút tạo và hiển thị hướng dẫn “Lệnh SX đã tạo nhưng sản phẩm chưa có quy trình công đoạn” kèm liên kết tới màn hình Định nghĩa Quy trình (/routes). Khi tải dữ liệu gặp lỗi (403/404/5xx), tab hiển thị thông báo lỗi tương ứng và không hiện nút tạo. Tab yêu cầu quyền PRODUCTION:view.',
             },
         ],
     },
     {
         id: 'PRD-023',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -934,7 +943,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
         id: 'PRD-024',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },

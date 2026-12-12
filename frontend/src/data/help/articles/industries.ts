@@ -5,7 +5,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-001',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành may mặc và đồng phục",
         category: 'SALES',
         categoryName: 'Playbook theo ngành',
@@ -99,7 +99,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-002',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành thương mại và phân phối",
         category: 'INVENTORY',
         categoryName: 'Playbook theo ngành',
@@ -182,7 +182,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-003',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành sản xuất SME",
         category: 'PRODUCTION',
         categoryName: 'Playbook theo ngành',
@@ -264,7 +264,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-004',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành giáo dục và đào tạo",
         category: 'ALL',
         categoryName: 'Playbook theo ngành',
@@ -346,7 +346,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-005',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành dịch vụ chuyên nghiệp",
         category: 'ALL',
         categoryName: 'Playbook theo ngành',
@@ -422,7 +422,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-006',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành bán lẻ",
         category: 'SALES',
         categoryName: 'Playbook theo ngành',
@@ -499,7 +499,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-007',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành thương mại điện tử",
         category: 'SALES',
         categoryName: 'Playbook theo ngành',
