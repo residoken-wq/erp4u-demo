@@ -99,9 +99,21 @@ export class FinanceController {
   }
   // --------------------------------------------------
 
+  private extractClientRequestId(body: any, req?: any): string | undefined {
+    const rawHeader = req?.headers?.['x-client-request-id'];
+    const headerVal = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+    const trimmedHeader = typeof headerVal === 'string' ? headerVal.trim() : '';
+    if (trimmedHeader) return trimmedHeader;
+    const bodyVal = body?.client_request_id ?? body?.clientRequestId;
+    return bodyVal != null ? String(bodyVal) : undefined;
+  }
+
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
-  @Post('payment') createPayment(@Body() b: any) { return this.s.createPayment(b); }
+  @Post('payment')
+  createPayment(@Body() b: any, @Req() req?: any) {
+    return this.s.createPayment(b, this.extractClientRequestId(b, req));
+  }
 
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
@@ -120,16 +132,16 @@ export class FinanceController {
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
   @Post('payment/po')
-  createPOPayment(@Body() b: any) {
+  createPOPayment(@Body() b: any, @Req() req?: any) {
     // b includes: amount, poCode, note, date, vatCode, vatUrl
-    return this.s.createPOPayment(b);
+    return this.s.createPOPayment(b, this.extractClientRequestId(b, req));
   }
 
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
   @Post('payment/bulk-po')
-  createBulkPOPayment(@Body() b: any) {
-    return this.s.createBulkPoPayment(b);
+  createBulkPOPayment(@Body() b: any, @Req() req?: any) {
+    return this.s.createBulkPoPayment(b, this.extractClientRequestId(b, req));
   }
 
   // --- FIX DATA ENDPOINT ---

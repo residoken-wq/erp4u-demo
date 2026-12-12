@@ -28,6 +28,9 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
     mockLeaveRepo = makeRepo();
     mockEntitlementRepo = makeRepo();
     mockPayslipRepo = makeRepo();
+    mockPayslipRepo.manager = {
+      transaction: (callback: any) => callback({ getRepository: () => mockPayslipRepo }),
+    };
     mockShiftRepo = makeRepo();
 
     service = new HrService(
@@ -555,7 +558,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       expect(updated.net_salary).toBe(10400000);
     });
 
-    it('rejects editing salary calculation fields on a paid payslip with BadRequestException', async () => {
+    it('rejects editing salary calculation fields on a paid payslip with ConflictException', async () => {
       mockPayslipRepo.findOne.mockResolvedValue({
         id: 13,
         employee_id: 1,
@@ -564,10 +567,10 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       });
 
       await expect(service.updatePayslip(13, { allowance_meal: 500000 })).rejects.toThrow(
-        BadRequestException,
+        ConflictException,
       );
       await expect(service.updatePayslip(13, { include_insurance: false })).rejects.toThrow(
-        BadRequestException,
+        ConflictException,
       );
       expect(mockPayslipRepo.save).not.toHaveBeenCalled();
       expect(mockPayslipRepo.update).not.toHaveBeenCalled();
