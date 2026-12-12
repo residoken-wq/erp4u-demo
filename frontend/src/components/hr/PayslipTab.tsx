@@ -227,7 +227,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     return (
         <>
             <Space style={{ marginBottom: 16 }}>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); setModal(true); }}>
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); form.resetFields(); setModal(true); }}>
                     Tạo phiếu lương
                 </Button>
                 <Input.Search
@@ -255,7 +255,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             />
 
             {/* Create Modal */}
-            <Modal title="Tạo phiếu lương" open={modal} onCancel={() => setModal(false)} onOk={() => form.submit()} width={650}>
+            <Modal title={editing ? "Sửa phiếu lương" : "Tạo phiếu lương"} open={modal} onCancel={() => { setModal(false); setEditing(null); form.resetFields(); }} onOk={() => form.submit()} width={650}>
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
                         <Select onChange={async (id) => {
