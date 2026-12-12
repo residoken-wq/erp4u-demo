@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { build, transform } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { COST_FORMULA_TEMPLATES as BACKEND_TEMPLATES_TYPE } from '../../../../../../src/inventory/cost-formula/cost-formula.catalog.ts';
+import type { evaluateFormulaDetailed as BACKEND_EVALUATOR } from '../../../../../../src/inventory/cost-formula/cost-formula.evaluator.ts';
 import {
   astToTokens,
   formatTokensReadable,
@@ -14,18 +16,23 @@ import {
 } from '../formulaConverter.ts';
 import type { CostFormulaAstNode } from '../types.ts';
 
-async function loadBackendTemplates() {
-  const catalogPath = new URL('../../../../../../src/inventory/cost-formula/cost-formula.catalog.ts', import.meta.url);
+async function loadBackendModule<T>(file: string): Promise<T> {
+  const path = new URL(`../../../../../../src/inventory/cost-formula/${file}`, import.meta.url);
   const res = await build({
-    entryPoints: [catalogPath.pathname.replace(/^\/([A-Za-z]:)/, '$1')],
+    entryPoints: [path.pathname.replace(/^\/([A-Za-z]:)/, '$1')],
     bundle: true,
     write: false,
     format: 'cjs',
     platform: 'node',
   });
-  const mod = { exports: {} as { COST_FORMULA_TEMPLATES: typeof BACKEND_TEMPLATES_TYPE } };
-  new Function('module', 'exports', res.outputFiles[0].text)(mod, mod.exports);
-  return mod.exports.COST_FORMULA_TEMPLATES;
+  const mod = { exports: {} as T };
+  new Function('module', 'exports', 'require', res.outputFiles[0].text)(mod, mod.exports, createRequire(import.meta.url));
+  return mod.exports;
+}
+
+async function loadBackendTemplates() {
+  const catalog = await loadBackendModule<{ COST_FORMULA_TEMPLATES: typeof BACKEND_TEMPLATES_TYPE }>('cost-formula.catalog.ts');
+  return catalog.COST_FORMULA_TEMPLATES;
 }
 
 test('astToTokens <-> tokensToAst round-trips all backend templates', async () => {
@@ -36,6 +43,29 @@ test('astToTokens <-> tokensToAst round-trips all backend templates', async () =
     const parsed = tokensToAst(tokens);
     assert.equal(parsed.valid, true, `Template ${tpl.code} failed: ${parsed.errors[0]?.message}`);
     assert.deepEqual(parsed.ast, tpl.ast, `Round-trip mismatch for ${tpl.code}`);
+  }
+});
+
+test('WAC built from editor tokens previews signed stock and keeps cost at a non-positive balance', async () => {
+  const templates = await loadBackendTemplates();
+  const template = templates.find(({ code }) => code === 'WAC_EXCL_VAT')!;
+  const parsed = tokensToAst(astToTokens(template.ast as CostFormulaAstNode));
+  assert.ok(parsed.valid && parsed.ast);
+  const { evaluateFormulaDetailed } = await loadBackendModule<{ evaluateFormulaDetailed: typeof BACKEND_EVALUATOR }>('cost-formula.evaluator.ts');
+  const values = {
+    stock_before: -5,
+    receipt_qty: 10,
+    current_cost: 40000,
+    unit_price: 50000,
+    conversion_factor: 1,
+    shipping_fee_allocated: 0,
+  };
+  assert.equal(evaluateFormulaDetailed(parsed.ast, values).value, 60000);
+  for (const stock_before of [-10, -20]) {
+    const preview = evaluateFormulaDetailed(parsed.ast, { ...values, stock_before });
+    assert.equal(preview.value, 40000);
+    assert.equal(preview.fallbackUsed, true);
+    assert.match(preview.warnings.join(' '), /stock_before \+ receipt_qty/);
   }
 });
 
@@ -336,6 +366,7 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
   const { createElement } = React;
   const Box = ({ children }: React.PropsWithChildren) => createElement('div', null, children);
   const apiCalls: Array<{ method: string; url: string; payload?: any }> = [];
+  const templates = await loadBackendTemplates();
 
   const mockApi = {
     get: async (url: string) => {
@@ -353,7 +384,7 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
               { code: 'conversion_factor', label: 'Hệ số quy đổi', source: 'Mat', unit: 'hệ số', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
               { code: 'vat_rate', label: 'Thuế suất VAT đầu vào', source: 'PO', unit: '%', scopes: ['MATERIAL_PURCHASE'], availability: 'DIRECT' },
             ],
-            templates: await loadBackendTemplates(),
+            templates,
           },
         };
       }
@@ -385,7 +416,8 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
     },
   };
 
-  let mockPerms = { canView: true, canCreate: false, canUpdate: false, canDelete: false, canViewCost: false };
+  const mockPerms = { canView: true, canCreate: false, canUpdate: false, canDelete: false, canViewCost: false };
+  let canUpdateSystem = false;
 
   const antd = {
     Alert: ({ message, description }: { message?: React.ReactNode; description?: React.ReactNode }) =>
@@ -407,7 +439,19 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
     Space: Object.assign(Box, { Compact: Box }),
     Statistic: ({ title, value }: { title?: React.ReactNode; value?: React.ReactNode }) =>
       createElement('div', null, title, ':', value),
-    Switch: ({ checked }: { checked?: boolean }) => createElement('input', { type: 'checkbox', checked, readOnly: true }),
+    Switch: ({ checked, disabled, onChange, 'aria-label': label }: {
+      checked?: boolean;
+      disabled?: boolean;
+      onChange?: (checked: boolean) => void;
+      'aria-label'?: string;
+    }) => createElement('input', {
+      type: 'checkbox',
+      checked,
+      disabled,
+      'aria-label': label,
+      readOnly: !onChange,
+      onChange: onChange ? (event) => onChange(event.currentTarget.checked) : undefined,
+    }),
     Table: () => createElement('table'),
     Tag: Box,
     Tooltip: Box,
@@ -445,7 +489,9 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
     '../../../utils/alertsHelper': {
       formatCurrencyVND: (amount?: number | null) => `${(Number(amount) || 0).toLocaleString('vi-VN')} ₫`,
     },
-    '../../../hooks/usePermission': Object.assign(() => mockPerms, { default: () => mockPerms }),
+    '../../../hooks/usePermission': (module: string) => module === 'SYSTEM'
+      ? { ...mockPerms, canUpdate: canUpdateSystem }
+      : mockPerms,
   };
 
   const compiled = { exports: { CostFormulaSettingsTab: null as unknown } };
@@ -492,6 +538,24 @@ test('CostFormulaSettingsTab calls POST /settings/cost-formulas/preview and enfo
     assert.equal(previewCall.payload.variables.shipping_fee_allocated, 200000);
     assert.equal(previewCall.payload.variables.vat_rate, 10);
     assert.match(container.textContent!, /49\.000 ₫|49,000 ₫/);
+
+    const vatSwitch = container.querySelector<HTMLInputElement>('[aria-label="Tính VAT vào đơn giá nhập"]')!;
+    assert.ok(apiCalls.some((call) => call.method === 'GET' && call.url === '/system/config/COST_FORMULA_VAT_MODE'));
+    assert.equal(vatSwitch.checked, false);
+    assert.equal(vatSwitch.disabled, true);
+
+    canUpdateSystem = true;
+    await act(async () => root.render(createElement(CostFormulaSettingsTab)));
+    assert.equal(vatSwitch.disabled, false);
+    await act(async () => vatSwitch.click());
+    assert.equal(vatSwitch.checked, true);
+    await act(async () => vatSwitch.click());
+    assert.equal(vatSwitch.checked, false);
+    const vatSaves = apiCalls.filter((call) => call.method === 'POST' && call.url === '/system/config');
+    assert.deepEqual(vatSaves.map(({ payload }) => [payload.key, payload.value]), [
+      ['COST_FORMULA_VAT_MODE', 'INCLUDE'],
+      ['COST_FORMULA_VAT_MODE', 'EXCLUDE'],
+    ]);
   } finally {
     await act(async () => root.unmount());
     Reflect.deleteProperty(globals, 'window');

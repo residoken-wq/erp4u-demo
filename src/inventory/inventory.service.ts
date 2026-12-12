@@ -83,6 +83,8 @@ import {
   computeGoodStockBefore,
   EvaluatedItemCostResult,
   evaluateVersionForItem,
+  getCostFormulaUnitPrice,
+  getCostFormulaVatMode,
   recordCostOnStockHistory,
 } from './cost-formula/cost-formula-apply.helper';
 
@@ -1085,6 +1087,9 @@ export class InventoryService {
     // 1. Loop items and import to stock
     let totalValue = 0;
     const formulaAtTime = new Date();
+    const costFormulaVatMode = this.costFormulasService
+      ? await getCostFormulaVatMode(this.systemService)
+      : 'EXCLUDE';
     const poItemByReceiptItem = new Map<GoodsReceiptItem, PurchaseOrderItem | null>();
 
     for (const item of sortedItems) {
@@ -1149,7 +1154,7 @@ export class InventoryService {
                   preferredSupplierPrice = 0;
                 }
               }
-              const unitPrice = poItem
+              const preVatUnitPrice = poItem
                 ? Number(poItem.unit_price || 0)
                 : Number(item.return_snapshot?.unit_price || 0);
               const receiptQty = Number(item.quantity || 0);
@@ -1159,6 +1164,9 @@ export class InventoryService {
                 Number(material.conversion_factor) > 0 ? Number(material.conversion_factor) : 1;
               const vatRate = Number(
                 receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
+              );
+              const unitPrice = getCostFormulaUnitPrice(
+                version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
@@ -1183,6 +1191,7 @@ export class InventoryService {
                 },
                 rawStockBefore,
                 unitCost,
+                vatMode: costFormulaVatMode,
               });
             }
           }
@@ -1248,13 +1257,16 @@ export class InventoryService {
                   // Fallback to 0 when product cost breakdown is unavailable
                 }
               }
-              const unitPrice = poItem
+              const preVatUnitPrice = poItem
                 ? Number(poItem.unit_price || 0)
                 : Number(item.return_snapshot?.unit_price || 0);
               const receiptQty = Number(item.quantity || 0);
               const currentCost = Number(product.cost_price || 0);
               const vatRate = Number(
                 receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
+              );
+              const unitPrice = getCostFormulaUnitPrice(
+                version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
@@ -1281,6 +1293,7 @@ export class InventoryService {
                 },
                 rawStockBefore,
                 unitCost,
+                vatMode: costFormulaVatMode,
               });
             }
           }

@@ -1,4 +1,5 @@
-import { getVariableDefinition } from './cost-formula.catalog';
+import { isDeepStrictEqual } from 'node:util';
+import { getVariableDefinition, LEGACY_WAC_TEMPLATES, WAC_DENOMINATOR } from './cost-formula.catalog';
 import {
   CostFormulaAstNode,
   CostFormulaBinaryOp,
@@ -18,9 +19,16 @@ import {
 
 const ZERO_DIV_EPSILON = 1e-9;
 
-class ZeroDivisionFallbackSignal {
-  constructor(readonly message: string) {}
+class CostFallbackSignal {
+  constructor(readonly message: string, readonly preserveCurrentCost = false) {}
 }
+
+const reversedWacDenominator = {
+  type: 'binary',
+  op: '+',
+  left: { type: 'var', code: 'receipt_qty' },
+  right: { type: 'var', code: 'stock_before' },
+};
 
 function normalizeZero(value: number): number {
   return value === 0 ? 0 : value;
@@ -74,6 +82,10 @@ export function evaluateFormula(
   opts?: EvaluateFormulaOptions,
 ): number {
   return evaluateFormulaDetailed(ast, vars, opts).value;
+}
+
+export function getEffectiveCostFormulaAst(ast: CostFormulaAstNode): CostFormulaAstNode {
+  return LEGACY_WAC_TEMPLATES.find(({ oldAst }) => isDeepStrictEqual(ast, oldAst))?.ast ?? ast;
 }
 
 export function evaluateFormulaDetailed(
@@ -196,11 +208,21 @@ export function evaluateFormulaDetailed(
             `Toán tử '${String(node.op)}' không được hỗ trợ.`,
           );
         }
+        const isWacDivision = node.op === '/' &&
+          (isDeepStrictEqual(node.right, WAC_DENOMINATOR) ||
+            isDeepStrictEqual(node.right, reversedWacDenominator));
+        const wacDenominator = isWacDivision ? evalNode(node.right, depth + 1) : undefined;
+        if (wacDenominator !== undefined && wacDenominator <= 0) {
+          throw new CostFallbackSignal(
+            'Tổng tồn trước nhập và số lượng nhập (stock_before + receipt_qty) không lớn hơn 0.',
+            true,
+          );
+        }
         const left = evalNode(node.left, depth + 1);
-        const right = evalNode(node.right, depth + 1);
+        const right = wacDenominator ?? evalNode(node.right, depth + 1);
 
         let result: number;
-        switch (node.op) {
+        switch (node.op as CostFormulaBinaryOp) {
           case '+':
             result = left + right;
             break;
@@ -217,7 +239,7 @@ export function evaluateFormulaDetailed(
               if (zeroDivPolicy === 'ERROR') {
                 throw new CostFormulaEvaluationError('ZERO_DIVISION', msg);
               }
-              throw new ZeroDivisionFallbackSignal(msg);
+              throw new CostFallbackSignal(msg);
             }
             result = left / right;
             break;
@@ -311,7 +333,7 @@ export function evaluateFormulaDetailed(
   };
 
   try {
-    const rawValue = evalNode(ast, 1);
+    const rawValue = evalNode(getEffectiveCostFormulaAst(ast), 1);
     ensureFiniteNumber(rawValue, 'cuối cùng');
     if (rawValue < 0) {
       throw new CostFormulaEvaluationError(
@@ -332,7 +354,7 @@ export function evaluateFormulaDetailed(
       warnings,
     };
   } catch (err) {
-    if (err instanceof ZeroDivisionFallbackSignal) {
+    if (err instanceof CostFallbackSignal) {
       const fallbackRaw = readVarValue(vars, 'current_cost', 'MISSING_VARIABLE');
       if (fallbackRaw < 0) {
         throw new CostFormulaEvaluationError(
@@ -340,12 +362,12 @@ export function evaluateFormulaDetailed(
           `Không thể fallback về current_cost (${fallbackRaw}) vì giá vốn hiện tại âm.`,
         );
       }
-      const fallbackRounded = applyRounding(fallbackRaw, roundingMode);
-      const warnMsg = `${err.message} Đã sử dụng giá vốn hiện tại (current_cost = ${fallbackRounded}).`;
+      const fallbackValue = err.preserveCurrentCost ? fallbackRaw : applyRounding(fallbackRaw, roundingMode);
+      const warnMsg = `${err.message} Đã sử dụng giá vốn hiện tại (current_cost = ${fallbackValue}).`;
       warnings.push(warnMsg);
       opts?.onWarning?.(warnMsg);
       return {
-        value: fallbackRounded,
+        value: fallbackValue,
         fallbackUsed: true,
         warnings,
       };

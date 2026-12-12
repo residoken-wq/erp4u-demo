@@ -17,10 +17,10 @@ import { ProductionOrder } from '../../../production/entities/production-order.e
 import { WorkOrder } from '../../../production/work-order.entity';
 import { ProductionFulfillmentOrder } from '../../../planning/pfo.entity';
 import { PfoQcRecord } from '../../../planning/pfo-qc-record.entity';
-import { getTemplateByCode } from '../cost-formula.catalog';
+import { getTemplateByCode, LEGACY_WAC_TEMPLATES } from '../cost-formula.catalog';
 import { CostFormulaAstNode, CostFormulaScope } from '../cost-formula.types';
 import { CostFormulaVersion } from '../entities/cost-formula-version.entity';
-import { allocateShippingFee } from '../cost-formula-apply.helper';
+import { allocateShippingFee, COST_FORMULA_VAT_MODE, CostFormulaVatMode } from '../cost-formula-apply.helper';
 
 describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplier price', () => {
   const wacExclVat = getTemplateByCode('WAC_EXCL_VAT')!;
@@ -63,6 +63,7 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
     suppliers?: any[];
     supplierMaterials?: any[];
     activeVersions?: Partial<Record<CostFormulaScope, CostFormulaVersion | null>>;
+    vatMode?: CostFormulaVatMode;
     costBreakdownsBySku?: Record<string, { boms: number; routings: number; logistics: number; btp: number }>;
   }) {
     const materials = (options?.materials ?? []).map((m) => ({ ...m }));
@@ -238,6 +239,9 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
       purchaseReturnItemRepo: returnItemRepo,
       productsService,
       costFormulasService,
+      systemService: {
+        getValue: jest.fn(async (key: string) => key === COST_FORMULA_VAT_MODE ? options?.vatMode ?? null : null),
+      },
     });
 
     return { service, materials, products, stocks, histories, receipts, pos, manager };
@@ -417,31 +421,22 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
     ).toEqual([10000, 20000]);
   });
 
-  it('clamps negative stock_before to 0 before evaluating cost formula', async () => {
-    // Formula without max(stock_before, 0): (stock_before * current_cost + receipt_qty * unit_price) / (stock_before + receipt_qty)
-    const rawWacAst: CostFormulaAstNode = {
-      type: 'binary',
-      op: '/',
-      left: {
-        type: 'binary',
-        op: '+',
-        left: { type: 'binary', op: '*', left: { type: 'var', code: 'stock_before' }, right: { type: 'var', code: 'current_cost' } },
-        right: { type: 'binary', op: '*', left: { type: 'var', code: 'receipt_qty' }, right: { type: 'var', code: 'unit_price' } },
-      },
-      right: {
-        type: 'binary',
-        op: '+',
-        left: { type: 'var', code: 'stock_before' },
-        right: { type: 'var', code: 'receipt_qty' },
-      },
-    };
+  it.each([
+    { stock: -5, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 60000 },
+    { stock: -5, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 70000 },
+    { stock: -5, vatMode: 'INCLUDE', explicitVat: true, unitPrice: 50000, cost: 70000 },
+    { stock: -5, vatMode: 'EXCLUDE', explicitVat: true, unitPrice: 50000, cost: 70000 },
+    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 40000 },
+    { stock: -20, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 40000 },
+  ] as const)('calculates receipt cost with stock $stock, VAT mode $vatMode and explicit VAT $explicitVat', async (scenario) => {
+    const { stock, vatMode, explicitVat, unitPrice, cost } = scenario;
     const version = makeVersion({
       id: 203,
-      code: 'RAW_WAC',
       scope: 'MATERIAL_PURCHASE',
-      ast_json: rawWacAst,
+      ast_json: LEGACY_WAC_TEMPLATES[explicitVat ? 1 : 0].oldAst,
+      zero_div_policy: 'ERROR',
     });
-    const po = { id: 4, po_code: 'PO-4', type: POType.MATERIAL, status: POStatus.ORDERED, supplier_id: 1, vat_rate: 0 };
+    const po = { id: 4, po_code: 'PO-4', type: POType.MATERIAL, status: POStatus.ORDERED, supplier_id: 1, vat_rate: 10 };
     const poItem = { id: 16, po_id: 4, material_id: 10, quantity: 10, unit_price: 50000 };
     const receipt = {
       id: 25,
@@ -455,21 +450,31 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
 
     const h = createInventoryHarness({
       materials: [{ id: 10, code: 'NPL-NEG', name: 'Vải âm tồn', cost_price: 40000, conversion_factor: 1 }],
-      stocks: [{ item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL', quantity: -20 }],
+      stocks: [{ item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL', quantity: stock }],
       pos: [po],
       poItems: [poItem],
       receipts: [receipt],
       activeVersions: { MATERIAL_PURCHASE: version },
+      vatMode,
     });
 
     await h.service.confirmReceipt(25, {}, 'KHO_NPL', 'kho.demo');
 
-    // Because stock_before is clamped from -20 to 0: (0 * 40000 + 10 * 50000) / (0 + 10) = 50000
-    expect(h.materials[0].cost_price).toBe(50000);
-    expect(h.histories[0].cost_inputs_snapshot).toMatchObject({
-      stock_before: 0,
-      stock_before_raw: -20,
+    expect(h.materials[0].cost_price).toBe(cost);
+    expect(h.histories[0]).toMatchObject({ cost_before: 40000, cost_after: cost, unit_cost: unitPrice });
+    const snapshot = h.histories[0].cost_inputs_snapshot;
+    expect(snapshot).toMatchObject({
+      stock_before: stock,
+      stock_before_raw: stock,
+      unit_price: unitPrice,
+      vat_rate: 10,
+      vat_mode: vatMode,
     });
+    if (stock <= -10) {
+      expect(snapshot.fallback_reason).toContain('stock_before + receipt_qty');
+    } else {
+      expect(snapshot.fallback_reason).toBeUndefined();
+    }
   });
 
   it('blocks confirmReceipt with Vietnamese BadRequestException naming item code and formula version on calculation error', async () => {

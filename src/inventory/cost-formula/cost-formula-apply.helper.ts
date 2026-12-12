@@ -3,7 +3,7 @@ import { Repository } from 'typeorm';
 import { InventoryStock } from '../inventory-stock.entity';
 import { StockHistory } from '../stock-history.entity';
 import { evaluateFormulaDetailed } from './cost-formula.evaluator';
-import { CostFormulaScope } from './cost-formula.types';
+import { CostFormulaAstNode, CostFormulaScope } from './cost-formula.types';
 import { CostFormulaVersion } from './entities/cost-formula-version.entity';
 
 export interface EvaluatedItemCostResult {
@@ -14,9 +14,45 @@ export interface EvaluatedItemCostResult {
   snapshot: Record<string, unknown>;
 }
 
+export const COST_FORMULA_VAT_MODE = 'COST_FORMULA_VAT_MODE';
+export type CostFormulaVatMode = 'EXCLUDE' | 'INCLUDE';
+
+export async function getCostFormulaVatMode(
+  systemService?: { getValue?: (key: string) => Promise<string | null> },
+): Promise<CostFormulaVatMode> {
+  const value = await systemService?.getValue?.(COST_FORMULA_VAT_MODE);
+  return value === 'INCLUDE' ? 'INCLUDE' : 'EXCLUDE';
+}
+
+function referencesVatRate(node: CostFormulaAstNode): boolean {
+  switch (node.type) {
+    case 'var':
+      return node.code === 'vat_rate';
+    case 'binary':
+      return referencesVatRate(node.left) || referencesVatRate(node.right);
+    case 'unary':
+      return referencesVatRate(node.arg);
+    case 'call':
+      return node.args.some(referencesVatRate);
+    case 'literal':
+      return false;
+  }
+}
+
+export function getCostFormulaUnitPrice(
+  ast: CostFormulaAstNode,
+  unitPrice: number,
+  vatRate: number,
+  mode: CostFormulaVatMode,
+): number {
+  return mode === 'INCLUDE' && !referencesVatRate(ast)
+    ? unitPrice + (unitPrice * vatRate) / 100
+    : unitPrice;
+}
+
 /**
  * Computes total good-warehouse stock before import (excluding KHO_MAU and KHO_LOI),
- * clamping negative stock to 0 for cost formula inputs while preserving the raw value.
+ * preserving negative balances for cost formula inputs.
  */
 export async function computeGoodStockBefore(
   stockRepo: Pick<Repository<InventoryStock>, 'find'>,
@@ -31,7 +67,7 @@ export async function computeGoodStockBefore(
     .reduce((sum, s) => sum + Number(s.quantity || 0), 0);
   return {
     rawStockBefore,
-    stockBefore: Math.max(0, rawStockBefore),
+    stockBefore: rawStockBefore,
   };
 }
 
@@ -107,11 +143,13 @@ export function evaluateVersionForItem(params: {
   vars: Record<string, number>;
   rawStockBefore: number;
   unitCost?: number;
+  vatMode?: CostFormulaVatMode;
 }): EvaluatedItemCostResult {
   const { version, scope, itemCode, vars, rawStockBefore } = params;
   const formulaLabel = formatFormulaLabel(version);
 
   let costAfter: number;
+  let warnings: string[];
   try {
     const detailed = evaluateFormulaDetailed(version.ast_json, vars, {
       context: scope,
@@ -119,6 +157,7 @@ export function evaluateVersionForItem(params: {
       zero_div_policy: version.zero_div_policy,
     });
     costAfter = detailed.value;
+    warnings = detailed.warnings;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     throw new BadRequestException(
@@ -141,6 +180,8 @@ export function evaluateVersionForItem(params: {
   const snapshot: Record<string, unknown> = {
     ...vars,
     ...(rawStockBefore < 0 ? { stock_before_raw: rawStockBefore } : {}),
+    ...(params.vatMode ? { vat_mode: params.vatMode } : {}),
+    ...(warnings.length ? { fallback_reason: warnings.join(' ') } : {}),
   };
 
   return {

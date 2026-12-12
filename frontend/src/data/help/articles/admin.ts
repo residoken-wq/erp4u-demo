@@ -612,6 +612,10 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
                 tip: 'Hỗ trợ thao tác bàn phím: nhấn Space/Enter trên biểu tượng kéo để nhấc chip và phím mũi tên để di chuyển vị trí.',
             },
             {
+                title: 'Chọn cách tính VAT trong đơn giá nhập',
+                description: 'Trong mục “VAT trong đơn giá nhập”, chọn Chưa VAT (mặc định) hoặc Gồm VAT. Công thức có biến vat_rate nhận đơn giá chưa VAT để tự tính thuế. Khi tính bình quân, tồn trước nhập được giữ nguyên kể cả khi âm. Nếu tồn trước nhập cộng số lượng nhập không lớn hơn 0, hệ thống giữ giá vốn cũ và lưu lý do trong lịch sử kho.',
+            },
+            {
                 title: 'Lưu nháp và kích hoạt áp dụng',
                 description: 'Bấm “Lưu công thức nháp” (hoặc “Lưu nháp” / “Tạo bản nháp mới”), sau đó bấm “Kích hoạt” và chọn thời điểm bắt đầu hiệu lực. Xem lại các phiên bản trước bằng nút “Lịch sử”.',
                 warning: 'Phiên bản công thức chỉ áp dụng cho chứng từ phát sinh từ ngày hiệu lực, không tính lại giá vốn các chứng từ quá khứ.',

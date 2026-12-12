@@ -20,6 +20,7 @@ import {
   evaluateFormula,
   evaluateFormulaDetailed,
   formatFormula,
+  getEffectiveCostFormulaAst,
 } from './cost-formula.evaluator';
 import {
   CostFormulaAstNode,
@@ -578,8 +579,9 @@ export class CostFormulasService {
   }
 
   preview(dto: PreviewCostFormulaDto): CostFormulaPreviewResult {
+    const ast = getEffectiveCostFormulaAst(dto.ast_json);
     const { validation, expressionText } = this.validateAndFormatAst(
-      dto.ast_json,
+      ast,
       dto.target_scope,
     );
 
@@ -589,7 +591,7 @@ export class CostFormulasService {
 
     let detailed;
     try {
-      detailed = evaluateFormulaDetailed(dto.ast_json, dto.variables, {
+      detailed = evaluateFormulaDetailed(ast, dto.variables, {
         context: dto.target_scope,
         rounding_mode: roundingMode,
         zero_div_policy: zeroDivPolicy,
@@ -607,7 +609,7 @@ export class CostFormulasService {
     }
 
     const steps = this.buildEvaluationSteps(
-      dto.ast_json,
+      ast,
       dto.variables,
       dto.target_scope,
       detailed.fallbackUsed,
