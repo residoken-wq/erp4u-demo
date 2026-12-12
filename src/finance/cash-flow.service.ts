@@ -1,4 +1,5 @@
 import { Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
+import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, LessThan, MoreThan, Not, In } from 'typeorm';
 import { Transaction } from './transaction.entity';
@@ -141,7 +142,11 @@ export class CashFlowService {
             .where('so.payment_status IN (:...statuses)', { statuses: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID] })
             .andWhere('so.status NOT IN (:...cancelled)', { cancelled: [SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION] })
             .getRawOne();
-        const receivablesTotal = Number(receivablesRaw?.receivablesTotal || 0);
+        // Cộng công nợ đầu kỳ chuyển đổi còn phải thu của khách
+        const openingOutstanding = await loadCustomerOpeningOutstanding(this.salesRepo?.manager);
+        const openingReceivable = Array.from(openingOutstanding.values())
+            .reduce((sum, ob) => sum + ob.remaining_amount, 0);
+        const receivablesTotal = Number(receivablesRaw?.receivablesTotal || 0) + openingReceivable;
 
         const payablesRaw = await this.poRepo.createQueryBuilder('po')
             .select('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'payablesTotal')
@@ -273,6 +278,33 @@ export class CashFlowService {
                 delivery_date: o.delivery_date
             });
         });
+
+        // Công nợ đầu kỳ chuyển đổi: thêm như một dòng nợ của khách (không tính quá hạn vì không có hạn thanh toán)
+        const openingOutstanding = await loadCustomerOpeningOutstanding(this.salesRepo?.manager);
+        for (const ob of openingOutstanding.values()) {
+            if (!(ob.remaining_amount > 0)) continue;
+            if (!customerMap.has(ob.customer_id)) {
+                customerMap.set(ob.customer_id, {
+                    customer_id: ob.customer_id,
+                    customer_name: ob.customer_name || 'Khách hàng',
+                    total_amount: 0,
+                    paid_amount: 0,
+                    remaining: 0,
+                    overdue_count: 0,
+                    orders: []
+                });
+            }
+            const cust = customerMap.get(ob.customer_id)!;
+            cust.total_amount += ob.amount;
+            cust.paid_amount += ob.paid_amount;
+            cust.remaining += ob.remaining_amount;
+            cust.orders.push({
+                order_code: ob.code,
+                amount: ob.amount,
+                remaining: ob.remaining_amount,
+                delivery_date: ob.as_of_date as any
+            });
+        }
 
         return Array.from(customerMap.values()).sort((a, b) => b.remaining - a.remaining);
     }

@@ -6,6 +6,7 @@ const importModules = {
     customers: ['SALES'],
     suppliers: ['INVENTORY'],
     sales: ['SALES'],
+    'customer-opening-balances': ['FINANCE'],
 };
 
 export type ImportType = keyof typeof importModules;

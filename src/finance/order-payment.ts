@@ -109,14 +109,15 @@ export function findPortalOrderPayments(repo: Repository<Transaction>, code: str
     });
 }
 
-export function findOrderPayments(repo: Repository<Transaction>, codes: string[]) {
+export function findOrderPayments(repo: Repository<Transaction>, codes: string[], includeReturnRefunds = false) {
     const allocationsMatch = matchOrderAllocation(codes);
+    const refundTypes = includeReturnRefunds ? In(['SALES_REFUND', 'SALES_RETURN_REFUND']) : 'SALES_REFUND';
     return repo.find({
         where: [
             { type: 'INCOME', status: 'COMPLETED', reference_code: In(codes) },
             { type: 'INCOME', status: 'COMPLETED', allocations: allocationsMatch },
-            { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', reference_code: In(codes) },
-            { type: 'EXPENSE', status: 'COMPLETED', reference_type: 'SALES_REFUND', allocations: allocationsMatch },
+            { type: 'EXPENSE', status: 'COMPLETED', reference_type: refundTypes, reference_code: In(codes) },
+            { type: 'EXPENSE', status: 'COMPLETED', reference_type: refundTypes, allocations: allocationsMatch },
         ],
         order: { date: 'ASC', id: 'ASC' },
     });

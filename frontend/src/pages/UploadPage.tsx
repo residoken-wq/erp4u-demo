@@ -9,6 +9,7 @@ import {
   ShoppingCartOutlined,
   ShopOutlined,
   InfoCircleOutlined,
+  AccountBookOutlined,
 } from '@ant-design/icons';
 import { API_URL } from '../config';
 import ExcelUploadModal from '../components/ExcelUploadModal';
@@ -92,13 +93,23 @@ const IMPORT_MODULES: ImportCardConfig[] = [
     icon: <ShoppingCartOutlined style={{ fontSize: 36, color: '#13c2c2' }} />,
     tags: ['Tạo nhiều đơn/items', 'Thông tin giao hàng', 'Chiết khấu & VAT'],
   },
+  {
+    id: 'customer-opening-balances',
+    title: '8. Công Nợ Đầu Kỳ KH',
+    subTitle: 'Số dư phải thu khi chuyển đổi',
+    desc: 'Mã KH, Số dư phải thu đầu kỳ, Ngày chuyển đổi, Chứng từ đối chiếu, Ghi chú. Nhập lại cùng mã KH là sửa, không cộng dồn.',
+    color: '#2f54eb',
+    icon: <AccountBookOutlined style={{ fontSize: 36, color: '#2f54eb' }} />,
+    tags: ['Mỗi KH một khoản', 'Ngày chuyển đổi', 'Không cộng 2 lần'],
+  },
 ];
 
 const UploadPage: React.FC = () => {
   const { canCreate: product } = usePermission('PRODUCT');
   const { canCreate: inventory } = usePermission('INVENTORY');
   const { canCreate: sales } = usePermission('SALES');
-  const createPermissions: Record<string, boolean> = { PRODUCT: product, INVENTORY: inventory, SALES: sales };
+  const { canCreate: finance } = usePermission('FINANCE');
+  const createPermissions: Record<string, boolean> = { PRODUCT: product, INVENTORY: inventory, SALES: sales, FINANCE: finance };
   const allowed = allowedImportTypes(module => createPermissions[module]);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState<ImportType>('materials');
@@ -125,7 +136,7 @@ const UploadPage: React.FC = () => {
         </Text>
       </div>
 
-      {allowed.length === 0 && <Text>Cần quyền tạo Nguyên liệu, Sản phẩm hoặc Bán hàng để nhập dữ liệu.</Text>}
+      {allowed.length === 0 && <Text>Cần quyền tạo Nguyên liệu, Sản phẩm, Bán hàng hoặc Tài chính để nhập dữ liệu.</Text>}
       <Row gutter={[20, 20]}>
         {IMPORT_MODULES.filter(mod => allowed.includes(mod.id)).map((mod) => (
           <Col xs={24} sm={12} lg={8} xl={6} key={mod.id}>

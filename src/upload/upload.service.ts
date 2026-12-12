@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
 import { resolveContainedFile } from '../common/storage/resolve-contained-file';
+import { CustomerOpeningBalancesService } from '../customers/customer-opening-balances.service';
+import { toBusinessDate } from '../common/business-date';
 import { Injectable, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -57,6 +60,7 @@ export class UploadService {
     @Inject(FILE_STORAGE) private readonly fileStorage: FileStorage,
     @Optional() @Inject(forwardRef(() => InventoryService)) private readonly inventoryService?: InventoryService,
     @Optional() @Inject(forwardRef(() => WarehousesService)) private readonly warehousesService?: WarehousesService,
+    @Optional() private readonly customerOpeningBalancesService?: CustomerOpeningBalancesService,
   ) { }
 
   private removeDiacritics(str: string): string {
@@ -538,6 +542,11 @@ export class UploadService {
   }
 
   private async parseExcelSheet(buffer: Buffer): Promise<Record<string, any>[]> {
+    const { rows } = await this.readExcelSheet(buffer);
+    return rows.map(({ values }) => values);
+  }
+
+  private async readExcelSheet(buffer: Buffer, preserveNonemptyRows = false) {
     if (
       !buffer ||
       !Buffer.isBuffer(buffer) ||
@@ -560,13 +569,15 @@ export class UploadService {
       throw new BadRequestException('File Excel không hợp lệ hoặc bị lỗi.');
     }
     const worksheet = workbook.worksheets[0];
-    if (!worksheet) return [];
+    const date1904 = workbook.properties.date1904 === true;
 
     const maxRows = getImportMaxRows();
-    if (worksheet.rowCount - 1 > maxRows) {
+    if (worksheet && worksheet.rowCount - 1 > maxRows) {
       throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
     }
 
+    const rows: Array<{ row: number; values: Record<string, any> }> = [];
+    if (!worksheet) return { date1904, rows };
     const headers: { col: number; name: string }[] = [];
     const headerRow = worksheet.getRow(1);
     headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
@@ -576,7 +587,6 @@ export class UploadService {
       }
     });
 
-    const rows: Record<string, any>[] = [];
     for (let r = 2; r <= worksheet.rowCount; r++) {
       const row = worksheet.getRow(r);
       const rowObj: Record<string, any> = {};
@@ -605,14 +615,19 @@ export class UploadService {
           }
         }
       }
+      if (preserveNonemptyRows && !hasValue) {
+        row.eachCell(cell => {
+          if (cell.value != null && cell.value !== '') hasValue = true;
+        });
+      }
       if (hasValue) {
         if (rows.length >= maxRows) {
           throw new BadRequestException(`Số dòng vượt quá giới hạn cho phép (${maxRows} dòng).`);
         }
-        rows.push(rowObj);
+        rows.push({ row: r, values: rowObj });
       }
     }
-    return rows;
+    return { date1904, rows };
   }
 
   private round2(value: number): number {
@@ -1035,6 +1050,67 @@ export class UploadService {
   }
 
   // 5. IMPORT CUSTOMERS (CRM)
+  /** Ngày dạng YYYY-MM-DD từ ô Excel (serial, Date, d/m/yyyy, yyyy-mm-dd); không hợp lệ trả về ''. */
+  private parseDateOnly(val: any, date1904: boolean): string {
+    if (val === undefined || val === null || val === '') return '';
+    let date: string;
+    if (val instanceof Date) return Number.isFinite(val.getTime()) ? val.toISOString().split('T')[0] : '';
+    if (typeof val === 'number') {
+      const serial = Math.floor(val);
+      if (serial < 0 || (!date1904 && (serial === 0 || serial === 60))) return '';
+      const epoch = date1904 ? 24107 : serial < 60 ? 25568 : 25569;
+      const d = new Date((serial - epoch) * 86_400_000);
+      return Number.isFinite(d.getTime()) ? d.toISOString().split('T')[0] : '';
+    }
+    date = String(val).trim();
+    const dmy = date.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+    if (dmy) {
+      date = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+    try {
+      return toBusinessDate(date);
+    } catch {
+      return '';
+    }
+  }
+
+  private parseOpeningBalanceAmount(value: unknown): number {
+    if (typeof value === 'number') return value;
+    if (typeof value !== 'string') return NaN;
+    const text = value.trim();
+    // Dấu chấm tách nhóm nghìn, dấu phẩy tách phần thập phân.
+    if (!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) return NaN;
+    return Number(text.replace(/\./g, '').replace(',', '.'));
+  }
+
+  // --- IMPORT CÔNG NỢ ĐẦU KỲ KHÁCH HÀNG ---
+  async importCustomerOpeningBalances(buffer: Buffer, options: { actor?: string | null; groupId: number | null }) {
+    if (!this.customerOpeningBalancesService) {
+      throw new BadRequestException('Chức năng công nợ đầu kỳ chưa sẵn sàng');
+    }
+    const data = await this.readExcelSheet(buffer, true);
+    const rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any; operation?: string }> = [];
+    for (const { row: rowNumber, values } of data.rows) {
+      const row = this.normalizeRow(values);
+      const code = String(row['customercode'] || row['code'] || row['makh'] || row['makhachhang'] || '').trim();
+      const amountRaw = row['amount'] ?? row['openingbalance'] ?? row['sodudauky'] ?? row['congnodauky'] ?? row['sotien'];
+      rows.push({
+        row: rowNumber,
+        customer_code: code,
+        amount: this.parseOpeningBalanceAmount(amountRaw),
+        as_of_date: this.parseDateOnly(row['asofdate'] ?? row['ngaychuyendoi'] ?? row['ngay'], data.date1904),
+        document: row['document'] ?? row['chungtu'] ?? null,
+        note: row['note'] ?? row['ghichu'] ?? null,
+        operation: String(row['operation'] ?? '').trim().toLowerCase(),
+      });
+    }
+    return this.customerOpeningBalancesService.importRows(rows, {
+      ...options,
+      batchKey: createHash('sha256').update(buffer).digest('hex'),
+    });
+  }
+
   async importCustomers(buffer: Buffer) {
     const data = await this.parseExcelSheet(buffer);
     let count = 0;
@@ -1525,6 +1601,18 @@ export class UploadService {
           ItemNote: 'Đóng gói theo quy cách tiêu chuẩn',
           OrderNote: 'Giao trong giờ hành chính'
         }
+      ];
+    } else if (type === 'customer-opening-balances') {
+      headers = ['CustomerCode', 'Amount', 'AsOfDate', 'Document', 'Note', 'Operation'];
+      sampleData = [
+        {
+          CustomerCode: 'KH001',
+          Amount: 15000000,
+          AsOfDate: '31/12/2026',
+          Document: 'BB-DOICHIEU-TEST-01',
+          Operation: 'CREATE',
+          Note: 'Số dư chuyển từ hệ thống cũ (dữ liệu mẫu)',
+        },
       ];
     } else {
       throw new BadRequestException('Loại template không hợp lệ: ' + type);

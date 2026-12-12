@@ -19,7 +19,7 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     }
   });
 
-  function createHarness() {
+  function createHarness(openingBalances?: any) {
     const materialsService: any = {
       findOneByCode: jest.fn().mockResolvedValue(null),
       materialRepo: {
@@ -76,6 +76,9 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       supplierRepo,
       configRepo,
       fileStorage,
+      undefined,
+      undefined,
+      openingBalances,
     );
 
     return {
@@ -92,6 +95,33 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       fileStorage,
     };
   }
+
+  it('imports 1904 Excel dates and preserves original row numbers and incomplete rows', async () => {
+    const openingBalances = { importRows: jest.fn() };
+    const { service } = createHarness(openingBalances);
+    const workbook = new ExcelJS.Workbook();
+    workbook.properties.date1904 = true;
+    const sheet = workbook.addWorksheet('Opening');
+    sheet.addRow(['CustomerCode', 'Amount', 'AsOfDate', 'Document']);
+    const date = new Date('2026-12-01T00:00:00Z');
+    const serial = date.getTime() / 86_400_000 + 24107;
+    sheet.getRow(3).values = ['KH-TEST-01', '1.234,56', serial];
+    sheet.getRow(4).values = [null, null, '30/02/2026', 'BB-TEST'];
+    sheet.getRow(5).values = ['KH-TEST-02', '1,005', date];
+    sheet.getRow(6).values = ['KH-TEST-03', 1.005, '2026-02-30'];
+    sheet.getRow(7).values = ['KH-TEST-04', '1.234', '1/12/2026'];
+    sheet.getCell('F9').value = 'BB-TEST-02';
+
+    await service.importCustomerOpeningBalances(Buffer.from(await workbook.xlsx.writeBuffer()), { groupId: 1 });
+    expect(openingBalances.importRows).toHaveBeenCalledWith([
+      expect.objectContaining({ row: 3, customer_code: 'KH-TEST-01', amount: 1234.56, as_of_date: '2026-12-01' }),
+      expect.objectContaining({ row: 4, customer_code: '', amount: NaN, as_of_date: '', document: 'BB-TEST' }),
+      expect.objectContaining({ row: 5, amount: NaN, as_of_date: '2026-12-01' }),
+      expect.objectContaining({ row: 6, amount: 1.005, as_of_date: '' }),
+      expect.objectContaining({ row: 7, amount: 1234, as_of_date: '2026-12-01' }),
+      expect.objectContaining({ row: 9, customer_code: '', amount: NaN }),
+    ], expect.objectContaining({ groupId: 1 }));
+  });
 
   async function buildWorkbookBuffer(headers: string[], rows: any[][]): Promise<Buffer> {
     const wb = new ExcelJS.Workbook();

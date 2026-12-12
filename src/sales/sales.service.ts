@@ -1,6 +1,7 @@
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -98,6 +99,14 @@ const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; so
         { code: 'POST_CROSSSELL', name: 'Nhắc đặt hàng lại (cross-sell, 30 ngày)', sort: 16 },
     ],
 };
+
+/** Nhóm tuổi nợ phải thu theo số ngày (dùng cho báo cáo aging). */
+export function agingBucketForDays(daysPast: number): '0-30' | '31-60' | '61-90' | '>90' {
+    if (daysPast > 90) return '>90';
+    if (daysPast > 60) return '61-90';
+    if (daysPast > 30) return '31-60';
+    return '0-30';
+}
 
 @Injectable()
 export class SalesService {
@@ -3955,18 +3964,13 @@ export class SalesService {
                 .orderBy('o.order_date', 'ASC')
                 .getMany();
 
-            if (orders.length === 0) {
-                return {
-                    summary: { '0-30': { count: 0, total: 0 }, '31-60': { count: 0, total: 0 }, '61-90': { count: 0, total: 0 }, '>90': { count: 0, total: 0 } },
-                    details: []
-                };
-            }
-
             const orderCodes = orders.map(o => o.order_code);
-            const summaryMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+            const summaryMap = orders.length > 0
+                ? await loadOrderPaymentSummaryMap(this.transRepo, orderCodes)
+                : new Map<string, { paid_amount: number }>();
 
             const now = new Date();
-            const arData = [];
+            const arData: any[] = [];
 
             for (const order of orders) {
                 const paidAmount = summaryMap.get(order.order_code)?.paid_amount || 0;
@@ -3976,10 +3980,7 @@ export class SalesService {
                 const orderDate = new Date(order.order_date);
                 const daysPast = Math.floor((now.getTime() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
 
-                let agingBucket = '0-30';
-                if (daysPast > 90) agingBucket = '>90';
-                else if (daysPast > 60) agingBucket = '61-90';
-                else if (daysPast > 30) agingBucket = '31-60';
+                const agingBucket = agingBucketForDays(daysPast);
 
                 arData.push({
                     orderCode: order.order_code,
@@ -3993,6 +3994,28 @@ export class SalesService {
                     paymentStatus: order.payment_status,
                 });
             }
+
+            // Công nợ đầu kỳ chuyển đổi: tuổi nợ tính từ ngày chuyển đổi
+            const openingOutstanding = await loadCustomerOpeningOutstanding(this.orderRepo?.manager);
+            const today = Date.parse(todayVN(now));
+            for (const ob of openingOutstanding.values()) {
+                if (!(ob.remaining_amount > 0)) continue;
+                const asOf = new Date(ob.as_of_date);
+                const daysPast = Math.max(0, (today - asOf.getTime()) / 86_400_000);
+                arData.push({
+                    orderCode: ob.code,
+                    customerName: ob.customer_name || 'Khách hàng',
+                    totalAmount: ob.amount,
+                    paidAmount: ob.paid_amount,
+                    remainingAmount: ob.remaining_amount,
+                    daysPast,
+                    agingBucket: agingBucketForDays(daysPast),
+                    orderDate: asOf.toISOString(),
+                    paymentStatus: ob.paid_amount > 0 ? 'PARTIAL_PAID' : 'UNPAID',
+                    isOpeningBalance: true,
+                });
+            }
+            arData.sort((a, b) => String(a.orderDate).localeCompare(String(b.orderDate)));
 
             // Summary by bucket
             const summary = {
