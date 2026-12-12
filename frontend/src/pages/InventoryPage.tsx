@@ -5,7 +5,7 @@ import { Table, Button, message, Card, Modal, Form, Input, Select, InputNumber, 
 import {
     ReloadOutlined, SwapOutlined, HistoryOutlined,
     AppstoreOutlined, ArrowUpOutlined, ArrowDownOutlined,
-    InboxOutlined, ShopOutlined, AlertOutlined, CheckCircleOutlined, CarOutlined, PlusOutlined, EditOutlined, DeleteOutlined, InfoCircleOutlined, RollbackOutlined
+    InboxOutlined, ShopOutlined, AlertOutlined, CheckCircleOutlined, CarOutlined, PlusOutlined, EditOutlined, DeleteOutlined, InfoCircleOutlined, RollbackOutlined, AuditOutlined
 } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
@@ -19,6 +19,7 @@ import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import InventorySalesReturnsTab from '../components/inventory/InventorySalesReturnsTab';
 import CreatePurchaseReturnModal from '../components/purchasing/CreatePurchaseReturnModal';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
+import InventoryAdjustmentRequestsPanel from '../components/inventory/InventoryAdjustmentRequestsPanel';
 import useAiScan from '../hooks/useAiScan';
 import usePermission from '../hooks/usePermission';
 import {
@@ -91,6 +92,9 @@ const InventoryPage: React.FC = () => {
     const [pendingPurchaseReturnsCount, setPendingPurchaseReturnsCount] = useState(0);
     const [returnIssueId, setReturnIssueId] = useState<number | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [adjustRequiresApproval, setAdjustRequiresApproval] = useState(false);
+    const [pendingAdjustCount, setPendingAdjustCount] = useState(0);
+    const [adjustRefreshKey, setAdjustRefreshKey] = useState(0);
 
     // --- STATE ---
     const [showNegativeOnly, setShowNegativeOnly] = useState(false);
@@ -247,6 +251,16 @@ const InventoryPage: React.FC = () => {
         return () => { active = false; };
     }, [canViewPlanning]);
 
+    // Cài đặt duyệt điều chỉnh tồn (INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL) để bắt buộc nhập lý do
+    useEffect(() => {
+        if (!isModalOpen) return;
+        let active = true;
+        api.get('/inventory/adjustment-requests/settings')
+            .then(({ data }) => { if (active) setAdjustRequiresApproval(Boolean(data?.require_approval)); })
+            .catch(() => { if (active) setAdjustRequiresApproval(false); });
+        return () => { active = false; };
+    }, [isModalOpen]);
+
     const openAdjustModal = (preset?: Record<string, any>) => {
         if (preset) {
             form.setFieldsValue(preset);
@@ -264,11 +278,16 @@ const InventoryPage: React.FC = () => {
             setAdjustRequestId(requestId);
         }
         try {
-            await api.post('/inventory/adjust', {
+            const res = await api.post('/inventory/adjust', {
                 ...values,
                 client_request_id: requestId,
             });
-            message.success('Điều chỉnh thành công');
+            if (res?.data?.pending_approval) {
+                message.success(`Đã tạo phiếu ${res.data.request?.code || ''} chờ duyệt. Tồn kho chỉ thay đổi sau khi được duyệt.`);
+                setAdjustRefreshKey(k => k + 1);
+            } else {
+                message.success('Điều chỉnh thành công');
+            }
             setAdjustRequestId('');
             setIsModalOpen(false);
             form.resetFields();
@@ -278,6 +297,13 @@ const InventoryPage: React.FC = () => {
         } finally {
             finish('adjust');
         }
+    };
+
+    const adjustItemLabel = (itemType: string, itemId: number) => {
+        const list = itemType === 'PRODUCT' ? products : materials;
+        const item = list.find((x: any) => x.id === itemId);
+        if (!item) return `${itemType === 'PRODUCT' ? 'SP' : 'NPL'} #${itemId}`;
+        return `${item.sku || item.code || ''} - ${item.name || ''}`;
     };
 
     const getStockQty = (type: string, id: number, whCode: string) => {
@@ -1667,6 +1693,17 @@ const InventoryPage: React.FC = () => {
                         <PurchaseReturnListPanel mode="INVENTORY" onChanged={fetchData} onPendingCountChange={setPendingPurchaseReturnsCount} />
                     </Tabs.TabPane>
 
+                    {/* TAB PHIẾU ĐIỀU CHỈNH TỒN CHỜ DUYỆT */}
+                    <Tabs.TabPane tab={<span><AuditOutlined /> Điều chỉnh chờ duyệt <Badge count={pendingAdjustCount} offset={[5, 0]} /></span>} key="ADJUSTMENT_REQUESTS">
+                        <InventoryAdjustmentRequestsPanel
+                            canUpdate={canUpdate}
+                            itemLabel={adjustItemLabel}
+                            refreshKey={adjustRefreshKey}
+                            onChanged={fetchData}
+                            onPendingCountChange={setPendingAdjustCount}
+                        />
+                    </Tabs.TabPane>
+
                     {/* TAB ĐƠN VỊ VẬN CHUYỂN */}
                     <Tabs.TabPane tab={<span><CarOutlined /> Đơn vị vận chuyển</span>} key="CARRIERS">
                         <div style={{ marginBottom: 10 }}>
@@ -1740,6 +1777,14 @@ const InventoryPage: React.FC = () => {
                         <Col span={12}><Form.Item name="quantity" label="Số lượng" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} /></Form.Item></Col>
                         <Col span={12}><Form.Item name="ref" label="Mã tham chiếu"><Input placeholder="VD: KK-01" /></Form.Item></Col>
                     </Row>
+                    <Form.Item
+                        name="reason"
+                        label="Lý do điều chỉnh"
+                        rules={adjustRequiresApproval ? [{ required: true, whitespace: true, message: 'Bắt buộc nhập lý do khi điều chỉnh tồn cần duyệt' }] : []}
+                        extra={adjustRequiresApproval ? 'Điều chỉnh tồn đang cần duyệt: phiếu sẽ chờ người có quyền cập nhật kho duyệt.' : undefined}
+                    >
+                        <Input.TextArea rows={2} maxLength={1000} placeholder="VD: Hàng hỏng do ẩm, chênh lệch kiểm đếm..." />
+                    </Form.Item>
                     <Form.Item name="note" label="Ghi chú"><Input.TextArea rows={2} /></Form.Item>
                 </Form>
             </Modal>

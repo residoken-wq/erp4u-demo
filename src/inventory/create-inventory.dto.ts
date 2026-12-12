@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsEnum, IsNumber, IsPositive, IsString, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsEnum, IsNumber, IsPositive, IsString, IsOptional, MaxLength } from 'class-validator';
 
 export class CreateInventoryDto {
   @IsNotEmpty({ message: 'Loại giao dịch không được để trống' })
@@ -31,6 +31,12 @@ export class CreateInventoryDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  /** Lý do điều chỉnh (bắt buộc khi bật duyệt điều chỉnh tồn) */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
 
   @IsOptional()
   @IsString()
