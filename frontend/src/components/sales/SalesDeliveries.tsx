@@ -533,7 +533,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 ward: ward,
                 address: extractAddressString(ghtkAddress || shipAddress),
                 weight: Number(packageWeight) || 500,
-                value: Number(order?.total_amount) || 0,
+                value: calculateGhtkDeclaredValue(shipItems.map(item => ({
+                    quantity: item.quantity,
+                    unit_price: order?.items?.find((line: any) => line.sku === item.sku)?.unit_price,
+                })), order),
                 pick_address_id: selectedPickAddressId || ghtkConfig?.defaultPickAddressId,
                 pick_option: ghtkPickOption,
             });
@@ -631,7 +634,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     const pInfo = products.find((p: any) => p.value === it.sku);
                     return {
                         name: soItem?.product?.name || pInfo?.label || it.sku,
-                        quantity: Number(it.quantity) || 1,
+                        quantity: Number(it.quantity) || 0,
                         product_code: it.sku,
                         price: Number(soItem?.unit_price) || 0
                     };
@@ -640,14 +643,14 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     const pInfo = products.find((p: any) => p.value === si.sku);
                     return {
                         name: si.product?.name || pInfo?.label || si.sku,
-                        quantity: Number(si.quantity) || 1,
+                        quantity: Number(si.quantity) || 0,
                         product_code: si.sku,
                         price: Number(si.unit_price) || 0
                     };
                 });
 
             // Tính tổng tiền hàng của đợt giao này
-            const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, delivery.sales_order?.total_amount);
+            const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order ?? delivery.sales_order);
 
             // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
             let sendDist = extractAddressString(parsed.district || ghtkDistrict);
@@ -717,11 +720,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             deliveryProducts.map((it: any) => {
                 const soItem = order?.items?.find((si: any) => si.sku === it.sku);
                 return {
-                    quantity: Number(it.quantity || 1),
+                    quantity: Number(it.quantity) || 0,
                     unit_price: Number(soItem?.unit_price || 0),
                 };
             }),
-            delivery.sales_order?.total_amount,
+            order ?? delivery.sales_order,
         );
 
         const isPostDelivery = (delivery.shipping_metadata?.pick_option === 'post') || ghtkPickOption === 'post';
@@ -1877,7 +1880,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 price: Number(soItem?.unit_price) || 0
                             };
                         });
-                        const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order?.total_amount);
+                        const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order);
 
                         // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
                         let modalDist = extractAddressString(ghtkDistrict);

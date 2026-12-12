@@ -26,15 +26,38 @@ export function calculateDeliveryItemsValue(items: DeliveryValueItem[] = []): nu
   }, 0);
 }
 
-/**
- * Compute GHTK declared value in integer VND, falling back to rounded order total
- * when item sum is 0 or unavailable.
- */
+interface DeliveryValueOrder {
+  items?: DeliveryValueItem[] | null;
+  discount_rate?: number | string | null;
+  discount_amount?: number | string | null;
+  vat_rate?: number | string | null;
+  total_amount?: number | string | null;
+  shipping_fee?: number | string | null;
+}
+
+function grossItemsValue(items: DeliveryValueItem[]): number {
+  return items.reduce((sum, item) => sum
+    + (Number(item.quantity) || 0) * (Number(item.unit_price ?? item.price) || 0), 0);
+}
+
+/** Declare the delivered goods after allocated discount and VAT, in whole VND. */
 export function calculateGhtkDeclaredValue(
   items: DeliveryValueItem[] = [],
-  orderTotalAmount?: number | string | null,
+  order?: DeliveryValueOrder | null,
 ): number {
-  const itemsValue = calculateDeliveryItemsValue(items);
-  if (itemsValue > 0) return itemsValue;
-  return Math.max(0, Math.round(Number(orderTotalAmount) || 0));
+  const orderItems = order?.items ?? [];
+  const deliveredItems = items.length ? items : orderItems;
+  if (!deliveredItems.length) {
+    return Math.max(0, Math.round((Number(order?.total_amount) || 0) - (Number(order?.shipping_fee) || 0)));
+  }
+
+  const gross = grossItemsValue(deliveredItems);
+  const orderGross = grossItemsValue(orderItems);
+  // The stored discount amount already includes any discount calculated from the rate.
+  const discountAmount = Number(order?.discount_amount) || 0;
+  const discountFraction = discountAmount > 0 && orderGross > 0
+    ? discountAmount / orderGross
+    : (Number(order?.discount_rate) || 0) / 100;
+  const taxable = Math.max(0, gross - gross * discountFraction);
+  return Math.round(taxable * (100 + (Number(order?.vat_rate) || 0)) / 100);
 }

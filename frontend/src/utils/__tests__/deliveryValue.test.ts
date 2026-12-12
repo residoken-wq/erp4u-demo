@@ -22,15 +22,30 @@ describe('deliveryValue helpers', () => {
     assert.equal(total, 150000);
   });
 
-  it('uses rounded items value for GHTK declared value and falls back to rounded order total', () => {
+  it('applies the order discount rate and VAT to the delivered quantities, excluding shipping', () => {
     assert.equal(
       calculateGhtkDeclaredValue(
-        [{ quantity: 1.5, price: 33333 }],
-        1000000,
+        [{ quantity: 1.5, price: '33333' }],
+        { discount_rate: '10', vat_rate: '8', shipping_fee: 30000 },
       ),
-      50000,
+      48600,
     );
-    assert.equal(calculateGhtkDeclaredValue([], 123456.6), 123457);
-    assert.equal(calculateGhtkDeclaredValue([{ quantity: 0, price: 1000 }], 500000.4), 500000);
+  });
+
+  it('allocates the stored discount by gross value without reapplying the rate', () => {
+    const items = [
+      { quantity: 2, unit_price: 100000 },
+      { quantity: 1, unit_price: 300000 },
+    ];
+    const order = { items, discount_amount: '75000', discount_rate: 15, vat_rate: 10 };
+    assert.equal(calculateGhtkDeclaredValue([{ quantity: 1, unit_price: 100000 }], order), 93500);
+    assert.equal(calculateGhtkDeclaredValue([], order), 467500);
+  });
+
+  it('keeps a zero-value shipment at zero and excludes shipping from the legacy fallback', () => {
+    const order = { total_amount: '123456.6', shipping_fee: '30000' };
+    assert.equal(calculateGhtkDeclaredValue([], order), 93457);
+    assert.equal(calculateGhtkDeclaredValue([{ quantity: 1, price: 1000 }], { ...order, discount_rate: 100 }), 0);
+    assert.equal(calculateGhtkDeclaredValue([{ quantity: 0, price: 1000 }], order), 0);
   });
 });

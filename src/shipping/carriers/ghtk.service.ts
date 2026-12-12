@@ -1,15 +1,16 @@
 import { validateWebhookToken } from '../webhook-token';
 import { saveCarrierDelivery } from '../delivery-export-status';
-import { Injectable, Logger, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import axios from 'axios';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { DemoModeService } from '../../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
+import { FinanceService } from '../../finance/finance.service';
 
 export interface GhtkConfig {
     apiUrl: string;
@@ -106,7 +107,7 @@ const VIETNAM_PROVINCES = [
     { names: ['hòa bình', 'hoa binh'], standard: 'Hòa Bình', defaultCity: 'Thành phố Hòa Bình' },
 ];
 
-function smartParseVietnameseAddress(rawAddress: string) {
+export function smartParseVietnameseAddress(rawAddress: string) {
     if (!rawAddress || !rawAddress.trim()) {
         return { province: '', district: '', ward: '', hamlet: 'Khác', street: '' };
     }
@@ -134,14 +135,14 @@ function smartParseVietnameseAddress(rawAddress: string) {
         if (province) break;
     }
 
-    const wardMatch = workText.match(/(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=\\s+(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)|[\\,\\.]|$)/i);
+    const wardMatch = workText.match(/(?:phường|p\.|xã|x\.|thị trấn|tt\.)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=\s+(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)|[\,\.]|$)/i);
     if (wardMatch) {
         ward = wardMatch[0].trim();
         workText = workText.replace(wardMatch[0], '').trim();
     }
 
     if (!district) {
-        const distMatch = workText.match(/(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=[\\,\\.]|$)/i);
+        const distMatch = workText.match(/(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=[\,\.]|$)/i);
         if (distMatch) {
             district = distMatch[0].trim();
             workText = workText.replace(distMatch[0], '').trim();
@@ -149,7 +150,7 @@ function smartParseVietnameseAddress(rawAddress: string) {
     }
 
     // Bóc tách Thôn / Ấp / Xóm / Tổ / Bản / Buôn / Khu phố / Sóc / Đội
-    const hamletMatch = workText.match(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=\\s+(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.|quận|huyện|thị xã|tx\\.|tp\\.|thành phố)|[\\,\\.]|$)/i);
+    const hamletMatch = workText.match(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=\s+(?:phường|p\.|xã|x\.|thị trấn|tt\.|quận|huyện|thị xã|tx\.|tp\.|thành phố)|[\,\.]|$)/i);
     if (hamletMatch) {
         hamlet = hamletMatch[0].trim();
         workText = workText.replace(hamletMatch[0], '').trim();
@@ -166,9 +167,9 @@ function smartParseVietnameseAddress(rawAddress: string) {
             if (!province) province = segments[2];
             const middle = segments[1].trim();
             // Nếu đoạn giữa bắt đầu bằng 'phường'/'xã'/'thị trấn', đây là WARD, TUYỆT ĐỐI KHÔNG GÁN VÀO DISTRICT!
-            if (/^(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.)/i.test(middle)) {
+            if (/^(?:phường|p\.|xã|x\.|thị trấn|tt\.)/i.test(middle)) {
                 if (!ward) ward = middle;
-            } else if (/^(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)/i.test(middle)) {
+            } else if (/^(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)/i.test(middle)) {
                 if (!district) district = middle;
             } else {
                 if (!district && !ward) district = middle;
@@ -181,14 +182,14 @@ function smartParseVietnameseAddress(rawAddress: string) {
     // SUY ĐOÁN QUẬN/HUYỆN THÔNG MINH CHO TỈNH:
     // Tại Việt Nam, tất cả các Phường của các Tỉnh đều trực thuộc Thành phố (hoặc Thị xã) của Tỉnh đó!
     if (!district && matchedProvItem?.defaultCity && ward) {
-        if (/^(?:phường|p\\.)/i.test(ward.trim())) {
+        if (/^(?:phường|p\.)/i.test(ward.trim())) {
             district = matchedProvItem.defaultCity;
         }
     }
 
-    const splitIndex = clean.search(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội|phường|p\\.|xã|x\\.|thị trấn|tt\\.|quận|huyện|thị xã|tx\\.|tp\\.|thành phố)/i);
+    const splitIndex = clean.search(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội|phường|p\.|xã|x\.|thị trấn|tt\.|quận|huyện|thị xã|tx\.|tp\.|thành phố)/i);
     if (splitIndex > 0) {
-        street = clean.substring(0, splitIndex).trim().replace(/[\\,\\-\\s]+$/, '').replace(/^[\\,\\-\\s]+/, '').trim();
+        street = clean.substring(0, splitIndex).trim().replace(/[\,\-\s]+$/, '').replace(/^[\,\-\s]+/, '').trim();
     } else {
         street = workText.replace(/[\\,\\-\\s]+$/, '').replace(/^[\\,\\-\\s]+/, '').trim();
     }
@@ -260,6 +261,7 @@ export class GhtkService {
         private readonly orderRepo: Repository<SalesOrder>,
         private readonly demoModeService: DemoModeService,
         @Optional() private readonly tenantConfigService?: TenantConfigService,
+        @Optional() @Inject(forwardRef(() => FinanceService)) private readonly financeService?: FinanceService,
     ) {
     }
 
@@ -759,14 +761,18 @@ export class GhtkService {
             };
         }
 
-        // Cho phép đẩy đè nếu mã hiện tại là mã Demo (GHTK-DEMO-...) hoặc bị hủy hoặc force = true
-        const isDemoTracking = delivery.tracking_code?.startsWith('GHTK-DEMO');
+        // Cho phép đẩy đè nếu mã hiện tại là mã mô phỏng hoặc bị hủy hoặc force = true
+        const isDemoTracking = this.isDemoTrackingCode(delivery.tracking_code);
         const isCancelled = delivery.shipping_status_id === -1;
         if (delivery.tracking_code && delivery.shipping_carrier === 'GHTK' && !isDemoTracking && !isCancelled && !options.force) {
             throw new BadRequestException(`Phiếu này đã có mã vận đơn GHTK: ${delivery.tracking_code}. Nếu cần tạo lại, hãy hủy vận đơn cũ trước.`);
         }
 
         const { headers, cfg } = await this.getHeaders();
+
+        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị');
+        }
 
         // 1. Đồng bộ kích thước kiện và số lượng kiện
         const pkgLength = options.package_length !== undefined && options.package_length !== null
@@ -867,6 +873,32 @@ export class GhtkService {
             }
         }
 
+        // Tính giá trị khai báo từ số lượng và đơn giá gốc trước khi làm tròn dữ liệu kiện hàng.
+        const salesOrder = delivery.sales_order;
+        const orderItems = salesOrder?.items ?? [];
+        const deliveredItems = delivery.items?.length
+            ? delivery.items.map(item => ({
+                quantity: item.quantity,
+                price: orderItems.find(line => line.sku === item.sku)?.unit_price,
+            }))
+            : orderItems.length ? orderItems.map(item => ({
+                quantity: item.quantity,
+                price: item.unit_price,
+            })) : (options.products ?? []);
+        const gross = deliveredItems.reduce((sum, item) =>
+            sum + (Number(item.quantity) || 0) * (Number(item.price) || 0), 0);
+        const orderGross = orderItems.reduce((sum, item) =>
+            sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0);
+        // discount_amount lưu cả số tiền đã quy đổi từ discount_rate.
+        const discountAmount = Number(salesOrder?.discount_amount) || 0;
+        const discountFraction = discountAmount > 0 && orderGross > 0
+            ? discountAmount / orderGross
+            : (Number(salesOrder?.discount_rate) || 0) / 100;
+        const taxable = Math.max(0, gross - gross * discountFraction);
+        const deliveryTotalValue = deliveredItems.length
+            ? Math.round(taxable * (100 + (Number(salesOrder?.vat_rate) || 0)) / 100)
+            : Math.max(0, Math.round((Number(salesOrder?.total_amount) || 0) - (Number(salesOrder?.shipping_fee) || 0)));
+
         // 2.4. Fallback cuối cùng: tạo 1 sản phẩm đại diện từ mã đơn để GHTK không bao giờ bị 0 sản phẩm
         if (products.length === 0) {
             products = [{
@@ -874,19 +906,8 @@ export class GhtkService {
                 weight: Math.max(0.1, Math.round(totalWeight * 100) / 100),
                 quantity: pkgCount || 1,
                 product_code: delivery.code,
-                price: Number(delivery.sales_order?.total_amount) || 0,
+                price: deliveryTotalValue,
             }];
-        }
-
-        // 3. Tính tổng số tiền sản phẩm của đợt giao hàng này (đẩy vào order.value)
-        let deliveryTotalValue = 0;
-        if (options.value !== undefined && options.value !== null && Number(options.value) > 0) {
-            deliveryTotalValue = Number(options.value);
-        } else if (products.length > 0) {
-            deliveryTotalValue = products.reduce((sum, p) => sum + ((Number(p.price) || 0) * (Number(p.quantity) || 0)), 0);
-        }
-        if (deliveryTotalValue <= 0) {
-            deliveryTotalValue = Number(delivery.sales_order?.total_amount) || 0;
         }
 
         // Lấy thông tin kho lấy hàng thực tế từ GHTK
@@ -993,7 +1014,7 @@ export class GhtkService {
                 note: finalNote,
                 is_freeship: isFreeship,
                 total_weight: totalWeight,
-                value: Math.round(deliveryTotalValue), // Tổng giá trị sản phẩm của đợt giao hàng này
+                value: deliveryTotalValue, // Tổng giá trị sản phẩm của đợt giao hàng này
                 transport: options.transport || 'road',
                 tags,
                 pick_option: pickOption,
@@ -1113,6 +1134,10 @@ export class GhtkService {
         }
     }
 
+    private isDemoTrackingCode(trackingCode?: string | null): boolean {
+        return !!trackingCode && (trackingCode.startsWith('GHTK-DEMO') || trackingCode.startsWith('DEMO-GHTK'));
+    }
+
     /**
      * Hủy vận đơn GHTK
      */
@@ -1124,9 +1149,20 @@ export class GhtkService {
             throw new BadRequestException('Phiếu này chưa có mã vận đơn để hủy');
         }
 
+        if (this.demoModeService.guard('GHTK (cancel)', deliveryId)) {
+            delivery.shipping_status_id = -1;
+            delivery.shipping_status_text = 'Đã hủy đơn GHTK (Demo Mode)';
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
+            return { success: true, message: 'Đã hủy đơn GHTK mô phỏng (demo mode)', demo: true };
+        }
+
         const { headers, cfg } = await this.getHeaders();
 
-        if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
+        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị');
+        }
+
+        if (!cfg.token || this.isDemoTrackingCode(delivery.tracking_code)) {
             delivery.shipping_status_id = -1;
             delivery.shipping_status_text = 'Đã hủy đơn GHTK (Mô phỏng)';
             await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
@@ -1193,7 +1229,7 @@ export class GhtkService {
         const trackingCode = delivery.tracking_code;
 
         // Nếu là đơn hàng chạy mô phỏng (demo) hoặc chưa cấu hình Token GHTK
-        if (!cfg.token || trackingCode.startsWith('GHTK-DEMO')) {
+        if (!cfg.token || this.isDemoTrackingCode(trackingCode)) {
             const html = this.renderDemoLabelHtml(delivery, pageSize);
             return {
                 buffer: Buffer.from(html, 'utf8'),
@@ -1468,7 +1504,7 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
 
-        if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
+        if (!cfg.token || this.isDemoTrackingCode(delivery.tracking_code)) {
             return {
                 success: true,
                 tracking_code: delivery.tracking_code,
@@ -1555,23 +1591,43 @@ export class GhtkService {
         const labelId = body.label_id || body.tracking_id;
         if (!labelId) return { success: false, message: 'Missing label_id' };
 
-        const delivery = await this.deliveryRepo.findOne({ where: { tracking_code: labelId } });
-        if (!delivery) {
-            this.logger.warn(`No delivery found for tracking code: ${labelId}`);
-            return { success: false, message: 'Delivery not found' };
-        }
+        const runWebhook = async (manager?: EntityManager) => {
+            const deliveryRepo = manager ? manager.getRepository(SalesDelivery) : this.deliveryRepo;
+            const delivery = await deliveryRepo.findOne({ where: { tracking_code: labelId } });
+            if (!delivery) {
+                this.logger.warn(`No delivery found for tracking code: ${labelId}`);
+                return { success: false, message: 'Delivery not found' };
+            }
 
-        const statusId = Number(body.status_id);
-        delivery.shipping_status_id = statusId;
-        delivery.shipping_status_text = body.status_text || this.mapStatusIdToText(statusId);
-        delivery.shipping_metadata = {
-            ...(delivery.shipping_metadata || {}),
-            last_webhook: body,
-            updated_at: new Date().toISOString(),
+            const statusId = Number(body.status_id);
+            delivery.shipping_status_id = statusId;
+            delivery.shipping_status_text = body.status_text || this.mapStatusIdToText(statusId);
+            delivery.shipping_metadata = {
+                ...(delivery.shipping_metadata || {}),
+                last_webhook: body,
+                updated_at: new Date().toISOString(),
+            };
+
+            await saveCarrierDelivery(deliveryRepo, delivery, this.logger, this.getExportProgress(statusId));
+
+            if (statusId === 6 && this.financeService && delivery.order_id && Number(delivery.pick_money || 0) > 0) {
+                await this.financeService.createCodReconciliationDraftReceipt(
+                    {
+                        orderId: delivery.order_id,
+                        trackingCode: String(delivery.tracking_code || labelId),
+                        pickMoney: Number(delivery.pick_money || 0),
+                    },
+                    manager,
+                );
+            }
+
+            return { success: true };
         };
 
-        await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, this.getExportProgress(statusId));
-        return { success: true };
+        if (this.deliveryRepo?.manager && typeof this.deliveryRepo.manager.transaction === 'function') {
+            return this.deliveryRepo.manager.transaction(txManager => runWebhook(txManager));
+        }
+        return runWebhook();
     }
 
     private mapStatusIdToText(statusId: number): string {
