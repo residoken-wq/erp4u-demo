@@ -131,7 +131,7 @@ describe('SalesController & SalesService delivery email', () => {
       systemService,
     }) as SalesService;
 
-    await expect(service.sendDeliveryEmail(88)).rejects.toThrow('SMTP Config missing');
+    await expect(service.sendDeliveryEmail(88)).rejects.toThrow('Chưa cấu hình SMTP gửi email');
     expect(mockSendMail).not.toHaveBeenCalled();
     expect(deliveryRepo.update).not.toHaveBeenCalled();
   });
@@ -198,6 +198,47 @@ describe('SalesController & SalesService delivery email', () => {
     expect(logger.warn.mock.calls).toEqual([
       ['Gửi email giao hàng thất bại cho phiếu PXK-DEMO-02 (EENVELOPE)'],
     ]);
+    expect(deliveryRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('exposes a SALES:update preview route that only renders content and never sends', async () => {
+    const reflector = new Reflector();
+    const handler = SalesController.prototype.previewDeliveryEmail;
+    expect(reflector.get(PERMISSION_KEY, handler)).toEqual({ moduleCode: 'SALES', action: 'can_update' });
+
+    const deliveryRepo = {
+      findOne: jest.fn().mockResolvedValue({
+        id: 91,
+        code: 'PXK-DEMO-03',
+        delivery_date: '2026-12-01',
+        contact_name: '<b>Khách Test 01</b>',
+        contact_phone: '0900000000',
+        delivery_address: 'Địa chỉ Test 01',
+        email_sent: false,
+        items: [{ sku: 'SKU-DEMO-03', quantity: 2 }],
+        sales_order: { order_code: 'SO-DEMO-03', uuid: 'demo-uuid-03', customer: { name: 'Khách Test 01', email: 'test01@example.com' } },
+      }),
+      update: jest.fn(),
+    };
+    const systemService = { getSmtpConfig: jest.fn() };
+    const service = Object.assign(Object.create(SalesService.prototype), {
+      deliveryRepo,
+      systemService,
+    }) as SalesService;
+
+    const preview = await service.previewDeliveryEmail(91);
+    expect(preview).toMatchObject({
+      delivery_id: 91,
+      delivery_code: 'PXK-DEMO-03',
+      to: 'test01@example.com',
+      subject: '[ERP4U] Thông Báo Giao Hàng - PXK-DEMO-03',
+      email_sent: false,
+    });
+    expect(preview.html).toContain('SKU-DEMO-03');
+    expect(preview.html).toContain('&lt;b&gt;Khách Test 01&lt;/b&gt;');
+    expect(systemService.getSmtpConfig).not.toHaveBeenCalled();
+    expect(mockCreateTransport).not.toHaveBeenCalled();
+    expect(mockSendMail).not.toHaveBeenCalled();
     expect(deliveryRepo.update).not.toHaveBeenCalled();
   });
 });
