@@ -22,6 +22,9 @@ import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import PayrollPaymentsTab from '../components/finance/PayrollPaymentsTab';
 import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import CashLedgerTab from '../components/finance/CashLedgerTab';
@@ -34,6 +37,7 @@ import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseMod
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { hasPermission } from '../utils/permissions';
+import { allocateAmount } from '../utils/allocateAmount';
 import { summarizeSoProfitRows } from '../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
@@ -50,6 +54,7 @@ const FinancePage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
+    const { isEnabled } = useEntitlements();
     const [transactions, setTransactions] = useState<any[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]); // <--- New State
@@ -1516,6 +1521,11 @@ const FinancePage: React.FC = () => {
                             </div>
                         )
                     },
+                    ...(canCreate && isEnabled(PackageKey.HR) ? [{
+                        key: 'PAYROLL',
+                        label: 'Chi lương',
+                        children: <PayrollPaymentsTab onPaid={fetchData} />,
+                    }] : []),
                     // --- TAB HÀNG KHÁCH TRẢ (Kế toán hoàn tiền / ghi có / VAT) ---
                     ...(hasPerm('FINANCE') ? [{
                         key: 'SALES_RETURNS',
@@ -1771,14 +1781,13 @@ const FinancePage: React.FC = () => {
                                             return sum + (so ? Number(so.total_amount) : 0);
                                         }, 0);
                                         
-                                        const allocs = val.map(code => {
+                                        // Chia theo tỷ lệ giá trị đơn (hoặc chia đều), theo đồng nguyên, tổng khớp số tiền.
+                                        const weights = val.map(code => {
                                             const so = salesOrders.find(s => s.order_code === code);
-                                            let allocAmt = amount / val.length; // Default chia đều
-                                            if (totalSOValue > 0 && so) {
-                                                allocAmt = (Number(so.total_amount) / totalSOValue) * amount; // Chia theo tỷ lệ
-                                            }
-                                            return { refCode: code, amount: allocAmt };
+                                            return totalSOValue > 0 && so ? Number(so.total_amount) : 1;
                                         });
+                                        const parts = allocateAmount(amount, weights);
+                                        const allocs = val.map((code, i) => ({ refCode: code, amount: parts[i] }));
                                         formTrans.setFieldsValue({ allocations: allocs });
                                     } else {
                                         formTrans.setFieldsValue({ allocations: [] });

@@ -616,6 +616,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/inventory/inventory.service.ts:598',
             'src/inventory/inventory.service.ts:793',
             'src/inventory/inventory.service.ts:804',
+            'src/inventory/inventory.controller.ts:69',
+            'src/inventory/inventory.service.ts:359',
         ],
         related: ['BP-004'],
         deepLink: { label: 'Mở màn hình', path: '/inventory' },
@@ -628,6 +630,10 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Khi xuất điều chỉnh vượt tồn hiện có',
                 description: 'Mặc định hệ thống chặn điều chỉnh giảm làm tồn xuống dưới 0. Kiểm kê lại số tồn thực tế rồi nhập số giảm không vượt tồn. Nếu doanh nghiệp chấp nhận tồn âm tạm thời, quản trị bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống.',
+            },
+            {
+                title: '3. Khi báo “Sản phẩm COMBO không có tồn riêng”',
+                description: 'Sản phẩm COMBO không có tồn riêng: tồn của COMBO được tính từ các sản phẩm thành phần. Điều chỉnh tồn từng sản phẩm thành phần thay vì mã COMBO. Phiếu kiểm kê cũng bỏ qua mã COMBO.',
             },
         ],
     },

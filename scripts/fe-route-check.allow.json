@@ -1,12 +1,6 @@
 {
   "entries": [
     {
-      "method": "GET",
-      "path": "/reports/print-production",
-      "reason": "chờ Owner, DEAD-CALL1 Q1/Q2",
-      "source": "frontend/src/pages/PrintReportDashboard.tsx:24"
-    },
-    {
       "method": "POST",
       "path": "/planning/gantt/:id/config",
       "reason": "tab không còn render, DEAD-CALL2 (GanttChartTab không được import/render)",

@@ -192,18 +192,22 @@ export const HELP_TOPICS: HelpTopic[] = [
         category: 'PRODUCTION',
         categoryName: 'Sản Xuất & MRP',
         tags: ['Gia công in', 'Báo cáo in', 'Bàn in', 'Máy in', 'Mới'],
-        summary: 'Theo dõi năng suất xưởng in, kiểm soát tiến độ từng mẻ in theo bàn in/máy in và kiểm soát tỷ lệ lỗi mực, hỏng vải thời gian thực.',
+        summary: 'Tính năng tạm ẩn, sẽ mở lại khi có dữ liệu báo cáo. Theo dõi năng suất xưởng in, kiểm soát tiến độ từng mẻ in theo bàn in/máy in và kiểm soát tỷ lệ lỗi mực, hỏng vải thời gian thực.',
         estimatedReadTime: '4 phút',
-        updatedAt: '14/09/2026',
+        updatedAt: '07/12/2026',
         isNew: true,
-        deepLink: {
-            label: 'Mở Báo Cáo Gia Công In',
-            path: '/print-production'
-        },
+        verifiedAt: { sha: '6f46c25', date: '2026-12-07' },
+        evidence: [
+            'frontend/src/App.tsx:114',
+            'frontend/src/App.tsx:349',
+            'frontend/src/App.tsx:624',
+            'frontend/src/pages/PrintReportDashboard.tsx:19',
+        ],
         steps: [
             {
-                title: 'Bước 1: Truy cập Dashboard Gia Công In',
-                description: 'Vào menu Sản xuất (MRP) -> Báo cáo Gia công In (/print-production). Giao diện hiển thị tổng quan số lệnh in đang chạy, số bàn in hoạt động và sản lượng trong ngày.',
+                title: 'Bước 1: Trạng thái màn hình Báo cáo Gia công In',
+                description: 'Màn hình Báo cáo Gia công In hiện đang tạm ẩn, sẽ mở lại khi có dữ liệu báo cáo. Khi được mở lại, màn hình hiển thị tổng quan số lệnh in đang chạy, số bàn in hoạt động và sản lượng trong ngày.',
+                warning: 'Tính năng đang tạm ẩn trên menu và đường dẫn trực tiếp do chưa có dữ liệu báo cáo.',
             },
             {
                 title: 'Bước 2: Cập nhật Tiến độ Mẻ in',

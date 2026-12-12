@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, ConflictException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
 import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus } from './order-payment';
@@ -20,6 +21,7 @@ import { AccountingPeriodService, normalizeDateOnly } from './accounting-periods
 import { Customer } from '../customers/customer.entity';
 import { CustomerCredit, CreditTransactionType } from '../customers/customer-credit.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
+import { monthBoundsVN, yearBoundsVN } from '../common/business-date';
 import {
     getActiveCashAccountsInitialBalance,
     isCashFlowReferenceType,
@@ -66,9 +68,8 @@ export class FinanceService {
         let where: any = {};
         if (month) {
             const [y, m] = month.split('-');
-            const start = new Date(Number(y), Number(m) - 1, 1);
-            const end = new Date(Number(y), Number(m), 0);
-            where.date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { startDate, endDate } = monthBoundsVN(Number(y), Number(m));
+            where.date = Between(startDate, endDate);
         }
         if (type && type !== 'ALL') {
             where.type = type;
@@ -95,6 +96,21 @@ export class FinanceService {
             order: { date: 'DESC', created_at: 'DESC' }
         });
         return rows.map(row => this.sanitizeTransaction(row));
+    }
+
+    async findActiveTransactionByReference(
+        referenceType: string,
+        referenceCode: string,
+        manager?: EntityManager,
+    ): Promise<Transaction | null> {
+        const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        return repo.findOne({
+            where: {
+                reference_type: referenceType,
+                reference_code: referenceCode,
+                status: Not('CANCELLED'),
+            },
+        });
     }
 
     async getTransactionsByRefCodes(
@@ -335,6 +351,7 @@ export class FinanceService {
             'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL',
         ].includes(String(refTypeNorm));
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
+            this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
         } else if (manager && ['PURCHASE', 'BULK_PURCHASE'].includes(refTypeNorm)) {
             const refs = [
@@ -386,28 +403,16 @@ export class FinanceService {
     }
 
     private resolveClientRequestId(data: any, headerKey?: string): string | null {
-        const raw = headerKey ?? data?.client_request_id ?? data?.clientRequestId;
-        if (raw === undefined || raw === null) return null;
-        const trimmed = String(raw).trim();
-        if (!trimmed) return null;
-        if (trimmed.length > 64 || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
-            throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
-        }
-        return trimmed;
+        return normalizeClientRequestId(headerKey ?? data?.client_request_id ?? data?.clientRequestId);
     }
 
     private paymentRequestFingerprint(payload: unknown): string {
-        return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+        return clientRequestFingerprint(payload);
     }
 
     private async acquirePaymentIdempotencyLock(clientRequestId: string, manager?: EntityManager) {
         const dbType = manager?.connection?.options?.type || this.transRepo?.manager?.connection?.options?.type;
-        if (manager && typeof manager.query === 'function' && dbType === 'postgres') {
-            await manager.query(
-                "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
-                [PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId],
-            );
-        }
+        await acquireClientRequestLock(manager, PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId, dbType);
     }
 
     private async findIdempotentPayment(
@@ -498,6 +503,7 @@ export class FinanceService {
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                 ...(clientRequestId ? { client_request_id: clientRequestId, client_request_fingerprint: fingerprint } : {}),
             });
+            this.assertReceiptAllocationTotal(trans);
             await this.assertSalesReceiptParent(trans, manager);
             const savedTrans = await repo.save(trans);
 
@@ -508,6 +514,16 @@ export class FinanceService {
 
             return this.sanitizeTransaction(savedTrans);
         });
+    }
+
+    private assertReceiptAllocationTotal({ type, amount, allocations }: Partial<Transaction>) {
+        if (type !== 'INCOME' || !Array.isArray(allocations) || allocations.length < 2) return;
+
+        const total = allocations.reduce((sum, allocation) => sum + Number(allocation?.amount), 0);
+        const receiptAmount = Number(amount);
+        if (!Number.isFinite(total) || !Number.isFinite(receiptAmount) || Math.round(total) !== Math.round(receiptAmount)) {
+            throw new BadRequestException('Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).');
+        }
     }
 
     private referenceCodes(trans: Partial<Transaction>) {
@@ -1047,6 +1063,9 @@ export class FinanceService {
 
         const nextReferenceType = data.reference_type !== undefined ? data.reference_type : trans.reference_type;
         const isCashFlow = isCashFlowReferenceType(nextReferenceType);
+        if (!metadataOnly && isCashFlow) {
+            this.assertReceiptAllocationTotal({ ...trans, ...data });
+        }
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
         delete updatePayload.account_id;
@@ -1079,13 +1098,11 @@ export class FinanceService {
 
         if (month) {
             const [y, m] = month.split('-');
-            const start = new Date(Number(y), Number(m) - 1, 1);
-            const end = new Date(Number(y), Number(m), 0);
-            where.date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { startDate, endDate } = monthBoundsVN(Number(y), Number(m));
+            where.date = Between(startDate, endDate);
         } else if (year) {
-            const start = new Date(Number(year), 0, 1);
-            const end = new Date(Number(year), 11, 31);
-            where.date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { startDate, endDate } = yearBoundsVN(Number(year));
+            where.date = Between(startDate, endDate);
         }
 
         const transactions = await this.transRepo.find({ where, order: { date: 'ASC' } });
@@ -1115,9 +1132,8 @@ export class FinanceService {
         let whereCondition: any = { status: Not(In([SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED])) };
         if (month) {
             const [y, m] = month.split('-');
-            const start = new Date(Number(y), Number(m) - 1, 1);
-            const end = new Date(Number(y), Number(m), 0);
-            whereCondition.order_date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
+            const { start, end } = monthBoundsVN(Number(y), Number(m));
+            whereCondition.order_date = Between(start, end);
         }
 
         // Lấy danh sách SO (bỏ QUOTATION, CANCELLED) - load relation customer để fallback tên
