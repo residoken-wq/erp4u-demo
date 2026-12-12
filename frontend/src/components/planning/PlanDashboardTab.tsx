@@ -6,6 +6,7 @@ import ProductionStatusTab from './ProductionStatusTab';
 import VersionHistoryModal from './VersionHistoryModal';
 import api from '../../utils/api';
 import { usePermission } from '../../hooks/usePermission';
+import { sumOrdersVatAmount } from '../../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
 
@@ -169,15 +170,8 @@ const PlanDashboardTab: React.FC<PlanDashboardTabProps> = ({
                         // Doanh thu (totalRevenue) đã bao gồm VAT
                         // Lợi nhuận gộp trước thuế GTGT = Doanh thu (gồm VAT) - Tổng chi phí
                         const grossProfitBeforeVat = totalRevenue - estMaterialCost - estOutsourceCost - estLogisticsCost - totalStockCost;
-                        // Tính tổng tiền thuế GTGT từ các đơn hàng
-                        const totalVatAmount = mrpData.plan_info.sales_orders.reduce((s: number, o: any) => {
-                            const total = Number(o.total_amount || 0);
-                            const shipping = Number(o.shipping_fee || 0);
-                            const vatRate = Number(o.vat_rate || 0);
-                            if (vatRate === 0) return s;
-                            const taxable = Math.max(0, (total - shipping) / (1 + vatRate / 100));
-                            return s + (taxable * vatRate / 100);
-                        }, 0);
+                        // Tính tổng tiền thuế GTGT từ các đơn hàng (ưu tiên vat_amount/subtotal từ API, làm tròn đồng từng đơn)
+                        const totalVatAmount = sumOrdersVatAmount(mrpData.plan_info.sales_orders);
                         // Lợi nhuận gộp sau thuế GTGT = Trước thuế - Thuế GTGT
                         const grossProfitAfterVat = grossProfitBeforeVat - totalVatAmount;
                         // Lợi nhuận gộp sau thuế TNDN = Sau thuế GTGT * 80% (trừ 20% thuế TNDN)
