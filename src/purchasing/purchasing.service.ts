@@ -19,6 +19,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
+import {
+    PurchaseVatBasis,
+    calculatePurchaseAmountByVatBasis,
+    getPurchaseVatBasis,
+} from './purchase-vat-basis.util';
 
 function legacyDistributePooledPayment(
     amountCents: number,
@@ -118,12 +123,21 @@ export class PurchasingService {
         @Optional() @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturnsService?: PurchaseReturnsService,
     ) { }
 
+    async getPurchaseVatBasis(): Promise<PurchaseVatBasis> {
+        return getPurchaseVatBasis(this.systemService);
+    }
+
     async createPO(data: any) {
+        const vatRate =
+            data.vat_rate !== undefined && data.vat_rate !== null
+                ? Number(data.vat_rate)
+                : 0;
         const po = this.poRepo.create({
             po_code: data.po_code,
             uuid: uuidv4(),
             supplier_id: data.supplier_id,
             note: data.note,
+            vat_rate: vatRate,
             status: 'DRAFT' as any,
             total_amount: 0,
             paid_amount: 0
@@ -148,7 +162,13 @@ export class PurchasingService {
                 po.items.push(item);
             }
         }
-        po.total_amount = total;
+        const vatBasis = await this.getPurchaseVatBasis();
+        po.total_amount = calculatePurchaseAmountByVatBasis({
+            preVatGoodsAmount: total,
+            vatRate: po.vat_rate,
+            shippingFee: Number(data.shipping_fee || 0),
+            vatBasis,
+        }).totalAmount;
         return this.poRepo.save(po);
     }
 
@@ -543,49 +563,25 @@ export class PurchasingService {
                     await this.cleanupCancelledPODrafts(po, manager);
                 }
 
-                this.applyPoUpdateFields(po, data);
-                if (data.items && Array.isArray(data.items)) {
-                    this.applyPoItemsUpdate(po, data.items);
-                    await poItemRepo.save(po.items);
-                    po.total_amount = po.items.reduce((sum, i) => sum + Number(i.subtotal), 0);
-                }
-
-                const saved = await poRepo.save(po);
-                if (saved.parent_po_id) {
-                    const parentPo = await poRepo.findOne({
-                        where: { id: saved.parent_po_id },
-                        relations: ['child_pos'],
-                    });
-                    if (parentPo && parentPo.child_pos) {
-                        parentPo.total_amount = parentPo.child_pos.reduce((sum, child) => sum + Number(child.total_amount || 0), 0);
-                        await poRepo.save(parentPo);
-                    }
-                }
-                return saved;
+                return this.applyAndSavePoUpdate(
+                    po,
+                    data,
+                    poRepo,
+                    poItemRepo,
+                    manager.getRepository(GoodsReceipt),
+                );
             })
             : await (async () => {
                 const po = await this.poRepo.findOne({ where: { id }, relations: ['items'] });
                 if (!po) throw new NotFoundException();
 
-                this.applyPoUpdateFields(po, data);
-                if (data.items && Array.isArray(data.items)) {
-                    this.applyPoItemsUpdate(po, data.items);
-                    await this.poItemRepo.save(po.items);
-                    po.total_amount = po.items.reduce((sum, i) => sum + Number(i.subtotal), 0);
-                }
-
-                const saved = await this.poRepo.save(po);
-                if (saved.parent_po_id) {
-                    const parentPo = await this.poRepo.findOne({
-                        where: { id: saved.parent_po_id },
-                        relations: ['child_pos'],
-                    });
-                    if (parentPo && parentPo.child_pos) {
-                        parentPo.total_amount = parentPo.child_pos.reduce((sum, child) => sum + Number(child.total_amount || 0), 0);
-                        await this.poRepo.save(parentPo);
-                    }
-                }
-                return saved;
+                return this.applyAndSavePoUpdate(
+                    po,
+                    data,
+                    this.poRepo,
+                    this.poItemRepo,
+                    this.grRepo,
+                );
             })();
 
         // --- Sync Price to Planning if Ordered ---
@@ -599,6 +595,62 @@ export class PurchasingService {
         }
 
         return savedPO;
+    }
+
+    private async applyAndSavePoUpdate(
+        po: PurchaseOrder,
+        data: any,
+        poRepo: Repository<PurchaseOrder>,
+        poItemRepo: Repository<PurchaseOrderItem>,
+        grRepo?: Repository<GoodsReceipt>,
+    ) {
+        const hasItemsUpdate = Boolean(data.items && Array.isArray(data.items));
+        const hasVatUpdate = data.vat_rate !== undefined;
+        const hasShippingUpdate = data.shipping_fee !== undefined;
+
+        this.applyPoUpdateFields(po, data);
+        if (hasItemsUpdate) {
+            this.applyPoItemsUpdate(po, data.items);
+            await poItemRepo.save(po.items);
+        }
+
+        if ((hasItemsUpdate || hasVatUpdate || hasShippingUpdate) && po.type !== POType.POOLED) {
+            const itemsTotal = (po.items || []).reduce((sum, i) => sum + Number(i.subtotal || 0), 0);
+            let shippingFee = 0;
+            if (hasShippingUpdate) {
+                shippingFee = Number(data.shipping_fee || 0);
+            } else if (po.id && typeof grRepo?.find === 'function') {
+                const receipts = await grRepo.find({
+                    where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED },
+                });
+                shippingFee = (receipts || []).reduce(
+                    (sum, r) => sum + Number(r.shipping_fee || 0),
+                    0,
+                );
+            }
+            const vatBasis = await this.getPurchaseVatBasis();
+            po.total_amount = calculatePurchaseAmountByVatBasis({
+                preVatGoodsAmount: itemsTotal,
+                vatRate: po.vat_rate,
+                shippingFee,
+                vatBasis,
+            }).totalAmount;
+        }
+
+        const saved = await poRepo.save(po);
+        if (saved.parent_po_id) {
+            const parentPo = await poRepo.findOne({
+                where: { id: saved.parent_po_id },
+                relations: ['child_pos'],
+            });
+            if (parentPo && parentPo.child_pos) {
+                parentPo.total_amount = Math.round(
+                    parentPo.child_pos.reduce((sum, child) => sum + Number(child.total_amount || 0), 0),
+                );
+                await poRepo.save(parentPo);
+            }
+        }
+        return saved;
     }
 
     private applyPoUpdateFields(po: PurchaseOrder, data: any) {
@@ -1408,7 +1460,9 @@ export class PurchasingService {
         }
 
         // Tính tổng tiền từ các child POs
-        const totalAmount = childPos.reduce((sum, p) => sum + Number(p.total_amount || 0), 0);
+        const totalAmount = Math.round(
+            childPos.reduce((sum, p) => sum + Number(p.total_amount || 0), 0),
+        );
 
         // --- MỚI: Merge các tab data từ child POs ---
         const mergedPackingMap = new Map<string, any>();
