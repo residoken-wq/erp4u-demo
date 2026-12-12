@@ -14,6 +14,13 @@ import { InventoryService } from '../inventory/inventory.service';
 import { WarehousesService } from '../inventory/warehouses.service';
 import { lockMastersInOrder, lockRowsByIdInOrder, lockStocksInOrder, lockWarehousesInOrder, sortUniqueNumericIds } from '../inventory/inventory-lock.helper';
 import { ProductsService } from '../products/products.service';
+import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
+import {
+  computeGoodStockBefore,
+  EvaluatedItemCostResult,
+  evaluateVersionForItem,
+  recordCostOnStockHistory,
+} from '../inventory/cost-formula/cost-formula-apply.helper';
 import * as dayjs from 'dayjs';
 
 function round2(val: number): number {
@@ -85,6 +92,7 @@ export class ProductionService {
     @Optional() @InjectRepository(ProductionConsumption) private consumptionRepo?: Repository<ProductionConsumption>,
     @Optional() @InjectRepository(ProductionConsumptionItem) private consumptionItemRepo?: Repository<ProductionConsumptionItem>,
     @Optional() private warehousesService?: WarehousesService,
+    @Optional() private costFormulasService?: CostFormulasService,
   ) {}
 
   private normalizeDateOnly(raw?: string | Date | null, fallback?: string): string {
@@ -1482,6 +1490,68 @@ export class ProductionService {
           manager,
         );
 
+        let evaluatedCost: EvaluatedItemCostResult | null = null;
+        let prodRepoForCost: Repository<Product> | null = null;
+        if (this.costFormulasService && typeof manager.getRepository === 'function') {
+          prodRepoForCost = manager.getRepository(Product);
+          const product = prodRepoForCost
+            ? await prodRepoForCost.findOne({ where: { id: order.product_id } })
+            : null;
+          if (product) {
+            const categoryId = await this.costFormulasService.resolveCategoryIdForItem(
+              product,
+              manager,
+            );
+            const version = await this.costFormulasService.resolveEffectiveVersion(
+              'PRODUCT_PRODUCTION',
+              categoryId,
+              new Date(),
+              manager,
+            );
+            if (version) {
+              const stockRepo = manager.getRepository<any>('InventoryStock');
+              const { rawStockBefore, stockBefore } = await computeGoodStockBefore(
+                stockRepo,
+                'PRODUCT',
+                order.product_id,
+              );
+              let bomCost = 0;
+              let routingCost = 0;
+              let logisticsCost = 0;
+              let btpCost = 0;
+              if (
+                product.sku &&
+                typeof this.productsService?.calculateCostPrice === 'function'
+              ) {
+                try {
+                  const calc = await this.productsService.calculateCostPrice(product.sku, false);
+                  bomCost = Number(calc?.breakdowns?.boms ?? 0);
+                  routingCost = Number(calc?.breakdowns?.routings ?? 0);
+                  logisticsCost = Number(calc?.breakdowns?.logistics ?? 0);
+                  btpCost = Number(calc?.breakdowns?.btp ?? calc?.breakdowns?.components ?? 0);
+                } catch {
+                  // Fallback to 0 when product cost breakdown is unavailable
+                }
+              }
+              evaluatedCost = evaluateVersionForItem({
+                version,
+                scope: 'PRODUCT_PRODUCTION',
+                itemCode: product.sku || order.code || `SP#${order.product_id}`,
+                vars: {
+                  receipt_qty: finalReceivedQty,
+                  stock_before: stockBefore,
+                  current_cost: Number(product.cost_price || 0),
+                  bom_cost: bomCost,
+                  routing_cost: routingCost,
+                  logistics_cost: logisticsCost,
+                  btp_cost: btpCost,
+                },
+                rawStockBefore,
+              });
+            }
+          }
+        }
+
         const history = await this.inventoryService.adjustStock(
           'IMPORT',
           'PRODUCT',
@@ -1493,6 +1563,15 @@ export class ProductionService {
           actorName,
           manager,
         );
+        if (evaluatedCost) {
+          if (prodRepoForCost && typeof prodRepoForCost.update === 'function') {
+            await prodRepoForCost.update(order.product_id, { cost_price: evaluatedCost.costAfter });
+          }
+          if (typeof manager.getRepository === 'function') {
+            const historyRepo = manager.getRepository<any>('StockHistory');
+            await recordCostOnStockHistory(historyRepo, history, evaluatedCost);
+          }
+        }
         completionStockHistoryId = history?.id ?? null;
       }
 

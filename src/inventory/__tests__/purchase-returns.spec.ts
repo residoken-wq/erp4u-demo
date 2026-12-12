@@ -921,6 +921,61 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       expect(retried.status).toBe('STOCK_CONFIRMED');
       expect(mockInventoryService.adjustStock).toHaveBeenCalledTimes(callsBefore);
     });
+
+    it('resolves po_id (and child_po_id if present) from GoodsReceipt before lockSourceParents when createDraft(submit=true) omits po_id', async () => {
+      const lockSpy = jest.spyOn(service as any, 'lockSourceParents');
+      lockCalls = [];
+
+      const created = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        goods_receipt_id: 83,
+        submit: true,
+        items: [{ goods_receipt_item_id: 84, quantity: 10 }],
+      });
+
+      expect(created.status).toBe('PENDING_STOCK');
+      expect(created.po_id).toBe(81);
+      expect(lockSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          poId: 81,
+          goodsReceiptId: 83,
+        }),
+        expect.anything(),
+      );
+      expect(lockCalls.map((l) => [l.repo, l.where])).toEqual([
+        ['PurchaseOrder', { id: 81 }],
+        ['GoodsReceipt', { id: 83 }],
+      ]);
+      lockSpy.mockRestore();
+    });
+
+    it('passes existing dto.po_id to lockSourceParents unchanged when po_id is provided on createDraft(submit=true)', async () => {
+      const lockSpy = jest.spyOn(service as any, 'lockSourceParents');
+      lockCalls = [];
+
+      const created = await service.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: 81,
+        goods_receipt_id: 83,
+        submit: true,
+        items: [{ goods_receipt_item_id: 84, quantity: 10 }],
+      });
+
+      expect(created.status).toBe('PENDING_STOCK');
+      expect(created.po_id).toBe(81);
+      expect(lockSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          poId: 81,
+          goodsReceiptId: 83,
+        }),
+        expect.anything(),
+      );
+      expect(lockCalls.map((l) => [l.repo, l.where])).toEqual([
+        ['PurchaseOrder', { id: 81 }],
+        ['GoodsReceipt', { id: 83 }],
+      ]);
+      lockSpy.mockRestore();
+    });
   });
 
   describe('6. Soft warning > 30 days from receive/issue date', () => {

@@ -1,3 +1,5 @@
+import usePendingActions from '../hooks/usePendingActions';
+import { paymentVoucherNumber } from '../utils/paymentVoucherNumber';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
@@ -16,6 +18,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
+import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
@@ -42,6 +45,7 @@ const hasPerm = (moduleCode: string) => {
 };
 
 const FinancePage: React.FC = () => {
+    const { pending, start, finish } = usePendingActions<number>();
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
@@ -53,6 +57,7 @@ const FinancePage: React.FC = () => {
     const [salesOrders, setSalesOrders] = useState<any[]>([]); 
     const [cashAccounts, setCashAccounts] = useState<any[]>([]);
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>(0);
+    const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
     const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
     const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
 
@@ -80,6 +85,7 @@ const FinancePage: React.FC = () => {
     });
     const [pendingReturnCount, setPendingReturnCount] = useState(0);
     const [pendingPurchaseReturnCount, setPendingPurchaseReturnCount] = useState(0);
+    const [purchaseReturnsUnavailableMessage, setPurchaseReturnsUnavailableMessage] = useState<string | null>(null);
     const [filterMonth, setFilterMonth] = useState(dayjs());
     const [pageSize, setPageSize] = useState<number>(10); // <--- State for Page Size
 
@@ -144,9 +150,13 @@ const FinancePage: React.FC = () => {
                 api.get(`/lookups/projects`).catch(() => ({ data: [] })),
                 api.get(`/sales`).catch(() => ({ data: [] })),
                 api.get(`/finance/sales-returns?status=RECEIVED`).catch(() => ({ data: [] })),
-                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`).catch(() => ({ data: [] })),
+                api.get(`/inventory/purchase-returns?status=STOCK_CONFIRMED`)
+                    .then(({ data }) => ({ data, unavailableMessage: null }))
+                    .catch(classifyListError),
                 api.get(`/finance/cash-accounts?includeInactive=true&includeSystem=true`).catch(() => ({ data: [] })),
-                api.get(`/finance/cash-accounts/unclassified`).catch(() => ({ data: { total: 0 } })),
+                api.get(`/finance/cash-accounts/unclassified`)
+                    .then(({ data }) => ({ data, unavailableMessage: null }))
+                    .catch(error => ({ data: { total: 0 }, unavailableMessage: classifyListError(error).unavailableMessage })),
             ]);
             setTransactions(Array.isArray(resTrans.data) ? resTrans.data : []);
             setCategories(Array.isArray(resCat.data) ? resCat.data : []);
@@ -157,8 +167,10 @@ const FinancePage: React.FC = () => {
             setSalesOrders(Array.isArray(resSO.data) ? resSO.data : []);
             setPendingReturnCount(Array.isArray(resRet.data) ? resRet.data.length : 0);
             setPendingPurchaseReturnCount(Array.isArray(resPurRet.data) ? resPurRet.data.length : 0);
+            setPurchaseReturnsUnavailableMessage(resPurRet.unavailableMessage);
             setCashAccounts(Array.isArray(resAccounts.data) ? resAccounts.data : []);
             setUnclassifiedCount(Number(resUnclass.data?.total || 0));
+            setUnclassifiedUnavailableMessage(resUnclass.unavailableMessage);
             setLedgerRefreshKey(k => k + 1);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
@@ -358,7 +370,7 @@ const FinancePage: React.FC = () => {
     };
 
     const handleConfirmApprove = async (values: any) => {
-        if (!approvingTrans) return;
+        if (!approvingTrans || !start(approvingTrans.id, 'approve')) return;
         try {
             const res = await api.put(`/finance/transactions/${approvingTrans.id}/approve`, {
                 date: values.date?.format('YYYY-MM-DD'),
@@ -378,6 +390,8 @@ const FinancePage: React.FC = () => {
             }
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi khi duyệt phiếu chi');
+        } finally {
+            finish(approvingTrans.id);
         }
     };
 
@@ -387,8 +401,10 @@ const FinancePage: React.FC = () => {
     };
 
     const handleDelete = async (endpoint: string, id: number) => {
-        try { await api.delete(`/finance/${endpoint}/${id}`); message.success('Đã xóa'); fetchData(); }
+        if (endpoint === 'transactions' && !start(id, 'delete')) return;
+        try { await api.delete(`/finance/${endpoint}/${id}`); message.success('Đã xóa'); await fetchData(); }
         catch (e: any) { message.error(e?.response?.data?.message || 'Không thể xóa (có thể đang có dữ liệu liên quan)'); }
+        finally { if (endpoint === 'transactions') finish(id); }
     };
 
     // --- CUSTOMER & REFERENCE HELPERS ---
@@ -568,6 +584,8 @@ const FinancePage: React.FC = () => {
                                 type="primary" 
                                 style={{ background: '#52c41a', borderColor: '#52c41a' }} 
                                 icon={<CheckCircleOutlined />} 
+                                loading={pending.get(r.id) === 'approve'}
+                                disabled={pending.has(r.id)}
                                 onClick={() => handleOpenApprove(r)} 
                             />
                         </Tooltip>
@@ -581,7 +599,19 @@ const FinancePage: React.FC = () => {
                         />
                     </Tooltip>
                     {canUpdate && <Button size="small" icon={<EditOutlined style={{ color: '#fa8c16' }} />} onClick={() => handleEditTransaction(r)} />}
-                    {canDelete && <Popconfirm title="Xác nhận xóa giao dịch này?" onConfirm={() => handleDelete('transactions', r.id)}><Button size="small" danger icon={<DeleteOutlined />} type="text" /></Popconfirm>}
+                    {canDelete && (
+                        <Popconfirm
+                            title={`Xóa phiếu ${paymentVoucherNumber(r.id, type)} với số tiền ${Number(r.amount).toLocaleString('vi-VN')} ₫?`}
+                            disabled={pending.has(r.id)}
+                            onConfirm={() => handleDelete('transactions', r.id)}
+                        >
+                            <Button
+                                size="small" danger type="text" icon={<DeleteOutlined />}
+                                loading={pending.get(r.id) === 'delete'}
+                                disabled={pending.has(r.id)}
+                            />
+                        </Popconfirm>
+                    )}
                 </Space>
             )
         }
@@ -724,7 +754,7 @@ const FinancePage: React.FC = () => {
                     {/* Nút Edit */}
                     {canUpdate && <Button size="small" icon={<EditOutlined />} onClick={() => handleEditCat(r)} />}
                     {/* Nút Delete */}
-                    {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDelete('categories', r.id)}>
+                    {canDelete && <Popconfirm title={`Xóa danh mục thu chi ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete('categories', r.id)}>
                         <Button size="small" danger icon={<DeleteOutlined />} />
                     </Popconfirm>}
                 </Space>
@@ -1493,7 +1523,13 @@ const FinancePage: React.FC = () => {
                     // --- TAB TRẢ HÀNG NCC / HOÀN NPL ---
                     ...(hasPerm('FINANCE') ? [{
                         key: 'PURCHASE_RETURNS',
-                        label: <span><RollbackOutlined /> Trả hàng NCC <Badge count={pendingPurchaseReturnCount} offset={[5, 0]} /></span>,
+                        label: (
+                            <span>
+                                <RollbackOutlined /> Trả hàng NCC {purchaseReturnsUnavailableMessage
+                                    ? <Tooltip title={purchaseReturnsUnavailableMessage}><span>—</span></Tooltip>
+                                    : <Badge count={pendingPurchaseReturnCount} offset={[5, 0]} />}
+                            </span>
+                        ),
                         children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
@@ -1508,7 +1544,11 @@ const FinancePage: React.FC = () => {
                             label: (
                                 <span>
                                     <WalletOutlined /> Quỹ & Phân bổ
-                                    {unclassifiedCount > 0 && (
+                                    {unclassifiedUnavailableMessage ? (
+                                        <Tooltip title={`Giao dịch chưa phân loại: ${unclassifiedUnavailableMessage}`}>
+                                            <span style={{ marginLeft: 6 }}>—</span>
+                                        </Tooltip>
+                                    ) : unclassifiedCount > 0 && (
                                         <Badge count={unclassifiedCount} style={{ marginLeft: 6, backgroundColor: '#fa8c16' }} />
                                     )}
                                 </span>
@@ -1856,10 +1896,11 @@ const FinancePage: React.FC = () => {
 
             {/* MODAL DUYỆT PHIẾU CHI NHANH (1-CLICK DRAFT -> COMPLETED) */}
             <Modal
-                title={<span><CheckCircleOutlined style={{ color: '#52c41a', marginRight: 8 }} />Duyệt Phiếu Chi #{approvingTrans?.id}</span>}
+                title={<span><CheckCircleOutlined style={{ color: '#52c41a', marginRight: 8 }} />Duyệt Phiếu Chi {approvingTrans && paymentVoucherNumber(approvingTrans.id, 'EXPENSE')}</span>}
                 open={isApproveModalOpen}
-                onCancel={() => { setIsApproveModalOpen(false); setApprovingTrans(null); }}
+                onCancel={() => { if (!pending.has(approvingTrans?.id)) { setIsApproveModalOpen(false); setApprovingTrans(null); } }}
                 onOk={() => formApprove.submit()}
+                confirmLoading={pending.has(approvingTrans?.id)}
                 okText="Xác nhận chi & Hoàn tất"
                 okButtonProps={{ style: { background: '#52c41a', borderColor: '#52c41a' } }}
                 width={560}

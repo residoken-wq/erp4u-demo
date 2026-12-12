@@ -56,7 +56,7 @@ export class PfoBomEngineService {
             }
         }
 
-        const materialMap = new Map<number, { qty: number; material?: any; code?: string; name?: string; details?: any[] }>();
+        const materialMap = new Map<number, { qty: number; material?: any; code?: string; name?: string; details?: any[]; price?: number }>();
         const productReqMap = new Map<number, { qty: number; used_qty?: number; product: Product; details: any[] }>();
 
         let totalOrderQuantity = 0;
@@ -218,7 +218,8 @@ export class PfoBomEngineService {
                     materialMap.set(d.id, {
                         qty: d.qty,
                         code: d.code,
-                        name: d.name
+                        name: d.name,
+                        price: d.price
                     });
                 });
             }
@@ -352,7 +353,7 @@ export class PfoBomEngineService {
                 supply_method: SupplyMethod.COMPANY_SUPPLIED,
                 planned_quantity: Math.round(data.qty * 100) / 100,
                 actual_order_quantity: Math.round(data.qty * 100) / 100,
-                unit_price: Number(mat?.cost_price || mat?.cost_per_unit || (data as any).price || 0),
+                unit_price: Number(mat?.cost_price || mat?.cost_per_unit || data.price || 0),
                 supplier_id: defaultSupplierId,
                 issued_quantity: 0,
                 available_stock: Number(mat?.quantity_in_stock || 0),

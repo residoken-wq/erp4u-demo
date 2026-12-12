@@ -14,7 +14,7 @@ import { seedInventory } from './inventory.seed';
 
 async function runSeeder() {
   console.log('====================================================');
-  console.log('🌱 Starting ERP4U Demo Database Seeder...');
+  console.log('Starting ERP4U Demo Database Seeder...');
   console.log('====================================================');
 
   const app = await NestFactory.createApplicationContext(AppModule, {
@@ -25,7 +25,7 @@ async function runSeeder() {
 
   const isReset = process.argv.includes('--reset');
   if (isReset) {
-    console.log('⚠️ --reset flag detected: Truncating existing tables...');
+    console.log('--reset flag detected: Truncating existing tables...');
     try {
       await dataSource.query(`
         TRUNCATE TABLE 
@@ -38,7 +38,7 @@ async function runSeeder() {
           inventory_stocks, system_configs
         CASCADE;
       `);
-      console.log('✅ Tables truncated successfully.');
+      console.log('Tables truncated successfully.');
     } catch (err: any) {
       console.log('Notice during truncate (normal on fresh DB):', err.message);
     }
@@ -57,8 +57,8 @@ async function runSeeder() {
     await seedInventory(dataSource);
 
     console.log('====================================================');
-    console.log('🎉 ERP4U Demo Database Seeding COMPLETED successfully!');
-    console.log('🔑 Demo credentials:');
+    console.log('ERP4U Demo Database Seeding COMPLETED successfully!');
+    console.log('Demo credentials:');
     console.log('   - admin / admin123 (Full Access)');
     console.log('   - sales01 / demo123 (Kinh Doanh)');
     console.log('   - warehouse01 / demo123 (Kho Vận)');
@@ -66,7 +66,7 @@ async function runSeeder() {
     console.log('   - hr01 / demo123 (Nhân Sự)');
     console.log('====================================================');
   } catch (error) {
-    console.error('❌ Seeder failed with error:', error);
+    console.error('Seeder failed with error:', error);
     process.exit(1);
   } finally {
     await app.close();

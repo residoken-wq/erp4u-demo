@@ -92,3 +92,24 @@ export function isSystemAdmin(
 ): boolean {
     return hasPermission(user, 'SYSTEM', action);
 }
+
+export type PermissionRequirement = readonly [string, PermissionAction | string];
+
+/**
+ * Checks if a user satisfies at least one (module, action) permission requirement
+ * (mirrors backend @AnyPerm OR semantics).
+ */
+export function hasAnyPermission(
+    user: UserWithPermissions | null | undefined,
+    requirements: ReadonlyArray<PermissionRequirement>
+): boolean {
+    return requirements.some(([module, action]) => hasPermission(user, module, action));
+}
+
+/**
+ * Checks if a user can access the RBAC log menu & route (/system/rbac).
+ * Matches backend GET /auth/rbac/mode, /readiness, /unclassified (@Perm('SYSTEM', 'view')).
+ */
+export function canAccessRbacLog(user: UserWithPermissions | null | undefined): boolean {
+    return hasPermission(user, 'SYSTEM', 'view');
+}

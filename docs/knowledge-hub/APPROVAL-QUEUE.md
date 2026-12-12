@@ -186,7 +186,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | BP-007 | Từ yêu cầu thiết kế đến duyệt mẫu và chuyển in | `/designs` | 4 | 4a4ed4f 2026-12-04 | Đã sửa sau duyệt (KH-FLOW-FIX1) — vai trò tạo/sửa đơn thiết kế. |
 | [ x] | BP-008 | Gia công ngoài và quản lý cấp phát nguyên phụ liệu | `/planning` | 4 | 730bc11 2026-12-07 | |
 | [x ] | BP-009 | Kiểm tra chất lượng sản phẩm và xử lý sau kiểm tra | `/qc` | 4 | 730bc11 2026-12-07 | |
-| [ x] | BP-010 | Từ khách hàng tiềm năng đến khách hàng chính thức và đơn đầu tiên | `/customers` | 4 | 730bc11 2026-12-07 | |
+| [ x] | BP-010 | Từ khách hàng tiềm năng đến khách hàng chính thức và đơn đầu tiên | `/customers` | 4 | 0b88fcb 2026-12-08 | Sửa đường dẫn theo KH-PATH1 — xem lại |
 | [ x] | BP-011 | Quản lý hồ sơ nhân viên từ tiếp nhận đến thôi việc | `/hr` | 4 | 730bc11 2026-12-07 | |
 | [ x] | BP-012 | Từ chấm công, xét duyệt nghỉ phép đến chốt lương và chi trả | `/hr` | 4 | 730bc11 2026-12-07 | |
 | [ x] | BP-013 | Quản lý dự án từ khởi tạo đến phân công, theo dõi và hoàn thành | `/projects` | 4 | 730bc11 2026-12-07 | |
@@ -258,7 +258,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | FAQ-034 | Kiểm tra lỗi kết nối GHTK hoặc Lalamove | `/system/settings` | 1 | 730bc11 2026-12-07 | |
 | [ x] | FAQ-035 | Thiếu nút hóa đơn VAT hoặc EasyInvoice từ chối tạo nháp | `/orders` | 2 | 730bc11 2026-12-07 | |
 | [ ] | FAQ-036 | Gửi thử ZNS báo lỗi / xem nhật ký | `/system/settings` | 1 | 54c3f1f 2026-12-07 | Bài mới (#217, cloud #125). Kiểm tra dòng FAILED; demo không gửi thật. |
-| [ ] | FAQ-051 | Nhóm Sản xuất có thể tạo, sửa và xóa thiết kế không? | `/designs` | 0 | 9e00086 2026-12-07 | Bài mới (#213). Kiểm tra theo quyền nhóm Sản xuất. |
+| [ ] | FAQ-051 | Nhóm Sản xuất có thể tạo, sửa và xóa thiết kế không? | `/designs` | 0 | 0b88fcb 2026-12-08 | Bài mới (#213). Kiểm tra theo quyền nhóm Sản xuất. · Sửa đường dẫn theo KH-PATH1 — xem lại |
 | [ x] | FAQ-010 | Đơn giá trên báo giá khác bảng giá | `/sales/pricelist` | 1 | 730bc11 2026-12-07 | |
 | [ x] | FAQ-023 | Không tìm thấy lệnh kế hoạch sản xuất | `/planning` | 1 | 730bc11 2026-12-07 | |
 | [x ] | FAQ-041 | Khi nào điểm bài tuyển dụng trở thành điểm chính thức? | `/hr` | 0 | 730bc11 2026-12-07 | |
@@ -347,7 +347,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | AI-010 | Nhờ Copilot phân tích một cảnh báo | `/alerts` | 1 | 730bc11 2026-12-07 | |
 | [ x] | AI-011 | Đính kèm chứng từ để Copilot đọc | `/purchasing` | 1 | 4a4ed4f 2026-12-04 | |
 | [x ] | AI-012 | Đối chiếu dữ liệu đọc từ chứng từ mua hàng | `/purchasing` | 2 | 4a4ed4f 2026-12-04 | |
-| [ x] | AI-013 | Nhập câu hỏi Copilot bằng giọng nói | `/` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | AI-013 | Nhập câu hỏi Copilot bằng giọng nói | `/` | 2 | 0b88fcb 2026-12-08 | Sửa đường dẫn theo KH-PATH1 — xem lại |
 | [ x] | AI-014 | Tiếp quản hội thoại chatbot bán hàng | `/chatbot/inbox` | 2 | 730bc11 2026-12-07 | |
 | [x ] | AI-015 | Nhận biết khi hết hạn mức AI | `/` | 1 | 4a4ed4f 2026-12-04 | |
 | [ x] | AI-016 | Đối chiếu quyền nhóm khi dùng AI | `/` | 1 | 730bc11 2026-12-07 | |

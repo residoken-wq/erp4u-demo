@@ -291,7 +291,7 @@ export class DiscussionsService {
         for (const target of validMentioned) {
             await this.notificationsService.create({
                 user_id: target.id,
-                title: '📢 Có người nhắc đến bạn',
+                title: 'Có người nhắc đến bạn',
                 message: `${user.full_name || user.username || 'Ai đó'} đã nhắc đến bạn trong thảo luận "${saved.title}"`,
                 type: 'INFO',
                 link: `/workspace/discussions/${saved.id}`,
@@ -309,7 +309,7 @@ export class DiscussionsService {
                 if (member.id !== user.id && !notifiedUserIds.has(member.id)) {
                     await this.notificationsService.create({
                         user_id: member.id,
-                        title: '💬 Thảo luận mới trong nhóm',
+                        title: 'Thảo luận mới trong nhóm',
                         message: `${user.full_name || user.username || 'Ai đó'} đã tạo thảo luận mới "${saved.title}" trong nhóm của bạn`,
                         type: 'INFO',
                         link: `/workspace/discussions/${saved.id}`,
@@ -431,7 +431,7 @@ export class DiscussionsService {
         for (const target of validMentioned) {
             await this.notificationsService.create({
                 user_id: target.id,
-                title: '📢 Có người nhắc đến bạn',
+                title: 'Có người nhắc đến bạn',
                 message: `${user.full_name || user.username || 'Ai đó'} đã nhắc đến bạn trong thảo luận "${discussion.title}"`,
                 type: 'INFO',
                 link: `/workspace/discussions/${discussionId}`,
@@ -467,7 +467,7 @@ export class DiscussionsService {
             if (!notifiedUserIds.has(recipient.id)) {
                 await this.notificationsService.create({
                     user_id: recipient.id,
-                    title: '💬 Bình luận mới',
+                    title: 'Bình luận mới',
                     message: `${user.full_name || user.username || 'Ai đó'} đã bình luận trong thảo luận "${discussion.title}"`,
                     type: 'INFO',
                     link: `/workspace/discussions/${discussionId}`,

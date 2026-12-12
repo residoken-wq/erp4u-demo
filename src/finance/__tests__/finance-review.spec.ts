@@ -102,7 +102,7 @@ describe('Finance review regressions', () => {
         expect(committed.get(2)).toBe(100);
         expect(repo.save).not.toHaveBeenCalled();
 
-        Object.assign(tx, { reference_type: 'PURCHASE', allocations });
+        Object.assign(tx, { reference_type: 'PURCHASE', status: 'COMPLETED', allocations });
         repo.delete.mockRejectedValueOnce(new Error('Delete failed'));
         await expect(finance.deleteTransaction(tx.id)).rejects.toThrow('Delete failed');
         expect(update).toHaveBeenLastCalledWith(expect.arrayContaining([{ id: 2, code: undefined, amount: -10 }]), manager, expect.anything());

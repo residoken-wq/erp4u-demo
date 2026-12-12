@@ -380,14 +380,14 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
       expect(mockNotiService.create).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 100,
-          title: '💬 Bình luận mới',
+          title: 'Bình luận mới',
           link: '/workspace/discussions/1',
         }),
       );
       expect(mockNotiService.create).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 300,
-          title: '💬 Bình luận mới',
+          title: 'Bình luận mới',
           link: '/workspace/discussions/1',
         }),
       );
@@ -412,14 +412,14 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
       expect(mockNotiService.create).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 10,
-          title: '💬 Thảo luận mới trong nhóm',
+          title: 'Thảo luận mới trong nhóm',
           link: `/workspace/discussions/${created.id}`,
         }),
       );
       expect(mockNotiService.create).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 20,
-          title: '💬 Thảo luận mới trong nhóm',
+          title: 'Thảo luận mới trong nhóm',
           link: `/workspace/discussions/${created.id}`,
         }),
       );
@@ -454,13 +454,13 @@ describe('Discussions Security & Logic (Tasks P11a & P11b)', () => {
       expect(mockNotiService.create).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 10,
-          title: '📢 Có người nhắc đến bạn',
+          title: 'Có người nhắc đến bạn',
         }),
       );
       expect(mockNotiService.create).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 99,
-          title: '📢 Có người nhắc đến bạn',
+          title: 'Có người nhắc đến bạn',
         }),
       );
       // User 30 is in group 4 and not moderator -> ignored

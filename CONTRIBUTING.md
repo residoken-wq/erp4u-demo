@@ -31,6 +31,8 @@ Từ tháng 11/2026, **ERP4U** phát triển hoàn toàn độc lập (đã ngư
 4. Ensure code formatting is clean (`npm run format`).
 5. Open a Pull Request with a clear title and description referencing the relevant issue.
 
+Xem [hướng dẫn kiểm thử và kiểm tra CI](docs/TESTING.md) trước khi mở Pull Request.
+
 ---
 
 ## 📐 Coding Guidelines
