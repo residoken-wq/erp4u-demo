@@ -865,14 +865,13 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     }, [canFetchZnsLog, initialData?.id]);
 
     const calculateTotal = (items: any[]) => {
-        const subtotal = items.reduce((sum, item) => sum + (Number(item.total_price) || 0), 0);
-
-        const discountAmt = Number(form.getFieldValue('discount_amount')) || 0;
-        const vatRate = Number(form.getFieldValue('vat_rate')) || 0;
-        const shipping = Number(form.getFieldValue('shipping_fee')) || 0;
-
-        const taxable = Math.max(0, subtotal - discountAmt);
-        const total = Math.round(taxable * (1 + vatRate / 100) + shipping);
+        const { totalAmount: total } = calculateOrderTotals({
+            items,
+            discount_rate: form.getFieldValue('discount_rate'),
+            discount_amount: form.getFieldValue('discount_amount'),
+            vat_rate: form.getFieldValue('vat_rate'),
+            shipping_fee: form.getFieldValue('shipping_fee'),
+        });
 
         setTotalAmount(total);
 
@@ -1102,11 +1101,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             }
 
             setLoading(true);
+            const { totalAmount: computedTotalAmount } = calculateOrderTotals({
+                items: orderItems,
+                discount_rate: values.discount_rate,
+                discount_amount: values.discount_amount,
+                vat_rate: values.vat_rate,
+                shipping_fee: values.shipping_fee,
+            });
             const payload = {
                 ...values,
                 order_date: values.order_date ? values.order_date.format('YYYY-MM-DD') : null,
                 delivery_date: values.delivery_date ? values.delivery_date.format('YYYY-MM-DD') : null,
-                total_amount: totalAmount,
+                total_amount: computedTotalAmount,
                 items: orderItems.map(i => ({
                     sku: i.sku,
                     quantity: i.quantity,
@@ -1597,13 +1603,18 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 <div style={{ background: '#fafafa', padding: 16, borderRadius: 8 }}>
                                     <Form.Item shouldUpdate noStyle>
                                         {({ getFieldValue }) => {
-                                            const subtotal = orderItems.reduce((sum, item) => sum + (Number(item.total_price) || 0), 0);
-                                            const discountAmt = Number(getFieldValue('discount_amount')) || 0;
+                                            const {
+                                                itemsSubtotal: subtotal,
+                                                vatAmount,
+                                                totalAmount: total,
+                                            } = calculateOrderTotals({
+                                                items: orderItems,
+                                                discount_rate: getFieldValue('discount_rate'),
+                                                discount_amount: getFieldValue('discount_amount'),
+                                                vat_rate: getFieldValue('vat_rate'),
+                                                shipping_fee: getFieldValue('shipping_fee'),
+                                            });
                                             const vatRate = Number(getFieldValue('vat_rate')) || 0;
-                                            const shipping = Number(getFieldValue('shipping_fee')) || 0;
-
-                                            const taxable = Math.max(0, subtotal - discountAmt);
-                                            const total = taxable * (1 + vatRate / 100) + shipping;
 
                                             // Common styles
                                             const labelStyle: React.CSSProperties = { color: '#666', fontSize: 13 };
@@ -1629,8 +1640,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 style={{ width: 60 }}
                                                                 value={getFieldValue('discount_rate')}
                                                                 onChange={(val) => {
-                                                                    const rate = Number(val);
-                                                                    const amt = Math.floor(subtotal * rate / 100);
+                                                                    const rate = Number(val) || 0;
+                                                                    const amt = calculateOrderTotals({
+                                                                        items: orderItems,
+                                                                        discount_rate: rate,
+                                                                        discount_amount: 0,
+                                                                    }).discountAmount;
                                                                     form.setFieldsValue({ discount_rate: rate, discount_amount: amt });
                                                                     calculateTotal(orderItems);
                                                                 }}
@@ -1642,7 +1657,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                                                                 parser={v => v!.replace(/\$\s?|(,*)/g, '')}
                                                                 onChange={(val) => {
-                                                                    const amt = Number(val);
+                                                                    const amt = Math.round(Number(val) || 0);
                                                                     const rate = subtotal > 0 ? Number((amt / subtotal * 100).toFixed(2)) : 0;
                                                                     form.setFieldsValue({ discount_amount: amt, discount_rate: rate });
                                                                     calculateTotal(orderItems);
@@ -1655,7 +1670,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                         <Col span={10} style={labelStyle}>VAT ({vatRate}%):</Col>
                                                         <Col span={14} style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}>
                                                             <div style={{ color: '#888', marginRight: 4 }}>
-                                                                {vatRate > 0 ? (taxable * vatRate / 100).toLocaleString() : '0'} ₫
+                                                                {vatAmount.toLocaleString()} ₫
                                                             </div>
                                                             <InputNumber
                                                                 size="small"
@@ -1708,7 +1723,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 value={getFieldValue('deposit_percent')}
                                                                 onChange={(val) => {
                                                                     const rate = Number(val) || 0;
-                                                                    const amt = Math.floor(total * rate / 100);
+                                                                    const amt = Math.round((total * rate) / 100);
                                                                     form.setFieldsValue({ deposit_percent: rate, deposit_amount: amt });
                                                                 }}
                                                             />
