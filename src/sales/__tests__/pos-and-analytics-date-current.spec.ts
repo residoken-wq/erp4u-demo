@@ -82,6 +82,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
     };
     const mockSystemService: any = {
       getValue: jest.fn(async (key: string) => {
+        if (key === 'POS_SHIFT_REQUIRED') return 'false';
         if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'false';
         if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
         return null;

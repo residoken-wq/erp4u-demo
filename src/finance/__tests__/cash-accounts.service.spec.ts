@@ -214,6 +214,9 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
       expect(isCashFlowReferenceType(undefined)).toBe(true);
       expect(isCashFlowReferenceType('')).toBe(true);
       expect(isCashFlowReferenceType('SALES')).toBe(true);
+      expect(isCashFlowReferenceType('POS_SHIFT_CASH_IN')).toBe(true);
+      expect(isCashFlowReferenceType('POS_SHIFT_CASH_OUT')).toBe(true);
+      expect(isCashFlowReferenceType('POS_SHIFT_ADJUSTMENT')).toBe(true);
       expect(isCashFlowReferenceType('sales_refund')).toBe(true);
       expect(isCashFlowReferenceType('PURCHASE')).toBe(true);
       expect(isCashFlowReferenceType('BULK_PURCHASE')).toBe(true);

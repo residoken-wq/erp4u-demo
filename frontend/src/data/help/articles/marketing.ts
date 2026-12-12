@@ -5,7 +5,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
     {
         id: 'MKT-001',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }, { module: 'MARKETING', action: 'create' }],
         audience: ["Nhân viên marketing"],
@@ -57,7 +57,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
     {
         id: 'MKT-003',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }],
         audience: ["Nhân viên marketing"],
@@ -102,7 +102,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
     {
         id: "MKT-019",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }],
         audience: ["Nhân viên quản lý kênh dùng Omnichannel Cloud"],
@@ -147,7 +147,7 @@ export const MARKETING_ARTICLES: HelpTopic[] = [
     {
         id: "MKT-020",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.MARKETING],
         permissions: [{ module: 'MARKETING', action: 'view' }],
         audience: ["Nhân viên theo dõi đơn dùng Omnichannel Cloud"],
