@@ -327,6 +327,26 @@ describe('GhtkService', () => {
             mockedAxios.post.mockRejectedValueOnce(new Error('404')).mockResolvedValueOnce({ data: { success: true } });
             const apiCancel = await service.cancelGhtkOrder(2);
             expect(apiCancel.success).toBe(true);
+            expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+        });
+
+        it.each(['GHTK-DEMO-1', 'DEMO-GHTK-1-123'])('cancels simulated tracking %s locally with a configured token', async (trackingCode) => {
+            configureToken();
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'DRAFT', tracking_code: trackingCode });
+
+            await expect(service.cancelGhtkOrder(1)).resolves.toMatchObject({ success: true });
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('cancels a real tracking code locally in demo mode', async () => {
+            configureToken();
+            mockDemoModeService.guard.mockReturnValue(true);
+            const delivery = { id: 1, status: 'SHIPPED', tracking_code: 'S123' };
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(delivery);
+
+            await expect(service.cancelGhtkOrder(1)).resolves.toMatchObject({ success: true });
+            expect(delivery).toMatchObject({ shipping_status_id: -1 });
+            expect(mockedAxios.post).not.toHaveBeenCalled();
         });
     });
 

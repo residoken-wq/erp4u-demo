@@ -312,8 +312,16 @@ export class EasyInvoiceService {
         };
     }
 
+    private demoInvoiceInfo(ikey: string) {
+        return { Ikey: ikey, InvoiceStatus: 0, demo: true };
+    }
+
     // 2. Tra cứu thông tin hóa đơn (Lấy LinkView, Status) (API V.25)
     async getInvoiceInfo(ikey: string) {
+        if (this.demoModeService.guard('EasyInvoice (lookup)', ikey)) {
+            return this.demoInvoiceInfo(ikey);
+        }
+
         const payload = {
             Ikeys: [ikey]
         };
@@ -334,6 +342,10 @@ export class EasyInvoiceService {
     // Tra cứu nhiều hóa đơn cùng lúc (API V.25)
     async getInvoicesInfo(ikeys: string[]): Promise<any[]> {
         if (!ikeys || ikeys.length === 0) return [];
+        if (this.demoModeService.guard('EasyInvoice (batch lookup)')) {
+            return ikeys.map(ikey => this.demoInvoiceInfo(ikey));
+        }
+
         const payload = {
             Ikeys: ikeys
         };
@@ -370,6 +382,10 @@ export class EasyInvoiceService {
 
     // 3. Tải Hóa đơn PDF / XML (API V.24)
     async downloadInvoicePdf(ikey: string): Promise<Buffer> {
+        if (this.demoModeService.guard('EasyInvoice (PDF)', ikey)) {
+            return this.buildDemoInvoicePdf();
+        }
+
         const payload = {
             Ikey: ikey,
             Option: 0
@@ -399,6 +415,29 @@ export class EasyInvoiceService {
         return Buffer.from(result.data); 
     }
     
+    private buildDemoInvoicePdf(): Buffer {
+        const content = 'BT /F1 18 Tf 72 760 Td (EasyInvoice DEMO) Tj ET';
+        const objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`,
+        ];
+
+        let pdf = '%PDF-1.4\n';
+        const offsets = objects.map((object, index) => {
+            const offset = Buffer.byteLength(pdf);
+            pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+            return offset;
+        });
+        const xrefOffset = Buffer.byteLength(pdf);
+        pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+        pdf += offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+        pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+        return Buffer.from(pdf);
+    }
+
     // 4. Gửi email (API V.28)
     async sendEmailNotice(ikey: string, email: string) {
         if (this.demoModeService.guard('EasyInvoice (email)', email)) {
