@@ -15,6 +15,8 @@ import { CostFormulaVersion } from './cost-formula/entities/cost-formula-version
   unique: true,
   where: '"client_request_id" IS NOT NULL',
 })
+@Index('IDX_stock_history_created_at', ['created_at'])
+@Index('IDX_stock_history_reference_code_type', ['reference_code', 'type', 'item_type'])
 export class StockHistory {
   @PrimaryGeneratedColumn()
   id: number;

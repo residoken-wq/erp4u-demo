@@ -5,7 +5,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-001',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ báo giá đến xuất kho và thu tiền',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -104,7 +104,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-002',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ đơn mua đến nhập kho và trả nhà cung cấp',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -164,7 +164,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-003',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ định mức đến kế hoạch, kiểm tra chất lượng và nhập hàng',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -249,7 +249,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-004',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Đối chiếu và điều chỉnh chênh lệch tồn kho',
         category: 'INVENTORY',
         categoryName: 'Kho',
@@ -300,7 +300,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-005',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Đối chiếu công nợ và thu tiền khách hàng',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -373,7 +373,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-006',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Đối chiếu công nợ và thanh toán nhà cung cấp',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -506,7 +506,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-008',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Gia công ngoài và quản lý cấp phát nguyên phụ liệu',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -576,7 +576,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-009',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Kiểm tra chất lượng sản phẩm và xử lý sau kiểm tra',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -641,7 +641,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-010',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ khách hàng tiềm năng đến khách hàng chính thức và đơn đầu tiên',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -657,7 +657,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'MARKETING', action: 'view' },
         ],
         audience: ['Nhân viên kinh doanh', 'Nhân viên marketing', 'Quản lý bán hàng'],
-        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
+        verifiedAt: { sha: '8e1f516', date: '2026-12-09' },
         evidence: [
             'frontend/src/App.tsx:326',
             'frontend/src/pages/CustomersPage.tsx:415',
@@ -676,7 +676,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             'src/customers/customers.controller.ts:67',
             'src/customers/customers.service.ts:34',
             'src/sales/sales.controller.ts:343',
-            'src/sales/sales.service.ts:1276',
+            'src/sales/sales.service.ts:1395',
         ],
         related: ['COR-003', 'COR-004', 'SAL-001', 'SAL-005', 'SAL-006', 'MKT-001', 'BP-001', 'GLO-005', 'GLO-006'],
         deepLink: { label: 'Mở màn hình', path: '/customers' },
@@ -712,7 +712,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-011',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: "Quản lý hồ sơ nhân viên từ tiếp nhận đến thôi việc",
         category: 'HR',
         categoryName: 'Nhân sự',
@@ -774,7 +774,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-012',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ chấm công, xét duyệt nghỉ phép đến chốt lương và chi trả',
         category: 'HR',
         categoryName: 'Nhân sự',
@@ -836,7 +836,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-013',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Quản lý dự án từ khởi tạo đến phân công, theo dõi và hoàn thành',
         category: 'ALL',
         categoryName: 'Dự án',
@@ -895,7 +895,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-014',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ chiến dịch marketing đến chuyển đổi cơ hội và đơn hàng',
         category: 'ALL',
         categoryName: 'Marketing',
@@ -953,7 +953,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-015',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ trải nghiệm website cửa hàng đến đồng bộ đơn và xử lý bán hàng',
         category: 'ALL',
         categoryName: 'Website',
@@ -1006,7 +1006,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-016',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Vận hành tác nghiệp với sự hỗ trợ của trợ lý Copilot',
         category: 'ALL',
         categoryName: 'AI',
