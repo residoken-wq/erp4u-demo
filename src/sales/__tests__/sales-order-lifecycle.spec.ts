@@ -133,11 +133,16 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       undefined,
       undefined,
       { hasAny: jest.fn().mockResolvedValue(true) } as any,
+      undefined,
+      undefined,
+      undefined,
+      { getSalesReversalBalance: jest.fn().mockResolvedValue({ can_cancel_after_reversal: true, blocking_reasons: [] }) } as any,
     );
   });
 
   describe('cancelOrder', () => {
-    it('cancels a partially delivered order with an exported delivery, approved receipt and issued VAT', async () => {
+    it('cancels a partially delivered order with an exported delivery, approved receipt and issued VAT when reversal guard is disabled', async () => {
+      mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       const invoice = { ikey: 'issued', invoiceStatus: 1 };
       mockOrderRepo.findOne.mockResolvedValue({
         id: 20, status: SalesOrderStatus.PARTIAL_DELIVERY, order_code: 'SO-DEMO',
@@ -152,7 +157,8 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
     });
 
-    it('removes VAT drafts on cancellation via generic update', async () => {
+    it('removes VAT drafts on cancellation via generic update when reversal guard is disabled', async () => {
+      mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       mockOrderRepo.findOne.mockResolvedValue({
         id: 20, status: SalesOrderStatus.SO_PENDING, order_code: 'SO-DEMO',
         vat_invoice_data: [{ ikey: 'draft', invoiceStatus: 0, pattern: 'demo', serial: 'demo' }],
@@ -472,6 +478,9 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         {} as any, mockInvoiceService, {} as any,
         undefined, undefined, undefined, { hasAny: jest.fn().mockResolvedValue(true) } as any,
         dataSource,
+        undefined,
+        undefined,
+        { getSalesReversalBalance: jest.fn().mockResolvedValue({ can_cancel_after_reversal: true, blocking_reasons: [] }) } as any,
       );
       return { svc, events, products, orderState, txItemRepo, prodSvc, dataSource };
     }

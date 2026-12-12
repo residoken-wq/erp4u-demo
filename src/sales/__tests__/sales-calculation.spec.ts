@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { calculateOrderTotals } from '../sales-calculation.util';
 
 describe('Sales Calculation Utility', () => {
@@ -45,14 +46,40 @@ describe('Sales Calculation Utility', () => {
     expect(res.taxableAmount).toBe(850000);
   });
 
-  it('caps discount amount at subtotal so taxable amount is never negative', () => {
-    const res = calculateOrderTotals({
-      items: [{ quantity: 1, unit_price: 100000 }],
-      discount_amount: 500000,
-    });
-    expect(res.discountAmount).toBe(100000);
-    expect(res.taxableAmount).toBe(0);
-    expect(res.totalAmount).toBe(0);
+  it('rejects discount amount greater than items subtotal with BadRequestException', () => {
+    expect(() =>
+      calculateOrderTotals({
+        items: [{ quantity: 1, unit_price: 100000 }],
+        discount_amount: 500000,
+      }),
+    ).toThrow(BadRequestException);
+  });
+
+  it('rejects non-positive quantity, negative unit_price, invalid vat_rate, negative shipping_fee, and negative discount', () => {
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: 0, unit_price: 10000 }] }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: -2, unit_price: 10000 }] }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: 1, unit_price: -5000 }] }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: 1, unit_price: 10000 }], vat_rate: -1 }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: 1, unit_price: 10000 }], vat_rate: 101 }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: 1, unit_price: 10000 }], shipping_fee: -1000 }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: 1, unit_price: 10000 }], discount_amount: -100 }),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      calculateOrderTotals({ items: [{ quantity: 1, unit_price: 10000 }], discount_rate: -5 }),
+    ).toThrow(BadRequestException);
   });
 
   it('calculates VAT on taxable amount and rounds to integer VND', () => {

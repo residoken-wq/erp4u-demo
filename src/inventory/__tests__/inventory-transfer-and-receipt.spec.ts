@@ -355,8 +355,8 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
         product_id: 10,
       });
 
-      // Supplier debt += 5 * 100000 + 50000 = 550000 (100000 + 550000 = 650000)
-      expect(suppliers[0].debt).toBe(650000);
+      // Supplier debt += 5 * 100000 + 8% VAT (40000) + 50000 = 590000 (100000 + 590000 = 690000)
+      expect(suppliers[0].debt).toBe(690000);
       expect(pos[0].total_amount).toBe(1050000);
 
       // Supplier NPL consumed: (5 + 2) * 1.5 = 10.5 from 30 -> 19.5
