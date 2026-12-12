@@ -50,9 +50,12 @@ import {
   fetchCostFormulaDetail,
   fetchCostFormulaHistory,
   fetchCostFormulas,
+  fetchCostFormulaVatMode,
   fetchCostFormulaTemplates,
   previewCostFormula,
+  saveCostFormulaVatMode,
   updateCostFormulaDraft,
+  type CostFormulaVatMode,
 } from './api';
 import {
   astToTokens,
@@ -91,7 +94,39 @@ const VERSION_STATUS_TAG: Record<CostFormulaVersionStatus, { color: string; labe
 
 export const CostFormulaSettingsTab: React.FC = () => {
   const { canView, canCreate, canUpdate } = usePermission('COST_FORMULA');
+  const { canUpdate: canUpdateSystem } = usePermission('SYSTEM');
   const canPreview = canView || canCreate || canUpdate;
+
+  const [vatMode, setVatMode] = useState<CostFormulaVatMode | null>(null);
+  const [loadingVatMode, setLoadingVatMode] = useState(true);
+  const [savingVatMode, setSavingVatMode] = useState(false);
+
+  useEffect(() => {
+    if (!canView) return;
+    let active = true;
+    fetchCostFormulaVatMode()
+      .then((mode) => { if (active) setVatMode(mode); })
+      .catch(() => { if (active) message.error('Không tải được cài đặt VAT cho giá vốn'); })
+      .finally(() => { if (active) setLoadingVatMode(false); });
+    return () => { active = false; };
+  }, [canView]);
+
+  const handleSaveVatMode = async (checked: boolean) => {
+    const mode = checked ? 'INCLUDE' : 'EXCLUDE';
+    setSavingVatMode(true);
+    try {
+      await saveCostFormulaVatMode(mode);
+      setVatMode(mode);
+      if (canPreview && parseResult.valid && parseResult.ast) {
+        await handleRunPreview();
+      }
+      message.success('Đã lưu cài đặt VAT cho giá vốn');
+    } catch {
+      message.error('Không lưu được cài đặt VAT cho giá vốn');
+    } finally {
+      setSavingVatMode(false);
+    }
+  };
 
   // Filters & catalog data
   const [filterScope, setFilterScope] = useState<CostFormulaScope>('MATERIAL_PURCHASE');
@@ -230,12 +265,13 @@ export const CostFormulaSettingsTab: React.FC = () => {
     loadFormulasList();
   }, [loadFormulasList]);
 
-  const handleSelectFormula = async (formula: CostFormulaDefinitionItem) => {
+  const handleSelectFormula = async (formula: CostFormulaDefinitionItem, preferActive = false) => {
     try {
       const detail = await fetchCostFormulaDetail(formula.id);
       const versions = detail.versions || [];
       const draftVer = versions.find((v) => v.status === 'DRAFT');
-      const chosen = draftVer || detail.current_version || versions[0] || null;
+      const chosen = (preferActive ? detail.current_version : draftVer)
+        || draftVer || detail.current_version || versions[0] || null;
 
       setSelectedFormula(detail);
       setEditingVersion(chosen);
@@ -602,6 +638,31 @@ export const CostFormulaSettingsTab: React.FC = () => {
         />
       )}
 
+      {canView && (
+        <Card size="small" title="VAT trong đơn giá nhập" style={{ marginBottom: 16 }}>
+          <Space direction="vertical">
+            <Space>
+              <Switch
+                aria-label="Tính VAT vào đơn giá nhập"
+                checked={vatMode === 'INCLUDE'}
+                disabled={!canUpdateSystem || vatMode === null || previewLoading}
+                loading={loadingVatMode || savingVatMode}
+                onChange={handleSaveVatMode}
+              />
+              <Text>
+                {loadingVatMode ? 'Đang tải cài đặt VAT' : vatMode === null
+                  ? 'Không tải được cài đặt VAT'
+                  : vatMode === 'INCLUDE' ? 'Gồm VAT' : 'Chưa VAT'}
+              </Text>
+            </Space>
+            <Text type="secondary">
+              Áp dụng khi ghi nhận phiếu nhập. Công thức dùng biến vat_rate nhận đơn giá chưa VAT và tự tính thuế.
+              Khi xem trước, nhập đơn giá mẫu theo cách công thức sẽ sử dụng.
+            </Text>
+          </Space>
+        </Card>
+      )}
+
       {/* Bộ lọc & Danh sách công thức */}
       {canView && (
         <Card
@@ -697,7 +758,7 @@ export const CostFormulaSettingsTab: React.FC = () => {
                     <Button
                       size="small"
                       icon={<FolderOpenOutlined />}
-                      onClick={() => handleSelectFormula(row)}
+                      onClick={() => handleSelectFormula(row, true)}
                     >
                       Mở
                     </Button>
@@ -927,7 +988,7 @@ export const CostFormulaSettingsTab: React.FC = () => {
         onRoundingModeChange={setRoundingMode}
         zeroDivPolicy={zeroDivPolicy}
         onZeroDivPolicyChange={setZeroDivPolicy}
-        canRunPreview={parseResult.valid && Boolean(parseResult.ast)}
+        canRunPreview={!savingVatMode && parseResult.valid && Boolean(parseResult.ast)}
         canPreviewPermission={canPreview}
         previewLoading={previewLoading}
         previewResult={previewResult}

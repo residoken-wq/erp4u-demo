@@ -15,7 +15,7 @@ export const COST_FORMULA_VARIABLES: readonly CostFormulaVariableDefinition[] = 
   {
     code: 'unit_price',
     label: 'Đơn giá nhập lần này',
-    source: 'PurchaseOrderItem.unit_price / GoodsReceiptItem.return_snapshot.unit_price',
+    source: 'Đơn giá PO / snapshot theo cài đặt VAT. Công thức dùng vat_rate nhận giá chưa VAT.',
     unit: 'đ / ĐVT',
     scopes: ['MATERIAL_PURCHASE', 'PRODUCT_OUTSOURCING'],
     availability: 'DIRECT',
@@ -163,30 +163,41 @@ const fn = (
   args,
 });
 
-const safeNonNegativeStock = fn('max', varNode('stock_before'), lit(0));
-const wacDenominator = fn('max', add(safeNonNegativeStock, varNode('receipt_qty')), lit(1));
+export const WAC_DENOMINATOR = add(varNode('stock_before'), varNode('receipt_qty'));
 const convertedUnitPrice = div(varNode('unit_price'), varNode('conversion_factor'));
+
+function weightedAverageAst(includeVat: boolean, legacy = false): CostFormulaAstNode {
+  const stock = legacy ? fn('max', varNode('stock_before'), lit(0)) : varNode('stock_before');
+  const receiptValue = mul(varNode('receipt_qty'), convertedUnitPrice);
+  return fn(
+    'round',
+    div(
+      add(
+        add(
+          mul(stock, varNode('current_cost')),
+          includeVat ? mul(receiptValue, add(lit(1), div(varNode('vat_rate'), lit(100)))) : receiptValue,
+        ),
+        varNode('shipping_fee_allocated'),
+      ),
+      legacy ? fn('max', add(stock, varNode('receipt_qty')), lit(1)) : WAC_DENOMINATOR,
+    ),
+  );
+}
+
+// These AST pairs are used by the WAC version migration. Keep their shapes stable.
+export const LEGACY_WAC_TEMPLATES = [false, true].map((includeVat) => ({
+  oldAst: weightedAverageAst(includeVat, true),
+  ast: weightedAverageAst(includeVat),
+}));
 
 export const COST_FORMULA_TEMPLATES: readonly CostFormulaTemplate[] = [
   {
     code: 'WAC_EXCL_VAT',
-    name: 'Bình quân gia quyền (WAC - chưa VAT)',
+    name: 'Bình quân gia quyền (WAC - theo cài đặt VAT)',
     description:
-      'Tính giá vốn bình quân gia quyền theo tồn kho không âm và cộng phí vận chuyển phân bổ (chưa bao gồm VAT).',
+      'Tính giá vốn bình quân với tồn thực tế, phí vận chuyển phân bổ và đơn giá theo cài đặt VAT.',
     scope: 'MATERIAL_PURCHASE',
-    ast: fn(
-      'round',
-      div(
-        add(
-          add(
-            mul(safeNonNegativeStock, varNode('current_cost')),
-            mul(varNode('receipt_qty'), convertedUnitPrice),
-          ),
-          varNode('shipping_fee_allocated'),
-        ),
-        wacDenominator,
-      ),
-    ),
+    ast: weightedAverageAst(false),
   },
   {
     code: 'WAC_INCL_VAT',
@@ -194,22 +205,7 @@ export const COST_FORMULA_TEMPLATES: readonly CostFormulaTemplate[] = [
     description:
       'Tính giá vốn bình quân gia quyền đã cộng thuế VAT đầu vào và phí vận chuyển phân bổ (phù hợp DN không khấu trừ VAT).',
     scope: 'MATERIAL_PURCHASE',
-    ast: fn(
-      'round',
-      div(
-        add(
-          add(
-            mul(safeNonNegativeStock, varNode('current_cost')),
-            mul(
-              mul(varNode('receipt_qty'), convertedUnitPrice),
-              add(lit(1), div(varNode('vat_rate'), lit(100))),
-            ),
-          ),
-          varNode('shipping_fee_allocated'),
-        ),
-        wacDenominator,
-      ),
-    ),
+    ast: weightedAverageAst(true),
   },
   {
     code: 'LAST_PURCHASE_PRICE',

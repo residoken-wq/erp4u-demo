@@ -13,6 +13,8 @@ import {
   validateFormula,
 } from '../index';
 
+import { LEGACY_WAC_TEMPLATES } from '../cost-formula.catalog';
+
 describe('CostFormula Engine (AST JSON)', () => {
   const basePurchaseVars = {
     unit_price: 50000,
@@ -25,6 +27,17 @@ describe('CostFormula Engine (AST JSON)', () => {
     conversion_factor: 1,
     preferred_supplier_price: 48000,
   };
+
+  it('keeps the original WAC AST semantics for historical versions', () => {
+    const { oldAst, ast } = LEGACY_WAC_TEMPLATES[0];
+    const vars = { ...basePurchaseVars, stock_before: -10, receipt_qty: 11, current_cost: 100, shipping_fee_allocated: 0 };
+    expect(evaluateFormula(oldAst, { ...vars, unit_price: 80 })).toBe(80);
+    expect(evaluateFormula(oldAst, { ...vars, unit_price: 120 })).toBe(120);
+    expect(evaluateFormula(ast, { ...vars, unit_price: 120 })).toBe(320);
+    expect(() => evaluateFormula(ast, { ...vars, unit_price: 80 })).toThrow(
+      expect.objectContaining({ code: 'NEGATIVE_RESULT' }),
+    );
+  });
 
   describe('Catalog & Built-in Templates', () => {
     it('exposes all expected variables from Mục 1A and allocated shipping', () => {
@@ -153,23 +166,22 @@ describe('CostFormula Engine (AST JSON)', () => {
   });
 
   describe('Negative stock handling & edge arithmetic', () => {
-    it('clamps negative stock_before to 0 in WAC templates', () => {
+    it('keeps negative stock_before and falls back when total stock is non-positive', () => {
       const tpl = getTemplateByCode('WAC_EXCL_VAT')!;
       const cost = evaluateFormula(tpl.ast, {
         ...basePurchaseVars,
         stock_before: -20,
       });
-      // (0 * 45000 + 100 * 50000 + 200000) / max(0 + 100, 1) = 52000
-      expect(cost).toBe(52000);
+      // (-20 * 45000 + 100 * 50000 + 200000) / 80 = 53750
+      expect(cost).toBe(53750);
 
-      // Even when stock_before + receipt_qty would be negative without clamping
       const deepNegCost = evaluateFormula(tpl.ast, {
         ...basePurchaseVars,
         stock_before: -200,
         receipt_qty: 50,
+        current_cost: 45000.25,
       });
-      // (0 + 50 * 50000 + 200000) / 50 = 54000
-      expect(deepNegCost).toBe(54000);
+      expect(deepNegCost).toBe(45000.25);
     });
 
     it('supports unary minus, abs, min, max, and 2-arg round', () => {
@@ -484,7 +496,7 @@ describe('CostFormula Engine (AST JSON)', () => {
     });
 
     it('emits dry-run warnings for unguarded division in custom AST', () => {
-      const unguardedWac: CostFormulaAstNode = {
+      const customAst: CostFormulaAstNode = {
         type: 'binary',
         op: '/',
         left: {
@@ -503,15 +515,10 @@ describe('CostFormula Engine (AST JSON)', () => {
             right: { type: 'var', code: 'unit_price' },
           },
         },
-        right: {
-          type: 'binary',
-          op: '+',
-          left: { type: 'var', code: 'stock_before' },
-          right: { type: 'var', code: 'receipt_qty' },
-        },
+        right: { type: 'var', code: 'receipt_qty' },
       };
 
-      const res = validateFormula(unguardedWac, 'MATERIAL_PURCHASE');
+      const res = validateFormula(customAst, 'MATERIAL_PURCHASE');
       expect(res.valid).toBe(true);
       expect(res.warnings.length).toBeGreaterThanOrEqual(1);
       expect(res.dryRunResults.some((d) => !d.ok)).toBe(true);
@@ -523,7 +530,7 @@ describe('CostFormula Engine (AST JSON)', () => {
       const wac = getTemplateByCode('WAC_EXCL_VAT')!;
       const formattedWac = formatFormula(wac.ast);
       expect(formattedWac).toContain('round(');
-      expect(formattedWac).toContain('max(stock_before, 0) * current_cost');
+      expect(formattedWac).toContain('stock_before * current_cost');
       expect(formattedWac).toContain('shipping_fee_allocated');
 
       const precedenceAst: CostFormulaAstNode = {

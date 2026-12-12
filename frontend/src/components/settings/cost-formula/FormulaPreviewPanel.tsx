@@ -142,6 +142,7 @@ export const FormulaPreviewPanel: React.FC<FormulaPreviewPanelProps> = ({
       <Row gutter={[12, 10]}>
         {variables.map((v) => {
           const isUsed = referencedSet.has(v.code);
+          const label = v.code === 'unit_price' ? 'Đơn giá nhập trước VAT' : v.label;
           return (
             <Col xs={24} sm={12} md={8} lg={6} key={v.code}>
               <div
@@ -154,7 +155,7 @@ export const FormulaPreviewPanel: React.FC<FormulaPreviewPanelProps> = ({
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                   <Text style={{ fontSize: 12 }} strong={isUsed}>
-                    {v.label}
+                    {label}
                   </Text>
                   {isUsed && (
                     <Tag color="blue" style={{ margin: 0, fontSize: 10 }}>
@@ -163,7 +164,7 @@ export const FormulaPreviewPanel: React.FC<FormulaPreviewPanelProps> = ({
                   )}
                 </div>
                 <InputNumber
-                  aria-label={v.label}
+                  aria-label={label}
                   style={{ width: '100%' }}
                   size="small"
                   value={sampleValues[v.code] ?? 0}

@@ -163,6 +163,7 @@ describe('CostFormulasService & CostFormulasController', () => {
         } = {};
         const qb: any = {
           innerJoinAndSelect: jest.fn(() => qb),
+          leftJoin: jest.fn(() => qb),
           where: jest.fn((_sql: string, params: any) => {
             if (params?.scope) state.scope = params.scope;
             return qb;
@@ -540,10 +541,10 @@ describe('CostFormulasService & CostFormulasController', () => {
   });
 
   describe('preview & templates', () => {
-    it('evaluates formula with dummy variables and returns result + intermediate steps', () => {
+    it('evaluates formula with dummy variables and returns result + intermediate steps', async () => {
       const { service } = createHarness();
 
-      const result = service.preview({
+      const result = await service.preview({
         target_scope: 'MATERIAL_PURCHASE',
         ast_json: wacTemplate.ast,
         variables: {
@@ -575,7 +576,7 @@ describe('CostFormulasService & CostFormulasController', () => {
       );
     });
 
-    it('returns fallback result when division by zero occurs under FALLBACK_CURRENT and throws under ERROR', () => {
+    it('returns fallback result when division by zero occurs under FALLBACK_CURRENT and throws under ERROR', async () => {
       const { service } = createHarness();
       const divZeroAst: CostFormulaAstNode = {
         type: 'binary',
@@ -584,7 +585,7 @@ describe('CostFormulasService & CostFormulasController', () => {
         right: { type: 'var', code: 'receipt_qty' },
       };
 
-      const fallbackRes = service.preview({
+      const fallbackRes = await service.preview({
         target_scope: 'MATERIAL_PURCHASE',
         ast_json: divZeroAst,
         variables: {
@@ -598,7 +599,7 @@ describe('CostFormulasService & CostFormulasController', () => {
       expect(fallbackRes.result).toBe(42000);
       expect(fallbackRes.steps.some((s) => s.expression === 'fallback(current_cost)')).toBe(true);
 
-      expect(() =>
+      await expect(
         service.preview({
           target_scope: 'MATERIAL_PURCHASE',
           ast_json: divZeroAst,
@@ -609,7 +610,7 @@ describe('CostFormulasService & CostFormulasController', () => {
           },
           zero_div_policy: 'ERROR',
         }),
-      ).toThrow(BadRequestException);
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('returns templates filtered by scope with formatted expression_text', () => {
