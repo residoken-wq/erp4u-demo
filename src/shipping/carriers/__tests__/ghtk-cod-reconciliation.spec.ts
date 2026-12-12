@@ -163,7 +163,7 @@ describe('GHTK COD Reconciliation Webhook (DEC-SALES1)', () => {
             financeService,
         );
 
-        return { ghtkService, financeService, order, delivery, transactions, lockCalls };
+        return { ghtkService, financeService, order, delivery, transactions, lockCalls, transRepo, manager };
     }
 
     beforeEach(() => {
@@ -278,6 +278,96 @@ describe('GHTK COD Reconciliation Webhook (DEC-SALES1)', () => {
         const res = await ghtkService.handleWebhook({ label_id: 'S-GHTK-PAID', status_id: 6 });
         expect(res).toEqual({ success: true });
         expect(transactions).toHaveLength(1);
+    });
+
+    it('stores tracking code in cod_tracking_code and dedupes by that column', async () => {
+        const { ghtkService, financeService, transactions } = createHarness({
+            order: { total_amount: 500000 },
+            delivery: { tracking_code: 'S-GHTK-COL', pick_money: 200000 },
+        });
+
+        await ghtkService.handleWebhook({ label_id: 'S-GHTK-COL', status_id: 6 });
+        expect(transactions).toHaveLength(1);
+        expect(transactions[0].cod_tracking_code).toBe('S-GHTK-COL');
+
+        // Mô tả bị sửa tay vẫn không tạo phiếu trùng vì chống trùng theo cột
+        transactions[0].description = 'Thu COD đã sửa mô tả';
+        const again = await financeService.createCodReconciliationDraftReceipt({
+            orderId: 10,
+            trackingCode: 'S-GHTK-COL',
+            pickMoney: 200000,
+        });
+        expect(transactions).toHaveLength(1);
+        expect(again?.id).toBe(transactions[0].id);
+    });
+
+    it('falls back to description match for legacy receipts without cod_tracking_code', async () => {
+        const { ghtkService, transactions } = createHarness({
+            order: { total_amount: 500000 },
+            delivery: { tracking_code: 'S-GHTK-OLD', pick_money: 200000 },
+            transactions: [
+                {
+                    id: 1,
+                    type: 'INCOME',
+                    status: 'DRAFT',
+                    amount: 200000,
+                    reference_code: 'SO-COD-001',
+                    reference_type: 'SALES',
+                    description: 'Đối soát COD GHTK S-GHTK-OLD',
+                    cod_tracking_code: null,
+                },
+            ],
+        });
+
+        await ghtkService.handleWebhook({ label_id: 'S-GHTK-OLD', status_id: 6 });
+        expect(transactions).toHaveLength(1);
+    });
+
+    it('returns the existing receipt when a concurrent insert hits the unique index', async () => {
+        const { financeService, transactions, transRepo, manager } = createHarness({
+            order: { total_amount: 500000 },
+            delivery: { tracking_code: 'S-GHTK-RACE', pick_money: 200000 },
+        });
+        manager.query = jest.fn().mockResolvedValue(undefined);
+
+        // Mô phỏng webhook khác đã commit phiếu cùng mã vận đơn ngay trước khi lưu
+        const originalSave = transRepo.save;
+        transRepo.save = jest.fn(async (data: any) => {
+            transactions.push({ ...data, id: 99 });
+            const err: any = new Error('duplicate key value violates unique constraint "IDX_transactions_cod_tracking_code"');
+            err.driverError = { code: '23505', constraint: 'IDX_transactions_cod_tracking_code' };
+            throw err;
+        });
+
+        const result = await financeService.createCodReconciliationDraftReceipt(
+            { orderId: 10, trackingCode: 'S-GHTK-RACE', pickMoney: 200000 },
+            manager,
+        );
+        transRepo.save = originalSave;
+
+        expect(result?.id).toBe(99);
+        expect(transactions).toHaveLength(1);
+        const sql = manager.query.mock.calls.map((c: any[]) => c[0]);
+        expect(sql).toEqual([
+            'SAVEPOINT cod_reconciliation_receipt',
+            'ROLLBACK TO SAVEPOINT cod_reconciliation_receipt',
+        ]);
+    });
+
+    it('rethrows non-duplicate errors', async () => {
+        const { financeService, transRepo, manager } = createHarness({
+            order: { total_amount: 500000 },
+            delivery: { tracking_code: 'S-GHTK-ERR', pick_money: 200000 },
+        });
+        manager.query = jest.fn().mockResolvedValue(undefined);
+        transRepo.save = jest.fn().mockRejectedValue(Object.assign(new Error('boom'), { code: '23503' }));
+
+        await expect(
+            financeService.createCodReconciliationDraftReceipt(
+                { orderId: 10, trackingCode: 'S-GHTK-ERR', pickMoney: 200000 },
+                manager,
+            ),
+        ).rejects.toThrow('boom');
     });
 
     it('does nothing for finance on status_id=11', async () => {

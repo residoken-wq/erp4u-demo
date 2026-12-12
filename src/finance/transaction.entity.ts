@@ -103,4 +103,9 @@ export class Transaction {
   @Index('IDX_transactions_pos_shift_id')
   @Column({ type: 'int', nullable: true })
   pos_shift_id: number | null;
+
+  // Mã vận đơn của phiếu thu nháp đối soát COD (chống trùng webhook). NULL với phiếu thường/dữ liệu cũ.
+  @Index('IDX_transactions_cod_tracking_code', { unique: true, where: 'cod_tracking_code IS NOT NULL' })
+  @Column({ type: 'varchar', nullable: true })
+  cod_tracking_code: string | null;
 }
