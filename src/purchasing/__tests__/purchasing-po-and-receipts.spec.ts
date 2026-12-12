@@ -230,7 +230,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       };
       const parentPo = {
         id: 90,
-        child_pos: [{ id: 30, total_amount: 240000 }, { id: 31, total_amount: 60000 }],
+        child_pos: [{ id: 30, total_amount: 259200 }, { id: 31, total_amount: 60000 }],
         total_amount: 160000,
       };
       mockPoRepo.findOne
@@ -245,9 +245,9 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       });
 
       expect(saved.status).toBe(POStatus.ORDERED);
-      expect(saved.total_amount).toBe(240000);
+      expect(saved.total_amount).toBe(259200);
       expect(saved.vat_rate).toBe(8);
-      expect(parentPo.total_amount).toBe(300000);
+      expect(parentPo.total_amount).toBe(319200);
       expect(mockPlanningService.syncPoPrices).toHaveBeenCalledWith(77);
       expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(77);
     });
@@ -318,7 +318,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
   });
 
   describe('createGoodsReceipt (short, over, zero, and invalid quantities)', () => {
-    it('accepts partial/short receipt (received < ordered) on PARTIAL_DELIVERED PO', async () => {
+    it('accepts partial/short receipt (received < ordered) on PARTIAL_DELIVERED PO inside transaction with PO lock', async () => {
       const po = {
         id: 50,
         po_code: 'PO-50',
@@ -334,48 +334,80 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         items: [{ po_item_id: 501, quantity: 40 }],
       });
 
-      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith({
-        po_id: 50,
-        code: 'PNK-SHORT-50',
-        items: [{ po_item_id: 501, material_id: 9, product_id: null, quantity: 40 }],
-        note: 'Nhập từ PO PO-50',
+      expect(mockPoRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 50 },
+        lock: { mode: 'pessimistic_write' },
       });
+      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith(
+        {
+          po_id: 50,
+          code: 'PNK-SHORT-50',
+          items: [{ po_item_id: 501, material_id: 9, product_id: null, quantity: 40 }],
+          note: 'Nhập từ PO PO-50',
+        },
+        expect.anything(),
+      );
       expect(mockInventoryService.confirmReceipt).toHaveBeenCalledWith(
         901,
         { actual_receive_date: undefined, shipping_fee: undefined, delivery_note_url: undefined },
         'KHO_NPL',
+        undefined,
+        expect.anything(),
       );
       expect(result?.status).toBe(POStatus.PARTIAL_DELIVERED);
     });
 
-    it('accepts over-delivery receipt (received > ordered) on CONFIRMED PO', async () => {
+    it('rejects over-delivery receipt when quantity exceeds remaining PO quantity', async () => {
       const po = {
         id: 51,
         po_code: 'PO-51',
         status: POStatus.CONFIRMED,
         items: [{ id: 511, material_id: 10, product_id: null, quantity: 50 }],
       };
+      mockPoRepo.findOne.mockResolvedValueOnce(po);
+      mockGrRepo.find.mockResolvedValueOnce([
+        { status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 511, quantity: 30 }] },
+      ]);
+
+      await expect(
+        service.createGoodsReceipt(51, {
+          code: 'PNK-OVER-51',
+          date: '2026-12-08',
+          shipping_fee: 15000,
+          items: [{ po_item_id: 511, quantity: 21 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(mockInventoryService.createDraftReceipt).not.toHaveBeenCalled();
+      expect(mockInventoryService.confirmReceipt).not.toHaveBeenCalled();
+    });
+
+    it('accepts receiving exact remaining PO quantity after prior COMPLETED receipts', async () => {
+      const po = {
+        id: 53,
+        po_code: 'PO-53',
+        status: POStatus.PARTIAL_DELIVERED,
+        items: [{ id: 531, material_id: 12, product_id: null, quantity: 50 }],
+      };
       mockPoRepo.findOne
         .mockResolvedValueOnce(po)
         .mockResolvedValueOnce({ ...po, status: POStatus.DELIVERED });
+      mockGrRepo.find.mockResolvedValueOnce([
+        { status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 531, quantity: 30 }] },
+      ]);
 
-      await service.createGoodsReceipt(51, {
-        code: 'PNK-OVER-51',
-        date: '2026-12-08',
-        shipping_fee: 15000,
-        items: [{ po_item_id: 511, quantity: 65 }],
+      const result = await service.createGoodsReceipt(53, {
+        code: 'PNK-EXACT-53',
+        items: [{ po_item_id: 531, quantity: 20 }],
       });
 
       expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith(
         expect.objectContaining({
-          items: [{ po_item_id: 511, material_id: 10, product_id: null, quantity: 65 }],
+          items: [{ po_item_id: 531, material_id: 12, product_id: null, quantity: 20 }],
         }),
+        expect.anything(),
       );
-      expect(mockInventoryService.confirmReceipt).toHaveBeenCalledWith(
-        901,
-        { actual_receive_date: '2026-12-08', shipping_fee: 15000, delivery_note_url: undefined },
-        'KHO_NPL',
-      );
+      expect(result?.status).toBe(POStatus.DELIVERED);
     });
 
     it('throws BadRequestException when all receipt items have 0/negative/NaN quantities or unknown po_item_id', async () => {

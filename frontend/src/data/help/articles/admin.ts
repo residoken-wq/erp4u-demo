@@ -5,7 +5,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-002",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Cấu hình banner, con dấu và màu mẫu in",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -48,7 +48,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-003",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Tạo mẫu hợp đồng dùng lại trên đơn bán",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -92,7 +92,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-004",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Tạo mẫu email gửi khách hàng",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -138,7 +138,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-005",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Cấu hình máy chủ SMTP",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -183,7 +183,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-012",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Kiểm tra quyền xem báo cáo thu chi",
         category: "FINANCE",
         categoryName: "Tài chính",
@@ -221,7 +221,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-014",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Đặt lại mật khẩu cho người dùng nội bộ",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -261,7 +261,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-020",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Lấy URL webhook Lalamove",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -301,7 +301,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-021",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Lưu cấu hình hóa đơn điện tử EasyInvoice",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -348,7 +348,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-022",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Cấu hình GHTK và Lalamove",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -405,7 +405,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-024",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Kiểm tra kết nối đối tác vận chuyển",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -450,7 +450,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-018",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Tra cứu bộ lọc của API tích hợp",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -495,7 +495,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-019",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Phân biệt phân trang màn hình và lỗi truy cập API",
         category: "SALES",
         categoryName: "Bán hàng & CRM",
@@ -535,7 +535,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: 'ADM-026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         title: 'Khôi phục mẫu thông báo giao hàng',
         category: 'ALL',
         categoryName: 'Quản trị & Tích hợp',
@@ -570,6 +570,51 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
                 title: 'Khôi phục các mẫu chuẩn',
                 description: 'Bấm “Khôi phục 4 mẫu chuẩn”, chọn “Khôi phục” trong hộp xác nhận và kiểm tra danh sách có đủ mẫu Chuẩn B2B, Giao tỉnh / Chành xe, Giao từng phần và Rút gọn.',
                 warning: 'Xác nhận sẽ thay toàn bộ danh sách mẫu đã lưu, gồm cả mẫu thêm mới và nội dung đã chỉnh. Sao chép nội dung cần giữ trước khi khôi phục.',
+            },
+        ],
+    },
+
+    {
+        id: 'ADM-027',
+        type: 'howto',
+        status: 'review',
+        title: 'Thiết lập công thức tính giá vốn kéo–thả',
+        category: 'ALL',
+        categoryName: 'Quản trị & Tích hợp',
+        tags: ['Công thức giá vốn', 'Giá vốn', 'Bình quân gia quyền', 'Cài đặt'],
+        summary: 'Lắp ghép công thức tính giá vốn theo ngữ cảnh nhập kho hoặc nhóm hàng, xem trước với dữ liệu mẫu và kích hoạt từ ngày hiệu lực.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '09/12/2026',
+        packages: [PackageKey.CORE, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'SYSTEM', action: 'view' },
+            { module: 'COST_FORMULA', action: 'view' },
+            { module: 'COST_FORMULA', action: 'update' },
+        ],
+        audience: ['Quản trị viên', 'Kế toán kho'],
+        verifiedAt: { sha: 'b0e9c3a', date: '2026-12-09' },
+        evidence: [
+            'frontend/src/App.tsx:684',
+            'frontend/src/pages/SystemSettingsPage.tsx:275',
+            'frontend/src/components/settings/cost-formula/CostFormulaSettingsTab.tsx:1',
+            'src/inventory/cost-formula/cost-formulas.controller.ts:70',
+        ],
+        related: ['INV-001', 'INV-013'],
+        deepLink: { label: 'Mở Cài đặt hệ thống', path: '/system/settings' },
+        steps: [
+            {
+                title: 'Chọn ngữ cảnh và nhóm hàng',
+                description: 'Vào “Cài đặt hệ thống” → tab “Công thức giá vốn”. Chọn ngữ cảnh (Nhập kho NPL / Hàng hóa, Nhập kho gia công hoặc Nhập thành phẩm SX) và nhóm hàng áp dụng (hoặc để trống để áp dụng mặc định toàn hệ thống).',
+            },
+            {
+                title: 'Lắp ghép công thức và xem trước',
+                description: 'Chọn một mẫu dựng sẵn hoặc kéo–thả các chip biến, toán tử (+, -, ×, ÷), hàm (min, max, round, abs), hằng số và dấu ngoặc vào vùng lắp ghép. Nhập dữ liệu mẫu (mặc định NVL Demo 01) và bấm “Chạy xem trước” để kiểm tra kết quả và từng bước tính.',
+                tip: 'Hỗ trợ thao tác bàn phím: nhấn Space/Enter trên biểu tượng kéo để nhấc chip và phím mũi tên để di chuyển vị trí.',
+            },
+            {
+                title: 'Lưu nháp và kích hoạt áp dụng',
+                description: 'Bấm “Lưu công thức nháp” (hoặc “Lưu nháp” / “Tạo bản nháp mới”), sau đó bấm “Kích hoạt” và chọn thời điểm bắt đầu hiệu lực. Xem lại các phiên bản trước bằng nút “Lịch sử”.',
+                warning: 'Phiên bản công thức chỉ áp dụng cho chứng từ phát sinh từ ngày hiệu lực, không tính lại giá vốn các chứng từ quá khứ.',
             },
         ],
     },

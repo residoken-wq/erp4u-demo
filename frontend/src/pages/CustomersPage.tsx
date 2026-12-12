@@ -10,6 +10,7 @@ import useAiDraft from '../hooks/useAiDraft';
 import CustomerEmailModal from '../components/crm/CustomerEmailModal';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { calculateOrderDebt } from '../utils/orderMoneyDisplay';
 
 const { Option } = Select;
 
@@ -97,9 +98,9 @@ const CustomersPage: React.FC = () => {
         const list = filterYear ? historyOrders.filter(o => dayjs(o.order_date).year() === filterYear.year()) : historyOrders;
 
         const stats = list.reduce((acc, curr) => ({
-            total: acc.total + Number(curr.total_amount),
-            paid: acc.paid + Number(curr.paid_amount),
-            debt: acc.debt + (Number(curr.total_amount) - Number(curr.paid_amount))
+            total: acc.total + (Number(curr.total_amount) || 0),
+            paid: acc.paid + (Number(curr.paid_amount) || 0),
+            debt: acc.debt + calculateOrderDebt(curr)
         }), { total: 0, paid: 0, debt: 0 });
 
         return { filteredOrders: list, revenueStats: stats };

@@ -1,3 +1,5 @@
+import { assertInventoryCsvRowLimit } from './inventoryCsvLimits.ts';
+
 export const WAREHOUSE_TYPE_OPTIONS = [
   { value: 'GENERAL', label: 'Kho tổng hợp', color: 'geekblue' },
   { value: 'FINISHED_GOODS', label: 'Kho thành phẩm', color: 'green' },
@@ -80,6 +82,7 @@ export function parseOpeningStockCsv(csvText: string): ParsedOpeningCsvRow[] {
     );
 
   const startIndex = looksLikeHeader ? 1 : 0;
+  assertInventoryCsvRowLimit(rawLines.length - startIndex);
   const rows: ParsedOpeningCsvRow[] = [];
 
   for (let i = startIndex; i < rawLines.length; i++) {

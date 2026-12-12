@@ -1,8 +1,8 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PfoExecutionService } from '../pfo-execution.service';
-import { PfoStatus } from '../pfo.entity';
-import { MilestoneStatus, PfoMilestoneType } from '../pfo-milestone.entity';
-import { QcResult, QcStage } from '../pfo-qc-record.entity';
+import { PfoStatus, ProductionFulfillmentOrder } from '../pfo.entity';
+import { MilestoneStatus, PfoMilestone, PfoMilestoneType } from '../pfo-milestone.entity';
+import { PfoQcRecord, QcResult, QcStage } from '../pfo-qc-record.entity';
 
 describe('PfoExecutionService (TEST-COV16)', () => {
   let service: PfoExecutionService;
@@ -13,10 +13,6 @@ describe('PfoExecutionService (TEST-COV16)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    pfoRepo = {
-      findOne: jest.fn(),
-      save: jest.fn(async (d) => d),
-    };
     milestoneRepo = {
       findOne: jest.fn(),
       create: jest.fn((d) => ({ ...d })),
@@ -34,6 +30,23 @@ describe('PfoExecutionService (TEST-COV16)', () => {
       find: jest.fn().mockResolvedValue([]),
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (d) => ({ id: 100, ...d })),
+    };
+    pfoRepo = {
+      findOne: jest.fn(),
+      save: jest.fn(async (d) => d),
+      manager: {
+        transaction: jest.fn(async (cb: (txManager: any) => Promise<any>) => {
+          const txManager = {
+            getRepository: (entity: any) => {
+              if (entity === ProductionFulfillmentOrder) return pfoRepo;
+              if (entity === PfoMilestone) return milestoneRepo;
+              if (entity === PfoQcRecord) return qcRepo;
+              return null;
+            },
+          };
+          return cb(txManager);
+        }),
+      },
     };
     service = new PfoExecutionService(pfoRepo, milestoneRepo, reqRepo, qcRepo);
   });
@@ -265,7 +278,65 @@ describe('PfoExecutionService (TEST-COV16)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('saves QC record and throws BadRequestException hard stop on FINAL_INCOMING REJECT', async () => {
+    it('rejects invalid quantities on FINAL_INCOMING before saving or opening a transaction', async () => {
+      pfoRepo.findOne.mockResolvedValue({ id: 10, status: PfoStatus.QC });
+
+      await expect(
+        service.submitQcRecord(10, {
+          stage: QcStage.FINAL_INCOMING,
+          result: QcResult.PASS,
+          inspected: 0,
+          passed: 0,
+          rejected: 0,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.submitQcRecord(10, {
+          stage: QcStage.FINAL_INCOMING,
+          result: QcResult.PASS,
+          inspected: 10,
+          passed: -1,
+          rejected: 11,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.submitQcRecord(10, {
+          stage: QcStage.FINAL_INCOMING,
+          result: QcResult.CONDITIONAL_PASS,
+          inspected: 10,
+          passed: 8,
+          rejected: 5,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.submitQcRecord(10, {
+          stage: QcStage.FINAL_INCOMING,
+          result: QcResult.PASS,
+          inspected: 10,
+          passed: 9,
+          rejected: 1,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.submitQcRecord(10, {
+          stage: QcStage.FINAL_INCOMING,
+          result: QcResult.REJECT,
+          inspected: 10,
+          passed: 10,
+          rejected: 0,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(pfoRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(qcRepo.save).not.toHaveBeenCalled();
+      expect(pfoRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('persists FINAL_INCOMING REJECT record (blocks completion) then throws hard stop without moving PFO status', async () => {
       const pfo = { id: 10, status: PfoStatus.QC };
       pfoRepo.findOne.mockResolvedValueOnce(pfo);
 
@@ -280,15 +351,35 @@ describe('PfoExecutionService (TEST-COV16)', () => {
         }),
       ).rejects.toThrow(/REJECT/);
 
+      expect(pfoRepo.manager.transaction).toHaveBeenCalledTimes(1);
       expect(qcRepo.save).toHaveBeenCalledTimes(1);
+      expect(qcRepo.save.mock.calls[0][0]).toMatchObject({ qc_stage: QcStage.FINAL_INCOMING, result: QcResult.REJECT });
       expect(pfoRepo.save).not.toHaveBeenCalled();
     });
 
-    it('transitions PFO to RECEIVING on FINAL_INCOMING PASS/CONDITIONAL_PASS unless already downstream', async () => {
+    it('saves REJECT record inside transaction without throwing for non-final stages (FE panel flow)', async () => {
+      const pfo = { id: 10, status: PfoStatus.MATERIAL_PREP };
+      pfoRepo.findOne.mockResolvedValueOnce(pfo);
+
+      const saved = await service.submitQcRecord(10, {
+        stage: QcStage.MATERIAL_FIRST_ARTICLE,
+        result: QcResult.REJECT,
+        inspected: 5,
+        passed: 3,
+        rejected: 2,
+      });
+
+      expect(pfoRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(qcRepo.save).toHaveBeenCalledTimes(1);
+      expect(pfoRepo.save).not.toHaveBeenCalled();
+      expect(saved).toMatchObject({ qc_stage: QcStage.MATERIAL_FIRST_ARTICLE, result: QcResult.REJECT });
+    });
+
+    it('saves QC record and transitions PFO to RECEIVING in a single transaction on FINAL_INCOMING PASS/CONDITIONAL_PASS', async () => {
       const pfo = { id: 10, status: PfoStatus.QC };
       pfoRepo.findOne.mockResolvedValueOnce(pfo);
 
-      await service.submitQcRecord(10, {
+      const saved = await service.submitQcRecord(10, {
         stage: QcStage.FINAL_INCOMING,
         result: QcResult.CONDITIONAL_PASS,
         inspected: 50,
@@ -297,19 +388,25 @@ describe('PfoExecutionService (TEST-COV16)', () => {
         attachment_url: 'https://example.com/qc-report.pdf',
       });
 
+      expect(pfoRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(qcRepo.save).toHaveBeenCalledTimes(1);
       expect(pfo.status).toBe(PfoStatus.RECEIVING);
       expect(pfoRepo.save).toHaveBeenCalledWith(pfo);
+      expect(saved).toMatchObject({ qc_stage: QcStage.FINAL_INCOMING, result: QcResult.CONDITIONAL_PASS });
 
       pfoRepo.save.mockClear();
+      qcRepo.save.mockClear();
       pfoRepo.findOne.mockResolvedValueOnce({ id: 11, status: PfoStatus.CLOSED });
-      await service.submitQcRecord(11, {
+      const closedSaved = await service.submitQcRecord(11, {
         stage: QcStage.FINAL_INCOMING,
         result: QcResult.PASS,
         inspected: 10,
         passed: 10,
         rejected: 0,
       });
+      expect(qcRepo.save).toHaveBeenCalledTimes(1);
       expect(pfoRepo.save).not.toHaveBeenCalled();
+      expect(closedSaved).toMatchObject({ qc_stage: QcStage.FINAL_INCOMING, result: QcResult.PASS });
     });
   });
 });

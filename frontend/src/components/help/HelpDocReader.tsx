@@ -216,7 +216,7 @@ export const HelpDocReader: React.FC<HelpDocReaderProps> = ({
                     <strong>Mục lục</strong>
                     <ol>
                         {sections.map(({ step, anchor }) => (
-                            <li key={anchor}><a href={`#${encodeURIComponent(anchor)}`}>{step.title}</a></li>
+                            <li key={anchor}><a href={`#${anchor}`}>{step.title}</a></li>
                         ))}
                     </ol>
                 </nav>

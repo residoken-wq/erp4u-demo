@@ -5,7 +5,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-003",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SYSTEM', action: 'create' }],
         audience: ["Người quản trị cấu hình doanh nghiệp"],
@@ -59,7 +59,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-004",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ["Người dùng mới đã đăng nhập"],
@@ -116,7 +116,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-005",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }],
         audience: ["Người quản trị người dùng"],
@@ -181,7 +181,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-006",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ["Người quản lý danh mục sản phẩm"],
@@ -235,7 +235,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-007",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ["Người nhập dữ liệu sản phẩm"],
@@ -261,12 +261,12 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             'src/upload/upload.controller.ts:148',
             'src/upload/upload.controller.ts:149',
             'src/upload/upload.controller.ts:279',
-            'src/upload/upload.service.ts:668',
-            'src/upload/upload.service.ts:676',
-            'src/upload/upload.service.ts:702',
-            'src/upload/upload.service.ts:730',
-            'src/upload/upload.service.ts:740',
-            'src/upload/upload.service.ts:1190',
+            'src/upload/upload.service.ts:817',
+            'src/upload/upload.service.ts:828',
+            'src/upload/upload.service.ts:852',
+            'src/upload/upload.service.ts:880',
+            'src/upload/upload.service.ts:918',
+            'src/upload/upload.service.ts:1367',
             'src/categories/categories.controller.ts:13',
             'frontend/src/components/ExcelUploadModal.tsx:84',
             'frontend/src/components/ExcelUploadModal.tsx:94',
@@ -280,9 +280,9 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
         category: 'ALL',
         categoryName: 'Bắt đầu',
         tags: ['Bắt đầu', "Nhập liệu (Excel)"],
-        summary: "Dùng mẫu Excel của phân hệ sản phẩm để nhập thử một SKU mới. Kiểm tra SKU trước khi tải lên vì dòng trùng SKU có thể cập nhật sản phẩm hiện có.",
+        summary: "Dùng mẫu Excel của phân hệ sản phẩm để nhập thử một SKU mới hoặc cập nhật thông tin danh mục mà không ghi đè tồn kho hiện có.",
         estimatedReadTime: '3 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '09/12/2026',
         deepLink: { label: "Nhập liệu (Excel)", path: '/upload' },
         steps: [
             {
@@ -293,11 +293,11 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             {
                 title: "2. Điền mẫu và chọn file",
                 description: "Trên trang tính đầu tiên, giữ tiêu đề cột và xóa các dòng minh họa. Thêm một dòng với cột SKU là SP-IMPORT-TEST-01 và cột Name là Sản phẩm Test 01. Chỉ dùng tệp .xlsx (Excel 2007+) tối đa 10 MB và mặc định không quá 5.000 dòng dữ liệu, không tính dòng tiêu đề. Với tệp .xls, mở trong Excel và lưu thành .xlsx. Sau đó thả file vào vùng “Kéo thả file vào đây hoặc click để chọn file”.",
-                warning: "Công cụ gửi file ngay khi chọn. Các dòng thiếu SKU bị bỏ qua và SKU trùng có thể ghi đè dữ liệu hiện có.",
+                warning: "Công cụ gửi file ngay khi chọn. Các dòng thiếu SKU bị bỏ qua. Với SKU đã tồn tại, hệ thống chỉ cập nhật thông tin danh mục và không đổi tồn kho; nếu cột tồn khác tồn hiện tại, hệ thống giữ nguyên tồn cũ và báo cảnh báo để bạn dùng phiếu kiểm kê/điều chỉnh. Với SKU mới có tồn > 0, tồn đầu kỳ được ghi vào kho mặc định kèm lịch sử kho.",
             },
             {
                 title: "3. Đối chiếu kết quả từng dòng",
-                description: "Xem số dòng thành công và danh sách lỗi. Kiểm tra SKU ở “Sản phẩm (Lẻ)”. Nếu chỉ một số dòng lỗi, sửa lỗi rồi nhập lại các dòng đó.",
+                description: "Xem số dòng thành công, danh sách lỗi và cảnh báo (nếu có). Kiểm tra SKU ở “Sản phẩm (Lẻ)”. Nếu chỉ một số dòng lỗi, sửa lỗi rồi nhập lại các dòng đó.",
                 tip: "Nếu thấy “Không có dữ liệu nào được import.”, kiểm tra trang tính đầu tiên và cột SKU.",
             },
         ],
@@ -305,7 +305,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-008",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
         audience: ["Nhân viên bán hàng"],
@@ -365,7 +365,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-009",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ["Người quản lý sản phẩm"],
@@ -511,7 +511,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             "src/system/system.controller.ts:39",
             "src/system/system.service.ts:145",
         ],
-        status: "review",
+        status: "approved",
         deepLink: { label: "Mở Trung tâm trợ giúp", path: "/help" },
         related: ["GS-001","GS-003","INV-022","ADM-005"],
         steps: [
