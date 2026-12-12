@@ -53,11 +53,11 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [x ] | GS-012 | Kiểm tra gói tính năng đang bật | `/subscription` | 1 | 730bc11 2026-12-07 | Nội dung bổ sung bước 4 (sau khi đổi gói, hết hạn dùng thử, max_users) ở #217 — xem lại phần mới. |
 | [ x] | GS-011 | Theo dõi checklist triển khai | `/help` | 0 | 730bc11 2026-12-07 | |
 | [ x] | ROLE-001 | Hướng dẫn theo vai trò · Điều hành doanh nghiệp | `/` | 0 | 362bb81 2026-12-07 | |
-| [ x] | ROLE-002 | Hướng dẫn theo vai trò · Nhân viên bán hàng | `/sales` | 0 | 730bc11 2026-12-07 | |
-| [ x] | ROLE-003 | Hướng dẫn theo vai trò · Nhân viên mua hàng | `/purchasing` | 0 | 730bc11 2026-12-07 | |
+| [ x] | ROLE-002 | Hướng dẫn theo vai trò · Nhân viên bán hàng | `/sales` | 0 | f0614d9 2026-12-07 | Sửa theo #226 (menu Kho hàng & NCC) — xem lại. |
+| [ x] | ROLE-003 | Hướng dẫn theo vai trò · Nhân viên mua hàng | `/purchasing` | 0 | f0614d9 2026-12-07 | Sửa theo #226 (menu Kho hàng & NCC) — xem lại. |
 | [x ] | ROLE-004 | Hướng dẫn theo vai trò · Nhân viên kho | `/inventory` | 0 | 362bb81 2026-12-07 | |
 | [x ] | ROLE-005 | Hướng dẫn theo vai trò · Điều độ sản xuất | `/planning` | 0 | 362bb81 2026-12-07 | |
-| [ x] | ROLE-006 | Hướng dẫn theo vai trò · Kế toán | `/finance` | 0 | 730bc11 2026-12-07 | |
+| [ x] | ROLE-006 | Hướng dẫn theo vai trò · Kế toán | `/finance` | 0 | f0614d9 2026-12-07 | Sửa theo #226 (menu Kho hàng & NCC) — xem lại. |
 | [x ] | ROLE-007 | Hướng dẫn theo vai trò · Nhân viên nhân sự | `/hr` | 0 | 362bb81 2026-12-07 | |
 | [x ] | ROLE-008 | Hướng dẫn theo vai trò · Quản lý dự án | `/projects` | 0 | 730bc11 2026-12-07 | |
 | [x ] | ROLE-009 | Hướng dẫn theo vai trò · Nhân viên marketing | `/marketing` | 0 | 730bc11 2026-12-07 | |
@@ -72,30 +72,30 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | COR-003 | Xem hồ sơ cá nhân | `/profile` | 1 | 730bc11 2026-12-07 | |
 | [ x] | COR-004 | Tạo và vô hiệu hóa người dùng | `/users` | 1 | 730bc11 2026-12-07 | |
 | [ x] | COR-005 | Tạo nhóm và thiết lập quyền theo nhóm | `/users/groups` | 1 | 362bb81 2026-12-07 | |
-| [x ] | COR-007 | Kiểm tra tình trạng thực thi quyền RBAC | `/system/rbac` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-008 | Xem nhật ký hoạt động | `/system/logs` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-009 | Cấp và thu hồi API Key tích hợp | `/system/settings` | 1 | 730bc11 2026-12-07 | |
-| [x ] | COR-010 | Tạo lead mới từ CRM | `/sales` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-011 | Đổi phân loại lead và quản lý người liên hệ | `/customers` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-012 | Xem chân dung khách hàng 360° | `/customers` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-014 | Ghi khoản thu dư thành Credit khách hàng | `/orders` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-015 | Tạo nhà cung cấp nguyên phụ liệu | `/suppliers` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-016 | Thêm giá nguyên liệu cho nhà cung cấp | `/suppliers` | 1 | 730bc11 2026-12-07 | |
-| [x ] | COR-017 | Tạo sản phẩm lẻ | `/products` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-018 | Tạo biến thể từ sản phẩm có sẵn | `/products` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-019 | Tạo combo sản phẩm | `/combos` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-020 | Tạo danh mục sản phẩm | `/categories` | 1 | 730bc11 2026-12-07 | |
-| [x ] | COR-021 | Thêm nhà gia công hoặc xưởng phụ | `/manufacturers` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-022 | Tạo quy cách đóng gói | `/packing-specs` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-023 | Thêm khoản chi phí logistics cho sản phẩm | `/products` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-024 | Nhập khách hàng và nhà cung cấp từ Excel | `/upload` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-025 | Nhập sản phẩm từ Excel | `/upload` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-026 | Nhập nguyên liệu và định mức BOM từ Excel | `/upload` | 1 | 730bc11 2026-12-07 | |
-| [x ] | COR-027 | Tạo công việc và ghi thời gian làm | `/workspace` | 1 | 730bc11 2026-12-07 | |
-| [x ] | COR-028 | Tạo thảo luận trong Không gian làm việc | `/workspace?tab=discussions` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-029 | Đăng thông báo nội bộ lên bảng tin | `/announcements` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-030 | Đọc thông báo ở đầu trang | `/` | 1 | 730bc11 2026-12-07 | |
-| [ x] | COR-031 | Gửi bình luận trong một thảo luận | `/workspace/discussions/:id` | 1 | 730bc11 2026-12-07 | |
+| [x ] | COR-007 | Kiểm tra tình trạng thực thi quyền RBAC | `/system/rbac` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-008 | Xem nhật ký hoạt động | `/system/logs` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-009 | Cấp và thu hồi API Key tích hợp | `/system/settings` | 1 | f0614d9 2026-12-07 | Sửa theo #226 (menu Kho hàng & NCC) — xem lại. |
+| [x ] | COR-010 | Tạo lead mới từ CRM | `/sales` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-011 | Đổi phân loại lead và quản lý người liên hệ | `/customers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-012 | Xem chân dung khách hàng 360° | `/customers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-014 | Ghi khoản thu dư thành Credit khách hàng | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-015 | Tạo nhà cung cấp nguyên phụ liệu | `/suppliers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-016 | Thêm giá nguyên liệu cho nhà cung cấp | `/suppliers` | 1 | 4a4ed4f 2026-12-04 | |
+| [x ] | COR-017 | Tạo sản phẩm lẻ | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-018 | Tạo biến thể từ sản phẩm có sẵn | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-019 | Tạo combo sản phẩm | `/combos` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-020 | Tạo danh mục sản phẩm | `/categories` | 1 | 4a4ed4f 2026-12-04 | |
+| [x ] | COR-021 | Thêm nhà gia công hoặc xưởng phụ | `/manufacturers` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-022 | Tạo quy cách đóng gói | `/packing-specs` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-023 | Thêm khoản chi phí logistics cho sản phẩm | `/products` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-024 | Nhập khách hàng và nhà cung cấp từ Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ x] | COR-025 | Nhập sản phẩm từ Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [ x] | COR-026 | Nhập nguyên liệu và định mức BOM từ Excel | `/upload` | 1 | 43ea40c 2026-12-04 | |
+| [x ] | COR-027 | Tạo công việc và ghi thời gian làm | `/workspace` | 1 | 4a4ed4f 2026-12-04 | |
+| [x ] | COR-028 | Tạo thảo luận trong Không gian làm việc | `/workspace?tab=discussions` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-029 | Đăng thông báo nội bộ lên bảng tin | `/announcements` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-030 | Đọc thông báo ở đầu trang | `/` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | COR-031 | Gửi bình luận trong một thảo luận | `/workspace/discussions/:id` | 1 | 4a4ed4f 2026-12-04 | |
 
 ## Lượt 3 — Bán hàng (20 bài)
 
@@ -169,7 +169,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [ x] | PRD-031 | Xem công đoạn đã cấu hình cho sản phẩm | `/routes` | 1 | 730bc11 2026-12-07 | |
 | [x ] | PRD-019 | Ghi tiêu hao thực tế theo lệnh sản xuất | `/planning` | 0 | 730bc11 2026-12-07 | |
 | [ x] | PRD-028 | Hoàn tất lệnh sản xuất và chốt nhập thành phẩm | `/planning` | 0 | 730bc11 2026-12-07 | |
-| [ x] | PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | `/planning` | 0 | 730bc11 2026-12-07 | |
+| [ x] | PRD-015 | Tạo lệnh sản xuất và theo dõi công đoạn | `/planning` | 0 | 42cab65 2026-12-07 | Sửa theo #228 (draft) — xem lại khi duyệt PR |
 | [ x] | PRD-023 | Ghi QC đầu mẫu trên lệnh sản xuất | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
 | [ x] | PRD-024 | Kiểm tra giữa công đoạn trên lệnh sản xuất | `/planning` | 0 | 4a4ed4f 2026-12-04 | |
 
@@ -198,18 +198,18 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 
 | Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| [ x] | FIN-001 | Thêm danh mục thu chi | `/finance` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-006 | Ghi nhận đặt cọc và các đợt thu theo đơn | `/orders` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-009 | Đối chiếu các đợt thu trên đơn bán | `/orders` | 1 | 730bc11 2026-12-07 | |
-| [x ] | FIN-008 | Xem công nợ phải thu và phải trả | `/finance` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-011 | Ghi nhận hoàn tiền khi khách trả dư | `/orders` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-015 | Cập nhật thông tin và hạch toán giao dịch | `/finance` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-016 | Xóa phiếu nháp và kiểm tra số đã thanh toán | `/orders` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-017 | Theo dõi biểu đồ dòng tiền | `/finance` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-018 | Lập phiếu chi cước vận chuyển theo đơn | `/inventory/deliveries` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-021 | Xem báo cáo thu chi theo tháng hoặc năm | `/finance` | 1 | 730bc11 2026-12-07 | |
-| [ x] | FIN-002 | Tra sổ quỹ theo tài khoản | `/finance` | 0 | 730bc11 2026-12-07 | |
-| [ x] | FIN-010 | Cấn trừ Credit khách hàng vào đơn bán | `/orders` | 0 | 730bc11 2026-12-07 | |
+| [ x] | FIN-001 | Thêm danh mục thu chi | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-006 | Ghi nhận đặt cọc và các đợt thu theo đơn | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-009 | Đối chiếu các đợt thu trên đơn bán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [x ] | FIN-008 | Xem công nợ phải thu và phải trả | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-011 | Ghi nhận hoàn tiền khi khách trả dư | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-015 | Cập nhật thông tin và hạch toán giao dịch | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-016 | Xóa phiếu nháp và kiểm tra số đã thanh toán | `/orders` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-017 | Theo dõi biểu đồ dòng tiền | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-018 | Lập phiếu chi cước vận chuyển theo đơn | `/inventory/deliveries` | 1 | f0614d9 2026-12-07 | Sửa theo #226 (menu Kho hàng & NCC) — xem lại. |
+| [ x] | FIN-021 | Xem báo cáo thu chi theo tháng hoặc năm | `/finance` | 1 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-002 | Tra sổ quỹ theo tài khoản | `/finance` | 0 | 4a4ed4f 2026-12-04 | |
+| [ x] | FIN-010 | Cấn trừ Credit khách hàng vào đơn bán | `/orders` | 0 | 4a4ed4f 2026-12-04 | |
 | [x ] | FIN-022 | Đối chiếu số dư và khóa kỳ kế toán | `/finance` | 0 | 8547ec7 2026-12-07 | |
 
 ## Lượt 8 — Câu hỏi thường gặp (25 bài)
@@ -275,19 +275,19 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 
 | Duyệt | ID | Tiêu đề | Mở màn hình | Thiếu ảnh | Xác minh code | Ghi chú |
 | --- | --- | --- | --- | --- | --- | --- |
-| [ x] | ADM-002 | Cấu hình banner, con dấu và màu mẫu in | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-003 | Tạo mẫu hợp đồng dùng lại trên đơn bán | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-004 | Tạo mẫu email gửi khách hàng | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [x ] | ADM-005 | Cấu hình máy chủ SMTP | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-012 | Kiểm tra quyền xem báo cáo thu chi | `/finance` | 2 | 730bc11 2026-12-07 | |
-| [x ] | ADM-014 | Đặt lại mật khẩu cho người dùng nội bộ | `/users` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-020 | Lấy URL webhook Lalamove | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-021 | Lưu cấu hình hóa đơn điện tử EasyInvoice | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-022 | Cấu hình GHTK và Lalamove | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-024 | Kiểm tra kết nối đối tác vận chuyển | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-018 | Tra cứu bộ lọc của API tích hợp | `/system/settings` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-019 | Phân biệt phân trang màn hình và lỗi truy cập API | `/orders` | 2 | 730bc11 2026-12-07 | |
-| [ x] | ADM-026 | Khôi phục mẫu thông báo giao hàng | `/system/settings` | 0 | 730bc11 2026-12-07 | |
+| [ x] | ADM-002 | Cấu hình banner, con dấu và màu mẫu in | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | ADM-003 | Tạo mẫu hợp đồng dùng lại trên đơn bán | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | ADM-004 | Tạo mẫu email gửi khách hàng | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [x ] | ADM-005 | Cấu hình máy chủ SMTP | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | ADM-012 | Kiểm tra quyền xem báo cáo thu chi | `/finance` | 2 | 4a4ed4f 2026-12-04 | |
+| [x ] | ADM-014 | Đặt lại mật khẩu cho người dùng nội bộ | `/users` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | ADM-020 | Lấy URL webhook Lalamove | `/system/settings` | 2 | 8547ec7 2026-12-07 | |
+| [ x] | ADM-021 | Lưu cấu hình hóa đơn điện tử EasyInvoice | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | ADM-022 | Cấu hình GHTK và Lalamove | `/system/settings` | 2 | 8547ec7 2026-12-07 | |
+| [ x] | ADM-024 | Kiểm tra kết nối đối tác vận chuyển | `/system/settings` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | ADM-018 | Tra cứu bộ lọc của API tích hợp | `/system/settings` | 2 | f0614d9 2026-12-07 | Sửa theo #226 (menu Kho hàng & NCC) — xem lại. |
+| [ x] | ADM-019 | Phân biệt phân trang màn hình và lỗi truy cập API | `/orders` | 2 | 4a4ed4f 2026-12-04 | |
+| [ x] | ADM-026 | Khôi phục mẫu thông báo giao hàng | `/system/settings` | 0 | 8547ec7 2026-12-07 | |
 
 ## Lượt 11 — Nhân sự, Dự án (24 bài)
 

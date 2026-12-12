@@ -1572,8 +1572,13 @@ export class GhtkService {
      * Xử lý Webhook callback trạng thái từ GHTK
      */
     async handleWebhook(body: any) {
-        this.logger.log(`Received GHTK Webhook: ${JSON.stringify(body)}`);
         const labelId = body.label_id || body.tracking_id;
+        const status = body.status_id;
+        this.logger.log(`GHTK webhook: ${JSON.stringify({
+            event: 'STATUS_UPDATE',
+            status: typeof status === 'string' || typeof status === 'number' ? status : 'unknown',
+            tracking: typeof labelId === 'string' || typeof labelId === 'number' ? labelId : 'unknown',
+        })}`);
         if (!labelId) return { success: false, message: 'Missing label_id' };
 
         const runWebhook = async (manager?: EntityManager) => {

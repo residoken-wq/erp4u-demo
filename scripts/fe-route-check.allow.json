@@ -25,18 +25,6 @@
       "source": "frontend/src/components/planning/PlanDashboardTab.tsx:46"
     },
     {
-      "method": "POST",
-      "path": "/planning/:id/init-production",
-      "reason": "chờ Owner, DEAD-CALL2 Q1",
-      "source": "frontend/src/components/planning/ProductionStatusTab.tsx:37"
-    },
-    {
-      "method": "GET",
-      "path": "/planning/:id/production-status",
-      "reason": "chờ Owner, DEAD-CALL2 Q1 (tab Tiến độ công đoạn WO đang render, route không tồn tại)",
-      "source": "frontend/src/components/planning/ProductionStatusTab.tsx:19"
-    },
-    {
       "method": "GET",
       "path": "/planning/:id/history",
       "reason": "tab không còn render, DEAD-CALL2 (VersionHistoryModal thuộc PlanDashboardTab)",
