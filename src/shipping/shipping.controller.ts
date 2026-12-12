@@ -309,7 +309,8 @@ export class ShippingController {
         return this.ghtkService.pushDeliveryToGhtk(Number(deliveryId), options);
     }
 
-    @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
+    @AnyPerm(['SALES', 'update'], ['INVENTORY', 'update'])
+    @RequireAnyPermission(['SALES', 'can_update'], ['INVENTORY', 'can_update'])
     @Post('delivery/:deliveryId/cancel-ghtk')
     async cancelGhtkOrder(@Param('deliveryId') deliveryId: string) {
         return this.ghtkService.cancelGhtkOrder(Number(deliveryId));
@@ -569,7 +570,8 @@ export class ShippingController {
         return this.lalamoveService.addPriorityFee(Number(deliveryId), Number(priorityFee));
     }
 
-    @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
+    @AnyPerm(['SALES', 'update'], ['INVENTORY', 'update'])
+    @RequireAnyPermission(['SALES', 'can_update'], ['INVENTORY', 'can_update'])
     @Post('delivery/:deliveryId/cancel-lalamove')
     async cancelLalamoveOrder(@Param('deliveryId') deliveryId: string) {
         return this.lalamoveService.cancelOrder(Number(deliveryId));

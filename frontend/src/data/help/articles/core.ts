@@ -187,7 +187,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         type: 'howto',
         status: 'review',
         packages: [PackageKey.CORE],
-        permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }],
+        permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }, { module: 'USERS', action: 'update' }],
         audience: ['Người quản lý nhóm người dùng'],
         verifiedAt: { sha: '362bb81', date: '2026-12-07' },
         evidence: [
@@ -228,7 +228,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kiểm tra và cập nhật',
-                description: 'Nếu người dùng báo thiếu menu, nút hoặc gặp lỗi 403, kiểm tra nhóm đang gán cho tài khoản. Mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết theo thao tác và kiểm tra toàn bộ ma trận trước khi lưu. Thay đổi áp dụng cho cả nhóm. Quyền mở danh sách nhóm là USERS:view, còn lưu quyền nhóm cần USERS:create.',
+                description: 'Nếu người dùng báo thiếu menu, nút hoặc gặp lỗi 403, kiểm tra nhóm đang gán cho tài khoản. Mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết theo thao tác và kiểm tra toàn bộ ma trận trước khi lưu. Thay đổi áp dụng cho cả nhóm. Quyền mở danh sách nhóm là USERS:view, còn lưu quyền của nhóm hiện có cần USERS:update. Tạo nhóm mới cần USERS:create.',
             },
         ],
     },

@@ -1147,7 +1147,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleApproveSamples = async () => {
-        if (!canCreateSales) return;
+        if (!canUpdateSales) return;
         if (!initialData?.id) return;
         try {
             await api.post(`/sales/${initialData.id}/approve-samples`);
@@ -1160,7 +1160,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleCancelOrder = async () => {
-        if (!canCreateSales) return;
+        if (!canUpdateSales) return;
         if (!initialData?.id || !cancelReason) return;
         try {
             await api.post(`/sales/${initialData.id}/cancel`, { reason: cancelReason });
@@ -1316,7 +1316,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                             }
                                         ] : []),
                                         { key: 'copy_q', label: 'Copy từ Báo giá / Đơn cũ', icon: <CopyOutlined style={{ color: '#0958d9' }} />, onClick: handleOpenCopyModal },
-                                        ...(canCreateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
+                                        ...(canUpdateSales && !isQuotation && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED' ? [
                                             { key: 'cancel', label: <span style={{color: 'red'}}>Hủy Đơn</span>, icon: <DeleteOutlined style={{color: 'red'}}/>, onClick: () => setCancelModalOpen(true) }
                                         ] : []),
                                         ...(canCreateProject && !isQuotation && initialData.status !== 'CANCELLED' ? [
@@ -1393,7 +1393,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 )
                             )}
 
-                            {(canCreateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
+                            {(canUpdateSales && !isQuotation && initialData && initialData.status !== 'CANCELLED' && initialData.status !== 'COMPLETED') && (
                                 <Button size="middle" danger icon={<DeleteOutlined />} onClick={() => setCancelModalOpen(true)}>Hủy Đơn</Button>
                             )}
                             {(canCreateProject && !isQuotation && initialData && initialData.status !== 'CANCELLED') && (
@@ -2100,7 +2100,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 orderId={initialData.id}
                                 initialImages={initialData.approved_sample_images || []}
                                 isApproved={initialData.is_production_sample_approved}
-                                onApprove={canCreateSales ? handleApproveSamples : undefined}
+                                onApprove={canUpdateSales ? handleApproveSamples : undefined}
                                 onSave={(images) => { initialData.approved_sample_images = images; }}
                                 isQuotation={isQuotation}
                             />
@@ -2125,7 +2125,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
 
             {/* CANCEL REASON MODAL */}
             <CancelOrderModal
-                open={cancelModalOpen}
+                open={cancelModalOpen && canUpdateSales}
                 cancelReason={cancelReason}
                 onReasonChange={setCancelReason}
                 onConfirm={handleCancelOrder}

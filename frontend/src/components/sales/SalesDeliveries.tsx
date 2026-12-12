@@ -123,6 +123,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     // Packing Specs & Dimensions state
     const { canView: canViewShippingConfig, canCreate: canSaveShippingConfig } = usePermission('SYSTEM');
     const canManageCarrier = usePermission(shippingModules, 'create');
+    const canCancelCarrier = usePermission(shippingModules, 'update');
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
     const canUpdateSales = usePermission('SALES', 'update');
@@ -590,7 +591,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleCancelGhtk = async (deliveryId: number) => {
-        if (!canManageCarrier) return;
+        if (!canCancelCarrier) return;
         Modal.confirm({
             title: 'Hủy Vận Đơn GHTK?',
             content: 'Bạn có chắc chắn muốn hủy vận đơn này trên hệ thống GHTK? Shipper sẽ không đến lấy kiện hàng này nữa.',
@@ -1018,7 +1019,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleCancelLalamove = (delivery: any) => {
-        if (!canManageCarrier) return;
+        if (!canCancelCarrier) return;
         Modal.confirm({
             title: 'Hủy cuốc xe Lalamove?',
             content: `Bạn có chắc muốn hủy cuốc xe Lalamove (Mã: ${delivery.tracking_code})? Thao tác này chỉ thực hiện được khi tài xế chưa bốc hàng hoặc trong 5 phút đầu.`,
@@ -2541,7 +2542,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 onClick: () => handleViewTracking(r)
                             });
                             if (r.shipping_status_id !== 5 && r.shipping_status_id !== 6 && r.shipping_status_id !== -1) {
-                                if (canManageCarrier) moreMenuItems.push({
+                                if (canCancelCarrier) moreMenuItems.push({
                                     key: 'ghtk_cancel',
                                     icon: <CloseCircleOutlined style={{ color: '#ff4d4f' }} />,
                                     label: 'Hủy vận đơn GHTK',
@@ -2602,7 +2603,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}><span>Thêm tiền Tip / Phí ưu tiên</span></Tooltip>,
                                         onClick: () => handleOpenLalamoveTipModal(r)
                                     });
-                                    if (canManageCarrier) moreMenuItems.push({
+                                    if (canCancelCarrier) moreMenuItems.push({
                                         key: 'llm_cancel',
                                         icon: <CloseCircleOutlined style={{ color: '#ff4d4f' }} />,
                                         label: 'Hủy cuốc xe Lalamove',

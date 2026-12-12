@@ -148,7 +148,8 @@ export class SalesController {
         return this.s.updateStaffComment(Number(id), body?.content, req.user);
     }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post('comment/:id/toggle')
     toggleComment(@Param('id') id: number, @Req() req: any) {
         return this.s.toggleCommentVisibility(Number(id), req.user);
@@ -340,15 +341,18 @@ export class SalesController {
         return this.s.deleteQuote(id, String(cascade) === 'true'); 
     }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/approve-samples')
     approveSamples(@Param('id') id: number) { return this.s.approveAllSamples(id); }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/complete')
     complete(@Param('id') id: number) { return this.s.completeOrder(id); }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/cancel')
     cancel(@Param('id') id: number, @Body('reason') reason: string) { return this.s.cancelOrder(id, reason); }
 
