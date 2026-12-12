@@ -20,6 +20,7 @@ export interface PosReturnPreview {
 }
 
 export interface PosReturnResult {
+  replayed?: boolean;
   order_code: string;
   return_code: string;
   refund_amount: number;

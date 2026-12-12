@@ -600,11 +600,18 @@ export class SalesReturnService {
         if (existing.request_fingerprint !== fingerprint) {
           throw new ConflictException('POS_RETURN_REQUEST_CONFLICT');
         }
+        const order = await this.getRepo(SalesOrder, this.orderRepo, manager).findOne({
+          where: { id: existing.sales_order_id, order_source: 'POS' },
+        });
+        await this.assertPosReturnOrderAccess(order, actor, manager);
         return {
-          result: this.posReturnResult(existing, await settlementRepo.find({
-            where: { sales_return_id: existing.id, status: 'SETTLED' },
-            order: { id: 'ASC' },
-          })),
+          result: {
+            ...this.posReturnResult(existing, await settlementRepo.find({
+              where: { sales_return_id: existing.id, status: 'SETTLED' },
+              order: { id: 'ASC' },
+            })),
+            replayed: true,
+          },
           created: false,
         };
       }
@@ -812,7 +819,7 @@ export class SalesReturnService {
       reasons.push('VAT_INVOICE');
     }
     if (!activeShift) reasons.push('NO_OPEN_SHIFT');
-    else if (Number(transaction?.expectedCash ?? currentShift?.summary?.expected_cash ?? 0) < returnAmount) {
+    else if (Number(transaction?.expectedCash ?? currentShift?.summary?.refund_available_cash ?? 0) < returnAmount) {
       reasons.push('INSUFFICIENT_SHIFT_CASH');
     }
     const receiptIds = returnAmount > 0 ? await this.getPosCashRefundReceipts(order, returnAmount, manager) : null;
@@ -847,7 +854,9 @@ export class SalesReturnService {
     if (!this.financeService || !settlementRepo) return null;
     const returnRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
     const [transactions, returns, settlements] = await Promise.all([
-      this.financeService.getTransactionsByRefCodes([order.order_code], manager, { includeOrderAllocations: true }),
+      this.financeService.getTransactionsByRefCodes(
+        [order.order_code], manager, { includeOrderAllocations: true, forPosRefund: true },
+      ),
       returnRepo.find({
         where: { sales_order_id: order.id, status: In(['RECEIVED', 'COMPLETED']) },
       }),
@@ -869,7 +878,8 @@ export class SalesReturnService {
       const amount = getOrderAllocatedAmount(tx, order.order_code);
       if (tx.type === 'INCOME' && tx.reference_type !== 'SALES_RETURN_COGS_REVERSAL') {
         grossPaid += amount;
-        if (tx.reference_type === 'SALES' && extractTransactionPaymentMethod(tx) === 'CASH') {
+        if (tx.reference_type === 'SALES' && tx.payment_method === 'CASH' &&
+          tx.cash_account_id && tx.cash_account?.type === 'CASH') {
           receiptIds.add(tx.id);
           cashAvailable += Math.max(0, round2(amount - (used.get(tx.id) ?? 0)));
         }
@@ -3087,7 +3097,9 @@ export class SalesReturnService {
         slices = allocateAmountAcrossReceipts(
           settleAmount,
           posRefund
-            ? summary.original_receipts.filter((receipt) => posRefund.receiptIds.has(receipt.transaction_id))
+            ? summary.original_receipts
+              .filter((receipt) => posRefund.receiptIds.has(receipt.transaction_id))
+              .map((receipt) => ({ ...receipt, detected_method: 'CASH' as const }))
             : summary.original_receipts,
           dto?.allocations,
         );

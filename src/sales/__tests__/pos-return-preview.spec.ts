@@ -21,6 +21,8 @@ describe('POS return lookup and preview', () => {
     other?: boolean;
     create?: boolean;
     method?: string;
+    accountType?: string;
+    missingAccount?: boolean;
     cash?: number;
     vat?: boolean;
     consumed?: number;
@@ -69,14 +71,17 @@ describe('POS return lookup and preview', () => {
       financeService: {
         getTransactionsByRefCodes: jest.fn().mockResolvedValue([{
           id: 9, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES',
-          reference_code: receipt, amount: 200, description: `POS (${options.method ?? 'CASH'})`,
+          reference_code: receipt, amount: 200, description: options.method === 'CASH' ? 'POS (TRANSFER)' : 'POS (CASH)',
+          payment_method: options.method === '' ? null : options.method ?? 'CASH',
+          cash_account_id: options.missingAccount ? null : 12,
+          cash_account: options.missingAccount ? null : { id: 12, type: options.accountType ?? 'CASH' },
         }]),
         assertPeriodOpenForDate: jest.fn().mockResolvedValue(todayVN()),
       },
       posShiftsService: {
         getCurrentShift: jest.fn().mockResolvedValue(options.cash === undefined
           ? { shift: null, summary: null }
-          : { shift: { business_date: todayVN() }, summary: { expected_cash: options.cash } }),
+          : { shift: { business_date: todayVN() }, summary: { expected_cash: 200, refund_available_cash: options.cash } }),
       },
     });
     return { service, findOne };
@@ -111,6 +116,9 @@ describe('POS return lookup and preview', () => {
 
   it.each([
     [{ method: 'BANK_TRANSFER', cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
+    [{ accountType: 'BANK', cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
+    [{ missingAccount: true, cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
+    [{ method: '', cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
     [{ consumed: 100, cash: 200 }, 'INELIGIBLE_CASH_RECEIPT'],
     [{ vat: true, cash: 200 }, 'VAT_INVOICE'],
     [{}, 'NO_OPEN_SHIFT'],
@@ -131,8 +139,8 @@ describe('POS return lookup and preview', () => {
       items: [{ order_item_id: 7, quantity: 1 }],
     };
 
-    function confirmationFixture(options: { cash?: number; vat?: boolean } = {}) {
-      const { service } = setup({ cash: options.cash ?? 200, vat: options.vat });
+    function confirmationFixture(options: Parameters<typeof setup>[0] = {}) {
+      const { service } = setup({ ...options, cash: options.cash ?? 200 });
       const dependencies = service as any;
       const newState = () => ({
         header: null as any,
@@ -212,6 +220,7 @@ describe('POS return lookup and preview', () => {
       });
       return {
         service, lockShift, audit,
+        getTransactions: dependencies.financeService.getTransactionsByRefCodes,
         state: () => committed,
         failRefund: () => { failRefund = true; },
         syncPayment: dependencies.financeService.syncSOPaymentStatus,
@@ -235,7 +244,7 @@ describe('POS return lookup and preview', () => {
     });
 
     it('receives into stock, reverses original cost and settles via the current cash drawer', async () => {
-      const { service, state, syncPayment } = confirmationFixture();
+      const { service, state, syncPayment } = confirmationFixture({ method: 'CASH' });
       await expect(service.confirmPosReturn(request, actor)).resolves.toMatchObject({
         return_id: 20, pos_shift_id: 10, status: 'COMPLETED',
         refund_amount: 100, refund_transaction_ids: [31],
@@ -259,9 +268,21 @@ describe('POS return lookup and preview', () => {
       const { service, state, lockShift, audit } = confirmationFixture();
       const result = await service.confirmPosReturn(request, actor);
       lockShift.mockRejectedValue(new Error('NO_OPEN_SHIFT'));
-      await expect(service.confirmPosReturn(request, actor)).resolves.toEqual(result);
+      expect(result).not.toHaveProperty('replayed');
+      await expect(service.confirmPosReturn(request, actor)).resolves.toEqual({ ...result, replayed: true });
       expect(lockShift).toHaveBeenCalledTimes(1);
       expect(audit).toHaveBeenCalledTimes(1);
+      expect(state().journals).toHaveLength(2);
+    });
+
+    it('checks current order access when replaying after the override permission is revoked', async () => {
+      const options = { seller: 3, other: true };
+      const { service, lockShift, state } = confirmationFixture(options);
+      const permissions = (service as any).permCache.hasAny;
+      await service.confirmPosReturn(request, actor);
+      permissions.mockImplementation((_group, [rule]) => rule.module !== 'POS_RETURN_OTHER');
+      await expect(service.confirmPosReturn(request, actor)).rejects.toThrow(NotFoundException);
+      expect(lockShift).toHaveBeenCalledTimes(1);
       expect(state().journals).toHaveLength(2);
     });
 
@@ -284,13 +305,18 @@ describe('POS return lookup and preview', () => {
     it.each([
       [{ cash: 99 }, 'INSUFFICIENT_SHIFT_CASH'],
       [{ vat: true }, 'VAT_INVOICE'],
+      [{ accountType: 'BANK' }, 'INELIGIBLE_CASH_RECEIPT'],
+      [{ method: '' }, 'INELIGIBLE_CASH_RECEIPT'],
     ] as const)('rechecks eligibility before writing %j', async (options, blockingReason) => {
-      const { service, state } = confirmationFixture(options);
+      const { service, state, getTransactions } = confirmationFixture(options);
       await expect(service.confirmPosReturn(request, actor)).rejects.toMatchObject({
         response: { blocking_reasons: expect.arrayContaining([blockingReason]) },
       });
       expect(state().header).toBeNull();
       expect(state().journals).toHaveLength(0);
+      expect(getTransactions).toHaveBeenCalledWith([receipt], expect.anything(), {
+        includeOrderAllocations: true, forPosRefund: true,
+      });
     });
 
     it('stops before posting when closing the shift wins', async () => {

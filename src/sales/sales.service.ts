@@ -767,6 +767,7 @@ export class SalesService {
             }
 
             const orderCode = await this.generateOrderCode('SO', manager);
+            const cashierId = Number(actor?.id ?? actor?.userId);
 
             const order = manager.getRepository(SalesOrder).create({
                 order_code: orderCode,
@@ -788,6 +789,7 @@ export class SalesService {
                 contract_variables: clientRequestId ? { client_request_id: clientRequestId } : null,
                 require_invoice: false,
                 pos_shift_id: posShiftId,
+                ...(Number.isSafeInteger(cashierId) && cashierId > 0 ? { assigned_to_id: cashierId } : {}),
             });
 
             const savedOrder = await manager.getRepository(SalesOrder).save(order);
@@ -846,6 +848,7 @@ export class SalesService {
                         date: nowStr,
                         partner_name: savedOrder.customer_name || 'Khách lẻ',
                         description: `Thanh toán POS đơn ${savedOrder.order_code} (${p.method || 'CASH'})`,
+                        payment_method: p.method?.trim().toUpperCase() || null,
                         pos_shift_id: posShiftId,
                         ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                     });
