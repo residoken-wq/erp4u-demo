@@ -60,9 +60,15 @@ export class InventoryAdjustmentRequestsService {
   }
 
   /** Điểm vào của POST /inventory/adjust. */
-  async adjust(input: InventoryAdjustInput, actor: AdjustActor) {
+  async adjust(
+    input: InventoryAdjustInput,
+    actor: AdjustActor,
+    immediateOptions?: { clientRequestId?: string; rejectCombo: boolean },
+  ) {
     const requireApproval = await this.isApprovalRequired();
     if (!requireApproval) {
+      const adjustOptions: [manager?: undefined, clientRequestId?: string, options?: { rejectCombo: boolean }] =
+        immediateOptions ? [undefined, immediateOptions.clientRequestId, { rejectCombo: immediateOptions.rejectCombo }] : [];
       const result = await this.inventoryService.adjustStock(
         input.type,
         input.itemType,
@@ -73,6 +79,7 @@ export class InventoryAdjustmentRequestsService {
         (input.reason ? this.composeNote(input.note, input.reason) : input.note) as any,
         input.warehouse,
         actor.name,
+        ...adjustOptions,
       );
       return result;
     }

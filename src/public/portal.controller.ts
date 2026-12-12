@@ -1,5 +1,5 @@
 import { Public } from '../auth/public.decorator';
-import { BadRequestException, Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards, Logger, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
@@ -14,10 +14,19 @@ import * as crypto from 'crypto';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { RateLimit, RateLimitGuard, RateLimitService } from '../common/security/rate-limit';
+import { WEBSITE_SERVICE, WebsiteWizardConfigBridge } from '../common/extension-points';
+import {
+    CustomOrderPricingResult,
+    CustomOrderSelectionInput,
+    resolveCustomOrderPricing,
+    validateCustomOrderQuantity,
+} from './custom-order-price.util';
 
 @Controller('public/portal')
 @UseGuards(RateLimitGuard)
 export class PortalController {
+    private readonly logger = new Logger(PortalController.name);
+
     constructor(
         @InjectRepository(Customer)
         private readonly customerRepo: Repository<Customer>,
@@ -34,6 +43,9 @@ export class PortalController {
         private readonly emailService: EmailService,
         private readonly salesService: SalesService,
         private readonly rateLimitService: RateLimitService,
+        @Optional()
+        @Inject(WEBSITE_SERVICE)
+        private readonly websiteService?: WebsiteWizardConfigBridge,
     ) { }
 
     // ============================================================
@@ -827,7 +839,10 @@ export class PortalController {
             category?: string;
             subcategory?: string;
             quantity: number;
-            selections?: Array<{ step_label?: string; option_name?: string }>;
+            category_id?: string;
+            subcategory_id?: string;
+            total_price?: number;
+            selections?: CustomOrderSelectionInput[];
             notes?: string;
             note?: string;
         },
@@ -842,27 +857,56 @@ export class PortalController {
             throw new BadRequestException('Số lượng sản phẩm phải lớn hơn 0');
         }
 
+        validateCustomOrderQuantity(qty);
+
         try {
+            let pricing: CustomOrderPricingResult | undefined;
+            if (typeof this.websiteService?.getWizardProducts === 'function') {
+                try {
+                    const config = await this.websiteService.getWizardProducts();
+                    pricing = resolveCustomOrderPricing(
+                        config,
+                        body.category_id ?? body.category ?? '',
+                        body.subcategory_id ?? body.subcategory ?? '',
+                        body.selections ?? [],
+                        qty,
+                    );
+                } catch {
+                    this.logger.warn('Unable to price custom order from wizard configuration');
+                }
+            }
+            const unitPrice = pricing?.unitPrice ?? 0;
+            const serverTotalPrice = Math.round(unitPrice * qty);
+            if (pricing && body.total_price != null) {
+                const clientTotalPrice = Number(body.total_price);
+                if (!Number.isFinite(clientTotalPrice) || Math.round(clientTotalPrice) !== serverTotalPrice) {
+                    this.logger.warn(
+                        `Custom order total_price mismatch for slug=${slug} customer_id=${session.customer_id}`,
+                    );
+                }
+            }
             const customer = await this.customerRepo.findOne({ where: { id: session.customer_id } });
 
             // Build description from selections (ignore any client price/modifier)
             const selections = Array.isArray(body?.selections) ? body.selections : [];
-            const descLines = selections.map(s => `- ${String(s?.step_label || '')}: ${String(s?.option_name || '')}`);
-            const category = String(body?.category || '').trim();
-            const subcategory = String(body?.subcategory || '').trim();
+            const descLines = pricing
+                ? pricing.resolvedSelections.map(s => `- ${s.stepLabel}: ${s.optionName}`)
+                : selections.map(s => `- ${String(s?.step_label || s?.step_id || '')}: ${String(s?.option_name || s?.option_id || '')}`);
+            const category = pricing?.matchedCategory.name ?? String(body.category || body.category_id || '').trim();
+            const subcategory = pricing?.matchedSubcategory.name ?? String(body.subcategory || body.subcategory_id || '').trim();
             const clientNote = typeof body?.notes === 'string'
                 ? body.notes.trim()
                 : (typeof body?.note === 'string' ? body.note.trim() : '');
             const fullNote = `ĐẶT HÀNG TỰ THIẾT KẾ (B2B PORTAL)\nDanh mục: ${category} > ${subcategory}\nCấu hình:\n${descLines.join('\n')}\n\nGhi chú khách: ${clientNote || 'Không có'}`;
 
-            // Create quotation with server-forced unit_price = 0 (awaiting staff quote)
+            // A zero-priced quotation awaits staff pricing.
             const newOrder = await this.salesService.createOrder({
                 customer_id: session.customer_id,
                 customer_name: customer?.name || '',
                 items: [{
                     sku: 'CUSTOM-B2B',
                     quantity: qty,
-                    unit_price: 0,
+                    unit_price: unitPrice,
                 }],
                 is_quotation: true,
                 vat_rate: 0,
@@ -880,7 +924,7 @@ export class PortalController {
                     action: 'CUSTOM_ORDER_FROM_PORTAL',
                     timestamp: new Date(),
                     data: {
-                        product: body.subcategory,
+                        product: subcategory,
                         order_code: newOrder.order_code,
                     },
                 });
@@ -888,10 +932,14 @@ export class PortalController {
                 await this.customerRepo.save(customer);
             }
 
+            const resolvedTotalAmount = Number(newOrder?.total_amount ?? serverTotalPrice);
+
             return {
                 success: true,
                 message: `Yêu cầu báo giá tự thiết kế (${newOrder.order_code}) đã được tạo thành công. Đội ngũ Sales sẽ liên hệ xác nhận.`,
                 order_code: newOrder.order_code,
+                unit_price: unitPrice,
+                total_amount: resolvedTotalAmount,
             };
         } catch (error) {
             if (error instanceof HttpException) throw error;

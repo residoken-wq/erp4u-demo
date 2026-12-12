@@ -3,6 +3,7 @@ import { InventoryAdjustmentRequestsService } from './inventory-adjustment-reque
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
 import { CreateInventoryDto } from './create-inventory.dto';
+import { ConvertBtpDto, TransferInventoryDto } from './dto/transfer-inventory.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
@@ -11,6 +12,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService } from '../sales/sales-return.service';
 import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
+import { extractClientRequestId } from '../common/utils/client-request-id.util';
 
 const INVENTORY_RETURN_COST_KEYS = [
   ...DEFAULT_COST_KEYS,
@@ -49,41 +51,62 @@ export class InventoryController {
   @RequirePermission('INVENTORY', 'can_view')
   async getStocks() { return this.inventoryService.getAllStocks(); }
 
+  private parsePositiveQuantity(raw: unknown): number {
+    const qty = typeof raw === 'number' ? raw : Number(raw);
+    if (
+      raw === null ||
+      raw === undefined ||
+      typeof raw === 'boolean' ||
+      (typeof raw === 'string' && raw.trim() === '') ||
+      !Number.isFinite(qty) ||
+      qty <= 0
+    ) {
+      throw new BadRequestException('Số lượng phải lớn hơn 0');
+    }
+    return qty;
+  }
+
   @Perm('INVENTORY', 'create')
   @Post('adjust')
   @RequirePermission('INVENTORY', 'can_create')
   @UsePipes(new ValidationPipe())
   async adjust(@Body() dto: CreateInventoryDto, @Req() req: any) {
+    const qty = this.parsePositiveQuantity(dto?.quantity);
     if (this.warehousesService) {
       const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse);
       this.warehousesService.assertWarehouseAllowsItemType(wh, dto.itemType);
     }
     const actorName = req.user?.full_name || req.user?.username || 'System';
-    if (!this.adjustmentRequests) {
-      return this.inventoryService.adjustStock(
-        dto.type,
-        dto.itemType,
-        dto.itemId,
-        dto.quantity,
-        dto.ref as any,
-        dto.note as any,
-        dto.warehouse,
-        actorName,
+    const clientRequestId = extractClientRequestId(dto, req);
+    if (this.adjustmentRequests) {
+      return this.adjustmentRequests.adjust(
+        {
+          type: dto.type,
+          itemType: dto.itemType,
+          itemId: dto.itemId,
+          quantity: qty,
+          warehouse: dto.warehouse,
+          ref: dto.ref,
+          note: dto.note,
+          reason: dto.reason,
+        },
+        { id: req.user?.id ?? null, name: actorName },
+        { clientRequestId, rejectCombo: true },
       );
     }
-    // Cài đặt INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL tắt: ghi tồn ngay; bật: tạo phiếu chờ duyệt
-    return this.adjustmentRequests.adjust(
-      {
-        type: dto.type,
-        itemType: dto.itemType,
-        itemId: dto.itemId,
-        quantity: dto.quantity,
-        warehouse: dto.warehouse,
-        ref: dto.ref,
-        note: dto.note,
-        reason: dto.reason,
-      },
-      { id: req.user?.id ?? null, name: actorName },
+
+    return this.inventoryService.adjustStock(
+      dto.type,
+      dto.itemType,
+      dto.itemId,
+      qty,
+      dto.ref,
+      dto.note,
+      dto.warehouse,
+      actorName,
+      undefined,
+      clientRequestId,
+      { rejectCombo: true },
     );
   }
 
@@ -138,33 +161,42 @@ export class InventoryController {
   // API Chuyển kho
   @Perm('INVENTORY', 'create')
   @Post('transfer')
-  async transfer(@Body() body: any, @Req() req: any) {
+  @UsePipes(new ValidationPipe())
+  async transfer(@Body() body: TransferInventoryDto, @Req() req: any) {
     if (body?.itemType !== 'PRODUCT' && body?.itemType !== 'MATERIAL') {
       throw new BadRequestException('itemType phải là PRODUCT hoặc MATERIAL');
     }
-    const quantity = Number(body?.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      throw new BadRequestException('Số lượng chuyển kho phải lớn hơn 0');
+    const qty = this.parsePositiveQuantity(body?.quantity);
+    const fromWh = typeof body?.fromWh === 'string' ? body.fromWh.trim() : '';
+    const toWh = typeof body?.toWh === 'string' ? body.toWh.trim() : '';
+    if (!fromWh || !toWh) {
+      throw new BadRequestException('Vui lòng chọn đủ 2 kho');
+    }
+    if (fromWh === toWh) {
+      throw new BadRequestException('Kho đi và kho đến phải khác nhau');
     }
     if (this.warehousesService) {
-      await this.warehousesService.assertActiveWarehouse(body.fromWh);
-      const toWh = await this.warehousesService.assertActiveWarehouse(body.toWh);
-      this.warehousesService.assertWarehouseAllowsItemType(toWh, body.itemType);
+      await this.warehousesService.assertActiveWarehouse(fromWh);
+      const toWhRecord = await this.warehousesService.assertActiveWarehouse(toWh);
+      this.warehousesService.assertWarehouseAllowsItemType(toWhRecord, body.itemType);
     }
     return this.inventoryService.transferStock(
-      body.itemType, body.itemId, quantity,
-      body.fromWh, body.toWh, body.note,
-      req.user?.full_name || req.user?.username || 'System'
+      body.itemType, body.itemId, qty,
+      fromWh, toWh, body.note ?? '',
+      req.user?.full_name || req.user?.username || 'System',
+      extractClientRequestId(body, req),
     );
   }
 
   // API Chuyển đổi BTP
   @Perm('INVENTORY', 'create')
   @Post('convert-btp')
-  async convertBtp(@Body() body: { sourceSku: string, targetSku: string, quantity: number }, @Req() req: any) {
+  @UsePipes(new ValidationPipe())
+  async convertBtp(@Body() body: ConvertBtpDto, @Req() req: any) {
     return this.inventoryService.convertBtp(
       body.sourceSku, body.targetSku, body.quantity,
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      extractClientRequestId(body, req),
     );
   }
 
