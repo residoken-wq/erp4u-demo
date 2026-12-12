@@ -5,7 +5,20 @@ export interface BusinessDateRange {
   timestamps: { start: Date; nextStart: Date };
 }
 
+export interface BusinessDayBounds {
+  start: Date;
+  end: Date;
+}
+
+export interface BusinessDateBounds {
+  startDate: BusinessDate;
+  endDate: BusinessDate;
+  start: Date;
+  end: Date;
+}
+
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 const VN_OFFSET_MS = 7 * 60 * MINUTE_MS;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -96,4 +109,71 @@ export function monthRangeVN(month: string): BusinessDateRange {
   }
 
   return dateRangeVN(start, next.toISOString().slice(0, 10));
+}
+
+export function dayBoundsVN(date: BusinessDate): BusinessDayBounds {
+  const midnightUtc = utcMidnight(date);
+  return {
+    start: new Date(midnightUtc - VN_OFFSET_MS),
+    end: new Date(midnightUtc + DAY_MS - 1 - VN_OFFSET_MS),
+  };
+}
+
+export function dateBoundsVN(
+  startDate: BusinessDate,
+  endDate: BusinessDate = startDate,
+): BusinessDateBounds {
+  const startMs = utcMidnight(startDate);
+  const endMs = utcMidnight(endDate);
+  if (endMs < startMs) {
+    throw new RangeError('Business date range must end on or after it starts');
+  }
+
+  return {
+    startDate,
+    endDate,
+    start: dayBoundsVN(startDate).start,
+    end: dayBoundsVN(endDate).end,
+  };
+}
+
+export function monthBoundsVN(
+  yearOrMonth: number | string,
+  month?: number,
+): BusinessDateBounds {
+  let y: number;
+  let m: number;
+
+  if (month !== undefined) {
+    y = Number(yearOrMonth);
+    m = Number(month);
+  } else if (typeof yearOrMonth === 'string') {
+    const match = MONTH_PATTERN.exec(yearOrMonth);
+    if (!match) {
+      throw new RangeError('Expected a business month in YYYY-MM format');
+    }
+    y = Number(match[1]);
+    m = Number(match[2]);
+  } else {
+    throw new RangeError('Expected (year, month) or a business month in YYYY-MM format');
+  }
+
+  if (!Number.isInteger(y) || y < 1 || y > 9999 || !Number.isInteger(m) || m < 1 || m > 12) {
+    throw new RangeError('Invalid business year or month');
+  }
+
+  const yyyy = String(y).padStart(4, '0');
+  const mm = String(m).padStart(2, '0');
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return dateBoundsVN(`${yyyy}-${mm}-01`, `${yyyy}-${mm}-${String(daysInMonth).padStart(2, '0')}`);
+}
+
+export function yearBoundsVN(year: number | string): BusinessDateBounds {
+  const y = typeof year === 'string' && !/^\d{4}$/.test(year) ? NaN : Number(year);
+  if (!Number.isInteger(y) || y < 1 || y > 9999) {
+    throw new RangeError('Expected a business year in YYYY format');
+  }
+
+  const yyyy = String(y).padStart(4, '0');
+  return dateBoundsVN(`${yyyy}-01-01`, `${yyyy}-12-31`);
 }

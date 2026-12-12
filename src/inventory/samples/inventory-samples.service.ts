@@ -5,6 +5,7 @@ import { SampleTransaction, SampleTransactionStatus, SampleTransactionType } fro
 import { SampleTransactionItem } from './sample-transaction-item.entity';
 import { InventoryService } from '../inventory.service';
 import { InventoryStock } from '../inventory-stock.entity';
+import { lockMastersInOrder, lockStocksInOrder, lockWarehousesInOrder } from '../inventory-lock.helper';
 
 @Injectable()
 export class InventorySamplesService {
@@ -17,6 +18,22 @@ export class InventorySamplesService {
         private stockRepo: Repository<InventoryStock>,
         private inventoryService: InventoryService
     ) {}
+
+    private assertPositiveQuantity(value: unknown): number {
+        if (
+            value === null ||
+            value === undefined ||
+            typeof value === 'boolean' ||
+            (typeof value === 'string' && value.trim() === '')
+        ) {
+            throw new BadRequestException('Số lượng sản phẩm phải là số dương lớn hơn 0');
+        }
+        const qty = Number(value);
+        if (!Number.isFinite(qty) || qty <= 0) {
+            throw new BadRequestException('Số lượng sản phẩm phải là số dương lớn hơn 0');
+        }
+        return qty;
+    }
 
     async createTransaction(data: {
         type: SampleTransactionType;
@@ -33,6 +50,9 @@ export class InventorySamplesService {
     }, options?: { manager: EntityManager; code: string }) {
         if (!data.items || data.items.length === 0) {
             throw new BadRequestException('Vui lòng chọn ít nhất 1 sản phẩm');
+        }
+        for (const item of data.items) {
+            this.assertPositiveQuantity(item?.quantity);
         }
 
         const prefix = data.type === SampleTransactionType.IMPORT ? 'NHM' : 'XHM';
@@ -88,6 +108,15 @@ export class InventorySamplesService {
             throw new BadRequestException('Chỉ có thể sửa phiếu ở trạng thái Nháp (DRAFT)');
         }
 
+        if (data.items) {
+            if (data.items.length === 0) {
+                throw new BadRequestException('Vui lòng chọn ít nhất 1 sản phẩm');
+            }
+            for (const item of data.items) {
+                this.assertPositiveQuantity(item?.quantity);
+            }
+        }
+
         if (data.type !== undefined) tx.type = data.type;
         if (data.reference_type !== undefined) tx.reference_type = data.reference_type;
         if (data.reference_id !== undefined) tx.reference_id = data.reference_id;
@@ -101,9 +130,6 @@ export class InventorySamplesService {
         await this.txRepo.save(tx);
 
         if (data.items) {
-            if (data.items.length === 0) {
-                throw new BadRequestException('Vui lòng chọn ít nhất 1 sản phẩm');
-            }
             // Remove old items
             await this.itemRepo.delete({ transaction_id: id });
             
@@ -112,7 +138,7 @@ export class InventorySamplesService {
                 const txItem = this.itemRepo.create({
                     transaction_id: tx.id,
                     product_id: item.product_id,
-                    quantity: item.quantity,
+                    quantity: Number(item.quantity),
                     note: item.note
                 });
                 await this.itemRepo.save(txItem);
@@ -138,13 +164,53 @@ export class InventorySamplesService {
     }
 
     async confirmTransaction(id: number, manager?: EntityManager) {
+        if (!manager && typeof this.txRepo?.manager?.transaction === 'function') {
+            return this.txRepo.manager.transaction((txManager) => this.confirmTransaction(id, txManager));
+        }
+
         const repo = manager?.getRepository(SampleTransaction) ?? this.txRepo;
+
+        if (manager) {
+            const lockedHeader = await repo.findOne({
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!lockedHeader) throw new BadRequestException('Phiếu không tồn tại');
+            if (lockedHeader.status !== SampleTransactionStatus.DRAFT) {
+                throw new BadRequestException('Phiếu đã được xử lý');
+            }
+        }
+
         const tx = await this.getTransaction(id, manager);
         if (!tx) throw new BadRequestException('Phiếu không tồn tại');
         if (tx.status !== SampleTransactionStatus.DRAFT) throw new BadRequestException('Phiếu đã được xử lý');
 
+        const sortedItems = [...(tx.items || [])].sort(
+            (a, b) => Number(a.product_id || 0) - Number(b.product_id || 0),
+        );
+        for (const item of sortedItems) {
+            this.assertPositiveQuantity(item?.quantity);
+        }
+
+        if (manager && sortedItems.length > 0) {
+            await lockWarehousesInOrder(['KHO_MAU'], manager);
+            const productIds = sortedItems.map((it) => Number(it.product_id));
+            await lockMastersInOrder(
+                productIds.map((productId) => ({ itemType: 'PRODUCT' as const, itemId: productId })),
+                manager,
+            );
+            await lockStocksInOrder(
+                productIds.map((productId) => ({
+                    warehouseCode: 'KHO_MAU',
+                    itemType: 'PRODUCT' as const,
+                    itemId: productId,
+                })),
+                manager,
+            );
+        }
+
         // Loop items and call adjustStock
-        for (const item of tx.items) {
+        for (const item of sortedItems) {
             await this.inventoryService.adjustStock(
                 tx.type,
                 'PRODUCT', // Samples are usually finished products
