@@ -60,7 +60,15 @@ export class SalesOwnerScopeService {
     return requested ?? actor?.id;
   }
 
-  private async isEnabled() {
+  async requireAll(actor: ScopeActor | null | undefined) {
+    if (await this.predicate(actor, 'owner')) throw new ForbiddenException();
+  }
+
+  async canViewFinancialAnalytics(actor: ScopeActor | null | undefined) {
+    return !(await this.isEnabled()) || hasPermission(actor, this.permissions, 'FINANCE', 'view');
+  }
+
+  async isEnabled() {
     const setting = (await this.system.getValue(CONFIG_KEY))?.trim().toLowerCase();
     return setting === 'true' || setting === '1';
   }

@@ -59,7 +59,7 @@ const FinancePage: React.FC = () => {
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>(0);
     const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
     const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
-    const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
+    const [summary, setSummary] = useState<{ income: number; expense: number; balance: number | null }>({ income: 0, expense: 0, balance: 0 });
 
     const [isAiScanModalOpen, setIsAiScanModalOpen] = useState(false);
     const [aiScanData, setAiScanData] = useState<any>(null);
@@ -908,7 +908,7 @@ const FinancePage: React.FC = () => {
                             />
                         </Card>
                     </Col>
-                    <Col flex={isMobile ? '160px' : 1}>
+                    {summary.balance !== null && <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #08979c 0%, #13c2c2 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(8,151,156,0.15)' }}>
                             <Statistic 
                                 title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Số Dư Quỹ TM</span>} 
@@ -918,7 +918,7 @@ const FinancePage: React.FC = () => {
                                 prefix={<BankOutlined />} 
                             />
                         </Card>
-                    </Col>
+                    </Col>}
                 </Row>
             </div>
 
@@ -1533,7 +1533,7 @@ const FinancePage: React.FC = () => {
                         children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
-                    ...(hasPerm('FINANCE') ? [
+                    ...(hasPerm('FINANCE') && summary.balance !== null ? [
                         {
                             key: 'LEDGER',
                             label: <span><BankOutlined /> Sổ quỹ</span>,
@@ -1573,7 +1573,9 @@ const FinancePage: React.FC = () => {
                                     onChanged={fetchData}
                                 />
                             )
-                        },
+                        }
+                    ] : []),
+                    ...(hasPerm('FINANCE') ? [
                         {
                             key: 'CASHFLOW',
                             label: <span><LineChartOutlined /> Dòng tiền</span>,

@@ -1,5 +1,6 @@
+import { SalesOwnerScopeService } from './sales-owner-scope.service';
 import { Perm } from '../auth/permissions.decorator';
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Req, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
@@ -16,11 +17,14 @@ export class DashboardController {
         @InjectRepository(InventoryStock) private stockRepo: Repository<InventoryStock>,
         @InjectRepository(GoodsReceipt) private receiptRepo: Repository<GoodsReceipt>,
         @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
     @Perm('DASHBOARD', 'view')
     @Get('stats')
-    async getStats() {
+    async getStats(@Req() req?: any) {
+        const scope = await this.ownerScope?.predicate(req?.user, 'order');
+        const owner = scope ? { assigned_to_id: scope.parameters.salesOwnerScopeActorId ?? -1 } : {};
         // 1. Sales Stats
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -29,17 +33,19 @@ export class DashboardController {
 
         const ordersToday = await this.orderRepo.count({
             where: {
+                ...owner,
                 order_date: Between(today, new Date(today.getTime() + 86400000))
             }
         });
 
-        const revenueMonth = await this.orderRepo.createQueryBuilder('order')
+        const revenueQuery = this.orderRepo.createQueryBuilder('order')
             .select('SUM(order.total_amount)', 'total')
             .where('order.order_date >= :start', { start: startOfMonth })
-            .andWhere('order.status != :cancelled', { cancelled: SalesOrderStatus.CANCELLED })
-            .getRawOne();
+            .andWhere('order.status != :cancelled', { cancelled: SalesOrderStatus.CANCELLED });
+        if (scope) revenueQuery.andWhere(scope.sql, scope.parameters);
+        const revenueMonth = await revenueQuery.getRawOne();
 
-        const packingOrders = await this.orderRepo.count({ where: { status: SalesOrderStatus.IN_PRODUCTION } });
+        const packingOrders = await this.orderRepo.count({ where: { ...owner, status: SalesOrderStatus.IN_PRODUCTION } });
 
         // 2. Inventory Stats
         const lowStockItems = await this.stockRepo.count({

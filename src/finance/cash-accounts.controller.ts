@@ -1,9 +1,11 @@
+import { SalesOwnerScopeService } from '../system/sales-owner-scope.service';
 import {
   Body,
   Controller,
   Delete,
   Get,
   Param,
+  Optional,
   Post,
   Put,
   Query,
@@ -25,7 +27,10 @@ import { CostVisible } from '../auth/cost-visibility';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({ modules: ['FINANCE'] })
 export class CashAccountsController {
-  constructor(private readonly service: CashAccountsService) {}
+  constructor(
+    private readonly service: CashAccountsService,
+    @Optional() private readonly ownerScope?: SalesOwnerScopeService,
+  ) {}
 
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
@@ -61,13 +66,15 @@ export class CashAccountsController {
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('ledger')
-  getLedger(
+  async getLedger(
     @Query('accountId') accountId?: string,
     @Query('month') month?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
     @Query('includeUnclassified') includeUnclassified?: string,
+    @Req() req?: any,
   ) {
+    await this.ownerScope?.requireAll(req?.user);
     return this.service.getLedger({
       accountId: accountId ? Number(accountId) : undefined,
       month,
@@ -87,7 +94,9 @@ export class CashAccountsController {
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
     @Query('includeUnclassified') includeUnclassified?: string,
+    @Req() req?: any,
   ) {
+    await this.ownerScope?.requireAll(req?.user);
     const { filename, csv } = await this.service.exportLedgerCsv({
       accountId: accountId ? Number(accountId) : undefined,
       month,
@@ -103,12 +112,14 @@ export class CashAccountsController {
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('unclassified')
-  getUnclassified(
+  async getUnclassified(
     @Query('type') type?: string,
     @Query('status') status?: string,
     @Query('month') month?: string,
     @Query('search') search?: string,
+    @Req() req?: any,
   ) {
+    await this.ownerScope?.requireAll(req?.user);
     return this.service.getUnclassifiedTransactions({
       type,
       status,
@@ -120,7 +131,8 @@ export class CashAccountsController {
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('allocation-logs')
-  getAllocationLogs(@Query('limit') limit?: string) {
+  async getAllocationLogs(@Query('limit') limit?: string, @Req() req?: any) {
+    await this.ownerScope?.requireAll(req?.user);
     return this.service.getAllocationLogs(limit ? Number(limit) : 50);
   }
 

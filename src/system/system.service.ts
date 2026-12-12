@@ -142,6 +142,20 @@ export class SystemService {
         return this.configRepo.save(config);
     }
 
+    async getSalesOwnerAssignmentAudit() {
+        const manager = this.configRepo.manager;
+        const results = await Promise.all([
+            manager.createQueryBuilder().from('customers', 'customer')
+                .select('COUNT(*)', 'total').where('customer.assigned_to_id IS NULL').getRawOne(),
+            manager.createQueryBuilder().from('sales_orders', 'salesOrder')
+                .select('COUNT(*)', 'total').where('"salesOrder".assigned_to_id IS NULL').getRawOne(),
+        ]);
+        return {
+            unassignedCustomers: Number(results[0]?.total ?? 0),
+            unassignedOrders: Number(results[1]?.total ?? 0),
+        };
+    }
+
     async getSetupChecklist() {
         const manager = this.configRepo.manager;
         const [name, address, hasProduct, hasMaterial, ...manual] = await Promise.all([

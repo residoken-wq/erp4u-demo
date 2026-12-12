@@ -1,9 +1,10 @@
+import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
@@ -45,6 +46,7 @@ export class FinanceService {
         @Optional() @InjectRepository(CustomerCredit) private readonly creditRepo?: Repository<CustomerCredit>,
         @Optional() @InjectRepository(ActivityLog) private readonly activityLogRepo?: Repository<ActivityLog>,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private salesReturnService?: SalesReturnService,
+        @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
     // ... (Giữ nguyên các hàm Category) ...
@@ -61,7 +63,70 @@ export class FinanceService {
         return t;
     }
 
-    async getAllTransactions(month?: string, type?: string, status?: string, accountId?: string) {
+    private async classifyTransactions(rows: Partial<Transaction>[], actorId: number, manager?: EntityManager) {
+        const refsByRow = rows.map(row => this.referenceCodes(row));
+        const allCodes = [...new Set(refsByRow.flat())];
+        const existing = new Map<string, number | null>();
+        // Keep each IN query within the database parameter limit.
+        for (let i = 0; i < allCodes.length; i += 1000) {
+            const orders = await (manager?.getRepository(SalesOrder) ?? this.orderRepo).find({
+                where: { order_code: In(allCodes.slice(i, i + 1000)) },
+                select: ['order_code', 'assigned_to_id'],
+            });
+            for (const order of orders) existing.set(order.order_code, order.assigned_to_id);
+        }
+
+        return rows.map((row, i) => {
+            const codes = refsByRow[i];
+            const type = normalizeReferenceType(row.reference_type);
+            const sales = /^(SALES(?:_|$)|CUSTOMER_CREDIT_OFFSET|GOODS_RETURN_NPL)/.test(type ?? '')
+                || codes.some(code => /^SO[-_]/i.test(code) || existing.has(code));
+            if (!sales) return 'full';
+            const allocations = row.allocations;
+            const validAllocations = allocations == null || (
+                Array.isArray(allocations) &&
+                allocations.every(split => typeof (split?.refCode ?? split?.poCode) === 'string'
+                    && (split.refCode ?? split.poCode).trim())
+            );
+            if (!validAllocations || !codes.length || codes.some(code => !existing.has(code))) return 'hidden';
+            if (codes.every(code => existing.get(code) === actorId)) return 'full';
+            return codes.some(code => existing.get(code) === actorId) ? 'partial' : 'hidden';
+        });
+    }
+
+    private async visibleTransactions(rows: Transaction[], actorId: number) {
+        const visibility = await this.classifyTransactions(rows, actorId);
+        return rows.filter((_, i) => visibility[i] === 'full');
+    }
+
+    async projectOrderTransactions(rows: Transaction[], orderCode: string, actorId: number) {
+        const visibility = await this.classifyTransactions(rows, actorId);
+        return rows.flatMap((row, i): Array<Record<string, unknown>> => {
+            const allocatedAmount = getOrderAllocatedAmount(row, orderCode);
+            if (visibility[i] === 'hidden') return [];
+            if (visibility[i] === 'partial') {
+                return [{
+                    ...toSafePortalPaymentDto({ ...row, description: undefined, amount: allocatedAmount }),
+                    reference_code: orderCode,
+                    reference_type: row.reference_type,
+                    allocated_amount: allocatedAmount,
+                }];
+            }
+            return [{ ...this.sanitizeTransaction(row), allocated_amount: allocatedAmount }];
+        });
+    }
+
+    private async assertTransactionVisible(row: Partial<Transaction> | null, actor?: ScopeActor | null, manager?: EntityManager) {
+        if (actor === undefined) return;
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        if (!scope) return;
+        const actorId = scope.parameters.salesOwnerScopeActorId;
+        if (!row || !actorId || (await this.classifyTransactions([row], actorId, manager))[0] !== 'full') {
+            throw new NotFoundException();
+        }
+    }
+
+    async getAllTransactions(month?: string, type?: string, status?: string, accountId?: string, actor?: ScopeActor | null) {
         let where: any = {};
         if (month) {
             const [y, m] = month.split('-');
@@ -78,18 +143,27 @@ export class FinanceService {
         if (accountId && accountId !== 'ALL') {
             where.cash_account_id = Number(accountId);
         }
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !actorId) return [];
         const rows = await this.transRepo.find({
             where,
             relations: ['category', 'cash_account'],
             order: { date: 'DESC', id: 'DESC' },
         });
-        return rows.map(row => this.sanitizeTransaction(row));
+        return (actorId ? await this.visibleTransactions(rows, actorId) : rows)
+            .map(row => this.sanitizeTransaction(row));
     }
 
     // --- MỚI: LẤY LỊCH SỬ GIAO DỊCH THEO MÃ THAM CHIẾU (PO/SO) ---
-    async getTransactionsByRef(refCode: string) {
+    async getTransactionsByRef(refCode: string, actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !actorId) return [];
         const rows = await this.transRepo.find({
-            where: { reference_code: refCode },
+            where: actorId
+                ? [{ reference_code: refCode }, { allocations: matchOrderAllocation([refCode]) }]
+                : { reference_code: refCode },
             relations: ['cash_account'],
             order: { date: 'DESC', created_at: 'DESC' }
         });
@@ -289,12 +363,12 @@ export class FinanceService {
         return this.accountingPeriodService?.resolveOpenAccountingDate(date, manager, { allowAutoAdjust: true });
     }
 
-    async createTransaction(data: any, manager?: EntityManager) {
+    async createTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
         }
         if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
-            return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx));
+            return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx, actor));
         }
 
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
@@ -343,6 +417,7 @@ export class FinanceService {
             await this.purchasingService.lockPaymentOrders(refs, manager);
         }
 
+        await this.assertTransactionVisible(data, actor, manager);
         const isCashFlow = isCashFlowTransaction(data);
         let payload: any;
         if (!isCashFlow) {
@@ -385,7 +460,7 @@ export class FinanceService {
     }
 
     // Payment Sales (Thu tiền)
-    async createPayment(data: any) {
+    async createPayment(data: any, actor?: ScopeActor | null) {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
             const txDate = normalizeDateOnly(data.date);
@@ -415,6 +490,7 @@ export class FinanceService {
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
             });
             await this.assertSalesReceiptParent(trans, manager);
+            await this.assertTransactionVisible(trans, actor, manager);
             const savedTrans = await repo.save(trans);
 
             // Sync SO Payment Status
@@ -723,13 +799,14 @@ export class FinanceService {
         return purchase;
     }
 
-    async deleteTransaction(id: number) {
-        return this.transRepo.manager.transaction(manager => this.removeTransaction(id, manager));
+    async deleteTransaction(id: number, actor?: ScopeActor | null) {
+        return this.transRepo.manager.transaction(manager => this.removeTransaction(id, manager, actor));
     }
 
-    private async removeTransaction(id: number, manager: EntityManager) {
+    private async removeTransaction(id: number, manager: EntityManager, actor?: ScopeActor | null) {
         const transactions = manager.getRepository(Transaction);
         const locked = await this.lockWritableTransaction(id, manager);
+        await this.assertTransactionVisible(locked?.row ?? null, actor, manager);
         if (locked) {
             const trans = locked.row;
             if (trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
@@ -885,14 +962,16 @@ export class FinanceService {
         );
     }
 
-    async updateTransaction(id: number, data: any) {
-        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager));
+    async updateTransaction(id: number, data: any, actor?: ScopeActor | null) {
+        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager, actor));
     }
 
-    private async updateTransactionFields(id: number, data: any, manager: EntityManager) {
+    private async updateTransactionFields(id: number, data: any, manager: EntityManager, actor?: ScopeActor | null) {
         const transactions = manager.getRepository(Transaction);
         const trans = (await this.lockWritableTransaction(id, manager, data))?.row;
+        await this.assertTransactionVisible(trans ?? null, actor, manager);
         if (!trans) return trans;
+        await this.assertTransactionVisible({ ...trans, ...data }, actor, manager);
         const metadataOnly = this.isMetadataOnly(data);
 
         const isPurchaseExpense =
@@ -949,7 +1028,7 @@ export class FinanceService {
         return this.sanitizeTransaction(updated);
     }
 
-    async getFinancialReport(month?: string, year?: string) {
+    async getFinancialReport(month?: string, year?: string, actor?: ScopeActor | null) {
         let where: any = { is_accounting: true };
 
         if (month) {
@@ -963,7 +1042,10 @@ export class FinanceService {
             where.date = Between(start.toISOString().split('T')[0], end.toISOString().split('T')[0]);
         }
 
-        const transactions = await this.transRepo.find({ where, order: { date: 'ASC' } });
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        const rows = scope && !actorId ? [] : await this.transRepo.find({ where, order: { date: 'ASC' } });
+        const transactions = actorId ? await this.visibleTransactions(rows, actorId) : rows;
 
         const income = transactions.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
         const expense = transactions.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
@@ -974,19 +1056,25 @@ export class FinanceService {
         };
     }
 
-    async getSummary() {
+    async getSummary(actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
         const [all, initialBalance] = await Promise.all([
-            this.transRepo.find({ where: { status: 'COMPLETED' } }),
-            getActiveCashAccountsInitialBalance(this.cashAccountsService),
+            scope && !actorId ? [] : this.transRepo.find({ where: { status: 'COMPLETED' } }),
+            scope ? 0 : getActiveCashAccountsInitialBalance(this.cashAccountsService),
         ]);
-        const cashFlowTxs = all.filter(t => isCashFlowTransaction(t));
+        const visible = actorId ? await this.visibleTransactions(all, actorId) : all;
+        const cashFlowTxs = visible.filter(t => isCashFlowTransaction(t));
         const income = cashFlowTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
         const expense = cashFlowTxs.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
-        return { income, expense, balance: initialBalance + income - expense };
+        return { income, expense, balance: scope ? null : initialBalance + income - expense };
     }
 
     // --- PHÂN TÍCH LỢI NHUẬN SO (NÂNG CẤP: trả thêm chi tiết transactions) ---
-    async getSOProfitList(month?: string) {
+    async getSOProfitList(month?: string, actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !actorId) return [];
         let whereCondition: any = { status: Not(In([SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED])) };
         if (month) {
             const [y, m] = month.split('-');
@@ -997,7 +1085,7 @@ export class FinanceService {
 
         // Lấy danh sách SO (bỏ QUOTATION, CANCELLED) - load relation customer để fallback tên
         const sos = await this.orderRepo.find({
-            where: whereCondition,
+            where: { ...whereCondition, ...(actorId ? { assigned_to_id: actorId } : {}) },
             relations: ['customer', 'items', 'items.product'],
             order: { order_date: 'DESC' }
         });
@@ -1018,6 +1106,8 @@ export class FinanceService {
                 ? await this.salesReturnService.getOrderReturnFinancialSummaryMap(sos.map(s => s.id))
                 : new Map();
 
+        const visibility = actorId ? await this.classifyTransactions(transactions, actorId) : [];
+        const accessByTransaction = new Map(transactions.map((row, i) => [row, visibility[i] ?? 'full']));
         const results = sos.map(so => {
             let grossExpense = 0;
             let reversedCogsFromTx = 0;
@@ -1029,6 +1119,7 @@ export class FinanceService {
             const relatedTransactions: any[] = [];
 
             for (const t of transactions) {
+                if (accessByTransaction.get(t) === 'hidden') continue;
                 // Tính thu/chi cho SO này qua hàm dùng chung
                 const allocatedAmount = getOrderAllocatedAmount(t, so.order_code);
 
@@ -1065,6 +1156,17 @@ export class FinanceService {
                     else if (catName.includes('vận chuyển') || catName.includes('logistic')) expenseGroup = 'LOGISTIC';
 
                     // Collect chi tiết transaction
+                    if (accessByTransaction.get(t) === 'partial') {
+                        relatedTransactions.push({
+                            ...toSafePortalPaymentDto({ ...t, description: undefined, amount: allocatedAmount }),
+                            reference_code: so.order_code,
+                            allocated_amount: isReturnRefund ? -allocatedAmount : allocatedAmount,
+                            is_refund: isReturnRefund,
+                            expense_group: 'OTHER',
+                        });
+                        continue;
+                    }
+
                     relatedTransactions.push({
                         id: t.id,
                         date: t.date,
@@ -1389,7 +1491,7 @@ export class FinanceService {
     /**
      * Duyệt phiếu chi (Chuyển trạng thái từ DRAFT sang COMPLETED)
      */
-    async approveTransaction(id: number, data: TransactionApproval) {
+    async approveTransaction(id: number, data: TransactionApproval, actor?: ScopeActor | null) {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
             const precheck = await repo.findOne({ where: { id } });
@@ -1401,6 +1503,7 @@ export class FinanceService {
             ) {
                 const lockedCompleted = await lockFinanceRow(repo, { id });
                 if (lockedCompleted?.status === 'COMPLETED' && !lockedCompleted.is_accounting) {
+                    await this.assertTransactionVisible(lockedCompleted, actor, manager);
                     const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });
                     return {
                         success: true,
@@ -1412,6 +1515,7 @@ export class FinanceService {
 
             const locked = await this.lockWritableTransaction(id, manager, undefined, data.date ?? null);
             const trans = locked?.row;
+            await this.assertTransactionVisible(trans ?? null, actor, manager);
             if (!trans) {
                 return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
             }
@@ -1580,7 +1684,7 @@ export class FinanceService {
     // FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BẰNG BÚT TOÁN BÙ
     // =========================================================================
 
-    async getCustomerCreditSummary(customerId: number, orderCode?: string) {
+    async getCustomerCreditSummary(customerId: number, orderCode?: string, actor?: ScopeActor | null) {
         if (!this.customerRepo || !this.creditRepo) {
             throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
         }
@@ -1588,10 +1692,25 @@ export class FinanceService {
         if (!customer) {
             throw new NotFoundException(`Không tìm thấy khách hàng #${customerId}`);
         }
-        const credits = await this.creditRepo.find({
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const rows = await this.creditRepo.find({
             where: { customer_id: customer.id },
             order: { created_at: 'DESC', id: 'DESC' },
         });
+        let credits = rows;
+        if (scope) {
+            const owned = await this.orderRepo.find({
+                where: { customer_id: customer.id, assigned_to_id: scope.parameters.salesOwnerScopeActorId ?? -1 },
+                select: ['id', 'order_code'],
+            });
+            const ids = new Set(owned.map(order => order.id));
+            const codes = new Set(owned.map(order => order.order_code));
+            if (orderCode && !codes.has(orderCode)) throw new NotFoundException();
+            credits = rows.filter(credit =>
+                (credit.sales_order_id == null || ids.has(credit.sales_order_id)) &&
+                (credit.sales_order_id != null || !credit.reference_code || codes.has(credit.reference_code)),
+            );
+        }
         const reversedByMap = new Map<number, CustomerCredit>();
         for (const c of credits) {
             if (c.reversed_credit_id) {

@@ -1,3 +1,4 @@
+import SalesOwnerScopeSettingsTab from '../components/settings/SalesOwnerScopeSettingsTab';
 import { useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { 
@@ -39,10 +40,10 @@ const { Title, Text, Paragraph } = Typography;
 const SystemSettingsPage: React.FC = () => {
     const { search } = useLocation();
     const requestedTab = new URLSearchParams(search).get('tab');
-    const [activeTab, setActiveTab] = useState(requestedTab === 'email' ? 'email' : 'company');
+    const [activeTab, setActiveTab] = useState(requestedTab === 'email' || requestedTab === 'sales-owner-scope' ? requestedTab : 'company');
 
     useEffect(() => {
-        if (requestedTab === 'email' || requestedTab === 'company') setActiveTab(requestedTab);
+        if (requestedTab === 'email' || requestedTab === 'company' || requestedTab === 'sales-owner-scope') setActiveTab(requestedTab);
     }, [requestedTab]);
     const canUpdateSystem = usePermission('SYSTEM', 'update');
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
@@ -161,6 +162,11 @@ const SystemSettingsPage: React.FC = () => {
                     style={{ minHeight: 650 }}
                     tabBarStyle={{ width: 260, background: '#fafafa', borderRight: '1px solid #f0f0f0', padding: '12px 0' }}
                     items={[
+                        ...(canUpdateSystem ? [{
+                            key: 'sales-owner-scope',
+                            label: 'Phạm vi người phụ trách',
+                            children: <div style={{ padding: '24px 32px' }}><SalesOwnerScopeSettingsTab /></div>,
+                        }] : []),
                         {
                             key: 'company',
                             label: (
