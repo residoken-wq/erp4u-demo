@@ -1,3 +1,5 @@
+import usePendingActions from '../../hooks/usePendingActions';
+import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
 import usePermission from '../../hooks/usePermission';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, Statistic, Row, Col, Divider, Modal, Form, InputNumber, Radio, Input, message, DatePicker, Tag, Space, Tooltip, Popconfirm, Dropdown, Alert } from 'antd';
@@ -55,6 +57,9 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [creditNote, setCreditNote] = useState('');
     const [creditRequestKey, setCreditRequestKey] = useState('');
     const [submittingCredit, setSubmittingCredit] = useState(false);
+    const { pending, start, finish } = usePendingActions<number | 'new'>();
+    const paymentKey = editingPayment?.id ?? 'new';
+    const paymentAction = pending.get(paymentKey);
     const [reversingTx, setReversingTx] = useState<any>(null);
     const [reverseDate, setReverseDate] = useState(dayjs());
     const [reverseReason, setReverseReason] = useState('');
@@ -174,6 +179,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             finalNote += ` | Số dư: ${overpayment.toLocaleString()}đ - ${overpaymentAction === 'REFUND' ? 'Hoàn tiền' : 'Tạo Credit cho KH'}`;
         }
 
+        if (!start(paymentKey, targetStatus)) return;
         try {
             if (editingPayment) {
                 // 1. Cập nhật thanh toán nháp hiện có
@@ -246,6 +252,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             onSuccess(); // Báo cho parent reload nếu cần
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi lưu thanh toán');
+        } finally {
+            finish(paymentKey);
         }
     };
 
@@ -316,7 +324,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     };
 
     const handleConfirmPayment = async (transactionId: number) => {
-        if (!canUpdate) return;
+        if (!canUpdate || !start(transactionId, 'approve')) return;
         try {
             await api.put(`/finance/transactions/${transactionId}/approve`, {});
             message.success('Đã xác nhận thu tiền thành công!');
@@ -325,11 +333,13 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             onSuccess();
         } catch (error: any) {
             message.error(error.response?.data?.message || 'Lỗi khi xác nhận thanh toán!');
+        } finally {
+            finish(transactionId);
         }
     };
 
     const handleDeleteDraft = async (id: number) => {
-        if (!canDelete) return;
+        if (!canDelete || !start(id, 'delete')) return;
         try {
             await api.delete(`/finance/transactions/${id}`);
             message.success('Đã xóa đợt thanh toán nháp thành công!');
@@ -342,6 +352,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             onSuccess();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi khi xóa đợt thanh toán');
+        } finally {
+            finish(id);
         }
     };
 
@@ -663,20 +675,27 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                                 <Button size="small" icon={<QrcodeOutlined />} onClick={() => showQR(r)} />
                                             </Tooltip>
                                             {canUpdate && !isCompleted && <Tooltip title="Sửa thanh toán nháp">
-                                                <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEdit(r)} />
+                                                <Button size="small" icon={<EditOutlined />} disabled={pending.has(r.id)} onClick={() => handleOpenEdit(r)} />
                                             </Tooltip>}
                                             {canUpdate && <Tooltip title="Xác nhận đã thu">
-                                                <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => handleConfirmPayment(r.id)} />
+                                                <Popconfirm
+                                                    title={`Duyệt phiếu thu ${paymentVoucherNumber(r.id, 'INCOME')} với số tiền ${Number(r.amount).toLocaleString("vi-VN")} ₫?`}
+                                                    onConfirm={() => handleConfirmPayment(r.id)}
+                                                    disabled={pending.has(r.id)}
+                                                >
+                                                    <Button size="small" type="primary" icon={<CheckCircleOutlined />} loading={pending.get(r.id) === 'approve'} disabled={pending.has(r.id)} />
+                                                </Popconfirm>
                                             </Tooltip>}
                                             {canDelete && <Tooltip title="Xóa nháp">
                                                 <Popconfirm
-                                                    title="Xóa đợt thanh toán nháp này?"
+                                                    title={`Xóa phiếu thu nháp ${paymentVoucherNumber(r.id, 'INCOME')} với số tiền ${Number(r.amount).toLocaleString("vi-VN")} ₫?`}
+                                                    disabled={pending.has(r.id)}
                                                     onConfirm={() => handleDeleteDraft(r.id)}
                                                     okText="Xóa"
                                                     cancelText="Hủy"
                                                     okButtonProps={{ danger: true }}
                                                 >
-                                                    <Button size="small" danger icon={<DeleteOutlined />} />
+                                                    <Button size="small" danger icon={<DeleteOutlined />} loading={pending.get(r.id) === 'delete'} disabled={pending.has(r.id)} />
                                                 </Popconfirm>
                                             </Tooltip>}
                                         </>
@@ -716,18 +735,19 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
             <Modal 
                 title={editingPayment ? `Chỉnh Sửa Đợt Thanh Toán Nháp (#${editingPayment.id})` : "Thêm Đợt Thanh Toán"} 
                 open={isModalOpen && (editingPayment ? canUpdate : canCreate)}
-                onCancel={() => { setIsModalOpen(false); setEditingPayment(null); }}
+                onCancel={() => { if (!paymentAction) { setIsModalOpen(false); setEditingPayment(null); } }}
                 footer={[
                     canDelete && editingPayment && (
                         <Popconfirm
                             key="delete"
-                            title="Xóa đợt thanh toán nháp này?"
+                            title={`Xóa phiếu thu nháp ${paymentVoucherNumber(editingPayment.id, 'INCOME')} với số tiền ${Number(editingPayment.amount).toLocaleString("vi-VN")} ₫?`}
+                            disabled={!!paymentAction}
                             onConfirm={() => handleDeleteDraft(editingPayment.id)}
                             okText="Xóa"
                             cancelText="Hủy"
                             okButtonProps={{ danger: true }}
                         >
-                            <Button danger type="text" icon={<DeleteOutlined />} style={{ float: 'left' }}>
+                            <Button danger type="text" icon={<DeleteOutlined />} loading={paymentAction === 'delete'} disabled={!!paymentAction} style={{ float: 'left' }}>
                                 Xóa Nháp
                             </Button>
                         </Popconfirm>
@@ -755,13 +775,13 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             In Mẫu ĐNTT
                         </Button>
                     </Dropdown>,
-                    <Button key="cancel" onClick={() => { setIsModalOpen(false); setEditingPayment(null); }}>
+                    <Button key="cancel" disabled={!!paymentAction} onClick={() => { setIsModalOpen(false); setEditingPayment(null); }}>
                         Hủy
                     </Button>,
-                    <Button key="draft" type="default" onClick={() => handlePayment('DRAFT')} style={{ borderColor: '#faad14', color: '#faad14' }}>
+                    <Button key="draft" type="default" loading={paymentAction === 'DRAFT'} disabled={!!paymentAction} onClick={() => handlePayment('DRAFT')} style={{ borderColor: '#faad14', color: '#faad14' }}>
                         {editingPayment ? 'Lưu Nháp' : 'Tạo Nháp (Lấy QR)'}
                     </Button>,
-                    <Button key="submit" type="primary" disabled={!editingPayment && amount > remainingAmount && overpaymentAction === 'CREDIT' && !canCreateCredit} onClick={() => handlePayment('COMPLETED')}>
+                    <Button key="submit" type="primary" loading={paymentAction === 'COMPLETED'} disabled={!!paymentAction || (!editingPayment && amount > remainingAmount && overpaymentAction === 'CREDIT' && !canCreateCredit)} onClick={() => handlePayment('COMPLETED')}>
                         {editingPayment ? 'Xác Nhận Đã Thu' : 'Lưu Đã Thu Tiền'}
                     </Button>
                 ]}
