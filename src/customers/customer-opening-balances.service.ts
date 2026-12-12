@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { clientRequestFingerprint } from '../common/utils/client-request-id.util';
-import { todayVN } from '../common/business-date';
+import { todayVN, toBusinessDate } from '../common/business-date';
 import { AccountingPeriodService, normalizeDateOnly } from '../finance/accounting-periods.service';
 import { lockFinanceRow } from '../finance/finance-locks';
 import { GroupPermission } from '../users/entities/group-permission.entity';
@@ -41,7 +41,7 @@ export interface OpeningWriteOptions {
 
 export interface CustomerLedgerRow {
   date: string;
-  kind: 'OPENING' | 'ORDER' | 'RECEIPT' | 'REFUND';
+  kind: 'OPENING' | 'ORDER' | 'RETURN' | 'RECEIPT' | 'REFUND' | 'CREDIT_OFFSET' | 'CREDIT_OFFSET_REVERSAL' | 'RETURN_CREDIT';
   ref_code: string;
   description: string;
   debit: number;
@@ -53,6 +53,16 @@ const MAX_AMOUNT = 1e13;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const round2 = (n: number) => Math.round(Number(n || 0) * 100) / 100;
 const EXCLUDED_ORDER_STATUSES = ['CANCELLED', 'QUOTATION'];
+
+type LedgerComponent = 'total' | 'returned' | 'paid' | 'directRefund' | 'settledRefund' | 'issuedCredit';
+type LedgerChange = { code: string; component: LedgerComponent; amount: number };
+
+function outstanding(state: Record<LedgerComponent, number>): number {
+  const netAmount = Math.max(0, state.total - state.returned);
+  const refund = Math.max(state.directRefund, state.settledRefund);
+  const paid = Math.max(0, state.paid - refund - state.issuedCredit);
+  return round2(Math.max(0, netAmount - paid));
+}
 
 function toDateOnly(value: any): string {
   if (!value) return '';
@@ -102,7 +112,7 @@ export class CustomerOpeningBalancesService {
       throw new BadRequestException('Số dư đầu kỳ chỉ được tối đa 2 chữ số thập phân');
     }
     const asOf = String(input?.as_of_date || '').trim();
-    if (!DATE_RE.test(asOf) || Number.isNaN(new Date(`${asOf}T00:00:00Z`).getTime())) {
+    if (!DATE_RE.test(asOf)) {
       throw new BadRequestException('Ngày chuyển đổi không hợp lệ (định dạng YYYY-MM-DD)');
     }
     normalizeDateOnly(asOf);
@@ -277,58 +287,111 @@ export class CustomerOpeningBalancesService {
     const fromDate = from && DATE_RE.test(from) ? from : null;
     const toDate = to && DATE_RE.test(to) ? to : null;
 
-    const entries: Array<Omit<CustomerLedgerRow, 'balance'> & { order: number; id: number }> = [];
+    const entries: Array<Omit<CustomerLedgerRow, 'debit' | 'credit' | 'balance'> & {
+      order: number; id: number; changes: LedgerChange[];
+    }> = [];
     const opening = await manager.getRepository(CustomerOpeningBalance).findOne({
       where: { customer_id: customer.id },
     });
-    const codes: string[] = [];
     if (opening) {
-      codes.push(opening.code);
       entries.push({
         date: toDateOnly(opening.as_of_date),
         kind: 'OPENING',
         ref_code: opening.code,
         description: `Công nợ đầu kỳ chuyển đổi${opening.document ? ` (${opening.document})` : ''}`,
-        debit: round2(Number(opening.amount)),
-        credit: 0,
+        changes: [{ code: opening.code, component: 'total', amount: Number(opening.amount) }],
         order: 0,
         id: opening.id,
       });
     }
 
-    const orders: any[] = await manager.getRepository('SalesOrder').find({
+    const orders = (await manager.getRepository<any>('SalesOrder').find({
       where: { customer_id: customer.id },
-      select: ['id', 'order_code', 'order_date', 'total_amount', 'status'] as any,
-    });
+      select: ['id', 'order_code', 'order_date', 'total_amount', 'status'],
+    })).filter(o => !EXCLUDED_ORDER_STATUSES.includes(String(o.status)) && o.order_code);
+    const orderCodes = new Map<number, string>(orders.map(o => [o.id, o.order_code]));
     for (const o of orders) {
-      if (EXCLUDED_ORDER_STATUSES.includes(String(o.status)) || !o.order_code) continue;
-      codes.push(o.order_code);
       entries.push({
         date: toDateOnly(o.order_date),
         kind: 'ORDER',
         ref_code: o.order_code,
         description: `Đơn bán ${o.order_code}`,
-        debit: round2(Number(o.total_amount || 0)),
-        credit: 0,
+        changes: [{ code: o.order_code, component: 'total', amount: Number(o.total_amount || 0) }],
         order: 1,
         id: Number(o.id),
       });
     }
 
-    if (codes.length > 0) {
-      const payments = await findOrderPayments(manager.getRepository('Transaction') as any, codes);
-      for (const p of payments) {
-        const amount = round2(codes.reduce((sum, c) => sum + getOrderAllocatedAmount(p, c), 0));
+    if (orders.length > 0) {
+      const sales_order_id = In([...orderCodes.keys()]);
+      const [returns, settlements] = await Promise.all([
+        manager.getRepository<any>('SalesReturn').find({
+          where: { sales_order_id, status: In(['RECEIVED', 'COMPLETED']) },
+        }),
+        manager.getRepository<any>('SalesReturnSettlement').find({
+          where: { sales_order_id, status: 'SETTLED', settlement_type: In(['REFUND', 'CREDIT']) },
+        }),
+      ]);
+      const returnCodes = new Map(returns.map(r => [r.id, String(r.return_code)]));
+      for (const r of returns) {
+        const amount = Number(r.total_received_amount || 0);
         if (!(amount > 0)) continue;
-        const refund = isOrderRefundTransaction(p);
+        entries.push({
+          date: toBusinessDate(r.received_at ?? r.completed_at ?? r.created_at),
+          kind: 'RETURN',
+          ref_code: r.return_code,
+          description: `Trả hàng ${r.return_code}`,
+          changes: [{ code: orderCodes.get(r.sales_order_id)!, component: 'returned', amount }],
+          order: 2,
+          id: r.id,
+        });
+      }
+      for (const s of settlements) {
+        const credit = s.settlement_type === 'CREDIT';
+        entries.push({
+          date: toBusinessDate(s.settled_at ?? s.created_at),
+          kind: credit ? 'RETURN_CREDIT' : 'REFUND',
+          ref_code: returnCodes.get(s.sales_return_id) ?? orderCodes.get(s.sales_order_id)!,
+          description: credit ? 'Chuyển tiền trả hàng thành Credit' : 'Quyết toán hoàn tiền trả hàng',
+          changes: [{
+            code: orderCodes.get(s.sales_order_id)!,
+            component: credit ? 'issuedCredit' : 'settledRefund',
+            amount: Number(s.amount || 0),
+          }],
+          order: 4,
+          id: s.id,
+        });
+      }
+    }
+
+    const codes = [...orderCodes.values(), ...(opening ? [opening.code] : [])];
+    if (codes.length > 0) {
+      const payments = await findOrderPayments(manager.getRepository<any>('Transaction'), codes, true);
+      for (const p of payments) {
+        if (p.reference_type === 'SALES_RETURN_COGS_REVERSAL') continue;
+        const returnRefund = p.type === 'EXPENSE' && p.reference_type === 'SALES_RETURN_REFUND';
+        const refund = returnRefund || isOrderRefundTransaction(p);
+        const reversal = p.reference_type === 'CUSTOMER_CREDIT_OFFSET_REVERSAL';
+        const offset = p.reference_type === 'CUSTOMER_CREDIT_OFFSET';
+        const changes: LedgerChange[] = [];
+        for (const code of codes) {
+          const amount = getOrderAllocatedAmount(p, code);
+          if (!amount) continue;
+          changes.push({
+            code,
+            component: returnRefund ? 'directRefund' : 'paid',
+            amount: refund && !returnRefund ? -amount : amount,
+          });
+        }
+        if (!changes.length) continue;
+        const kind = reversal ? 'CREDIT_OFFSET_REVERSAL' : offset ? 'CREDIT_OFFSET' : refund ? 'REFUND' : 'RECEIPT';
         entries.push({
           date: toDateOnly(p.date),
-          kind: refund ? 'REFUND' : 'RECEIPT',
+          kind,
           ref_code: String(p.reference_code || ''),
           description: p.description || (refund ? 'Hoàn tiền khách' : 'Phiếu thu'),
-          debit: refund ? amount : 0,
-          credit: refund ? 0 : amount,
-          order: 2,
+          changes,
+          order: 3,
           id: Number(p.id),
         });
       }
@@ -341,23 +404,41 @@ export class CustomerOpeningBalancesService {
     let totalDebit = 0;
     let totalCredit = 0;
     const rows: CustomerLedgerRow[] = [];
+    const balances = new Map<string, Record<LedgerComponent, number>>();
     for (const e of entries) {
+      if (toDate && e.date > toDate) break;
+      let debit = 0;
+      let credit = 0;
+      for (const change of e.changes) {
+        const state = balances.get(change.code) ?? {
+          total: 0, returned: 0, paid: 0, directRefund: 0, settledRefund: 0, issuedCredit: 0,
+        };
+        const before = outstanding(state);
+        state[change.component] = round2(state[change.component] + change.amount);
+        const movement = round2(outstanding(state) - before);
+        debit += Math.max(0, movement);
+        credit += Math.max(0, -movement);
+        balances.set(change.code, state);
+      }
+      debit = round2(debit);
+      credit = round2(credit);
+      // Khoản hoàn đã ghi bằng giao dịch tiền chỉ xuất hiện một lần trong sổ.
+      if (e.changes[0].component === 'settledRefund' && !debit && !credit) continue;
       if (fromDate && e.date < fromDate) {
-        openingBalance = round2(openingBalance + e.debit - e.credit);
+        openingBalance = round2(openingBalance + debit - credit);
         running = openingBalance;
         continue;
       }
-      if (toDate && e.date > toDate) continue;
-      running = round2(running + e.debit - e.credit);
-      totalDebit = round2(totalDebit + e.debit);
-      totalCredit = round2(totalCredit + e.credit);
+      running = round2(running + debit - credit);
+      totalDebit = round2(totalDebit + debit);
+      totalCredit = round2(totalCredit + credit);
       rows.push({
         date: e.date,
         kind: e.kind,
         ref_code: e.ref_code,
         description: e.description,
-        debit: e.debit,
-        credit: e.credit,
+        debit,
+        credit,
         balance: running,
       });
     }

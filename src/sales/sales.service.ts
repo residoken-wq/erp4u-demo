@@ -3997,10 +3997,11 @@ export class SalesService {
 
             // Công nợ đầu kỳ chuyển đổi: tuổi nợ tính từ ngày chuyển đổi
             const openingOutstanding = await loadCustomerOpeningOutstanding(this.orderRepo?.manager);
+            const today = Date.parse(todayVN(now));
             for (const ob of openingOutstanding.values()) {
                 if (!(ob.remaining_amount > 0)) continue;
-                const asOf = new Date(`${ob.as_of_date}T00:00:00`);
-                const daysPast = Math.max(0, Math.floor((now.getTime() - asOf.getTime()) / (1000 * 60 * 60 * 24)));
+                const asOf = new Date(ob.as_of_date);
+                const daysPast = Math.max(0, (today - asOf.getTime()) / 86_400_000);
                 arData.push({
                     orderCode: ob.code,
                     customerName: ob.customer_name || 'Khách hàng',

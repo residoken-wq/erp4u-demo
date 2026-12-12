@@ -28,7 +28,7 @@ export interface CustomerOpeningBalanceRow {
 
 interface LedgerRow {
     date: string;
-    kind: 'OPENING' | 'ORDER' | 'RECEIPT' | 'REFUND';
+    kind: 'OPENING' | 'ORDER' | 'RETURN' | 'RECEIPT' | 'REFUND' | 'CREDIT_OFFSET' | 'CREDIT_OFFSET_REVERSAL' | 'RETURN_CREDIT';
     ref_code: string;
     description: string;
     debit: number;
@@ -60,8 +60,12 @@ const newRequestKey = () => `ob-${Date.now()}-${Math.random().toString(36).slice
 const KIND_LABEL: Record<LedgerRow['kind'], { text: string; color: string }> = {
     OPENING: { text: 'Đầu kỳ', color: 'purple' },
     ORDER: { text: 'Đơn bán', color: 'blue' },
+    RETURN: { text: 'Trả hàng', color: 'cyan' },
     RECEIPT: { text: 'Phiếu thu', color: 'green' },
     REFUND: { text: 'Hoàn tiền', color: 'orange' },
+    CREDIT_OFFSET: { text: 'Cấn trừ Credit', color: 'green' },
+    CREDIT_OFFSET_REVERSAL: { text: 'Đảo cấn trừ', color: 'orange' },
+    RETURN_CREDIT: { text: 'Credit trả hàng', color: 'orange' },
 };
 
 const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, canCreate, canUpdate, canDelete, onChanged }) => {

@@ -24,6 +24,8 @@ function createHarness() {
     transactions: [] as any[],
     periods: [] as any[],
     orders: [] as any[],
+    returns: [] as any[],
+    settlements: [] as any[],
     requests: [] as any[],
     permissions: [{ group_id: 1, module_code: 'FINANCE', can_create: true, can_update: true }],
   };
@@ -79,6 +81,8 @@ function createHarness() {
     Transaction: makeRepo(store.transactions),
     AccountingPeriod: makeRepo(store.periods),
     SalesOrder: makeRepo(store.orders),
+    SalesReturn: makeRepo(store.returns),
+    SalesReturnSettlement: makeRepo(store.settlements),
     GroupPermission: makeRepo(store.permissions),
     CustomerOpeningRequest: makeRepo(store.requests),
   };
@@ -131,6 +135,7 @@ describe('CustomerOpeningBalancesService (công nợ đầu kỳ khách hàng)',
     await expect(service.upsert(1, { amount: -5, as_of_date: '2026-11-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.upsert(1, { amount: 1.234, as_of_date: '2026-11-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.upsert(1, { amount: 100, as_of_date: '30/11/2026' }, writer)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.upsert(1, { amount: 100, as_of_date: '2026-02-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.upsert(1, { amount: 100, as_of_date: '2999-01-01' }, writer)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.upsert(1, { amount: 100.5, as_of_date: today() }, writer)).resolves.toBeTruthy();
   });
@@ -210,6 +215,46 @@ describe('CustomerOpeningBalancesService (công nợ đầu kỳ khách hàng)',
     expect(ranged.opening_balance).toBe(8000000);
     expect(ranged.rows).toHaveLength(2);
     expect(ranged.closing_balance).toBe(5000000);
+  });
+
+  it('ghi giảm nợ vào ngày nhận trả hàng và đối chiếu khoản hoàn khi tính phải thu từng đơn', async () => {
+    const { store, service } = createHarness();
+    await service.upsert(1, { amount: 500, as_of_date: '2026-11-30' }, writer);
+    store.orders.push({ id: 11, customer_id: 1, order_code: 'SO-TEST-01', order_date: '2026-12-01', total_amount: 1000 });
+    store.returns.push(
+      { id: 1, sales_order_id: 11, status: 'RECEIVED', return_code: 'RT-TEST-01', received_at: new Date('2026-12-02T18:00:00Z'), total_received_amount: 400 },
+      { id: 2, sales_order_id: 11, status: 'APPROVED', return_code: 'RT-TEST-02', total_received_amount: 500 },
+    );
+    expect((await service.getLedger(1, undefined, '2026-12-02')).closing_balance).toBe(1500);
+    const returned = await service.getLedger(1);
+    expect(returned.rows.at(-1)).toMatchObject({ date: '2026-12-03', kind: 'RETURN', credit: 400, balance: 1100 });
+
+    store.transactions.push(
+      { id: 21, type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-TEST-01', amount: 650, date: '2026-12-04' },
+      { id: 22, type: 'EXPENSE', reference_type: 'SALES_RETURN_REFUND', status: 'COMPLETED', reference_code: 'SO-TEST-01', amount: 50, date: '2026-12-05' },
+    );
+    store.settlements.push({
+      id: 1, sales_order_id: 11, sales_return_id: 1, settlement_type: 'REFUND', status: 'SETTLED',
+      amount: 50, settled_at: new Date('2026-12-05T02:00:00Z'),
+    });
+    const refunded = await service.getLedger(1);
+    expect(refunded.rows.filter(row => row.kind === 'REFUND')).toEqual([
+      expect.objectContaining({ date: '2026-12-05', balance: 500 }),
+    ]);
+    expect(refunded.closing_balance).toBe(500 + Math.max(0, 1000 - 400 - (650 - 50)));
+  });
+
+  it('ghi nợ khi đảo cấn trừ Credit vào ngày đảo', async () => {
+    const { store, service } = createHarness();
+    store.orders.push({ id: 11, customer_id: 1, order_code: 'SO-TEST-01', order_date: '2026-12-01', total_amount: 1000 });
+    store.transactions.push(
+      { id: 21, type: 'INCOME', status: 'COMPLETED', reference_type: 'CUSTOMER_CREDIT_OFFSET', reference_code: 'SO-TEST-01', amount: 300, date: '2026-12-02' },
+      { id: 22, type: 'INCOME', status: 'COMPLETED', reference_type: 'CUSTOMER_CREDIT_OFFSET_REVERSAL', reference_code: 'SO-TEST-01', amount: -300, date: '2026-12-03' },
+    );
+    const ledger = await service.getLedger(1, '2026-12-03');
+    expect(ledger.opening_balance).toBe(700);
+    expect(ledger.rows).toEqual([expect.objectContaining({ date: '2026-12-03', kind: 'CREDIT_OFFSET_REVERSAL', debit: 300, credit: 0 })]);
+    expect(ledger.closing_balance).toBe(1000);
   });
 });
 
