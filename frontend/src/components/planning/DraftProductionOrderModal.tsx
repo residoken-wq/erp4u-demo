@@ -15,6 +15,7 @@ import {
 } from 'antd';
 import { RobotOutlined, DeploymentUnitOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import usePermission from '../../hooks/usePermission';
 import { confirmDraft } from '../copilot/draftApi';
 import { mapDraftValidationErrors } from '../copilot/draftRoutes';
 import { buildProductionOrderDraftPayload } from '../copilot/draftPayloads';
@@ -39,6 +40,7 @@ export const DraftProductionOrderModal: React.FC<DraftProductionOrderModalProps>
   suppliers = [],
   onSuccess,
 }) => {
+  const canCreateProduction = usePermission('PRODUCTION', 'create');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState<any[]>([]);
@@ -72,6 +74,7 @@ export const DraftProductionOrderModal: React.FC<DraftProductionOrderModalProps>
   }, [open, initialPayload, form]);
 
   const handleSubmit = async (values: any) => {
+    if (!canCreateProduction) return;
     if (!draftId) {
       message.error('Không tìm thấy mã nháp');
       return;
@@ -134,6 +137,7 @@ export const DraftProductionOrderModal: React.FC<DraftProductionOrderModalProps>
         </Button>,
         <Button
           key="save"
+          disabled={!canCreateProduction}
           type="primary"
           loading={loading}
           onClick={() => form.submit()}
