@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { HrService } from '../hr.service';
-import { CandidateStatus } from '../entities/candidate.entity';
+import { Candidate, CandidateStatus } from '../entities/candidate.entity';
 import { AssessmentStatus } from '../entities/assessment.entity';
 import { CampaignStatus } from '../entities/review-campaign.entity';
 import { ReviewStatus } from '../entities/employee-review.entity';
+import { ActivityLog } from '../../system/entities/activity-log.entity';
+import { EmailService } from '../../common/services/email.service';
 
 describe('HrService uncovered recruitment, training, asset, and 360 review flows (TEST-COV16)', () => {
   function createHarness(withAi = true) {
@@ -46,9 +48,11 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
         }
       : undefined;
     const emailService: any = {
-      sendMail: jest.fn().mockResolvedValue(true),
+      getResolvedSmtpConfig: jest.fn().mockResolvedValue({ host: 'smtp.example.com' }),
+      sendRequiredHtmlMail: jest.fn().mockResolvedValue(undefined),
     };
 
+    const tenantConfig = { get: jest.fn().mockResolvedValue('true') };
     const service = new HrService(
       employeeRepo as any,
       attendanceRepo as any,
@@ -69,6 +73,8 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
       configService,
       aiService,
       emailService,
+      undefined,
+      tenantConfig as any,
     );
 
     return {
@@ -85,6 +91,7 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
       activityLogRepo,
       aiService,
       emailService,
+      tenantConfig,
     };
   }
 
@@ -169,7 +176,7 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
       await expect(withoutAi.service.parseJDCompetencies('NestJS JD')).resolves.toBeNull();
     });
 
-    it('creates candidate with generated UUID token and sends portal link email', async () => {
+    it('creates candidate with generated UUID token without sending email', async () => {
       const { service, candidateRepo, emailService } = createHarness(false);
 
       const saved = await service.createCandidate({
@@ -179,11 +186,7 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
 
       expect(saved.portal_token).toBeTruthy();
       expect(candidateRepo.save).toHaveBeenCalled();
-      expect(emailService.sendMail).toHaveBeenCalledWith(
-        'ungvien01@example.com',
-        expect.stringContaining('Portal'),
-        expect.stringContaining(`https://erp.example.com/portal/recruitment/${saved.portal_token}`),
-      );
+      expect(emailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
 
       await service.findCandidates(3);
       expect(candidateRepo.find).toHaveBeenCalledWith({
@@ -196,8 +199,89 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
     });
   });
 
+  describe('candidate email', () => {
+    function candidateEmailHarness() {
+      const harness = createHarness(false);
+      const { candidateRepo, activityLogRepo } = harness;
+      const candidate = {
+        id: 12,
+        name: 'Ứng viên Test 01 <script>',
+        email: 'ungvien01@example.com',
+        portal_token: 'test-token',
+        job_post: { title: 'Kế toán & thuế' },
+        status: CandidateStatus.ASSESSMENT_SENT,
+      };
+      candidateRepo.findOne.mockResolvedValue(candidate);
+      const manager = {
+        findOne: jest.fn(async entity => entity === Candidate ? candidate : { value: 'true' }),
+        getRepository: (entity: unknown) => entity === Candidate ? candidateRepo : activityLogRepo,
+        save: jest.fn(async () => {
+          activityLogRepo.findOne.mockResolvedValue({ id: 15, timestamp: new Date('2026-12-12T08:00:00Z') });
+        }),
+      };
+      candidateRepo.manager.transaction.mockImplementation(work => work(manager));
+      return { ...harness, manager };
+    }
+
+    it('previews escaped content and never sends while previewing', async () => {
+      const { service, emailService } = candidateEmailHarness();
+      const preview = await service.previewCandidateEmail(12);
+      expect(preview).toMatchObject({
+        to: 'ungvien01@example.com',
+        subject: '[ERP4U] Yêu cầu thực hiện bài đánh giá',
+        lastSentAt: null,
+      });
+      expect(preview.html).toContain('Ứng viên Test 01 &lt;script&gt;');
+      expect(preview.html).toContain('Kế toán &amp; thuế');
+      expect(preview.html).toContain('https://erp.example.com/portal/recruitment/test-token');
+      expect(emailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
+    });
+
+    it('sends the preview, records the sender, and requires a new preview before sending again', async () => {
+      const { service, emailService, manager } = candidateEmailHarness();
+      const preview = await service.previewCandidateEmail(12);
+      const user = { id: 5, username: 'hr-test' };
+
+      await expect(service.sendCandidateEmail(12, preview.previewVersion, user)).resolves.toEqual({ success: true });
+      expect(emailService.sendRequiredHtmlMail).toHaveBeenCalledWith(preview.to, preview.subject, preview.html, { host: 'smtp.example.com' });
+      expect(manager.save).toHaveBeenCalledWith(ActivityLog, expect.objectContaining({
+        user_id: 5, username: 'hr-test', action: 'SEND_CANDIDATE_EMAIL', module: 'HR', entity_id: '12',
+      }));
+      await expect(service.sendCandidateEmail(12, preview.previewVersion, user)).rejects.toThrow(ConflictException);
+      expect(emailService.sendRequiredHtmlMail).toHaveBeenCalledTimes(1);
+      await expect(service.previewCandidateEmail(12)).resolves.toMatchObject({
+        lastSentAt: new Date('2026-12-12T08:00:00Z'),
+      });
+    });
+
+    it.each([undefined, 'false'])('blocks preview and send when the tenant setting is %s', async value => {
+      const { service, tenantConfig, candidateRepo, emailService } = candidateEmailHarness();
+      tenantConfig.get.mockResolvedValue(value);
+      await expect(service.previewCandidateEmail(12)).rejects.toThrow(BadRequestException);
+      await expect(service.sendCandidateEmail(12, 'version', { id: 5 })).rejects.toThrow(BadRequestException);
+      expect(tenantConfig.get).toHaveBeenCalledWith('HR_CANDIDATE_EMAIL_ENABLED', {
+        fallbackToEnv: false, bypassCache: true,
+      });
+      expect(candidateRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(emailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
+    });
+
+    it('reports missing SMTP in Vietnamese and does not record a send', async () => {
+      const { service, emailService, manager } = candidateEmailHarness();
+      const smtp = new EmailService({} as any, {} as any, { guard: () => false } as any);
+      emailService.getResolvedSmtpConfig.mockResolvedValue({
+        fromEmail: 'noreply@example.com', fromName: 'ERP4U', secure: false,
+      });
+      emailService.sendRequiredHtmlMail.mockImplementation(smtp.sendRequiredHtmlMail.bind(smtp));
+      const preview = await service.previewCandidateEmail(12);
+      await expect(service.sendCandidateEmail(12, preview.previewVersion, { id: 5 }))
+        .rejects.toThrow('Chưa cấu hình SMTP gửi email.');
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('assessments', () => {
-    it('createAssessment sets candidate ASSESSMENT_SENT and sends notification email', async () => {
+    it('createAssessment sets candidate ASSESSMENT_SENT without sending email', async () => {
       const { service, candidateRepo, assessmentRepo, emailService } = createHarness(false);
       candidateRepo.findOne.mockResolvedValueOnce({
         id: 12,
@@ -212,11 +296,7 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
         status: CandidateStatus.ASSESSMENT_SENT,
       });
       expect(assessmentRepo.save).toHaveBeenCalled();
-      expect(emailService.sendMail).toHaveBeenCalledWith(
-        'uv@example.com',
-        expect.any(String),
-        expect.stringContaining('Kế toán'),
-      );
+      expect(emailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
       expect(res.status).toBe(AssessmentStatus.PENDING);
     });
 
@@ -319,7 +399,7 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
   });
 
   describe('interviews & approve/reject edge cases', () => {
-    it('createInterview requires candidate_id and sends schedule email when candidate exists', async () => {
+    it('createInterview requires candidate_id and saves the interview without sending email', async () => {
       const { service, candidateRepo, interviewRepo, emailService } = createHarness(false);
 
       await expect(service.createInterview({})).rejects.toThrow(BadRequestException);
@@ -335,7 +415,7 @@ describe('HrService uncovered recruitment, training, asset, and 360 review flows
         status: CandidateStatus.INTERVIEW_SCHEDULED,
       });
       expect(interviewRepo.save).toHaveBeenCalled();
-      expect(emailService.sendMail).toHaveBeenCalled();
+      expect(emailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
 
       await service.findInterviews(7);
       await service.updateInterview(1, { location: 'Room A' });
