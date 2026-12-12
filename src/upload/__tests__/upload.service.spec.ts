@@ -4,6 +4,9 @@ import { Readable } from 'stream';
 import { UploadService, getImportMaxRows, DEFAULT_IMPORT_MAX_ROWS } from '../upload.service';
 import { SupplierType } from '../../suppliers/supplier.entity';
 import { TenantContext } from '../../common/tenancy/tenant-context';
+import { Material } from '../../materials/material.entity';
+import { Product } from '../../products/product.entity';
+import { WarehouseType } from '../../inventory/entities/warehouse.entity';
 
 describe('UploadService unit tests (TEST-COV15)', () => {
   const originalMaxRows = process.env.IMPORT_MAX_ROWS;
@@ -334,6 +337,342 @@ describe('UploadService unit tests (TEST-COV15)', () => {
       expect.objectContaining({ sku: 'SP-01', tags: ['moi', 'hot'], cost_price: 800000, profit_margin: 25 }),
     );
     expect(productRepo.update).toHaveBeenCalledWith(5, expect.objectContaining({ sku: 'SP-02', profit_margin: null }));
+  });
+
+  describe('FIX-INV4: catalog import does not overwrite existing stock', () => {
+    function createInventoryHarness() {
+      const txManager: any = {};
+      const materialsStore: any[] = [];
+      const productsStore: any[] = [];
+      const stockHistoryCalls: any[] = [];
+
+      const txMaterialRepo = {
+        save: jest.fn(async (d) => {
+          const saved = { id: 100 + materialsStore.length + 1, ...d };
+          materialsStore.push(saved);
+          return saved;
+        }),
+      };
+      const txProductRepo = {
+        save: jest.fn(async (d) => {
+          const saved = { id: 200 + productsStore.length + 1, ...d };
+          productsStore.push(saved);
+          return saved;
+        }),
+      };
+
+      txManager.getRepository = jest.fn((entity) => {
+        if (entity === Material) return txMaterialRepo;
+        if (entity === Product) return txProductRepo;
+        return {};
+      });
+
+      const runTx = jest.fn(async (cb: (m: any) => Promise<any>) => cb(txManager));
+
+      const materialsService: any = {
+        findOneByCode: jest.fn().mockResolvedValue(null),
+        materialRepo: {
+          update: jest.fn().mockResolvedValue({ affected: 1 }),
+          save: txMaterialRepo.save,
+          manager: { transaction: runTx },
+        },
+      };
+      const productsService: any = {
+        findOneBySku: jest.fn().mockResolvedValue(null),
+      };
+      const productRepo: any = {
+        update: jest.fn().mockResolvedValue({ affected: 1 }),
+        save: txProductRepo.save,
+        manager: { transaction: runTx },
+      };
+
+      const warehousesMap: Record<string, any> = {
+        KHO_NPL: {
+          code: 'KHO_NPL',
+          name: 'Kho NPL',
+          type: WarehouseType.RAW_MATERIAL,
+          allowed_types: ['MATERIAL'],
+          is_active: true,
+        },
+        KHO_TP: {
+          code: 'KHO_TP',
+          name: 'Kho TP',
+          type: WarehouseType.FINISHED_GOODS,
+          allowed_types: ['PRODUCT'],
+          is_active: true,
+        },
+        KHO_BTP: {
+          code: 'KHO_BTP',
+          name: 'Kho BTP',
+          type: WarehouseType.SEMI_FINISHED,
+          allowed_types: ['PRODUCT'],
+          is_active: true,
+        },
+      };
+
+      const warehousesService: any = {
+        findByCode: jest.fn(async (code: string) => warehousesMap[code] ?? null),
+        list: jest.fn(async () => Object.values(warehousesMap).filter((w) => w.is_active)),
+      };
+
+      const inventoryService: any = {
+        adjustStock: jest.fn(
+          async (
+            type: string,
+            itemType: string,
+            itemId: number,
+            quantity: number,
+            refCode: string,
+            note: string,
+            warehouse: string,
+            updatedBy: string,
+            manager: any,
+          ) => {
+            const history = {
+              id: stockHistoryCalls.length + 1,
+              type,
+              item_type: itemType,
+              item_id: itemId,
+              quantity,
+              balance_after: quantity,
+              warehouse,
+              reference_code: refCode,
+              note,
+              updated_by: updatedBy,
+            };
+            stockHistoryCalls.push({ history, manager });
+            return history;
+          },
+        ),
+      };
+
+      const service = new UploadService(
+        materialsService,
+        productsService,
+        {} as any,
+        productRepo,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        inventoryService,
+        warehousesService,
+      );
+
+      return {
+        service,
+        materialsService,
+        productsService,
+        productRepo,
+        txManager,
+        txMaterialRepo,
+        txProductRepo,
+        runTx,
+        warehousesMap,
+        warehousesService,
+        inventoryService,
+        stockHistoryCalls,
+      };
+    }
+
+    it('keeps existing material stock unchanged when Qty differs (emits warning) and when Qty column is missing', async () => {
+      const { service, materialsService, inventoryService } = createInventoryHarness();
+
+      materialsService.findOneByCode
+        .mockResolvedValueOnce({ id: 11, code: 'NL-OLD-1', quantity_in_stock: 25 })
+        .mockResolvedValueOnce({ id: 12, code: 'NL-OLD-2', quantity_in_stock: 40 })
+        .mockResolvedValueOnce({ id: 13, code: 'NL-OLD-3', quantity_in_stock: 15 });
+
+      const matBufDiff = await buildWorkbookBuffer(
+        ['Code', 'Name', 'Qty'],
+        [
+          ['NL-OLD-1', 'Vai Ton Cu', 99],
+          ['NL-OLD-2', 'Vai Giong Ton', 40],
+        ],
+      );
+      const resDiff = await service.importMaterials(matBufDiff, true);
+
+      expect(resDiff.count).toBe(2);
+      expect(resDiff.errors).toEqual([]);
+      expect(resDiff.warnings).toEqual([
+        {
+          row: 2,
+          code: 'NL-OLD-1',
+          warning: 'Bỏ qua tồn kho của mã NL-OLD-1 — dùng phiếu kiểm kê/điều chỉnh để đổi tồn',
+        },
+      ]);
+      expect(materialsService.materialRepo.update).toHaveBeenNthCalledWith(
+        1,
+        11,
+        expect.not.objectContaining({ quantity_in_stock: expect.anything() }),
+      );
+      expect(materialsService.materialRepo.update).toHaveBeenNthCalledWith(
+        2,
+        12,
+        expect.not.objectContaining({ quantity_in_stock: expect.anything() }),
+      );
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+
+      const matBufNoCol = await buildWorkbookBuffer(['Code', 'Name'], [['NL-OLD-3', 'Vai Thieu Cot Ton']]);
+      const resNoCol = await service.importMaterials(matBufNoCol, true);
+
+      expect(resNoCol.count).toBe(1);
+      expect(resNoCol.warnings).toEqual([]);
+      expect(materialsService.materialRepo.update).toHaveBeenNthCalledWith(
+        3,
+        13,
+        expect.not.objectContaining({ quantity_in_stock: expect.anything() }),
+      );
+    });
+
+    it('keeps existing product stock unchanged when Qty differs (emits warning) and when Qty column is missing', async () => {
+      const { service, productsService, productRepo, inventoryService } = createInventoryHarness();
+
+      productsService.findOneBySku
+        .mockResolvedValueOnce({ id: 21, sku: 'SP-OLD-1', quantity_in_stock: 30 })
+        .mockResolvedValueOnce({ id: 22, sku: 'SP-OLD-2', quantity_in_stock: 12 });
+
+      const prodBufDiff = await buildWorkbookBuffer(['SKU', 'Name', 'Qty'], [['SP-OLD-1', 'Goi Demo 1', 0]]);
+      const resDiff = await service.importProducts(prodBufDiff, true);
+
+      expect(resDiff.count).toBe(1);
+      expect(resDiff.warnings).toEqual([
+        {
+          row: 2,
+          code: 'SP-OLD-1',
+          warning: 'Bỏ qua tồn kho của mã SP-OLD-1 — dùng phiếu kiểm kê/điều chỉnh để đổi tồn',
+        },
+      ]);
+      expect(productRepo.update).toHaveBeenNthCalledWith(
+        1,
+        21,
+        expect.not.objectContaining({ quantity_in_stock: expect.anything() }),
+      );
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+
+      const prodBufNoCol = await buildWorkbookBuffer(['SKU', 'Name'], [['SP-OLD-2', 'Goi Demo 2']]);
+      const resNoCol = await service.importProducts(prodBufNoCol, true);
+
+      expect(resNoCol.count).toBe(1);
+      expect(resNoCol.warnings).toEqual([]);
+      expect(productRepo.update).toHaveBeenNthCalledWith(
+        2,
+        22,
+        expect.not.objectContaining({ quantity_in_stock: expect.anything() }),
+      );
+    });
+
+    it('records opening stock for new material and new products via adjustStock in transaction with StockHistory', async () => {
+      const {
+        service,
+        txManager,
+        txMaterialRepo,
+        txProductRepo,
+        runTx,
+        inventoryService,
+        stockHistoryCalls,
+      } = createInventoryHarness();
+
+      const matBuf = await buildWorkbookBuffer(['Code', 'Name', 'Qty'], [['NL-NEW-1', 'Vai Moi 01', 75]]);
+      const matRes = await service.importMaterials(matBuf, true);
+
+      expect(matRes.count).toBe(1);
+      expect(matRes.errors).toEqual([]);
+      expect(matRes.warnings).toEqual([]);
+      expect(runTx).toHaveBeenCalledTimes(1);
+      expect(txMaterialRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'NL-NEW-1', quantity_in_stock: 0 }),
+      );
+      expect(inventoryService.adjustStock).toHaveBeenCalledWith(
+        'OPENING',
+        'MATERIAL',
+        101,
+        75,
+        'IMPORT-EXCEL-NL-NEW-1',
+        expect.stringContaining('Tồn đầu kỳ'),
+        'KHO_NPL',
+        'Import Excel',
+        txManager,
+      );
+      expect(stockHistoryCalls[0].history).toMatchObject({
+        type: 'OPENING',
+        item_type: 'MATERIAL',
+        item_id: 101,
+        quantity: 75,
+        warehouse: 'KHO_NPL',
+      });
+
+      const prodBuf = await buildWorkbookBuffer(
+        ['SKU', 'Name', 'Type', 'Qty'],
+        [
+          ['SP-NEW-1', 'Thanh Pham Moi', 'Finished', 20],
+          ['BTP-NEW-1', 'Ban Thanh Pham Moi', 'SEMI_FINISHED', 35],
+        ],
+      );
+      const prodRes = await service.importProducts(prodBuf, true);
+
+      expect(prodRes.count).toBe(2);
+      expect(prodRes.errors).toEqual([]);
+      expect(prodRes.warnings).toEqual([]);
+      expect(txProductRepo.save).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ sku: 'SP-NEW-1', quantity_in_stock: 0 }),
+      );
+      expect(txProductRepo.save).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ sku: 'BTP-NEW-1', quantity_in_stock: 0 }),
+      );
+      expect(inventoryService.adjustStock).toHaveBeenNthCalledWith(
+        2,
+        'OPENING',
+        'PRODUCT',
+        201,
+        20,
+        'IMPORT-EXCEL-SP-NEW-1',
+        expect.stringContaining('Tồn đầu kỳ'),
+        'KHO_TP',
+        'Import Excel',
+        txManager,
+      );
+      expect(inventoryService.adjustStock).toHaveBeenNthCalledWith(
+        3,
+        'OPENING',
+        'PRODUCT',
+        202,
+        35,
+        'IMPORT-EXCEL-BTP-NEW-1',
+        expect.stringContaining('Tồn đầu kỳ'),
+        'KHO_BTP',
+        'Import Excel',
+        txManager,
+      );
+      expect(stockHistoryCalls).toHaveLength(3);
+    });
+
+    it('creates new item with stock 0 and emits warning when default warehouse cannot be resolved', async () => {
+      const { service, warehousesMap, txMaterialRepo, inventoryService } = createInventoryHarness();
+      warehousesMap.KHO_NPL.is_active = false;
+
+      const matBuf = await buildWorkbookBuffer(['Code', 'Name', 'Qty'], [['NL-NO-WH', 'Vai Khong Kho', 50]]);
+      const res = await service.importMaterials(matBuf, true);
+
+      expect(res.count).toBe(1);
+      expect(res.errors).toEqual([]);
+      expect(txMaterialRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'NL-NO-WH', quantity_in_stock: 0 }),
+      );
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+      expect(res.warnings).toEqual([
+        {
+          row: 2,
+          code: 'NL-NO-WH',
+          warning:
+            'Không xác định được kho mặc định cho mã NL-NO-WH — đã tạo với tồn 0, vui lòng nhập tồn đầu kỳ qua phiếu kho',
+        },
+      ]);
+    });
   });
 
   it('importBoms and importCombos validate missing SKUs/records and upsert valid rows', async () => {

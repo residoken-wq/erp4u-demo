@@ -9,11 +9,12 @@ import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import useMobile from '../../hooks/useMobile';
 import { getVietQRBankCode } from '../../utils/vietqr';
-import { getCompanyBankInfo } from '../../utils/companyBankHelper';
+import { getCompanyBankInfo, roundVietQRAmount } from '../../utils/companyBankHelper';
 import { handlePrintPaymentRequest } from '../../utils/printPaymentRequest';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId, isCashFlowReferenceType } from '../../utils/cashAccountHelpers';
 import { isOrderRefundItem, summarizeOrderPaymentHistory } from '../../utils/orderPayment.ts';
+import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId.ts';
 
 interface Props {
     orderId: number;
@@ -49,6 +50,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const [overpaymentAction, setOverpaymentAction] = useState<'REFUND' | 'CREDIT'>('CREDIT');
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
+    const [paymentRequestId, setPaymentRequestId] = useState('');
     const [qrModalData, setQrModalData] = useState<any>(null);
     const [creditSummary, setCreditSummary] = useState<{ credit_balance: number; order_offsets: any[] }>({ credit_balance: 0, order_offsets: [] });
     const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
@@ -164,7 +166,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
     const remainingAmount = Math.max(0, Math.round(totalAmount - returnedOrderAmount - realTimePaidAmount));
 
     const handlePayment = async (targetStatus: 'DRAFT' | 'COMPLETED') => {
-        if (!(editingPayment ? canUpdate : canCreate)) return;
+        if (!(editingPayment ? canUpdate : canCreate) || paymentAction) return;
         if (amount <= 0) return message.warning('Nhập số tiền hợp lệ');
         if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
 
@@ -180,6 +182,10 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
 
         if (!start(paymentKey, targetStatus)) return;
+        const requestId = editingPayment ? '' : resolveStableRequestId(paymentRequestId, `so-pay-${orderId}`);
+        if (!editingPayment && requestId !== paymentRequestId) {
+            setPaymentRequestId(requestId);
+        }
         try {
             if (editingPayment) {
                 // 1. Cập nhật thanh toán nháp hiện có
@@ -204,6 +210,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     attachments: attachments,
                     status: targetStatus,
                     cash_account_id: cashAccountId,
+                    client_request_id: requestId,
                 });
 
                 // 2. If overpayment and COMPLETED, handle based on action
@@ -215,6 +222,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                                 type: 'ADD',
                                 reference_code: orderCode,
                                 note: `Số dư từ đơn ${orderCode} - Khách hàng: ${customerName}`,
+                                idempotencyKey: `${requestId}-credit`.slice(0, 64),
                             });
                             message.success(`Đã tạo Credit ${overpayment.toLocaleString()}đ cho khách hàng!`);
                         } else {
@@ -237,6 +245,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 }
 
                 message.success(targetStatus === 'DRAFT' ? 'Đã tạo yêu cầu thanh toán (Nháp)!' : 'Đã lưu thanh toán!');
+                setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
             }
 
             setIsModalOpen(false);
@@ -390,6 +399,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         setDate(dayjs());
         setAttachments([]);
         setCashAccountId(pickDefaultCashAccountId(cashAccounts));
+        setPaymentRequestId(createPaymentRequestId(`so-pay-${orderId}`));
         setIsModalOpen(true);
     };
 
@@ -841,7 +851,9 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                 </Form>
             </Modal>
 
-            {qrModalData && (
+            {qrModalData && (() => {
+                const roundedQrAmount = roundVietQRAmount(qrModalData.amount);
+                return (
                 <Modal
                     title="Mã VietQR Thanh Toán"
                     open={!!qrModalData}
@@ -851,8 +863,8 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     centered
                 >
                     <div style={{ textAlign: 'center' }}>
-                        <img 
-                            src={`https://img.vietqr.io/image/${qrModalData.bankCode}-${qrModalData.bankAccount}-compact2.jpg?amount=${Math.floor(qrModalData.amount)}&addInfo=${encodeURIComponent(qrModalData.description)}&accountName=${encodeURIComponent(qrModalData.bankHolder)}`} 
+                        <img
+                            src={`https://img.vietqr.io/image/${qrModalData.bankCode}-${qrModalData.bankAccount}-compact2.jpg?amount=${roundedQrAmount}&addInfo=${encodeURIComponent(qrModalData.description)}&accountName=${encodeURIComponent(qrModalData.bankHolder)}`}
                             alt="VietQR" 
                             style={{ width: '100%', maxWidth: 280, borderRadius: 8, marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }} 
                         />
@@ -860,12 +872,13 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                             <div><b>Ngân hàng:</b> {qrModalData.bankName} <b>({qrModalData.bankCode})</b></div>
                             <div><b>Số tài khoản:</b> <span style={{ color: '#272F72', fontWeight: 700, fontSize: 15 }}>{qrModalData.bankAccount}</span></div>
                             <div><b>Chủ tài khoản:</b> {qrModalData.bankHolder}</div>
-                            <div><b>Số tiền:</b> <span style={{ color: '#cf1322', fontWeight: 700, fontSize: 15 }}>{Number(qrModalData.amount).toLocaleString()}₫</span></div>
+                            <div><b>Số tiền:</b> <span style={{ color: '#cf1322', fontWeight: 700, fontSize: 15 }}>{roundedQrAmount.toLocaleString()}₫</span></div>
                             <div><b>Nội dung CK:</b> <span style={{ fontWeight: 600, background: '#fff1f0', padding: '2px 6px', borderRadius: 4, color: '#cf1322' }}>{qrModalData.description}</span></div>
                         </div>
                     </div>
                 </Modal>
-            )}
+                );
+            })()}
 
             <Modal
                 title={`Cấn trừ số dư Credit vào đơn ${orderCode}`}

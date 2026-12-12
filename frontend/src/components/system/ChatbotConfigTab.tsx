@@ -37,6 +37,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MB } from '../../utils/uploadLimits';
 import { API_URL } from '../../config';
 
 const { Title, Text, Paragraph } = Typography;
@@ -149,6 +150,11 @@ export const ChatbotConfigTab: React.FC = () => {
   }, []);
 
   const handleUploadAvatar = async (file: File) => {
+    if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
+      message.error(`Kích thước tệp ảnh không được vượt quá ${IMAGE_UPLOAD_MAX_MB} MB!`);
+      return;
+    }
+
     const formData = new FormData();
     formData.append('file', file);
     formData.append('source', 'erp');

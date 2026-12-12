@@ -1,7 +1,9 @@
 import axios from 'axios';
+import * as crypto from 'crypto';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { GhtkService, extractAddressString } from '../ghtk.service';
 import { SalesOrderStatus } from '../../../sales/sales-order.entity';
+import { DemoModeService } from '../../../common/services/demo-mode.service';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -284,8 +286,16 @@ describe('GhtkService', () => {
                 delivery_address: '20 Đường Test, Phường 1, Quận 1, TP. Hồ Chí Minh',
                 contact_name: 'Khách hàng Test 01',
                 contact_phone: '0900000001',
-                items: [],
-                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, total_amount: 400000, items: [] },
+                items: [{ sku: 'SKU-01', quantity: '1.5' }],
+                sales_order: {
+                    status: SalesOrderStatus.IN_PRODUCTION,
+                    items: [{ sku: 'SKU-01', quantity: 4, unit_price: 100000 }],
+                    discount_rate: 10,
+                    discount_amount: '40000',
+                    vat_rate: 8,
+                    shipping_fee: 30000,
+                    total_amount: 418800,
+                },
             });
 
             mockedAxios.post
@@ -300,13 +310,16 @@ describe('GhtkService', () => {
             const res = await service.pushDeliveryToGhtk(5, {
                 package_length: 120,
                 package_count: 2,
-                products: [{ name: 'Sản phẩm Test', quantity: 2, price: 200000 }],
+                products: [{ name: 'Sản phẩm Test', product_code: 'SKU-01', quantity: 1.5, price: 100000 }],
             });
 
             expect(res.success).toBe(true);
             expect(res.tracking_code).toBe('S999888');
             expect(res.fee).toBe(28000);
             expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+            expect(mockedAxios.post.mock.calls[1][1]).toEqual(expect.objectContaining({
+                order: expect.objectContaining({ value: 145800 }),
+            }));
         });
 
         it('cancelGhtkOrder validates missing delivery/tracking and cancels mock or real order', async () => {
@@ -325,6 +338,26 @@ describe('GhtkService', () => {
             mockedAxios.post.mockRejectedValueOnce(new Error('404')).mockResolvedValueOnce({ data: { success: true } });
             const apiCancel = await service.cancelGhtkOrder(2);
             expect(apiCancel.success).toBe(true);
+            expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+        });
+
+        it.each(['GHTK-DEMO-1', 'DEMO-GHTK-1-123'])('cancels simulated tracking %s locally with a configured token', async (trackingCode) => {
+            configureToken();
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'DRAFT', tracking_code: trackingCode });
+
+            await expect(service.cancelGhtkOrder(1)).resolves.toMatchObject({ success: true });
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('cancels a real tracking code locally in demo mode', async () => {
+            configureToken();
+            mockDemoModeService.guard.mockReturnValue(true);
+            const delivery = { id: 1, status: 'SHIPPED', tracking_code: 'S123' };
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(delivery);
+
+            await expect(service.cancelGhtkOrder(1)).resolves.toMatchObject({ success: true });
+            expect(delivery).toMatchObject({ shipping_status_id: -1 });
+            expect(mockedAxios.post).not.toHaveBeenCalled();
         });
     });
 
@@ -439,6 +472,119 @@ describe('GhtkService', () => {
             expect(delivery.shipping_status_id).toBe(5);
             expect(delivery.shipping_status_text).toBe('Đã giao hàng/Chưa đối soát');
             expect(delivery.status).toBe('DELIVERED');
+        });
+    });
+
+    describe('production no-mock guard', () => {
+        const origNodeEnv = process.env.NODE_ENV;
+        const origDemoMode = process.env.DEMO_MODE;
+
+        const createGhtkWithRealDemo = () => {
+            const realDemoMode = new DemoModeService({
+                get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : undefined),
+            } as any);
+            return new GhtkService(mockConfigRepo, mockDeliveryRepo, mockOrderRepo, realDemoMode);
+        };
+
+        afterEach(() => {
+            if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+            else process.env.NODE_ENV = origNodeEnv;
+            if (origDemoMode === undefined) delete process.env.DEMO_MODE;
+            else process.env.DEMO_MODE = origDemoMode;
+        });
+
+        it('rejects create and cancel without running mock when NODE_ENV=production, DEMO_MODE is off, and token is missing', async () => {
+            process.env.NODE_ENV = 'production';
+            delete process.env.DEMO_MODE;
+            const prodService = createGhtkWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 101,
+                code: 'PXK-101',
+                status: 'DRAFT',
+                delivery_address: '10 Đường Test, Quận 1, TP. Hồ Chí Minh',
+                items: [{ sku: 'SKU-01', quantity: 1 }],
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, total_amount: 100000, items: [] },
+            });
+
+            await expect(prodService.pushDeliveryToGhtk(101, {})).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị'),
+            );
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 102,
+                status: 'SHIPPED',
+                tracking_code: `ORD-${crypto.randomBytes(4).toString('hex')}`,
+            });
+
+            await expect(prodService.cancelGhtkOrder(102)).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị'),
+            );
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+
+            // Fee estimation keeps mock with is_mock: true
+            const feeRes = await prodService.calculateFee({
+                province: 'Hồ Chí Minh',
+                district: 'Quận 1',
+                weight: 500,
+            });
+            expect(feeRes.is_mock).toBe(true);
+        });
+
+        it('allows mock create and cancel in production when DEMO_MODE=true', async () => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'true';
+            const prodDemoService = createGhtkWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 103,
+                code: 'PXK-103',
+                status: 'DRAFT',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            const createRes = await prodDemoService.pushDeliveryToGhtk(103, {});
+            expect(createRes.success).toBe(true);
+            expect(createRes.demo).toBe(true);
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 104,
+                status: 'DRAFT',
+                tracking_code: `DEMO-GHTK-104`,
+            });
+            const cancelRes = await prodDemoService.cancelGhtkOrder(104);
+            expect(cancelRes.success).toBe(true);
+            expect(cancelRes.demo).toBe(true);
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('keeps mock create and cancel in non-production when token is missing', async () => {
+            process.env.NODE_ENV = 'development';
+            delete process.env.DEMO_MODE;
+            const devService = createGhtkWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 105,
+                code: 'PXK-105',
+                status: 'SHIPPED',
+                delivery_address: '15 Đường Test, Phường 2, Vĩnh Long',
+                items: [{ sku: 'SKU-01', quantity: 1 }],
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, total_amount: 200000, items: [] },
+            });
+            const createRes = await devService.pushDeliveryToGhtk(105, {});
+            expect(createRes.is_mock).toBe(true);
+            expect(createRes.tracking_code).toMatch(/^GHTK-DEMO-/);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 106,
+                status: 'DRAFT',
+                tracking_code: createRes.tracking_code,
+            });
+            const cancelRes = await devService.cancelGhtkOrder(106);
+            expect(cancelRes.success).toBe(true);
         });
     });
 });

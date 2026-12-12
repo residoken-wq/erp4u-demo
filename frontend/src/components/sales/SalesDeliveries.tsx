@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, Input, Modal, message, InputNumber, Tooltip, Select, DatePicker, Tag, Alert, Checkbox, Radio, Divider, Spin, Dropdown, Space, Badge } from 'antd';
 import { 
     CarOutlined, CheckCircleOutlined, PrinterOutlined, MailOutlined, EditOutlined, 
@@ -19,6 +19,11 @@ import { API_URL } from '../../config';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import { parseWebsiteOrderNote, ParsedShippingInfo, smartParseVietnameseAddress, VIETNAM_PROVINCES } from '../../utils/orderNoteParser';
+import {
+    calculateDeliveryItemsValue,
+    calculateDeliveryLineValue,
+    calculateGhtkDeclaredValue,
+} from '../../utils/deliveryValue';
 import { 
     DEFAULT_DELIVERY_NOTICE_TEMPLATES, 
     DeliveryNoticeTemplate, 
@@ -32,6 +37,7 @@ import {
 } from '../../utils/stateGuards';
 import CreateSalesReturnModal from './CreateSalesReturnModal';
 import { canOrderCreateReturn } from '../../utils/salesReturnHelper';
+import { geocodeAndQuoteLalamove, initializeLalamoveDropoff } from './lalamoveBooking';
 
 const extractAddressString = (val: any, fallback = ''): string => {
     if (!val) return fallback;
@@ -196,6 +202,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [lalamoveLoadingQuotation, setLalamoveLoadingQuotation] = useState<boolean>(false);
     const [lalamovePushingOrder, setLalamovePushingOrder] = useState<boolean>(false);
     const [lalamoveGeocoding, setLalamoveGeocoding] = useState<boolean>(false);
+    const lalamoveBookingSession = useRef(0);
 
     // Lalamove POD & Tip Modals
     const [lalamovePodModalOpen, setLalamovePodModalOpen] = useState<boolean>(false);
@@ -529,7 +536,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 ward: ward,
                 address: extractAddressString(ghtkAddress || shipAddress),
                 weight: Number(packageWeight) || 500,
-                value: Number(order?.total_amount) || 0,
+                value: calculateGhtkDeclaredValue(shipItems.map(item => ({
+                    quantity: item.quantity,
+                    unit_price: order?.items?.find((line: any) => line.sku === item.sku)?.unit_price,
+                })), order),
                 pick_address_id: selectedPickAddressId || ghtkConfig?.defaultPickAddressId,
                 pick_option: ghtkPickOption,
             });
@@ -627,7 +637,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     const pInfo = products.find((p: any) => p.value === it.sku);
                     return {
                         name: soItem?.product?.name || pInfo?.label || it.sku,
-                        quantity: Number(it.quantity) || 1,
+                        quantity: Number(it.quantity) || 0,
                         product_code: it.sku,
                         price: Number(soItem?.unit_price) || 0
                     };
@@ -636,14 +646,14 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     const pInfo = products.find((p: any) => p.value === si.sku);
                     return {
                         name: si.product?.name || pInfo?.label || si.sku,
-                        quantity: Number(si.quantity) || 1,
+                        quantity: Number(si.quantity) || 0,
                         product_code: si.sku,
                         price: Number(si.unit_price) || 0
                     };
                 });
 
             // Tính tổng tiền hàng của đợt giao này
-            const deliveryTotalValue = deliveryProducts.reduce((sum: number, p: any) => sum + (Number(p.price || 0) * Number(p.quantity || 1)), 0);
+            const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order ?? delivery.sales_order);
 
             // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
             let sendDist = extractAddressString(parsed.district || ghtkDistrict);
@@ -676,7 +686,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 package_count: delivery.package_count || packageCount || 1,
                 packing_spec_name: delivery.packing_spec_name || packingSpecName || null,
                 // Giá trị & sản phẩm đợt giao
-                value: deliveryTotalValue > 0 ? deliveryTotalValue : (Number(delivery.sales_order?.total_amount) || 0),
+                value: deliveryDeclaredValue,
                 products: deliveryProducts,
             });
             const isMockPush = res.data?.is_mock;
@@ -709,10 +719,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const deliveryProducts = (delivery.items && delivery.items.length > 0)
             ? delivery.items
             : (order?.items || []);
-        const totalVal = deliveryProducts.reduce((sum: number, it: any) => {
-            const soItem = order?.items?.find((si: any) => si.sku === it.sku);
-            return sum + (Number(it.quantity || 1) * Number(soItem?.unit_price || 0));
-        }, 0);
+        const totalVal = calculateGhtkDeclaredValue(
+            deliveryProducts.map((it: any) => {
+                const soItem = order?.items?.find((si: any) => si.sku === it.sku);
+                return {
+                    quantity: Number(it.quantity) || 0,
+                    unit_price: Number(soItem?.unit_price || 0),
+                };
+            }),
+            order ?? delivery.sales_order,
+        );
 
         const isPostDelivery = (delivery.shipping_metadata?.pick_option === 'post') || ghtkPickOption === 'post';
         const summaryContent = (
@@ -726,7 +742,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <b>Hình thức gửi:</b> {isPostDelivery ? 'Giao tại bưu cục / cửa hàng GHTK (Shop tự mang gửi)' : 'Shipper GHTK đến lấy tại kho'}
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
-                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal ? totalVal.toLocaleString('vi-VN') : (Number(delivery.sales_order?.total_amount) || 0).toLocaleString('vi-VN')} đ</span>
+                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal.toLocaleString('vi-VN')} đ</span>
                     </div>
                     {(delivery.packing_spec_name || packingSpecName) && (
                         <div style={{ gridColumn: 'span 2' }}><b>Quy cách:</b> {delivery.packing_spec_name || packingSpecName}</div>
@@ -815,6 +831,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         pkgCount?: number, weightGram?: number
     ) => {
         if (!pLat || !pLng || !dLat || !dLng) return;
+        const session = lalamoveBookingSession.current;
         setLalamoveLoadingQuotation(true);
         try {
             const res = await api.post('/shipping/lalamove/quotation', {
@@ -829,21 +846,73 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     categories: ['OFFICE_ITEM', 'OTHERS']
                 }
             });
-            setLalamoveQuotation(res.data?.data);
+            if (session === lalamoveBookingSession.current) setLalamoveQuotation(res.data?.data);
         } catch (e: any) {
-            message.error(e.response?.data?.message || 'Không thể lấy báo giá Lalamove');
+            if (session === lalamoveBookingSession.current) {
+                message.error(e.response?.data?.message || 'Không thể lấy báo giá Lalamove');
+            }
         } finally {
-            setLalamoveLoadingQuotation(false);
+            if (session === lalamoveBookingSession.current) setLalamoveLoadingQuotation(false);
+        }
+    };
+
+    // Email thông báo giao hàng: chỉ gửi khi người dùng xem trước nội dung và bấm "Gửi"
+    const [deliveryEmailPreview, setDeliveryEmailPreview] = useState<{ delivery_id: number; delivery_code: string; to: string; subject: string; html: string; email_sent?: boolean } | null>(null);
+    const [deliveryEmailLoadingId, setDeliveryEmailLoadingId] = useState<number | null>(null);
+    const [deliveryEmailSending, setDeliveryEmailSending] = useState<boolean>(false);
+
+    const showDeliveryEmailError = (e: any) => {
+        switch (e?.response?.status) {
+            case 403:
+                message.error('Bạn không có quyền gửi email thông báo giao hàng');
+                break;
+            case 404:
+                message.error('Phiếu giao hàng không còn tồn tại');
+                break;
+            case 400:
+                message.error(e.response.data?.message || 'Không thể gửi email thông báo giao hàng');
+                break;
+            default:
+                message.error('Không thể gửi email thông báo giao hàng. Vui lòng kiểm tra cấu hình SMTP.');
+        }
+    };
+
+    const openDeliveryEmailPreview = async (delivery: any) => {
+        setDeliveryEmailLoadingId(delivery.id);
+        try {
+            const res = await api.get(`/sales/delivery/${delivery.id}/email/preview`);
+            setDeliveryEmailPreview(res.data);
+        } catch (e: any) {
+            showDeliveryEmailError(e);
+        } finally {
+            setDeliveryEmailLoadingId(null);
+        }
+    };
+
+    const confirmSendDeliveryEmail = async () => {
+        if (!deliveryEmailPreview || deliveryEmailSending) return;
+        setDeliveryEmailSending(true);
+        try {
+            await api.post(`/sales/delivery/${deliveryEmailPreview.delivery_id}/email`);
+            message.success('Đã gửi email thành công');
+            setDeliveryEmailPreview(null);
+            fetchHistory();
+        } catch (e: any) {
+            showDeliveryEmailError(e);
+        } finally {
+            setDeliveryEmailSending(false);
         }
     };
 
     const handleOpenLalamoveBooking = async (delivery: any) => {
         if (!canManageCarrier) return;
-        setSelectedDeliveryForLalamove(delivery);
-        setLalamoveQuotation(null);
-        setLalamoveBookingModalOpen(true);
-
+        const session = ++lalamoveBookingSession.current;
         const cfg = await fetchLalamoveConfig();
+        if (session !== lalamoveBookingSession.current) return;
+
+        setSelectedDeliveryForLalamove(delivery);
+        setLalamoveGeocoding(false);
+        setLalamoveLoadingQuotation(false);
 
         // 1. Kho xuất hàng mặc định
         const defaultPLat = cfg?.defaultPickLat || 10.8230989;
@@ -856,8 +925,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         setLalamovePickupPhone(cfg?.defaultSenderPhone || '+84901234567');
 
         // 2. Điểm giao hàng
-        const dropAddr = delivery.delivery_address || order.shipping_address || '';
-        setLalamoveDropAddress(dropAddr);
+        const dropoff = initializeLalamoveDropoff(delivery.delivery_address || order.shipping_address || '');
+        setLalamoveDropAddress(dropoff.address);
+        setLalamoveDropLat(dropoff.lat);
+        setLalamoveDropLng(dropoff.lng);
+        setLalamoveQuotation(dropoff.quotation);
         setLalamoveDropName(delivery.contact_name || delivery.sales_order?.contact_person || order.contact_person || 'Người nhận hàng');
         setLalamoveDropPhone(delivery.contact_phone || delivery.sales_order?.phone || order.phone || '');
 
@@ -866,58 +938,51 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const note = `Giao ${count} kiện ${spec ? `(${spec})` : 'hàng sản phẩm mẫu'} - Đơn ${order.code}. ${delivery.note || ''}`.trim();
         setLalamoveRemarks(note);
 
-        const initialType = 'VAN_500KG';
-        setLalamoveServiceType(initialType);
-
-        // Tự động phân giải tọa độ điểm giao
-        if (dropAddr) {
-            setLalamoveGeocoding(true);
-            try {
-                const geoRes = await api.post('/shipping/lalamove/geocode', { address: dropAddr });
-                if (geoRes.data?.lat && geoRes.data?.lng) {
-                    setLalamoveDropLat(geoRes.data.lat);
-                    setLalamoveDropLng(geoRes.data.lng);
-                    // Lấy luôn báo giá ban đầu
-                    fetchLalamoveQuotation(
-                        initialType,
-                        defaultPLat, defaultPLng, defaultPAddr,
-                        geoRes.data.lat, geoRes.data.lng, dropAddr,
-                        count, delivery.weight_gram || 500
-                    );
-                }
-            } catch (e) { }
-            finally {
-                setLalamoveGeocoding(false);
-            }
-        }
+        setLalamoveServiceType('VAN_500KG');
+        setLalamoveBookingModalOpen(true);
     };
 
-    const handleReGeocodeAndQuote = async () => {
-        if (!lalamoveDropAddress) {
+    const handleCloseLalamoveBooking = () => {
+        ++lalamoveBookingSession.current;
+        setLalamoveBookingModalOpen(false);
+    };
+
+    const handleGeocodeAndQuote = async () => {
+        if (lalamoveGeocoding || lalamoveLoadingQuotation) return;
+        const address = lalamoveDropAddress.trim();
+        if (!address) {
             message.warning('Vui lòng nhập địa chỉ giao hàng trước khi định vị');
             return;
         }
+        const session = lalamoveBookingSession.current;
         setLalamoveGeocoding(true);
         try {
-            const geoRes = await api.post('/shipping/lalamove/geocode', { address: lalamoveDropAddress });
-            if (geoRes.data?.lat && geoRes.data?.lng) {
-                setLalamoveDropLat(geoRes.data.lat);
-                setLalamoveDropLng(geoRes.data.lng);
-                message.success(`Đã định vị thành công: ${geoRes.data.lat}, ${geoRes.data.lng}`);
-                fetchLalamoveQuotation(
-                    lalamoveServiceType,
-                    lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
-                    geoRes.data.lat, geoRes.data.lng, lalamoveDropAddress,
-                    selectedDeliveryForLalamove?.package_count || 1,
-                    selectedDeliveryForLalamove?.weight_gram || 500
-                );
-            } else {
+            const found = await geocodeAndQuoteLalamove(
+                address,
+                async address => (await api.post('/shipping/lalamove/geocode', { address })).data,
+                async ({ lat, lng }) => {
+                    if (session !== lalamoveBookingSession.current) return;
+                    setLalamoveDropLat(lat);
+                    setLalamoveDropLng(lng);
+                    message.success(`Đã định vị thành công: ${lat}, ${lng}`);
+                    await fetchLalamoveQuotation(
+                        lalamoveServiceType,
+                        lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
+                        lat, lng, address,
+                        selectedDeliveryForLalamove?.package_count || packageCount || 1,
+                        selectedDeliveryForLalamove?.weight_gram || 500
+                    );
+                },
+            );
+            if (!found && session === lalamoveBookingSession.current) {
                 message.warning('Không tìm thấy tọa độ chính xác, vui lòng nhập tọa độ thủ công');
             }
         } catch (e: any) {
-            message.error('Lỗi khi định vị địa chỉ: ' + (e.response?.data?.message || e.message));
+            if (session === lalamoveBookingSession.current) {
+                message.error('Lỗi khi định vị địa chỉ: ' + (e.response?.data?.message || e.message));
+            }
         } finally {
-            setLalamoveGeocoding(false);
+            if (session === lalamoveBookingSession.current) setLalamoveGeocoding(false);
         }
     };
 
@@ -1189,10 +1254,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             delivered,
             pending,
             remaining,
-            totalVal: ordered * price,
-            deliveredVal: delivered * price,
-            pendingVal: pending * price,
-            remainingVal: remaining * price,
+            totalVal: calculateDeliveryLineValue(ordered, price),
+            deliveredVal: calculateDeliveryLineValue(delivered, price),
+            pendingVal: calculateDeliveryLineValue(pending, price),
+            remainingVal: calculateDeliveryLineValue(remaining, price),
             bookingStatus: item.booking_status || 'NONE',
             bookedQuantity: item.booked_quantity || 0,
             isCombo,
@@ -1867,7 +1932,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 price: Number(soItem?.unit_price) || 0
                             };
                         });
-                        const deliveryTotalValue = deliveryProducts.reduce((sum: number, p: any) => sum + (Number(p.price || 0) * Number(p.quantity || 1)), 0);
+                        const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order);
 
                         // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
                         let modalDist = extractAddressString(ghtkDistrict);
@@ -1899,7 +1964,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             package_height: packageHeight !== null && packageHeight !== undefined ? Number(packageHeight) : null,
                             package_count: packageCount || 1,
                             packing_spec_name: packingSpecName || null,
-                            value: deliveryTotalValue > 0 ? deliveryTotalValue : (Number(order?.total_amount) || 0),
+                            value: deliveryDeclaredValue,
                             products: deliveryProducts
                         });
                         const isMockPush = pushRes.data?.is_mock;
@@ -2639,25 +2704,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             onClick: () => openUploadModal(r)
                         });
 
-                        moreMenuItems.push({
+                        if (canUpdateSales) moreMenuItems.push({
                             key: 'send_email',
                             icon: <MailOutlined style={{ color: '#722ed1' }} />,
                             label: 'Gửi Email thông báo khách',
-                            onClick: async () => {
-                                Modal.confirm({
-                                    title: 'Gửi Email thông báo?',
-                                    content: 'Hệ thống sẽ gửi email thông báo giao hàng cho khách hàng theo mẫu.',
-                                    onOk: async () => {
-                                        try {
-                                            await api.post(`/sales/delivery/${r.id}/email`);
-                                            message.success('Đã gửi email thành công');
-                                            fetchHistory();
-                                        } catch (e) {
-                                            message.error('Lỗi gửi email: Cần cấu hình SMTP');
-                                        }
-                                    }
-                                });
-                            }
+                            disabled: deliveryEmailLoadingId === r.id,
+                            onClick: () => openDeliveryEmailPreview(r)
                         });
 
                         if (canCreateSales && canOrderCreateReturn(order?.status) && ['SHIPPED', 'COMPLETED', 'DELIVERING', 'DELIVERED'].includes(r.status)) {
@@ -3733,14 +3785,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             width: 130,
                             align: 'right',
                             render: (_: any, r: any) => {
-                                const lineTotal = (Number(r.quantity) || 0) * (Number(r.unitPrice) || 0);
+                                const lineTotal = calculateDeliveryLineValue(r.quantity, r.unitPrice);
                                 return <span style={{ fontWeight: 500 }}>{lineTotal.toLocaleString('vi-VN')} đ</span>;
                             }
                         }
                     ]} 
                     summary={(pageData) => {
                         const totalQty = pageData.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
-                        const totalAmt = pageData.reduce((sum, r) => sum + ((Number(r.quantity) || 0) * (Number(r.unitPrice) || 0)), 0);
+                        const totalAmt = calculateDeliveryItemsValue(
+                            pageData.map((r) => ({ quantity: r.quantity, unit_price: r.unitPrice })),
+                        );
                         return (
                             <Table.Summary fixed>
                                 <Table.Summary.Row style={{ background: '#f8fafc', fontWeight: 600 }}>
@@ -4239,14 +4293,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     </div>
                 }
                 open={lalamoveBookingModalOpen}
-                onCancel={() => setLalamoveBookingModalOpen(false)}
+                onCancel={handleCloseLalamoveBooking}
                 width={760}
                 footer={[
-                    <Button key="cancel" onClick={() => setLalamoveBookingModalOpen(false)}>Đóng</Button>,
+                    <Button key="cancel" onClick={handleCloseLalamoveBooking}>Đóng</Button>,
                     <Button 
                         key="re-quote" 
                         icon={<ThunderboltOutlined />} 
                         loading={lalamoveLoadingQuotation} 
+                        disabled={lalamoveGeocoding || !lalamoveDropLat || !lalamoveDropLng}
                         onClick={() => fetchLalamoveQuotation(
                             lalamoveServiceType,
                             lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
@@ -4263,6 +4318,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         style={{ background: '#eb6100', borderColor: '#eb6100' }} 
                         icon={<SendOutlined />} 
                         loading={lalamovePushingOrder} 
+                        disabled={lalamoveGeocoding}
                         onClick={handleConfirmPushLalamove}
                     >
                         Xác nhận Đặt Xe Lalamove
@@ -4289,6 +4345,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     <div 
                                         key={veh.key}
                                         onClick={() => {
+                                            if (lalamoveGeocoding || lalamoveLoadingQuotation) return;
                                             setLalamoveServiceType(veh.key);
                                             fetchLalamoveQuotation(
                                                 veh.key,
@@ -4355,11 +4412,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     size="small" 
                                     icon={<ThunderboltOutlined />} 
                                     loading={lalamoveGeocoding}
-                                    onClick={handleReGeocodeAndQuote}
+                                    disabled={lalamoveLoadingQuotation || lalamovePushingOrder}
+                                    onClick={handleGeocodeAndQuote}
                                     style={{ fontSize: 11, height: 22 }}
                                 >
-                                    Định vị GPS tự động
+                                    Lấy tọa độ &amp; báo giá
                                 </Button>
+                            </div>
+                            <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6, textAlign: 'right' }}>
+                                Địa chỉ sẽ được gửi tới dịch vụ bản đồ để xác định vị trí
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 8, marginBottom: 6 }}>
                                 <div>
@@ -4419,7 +4480,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 </div>
                             ) : (
                                 <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 4 }}>
-                                    Chưa có báo giá. Hãy nhấn <b>"Lấy lại báo giá"</b> hoặc kiểm tra lại tọa độ 2 đầu.
+                                    Chưa có báo giá. Hãy nhấn <b>Lấy tọa độ &amp; báo giá</b> hoặc nhập tọa độ rồi nhấn <b>Lấy lại báo giá</b>.
                                 </div>
                             )}
                         </div>
@@ -4512,6 +4573,33 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 </div>
             </Modal>
 
+            <Modal
+                title="Xem trước email thông báo giao hàng"
+                open={Boolean(deliveryEmailPreview)}
+                onCancel={() => { if (!deliveryEmailSending) setDeliveryEmailPreview(null); }}
+                width={760}
+                destroyOnClose
+                footer={[
+                    <Button key="cancel" onClick={() => setDeliveryEmailPreview(null)} disabled={deliveryEmailSending}>Đóng</Button>,
+                    <Button key="send" type="primary" icon={<MailOutlined />} loading={deliveryEmailSending} onClick={confirmSendDeliveryEmail}>Gửi</Button>,
+                ]}
+            >
+                {deliveryEmailPreview && (
+                    <>
+                        {deliveryEmailPreview.email_sent && (
+                            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Phiếu này đã được gửi email trước đó. Bấm Gửi sẽ gửi lại cho khách." />
+                        )}
+                        <div style={{ marginBottom: 8 }}><b>Người nhận:</b> {deliveryEmailPreview.to}</div>
+                        <div style={{ marginBottom: 12 }}><b>Tiêu đề:</b> {deliveryEmailPreview.subject}</div>
+                        <iframe
+                            title="delivery-email-preview"
+                            sandbox=""
+                            srcDoc={deliveryEmailPreview.html}
+                            style={{ width: '100%', height: 420, border: '1px solid #f0f0f0', borderRadius: 4 }}
+                        />
+                    </>
+                )}
+            </Modal>
             <CreateSalesReturnModal
                 open={Boolean(returnModalDeliveryId)}
                 salesOrderId={order?.id || null}

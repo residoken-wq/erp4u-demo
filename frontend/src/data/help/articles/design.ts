@@ -73,7 +73,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '2 phút',
         updatedAt: '07/12/2026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.DESIGN],
         permissions: [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
@@ -277,7 +277,7 @@ export const DESIGN_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '2 phút',
         updatedAt: '07/12/2026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.DESIGN],
         permissions: [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'view' },
