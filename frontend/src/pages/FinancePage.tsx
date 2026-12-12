@@ -22,6 +22,9 @@ import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import PayrollPaymentsTab from '../components/finance/PayrollPaymentsTab';
 import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import CashLedgerTab from '../components/finance/CashLedgerTab';
@@ -50,6 +53,7 @@ const FinancePage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
+    const { isEnabled } = useEntitlements();
     const [transactions, setTransactions] = useState<any[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]); // <--- New State
@@ -1516,6 +1520,11 @@ const FinancePage: React.FC = () => {
                             </div>
                         )
                     },
+                    ...(canCreate && isEnabled(PackageKey.HR) ? [{
+                        key: 'PAYROLL',
+                        label: 'Chi lương',
+                        children: <PayrollPaymentsTab onPaid={fetchData} />,
+                    }] : []),
                     // --- TAB HÀNG KHÁCH TRẢ (Kế toán hoàn tiền / ghi có / VAT) ---
                     ...(hasPerm('FINANCE') ? [{
                         key: 'SALES_RETURNS',

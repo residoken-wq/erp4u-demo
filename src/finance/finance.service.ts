@@ -97,6 +97,21 @@ export class FinanceService {
         return rows.map(row => this.sanitizeTransaction(row));
     }
 
+    async findActiveTransactionByReference(
+        referenceType: string,
+        referenceCode: string,
+        manager?: EntityManager,
+    ): Promise<Transaction | null> {
+        const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        return repo.findOne({
+            where: {
+                reference_type: referenceType,
+                reference_code: referenceCode,
+                status: Not('CANCELLED'),
+            },
+        });
+    }
+
     async getTransactionsByRefCodes(
         refCodes: string[],
         manager?: EntityManager,

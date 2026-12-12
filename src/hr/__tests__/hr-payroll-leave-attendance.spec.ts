@@ -28,6 +28,9 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
     mockLeaveRepo = makeRepo();
     mockEntitlementRepo = makeRepo();
     mockPayslipRepo = makeRepo();
+    mockPayslipRepo.manager = {
+      transaction: (callback: any) => callback({ getRepository: () => mockPayslipRepo }),
+    };
     mockShiftRepo = makeRepo();
 
     service = new HrService(
