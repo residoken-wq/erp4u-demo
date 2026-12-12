@@ -1,5 +1,6 @@
 import { SalesService } from '../sales.service';
 import { NotFoundException, ForbiddenException, BadRequestException, HttpException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
 
 describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
   let service: SalesService;
@@ -73,6 +74,15 @@ describe('Sales Comments & Customer Portal Security (Task P11a)', () => {
       undefined,
       mockPermCache,
     );
+  });
+
+  it('queries only non-deleted comments for the requested order', async () => {
+    await service.getComments(42);
+
+    expect(mockCommentRepo.find).toHaveBeenCalledWith({
+      where: { order: { id: 42 }, deleted_at: IsNull() },
+      order: { created_at: 'ASC' },
+    });
   });
 
   describe('Customer Portal Quote Comments', () => {

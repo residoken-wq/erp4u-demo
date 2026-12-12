@@ -985,8 +985,12 @@ export const SALES_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ["Nhân viên bán hàng theo dõi tiến độ"],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/pages/sales/BodFollowUpPage.tsx:871',
+            'frontend/src/pages/sales/BodFollowUpPage.tsx:878',
+            'frontend/src/pages/sales/BodFollowUpPage.tsx:903',
+            'frontend/src/utils/fetchFallback.ts:25',
             'frontend/src/App.tsx:624',
             'frontend/src/pages/sales/BodFollowUpPage.tsx:83',
             'frontend/src/pages/sales/BodFollowUpPage.tsx:739',
@@ -1002,7 +1006,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         tags: ["BOD Follow Up"],
         summary: "Tra cứu tiến độ đơn hàng và lead trên BOD Follow Up.",
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: "BOD Follow Up", path: '/sales/bod-follow-up' },
         steps: [
             // TODO(KH-014 screenshot): SAL-027-step-01-vi.webp — /sales/bod-follow-up, Nhân viên bán hàng theo dõi tiến độ
@@ -1012,6 +1016,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Tìm và đối chiếu",
+                warning: "Khi mở cập nhật NPL hoặc Sản xuất, nếu “Chi tiết PFO:” hoặc tab đơn mua (PO) hay phiếu xuất kho (PXK) hiện cảnh báo yêu cầu gói hoặc “Bạn không có quyền xem dữ liệu này”, phần tương ứng chưa tải được. Gửi nội dung cảnh báo cho quản trị viên tenant để kiểm tra gói hoặc quyền xem của nhóm.",
                 description: "Chọn “Từ ngày” và “Đến ngày” nếu cần. Nhập Khách hàng Demo 01 vào “Tìm mã, tên khách...” rồi tìm dòng tương ứng và đọc các mục tiến độ như “Sản xuất” và “Giao hàng”. Trên máy tính, cuộn ngang để xem các cột phía sau.",
                 tip: "Nếu không thấy dòng cần tìm, kiểm tra lại tab và bỏ giới hạn ngày để tìm lại. Khi mở cập nhật NPL hoặc Sản xuất mà thiếu quyền xem Sản xuất, dùng ô tra cứu theo mã PFO để xem mã và trạng thái. Ô này tìm theo mã bạn nhập, còn chi tiết lệnh, đơn mua và phiếu xuất kho cần quyền xem Sản xuất.",
             },
