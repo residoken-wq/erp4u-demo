@@ -153,6 +153,10 @@ describe('LalamoveService', () => {
             mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.254', lon: '105.972' }] });
             const nom = await service.geocodeAddress('Phường 1, Vĩnh Long');
             expect(nom).toEqual({ lat: '10.2540000', lng: '105.9720000' });
+            expect(mockedAxios.get).toHaveBeenCalledWith(
+                expect.stringContaining('https://nominatim.openstreetmap.org/search?'),
+                expect.any(Object),
+            );
 
             mockedAxios.get.mockRejectedValue(new Error('nominatim unavailable'));
             const prov = await service.geocodeAddress('Số 10 Đường Test, Hà Nội');
@@ -160,6 +164,13 @@ describe('LalamoveService', () => {
 
             const fallback = await service.geocodeAddress('Unknown Place XYZ');
             expect(fallback).toEqual({ lat: '10.776889', lng: '106.700806' });
+        });
+
+        it('geocodes locally in demo mode', async () => {
+            mockDemoModeService.guard.mockReturnValue(true);
+
+            await expect(service.geocodeAddress('Demo 01, Hà Nội')).resolves.toMatchObject({ lat: '21.0285110' });
+            expect(mockedAxios.get).not.toHaveBeenCalled();
         });
 
         it('getQuotation returns mock when unconfigured and calls HMAC API when configured', async () => {
@@ -373,6 +384,29 @@ describe('LalamoveService', () => {
             expect(realDelivery.status).toBe('DELIVERING');
         });
 
+        it('processes a completed webhook locally in demo mode when the fee is missing', async () => {
+            configureKeys();
+            mockDemoModeService.guard.mockReturnValue(true);
+            const delivery = {
+                id: 7,
+                status: 'DELIVERING',
+                tracking_code: 'REAL-7',
+                shipping_cost: 10000,
+                shipping_metadata: {},
+            };
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(delivery);
+
+            await expect(service.handleWebhook({
+                eventType: 'ORDER_STATUS_CHANGED',
+                data: { order: { orderId: 'REAL-7', status: 'COMPLETED' } },
+            })).resolves.toMatchObject({ success: true });
+            expect(delivery).toMatchObject({
+                shipping_cost: 10000,
+                shipping_metadata: { lalamove: { status: 'COMPLETED' } },
+            });
+            expect(mockedAxios.get).not.toHaveBeenCalled();
+        });
+
         it('handleWebhook ignores missing orderId/delivery and fetches order details when COMPLETED lacks fee', async () => {
             expect(await service.handleWebhook({ data: {} })).toEqual({
                 success: true,
@@ -412,6 +446,10 @@ describe('LalamoveService', () => {
 
             expect(res.success).toBe(true);
             expect(res.cost).toBe(245000);
+            expect(mockedAxios.get).toHaveBeenCalledWith(
+                expect.stringContaining('/v3/orders/REAL-7'),
+                expect.any(Object),
+            );
             expect(delivery.status).toBe('COMPLETED');
             expect(delivery.shipping_metadata.lalamove.pod.image).toBe('https://example.com/pod7.jpg');
         });
