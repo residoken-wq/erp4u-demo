@@ -18,6 +18,8 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
   }) {
     const raw = opts?.summaryRaw ?? {};
     const makeQb = () => ({
+      leftJoin: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue(opts?.purchaseOrders ?? []),
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -41,7 +43,6 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
     };
     const poRepo: any = {
       createQueryBuilder: jest.fn(() => makeQb()),
-      find: jest.fn().mockResolvedValue(opts?.purchaseOrders ?? []),
     };
     const systemService: any = {
       getValue: jest.fn(async () => {
@@ -116,42 +117,28 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
   });
 
   describe('getPayables', () => {
-    it('skips fully paid/overpaid POs, groups by supplier, counts recent POs, and sorts by remaining desc', async () => {
+    it('groups by supplier, counts recent POs, and sorts by remaining desc', async () => {
       const recentDate = new Date(Date.now() - 2 * 86400000);
       const oldDate = new Date(Date.now() - 20 * 86400000);
 
       const service = createService({
         purchaseOrders: [
           {
-            po_code: 'PO-PAID',
-            supplier_id: 10,
-            supplier: { name: 'NCC Test Paid' },
-            total_amount: 500000,
-            paid_amount: 500000,
-            created_at: recentDate,
-          },
-          {
-            po_code: 'PO-OVERPAID',
-            supplier_id: 10,
-            supplier: { name: 'NCC Test Paid' },
-            total_amount: 500000,
-            paid_amount: 600000,
-            created_at: recentDate,
-          },
-          {
             po_code: 'PO-01',
             supplier_id: 2,
-            supplier: { name: 'NCC Test 02' },
+            supplier_name: 'NCC Test 02',
             total_amount: 15000000,
             paid_amount: 2000000,
+            remaining: 12780000,
             created_at: recentDate,
           },
           {
             po_code: 'PO-02',
             supplier_id: null,
-            supplier: null,
+            supplier_name: null,
             total_amount: 3000000,
             paid_amount: 0,
+            remaining: 3000000,
             created_at: oldDate,
           },
         ],
@@ -162,7 +149,7 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
       expect(res[0]).toMatchObject({
         supplier_id: 2,
         supplier_name: 'NCC Test 02',
-        remaining: 13000000,
+        remaining: 12780000,
         upcoming_count: 1,
       });
       expect(res[1]).toMatchObject({
@@ -235,9 +222,10 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
           {
             po_code: 'PO-DUE',
             supplier_id: 2,
-            supplier: { name: 'NCC Test 02' },
+            supplier_name: 'NCC Test 02',
             total_amount: 12000000,
             paid_amount: 0,
+            remaining: 12000000,
             created_at: new Date(),
           },
         ],

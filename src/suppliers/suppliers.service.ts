@@ -6,6 +6,7 @@ import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { purchasePayableSql, withPurchasePayable } from '../purchasing/purchase-payable.query';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 
 @Injectable()
@@ -36,21 +37,20 @@ export class SuppliersService {
         const { entities, raw } = await qb.getRawAndEntities();
 
         // Calculate Debt separately to avoid cartesian product
-        const debtData = await this.poRepo.createQueryBuilder('po')
+        const debtData = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
             .select('po.supplier_id', 'supplier_id')
-            .addSelect('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'debt')
-            .where('po.status != :cancelled', { cancelled: 'CANCELLED' })
+            .addSelect(`SUM(${purchasePayableSql})`, 'debt')
+            .where('po.status != :cancelled', { cancelled: 'CANCELLED' }))
             .groupBy('po.supplier_id')
             .getRawMany();
 
         const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
-        const debtBySupplier = new Map(debtData.map(row => [row.supplier_id, row]));
+        const debtBySupplier = new Map(debtData.map(row => [Number(row.supplier_id), Number(row.debt)]));
         return entities.map(e => {
             const r = paymentsBySupplier.get(e.id);
-            const d = debtBySupplier.get(e.id);
             return {
                 ...e,
-                debt: d ? Number(d.debt) : 0,
+                debt: debtBySupplier.get(e.id) ?? 0,
                 paid_po: r ? Math.abs(Number(r.paid_po)) : 0,
                 paid_other: r ? Math.abs(Number(r.paid_other)) : 0
             };

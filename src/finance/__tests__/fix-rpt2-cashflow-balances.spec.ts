@@ -55,6 +55,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
     const financeSummary = await financeService.getSummary();
 
     const makeAggQb = (raw: Record<string, any>) => ({
+      leftJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -190,6 +191,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
     ];
 
     const makeSimpleQb = (raw: Record<string, any>) => ({
+      leftJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -199,6 +201,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
 
     const poExpectedQb: any = {
       clauses: [] as Array<{ sql: string; params?: any }>,
+      leftJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       where: jest.fn((sql: string, params?: any) => {
         poExpectedQb.clauses.push({ sql, params });

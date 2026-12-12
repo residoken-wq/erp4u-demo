@@ -4,6 +4,7 @@ import { Repository, Between, LessThan, MoreThan, Not, In } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { SalesOrder, PaymentStatus, SalesOrderStatus } from '../sales/sales-order.entity';
 import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
+import { purchasePaidSql, purchasePayableSql, withPurchasePayable } from '../purchasing/purchase-payable.query';
 import { SystemService } from '../system/system.service';
 import { CashAccountsService } from './cash-accounts.service';
 import { SalesReturnService } from '../sales/sales-return.service';
@@ -126,10 +127,10 @@ export class CashFlowService {
             .getRawOne();
         const expectedIncome = Number(expectedIncomeRaw?.expectedIncome || 0);
 
-        const expectedExpenseRaw = await this.poRepo.createQueryBuilder('po')
-            .select('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'expectedExpense')
+        const expectedExpenseRaw = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
+            .select(`SUM(${purchasePayableSql})`, 'expectedExpense')
             .where('po.status IN (:...statuses)', { statuses: [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.DELIVERED] })
-            .andWhere('po.expected_delivery_date BETWEEN :start AND :end', { start: today, end: next7Str })
+            .andWhere('po.expected_delivery_date BETWEEN :start AND :end', { start: today, end: next7Str }))
             .getRawOne();
         const expectedExpense = Number(expectedExpenseRaw?.expectedExpense || 0);
 
@@ -143,9 +144,9 @@ export class CashFlowService {
             .getRawOne();
         const receivablesTotal = Number(receivablesRaw?.receivablesTotal || 0);
 
-        const payablesRaw = await this.poRepo.createQueryBuilder('po')
-            .select('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'payablesTotal')
-            .where('po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] })
+        const payablesRaw = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
+            .select(`SUM(${purchasePayableSql})`, 'payablesTotal')
+            .where('po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] }))
             .getRawOne();
         const payablesTotal = Number(payablesRaw?.payablesTotal || 0);
 
@@ -280,23 +281,26 @@ export class CashFlowService {
     // --- PAYABLES: Công nợ phải trả ---
     async getPayables(): Promise<Payable[]> {
         const today = new Date();
-        const next7Days = new Date();
-        next7Days.setDate(next7Days.getDate() + 7);
-
-        const pos = await this.poRepo.find({
-            where: { status: Not(In([POStatus.CANCELLED, POStatus.DRAFT, POStatus.COMPLETED])) },
-            relations: ['supplier']
-        });
+        const pos = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
+            .leftJoin('po.supplier', 'supplier')
+            .select('po.supplier_id', 'supplier_id')
+            .addSelect('supplier.name', 'supplier_name')
+            .addSelect('po.po_code', 'po_code')
+            .addSelect('po.total_amount', 'total_amount')
+            .addSelect(purchasePaidSql, 'paid_amount')
+            .addSelect('po.created_at', 'created_at')
+            .addSelect(purchasePayableSql, 'remaining')
+            .where('po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] }))
+            .andWhere(`${purchasePayableSql} > 0`)
+            .getRawMany();
 
         // Group by supplier
         const supplierMap = new Map<number, Payable>();
 
         pos.forEach(p => {
-            const suppId = p.supplier_id || 0;
-            const suppName = p.supplier?.name || 'NCC không xác định';
-            const remaining = Number(p.total_amount) - Number(p.paid_amount);
-
-            if (remaining <= 0) return; // Skip fully paid
+            const suppId = Number(p.supplier_id || 0);
+            const suppName = p.supplier_name || 'NCC không xác định';
+            const remaining = Number(p.remaining);
 
             if (!supplierMap.has(suppId)) {
                 supplierMap.set(suppId, {

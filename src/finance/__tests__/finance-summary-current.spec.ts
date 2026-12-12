@@ -1,5 +1,4 @@
-import { Between, In, Not } from 'typeorm';
-import { POStatus } from '../../purchasing/entities/purchase-order.entity';
+import { Between } from 'typeorm';
 import { PaymentStatus, SalesOrderStatus } from '../../sales/sales-order.entity';
 import { monthBoundsVN } from '../../common/business-date';
 import { DashboardController } from '../../system/dashboard.controller';
@@ -9,6 +8,7 @@ import { FinanceService } from '../finance.service';
 
 function aggregateQuery(raw: Record<string, string> = {}) {
   return {
+    leftJoin: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
@@ -99,45 +99,36 @@ describe('Cash flow debt totals', () => {
       createQueryBuilder: jest.fn(() => aggregateQuery()).mockReturnValueOnce(aggregateQuery())
         .mockReturnValueOnce(receivablesQuery),
     };
+    const detailQuery = { ...aggregateQuery(), getRawMany: jest.fn().mockResolvedValue(purchaseOrders) };
     const poRepo = {
       createQueryBuilder: jest.fn(() => aggregateQuery()).mockReturnValueOnce(aggregateQuery())
-        .mockReturnValueOnce(payablesQuery),
-      find: jest.fn().mockResolvedValue(purchaseOrders),
+        .mockReturnValueOnce(payablesQuery).mockReturnValueOnce(detailQuery),
     };
     const service = new CashFlowService(transRepo as any, salesRepo as any, poRepo as any, null);
-    return { service, receivablesQuery, payablesQuery, poRepo };
+    return { service, receivablesQuery, payablesQuery, detailQuery };
   }
 
-  it('includes completed and negative PO balances in the total but excludes them from supplier rows', async () => {
-    const supplier = { name: 'NCC Test 01' };
-    const { service, payablesQuery, poRepo } = setup([
-      { po_code: 'PO-TEST-01', supplier_id: 1, supplier, total_amount: '500', paid_amount: '100' },
-      { po_code: 'PO-TEST-02', supplier_id: 1, supplier, total_amount: '500', paid_amount: '600' },
+  it('uses the same non-negative payable expression and PO statuses for the total and details', async () => {
+    const { service, payablesQuery, detailQuery } = setup([
+      { po_code: 'PO-TEST-01', supplier_id: 1, supplier_name: 'NCC Test 01',
+        total_amount: '1100000', paid_amount: '0', remaining: '880000' },
     ]);
 
     expect((await service.getCashFlowSummary()).payablesTotal).toBe(600);
-    expect(payablesQuery.select.mock.calls).toEqual([
-      ['SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'payablesTotal'],
-    ]);
-    expect(payablesQuery.where.mock.calls).toEqual([
-      ['po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] }],
-    ]);
-    expect(payablesQuery.andWhere).not.toHaveBeenCalled();
-
     const suppliers = await service.getPayables();
-    expect(poRepo.find.mock.calls).toEqual([[{
-      where: { status: Not(In([POStatus.CANCELLED, POStatus.DRAFT, POStatus.COMPLETED])) },
-      relations: ['supplier'],
-    }]]);
+    const [remainingSql] = detailQuery.addSelect.mock.calls.find(([, alias]) => alias === 'remaining');
+    expect(remainingSql).toContain('GREATEST(0,');
+    expect(remainingSql).toContain('settled_returns.debt_reduced_amount');
+    expect(payablesQuery.select).toHaveBeenCalledWith('SUM(' + remainingSql + ')', 'payablesTotal');
+    expect(payablesQuery.where.mock.calls).toEqual(detailQuery.where.mock.calls);
+    expect(detailQuery.andWhere).toHaveBeenCalledWith(remainingSql + ' > 0');
     expect(suppliers).toHaveLength(1);
     expect(suppliers[0]).toMatchObject({
-      supplier_name: supplier.name,
-      remaining: 400,
-      orders: [{ po_code: 'PO-TEST-01', remaining: 400 }],
+      supplier_name: 'NCC Test 01',
+      remaining: 880000,
+      orders: [{ po_code: 'PO-TEST-01', remaining: 880000 }],
     });
   });
-
-  it.skip('BUG: payable total and supplier rows use the same PO eligibility and balances after returns', () => {});
 
   it('sums net SO balances after received/completed returns, clamps non-negative and filters payment and order statuses', async () => {
     const { service, receivablesQuery } = setup();

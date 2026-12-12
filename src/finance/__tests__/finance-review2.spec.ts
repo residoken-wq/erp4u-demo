@@ -276,6 +276,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
         select: jest.fn().mockReturnThis(),
         addSelect: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
+        leftJoin: jest.fn().mockReturnThis(),
         andWhere: jest.fn((clause: string) => {
           sqlClauses.push(clause);
           return qb;
