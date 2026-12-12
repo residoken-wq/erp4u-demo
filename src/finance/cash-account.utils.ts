@@ -23,6 +23,10 @@ export const CASH_FLOW_REFERENCE_TYPES = [
   'BULK_PURCHASE',
   'PAYSLIP',
   'SHIPPING',
+  // Ca thu ngân POS: nộp/rút tiền giữa ca và chênh lệch khi đóng ca đều là tiền mặt thật tại quầy.
+  'POS_SHIFT_CASH_IN',
+  'POS_SHIFT_CASH_OUT',
+  'POS_SHIFT_ADJUSTMENT',
 ] as const;
 
 export const NON_CASH_REFERENCE_TYPES = [

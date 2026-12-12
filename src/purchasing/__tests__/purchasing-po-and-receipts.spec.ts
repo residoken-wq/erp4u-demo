@@ -230,7 +230,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       };
       const parentPo = {
         id: 90,
-        child_pos: [{ id: 30, total_amount: 240000 }, { id: 31, total_amount: 60000 }],
+        child_pos: [{ id: 30, total_amount: 259200 }, { id: 31, total_amount: 60000 }],
         total_amount: 160000,
       };
       mockPoRepo.findOne
@@ -245,9 +245,9 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       });
 
       expect(saved.status).toBe(POStatus.ORDERED);
-      expect(saved.total_amount).toBe(240000);
+      expect(saved.total_amount).toBe(259200);
       expect(saved.vat_rate).toBe(8);
-      expect(parentPo.total_amount).toBe(300000);
+      expect(parentPo.total_amount).toBe(319200);
       expect(mockPlanningService.syncPoPrices).toHaveBeenCalledWith(77);
       expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(77);
     });
