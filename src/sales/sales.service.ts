@@ -1201,6 +1201,24 @@ export class SalesService {
         return this.summarizePaymentsWithReturns(orderCode, payments, returns);
     }
 
+    private async loadPaymentsByOrderCode(codes: string[]) {
+        const orderCodes = [...new Set(codes)];
+        const paymentsByCode = new Map<string, Transaction[]>();
+        for (let offset = 0; offset < orderCodes.length; offset += 1000) {
+            const codes = orderCodes.slice(offset, offset + 1000);
+            const batch = new Set(codes);
+            for (const payment of await findOrderPayments(this.transRepo, codes)) {
+                for (const code of receiptCodes(payment)) {
+                    if (!batch.has(code)) continue;
+                    const payments = paymentsByCode.get(code) ?? [];
+                    payments.push(payment);
+                    paymentsByCode.set(code, payments);
+                }
+            }
+        }
+        return paymentsByCode;
+    }
+
     private summarizePaymentsWithReturns(
         orderCode: string,
         payments: Transaction[],
@@ -1258,20 +1276,7 @@ export class SalesService {
                 .andWhere(scope.sql, scope.parameters).getMany()
             : await this.orderRepo.find(options);
 
-        const orderCodes = [...new Set(orders.map(order => order.order_code))];
-        const paymentsByCode = new Map<string, Transaction[]>();
-        for (let offset = 0; offset < orderCodes.length; offset += 1000) {
-            const codes = orderCodes.slice(offset, offset + 1000);
-            const batch = new Set(codes);
-            for (const payment of await findOrderPayments(this.transRepo, codes)) {
-                for (const code of receiptCodes(payment)) {
-                    if (!batch.has(code)) continue;
-                    const payments = paymentsByCode.get(code) ?? [];
-                    payments.push(payment);
-                    paymentsByCode.set(code, payments);
-                }
-            }
-        }
+        const paymentsByCode = await this.loadPaymentsByOrderCode(orders.map(order => order.order_code));
 
         let returnProgressMap = new Map<number, OrderReturnProgress>();
         const hasReturnService = Boolean(
@@ -3382,7 +3387,8 @@ export class SalesService {
         const requestedOwner = filters.assignedToId;
         const assignedToId = ownerId && requestedOwner && ownerId !== requestedOwner
             ? -1 : ownerId ?? requestedOwner;
-        const scopedFilter = (scope || await this.ownerScope?.isEnabled()) ? assignedToId : undefined;
+        const ownerScopeEnabled = Boolean(scope || await this.ownerScope?.isEnabled());
+        const scopedFilter = ownerScopeEnabled ? assignedToId : undefined;
         const canViewFinance = await this.ownerScope?.canViewFinancialAnalytics(actor) ?? true;
         const todayStr = todayVN();
         const startBizDate = filters.startDate ? toBusinessDate(filters.startDate) : `${todayStr.slice(0, 7)}-01`;
@@ -3417,7 +3423,9 @@ export class SalesService {
         const lostReasons = await this.calculateLostReasonData(start, end, scopedFilter);
 
         // === 8. ACCOUNTS RECEIVABLE AGING ===
-        const accountsReceivable = canViewFinance ? await this.calculateAccountsReceivableData(scopedFilter) : undefined;
+        const accountsReceivable = canViewFinance
+            ? await this.calculateAccountsReceivableData(scopedFilter, ownerScopeEnabled)
+            : undefined;
 
         // === 9. MONTHLY TREND (12 months) ===
         const monthlyTrend = await this.calculateMonthlyTrendData(scopedFilter);
@@ -4006,13 +4014,13 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: ACCOUNTS RECEIVABLE AGING =====================
-    private async calculateAccountsReceivableData(assignedToId?: number) {
+    private async calculateAccountsReceivableData(assignedToId?: number, includeReturns = false) {
         try {
             const ordersQuery = this.orderRepo.createQueryBuilder('o')
                 .leftJoinAndSelect('o.customer', 'c')
                 .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.payment_status != :paid', { paid: 'PAID' })
                 .orderBy('o.order_date', 'ASC');
+            if (!includeReturns) ordersQuery.andWhere('o.payment_status != :paid', { paid: 'PAID' });
             if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             const orders = await ordersQuery.getMany();
 
@@ -4024,18 +4032,22 @@ export class SalesService {
             }
 
             const orderCodes = orders.map(o => o.order_code);
-            const summaryMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+            const paymentsByCode = includeReturns ? await this.loadPaymentsByOrderCode(orderCodes) : undefined;
+            const summaryMap = includeReturns ? undefined : await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
 
-            const returnsByOrder = assignedToId
+            const returnsByOrder = includeReturns
                 ? await this.salesReturnService?.getOrderReturnFinancialSummaryMap(orders.map(order => order.id))
                 : undefined;
             const now = new Date();
             const arData = [];
 
             for (const order of orders) {
-                const paidAmount = summaryMap.get(order.order_code)?.paid_amount || 0;
-                const returned = returnsByOrder?.get(order.id)?.returned_amount ?? 0;
-                const remaining = Number(order.total_amount) - returned - paidAmount;
+                const payment = paymentsByCode && this.summarizePaymentsWithReturns(
+                    order.order_code, paymentsByCode.get(order.order_code) ?? [], returnsByOrder?.get(order.id),
+                );
+                const paidAmount = payment?.paid_amount ?? summaryMap?.get(order.order_code)?.paid_amount ?? 0;
+                const netAmount = Math.max(0, Number(order.total_amount) - (payment?.returned_amount ?? 0));
+                const remaining = netAmount - paidAmount;
                 if (remaining <= 0) continue;
 
                 const orderDate = new Date(order.order_date);
@@ -4055,7 +4067,7 @@ export class SalesService {
                     daysPast,
                     agingBucket,
                     orderDate: orderDate.toISOString(),
-                    paymentStatus: order.payment_status,
+                    paymentStatus: includeReturns ? paymentStatus(paidAmount, netAmount) : order.payment_status,
                 });
             }
 

@@ -123,8 +123,8 @@ export class CustomersController {
   @Perm('SALES', 'view')
   @Get(':id/comments')
   @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
-  getComments(@Param('id') id: number) {
-    return this.s.getComments(id);
+  getComments(@Param('id') id: number, @Req() req: any) {
+    return this.s.getComments(id, req.user);
   }
 
   @Perm('SALES', 'create')
@@ -139,8 +139,8 @@ export class CustomersController {
   @RequirePermission('FINANCE', 'can_view')
   @Get(':id/credits')
   @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
-  getCredits(@Param('id') id: number) {
-    return this.s.getCreditHistory(id);
+  getCredits(@Param('id') id: number, @Req() req: any) {
+    return this.s.getCreditHistory(id, req.user);
   }
 
   @Perm('FINANCE', 'create')

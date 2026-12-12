@@ -508,12 +508,13 @@ export class CustomersService {
     }
 
     // --- LEAD CARE: GET ALL COMMENTS ---
-    async getComments(customerId: number) {
+    async getComments(customerId: number, actor?: ScopeActor | null) {
         const customer = await this.customerRepo.findOne({
             where: { id: customerId },
             relations: ['orders']
         });
         if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
+        if (!matchesOwner(await this.customerScope(actor ?? null), customer)) throw new NotFoundException();
 
         // 1. Get direct comments to customer
         const directComments = await this.commentRepo.find({
@@ -524,13 +525,15 @@ export class CustomersService {
         // 2. Get ALL comments from all SOs (both STAFF and CUSTOMER types)
         const soComments: (SalesComment & { source: string; order_code: string })[] = [];
         if (customer.orders && customer.orders.length > 0) {
-            const comments = await this.commentRepo.manager.getRepository(SalesComment)
+            const query = this.commentRepo.manager.getRepository(SalesComment)
                 .createQueryBuilder('comment')
                 .innerJoin('comment.order', 'sales_order')
                 .where('sales_order.customer_id = :customerId', { customerId })
                 .andWhere('comment.deleted_at IS NULL')
-                .orderBy('comment.created_at', 'DESC')
-                .getMany();
+                .orderBy('comment.created_at', 'DESC');
+            const scope = await this.ownerScope?.predicate(actor, 'sales_order');
+            if (scope) query.andWhere(scope.sql, scope.parameters);
+            const comments = await query.getMany();
 
             const commentsByOrder = new Map<number, SalesComment[]>();
             for (const comment of comments) {
@@ -696,7 +699,22 @@ export class CustomersService {
         return run(undefined);
     }
 
-    async getCreditHistory(customerId: number) {
+    async getCreditHistory(customerId: number, actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'sales_order');
+        if (scope) {
+            return this.creditRepo.createQueryBuilder('credit')
+                .leftJoin('sales_orders', 'sales_order',
+                    `sales_order.id = credit.sales_order_id OR (
+                        credit.sales_order_id IS NULL AND sales_order.customer_id = credit.customer_id
+                        AND sales_order.order_code = credit.reference_code
+                    )`)
+                .where('credit.customer_id = :customerId', { customerId })
+                .andWhere(`((credit.sales_order_id IS NULL AND sales_order.id IS NULL) OR (${scope.sql}))`,
+                    scope.parameters)
+                .orderBy('credit.created_at', 'DESC')
+                .addOrderBy('credit.id', 'DESC')
+                .getMany();
+        }
         return this.creditRepo.find({ 
             where: { customer_id: customerId },
             order: { created_at: 'DESC', id: 'DESC' }
