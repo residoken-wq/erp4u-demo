@@ -188,7 +188,7 @@ export class PurchaseReturn {
   @UpdateDateColumn()
   updated_at: Date;
 
-  // Cơ sở VAT (POST_VAT/PRE_VAT) chốt lúc tạo phiếu trả; NULL = dữ liệu cũ, dùng cài đặt hiện tại
+  // Cơ sở VAT (POST_VAT/PRE_VAT) chốt lúc tạo phiếu trả
   @Column({ type: 'varchar', length: 10, nullable: true })
   vat_basis: 'POST_VAT' | 'PRE_VAT' | null;
 }

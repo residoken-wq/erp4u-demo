@@ -1,3 +1,5 @@
+import { SystemService } from '../system/system.service';
+import { calculatePurchaseAmountByVatBasis, getPurchaseVatBasis } from '../purchasing/purchase-vat-basis.util';
 import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus } from '../sales/delivery-status';
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
 import { Injectable, BadRequestException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
@@ -37,6 +39,7 @@ export class PlanningService {
         @Inject(forwardRef(() => InventoryService)) private inventoryService: InventoryService,
         private ganttService: GanttService,
         @Optional() @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturnsService?: PurchaseReturnsService,
+        @Optional() private systemService?: SystemService,
     ) { }
 
     async getSuggestion() {
@@ -300,6 +303,7 @@ export class PlanningService {
             }
         }
 
+        const vatBasis = await getPurchaseVatBasis(this.systemService);
         const createdPos = [];
         for (const [suppName, items] of Object.entries(supplierGroups)) {
             if (!items || (items as any[]).length === 0) continue;
@@ -309,6 +313,7 @@ export class PlanningService {
                 po_code: `PO-${isMaterial ? 'NPL' : 'GC'}-${planId}-${Math.floor(Math.random() * 1000)}`,
                 type: isMaterial ? POType.MATERIAL : 'OUTSOURCING' as any,
                 pfo_id: planId,
+                vat_basis: vatBasis,
                 status: POStatus.DRAFT,
                 note: `Tự động từ Kế hoạch ${planId}. NCC: ${suppName}`
             });
@@ -341,7 +346,11 @@ export class PlanningService {
             await this.poItemRepo.save(poItems);
 
             const totalAmount = poItems.reduce((acc, item) => acc + item.subtotal, 0);
-            po.total_amount = totalAmount;
+            po.total_amount = calculatePurchaseAmountByVatBasis({
+                preVatGoodsAmount: totalAmount,
+                vatRate: po.vat_rate,
+                vatBasis,
+            }).totalAmount;
             await this.poRepo.save(po);
             createdPos.push(po.po_code);
         }

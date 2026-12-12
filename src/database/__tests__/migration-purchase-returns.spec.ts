@@ -3,8 +3,21 @@ import { PostgresQueryRunner } from 'typeorm/driver/postgres/PostgresQueryRunner
 import { ENTITIES } from '../entities';
 import { PurchaseReturnValuation1795318460000 } from '../migrations/1795318460000-PurchaseReturnValuation';
 import { PurchaseReturns1795318040000 } from '../migrations/1795318040000-PurchaseReturns';
+import { BackfillPurchaseVatBasis1795388820000 } from '../migrations/1795388820000-BackfillPurchaseVatBasis';
 
 describe('Migration 1795318040000 (PurchaseReturns)', () => {
+  it.each(['PRE_VAT', 'POST_VAT'])('uses %s for NULL VAT snapshots across purchase documents', async (basis) => {
+    const query = jest.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce([{ basis }]);
+    await new BackfillPurchaseVatBasis1795388820000().up({ query } as any);
+    expect(query.mock.calls[1][0]).toContain("THEN 'PRE_VAT' ELSE 'POST_VAT'");
+    expect(query.mock.calls.slice(2)).toEqual(
+      ['purchase_orders', 'goods_receipts', 'purchase_returns'].map((table) => [
+        `UPDATE "${table}" SET "vat_basis" = $1 WHERE "vat_basis" IS NULL`,
+        [basis],
+      ]),
+    );
+  });
+
   it('adds and reverses nullable valuation snapshot columns separately', async () => {
     const queries: string[] = [];
     const runner = { query: async (sql: string) => { queries.push(sql); } };

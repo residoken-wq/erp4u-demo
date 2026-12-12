@@ -23,7 +23,8 @@ import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
     getPurchaseVatBasis,
-    resolvePurchaseVatBasis,
+    inferPurchaseVatBasis,
+    pickPurchaseVatBasis,
 } from './purchase-vat-basis.util';
 
 function legacyDistributePooledPayment(
@@ -611,6 +612,8 @@ export class PurchasingService {
         const hasVatUpdate = data.vat_rate !== undefined;
         const hasShippingUpdate = data.shipping_fee !== undefined;
 
+        const previousItemsTotal = (po.items || []).reduce((sum, i) => sum + Number(i.subtotal || 0), 0);
+        const previousVatRate = po.vat_rate;
         this.applyPoUpdateFields(po, data);
         if (hasItemsUpdate) {
             this.applyPoItemsUpdate(po, data.items);
@@ -619,25 +622,29 @@ export class PurchasingService {
 
         if ((hasItemsUpdate || hasVatUpdate || hasShippingUpdate) && po.type !== POType.POOLED) {
             const itemsTotal = (po.items || []).reduce((sum, i) => sum + Number(i.subtotal || 0), 0);
-            let shippingFee = 0;
-            if (hasShippingUpdate) {
-                shippingFee = Number(data.shipping_fee || 0);
-            } else if (po.id && typeof grRepo?.find === 'function') {
+            let previousShippingFee = 0;
+            if ((!hasShippingUpdate || !po.vat_basis) && po.id && typeof grRepo?.find === 'function') {
                 const receipts = await grRepo.find({
                     where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED },
                 });
-                shippingFee = (receipts || []).reduce(
+                previousShippingFee = (receipts || []).reduce(
                     (sum, r) => sum + Number(r.shipping_fee || 0),
                     0,
                 );
             }
-            // Dùng cơ sở VAT đã chốt trên PO; PO cũ (NULL) dùng cài đặt hiện tại rồi chốt luôn
-            const vatBasis = await resolvePurchaseVatBasis([po.vat_basis], this.systemService);
+            const vatBasis = pickPurchaseVatBasis(
+                [po.vat_basis],
+                inferPurchaseVatBasis(
+                    po.total_amount,
+                    Math.round(previousItemsTotal) + Math.round(previousShippingFee),
+                    previousVatRate,
+                ),
+            );
             if (!po.vat_basis) po.vat_basis = vatBasis;
             po.total_amount = calculatePurchaseAmountByVatBasis({
                 preVatGoodsAmount: itemsTotal,
                 vatRate: po.vat_rate,
-                shippingFee,
+                shippingFee: hasShippingUpdate ? Number(data.shipping_fee || 0) : previousShippingFee,
                 vatBasis,
             }).totalAmount;
         }

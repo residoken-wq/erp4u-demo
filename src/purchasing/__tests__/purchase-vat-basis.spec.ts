@@ -43,7 +43,7 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
       expect(await getPurchaseVatBasis({ getValue: jest.fn().mockResolvedValue('PRE_VAT') })).toBe('PRE_VAT');
     });
 
-    it('resolves document VAT basis: stored value first, current setting for legacy NULL', async () => {
+    it('resolves new document VAT basis from its source or the current setting', async () => {
       expect(parseStoredPurchaseVatBasis(null)).toBeNull();
       expect(parseStoredPurchaseVatBasis('')).toBeNull();
       expect(parseStoredPurchaseVatBasis('XYZ')).toBeNull();
@@ -150,6 +150,12 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
             items: store.returnItems.filter((ri) => ri.return_id === r.id),
           }));
         }
+        if (list === store.returnItems && opts?.relations?.includes('purchase_return')) {
+          rows = rows.map((item) => ({
+            ...item,
+            purchase_return: store.returns.find((ret) => ret.id === item.return_id),
+          }));
+        }
         return rows;
       }),
       findOne: jest.fn(async (opts?: any) => {
@@ -160,7 +166,10 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
             ...row,
             items: store.poItems.filter((i) => i.po_id === row.id),
             supplier: store.suppliers.find((s) => s.id === row.supplier_id) || null,
-            child_pos: store.pos.filter((c) => c.parent_po_id === row.id),
+            child_pos: store.pos.filter((c) => c.parent_po_id === row.id).map((child) => ({
+              ...child,
+              items: store.poItems.filter((i) => i.po_id === child.id),
+            })),
           };
         }
         if (list === store.receipts) {
@@ -434,7 +443,7 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
     await inventoryService.confirmReceipt(301, { shipping_fee: 50000 }, 'KHO_NPL', 'kho.demo');
     expect(store.suppliers[0].debt).toBe(1150000);
 
-    // Đổi cài đặt giữa kỳ sang PRE_VAT
+    expect(store.receipts[0]).toMatchObject({ vat_basis: 'POST_VAT', payable_amount: 1150000 });
     setBasis('PRE_VAT');
 
     // Sửa PO vẫn tính theo POST_VAT đã chốt (gồm phí ship phiếu nhập; PRE_VAT sẽ ra 1.050.000)
@@ -450,17 +459,24 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
       items: [{ goods_receipt_item_id: 401, quantity: 4 }],
     });
     expect(store.returns.find((r) => r.id === ret.id)?.vat_basis).toBe('POST_VAT');
+    store.pos[0].vat_basis = null;
+    expect((await purchaseReturnsService.getPurchaseReversalBalance(po.id)).received_payable_amount).toBe(1150000);
     await purchaseReturnsService.confirmStock(ret.id, {}, { username: 'kho.demo' });
+    expect(store.returns[0].total_goods_amount).toBe(440000);
+    store.returns[0].vat_basis = null;
     const settled = await purchaseReturnsService.settleReturn(
       ret.id,
       { settlement_method: 'DEBT_OFFSET', shipping_fee_refund: 20000 },
       { username: 'kt.demo' },
     );
     expect(Number(settled.total_amount)).toBe(460000);
+    expect(store.returns[0].vat_basis).toBe('POST_VAT');
+    store.returns[0].vat_basis = null;
+    expect((await purchaseReturnsService.getPurchaseReversalBalance(po.id)).returned_payable_amount).toBe(460000);
     expect(store.suppliers[0].debt).toBe(690000);
   });
 
-  it('uses the current setting for legacy PO without vat_basis and snapshots it on recompute', async () => {
+  it('recovers the legacy PO basis from the recorded total on recompute', async () => {
     const { store, purchasingService, setBasis } = createIntegratedHarness('POST_VAT');
     const po = await purchasingService.createPO({
       po_code: 'PO-VAT-LEGACY',
@@ -474,7 +490,43 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
 
     setBasis('PRE_VAT');
     const updated = await purchasingService.updatePO(po.id, { vat_rate: 10 });
-    expect(Number(updated.total_amount)).toBe(1000000);
-    expect(store.pos[0].vat_basis).toBe('PRE_VAT');
+    expect(Number(updated.total_amount)).toBe(1100000);
+    expect(store.pos[0].vat_basis).toBe('POST_VAT');
+  });
+  it('requires separate returns for pooled receipt lines with different VAT bases', async () => {
+    const { store, purchaseReturnsService, setBasis } = createIntegratedHarness('POST_VAT');
+    store.pos.push(
+      { id: 1, po_code: 'PO-DEMO-GOP', supplier_id: 1, status: POStatus.ORDERED, type: POType.POOLED },
+      { id: 2, parent_po_id: 1, supplier_id: 1, vat_basis: 'POST_VAT', total_amount: 1100000 },
+      { id: 3, parent_po_id: 1, supplier_id: 1, vat_basis: 'PRE_VAT', total_amount: 1000000 },
+    );
+    for (const id of [2, 3]) {
+      store.poItems.push({ id, po_id: id, material_id: 10, quantity: 1 });
+      store.receipts.push({ id, po_id: id, status: GoodsReceiptStatus.COMPLETED, vat_basis: store.pos[id - 1].vat_basis });
+      store.receiptItems.push({
+        id, receipt_id: id, po_item_id: id, material_id: 10, quantity: 1,
+        return_snapshot: { unit_price: 1000000, vat_rate: 10 },
+      });
+    }
+
+    store.stocks[0].quantity = 2;
+    store.suppliers[0].debt = 2100000;
+    const draft = {
+      return_type: 'VENDOR_RETURN' as const,
+      po_id: 1,
+      items: [2, 3].map((id) => ({ goods_receipt_item_id: id, quantity: 1 })),
+    };
+    await expect(purchaseReturnsService.createDraft(draft)).rejects.toThrow('tách phiếu trả');
+    const ret = await purchaseReturnsService.createDraft({ ...draft, items: draft.items.slice(0, 1) });
+    expect(ret).toMatchObject({ vat_basis: 'POST_VAT', total_goods_amount: 1100000 });
+    setBasis('PRE_VAT');
+    await purchaseReturnsService.submitReturn(ret.id, { username: 'kho.demo' });
+    await purchaseReturnsService.confirmStock(ret.id, {}, { username: 'kho.demo' });
+    expect(store.returns[0].total_goods_amount).toBe(1100000);
+    await purchaseReturnsService.settleReturn(ret.id, { settlement_method: 'DEBT_OFFSET' }, { username: 'kt.demo' });
+    for (const id of [1, 2]) {
+      expect((await purchaseReturnsService.getPurchaseReversalBalance(id)).returned_payable_amount).toBe(1100000);
+    }
+    expect((await purchaseReturnsService.getPurchaseReversalBalance(1)).received_payable_amount).toBe(2100000);
   });
 });

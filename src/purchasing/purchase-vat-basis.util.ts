@@ -34,10 +34,7 @@ export function parseStoredPurchaseVatBasis(
   return normalized === 'PRE_VAT' || normalized === 'POST_VAT' ? normalized : null;
 }
 
-/**
- * Cơ sở VAT dùng để tính lại một chứng từ: lấy giá trị đã lưu đầu tiên hợp lệ
- * theo thứ tự ưu tiên (vd phiếu trả -> PO). Chứng từ cũ (NULL) dùng cài đặt hiện tại.
- */
+/** Chốt cơ sở của chứng từ mới, ưu tiên cơ sở đã lưu trên chứng từ nguồn. */
 export async function resolvePurchaseVatBasis(
   stored: Array<string | null | undefined>,
   systemService?: { getValue?: (key: string) => Promise<string | null> } | null,
@@ -94,4 +91,14 @@ export function calculatePurchaseAmountByVatBasis(params: {
     shippingFee,
     totalAmount: preVatAmount + vatAmount + shippingFee,
   };
+}
+
+export function inferPurchaseVatBasis(
+  storedAmount: number,
+  preVatAmount: number,
+  vatRate: number,
+): PurchaseVatBasis {
+  return Number(vatRate) > 0 && Number(storedAmount) === preVatAmount
+    ? 'PRE_VAT'
+    : 'POST_VAT';
 }
