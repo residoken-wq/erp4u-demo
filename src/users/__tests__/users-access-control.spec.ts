@@ -512,6 +512,9 @@ describe('UsersAccessControl (Unit Test)', () => {
       expect(res).toEqual({ success: true });
       expect(mockPermRepo.delete).toHaveBeenCalledWith({ group_id: 5 });
       expect(mockPermRepo.save).toHaveBeenCalled();
+      expect(permCacheService.invalidateGroup).toHaveBeenCalledWith(5);
+      expect(permCacheService.invalidateGroup.mock.invocationCallOrder[0])
+        .toBeGreaterThan(mockPermRepo.save.mock.invocationCallOrder[0]);
     });
 
     it('admin cannot edit their own group', async () => {

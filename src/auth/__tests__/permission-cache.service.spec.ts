@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -29,6 +30,7 @@ describe('PermissionCacheService (Multi-Tenant Cache)', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     service.clearAll();
     await module.close();
   });
@@ -71,6 +73,31 @@ describe('PermissionCacheService (Multi-Tenant Cache)', () => {
 
     // permRepo.find should have been called only twice (once per tenant)
     expect(permRepo.find).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { elapsedMs: 59_999, expired: false },
+    { elapsedMs: 60_000, expired: true },
+  ])('checks access after $elapsedMs when the repository is unavailable', async ({ elapsedMs, expired }) => {
+    const tenant = { tenantId: 'tenant_a', schema: 'tenant_a' };
+    const permissions = [Object.assign(new GroupPermission(), { module_code: 'SALES', can_view: true })];
+    const checkPermission = () => service.hasAny(3, [{ module: 'SALES', action: 'view' }]);
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    permRepo.find.mockResolvedValueOnce(permissions).mockRejectedValue(new Error('DB unavailable'));
+
+    await TenantContext.run(tenant, async () => {
+      await expect(checkPermission()).resolves.toBe(true);
+      clock.mockReturnValue(now + elapsedMs);
+
+      if (expired) {
+        await expect(checkPermission()).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(permRepo.find).toHaveBeenCalledTimes(2);
+      } else {
+        await expect(checkPermission()).resolves.toBe(true);
+        expect(permRepo.find).toHaveBeenCalledTimes(1);
+      }
+    });
   });
 
   it('invalidateGroup(groupId) only invalidates cache of current tenant', async () => {

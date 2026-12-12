@@ -39,6 +39,7 @@ import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import { INVENTORY_CSV_MAX_BYTES, INVENTORY_CSV_SIZE_ERROR } from '../../utils/inventoryCsvLimits';
 import {
   buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
@@ -417,8 +418,18 @@ const StocktakePage: React.FC = () => {
   };
 
   const handleCsvUpload = async (file: File) => {
-    const text = await file.text();
-    const parsed = parseStocktakeCsv(text);
+    if (file.size > INVENTORY_CSV_MAX_BYTES) {
+      setCsvErrors([INVENTORY_CSV_SIZE_ERROR]);
+      return;
+    }
+
+    let parsed: ReturnType<typeof parseStocktakeCsv>;
+    try {
+      parsed = parseStocktakeCsv(await file.text());
+    } catch (error) {
+      setCsvErrors([error instanceof Error ? error.message : 'Không thể đọc tệp CSV.']);
+      return;
+    }
     if (parsed.length === 0) {
       setCsvErrors(['File CSV trống hoặc không có dòng dữ liệu hợp lệ']);
       return;

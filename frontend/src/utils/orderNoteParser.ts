@@ -80,7 +80,8 @@ export function parseWebsiteOrderNote(note?: string, order?: any): ParsedShippin
     }
     const paidAmount = Number(order?.paid_amount) || 0;
     const remainingUnpaid = Math.max(0, totalAmount - paidAmount);
-    const suggestedCodAmount = isCod ? (remainingUnpaid > 0 ? remainingUnpaid : totalAmount) : 0;
+    // Đã thanh toán đủ thì không thu hộ thêm.
+    const suggestedCodAmount = isCod ? remainingUnpaid : 0;
 
     // 6. Ghi chú giao hàng của khách
     const noteMatch = text.match(/(?:📝\s*)?(?:Ghi chú|Lời nhắn|Ghi chú giao hàng)\s*:\s*([\s\S]+?)(?=\n[^\n:]+:|$)/i);
@@ -209,7 +210,7 @@ export function smartParseVietnameseAddress(rawAddress: string) {
     }
 
     // 2. Phân tích Phường/Xã/Thị trấn
-    const wardMatch = workText.match(/(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=\\s+(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)|[\\,\\.]|$)/i);
+    const wardMatch = workText.match(/(?:phường|p\.|xã|x\.|thị trấn|tt\.)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=\s+(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)|[,.]|$)/i);
     if (wardMatch) {
         ward = wardMatch[0].trim();
         workText = workText.replace(wardMatch[0], '').trim();
@@ -217,7 +218,7 @@ export function smartParseVietnameseAddress(rawAddress: string) {
 
     // 3. Phân tích Quận/Huyện/Thị xã/Thành phố nếu chưa có district
     if (!district) {
-        const distMatch = workText.match(/(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=[\,\.]|$)/i);
+        const distMatch = workText.match(/(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=[,.]|$)/i);
         if (distMatch) {
             district = distMatch[0].trim();
             workText = workText.replace(distMatch[0], '').trim();
@@ -225,7 +226,7 @@ export function smartParseVietnameseAddress(rawAddress: string) {
     }
 
     // 4. Phân tích Thôn / Ấp / Xóm / Tổ / Bản / Buôn / Khu phố / Sóc / Đội
-    const hamletMatch = workText.match(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=\\s+(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.|quận|huyện|thị xã|tx\\.|tp\\.|thành phố)|[\\,\\.]|$)/i);
+    const hamletMatch = workText.match(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=\s+(?:phường|p\.|xã|x\.|thị trấn|tt\.|quận|huyện|thị xã|tx\.|tp\.|thành phố)|[,.]|$)/i);
     if (hamletMatch) {
         hamlet = hamletMatch[0].trim();
         workText = workText.replace(hamletMatch[0], '').trim();
@@ -242,9 +243,9 @@ export function smartParseVietnameseAddress(rawAddress: string) {
             if (!province) province = segments[2];
             const middle = segments[1].trim();
             // Nếu đoạn giữa bắt đầu bằng 'phường'/'xã'/'thị trấn', đây là WARD, TUYỆT ĐỐI KHÔNG GÁN VÀO DISTRICT!
-            if (/^(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.)/i.test(middle)) {
+            if (/^(?:phường|p\.|xã|x\.|thị trấn|tt\.)/i.test(middle)) {
                 if (!ward) ward = middle;
-            } else if (/^(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)/i.test(middle)) {
+            } else if (/^(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)/i.test(middle)) {
                 if (!district) district = middle;
             } else {
                 if (!district && !ward) district = middle;
@@ -257,27 +258,27 @@ export function smartParseVietnameseAddress(rawAddress: string) {
     // 6. SUY ĐOÁN QUẬN/HUYỆN THÔNG MINH CHO TỈNH:
     // Tại Việt Nam, tất cả các Phường của các Tỉnh đều trực thuộc Thành phố (hoặc Thị xã) của Tỉnh đó!
     if (!district && matchedProvItem?.defaultCity && ward) {
-        if (/^(?:phường|p\\.)/i.test(ward.trim())) {
+        if (/^(?:phường|p\.)/i.test(ward.trim())) {
             district = matchedProvItem.defaultCity;
         }
     }
 
     // 7. Bóc tách Tên đường / Số nhà (phần trước thôn/ấp/phường/xã hoặc quận/huyện)
-    const splitIndex = clean.search(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội|phường|p\\.|xã|x\\.|thị trấn|tt\\.|quận|huyện|thị xã|tx\\.|tp\\.|thành phố)/i);
+    const splitIndex = clean.search(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội|phường|p\.|xã|x\.|thị trấn|tt\.|quận|huyện|thị xã|tx\.|tp\.|thành phố)/i);
     if (splitIndex > 0) {
-        street = clean.substring(0, splitIndex).trim().replace(/[\\,\\-\\s]+$/, '').replace(/^[\\,\\-\\s]+/, '').trim();
+        street = clean.substring(0, splitIndex).trim().replace(/[,\-\s]+$/, '').replace(/^[,\-\s]+/, '').trim();
     } else {
-        street = workText.replace(/[\\,\\-\\s]+$/, '').replace(/^[\\,\\-\\s]+/, '').trim();
+        street = workText.replace(/[,\-\s]+$/, '').replace(/^[,\-\s]+/, '').trim();
     }
 
     // Làm sạch street nếu street còn chứa Phường hoặc Tỉnh:
     if (street && (province || ward)) {
         let cleanStreet = street;
         if (ward) {
-            cleanStreet = cleanStreet.replace(new RegExp(`[,\\s]*${ward.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}`, 'gi'), '');
+            cleanStreet = cleanStreet.replace(new RegExp(`[,\\s]*${ward.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi'), '');
         }
         if (province) {
-            cleanStreet = cleanStreet.replace(new RegExp(`[,\\s]*(?:tỉnh|tp\\.?|thành phố)?\\s*${province.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}`, 'gi'), '');
+            cleanStreet = cleanStreet.replace(new RegExp(`[,\\s]*(?:tỉnh|tp\\.?|thành phố)?\\s*${province.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi'), '');
         }
         cleanStreet = cleanStreet.trim().replace(/^[,\\-\\s]+/, '').replace(/[,\\-\\s]+$/, '');
         if (cleanStreet) {
