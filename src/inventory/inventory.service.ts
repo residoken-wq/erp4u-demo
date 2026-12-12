@@ -74,6 +74,9 @@ import { SystemService } from '../system/system.service';
 import {
   calculatePurchaseAmountByVatBasis,
   getPurchaseVatBasis,
+  pickPurchaseVatBasis,
+  PurchaseVatBasis,
+  resolvePurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
 import {
   getNegativeStockOverride,
@@ -1158,6 +1161,7 @@ export class InventoryService {
     const receiptRepo = manager ? manager.getRepository(GoodsReceipt) : this.receiptRepo;
     const receiptItemRepo = manager ? manager.getRepository(GoodsReceiptItem) : this.receiptItemRepo;
     let itemsToSave = data.items;
+    let vatBasis: PurchaseVatBasis | null = null;
     if (data.po_id) {
       const po = await poRepo.findOne({
         where: { id: data.po_id },
@@ -1182,6 +1186,7 @@ export class InventoryService {
           })
         : [];
       itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items);
+      vatBasis = await resolvePurchaseVatBasis([po.vat_basis], this.systemService);
     }
 
     if (data.items && data.items.length > 0) {
@@ -1199,6 +1204,7 @@ export class InventoryService {
       po_id: data.po_id ?? null,
       pfo_id: headerPfoId,
       production_order_id: headerOrderId,
+      vat_basis: vatBasis ?? await getPurchaseVatBasis(this.systemService),
       status: GoodsReceiptStatus.DRAFT,
       note: data.note
     });
@@ -1722,8 +1728,10 @@ export class InventoryService {
     }
 
     // 2. Update Supplier Debt
-    // Cộng thêm phí vận chuyển và VAT (nếu cấu hình POST_VAT) vào công nợ
-    const vatBasis = await getPurchaseVatBasis(this.systemService);
+    const vatBasis = pickPurchaseVatBasis(
+      [receipt.vat_basis, receipt.purchase_order?.vat_basis],
+      'POST_VAT',
+    );
     const vatRate = Number(receipt.purchase_order?.vat_rate || 0);
     const { totalAmount: totalDebt } = calculatePurchaseAmountByVatBasis({
       preVatGoodsAmount: totalValue,
@@ -1753,6 +1761,8 @@ export class InventoryService {
     }
 
     // 3. Update Receipt Status
+    receipt.vat_basis = vatBasis;
+    receipt.payable_amount = totalDebt;
     receipt.delivery_date = new Date().toISOString();
     receipt.status = GoodsReceiptStatus.COMPLETED;
     await receiptRepo.save(receipt);

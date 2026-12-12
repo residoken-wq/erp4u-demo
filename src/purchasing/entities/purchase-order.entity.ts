@@ -126,4 +126,8 @@ export class PurchaseOrder {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  // Cơ sở VAT (POST_VAT/PRE_VAT) chốt lúc tạo PO
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  vat_basis: 'POST_VAT' | 'PRE_VAT' | null;
 }

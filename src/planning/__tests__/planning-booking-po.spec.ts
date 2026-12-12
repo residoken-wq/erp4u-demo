@@ -13,6 +13,7 @@ describe('PlanningService — confirmBookings & generatePos (TEST-COV3)', () => 
     deliveries?: any[];
     products?: any[];
     stocks?: any[];
+    vatBasis?: string;
   }) {
     const plan =
       overrides && 'plan' in overrides
@@ -104,6 +105,8 @@ describe('PlanningService — confirmBookings & generatePos (TEST-COV3)', () => 
       {} as any,
       inventoryService,
       {} as any,
+      undefined,
+      { getValue: jest.fn().mockResolvedValue(overrides?.vatBasis ?? null) } as any,
     );
 
     return {
@@ -299,7 +302,7 @@ describe('PlanningService — confirmBookings & generatePos (TEST-COV3)', () => 
 
     it('groups material items by supplier, sums subtotals, and advances PFO to MATERIAL_PREP', async () => {
       const plan = { id: 10, status: PfoStatus.DRAFT };
-      const { service, poRepo, poItemRepo, planRepo } = createHarness({ plan });
+      const { service, poRepo, poItemRepo, planRepo } = createHarness({ plan, vatBasis: 'PRE_VAT' });
 
       const res = await service.generatePos(10, [
         {
@@ -328,6 +331,7 @@ describe('PlanningService — confirmBookings & generatePos (TEST-COV3)', () => 
           type: POType.MATERIAL,
           status: POStatus.DRAFT,
           pfo_id: 10,
+          vat_basis: 'PRE_VAT',
         }),
       );
       expect(poItemRepo.create).toHaveBeenCalledWith(

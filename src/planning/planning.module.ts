@@ -29,6 +29,8 @@ import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { GoodsIssue } from '../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
 
+import { SystemModule } from '../system/system.module';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -53,6 +55,7 @@ import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
     ]),
     ProductsModule,
     MaterialsModule,
+    SystemModule,
     forwardRef(() => InventoryModule)
   ],
   controllers: [PlanningController],
