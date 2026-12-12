@@ -42,10 +42,10 @@ describe('EasyInvoice draft totals', () => {
     });
 
     it.each([
-        { vatRate: 8, orderVat: 720, orderTotal: 10220, invoiceVat: 800, invoiceTotal: 10800 },
-        { vatRate: 10, orderVat: 900, orderTotal: 10400, invoiceVat: 1000, invoiceTotal: 11000 },
-    ])('at VAT $vatRate%, the draft omits the sales order discount and shipping fee', async ({
-        vatRate, orderVat, orderTotal, invoiceVat, invoiceTotal,
+        { vatRate: 8, orderVat: 720, orderTotal: 10220 },
+        { vatRate: 10, orderVat: 900, orderTotal: 10400 },
+    ])('at VAT $vatRate%, the draft includes the order discount and shipping fee and matches the order total', async ({
+        vatRate, orderVat, orderTotal,
     }) => {
         const input = {
             items: [{ sku: 'TEST-01', quantity: 2, unit_price: 5000 }],
@@ -65,25 +65,19 @@ describe('EasyInvoice draft totals', () => {
         const draft = await service.createDraftInvoice(order);
 
         expect(totals).toMatchObject({ taxableAmount: 9000, vatAmount: orderVat, totalAmount: orderTotal });
-        expect(draft).toMatchObject({ totalAmount: 10000, vatAmount: invoiceVat, grandTotal: invoiceTotal });
+        expect(draft.grandTotal).toBe(orderTotal);
+        expect(draft.items.map((i: any) => i.kind)).toEqual(['GOODS', 'DISCOUNT', 'SHIPPING']);
         expect(request).toHaveBeenCalledTimes(1);
-        expect(request).toHaveBeenCalledWith(expect.objectContaining({
-            url: 'https://example.com/api/publish/importInvoice',
-            method: 'post',
-            data: {
-                Pattern: '1/001',
-                Serial: 'TEST',
-                XmlData: expect.stringMatching(new RegExp(
-                    `</Products>\\s*<Total>10000</Total>\\s*<VATRate>${vatRate}</VATRate>\\s*` +
-                    `<VATAmount>${invoiceVat}</VATAmount>\\s*<Amount>${invoiceTotal}</Amount>`,
-                )),
-            },
-        }));
+        const xml = request.mock.calls[0][0].data.XmlData;
+        expect(xml).toContain('<Feature>3</Feature>');
+        expect(xml).toContain('<ProdName>Phí vận chuyển</ProdName>');
+        expect(xml).toMatch(new RegExp(
+            `</Products>\\s*<Total>${draft.totalAmount}</Total>\\s*<VATRate>${vatRate}</VATRate>\\s*` +
+            `<VATAmount>${draft.vatAmount}</VATAmount>\\s*<Amount>${orderTotal}</Amount>`,
+        ));
     });
 
-    it.skip('BUG: draft totals reconcile with the sales order discount, shipping fee and VAT', () => {});
-
-    it('rounds fractional draft lines to six decimal places while the sales order rounds totals to whole đồng', async () => {
+    it('rounds draft lines to whole đồng so the invoice reconciles with the sales order', async () => {
         const input = {
             items: [{ sku: 'TEST-01', quantity: 3, unit_price: 100.1234567 }],
             vat_rate: 10,
@@ -99,15 +93,26 @@ describe('EasyInvoice draft totals', () => {
         const draft = await service.createDraftInvoice(order);
 
         expect(totals).toMatchObject({ itemsSubtotal: 300, vatAmount: 30, totalAmount: 330 });
-        expect(draft.items).toMatchObject([{ total: 300.37037, vatAmount: 30.037037 }]);
-        expect(draft.grandTotal).toBeCloseTo(330.407407, 6);
+        expect(draft.items).toMatchObject([{ total: 300, vatAmount: 30 }]);
+        expect(draft.grandTotal).toBe(330);
         const xml = request.mock.calls[0][0].data.XmlData;
-        expect(xml).toMatch(
-            /<Total>300\.37037<\/Total>\s*<VATRate>10<\/VATRate>\s*<VATAmount>30\.037037<\/VATAmount>[\s\S]*?<\/Product>/,
-        );
+        expect(xml).toMatch(/<Total>300<\/Total>\s*<VATRate>10<\/VATRate>\s*<VATAmount>30<\/VATAmount>[\s\S]*?<\/Product>/);
     });
 
-    it.skip('BUG: fractional draft lines and the sales order use consistent rounding rules and reconcile', () => {});
+    it('a draft for selected lines only (partial invoice) leaves order discount and shipping out', async () => {
+        const order = {
+            items: [{ sku: 'TEST-01', quantity: 2, unit_price: 5000 }],
+            vat_rate: 10,
+            discount_amount: 1000,
+            shipping_fee: 500,
+            order_code: 'TEST-SO-02',
+        } as unknown as SalesOrder;
+
+        const draft = await service.createDraftInvoice(order, [{ sku: 'TEST-01', quantity: 1, unit_price: 5000 }], 'TEST-SO-02-2');
+
+        expect(draft).toMatchObject({ totalAmount: 5000, vatAmount: 500, grandTotal: 5500 });
+        expect(draft.items).toHaveLength(1);
+    });
 });
 
 describe('Sales VAT invoice lifecycle', () => {

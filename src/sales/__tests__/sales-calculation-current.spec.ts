@@ -349,8 +349,8 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
       expect(order.total_amount).toBe(1);
     });
 
-    it('tạo nháp hóa đơn VAT tính VAT trên tổng giá × SL chưa trừ chiết khấu và bỏ qua phí vận chuyển', async () => {
-      // Ví dụ GAP-CHECK11: 1 x 1.000.000, CK 100.000, VAT 10%, phí 20.000 -> đơn bán 1.010.000, hóa đơn nháp 1.100.000
+    it('EINV-MATCH: tạo nháp hóa đơn VAT trừ chiết khấu, có dòng phí vận chuyển và khớp tổng đơn bán', async () => {
+      // Ví dụ GAP-CHECK11: 1 x 1.000.000, CK 100.000, VAT 10%, phí 20.000 -> đơn bán 1.010.000, hóa đơn nháp 1.010.000
       const orderEntity: Partial<SalesOrder> = {
         id: 50,
         order_code: 'SO-TEST-01',
@@ -389,10 +389,11 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
 
       expect(res.success).toBe(true);
       expect(res.newInvoice).toMatchObject({
-        totalAmount: 1000000,
-        vatAmount: 100000,
-        grandTotal: 1100000,
+        totalAmount: 918182,
+        vatAmount: 91818,
+        grandTotal: 1010000,
       });
+      expect(res.newInvoice.grandTotal).toBe(orderTotals.totalAmount);
     });
 
     it.skip('BUG: tổng header POS phải bằng tổng subtotal các dòng đã lưu (200 thay vì 201) và chặn SL dưới scale 2', async () => {
@@ -405,11 +406,6 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
       });
       const lineSum = order.items.reduce((s: number, i: any) => s + Number(i.subtotal), 0);
       expect(order.total_amount).toBe(lineSum);
-    });
-
-    it.skip('BUG: tạo nháp hóa đơn VAT phải trừ chiết khấu trước khi tính VAT và khớp tổng đơn bán (1.010.000 thay vì 1.100.000)', async () => {
-      const res = await service.issueVatInvoice(50);
-      expect(res.newInvoice?.grandTotal).toBe(1010000);
     });
   });
 });

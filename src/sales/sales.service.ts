@@ -4457,7 +4457,10 @@ export class SalesService {
             this.logger.log(`[EasyInvoice] Issuing draft for SO #${order.order_code}, ikey: ${newIkey}, items: ${itemsToInvoice?.length || 0}`);
 
             // Tạo hóa đơn nháp (Draft) trên EasyInvoice
-            const draftResult = await this.easyInvoiceService.createDraftInvoice(order, itemsToInvoice, newIkey);
+            const draftResult = await this.easyInvoiceService.createDraftInvoice(order, itemsToInvoice, newIkey, {
+                // Xuất cả đơn (không chọn dòng) thì hoá đơn gồm chiết khấu tổng đơn và phí vận chuyển để khớp tổng đơn
+                includeOrderAdjustments: !(dto?.items && dto.items.length > 0),
+            });
             
             this.logger.log(`[EasyInvoice] Draft result: ${JSON.stringify(draftResult)}`);
 
