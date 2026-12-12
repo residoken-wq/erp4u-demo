@@ -167,6 +167,7 @@ export function inventoryWriteControls(user: User) {
         '../hooks/usePermission': permissionHook,
         '../hooks/useMobile': () => false,
         '../utils/purchaseReturnHelper': purchaseReturns,
+        '../hooks/usePendingActions': () => ({ pending: new Map(), start: () => true, finish: noOp }),
     };
     const page = (name: string) => load(`../../pages/${name}.tsx`, imports, user).default();
     const materials = page('MaterialsPage');
