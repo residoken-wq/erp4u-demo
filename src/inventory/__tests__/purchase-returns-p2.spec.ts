@@ -53,6 +53,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
     salesOrders: any[];
   };
   let configValues: Record<string, string | null>;
+  let getConfigValue: jest.Mock;
   let nextId: number;
 
   function matchesValue(rowVal: any, cond: any): boolean {
@@ -302,9 +303,8 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       })),
     };
 
-    const mockSystemService: any = {
-      getValue: jest.fn(async (key: string) => configValues[key] ?? null),
-    };
+    getConfigValue = jest.fn(async (key: string) => configValues[key] ?? null);
+    const mockSystemService: any = { getValue: getConfigValue };
 
     const mockProductsService: any = {
       getCostBreakdowns: jest.fn(async () => ({})),
@@ -977,14 +977,43 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       });
     });
 
-    it('keeps PO cancellation unblocked when PO_CANCEL_REQUIRE_REVERSAL is false (default)', async () => {
+    it.each([null, 'invalid', new Error('Configuration unavailable')])(
+      'blocks cancellation with purchase postings for configuration %s',
+      async (config) => {
+        if (config instanceof Error) getConfigValue.mockRejectedValueOnce(config);
+        else getConfigValue.mockResolvedValueOnce(config);
+        const balance = await purchasingService.getPurchaseReversalBalance(200);
+        await expect(purchasingService.updatePO(200, { status: POStatus.CANCELLED })).rejects.toMatchObject({
+          response: {
+            code: 'PO_CANCEL_REVERSAL_REQUIRED',
+            blocking_reasons: balance.blocking_reasons,
+          },
+        });
+      },
+    );
+
+    it.each([null, 'false', ' 0 ', 'OFF', 'invalid', new Error('Configuration unavailable')])(
+      'allows cancellation without purchase postings for configuration %s',
+      async (config) => {
+        if (config instanceof Error) getConfigValue.mockRejectedValueOnce(config);
+        else getConfigValue.mockResolvedValueOnce(config);
+        store.pos.push({
+          id: 211, po_code: 'PO-R2-211', type: POType.MATERIAL, status: POStatus.DRAFT, supplier_id: 1,
+        });
+        await expect(purchasingService.updatePO(211, { status: POStatus.CANCELLED })).resolves.toMatchObject({
+          status: POStatus.CANCELLED,
+        });
+      },
+    );
+
+    it.each(['false', ' 0 ', 'OFF'])('allows cancellation with purchase postings when configured %s', async (config) => {
+      configValues['PO_CANCEL_REQUIRE_REVERSAL'] = config;
       const bal = await purchasingService.getPurchaseReversalBalance(200);
       expect(bal.unreturned_goods_quantity).toBe(5);
       expect(bal.unreturned_npl_quantity).toBe(4);
       expect(bal.net_paid_amount).toBe(500000);
       expect(bal.can_cancel_after_reversal).toBe(false);
 
-      // Flag mặc định false -> huỷ PO bình thường
       const cancelled = await purchasingService.updatePO(200, { status: POStatus.CANCELLED });
       expect(cancelled.status).toBe(POStatus.CANCELLED);
     });

@@ -77,6 +77,7 @@ describe('PurchasingService remove & batchDelete (TEST-COV10)', () => {
     });
 
     it('cho phép xóa PO ở trạng thái khác DRAFT khi cờ kiểm tra đảo chứng từ đang tắt', async () => {
+      mockSystemService.getValue.mockResolvedValue('false');
       mockPoRepo._txPoRepo.findOne.mockResolvedValue({
         id: 10,
         po_code: 'PO-TEST-01',
@@ -98,16 +99,20 @@ describe('PurchasingService remove & batchDelete (TEST-COV10)', () => {
       expect(res).toEqual({ affected: 1 });
     });
 
-    it('bỏ qua kiểm tra đảo chứng từ khi SystemService lỗi đọc cấu hình', async () => {
+    it.each(['read error', 'missing service'])('blocks deletion with a reversal balance when configuration has %s', async (scenario) => {
+      if (scenario === 'missing service') createService({ withSystemService: false });
+      else mockSystemService.getValue.mockRejectedValue(new Error('Settings error'));
       mockPoRepo._txPoRepo.findOne.mockResolvedValue({
         id: 11,
         po_code: 'PO-TEST-02',
         status: POStatus.CONFIRMED,
       });
-      mockSystemService.getValue.mockRejectedValue(new Error('Settings error'));
-
-      await expect(service.remove(11)).resolves.toEqual({ affected: 1 });
-      expect(mockPurchaseReturnsService.getPurchaseReversalBalance).not.toHaveBeenCalled();
+      mockPurchaseReturnsService.getPurchaseReversalBalance.mockResolvedValue({
+        can_cancel_after_reversal: false,
+        blocking_reasons: ['Còn hàng đã nhập chưa trả lại NCC'],
+      });
+      await expect(service.remove(11)).rejects.toThrow(/chưa đảo hết chứng từ/);
+      expect(mockPoRepo._txPoRepo.delete).not.toHaveBeenCalled();
     });
 
     it('chặn xóa PO khi bật cờ PO_CANCEL_REQUIRE_REVERSAL và chưa đảo hết chứng từ', async () => {
@@ -185,8 +190,6 @@ describe('PurchasingService remove & batchDelete (TEST-COV10)', () => {
     });
 
     it.skip('BUG: phải giới hạn remove đơn lẻ chỉ cho phép xóa PO ở trạng thái DRAFT hoặc kiểm tra ràng buộc trạng thái trước khi xóa', () => {});
-
-    it.skip('BUG: phải mặc định bật kiểm tra đảo chứng từ khi thiếu cấu hình hoặc lỗi đọc SystemService thay vì bỏ qua guard', () => {});
 
     it.skip('BUG: batchDelete phải chạy trong một transaction chung và kiểm tra trạng thái DRAFT sau khi khóa bản ghi', () => {});
 

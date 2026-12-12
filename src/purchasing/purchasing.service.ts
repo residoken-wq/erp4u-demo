@@ -435,16 +435,11 @@ export class PurchasingService {
     }
 
     async isCancelReversalGuardEnabled(): Promise<boolean> {
-        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
-            return false;
-        }
         try {
-            const raw = await this.systemService.getValue(PO_CANCEL_REQUIRE_REVERSAL_KEY);
-            if (raw === null || raw === undefined) return false;
-            const normalized = String(raw).trim().toLowerCase();
-            return normalized === 'true' || normalized === '1';
+            const raw = await this.systemService?.getValue(PO_CANCEL_REQUIRE_REVERSAL_KEY);
+            return !['false', '0', 'off'].includes(String(raw).trim().toLowerCase());
         } catch {
-            return false;
+            return true;
         }
     }
 
@@ -464,9 +459,11 @@ export class PurchasingService {
         if (!(await this.isCancelReversalGuardEnabled())) return;
         const balance = await this.getPurchaseReversalBalance(poId, manager);
         if (!balance.can_cancel_after_reversal) {
-            throw new BadRequestException(
-                `Không thể huỷ/xoá đơn ${poCode || balance.po_code || `#${poId}`} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
-            );
+            throw new BadRequestException({
+                code: 'PO_CANCEL_REVERSAL_REQUIRED',
+                message: `Không thể huỷ/xoá đơn ${poCode || balance.po_code || `#${poId}`} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
+                blocking_reasons: balance.blocking_reasons,
+            });
         }
     }
 
