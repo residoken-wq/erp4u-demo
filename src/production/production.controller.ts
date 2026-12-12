@@ -1,5 +1,5 @@
 import { Perm } from '../auth/permissions.decorator';
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, Req, ForbiddenException, Optional } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, Req, BadRequestException, ForbiddenException, Optional } from '@nestjs/common';
 import { ProductionService, CreateConsumptionDto, CompleteProductionOrderDto } from './production.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
@@ -47,7 +47,14 @@ export class ProductionController {
 
   @Perm('PRODUCTION', 'view')
   @Get('orders')
-  getAllWorkOrders() {
+  getAllWorkOrders(@Query('pfo_id') pfoIdRaw?: string) {
+    if (pfoIdRaw !== undefined && pfoIdRaw !== '') {
+      const pfoId = Number(pfoIdRaw);
+      if (!Number.isSafeInteger(pfoId) || pfoId <= 0) {
+        throw new BadRequestException('pfo_id không hợp lệ');
+      }
+      return this.productionService.getAllOrders({ pfoId });
+    }
     return this.productionService.getAllOrders();
   }
 

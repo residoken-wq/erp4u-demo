@@ -465,12 +465,16 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         type: 'howto',
         status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.FINANCE],
-        permissions: [{ module: 'INVENTORY', action: 'view' }, { module: 'INVENTORY', action: 'create' }, { module: 'FINANCE', action: 'view' }],
+        permissions: [{ module: 'FINANCE', action: 'create' }, { module: 'FINANCE', action: 'view' }],
         audience: ['Nhân viên phụ trách thu chi và công nợ'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: 'f0614d9c6e85a47025979bece91a77954e9c0ba9', date: '2026-12-07' },
         evidence: [
-            'frontend/src/App.tsx:325',
-            'frontend/src/App.tsx:614',
+            'frontend/src/utils/permissions.ts:165',
+            'frontend/src/App.tsx:610',
+            'frontend/src/pages/DeliveriesManagementPage.tsx:105',
+            'frontend/src/pages/DeliveriesManagementPage.tsx:500',
+            'frontend/src/App.tsx:357',
+            'frontend/src/App.tsx:646',
             'frontend/src/config/packages.ts:81',
             'src/finance/finance.controller.ts:13',
             'frontend/src/pages/DeliveriesManagementPage.tsx:145',
@@ -498,9 +502,9 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: '1. Tìm vận đơn có cước',
-                description: 'Vào “Giao nhận” (/inventory/deliveries), tìm Test-GH-01 và kiểm tra “Cước Phí & COD”. Nút xuất hiện cho vận đơn được đánh dấu miễn phí giao hàng, có cước dương và chưa lập phiếu.',
+                description: 'Vào Kho hàng & NCC → “Giao nhận” (/inventory/deliveries) với INVENTORY:view hoặc SALES:view, tìm Test-GH-01 và kiểm tra “Cước Phí & COD”. Kế toán có thể mở trang bằng SALES:view. Nút “Lập phiếu chi” cần FINANCE:create và xuất hiện cho vận đơn được đánh dấu miễn phí giao hàng, có cước dương và chưa lập phiếu.',
             },
-            // TODO(KH-014 screenshot): FIN-018-step-02-vi.png — /inventory/deliveries, nhân viên INVENTORY:view, INVENTORY:create, FINANCE:view
+            // TODO(KH-014 screenshot): FIN-018-step-02-vi.png — /inventory/deliveries, Kế toán có SALES:view, FINANCE:create, FINANCE:view
             {
                 title: '2. Lập phiếu chi',
                 description: 'Bấm “Lập phiếu chi”. Khi ghi thành công, dòng vận đơn hiện “Chi: Nháp”. Với đơn bán đã giao một phần, đã giao hoặc đã hoàn thành (COMPLETED), vẫn cho phép đồng bộ vận đơn và lập/cập nhật phiếu chi cước nháp (DRAFT) để đối soát sau giao miễn là phiếu chi chưa duyệt/hạch toán.',
@@ -508,7 +512,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kiểm tra phiếu trong Tài chính',
-                description: 'Mở “Tài chính (Thu/Chi)” (/finance), chọn tháng giao dịch, tab “Chi” và “Chờ duyệt (Nháp)”. Kiểm tra số tiền và mã tham chiếu trên phiếu DRAFT.',
+                description: 'Mở “Tài chính (Thu/Chi)” (/finance) với FINANCE:view, chọn tháng giao dịch, tab “Chi” và “Chờ duyệt (Nháp)”. Kiểm tra số tiền và mã tham chiếu trên phiếu DRAFT.',
             },
         ],
     },
