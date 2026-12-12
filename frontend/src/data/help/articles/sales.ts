@@ -236,7 +236,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         type: "howto",
         status: "approved",
         packages: [PackageKey.SALES],
-        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
+        permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"update"}],
         audience: ["Nhân viên bán hàng"],
         verifiedAt: {"sha":"8e1f516","date":"2026-12-09"},
         evidence: [
@@ -278,9 +278,9 @@ export const SALES_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: "Quyền thao tác",
-                description: "Kinh doanh thực hiện bước này với SALES:create. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
+                description: "Kinh doanh thực hiện bước này với SALES:update. Kế toán tra cứu đơn, báo giá và hồ sơ CRM với SALES:view. Nếu thiếu nút khi được phân công thao tác, liên hệ quản trị kiểm tra quyền nhóm.",
             },
-            // TODO(KH-014 screenshot): SAL-009-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:create)
+            // TODO(KH-014 screenshot): SAL-009-step-01-vi.png — /orders, Nhân viên bán hàng (SALES:view, SALES:update)
             {
                 title: "1. Mở đơn cần hủy",
                 description: "Vào “Bán hàng (CRM)” → “Đơn Hàng (SO)”. Chọn “Xem/Sửa” trên dòng đơn cần xử lý. Chọn “Hủy Đơn”. Trên màn hình nhỏ, tìm thao tác trong menu “Thêm”.",

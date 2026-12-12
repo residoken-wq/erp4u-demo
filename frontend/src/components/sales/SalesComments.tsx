@@ -169,7 +169,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
 
     // Toggle visibility
     const toggle = async (id: number) => {
-        if (!canCreate) return;
+        if (!canUpdate) return;
         await api.post(`/sales/comment/${id}/toggle`);
         fetchComments();
     };
@@ -407,7 +407,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
                                 )}
 
                                 <div className="comment-actions">
-                                    {canCreate && activeTab === 'CUSTOMER' && (
+                                    {canUpdate && activeTab === 'CUSTOMER' && (
                                         <Button
                                             type="text"
                                             size="small"
