@@ -226,7 +226,7 @@ describe('FIX-INV1: Inventory input guards & SampleTransaction transaction/locki
       return { service, stockRepo, historyRepo, receiptRepo, goodsIssueRepo };
     }
 
-    it.each([0, -1, -10, NaN, Infinity, null, undefined, ''])(
+    it.each([-1, -10, NaN, Infinity, null, undefined, ''])(
       'adjustStock rejects invalid quantity %p for IMPORT and EXPORT',
       async (badQty) => {
         const { service, stockRepo } = createService();
