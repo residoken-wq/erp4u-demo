@@ -108,7 +108,7 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
       return { service, state };
     }
 
-    it('cho phép 2 SO cùng giữ tạm 5 sản phẩm trên tổng tồn 5 vì chỉ trừ approved_booking_stock, không trừ booking_stock tạm', async () => {
+    it('chặn SO thứ 2 giữ tạm vượt tổng tồn khi SO thứ nhất đang giữ tạm (trừ cả TEMPORARY booking)', async () => {
       const prod = {
         id: 10,
         sku: 'SP-BOOK-DUP',
@@ -132,10 +132,12 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
       const res2 = await service.bookItems(2, [{ itemId: 102, quantity: 5 }]);
 
       expect(res1.success).toBe(true);
-      expect(res2.success).toBe(true);
+      expect(res2.success).toBe(false);
+      expect(res2.errors?.[0]).toContain('SP-BOOK-DUP');
       expect(item1.booking_status).toBe(BookingStatus.TEMPORARY);
-      expect(item2.booking_status).toBe(BookingStatus.TEMPORARY);
-      expect(state.products[10].booking_stock).toBe(10);
+      expect(item2.booking_status).toBe(BookingStatus.NONE);
+      expect(item2.booked_quantity).toBe(0);
+      expect(state.products[10].booking_stock).toBe(5);
     });
 
     it('tính tồn khả dụng từ tổng mọi kho khác KHO_MAU nên vẫn cho giữ tạm dù KHO_TP bằng 0', async () => {
@@ -162,31 +164,6 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
       expect(res.success).toBe(true);
       expect(item.booked_quantity).toBe(5);
       expect(item.booking_status).toBe(BookingStatus.TEMPORARY);
-    });
-
-    it.skip('BUG: bookItems phải trừ cả lượng giữ tạm còn hạn (hoặc kiểm theo kho giao) để hai SO không giữ tạm vượt tổng tồn', async () => {
-      const prod = {
-        id: 10,
-        sku: 'SP-BOOK-DUP',
-        product_type: 'STANDARD',
-        booking_stock: 0,
-        approved_booking_stock: 0,
-      };
-      const item1 = { id: 101, quantity: 5, booked_quantity: 0, booking_status: BookingStatus.NONE, product: prod };
-      const item2 = { id: 102, quantity: 5, booked_quantity: 0, booking_status: BookingStatus.NONE, product: prod };
-
-      const { service } = createBookHarness({
-        orders: [
-          { id: 1, order_code: 'SO-TEST-01', items: [item1] },
-          { id: 2, order_code: 'SO-TEST-02', items: [item2] },
-        ],
-        products: { 10: prod },
-        stocks: [{ item_type: 'PRODUCT', item_id: 10, warehouse_code: 'KHO_TP', quantity: 5 }],
-      });
-
-      await service.bookItems(1, [{ itemId: 101, quantity: 5 }]);
-      const res2 = await service.bookItems(2, [{ itemId: 102, quantity: 5 }]);
-      expect(res2.success).toBe(false);
     });
   });
 
@@ -276,6 +253,7 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
 
       const systemService: any = {
         getValue: jest.fn(async (key: string) => {
+          if (key === 'POS_SHIFT_REQUIRED') return 'false';
           if (key === 'ALLOW_NEGATIVE_STOCK_POS') return opts.allowNegativeFlag;
           if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
           return null;

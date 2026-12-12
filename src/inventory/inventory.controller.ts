@@ -85,13 +85,17 @@ export class InventoryController {
     if (body?.itemType !== 'PRODUCT' && body?.itemType !== 'MATERIAL') {
       throw new BadRequestException('itemType phải là PRODUCT hoặc MATERIAL');
     }
+    const quantity = Number(body?.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new BadRequestException('Số lượng chuyển kho phải lớn hơn 0');
+    }
     if (this.warehousesService) {
       await this.warehousesService.assertActiveWarehouse(body.fromWh);
       const toWh = await this.warehousesService.assertActiveWarehouse(body.toWh);
       this.warehousesService.assertWarehouseAllowsItemType(toWh, body.itemType);
     }
     return this.inventoryService.transferStock(
-      body.itemType, body.itemId, body.quantity,
+      body.itemType, body.itemId, quantity,
       body.fromWh, body.toWh, body.note,
       req.user?.full_name || req.user?.username || 'System'
     );

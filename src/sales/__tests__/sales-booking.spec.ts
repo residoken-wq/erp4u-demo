@@ -238,4 +238,93 @@ describe('SalesService.bookItems (TEST-COV3)', () => {
       { id: 52, quantity: 6 },
     ]);
   });
+
+  it('blocks second line of the same product in one request when cumulative quantity exceeds stock', async () => {
+    const prod = { id: 14, sku: 'SP-SAME-REQ', product_type: 'STANDARD', booking_stock: 0, approved_booking_stock: 0 };
+    const item1 = { id: 401, quantity: 3, booked_quantity: 0, booking_status: BookingStatus.NONE, product: prod };
+    const item2 = { id: 402, quantity: 3, booked_quantity: 0, booking_status: BookingStatus.NONE, product: prod };
+
+    const { service, txItemRepo, qbUpdate } = createHarness({
+      order: { id: 5, order_code: 'SO-05', items: [item1, item2] },
+      productsById: { 14: prod },
+      stocks: [{ item_type: 'PRODUCT', item_id: 14, warehouse_code: 'KHO_TP', quantity: 5 }],
+    });
+
+    const res = await service.bookItems(5, [
+      { itemId: 401, quantity: 3 },
+      { itemId: 402, quantity: 3 },
+    ]);
+
+    expect(res.success).toBe(true);
+    expect(res.errors).toHaveLength(1);
+    expect(res.errors![0]).toContain('SP-SAME-REQ');
+    expect(res.errors![0]).toContain('Avail: 2');
+    expect(item1.booked_quantity).toBe(3);
+    expect(item2.booked_quantity).toBe(0);
+    expect(txItemRepo.save).toHaveBeenCalledTimes(1);
+    expect(qbUpdate.execute).toHaveBeenCalledTimes(1);
+    expect(qbUpdate.where).toHaveBeenCalledWith('id = :id', { id: 14, quantity: 3 });
+  });
+
+  it('reduces available stock by temporary bookings from other orders', async () => {
+    const prod = { id: 15, sku: 'SP-TEMP-OTHER', product_type: 'STANDARD', booking_stock: 6, approved_booking_stock: 0 };
+    const item = { id: 403, quantity: 5, booked_quantity: 0, booking_status: BookingStatus.NONE, product: prod };
+
+    const { service, txItemRepo, qbUpdate } = createHarness({
+      order: { id: 6, order_code: 'SO-06', items: [item] },
+      productsById: { 15: prod },
+      stocks: [{ item_type: 'PRODUCT', item_id: 15, warehouse_code: 'KHO_TP', quantity: 10 }],
+    });
+
+    const res = await service.bookItems(6, [{ itemId: 403, quantity: 5 }]);
+
+    expect(res.success).toBe(false);
+    expect(res.errors).toHaveLength(1);
+    expect(res.errors![0]).toContain('Avail: 4');
+    expect(item.booked_quantity).toBe(0);
+    expect(txItemRepo.save).not.toHaveBeenCalled();
+    expect(qbUpdate.execute).not.toHaveBeenCalled();
+  });
+
+  it('deducts combo component bookings across lines in the same request and checks component temporary bookings', async () => {
+    const child1 = { id: 61, sku: 'C-SHARED', product_type: 'STANDARD', booking_stock: 1, approved_booking_stock: 0 };
+    const child2 = { id: 62, sku: 'C-OTHER', product_type: 'STANDARD', booking_stock: 0, approved_booking_stock: 0 };
+    const combo = {
+      id: 60,
+      sku: 'COMBO-SHARED',
+      product_type: 'COMBO',
+      components: [
+        { child_product: child1, quantity: 2 },
+        { child_product: child2, quantity: 1 },
+      ],
+    };
+    const comboItem = { id: 501, quantity: 2, booked_quantity: 0, booking_status: BookingStatus.NONE, product: combo };
+    const stdItem = { id: 502, quantity: 2, booked_quantity: 0, booking_status: BookingStatus.NONE, product: child1 };
+
+    // child1 realStock = 6, existing temp booking = 1 -> avail = 5.
+    // comboItem books 2 combos -> consumes 4 of child1 -> remaining avail for child1 = 1.
+    // stdItem needs 2 of child1 -> blocked!
+    const { service, txItemRepo, qbUpdate } = createHarness({
+      order: { id: 7, order_code: 'SO-07', items: [comboItem, stdItem] },
+      productsById: { 61: child1, 62: child2 },
+      stocks: [
+        { item_type: 'PRODUCT', item_id: 61, warehouse_code: 'KHO_TP', quantity: 6 },
+        { item_type: 'PRODUCT', item_id: 62, warehouse_code: 'KHO_TP', quantity: 10 },
+      ],
+    });
+
+    const res = await service.bookItems(7, [
+      { itemId: 501, quantity: 2 },
+      { itemId: 502, quantity: 2 },
+    ]);
+
+    expect(res.success).toBe(true);
+    expect(res.errors).toHaveLength(1);
+    expect(res.errors![0]).toContain('C-SHARED');
+    expect(res.errors![0]).toContain('Avail: 1');
+    expect(comboItem.booked_quantity).toBe(2);
+    expect(stdItem.booked_quantity).toBe(0);
+    expect(txItemRepo.save).toHaveBeenCalledTimes(1);
+    expect(qbUpdate.execute).toHaveBeenCalledTimes(2);
+  });
 });

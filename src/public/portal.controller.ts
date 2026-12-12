@@ -1,5 +1,5 @@
 import { Public } from '../auth/public.decorator';
-import { Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
@@ -422,17 +422,22 @@ export class PortalController {
     async reorder(
         @Param('slug') slug: string,
         @Headers('authorization') authHeader: string,
-        @Body() body: { order_id: number; items?: Array<{ sku: string; quantity: number; unit_price: number }>; note?: string },
+        @Body() body: { order_id: number; items?: Array<{ sku?: string; product_id?: number; quantity: number }>; note?: string },
     ) {
         const session = await this.validateSession(authHeader);
         if (session.slug !== slug) {
             throw new HttpException('Slug không khớp', HttpStatus.FORBIDDEN);
         }
 
+        const orderId = Number(body?.order_id);
+        if (!Number.isInteger(orderId) || orderId <= 0) {
+            throw new BadRequestException('order_id không hợp lệ');
+        }
+
         try {
             // Fetch original order
             const originalOrder = await this.salesOrderRepo.findOne({
-                where: { id: body.order_id, customer_id: session.customer_id },
+                where: { id: orderId, customer_id: session.customer_id },
                 relations: ['items', 'customer'],
             });
 
@@ -440,23 +445,60 @@ export class PortalController {
                 throw new HttpException('Không tìm thấy đơn hàng gốc', HttpStatus.NOT_FOUND);
             }
 
-            // Use provided items (adjusted quantities) or original items
-            const items = body.items || originalOrder.items.map(i => ({
-                sku: i.sku,
-                quantity: Number(i.quantity),
-                unit_price: Number(i.unit_price),
-            }));
+            const originalItems = originalOrder.items || [];
+            let items: Array<{ sku: string; quantity: number; unit_price: number }>;
 
-            // Create new Quotation
+            if (body.items !== undefined) {
+                if (!Array.isArray(body.items) || body.items.length === 0) {
+                    throw new BadRequestException('Vui lòng chọn ít nhất 1 sản phẩm');
+                }
+                items = body.items.map(reqItem => {
+                    const qty = Number(reqItem?.quantity);
+                    if (!Number.isFinite(qty) || qty <= 0) {
+                        throw new BadRequestException('Số lượng sản phẩm phải lớn hơn 0');
+                    }
+                    const reqSku = typeof reqItem?.sku === 'string' ? reqItem.sku.trim() : '';
+                    const reqProductId = reqItem?.product_id !== undefined && reqItem?.product_id !== null
+                        ? Number(reqItem.product_id)
+                        : null;
+
+                    const origItem = originalItems.find(i =>
+                        (reqSku && i.sku === reqSku) ||
+                        (reqProductId !== null && Number.isInteger(reqProductId) && Number(i.product_id ?? i.product?.id) === reqProductId),
+                    );
+                    if (!origItem) {
+                        throw new BadRequestException('Sản phẩm không thuộc đơn hàng gốc');
+                    }
+
+                    return {
+                        sku: origItem.sku,
+                        quantity: qty,
+                        unit_price: Number(origItem.unit_price),
+                    };
+                });
+            } else {
+                if (originalItems.length === 0) {
+                    throw new BadRequestException('Đơn hàng gốc không có sản phẩm');
+                }
+                items = originalItems.map(i => ({
+                    sku: i.sku,
+                    quantity: Number(i.quantity),
+                    unit_price: Number(i.unit_price),
+                }));
+            }
+
+            const noteText = typeof body?.note === 'string' ? body.note.trim() : '';
+
+            // Create new order/quotation with server-side prices and default 0 VAT/shipping
             const newQuotation = await this.salesService.createOrder({
                 customer_id: originalOrder.customer_id,
                 customer_name: originalOrder.customer?.name || originalOrder.customer_name,
-                items: items.map(i => ({
-                    sku: i.sku,
-                    quantity: i.quantity,
-                    unit_price: i.unit_price,
-                })),
-                note: body.note ? `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)\nKhách ghi chú: ${body.note}` : `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)`,
+                items,
+                vat_rate: 0,
+                shipping_fee: 0,
+                discount_rate: 0,
+                discount_amount: 0,
+                note: noteText ? `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)\nKhách ghi chú: ${noteText}` : `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)`,
                 order_source: 'B2B_PORTAL',
             });
 
@@ -549,53 +591,135 @@ export class PortalController {
         @Param('slug') slug: string,
         @Param('id') id: string,
         @Headers('authorization') authHeader: string,
-        @Body() body: { items: Array<{ sku: string; quantity: number; unit_price: number }> },
+        @Body() body: { items: Array<{ sku?: string; product_id?: number; quantity: number }>; note?: string },
     ) {
         const session = await this.validateSession(authHeader);
         if (session.slug !== slug) {
             throw new HttpException('Slug không khớp', HttpStatus.FORBIDDEN);
         }
 
-        if (!body.items || body.items.length === 0) {
-            throw new HttpException('Vui lòng chọn ít nhất 1 sản phẩm', HttpStatus.BAD_REQUEST);
+        const promotionId = Number(id);
+        if (!Number.isInteger(promotionId) || promotionId <= 0) {
+            throw new BadRequestException('ID khuyến mãi không hợp lệ');
+        }
+
+        if (!Array.isArray(body?.items) || body.items.length === 0) {
+            throw new BadRequestException('Vui lòng chọn ít nhất 1 sản phẩm');
+        }
+
+        for (const item of body.items) {
+            const qty = Number(item?.quantity);
+            if (!Number.isFinite(qty) || qty <= 0) {
+                throw new BadRequestException('Số lượng sản phẩm phải lớn hơn 0');
+            }
+            const hasSku = typeof item?.sku === 'string' && item.sku.trim().length > 0;
+            const hasProductId = item?.product_id !== undefined && item?.product_id !== null && Number.isInteger(Number(item.product_id)) && Number(item.product_id) > 0;
+            if (!hasSku && !hasProductId) {
+                throw new BadRequestException('Thiếu thông tin sản phẩm (sku hoặc product_id)');
+            }
         }
 
         try {
-            // Verify promotion exists and is valid for this customer
-            const { promotion } = await this.salesService.getPromotionWithProducts(
-                Number(id),
+            // Verify promotion exists, is active, within dates, under max_uses, and eligible for this customer
+            const { promotion, products } = await this.salesService.getPromotionWithProducts(
+                promotionId,
                 session.customer_id,
             );
 
-            // Calculate discount
+            const toYmd = (d: Date | string) =>
+                d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
+            const today = new Date().toISOString().split('T')[0];
+            if (!promotion.is_active || toYmd(promotion.start_date) > today || toYmd(promotion.end_date) < today) {
+                throw new BadRequestException('Chương trình khuyến mãi đã hết hạn hoặc không còn hiệu lực');
+            }
+
+            if (
+                promotion.max_uses !== null &&
+                promotion.max_uses !== undefined &&
+                Number(promotion.used_count || 0) >= Number(promotion.max_uses)
+            ) {
+                throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
+            }
+
+            const applicableProductIds = Array.isArray(promotion.applicable_product_ids)
+                ? promotion.applicable_product_ids.map(Number)
+                : [];
+
+            const resolvedItems: Array<{ sku: string; quantity: number; unit_price: number }> = [];
+            for (const reqItem of body.items) {
+                const qty = Number(reqItem.quantity);
+                const reqSku = typeof reqItem.sku === 'string' ? reqItem.sku.trim() : '';
+                const reqProductId = reqItem.product_id !== undefined && reqItem.product_id !== null
+                    ? Number(reqItem.product_id)
+                    : null;
+
+                if (applicableProductIds.length > 0) {
+                    const matched = (products || []).find((p: any) =>
+                        (reqSku && p.sku === reqSku) ||
+                        (reqProductId !== null && Number(p.id) === reqProductId),
+                    );
+                    if (!matched) {
+                        throw new BadRequestException('Sản phẩm không thuộc chương trình khuyến mãi hoặc đã ngừng kinh doanh');
+                    }
+                    resolvedItems.push({
+                        sku: matched.sku,
+                        quantity: qty,
+                        unit_price: Number(matched.base_price),
+                    });
+                } else {
+                    const prod = await this.salesService.getActiveProductForPortal({
+                        sku: reqSku || undefined,
+                        product_id: reqProductId ?? undefined,
+                    });
+                    resolvedItems.push({
+                        sku: prod.sku,
+                        quantity: qty,
+                        unit_price: Number(prod.base_price),
+                    });
+                }
+            }
+
+            const totalQty = resolvedItems.reduce((sum, item) => sum + item.quantity, 0);
+            const itemsSubtotal = Math.round(
+                resolvedItems.reduce((sum, item) => sum + item.quantity * item.unit_price, 0),
+            );
+
+            if (promotion.min_quantity && totalQty < Number(promotion.min_quantity)) {
+                throw new BadRequestException(`Số lượng tối thiểu để áp dụng khuyến mãi là ${promotion.min_quantity}`);
+            }
+
+            if (promotion.min_order_value && itemsSubtotal < Number(promotion.min_order_value)) {
+                throw new BadRequestException(`Giá trị đơn hàng tối thiểu để áp dụng khuyến mãi là ${Number(promotion.min_order_value)}`);
+            }
+
+            // Calculate discount strictly from promotion config
             let discountRate = 0;
             let discountAmount = 0;
             if (promotion.discount_type === 'PERCENTAGE') {
-                discountRate = Number(promotion.discount_value);
+                discountRate = Number(promotion.discount_value) || 0;
             } else if (promotion.discount_type === 'FIXED_AMOUNT') {
-                discountAmount = Number(promotion.discount_value);
+                discountAmount = Math.min(itemsSubtotal, Number(promotion.discount_value) || 0);
             }
 
-            // Create quotation
+            const noteText = typeof body?.note === 'string' ? body.note.trim() : '';
+            const fullNote = noteText
+                ? `Đặt hàng từ chương trình KM: ${promotion.name} (Portal B2B)\nKhách ghi chú: ${noteText}`
+                : `Đặt hàng từ chương trình KM: ${promotion.name} (Portal B2B)`;
+
+            // Create quotation and increment used_count atomically in transaction
             const customer = await this.customerRepo.findOne({ where: { id: session.customer_id } });
-            const newOrder = await this.salesService.createOrder({
+            const newOrder = await this.salesService.createOrderFromPromotion(promotion.id, {
                 customer_id: session.customer_id,
                 customer_name: customer?.name || '',
-                items: body.items.map(i => ({
-                    sku: i.sku,
-                    quantity: i.quantity,
-                    unit_price: i.unit_price,
-                })),
+                items: resolvedItems,
                 is_quotation: true,
                 discount_rate: discountRate,
                 discount_amount: discountAmount,
-                note: `Đặt hàng từ chương trình KM: ${promotion.name} (Portal B2B)`,
+                vat_rate: 0,
+                shipping_fee: 0,
+                note: fullNote,
                 order_source: 'B2B_PORTAL_PROMO',
             });
-
-            // Increment used_count
-            promotion.used_count = (promotion.used_count || 0) + 1;
-            await this.salesService.updatePromotion(promotion.id, { used_count: promotion.used_count });
 
             // Log to customer history
             if (customer) {
@@ -699,13 +823,13 @@ export class PortalController {
     async createCustomOrder(
         @Param('slug') slug: string,
         @Headers('authorization') authHeader: string,
-        @Body() body: { 
-            category: string; 
-            subcategory: string; 
-            quantity: number; 
-            total_price: number;
-            selections: Array<{ step_label: string; option_name: string; modifier: number }>;
-            notes: string;
+        @Body() body: {
+            category?: string;
+            subcategory?: string;
+            quantity: number;
+            selections?: Array<{ step_label?: string; option_name?: string }>;
+            notes?: string;
+            note?: string;
         },
     ) {
         const session = await this.validateSession(authHeader);
@@ -713,23 +837,38 @@ export class PortalController {
             throw new HttpException('Slug không khớp', HttpStatus.FORBIDDEN);
         }
 
+        const qty = Number(body?.quantity);
+        if (!Number.isFinite(qty) || qty <= 0) {
+            throw new BadRequestException('Số lượng sản phẩm phải lớn hơn 0');
+        }
+
         try {
             const customer = await this.customerRepo.findOne({ where: { id: session.customer_id } });
-            
-            // Build description from selections
-            const descLines = body.selections.map(s => `- ${s.step_label}: ${s.option_name}`);
-            const fullNote = `ĐẶT HÀNG TỰ THIẾT KẾ (B2B PORTAL)\nDanh mục: ${body.category} > ${body.subcategory}\nCấu hình:\n${descLines.join('\n')}\n\nGhi chú khách: ${body.notes || 'Không có'}`;
 
-            // Create quotation
+            // Build description from selections (ignore any client price/modifier)
+            const selections = Array.isArray(body?.selections) ? body.selections : [];
+            const descLines = selections.map(s => `- ${String(s?.step_label || '')}: ${String(s?.option_name || '')}`);
+            const category = String(body?.category || '').trim();
+            const subcategory = String(body?.subcategory || '').trim();
+            const clientNote = typeof body?.notes === 'string'
+                ? body.notes.trim()
+                : (typeof body?.note === 'string' ? body.note.trim() : '');
+            const fullNote = `ĐẶT HÀNG TỰ THIẾT KẾ (B2B PORTAL)\nDanh mục: ${category} > ${subcategory}\nCấu hình:\n${descLines.join('\n')}\n\nGhi chú khách: ${clientNote || 'Không có'}`;
+
+            // Create quotation with server-forced unit_price = 0 (awaiting staff quote)
             const newOrder = await this.salesService.createOrder({
                 customer_id: session.customer_id,
                 customer_name: customer?.name || '',
                 items: [{
                     sku: 'CUSTOM-B2B',
-                    quantity: body.quantity,
-                    unit_price: body.total_price / body.quantity, // unit_price = total/quantity
+                    quantity: qty,
+                    unit_price: 0,
                 }],
                 is_quotation: true,
+                vat_rate: 0,
+                shipping_fee: 0,
+                discount_rate: 0,
+                discount_amount: 0,
                 note: fullNote,
                 order_source: 'B2B_PORTAL_CUSTOM',
             });
