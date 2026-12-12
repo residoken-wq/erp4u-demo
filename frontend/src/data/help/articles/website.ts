@@ -15,7 +15,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
         status: 'review',
         packages: [PackageKey.WEBSITE],
         permissions: [{ module: 'CMS', action: 'view' }, { module: 'CMS', action: 'create' }],
-        audience: ["Người tích hợp website Cloud có quyền nhóm CMS:view, CMS:create"],
+        audience: ["Người tích hợp website Cloud có quyền nhóm CMS:view, SYSTEM:update"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             "src/system/system.controller.ts:159",
@@ -30,7 +30,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Lưu và kiểm tra cấu hình công khai",
-                description: "Dùng POST /system/home-config với CMS:create. Ví dụ, đặt hero_title_1 thành “Công ty Test 01” và giữ các mục hiện có khi gửi cấu hình đã chỉnh. Trên Cloud, đọc lại GET /public/home-config để xác nhận kết quả.",
+                description: "Dùng POST /system/home-config với SYSTEM:update. Ví dụ, đặt hero_title_1 thành “Công ty Test 01” và giữ các mục hiện có khi gửi cấu hình đã chỉnh. Trên Cloud, đọc lại GET /public/home-config để xác nhận kết quả.",
             },
         ],
     },

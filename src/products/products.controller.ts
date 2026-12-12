@@ -324,7 +324,10 @@ export class ProductsController {
   @Perm('PRODUCT', 'update')
   @Post('calculate-all-costs')
   @RequirePermission('PRODUCT', 'can_update')
-  async calculateAllCosts() {
+  async calculateAllCosts(@Req() req: any) {
+    if (!await this.permCacheService.canViewCostPrice(req.user, ['PRODUCT', 'PRODUCTION', 'FINANCE'])) {
+      throw new ForbiddenException('Bạn không có quyền xem giá vốn');
+    }
     return this.service.calculateAllCosts();
   }
 

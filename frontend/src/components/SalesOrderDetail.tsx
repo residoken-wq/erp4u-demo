@@ -91,6 +91,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         isMarketingEnabled: isEnabled(PackageKey.MARKETING),
         canViewSales,
     });
+    const canDeleteFinance = usePermission('FINANCE', 'delete');
+    const canDownloadInvoicePdf = usePermission(['SALES', 'FINANCE'], 'view');
+    const canDeleteDraftInvoice = (canDeleteSales || canDeleteFinance) && initialData?.status !== 'CANCELLED';
     const canSyncVatInvoices = canUpdateSales || canUpdateFinance;
     const canManageVatInvoices = canSyncVatInvoices && initialData?.status !== 'CANCELLED';
     const [sendZnsModalOpen, setSendZnsModalOpen] = useState(false);
@@ -344,7 +347,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleDownloadInvoicePdf = async (invoice: any) => {
-        if (!initialData?.id || !invoice?.ikey) return;
+        if (!canDownloadInvoicePdf || !initialData?.id || !invoice?.ikey) return;
         setDownloadingInvoiceIkey(invoice.ikey);
         const hide = message.loading(`Đang tải PDF hóa đơn (${invoice.ikey})...`, 0);
         try {
@@ -407,7 +410,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     };
 
     const handleDeleteDraftInvoice = async (ikey: string) => {
-        if (!canManageVatInvoices) return;
+        if (!canDeleteDraftInvoice) return;
         if (!initialData?.id || !ikey) return;
         setDeletingInvoiceIkey(ikey);
         try {
@@ -1964,14 +1967,14 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 </Tooltip>
                                                             )}
 
-                                                            <Tooltip title="Tải PDF Hóa Đơn">
+                                                            {canDownloadInvoicePdf && <Tooltip title="Tải PDF Hóa Đơn">
                                                                 <Button
                                                                     size="small"
                                                                     icon={<FilePdfOutlined />}
                                                                     onClick={() => handleDownloadInvoicePdf(r)}
                                                                     loading={downloadingInvoiceIkey === r.ikey}
                                                                 />
-                                                            </Tooltip>
+                                                            </Tooltip>}
 
                                                             {canSyncVatInvoices && <Tooltip title="Kiểm tra trạng thái HĐ này">
                                                                 <Button
@@ -2001,7 +2004,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                                                 </Tooltip>
                                                             )}
 
-                                                            {canManageVatInvoices && r.invoiceStatus === 0 && (
+                                                            {canDeleteDraftInvoice && r.invoiceStatus === 0 && (
                                                                 <Popconfirm
                                                                     title="Bạn có chắc chắn muốn xóa bản nháp hóa đơn này?"
                                                                     onConfirm={() => handleDeleteDraftInvoice(r.ikey)}

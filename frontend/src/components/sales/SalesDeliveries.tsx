@@ -121,7 +121,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [isFreeship, setIsFreeship] = useState<number>(1); // 1: Shop trả cước, 0: Khách trả
     const [packageWeight, setPackageWeight] = useState<number>(500); // grams
     // Packing Specs & Dimensions state
-    const { canView: canViewShippingConfig, canCreate: canSaveShippingConfig } = usePermission('SYSTEM');
+    const { canView: canViewShippingConfig, canUpdate: canSaveShippingConfig } = usePermission('SYSTEM');
     const canManageCarrier = usePermission(shippingModules, 'create');
     const canCancelCarrier = usePermission(shippingModules, 'update');
     const canCreateSales = usePermission('SALES', 'create');
@@ -262,7 +262,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleTestGhtkConnection = async () => {
-        if (!canUseShippingConfig) return;
+        if (!canUseShippingConfig || !canSaveShippingConfig) return;
         try {
             setGhtkTestLoading(true);
             setGhtkTestResult(null);
@@ -3893,6 +3893,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         key="test" 
                         icon={<ThunderboltOutlined />} 
                         loading={ghtkTestLoading} 
+                        disabled={!canSaveShippingConfig}
                         onClick={handleTestGhtkConnection}
                     >
                         Kiểm tra kết nối
@@ -3900,7 +3901,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <Button 
                         key="save" 
                         disabled={!canSaveShippingConfig}
-                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:create để lưu cấu hình." : undefined}
+                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:update để lưu cấu hình." : undefined}
                         type="primary" 
                         style={{ background: '#008444', borderColor: '#008444' }} 
                         loading={ghtkSaveLoading} 

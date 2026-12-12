@@ -674,7 +674,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           method: 'post',
           path: '/api/shipping/config',
           payload: { partnerCode: 'TEST' },
-          description: 'Kinh doanh không được cấu hình hãng vận chuyển (SYSTEM:create)',
+          description: 'Kinh doanh không được cấu hình hãng vận chuyển (SYSTEM:update)',
         },
         {
           method: 'post',
@@ -1264,7 +1264,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'delete',
           path: '/api/sales/601/vat-invoice/SO-MTRX-01',
-          description: 'Kế toán xóa nháp hóa đơn VAT qua FINANCE:update',
+          description: 'Kế toán xóa nháp hóa đơn VAT qua FINANCE:delete',
         },
         {
           method: 'post',
