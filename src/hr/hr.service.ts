@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, EntityManager } from 'typeorm';
 import { Employee } from './entities/employee.entity';
@@ -17,6 +17,7 @@ import { ReviewQuestion } from './entities/review-question.entity';
 import { ReviewCampaign, CampaignStatus } from './entities/review-campaign.entity';
 import { EmployeeReview, ReviewStatus } from './entities/employee-review.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
+import { FinanceService } from '../finance/finance.service';
 import { ConfigService } from '@nestjs/config';
 import { AI_ASSISTANT_SERVICE, AiAssistantBridge } from '../common/extension-points';
 import { EmailService } from '../common/services/email.service';
@@ -46,6 +47,7 @@ export class HrService {
         private configService: ConfigService,
         @Optional() @Inject(AI_ASSISTANT_SERVICE) private aiService: AiAssistantBridge | undefined,
         private emailService: EmailService,
+        @Optional() @Inject(forwardRef(() => FinanceService)) private readonly financeService?: FinanceService,
     ) { }
 
     private getCandidatePortalUrl(token: string): string {
@@ -396,8 +398,26 @@ export class HrService {
         return this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
     }
 
+    async findApprovedPayslips() {
+        return this.payslipRepo.find({
+            where: { is_approved: true, is_paid: false },
+            relations: ['employee'],
+            select: {
+                id: true, month: true, year: true, net_salary: true,
+                is_approved: true, is_paid: true,
+                employee: { id: true, full_name: true },
+            },
+            order: { year: 'DESC', month: 'DESC' },
+        });
+    }
+
     async createPayslip(data: Partial<Payslip>) {
-        if (data.id != null) await this.assertPayslipEditable(data.id);
+        const { id, is_approved, is_paid, paid_date, ...draft } = data;
+        if (id != null) throw new BadRequestException('Không được chỉ định ID khi tạo phiếu lương.');
+        return this.saveCalculatedPayslip(draft, this.payslipRepo);
+    }
+
+    private async saveCalculatedPayslip(data: Partial<Payslip>, repo: Repository<Payslip>) {
         // Fetch employee to check work shift type
         let calcType = AttendanceCalcType.DAILY;
         if (data.employee_id) {
@@ -466,26 +486,47 @@ export class HrService {
 
         data.net_salary = data.gross_income - totalDeductions;
 
-        const payslip = this.payslipRepo.create(data);
-        return this.payslipRepo.save(payslip);
+        const payslip = repo.create(data);
+        return repo.save(payslip);
     }
 
-    private async assertPayslipEditable(id: number) {
-        const payslip = await this.payslipRepo.findOne({ where: { id } });
-        if (payslip?.is_paid) throw new ConflictException('Phiếu lương đã được thanh toán.');
-        return payslip;
+    private assertPayslipEditable(payslip: Payslip) {
+        if (payslip.is_paid) throw new ConflictException('Phiếu lương đã được thanh toán.');
+        if (payslip.is_approved) throw new ConflictException('Phiếu lương đã được duyệt.');
+    }
+
+    private async withLockedPayslip<T>(
+        id: number,
+        action: (repo: Repository<Payslip>, payslip: Payslip | null) => Promise<T>,
+    ) {
+        return this.payslipRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(Payslip);
+            const payslip = await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            return action(repo, payslip);
+        });
     }
 
     async updatePayslip(id: number, data: Partial<Payslip>) {
-        const existing = await this.assertPayslipEditable(id);
-        if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
-        // Recalculate if salary data changed
-        if (data.base_salary !== undefined || data.actual_work_days !== undefined) {
-            const merged = { ...existing, ...data };
-            return this.createPayslip({ ...merged, id });
-        }
-        await this.payslipRepo.update(id, data);
-        return this.payslipRepo.findOne({ where: { id }, relations: ['employee'] });
+        const { id: bodyId, is_approved, is_paid, paid_date, ...changes } = data;
+        return this.withLockedPayslip(id, async (repo, existing) => {
+            if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
+            this.assertPayslipEditable(existing);
+            if (changes.base_salary !== undefined || changes.actual_work_days !== undefined) {
+                return this.saveCalculatedPayslip({ ...existing, ...changes }, repo);
+            }
+            if (Object.keys(changes).length) await repo.update(id, changes);
+            return repo.findOne({ where: { id }, relations: ['employee'] });
+        });
+    }
+
+    async approvePayslip(id: number) {
+        return this.withLockedPayslip(id, async (repo, payslip) => {
+            if (!payslip) throw new NotFoundException('Không tìm thấy phiếu lương.');
+            if (payslip.is_approved) return payslip;
+            this.assertPayslipEditable(payslip);
+            payslip.is_approved = true;
+            return repo.save(payslip);
+        });
     }
 
     async findOnePayslip(id: number) {
@@ -493,8 +534,108 @@ export class HrService {
     }
 
     async deletePayslip(id: number) {
-        await this.assertPayslipEditable(id);
-        return this.payslipRepo.delete(id);
+        return this.withLockedPayslip(id, async (repo, payslip) => {
+            if (payslip) this.assertPayslipEditable(payslip);
+            return repo.delete(id);
+        });
+    }
+
+    /**
+     * Chi phiếu lương đã duyệt trong transaction: khóa phiếu lương, chống chi lặp
+     * và tạo phiếu chi Finance trước khi đánh dấu đã thanh toán.
+     */
+    async payPayslip(
+        id: number,
+        data: {
+            cash_account_id?: number;
+            account_id?: number;
+            paid_date?: string | Date;
+            date?: string | Date;
+            note?: string;
+            description?: string;
+        } = {},
+    ) {
+        if (!this.financeService) {
+            throw new BadRequestException('Dịch vụ tài chính chưa sẵn sàng để chi lương.');
+        }
+
+        const rawPaidDate = data?.paid_date ?? data?.date;
+        const paidDate = rawPaidDate ? new Date(rawPaidDate) : new Date();
+        if (Number.isNaN(paidDate.getTime())) {
+            throw new BadRequestException('Ngày chi lương không hợp lệ.');
+        }
+        const txDate =
+            typeof rawPaidDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawPaidDate.trim())
+                ? rawPaidDate.trim()
+                : paidDate.toISOString().split('T')[0];
+
+        return this.payslipRepo.manager.transaction(async (manager) => {
+            const payslipRepo = manager.getRepository(Payslip);
+            const payslip = await payslipRepo.findOne({
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!payslip) {
+                throw new NotFoundException('Không tìm thấy phiếu lương.');
+            }
+            if (payslip.is_paid) {
+                throw new ConflictException('Phiếu lương đã được thanh toán.');
+            }
+
+            if (!payslip.is_approved) {
+                throw new ConflictException('Phiếu lương chưa được duyệt.');
+            }
+
+            const referenceCode = `PAYSLIP-${payslip.id}`;
+            const existingTx = await this.financeService!.findActiveTransactionByReference(
+                'PAYSLIP',
+                referenceCode,
+                manager,
+            );
+            if (existingTx) {
+                throw new ConflictException('Phiếu lương đã có phiếu chi đang hiệu lực.');
+            }
+
+            const employee = payslip.employee_id
+                ? await manager.getRepository(Employee).findOne({ where: { id: payslip.employee_id } })
+                : null;
+            const employeeName = employee?.full_name || payslip.employee?.full_name;
+            const defaultDescription = employeeName
+                ? `Thanh toán lương tháng ${payslip.month}/${payslip.year} - ${employeeName}`
+                : `Thanh toán lương tháng ${payslip.month}/${payslip.year}`;
+            const customNote =
+                typeof data?.note === 'string'
+                    ? data.note.trim()
+                    : typeof data?.description === 'string'
+                        ? data.description.trim()
+                        : '';
+            const description = customNote || defaultDescription;
+
+            const transaction = await this.financeService!.createTransaction(
+                {
+                    type: 'EXPENSE',
+                    amount: Number(payslip.net_salary) || 0,
+                    date: txDate,
+                    description,
+                    reference_type: 'PAYSLIP',
+                    reference_code: referenceCode,
+                    cash_account_id: data?.cash_account_id ?? data?.account_id,
+                },
+                manager,
+            );
+
+            payslip.is_paid = true;
+            payslip.paid_date = paidDate;
+            if (customNote) {
+                payslip.note = customNote;
+            }
+            const savedPayslip = await payslipRepo.save(payslip);
+
+            return {
+                payslip: savedPayslip,
+                transaction,
+            };
+        });
     }
 
     // ==================== TRAINING PLAN ====================
