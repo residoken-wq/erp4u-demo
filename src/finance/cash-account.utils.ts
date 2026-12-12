@@ -3,6 +3,8 @@ export type CashAccountType = 'CASH' | 'BANK' | 'UNCLASSIFIED';
 export const UNCLASSIFIED_ACCOUNT_CODE = 'UNCLASSIFIED';
 export const DEFAULT_CASH_ACCOUNT_CODE = 'CASH_MAIN';
 export const DEFAULT_BANK_ACCOUNT_CODE = 'BANK_MAIN';
+export const STOCKTAKE_SHORTAGE_REFERENCE_TYPE = 'STOCKTAKE_SHORTAGE';
+export const STOCKTAKE_SURPLUS_REFERENCE_TYPE = 'STOCKTAKE_SURPLUS';
 
 export const FINANCE_DEFAULT_ACCOUNT_CONFIG_KEYS = {
   DEFAULT_ACCOUNT_ID: 'FINANCE_DEFAULT_ACCOUNT_ID',
@@ -40,14 +42,19 @@ export const NON_CASH_REFERENCE_TYPES = [
   'CUSTOMER_CREDIT_OFFSET_REVERSAL',
   'CREDIT_OFFSET',
   'DEBT_OFFSET',
-  'STOCKTAKE_SHORTAGE',
-  'STOCKTAKE_SURPLUS',
+  STOCKTAKE_SHORTAGE_REFERENCE_TYPE,
+  STOCKTAKE_SURPLUS_REFERENCE_TYPE,
 ] as const;
 
 export function normalizeReferenceType(refType?: string | null): string | null {
   if (refType == null) return null;
   const trimmed = String(refType).trim().toUpperCase();
   return trimmed === '' ? null : trimmed;
+}
+
+export function isStocktakeReferenceType(refType?: string | null): boolean {
+  const normalized = normalizeReferenceType(refType);
+  return normalized === STOCKTAKE_SHORTAGE_REFERENCE_TYPE || normalized === STOCKTAKE_SURPLUS_REFERENCE_TYPE;
 }
 
 export function isCashFlowReferenceType(refType?: string | null): boolean {

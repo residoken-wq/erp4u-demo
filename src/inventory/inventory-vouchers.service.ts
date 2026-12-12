@@ -26,6 +26,12 @@ import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
 import { assertNotComboProduct, lockMastersInOrder } from './inventory-lock.helper';
 import { FinanceService } from '../finance/finance.service';
+import {
+  STOCKTAKE_SHORTAGE_REFERENCE_TYPE,
+  STOCKTAKE_SURPLUS_REFERENCE_TYPE,
+} from '../finance/cash-account.utils';
+import { todayVN, toBusinessDate } from '../common/business-date';
+import { resolveMaterialUnitCost } from './material-unit-cost';
 
 export type StocktakeScopeType = 'ALL' | 'PRODUCT' | 'MATERIAL' | 'CATEGORY' | 'CUSTOM';
 
@@ -532,9 +538,6 @@ export function computeStocktakeReconciliation(params: {
   };
 }
 
-export const STOCKTAKE_SHORTAGE_REFERENCE_TYPE = 'STOCKTAKE_SHORTAGE';
-export const STOCKTAKE_SURPLUS_REFERENCE_TYPE = 'STOCKTAKE_SURPLUS';
-
 export interface StocktakeVarianceValueLine {
   item_type: 'PRODUCT' | 'MATERIAL';
   item_id: number;
@@ -548,7 +551,7 @@ export interface StocktakeVarianceValueLine {
 /** Giá vốn hiện hành của mặt hàng (SP: cost_price; NPL: cost_price, dự phòng cost_per_unit). */
 export function resolveCurrentUnitCost(master: any): number | null {
   if (!master) return null;
-  const raw = master.cost_price ?? master.cost_per_unit;
+  const raw = 'cost_per_unit' in master ? resolveMaterialUnitCost(master) : master.cost_price;
   if (raw === null || raw === undefined || raw === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
@@ -591,7 +594,7 @@ export class InventoryVouchersService {
   ) {}
 
   private normalizeDate(input?: string): string {
-    const raw = (input || dayjs().format('YYYY-MM-DD')).trim();
+    const raw = (input || todayVN()).trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || !dayjs(raw, 'YYYY-MM-DD', true).isValid()) {
       throw new BadRequestException('Ngày hiệu lực không hợp lệ (định dạng YYYY-MM-DD)');
     }
@@ -755,7 +758,7 @@ export class InventoryVouchersService {
         itemCode = mat.code;
         itemName = mat.name;
         unit = mat.unit || '';
-        defaultCost = Number(mat.cost_price || mat.cost_per_unit || 0);
+        defaultCost = resolveMaterialUnitCost(mat);
       }
 
       const existingCost = options?.existingCostMap?.get(lineKey);
@@ -897,7 +900,7 @@ export class InventoryVouchersService {
           warehouse_code: warehouse.code,
           item_type: 'MATERIAL',
           item_id: m.id,
-          unit_cost: Number(m.cost_price || m.cost_per_unit || 0),
+          unit_cost: resolveMaterialUnitCost(m),
           counted_quantity: null,
         });
       }
@@ -1184,9 +1187,11 @@ export class InventoryVouchersService {
         voucher.warehouse_code = headerWh.code;
       }
 
-      if (dto.effective_date !== undefined) {
-        voucher.effective_date = this.normalizeDate(dto.effective_date);
-      }
+      const effectiveDate = dto.effective_date === undefined
+        ? voucher.effective_date
+        : this.normalizeDate(dto.effective_date);
+      const refreshSnapshot = isCount && effectiveDate !== voucher.effective_date;
+      voucher.effective_date = effectiveDate;
 
       if (dto.import_batch_key !== undefined) {
         const nextBatchKey = dto.import_batch_key ? dto.import_batch_key.trim() : null;
@@ -1204,7 +1209,7 @@ export class InventoryVouchersService {
       }
       voucher.updated_by = actorName;
 
-      if (dto.items !== undefined) {
+      if (dto.items !== undefined || refreshSnapshot) {
         // Nạp đơn giá cũ cho cả OPENING lẫn COUNT để người không có quyền giá vốn sửa SL không làm mất giá cũ (T3)
         const existingItems = await itemRepo.find({ where: { voucher_id: voucher.id } });
         const existingMap = new Map<string, InventoryVoucherItem>(
@@ -1220,7 +1225,7 @@ export class InventoryVouchersService {
           ]),
         );
 
-        const normalizedItems = await this.normalizeAndValidateItems(
+        const normalizedItems = dto.items === undefined ? existingItems : await this.normalizeAndValidateItems(
           voucher.warehouse_code,
           dto.items,
           manager,
@@ -1230,7 +1235,7 @@ export class InventoryVouchersService {
         if (isCount) {
           const newLineKeys = normalizedItems.filter(
             (item) =>
-              !existingMap.has(
+              refreshSnapshot || !existingMap.has(
                 buildStockKey(
                   item.warehouse_code || voucher.warehouse_code,
                   item.item_type as 'PRODUCT' | 'MATERIAL',
@@ -1257,12 +1262,12 @@ export class InventoryVouchersService {
               item.item_type as 'PRODUCT' | 'MATERIAL',
               Number(item.item_id),
             );
-            const prev = existingMap.get(stockKey);
+            const prev = refreshSnapshot ? undefined : existingMap.get(stockKey);
             const bookQty = prev
               ? round2(Number(prev.book_quantity ?? 0))
               : round2(snapshotCtx?.stockMap.get(stockKey) ?? 0);
             const countedQty =
-              item.counted_quantity !== null && item.counted_quantity !== undefined
+              !refreshSnapshot && item.counted_quantity !== null && item.counted_quantity !== undefined
                 ? round2(Number(item.counted_quantity))
                 : null;
             if (countedQty !== null) anyCounted = true;
@@ -1272,13 +1277,18 @@ export class InventoryVouchersService {
             item.counted_quantity = countedQty;
             item.quantity = varianceQty;
             item.total_value = round2(varianceQty * Number(item.unit_cost || 0));
-            item.snapshot_at = prev?.snapshot_at ?? voucher.snapshot_at ?? now;
-            item.snapshot_history_id =
-              prev?.snapshot_history_id ??
-              (snapshotCtx?.latestHistoryMap.get(stockKey)?.max_id ?? 0);
+            item.snapshot_at = prev ? prev.snapshot_at ?? voucher.snapshot_at ?? now : now;
+            item.snapshot_history_id = prev
+              ? prev.snapshot_history_id
+              : snapshotCtx?.latestHistoryMap.get(stockKey)?.max_id ?? 0;
           }
 
-          if (anyCounted) {
+          if (refreshSnapshot) {
+            voucher.snapshot_at = now;
+            voucher.counted_by = null;
+            voucher.counted_by_id = null;
+            voucher.counted_at = null;
+          } else if (anyCounted) {
             voucher.counted_by = actorName;
             voucher.counted_by_id = actor.id ?? null;
             voucher.counted_at = now;
@@ -1286,14 +1296,14 @@ export class InventoryVouchersService {
         }
 
         await vRepo.save(voucher);
-        await itemRepo.delete({ voucher_id: voucher.id });
-        const itemEntities = normalizedItems.map((item) =>
-          itemRepo.create({
-            ...item,
-            voucher_id: voucher.id,
-          }),
-        );
-        await itemRepo.save(itemEntities);
+        if (dto.items === undefined) {
+          await itemRepo.save(existingItems);
+        } else {
+          await itemRepo.delete({ voucher_id: voucher.id });
+          await itemRepo.save(normalizedItems.map((item) =>
+            itemRepo.create({ ...item, voucher_id: voucher.id }),
+          ));
+        }
       } else {
         await vRepo.save(voucher);
       }
@@ -1508,9 +1518,8 @@ export class InventoryVouchersService {
             }
           } else {
             const mat = materialMap.get(Number(item.item_id));
-            const rawMatCost = mat?.cost_price ?? mat?.cost_per_unit;
-            if (mat && rawMatCost !== undefined && rawMatCost !== null) {
-              item.unit_cost = round2(Number(rawMatCost));
+            if (mat) {
+              item.unit_cost = round2(resolveMaterialUnitCost(mat));
             }
           }
           item.book_quantity = liveQty;
@@ -1910,6 +1919,12 @@ export class InventoryVouchersService {
       if (!rawItems || rawItems.length === 0) {
         throw new BadRequestException('Phiếu chưa có dòng hàng hóa nào');
       }
+      if (voucher.voucher_type === InventoryVoucherType.COUNT) {
+        const snapshots = [voucher.snapshot_at, ...rawItems.map(item => item.snapshot_at)];
+        if (snapshots.some(snapshot => snapshot && voucher.effective_date < toBusinessDate(new Date(snapshot)))) {
+          throw new BadRequestException('Ngày hiệu lực không được trước ngày chụp số sổ kiểm kê');
+        }
+      }
 
       const items = [...rawItems].sort((a, b) => {
         const whA = (a.warehouse_code || voucher.warehouse_code).trim();
@@ -2126,15 +2141,13 @@ export class InventoryVouchersService {
           const summary = summarizeStocktakeVarianceValue(valueLines);
           const common = {
             date: voucher.effective_date,
-            status: 'COMPLETED',
             reference_code: voucher.code,
-            is_accounting: false,
+            stocktake_voucher_id: voucher.id,
           };
           if (summary.shortage_value > 0) {
-            await this.financeService.createTransaction(
+            await this.financeService.createStocktakeTransaction(
               {
                 ...common,
-                type: 'EXPENSE',
                 amount: summary.shortage_value,
                 reference_type: STOCKTAKE_SHORTAGE_REFERENCE_TYPE,
                 description: `Giá trị hàng thiếu khi kiểm kê ${voucher.code} (${voucher.effective_date})`,
@@ -2144,10 +2157,9 @@ export class InventoryVouchersService {
             );
           }
           if (summary.surplus_value > 0) {
-            await this.financeService.createTransaction(
+            await this.financeService.createStocktakeTransaction(
               {
                 ...common,
-                type: 'INCOME',
                 amount: summary.surplus_value,
                 reference_type: STOCKTAKE_SURPLUS_REFERENCE_TYPE,
                 description: `Giá trị hàng thừa khi kiểm kê ${voucher.code} (${voucher.effective_date})`,

@@ -200,7 +200,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
   });
 
   describe('Stocktake lifecycle: snapshot, count, Q5 reject, resnapshot & atomic post', () => {
-    function setupStocktakeHarness(financeService?: any) {
+    function setupStocktakeHarness(financeService?: any, snapshotAt?: Date) {
       const t0 = new Date(Date.now() - 60_000);
       const state = {
         vouchers: [] as any[],
@@ -354,6 +354,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       };
 
       const manager: any = {
+        query: snapshotAt ? jest.fn(async () => [{ now: snapshotAt }]) : undefined,
         getRepository: jest.fn((entity: any) => {
           const name = entity?.name || '';
           if (name === 'InventoryVoucher') return txVRepo;
@@ -610,7 +611,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
     it('STOCKTAKE-ACCT: chốt kiểm kê sinh bút toán giá trị thiếu/thừa theo giá vốn hiện hành', async () => {
       const financeService = {
         assertPeriodOpenForDate: jest.fn(async () => undefined),
-        createTransaction: jest.fn(async (data: any, _m?: any) => ({ id: 1, ...data })),
+        createStocktakeTransaction: jest.fn(async (data: any, _m?: any) => ({ id: 1, ...data })),
       };
       const { service, state, manager } = setupStocktakeHarness(financeService);
       const created = await prepareCountedVoucher(service);
@@ -625,22 +626,20 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         manager,
         { contextLabel: 'chốt kiểm kê' },
       );
-      expect(financeService.createTransaction).toHaveBeenCalledTimes(2);
-      const calls = financeService.createTransaction.mock.calls.map((c: any[]) => c[0]);
+      expect(financeService.createStocktakeTransaction).toHaveBeenCalledTimes(2);
+      const calls = financeService.createStocktakeTransaction.mock.calls.map((c: any[]) => c[0]);
       const shortage = calls.find((c: any) => c.reference_type === 'STOCKTAKE_SHORTAGE');
       const surplus = calls.find((c: any) => c.reference_type === 'STOCKTAKE_SURPLUS');
       expect(shortage).toMatchObject({
-        type: 'EXPENSE',
         amount: 420000,
-        status: 'COMPLETED',
         reference_code: created.code,
-        is_accounting: false,
+        stocktake_voucher_id: created.id,
       });
       expect(shortage.allocations).toEqual([
         expect.objectContaining({ item_id: 3, variance: -2, unit_cost: 210000, value: 420000 }),
       ]);
-      expect(surplus).toMatchObject({ type: 'INCOME', amount: 110000, reference_code: created.code });
-      expect(financeService.createTransaction.mock.calls[0][1]).toBe(manager);
+      expect(surplus).toMatchObject({ amount: 110000, reference_code: created.code, stocktake_voucher_id: created.id });
+      expect(financeService.createStocktakeTransaction.mock.calls[0][1]).toBe(manager);
       const sp03 = state.items.find((i) => i.item_id === 3);
       expect(sp03.unit_cost).toBe(210000);
       expect(sp03.total_value).toBe(-420000);
@@ -651,7 +650,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         assertPeriodOpenForDate: jest.fn(async () => {
           throw new BadRequestException('Kỳ kế toán đã khóa');
         }),
-        createTransaction: jest.fn(),
+        createStocktakeTransaction: jest.fn(),
       };
       const { service, state, inventoryService } = setupStocktakeHarness(financeService);
       const created = await prepareCountedVoucher(service);
@@ -659,8 +658,46 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         service.post(created.id, { id: 7, name: 'Trưởng kho Test 03' }),
       ).rejects.toThrow(BadRequestException);
       expect(inventoryService.adjustStock).not.toHaveBeenCalled();
-      expect(financeService.createTransaction).not.toHaveBeenCalled();
+      expect(financeService.createStocktakeTransaction).not.toHaveBeenCalled();
       expect(state.vouchers[0].status).toBe(InventoryVoucherStatus.DRAFT);
+    });
+
+    it('rejects backdating before a receipt included in the snapshot and refreshes on a draft date change', async () => {
+      const financeService = {
+        assertPeriodOpenForDate: jest.fn(),
+        createStocktakeTransaction: jest.fn(),
+      };
+      const snapshot = new Date('2026-12-01T18:00:00Z'); // 02/12 tại Việt Nam
+      const { service, state, manager, inventoryService } = setupStocktakeHarness(financeService, snapshot);
+      state.histories = [
+        { id: 13, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, created_at: new Date('2026-12-01T08:00:00Z'), quantity: 8 },
+      ];
+      const voucher = await service.create({
+        voucher_type: InventoryVoucherType.COUNT,
+        warehouse_code: 'KHO_TP',
+        effective_date: '2026-11-30',
+        items: [{ item_type: 'PRODUCT', item_id: 1, counted_quantity: 9 }],
+      });
+      expect(voucher.items[0]).toMatchObject({ book_quantity: 10, snapshot_history_id: 13 });
+      await expect(service.post(voucher.id)).rejects.toThrow('Ngày hiệu lực không được trước ngày chụp số sổ');
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+      expect(financeService.createStocktakeTransaction).not.toHaveBeenCalled();
+
+      const refreshedAt = new Date('2026-12-02T02:00:00Z');
+      manager.query.mockResolvedValue([{ now: refreshedAt }]);
+      state.stocks.set(buildStockKey('KHO_TP', 'PRODUCT', 1), 11);
+      state.histories.push({ ...state.histories[0], id: 14, created_at: new Date('2026-12-02T01:00:00Z') });
+      const updated = await service.update(voucher.id, { effective_date: '2026-12-02' });
+      expect(updated).toMatchObject({ snapshot_at: refreshedAt, counted_at: null });
+      expect(updated.items[0]).toMatchObject({
+        book_quantity: 11, snapshot_history_id: 14, counted_quantity: null, quantity: 0, snapshot_at: refreshedAt,
+      });
+      await service.updateCounts(voucher.id, { items: [{ item_type: 'PRODUCT', item_id: 1, counted_quantity: 10 }] });
+      await service.post(voucher.id);
+      expect(financeService.createStocktakeTransaction).toHaveBeenCalledWith(
+        expect.objectContaining({ stocktake_voucher_id: voucher.id, amount: 50000, date: '2026-12-02' }),
+        manager,
+      );
     });
 
     it('preserves prev.unit_cost on COUNT update when omitted and refreshes unit_cost from master on resnapshot', async () => {
@@ -703,6 +740,10 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
 });
 
 describe('STOCKTAKE-ACCT helpers', () => {
+  it.each([0, '0.00'])('uses the material fallback when cost_price is %p', (costPrice) => {
+    expect(resolveCurrentUnitCost({ cost_price: costPrice, cost_per_unit: '30000.00' })).toBe(30000);
+  });
+
   it('resolveCurrentUnitCost ưu tiên cost_price, dự phòng cost_per_unit, bỏ qua giá trị không hợp lệ', () => {
     expect(resolveCurrentUnitCost({ cost_price: '12500.456' })).toBe(12500.46);
     expect(resolveCurrentUnitCost({ cost_price: null, cost_per_unit: 3000 })).toBe(3000);

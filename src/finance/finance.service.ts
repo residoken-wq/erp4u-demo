@@ -26,7 +26,9 @@ import {
     getActiveCashAccountsInitialBalance,
     isCashFlowReferenceType,
     isCashFlowTransaction,
+    isStocktakeReferenceType,
     normalizeReferenceType,
+    STOCKTAKE_SURPLUS_REFERENCE_TYPE,
     toSafeCashAccountDto,
 } from './cash-account.utils';
 
@@ -307,13 +309,43 @@ export class FinanceService {
     }
 
     async createTransaction(data: any, manager?: EntityManager) {
+        this.assertNoStocktakeFields(data);
+        if (data.id !== undefined) {
+            throw new BadRequestException('Không được chỉ định ID khi tạo giao dịch');
+        }
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
         }
         if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
-            return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx));
+            return this.transRepo.manager.transaction(tx => this.saveNewTransaction(data, tx));
         }
+        return this.saveNewTransaction(data, manager);
+    }
 
+    async createStocktakeTransaction(data: Pick<Transaction,
+        'stocktake_voucher_id' | 'reference_type' | 'reference_code' | 'date' | 'amount' | 'description' | 'allocations'
+    >, manager: EntityManager) {
+        if (!manager || !Number.isInteger(data.stocktake_voucher_id) || data.stocktake_voucher_id <= 0 ||
+            !isStocktakeReferenceType(data.reference_type)) {
+            throw new BadRequestException('Bút toán chênh lệch phải liên kết với phiếu kiểm kê');
+        }
+        const referenceType = normalizeReferenceType(data.reference_type);
+        return this.saveNewTransaction({
+            ...data,
+            reference_type: referenceType,
+            type: referenceType === STOCKTAKE_SURPLUS_REFERENCE_TYPE ? 'INCOME' : 'EXPENSE',
+            status: 'COMPLETED',
+            is_accounting: false,
+        }, manager);
+    }
+
+    private assertNoStocktakeFields(data: Partial<Transaction>) {
+        if (isStocktakeReferenceType(data.reference_type) || data.stocktake_voucher_id !== undefined) {
+            throw new BadRequestException('Bút toán chênh lệch chỉ được tạo khi chốt phiếu kiểm kê');
+        }
+    }
+
+    private async saveNewTransaction(data: any, manager?: EntityManager) {
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const { account_id: _accAlias, _autoAccount: _autoFlag, _autoAdjustClosedPeriod: autoAdjustFlag, ...restData } = data;
         let effectiveDate = restData.date !== undefined ? normalizeDateOnly(restData.date) : normalizeDateOnly();
@@ -807,6 +839,9 @@ export class FinanceService {
             throw new BadRequestException('Bút toán NCC đã ghi sổ là bất biến');
         }
         const metadataOnly = this.isMetadataOnly(changes);
+        if (!metadataOnly && isStocktakeReferenceType(trans.reference_type)) {
+            throw new BadRequestException('Bút toán chênh lệch kiểm kê bất biến — lập bút toán điều chỉnh');
+        }
         const codes = new Set<string>();
         const poIds = new Set<number>();
         for (const snapshot of changes ? [trans, { ...trans, ...changes }] : [trans]) {
@@ -843,9 +878,6 @@ export class FinanceService {
         }
         if (!metadataOnly && (trans.reference_type === 'SALES_RETURN_REFUND' || trans.reference_type === 'SALES_RETURN_COGS_REVERSAL')) {
             throw new BadRequestException('Chứng từ hoàn tiền / đảo giá vốn trả hàng bất biến — lập bút toán điều chỉnh');
-        }
-        if (!metadataOnly && (trans.reference_type === 'STOCKTAKE_SHORTAGE' || trans.reference_type === 'STOCKTAKE_SURPLUS')) {
-            throw new BadRequestException('Bút toán chênh lệch kiểm kê bất biến — lập bút toán điều chỉnh');
         }
         const isImmutablePurchaseReturnTx =
             trans.reference_type === 'GOODS_RETURN_NPL' ||
@@ -1030,6 +1062,7 @@ export class FinanceService {
     }
 
     async updateTransaction(id: number, data: any) {
+        this.assertNoStocktakeFields(data);
         return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager));
     }
 
