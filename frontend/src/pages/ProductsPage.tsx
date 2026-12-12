@@ -6,6 +6,8 @@ import api from '../utils/api';
 import { fetchLookup } from '../utils/lookups';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
+import { catalogListParams } from '../utils/catalogLifecycle';
 import {
     findDuplicateProductGroups,
     findSimilarProducts,
@@ -71,6 +73,7 @@ const SimilarNameWarning: React.FC<{
 
 const ProductsPage: React.FC = () => {
     const [data, setData] = useState<any[]>([]);
+    const [showInactive, setShowInactive] = useState(false);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
     const isMobile = useMobile();
@@ -150,7 +153,7 @@ const ProductsPage: React.FC = () => {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const res = await api.get(`/products`);
+            const res = await api.get(`/products`, { params: catalogListParams(showInactive) });
             setData(Array.isArray(res.data) ? res.data : []);
 
             const resCat = await api.get('/lookups/categories');
@@ -176,7 +179,7 @@ const ProductsPage: React.FC = () => {
         setLoading(false);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => { fetchData(); }, [showInactive]);
 
     useEffect(() => {
         setProcesses([]);
@@ -284,7 +287,7 @@ const ProductsPage: React.FC = () => {
 
     const handleDelete = async (id: number) => {
         try { await api.delete(`/products/${id}`); message.success('Đã xóa'); fetchData(); }
-        catch (e) { message.error('Lỗi xóa'); }
+        catch (e: any) { handleCatalogDeleteError(e, { resource: 'products', id, canUpdate, onChanged: fetchData }); }
     };
 
     const handleToggleFlag = async (record: any) => {
@@ -580,7 +583,7 @@ const ProductsPage: React.FC = () => {
             render: (t: any, r: any) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <Space size={4}>
-                        <TagOutlined /> <b>{t}</b>
+                        <TagOutlined /> <b>{t}</b><CatalogInactiveTag row={r} />
                     </Space>
                     {r.duplicateMatches && r.duplicateMatches.length > 0 && (
                         <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap', marginTop: 2 }}>
@@ -764,6 +767,7 @@ const ProductsPage: React.FC = () => {
                         <Tooltip title="Tính Giá Vốn"><Button icon={<DollarOutlined />} size="small" onClick={() => handleCalculateCost(r.sku)} type="primary" ghost /></Tooltip>
                     )}
                     {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openEdit(r)} />}
+                    <CatalogActiveButton resource="products" row={r} canUpdate={canUpdate} onChanged={fetchData} />
                     {canDelete && <Popconfirm title={`Xóa sản phẩm ${r.sku} — ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
                 </Space>
             )
@@ -1035,6 +1039,7 @@ const ProductsPage: React.FC = () => {
                         <Dropdown menu={printMenuProps} placement="bottomRight">
                             <Button icon={<PrinterOutlined />}>In DS</Button>
                         </Dropdown>
+                        <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
                         {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true); setActiveTab('1') }}>Thêm Mới</Button>}
                     </Space>
                 )

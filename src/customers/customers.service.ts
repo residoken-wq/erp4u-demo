@@ -16,6 +16,11 @@ import { SystemService } from '../system/system.service';
 import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import * as crypto from 'crypto';
+import {
+    CatalogActor,
+    removeCatalogRecord,
+    setCatalogActive,
+} from '../common/utils/catalog-delete.util';
 
 export function normalizeCustomerPhone(phone?: string | null): string | null {
     if (!phone) return null;
@@ -153,10 +158,14 @@ export class CustomersService {
         return `${prefix}${nextNum.toString().padStart(4, '0')}`;
     }
 
-    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean }) {
+    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean; includeInactive?: boolean }) {
         const where: any = {};
         if (filter?.type) {
             where.type = filter.type;
+        }
+        // DEL-SOFT: mặc định ẩn khách hàng đã ngừng sử dụng
+        if (!filter?.includeInactive) {
+            where.is_active = true;
         }
 
         // Fast path for compact preview (Dashboard, dropdowns, etc.)
@@ -173,9 +182,7 @@ export class CustomersService {
             order: { id: 'DESC' },
             relations: ['parent', 'contacts', 'assigned_to', 'orders']
         };
-        if (filter?.type) {
-            findOptions.where = where;
-        }
+        findOptions.where = where;
         if (filter?.limit) {
             findOptions.take = filter.limit;
         }
@@ -379,10 +386,39 @@ export class CustomersService {
         return this.customerRepo.save(customer);
     }
 
-    async remove(id: number) {
-        const customer = await this.findOne(id);
-        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
-        return this.customerRepo.remove(customer);
+    async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
+        return removeCatalogRecord<Customer>({
+            repo: this.customerRepo,
+            id: Number(id),
+            module: 'SALES',
+            notFoundMessage: 'Khách hàng không tồn tại',
+            subject: (c) => `Khách hàng ${c.code || `#${c.id}`}`,
+            references: (c) => [
+                { entity: 'SalesOrder', where: { customer_id: c.id }, label: 'đơn bán/báo giá' },
+                { entity: 'SalesReturn', where: { customer_id: c.id }, label: 'phiếu trả hàng' },
+                { entity: 'CustomerCredit', where: { customer_id: c.id }, label: 'công nợ/credit' },
+                { entity: 'ProductSample', where: { customer_id: c.id }, label: 'phiếu mẫu' },
+                { entity: 'SampleTransaction', where: { customer_id: c.id }, label: 'phiếu mượn mẫu' },
+                { entity: 'DesignOrder', where: { customer_id: c.id }, label: 'đơn thiết kế' },
+                { entity: 'Customer', where: { parent: { id: c.id } }, label: 'chi nhánh/khách hàng con' },
+            ],
+            snapshot: (c) => ({ code: c.code, type: c.type }),
+            actor,
+            reason,
+        });
+    }
+
+    async setActive(id: number, active: boolean, actor?: CatalogActor | null, reason?: string | null) {
+        return setCatalogActive<Customer>({
+            repo: this.customerRepo,
+            id: Number(id),
+            active,
+            module: 'SALES',
+            notFoundMessage: 'Khách hàng không tồn tại',
+            subject: (c) => `khách hàng ${c.code || `#${c.id}`}`,
+            actor,
+            reason,
+        });
     }
 
     async addHistory(id: number, note: string) {

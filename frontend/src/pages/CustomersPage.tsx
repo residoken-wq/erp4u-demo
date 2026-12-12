@@ -10,6 +10,8 @@ import useAiDraft from '../hooks/useAiDraft';
 import CustomerEmailModal from '../components/crm/CustomerEmailModal';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
+import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
+import { catalogListParams } from '../utils/catalogLifecycle';
 import { calculateOrderDebt } from '../utils/orderMoneyDisplay';
 
 const { Option } = Select;
@@ -22,6 +24,7 @@ const CustomersPage: React.FC = () => {
     const [searchText, setSearchText] = useState('');
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('SALES');
+    const [showInactive, setShowInactive] = useState(false);
 
     // State Modal
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -61,7 +64,7 @@ const CustomersPage: React.FC = () => {
         setLoading(true);
         try {
             const [res, resUsers] = await Promise.all([
-                api.get('/customers'),
+                api.get('/customers', { params: catalogListParams(showInactive) }),
                 api.get('/lookups/users').catch(() => ({ data: [] }))
             ]);
             setCustomers(res.data);
@@ -71,7 +74,7 @@ const CustomersPage: React.FC = () => {
         setLoading(false);
     };
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => { fetchData(); }, [showInactive]);
 
     // Fetch Orders khi mở Modal Edit
     const fetchOrders = async (customerId: number) => {
@@ -137,7 +140,7 @@ const CustomersPage: React.FC = () => {
     const handleDelete = async (id: number) => {
         if (!canDelete) return;
         try { await api.delete(`/customers/${id}`); message.success('Đã xóa'); fetchData(); }
-        catch (e) { message.error('Không thể xóa (KH đã có dữ liệu ràng buộc)'); }
+        catch (e: any) { handleCatalogDeleteError(e, { resource: 'customers', id, canUpdate, onChanged: fetchData }); }
     };
 
     const handleImpersonate = async (id: number) => {
@@ -172,7 +175,7 @@ const CustomersPage: React.FC = () => {
             title: 'Tên Khách Hàng', dataIndex: 'name',
             render: (t: any, r: any) => (
                 <div>
-                    <div style={{ fontWeight: 500, color: '#272F72' }}>{t}</div>
+                    <div style={{ fontWeight: 500, color: '#272F72' }}>{t}<CatalogInactiveTag row={r} /></div>
                     {r.parent && <Tag icon={<BranchesOutlined />} color="purple" style={{ marginTop: 4 }}>Thuộc: {r.parent.name}</Tag>}
                     <div style={{ color: '#888', fontSize: 12 }}>{r.address}</div>
                 </div>
@@ -245,6 +248,7 @@ const CustomersPage: React.FC = () => {
                         setIsModalOpen(true);
                         fetchOrders(r.id); // Load lịch sử mua hàng
                     }} />}
+                    <CatalogActiveButton resource="customers" row={r} canUpdate={canUpdate} onChanged={fetchData} />
                     {canDelete && <Popconfirm title={`Xóa khách hàng ${r.code} — ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
                 </Space>
             ),
@@ -272,6 +276,7 @@ const CustomersPage: React.FC = () => {
                         </Space>
                     ) : (
                         <Space>
+                            <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
                             {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setActiveTabKey('1'); setIsModalOpen(true); setHistoryOrders([]); }}>Thêm Mới</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Tải lại</Button>
                         </Space>

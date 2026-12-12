@@ -18,6 +18,7 @@ import { Perm, RequirePermission } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { catalogActorFromRequest, catalogReasonFrom } from '../common/utils/catalog-delete.util';
 import {
   CreateWarehouseDto,
   UpdateWarehouseDto,
@@ -70,7 +71,7 @@ export class WarehousesController {
     @Req() req: any,
   ) {
     const actor = req.user?.full_name || req.user?.username || 'System';
-    return this.warehousesService.update(id, dto, actor);
+    return this.warehousesService.update(id, dto, actor, catalogActorFromRequest(req));
   }
 
   @Perm('INVENTORY', 'update')
@@ -82,13 +83,13 @@ export class WarehousesController {
     @Req() req: any,
   ) {
     const actor = req.user?.full_name || req.user?.username || 'System';
-    return this.warehousesService.update(id, dto, actor);
+    return this.warehousesService.update(id, dto, actor, catalogActorFromRequest(req));
   }
 
   @Perm('INVENTORY', 'delete')
   @Delete(':id')
   @RequirePermission('INVENTORY', 'can_delete')
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    return this.warehousesService.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() req?: any, @Body() b?: any, @Query() q?: any) {
+    return this.warehousesService.remove(id, catalogActorFromRequest(req), catalogReasonFrom(b, q));
   }
 }

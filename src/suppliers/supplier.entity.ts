@@ -65,4 +65,8 @@ export class Supplier {
 
   @Column('decimal', { precision: 15, scale: 2, default: 0 })
   credit_balance: number;
+
+  // DEL-SOFT: ngừng sử dụng thay vì xoá khi đã phát sinh chứng từ
+  @Column({ default: true })
+  is_active: boolean;
 }

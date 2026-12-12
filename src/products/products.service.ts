@@ -14,6 +14,7 @@ import { CategoriesService } from '../categories/categories.service';
 import { Category } from '../categories/category.entity';
 import { CreateVariantDto } from './dto/create-variant.dto';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
+import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { WEBSITE_SERVICE, WebsiteProductConfigBridge } from '../common/extension-points';
 
 @Injectable()
@@ -97,8 +98,10 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
-    async findAll() {
+    async findAll(options?: { activeOnly?: boolean }) {
         const products = await this.productRepo.find({
+            // DEL-SOFT: API danh sách mặc định ẩn sản phẩm ngừng sử dụng (gọi nội bộ giữ nguyên toàn bộ)
+            ...(options?.activeOnly ? { where: { is_active: true } } : {}),
             select: ['id', 'sku', 'name', 'category_id', 'product_type', 'attributes', 'cost_price', 'base_price', 'quantity_in_stock', 'booking_stock', 'approved_booking_stock', 'profit_margin', 'is_active', 'is_flagged', 'unit', 'customer_description', 'processing_description', 'vat_description', 'image_url', 'show_on_website', 'contact_for_price', 'website_price', 'website_sale_price', 'website_order', 'website_display_name', 'tags'],
             order: { id: 'DESC' },
             relations: ['category_link']
@@ -317,7 +320,44 @@ export class ProductsService implements OnModuleInit {
         }
     }
 
-    async remove(id: number) { return this.productRepo.delete(id); }
+    async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
+        return removeCatalogRecord<Product>({
+            repo: this.productRepo,
+            id: Number(id),
+            module: 'PRODUCT',
+            notFoundMessage: 'Sản phẩm không tồn tại',
+            subject: (p) => `Sản phẩm ${p.sku || `#${p.id}`}`,
+            references: (p) => [
+                { entity: 'SalesOrderItem', where: { product_id: p.id }, label: 'đơn bán/báo giá' },
+                { entity: 'PurchaseOrderItem', where: { product_id: p.id }, label: 'đơn mua hàng' },
+                { entity: 'StockHistory', where: { item_type: 'PRODUCT', item_id: p.id }, label: 'lịch sử tồn kho' },
+                { entity: 'InventoryStock', where: { item_type: 'PRODUCT', item_id: p.id }, label: 'tồn kho' },
+                { entity: 'InventoryVoucherItem', where: { item_type: 'PRODUCT', item_id: p.id }, label: 'phiếu kho' },
+                { entity: 'GoodsReceiptItem', where: { product_id: p.id }, label: 'phiếu nhập' },
+                { entity: 'GoodsIssueItem', where: { product_id: p.id }, label: 'phiếu xuất' },
+                { entity: 'SalesReturnItem', where: { product_id: p.id }, label: 'phiếu trả hàng' },
+                { entity: 'PurchaseReturnItem', where: { product_id: p.id }, label: 'phiếu trả hàng NCC' },
+                { entity: 'ProductionOrder', where: { product_id: p.id }, label: 'lệnh sản xuất' },
+                { entity: 'ProductComponent', where: { child_product: { id: p.id } }, label: 'thành phần combo' },
+            ],
+            snapshot: (p) => ({ sku: p.sku }),
+            actor,
+            reason,
+        });
+    }
+
+    async setActive(id: number, active: boolean, actor?: CatalogActor | null, reason?: string | null) {
+        return setCatalogActive<Product>({
+            repo: this.productRepo,
+            id: Number(id),
+            active,
+            module: 'PRODUCT',
+            notFoundMessage: 'Sản phẩm không tồn tại',
+            subject: (p) => `sản phẩm ${p.sku || `#${p.id}`}`,
+            actor,
+            reason,
+        });
+    }
 
     async createVariant(createVariantDto: CreateVariantDto): Promise<Product> {
         const { baseSku, newSku, newName, attributes } = createVariantDto;

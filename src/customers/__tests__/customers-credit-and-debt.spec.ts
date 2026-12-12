@@ -195,7 +195,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             const res = await service.findAll({ type: CustomerType.CUSTOMER, limit: 5, compact: true });
             expect(res).toHaveLength(1);
             expect(mockCustomerRepo.find).toHaveBeenCalledWith({
-                where: { type: CustomerType.CUSTOMER },
+                where: { type: CustomerType.CUSTOMER, is_active: true },
                 order: { id: 'DESC' },
                 take: 5,
                 relations: ['contacts'],
@@ -337,9 +337,8 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             await expect(service.update(1, { phone: '0900000001' })).rejects.toThrow(BadRequestException);
         });
 
-        it('remove, addHistory, updateBodFollowUp, updatePortraitNotes handle NotFound and update state', async () => {
-            mockCustomerRepo.findOne.mockResolvedValueOnce(null);
-            await expect(service.remove(1)).rejects.toThrow(NotFoundException);
+        it('addHistory, updateBodFollowUp, updatePortraitNotes update state', async () => {
+            // remove (404 / 409 / xoá): xem customers-delete.spec.ts (DEL-SOFT)
 
             const customer = { id: 1, name: 'Khách hàng Test 01', history: [] as any[] };
             mockCustomerRepo.findOne.mockResolvedValue(customer);
@@ -354,8 +353,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             expect(notesRes.success).toBe(true);
             expect(notesRes.portrait_notes).toBe('Ghi chú test');
 
-            await service.remove(1);
-            expect(mockCustomerRepo.remove).toHaveBeenCalledWith(customer);
+            // remove khi có bản ghi: xem customers-delete.spec.ts (DEL-SOFT)
         });
 
         it('searchCustomersAdvanced handles empty query and ranks exact matches highest', async () => {

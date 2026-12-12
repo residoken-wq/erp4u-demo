@@ -140,7 +140,7 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
     await expect(noWebService.saveWebsiteConfig(1, {})).rejects.toThrow(NotFoundException);
   });
 
-  it('create, update and remove handle cleanData and duplicate SKU conflict (23505)', async () => {
+  it('create and update handle cleanData and duplicate SKU conflict (23505)', async () => {
     const { service, productRepo } = createHarness();
     await service.create({
       sku: 'SP-NEW',
@@ -167,8 +167,7 @@ describe('ProductsService unit tests (TEST-COV15)', () => {
 
     productRepo.findOne.mockResolvedValueOnce({ id: 1, sku: 'SP-NEW' });
     expect(await service.update(1, { name: 'Updated' })).toEqual({ id: 1, sku: 'SP-NEW' });
-    await service.remove(1);
-    expect(productRepo.delete).toHaveBeenCalledWith(1);
+    // remove: xem products-delete.spec.ts (DEL-SOFT)
   });
 
   describe('createVariant & syncToVariants', () => {

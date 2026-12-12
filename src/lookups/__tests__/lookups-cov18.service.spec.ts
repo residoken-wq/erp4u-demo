@@ -93,7 +93,8 @@ describe('LookupsService (cov18 branch & filter coverage)', () => {
     const { service } = buildService({ customerRepo: { createQueryBuilder: jest.fn().mockReturnValue(qb) } });
 
     const res = await service.getCustomers(' Khách hàng ', 10);
-    expect(qb.where).toHaveBeenCalledWith('(c.name ILIKE :q OR c.code ILIKE :q)', { q: '%Khách hàng%' });
+    expect(qb.where).toHaveBeenCalledWith('c.is_active = :active', { active: true });
+    expect(qb.andWhere).toHaveBeenCalledWith('(c.name ILIKE :q OR c.code ILIKE :q)', { q: '%Khách hàng%' });
     expect(res).toEqual([{ id: 3, code: '', name: 'Khách hàng Test 01' }]);
   });
 
@@ -102,6 +103,7 @@ describe('LookupsService (cov18 branch & filter coverage)', () => {
     const { service } = buildService({ supplierRepo: { createQueryBuilder: jest.fn().mockReturnValue(qb) } });
 
     const res = await service.getSuppliers(' NCC ', 10, ' MATERIAL ');
+    expect(qb.where).toHaveBeenCalledWith('s.is_active = :active', { active: true });
     expect(qb.andWhere).toHaveBeenCalledWith('s.type = :type', { type: 'MATERIAL' });
     expect(qb.andWhere).toHaveBeenCalledWith('(s.name ILIKE :q OR s.code ILIKE :q)', { q: '%NCC%' });
     expect(res).toHaveLength(1);
@@ -152,7 +154,8 @@ describe('LookupsService (cov18 branch & filter coverage)', () => {
     const { service } = buildService({ materialRepo: { createQueryBuilder: jest.fn().mockReturnValue(qb) } });
 
     const res = await service.getMaterials(' Vải ');
-    expect(qb.where).toHaveBeenCalledWith('(m.name ILIKE :q OR m.code ILIKE :q)', { q: '%Vải%' });
+    expect(qb.where).toHaveBeenCalledWith('m.is_active = :active', { active: true });
+    expect(qb.andWhere).toHaveBeenCalledWith('(m.name ILIKE :q OR m.code ILIKE :q)', { q: '%Vải%' });
     expect(res).toEqual([{ id: 9, code: '', name: 'Vải Test', unit: 'cái', category: 'MAIN' }]);
   });
 
