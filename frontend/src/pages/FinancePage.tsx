@@ -22,6 +22,9 @@ import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import PayrollPaymentsTab from '../components/finance/PayrollPaymentsTab';
 import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import CashLedgerTab from '../components/finance/CashLedgerTab';
@@ -34,6 +37,7 @@ import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseMod
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { hasPermission } from '../utils/permissions';
+import { summarizeSoProfitRows } from '../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
 
@@ -49,6 +53,7 @@ const FinancePage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
+    const { isEnabled } = useEntitlements();
     const [transactions, setTransactions] = useState<any[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]); // <--- New State
@@ -1456,17 +1461,18 @@ const FinancePage: React.FC = () => {
                                         },
                                     }}
                                     summary={() => {
-                                        const totalIncome = filteredSOProfitData.reduce((s, r) => s + Number(r.real_income || 0), 0);
-                                        const totalExpense = filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0);
-                                        const totalBomCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_bom_cost || 0), 0);
-                                        const totalStockCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_stock_cost || 0), 0);
-                                        const totalRoutingCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_routing_cost || 0), 0);
-                                        const totalLogisticCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_logistic_cost || 0), 0);
-                                        const totalExpected = totalBomCost + totalStockCost + totalRoutingCost + totalLogisticCost;
-                                        
-                                        const totalExpectedProfit = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_profit || 0), 0);
-                                        const totalProfit = totalIncome - totalExpense;
-                                        const totalMargin = totalIncome > 0 ? (totalProfit / totalIncome) * 100 : 0;
+                                        const {
+                                            totalIncome,
+                                            totalExpense,
+                                            totalBomCost,
+                                            totalStockCost,
+                                            totalRoutingCost,
+                                            totalLogisticCost,
+                                            totalExpected,
+                                            totalExpectedProfit,
+                                            totalProfit,
+                                            totalMargin,
+                                        } = summarizeSoProfitRows(filteredSOProfitData);
                                         return (
                                             <Table.Summary fixed>
                                                 <Table.Summary.Row style={{ background: '#fafafa', fontWeight: 'bold' }}>
@@ -1514,6 +1520,11 @@ const FinancePage: React.FC = () => {
                             </div>
                         )
                     },
+                    ...(canCreate && isEnabled(PackageKey.HR) ? [{
+                        key: 'PAYROLL',
+                        label: 'Chi lương',
+                        children: <PayrollPaymentsTab onPaid={fetchData} />,
+                    }] : []),
                     // --- TAB HÀNG KHÁCH TRẢ (Kế toán hoàn tiền / ghi có / VAT) ---
                     ...(hasPerm('FINANCE') ? [{
                         key: 'SALES_RETURNS',

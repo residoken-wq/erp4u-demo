@@ -4,6 +4,7 @@ import {
   buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
   computeStocktakeClientSummary,
+  computeStocktakeLineVariance,
   formatStocktakeScopeCategory,
   matchStocktakeCsvRows,
   parseStocktakeCsv,
@@ -199,5 +200,19 @@ describe('stocktakeHelpers (INV-021)', () => {
       formatStocktakeScopeCategory('Hàng Tồn Cũ', [{ id: 20, name: 'Nhóm A' }]),
       'Hàng Tồn Cũ',
     );
+  });
+
+  it('rounds diff to 2 decimals before computing varianceValue (#17)', () => {
+    assert.equal(computeStocktakeLineVariance(null, 10, 50000), null);
+    // 10.004 - 10 = 0.004 -> diff rounds to 0, so varianceValue must also be 0 (not 200)
+    assert.deepEqual(computeStocktakeLineVariance(10.004, 10, 50000), {
+      diff: 0,
+      varianceValue: 0,
+    });
+    // 10.3 - 10.1 = 0.1999999999999993 in IEEE-754 -> diff = 0.2, varianceValue = 2000
+    assert.deepEqual(computeStocktakeLineVariance(10.3, 10.1, 10000), {
+      diff: 0.2,
+      varianceValue: 2000,
+    });
   });
 });

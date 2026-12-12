@@ -1,9 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { lockFinanceRow } from '../finance/finance-locks';
 import {
   INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE,
   INVENTORY_RESET_LOCK_NAMESPACE,
 } from '../common/advisory-lock-keys';
+import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Between, EntityManager, Not } from 'typeorm';
@@ -382,6 +383,38 @@ export class InventoryService {
     return Math.round((Number(val || 0) + Number.EPSILON) * 100) / 100;
   }
 
+  private parsePositiveQuantity(value: unknown, fieldLabel = 'Số lượng'): number {
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === 'boolean' ||
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      throw new BadRequestException(`${fieldLabel} phải lớn hơn 0`);
+    }
+    const qty = Number(value);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new BadRequestException(`${fieldLabel} phải lớn hơn 0`);
+    }
+    return qty;
+  }
+
+  private parseNonNegativeQuantity(value: unknown): number {
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === 'boolean' ||
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      throw new BadRequestException('Số lượng không hợp lệ');
+    }
+    const qty = Number(value);
+    if (!Number.isFinite(qty) || qty < 0) {
+      throw new BadRequestException('Số lượng không được âm');
+    }
+    return qty;
+  }
+
   private exactOrderCodePattern(code: string | null | undefined): string | null {
     const trimmedCode = code?.trim();
     if (!trimmedCode) return null;
@@ -458,19 +491,11 @@ export class InventoryService {
   }
 
   private resolveClientRequestId(raw?: string | null): string | null {
-    if (raw === undefined || raw === null) return null;
-    const trimmed = String(raw).trim();
-    if (!trimmed) return null;
-    if (trimmed.length > 64 || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
-      throw new BadRequestException(
-        'client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])',
-      );
-    }
-    return trimmed;
+    return normalizeClientRequestId(raw);
   }
 
   private inventoryRequestFingerprint(payload: unknown): string {
-    return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    return clientRequestFingerprint(payload);
   }
 
   private async acquireInventoryIdempotencyLock(
@@ -480,12 +505,7 @@ export class InventoryService {
     const dbType =
       manager?.connection?.options?.type ||
       this.stockRepo?.manager?.connection?.options?.type;
-    if (manager && typeof manager.query === 'function' && dbType === 'postgres') {
-      await manager.query(
-        "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
-        [INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId],
-      );
-    }
+    await acquireClientRequestLock(manager, INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId, dbType);
   }
 
   private async findIdempotentStockHistory(
@@ -526,12 +546,8 @@ export class InventoryService {
   ) {
     warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
-    const numericQty = Number(quantity);
-    // Số âm làm EXPORT thành tăng tồn (và ngược lại) nên luôn chặn. Số 0 vẫn cho qua như cũ vì nhiều luồng
-    // nội bộ (nhập theo PO, xuất NVL, phiếu đầu kỳ) có thể có dòng 0; chỗ người dùng nhập đã chặn <= 0 riêng.
-    if (!Number.isFinite(numericQty) || numericQty < 0) {
-      throw new BadRequestException('Số lượng không được âm');
-    }
+    // Luồng nội bộ như nhập theo PO và tồn đầu kỳ có thể có dòng số lượng 0.
+    const numericQty = this.parseNonNegativeQuantity(quantity);
 
     const clientRequestId = this.resolveClientRequestId(clientRequestIdHeader);
     const fingerprint = clientRequestId
@@ -749,17 +765,8 @@ export class InventoryService {
   }
 
   // --- CHUYỂN ĐỔI BTP (BTP REPURPOSING) ---
-  async convertBtp(
-    sourceSku: string,
-    targetSku: string,
-    quantity: number,
-    updatedBy: string = 'System',
-    clientRequestIdHeader?: string,
-  ) {
-    const numericQty = Number(quantity);
-    if (!Number.isFinite(numericQty) || numericQty <= 0) {
-      throw new BadRequestException('Số lượng chuyển đổi phải lớn hơn 0');
-    }
+  async convertBtp(sourceSku: string, targetSku: string, quantity: number, updatedBy: string = 'System', clientRequestIdHeader?: string) {
+    const qty = this.parsePositiveQuantity(quantity, 'Số lượng chuyển đổi');
     if (sourceSku === targetSku) throw new BadRequestException('Mã nguồn và đích không được giống nhau');
 
     const clientRequestId = this.resolveClientRequestId(clientRequestIdHeader);
@@ -768,7 +775,7 @@ export class InventoryService {
           scope: 'CONVERT_BTP',
           sourceSku,
           targetSku,
-          quantity: numericQty,
+          quantity: qty,
         })
       : null;
 
@@ -786,14 +793,14 @@ export class InventoryService {
             existing.type === 'EXPORT' &&
             existing.item_type === 'PRODUCT' &&
             existing.item_code === sourceSku &&
-            Number(existing.quantity) === numericQty &&
+            Number(existing.quantity) === qty &&
             existing.warehouse === 'KHO_BTP',
           manager,
         );
         if (replay) {
           return {
             success: true,
-            message: `Đã chuyển đổi thành công ${quantity} BTP từ ${sourceSku} sang ${targetSku}`,
+            message: `Đã chuyển đổi thành công ${qty} BTP từ ${sourceSku} sang ${targetSku}`,
           };
         }
       }
@@ -831,7 +838,7 @@ export class InventoryService {
       const sourceStock = await stockRepo.findOne({
         where: { item_type: 'PRODUCT', item_id: sourceProduct.id, warehouse_code: warehouse },
       });
-      if (!sourceStock || Number(sourceStock.quantity) < numericQty) {
+      if (!sourceStock || Number(sourceStock.quantity) < qty) {
         throw new BadRequestException(`Tồn kho BTP của ${sourceSku} không đủ (Hiện có: ${sourceStock?.quantity || 0})`);
       }
 
@@ -839,8 +846,8 @@ export class InventoryService {
 
       // 1. Xuất kho BTP nguồn
       await this.executeAdjustStock(
-        'EXPORT', 'PRODUCT', sourceProduct.id, numericQty, refCode,
-        `Chuyển đổi ${quantity} BTP sang mã ${targetSku}`, warehouse, updatedBy, manager,
+        'EXPORT', 'PRODUCT', sourceProduct.id, qty, refCode,
+        `Chuyển đổi ${qty} BTP sang mã ${targetSku}`, warehouse, updatedBy, manager,
         clientRequestId && fingerprint
           ? { clientRequestId, fingerprint, checkIdempotency: false }
           : undefined,
@@ -848,11 +855,11 @@ export class InventoryService {
 
       // 2. Nhập kho BTP đích
       await this.executeAdjustStock(
-        'IMPORT', 'PRODUCT', targetProduct.id, numericQty, refCode,
-        `Nhận ${quantity} BTP chuyển đổi từ mã ${sourceSku}`, warehouse, updatedBy, manager
+        'IMPORT', 'PRODUCT', targetProduct.id, qty, refCode,
+        `Nhận ${qty} BTP chuyển đổi từ mã ${sourceSku}`, warehouse, updatedBy, manager
       );
 
-      return { success: true, message: `Đã chuyển đổi thành công ${quantity} BTP từ ${sourceSku} sang ${targetSku}` };
+      return { success: true, message: `Đã chuyển đổi thành công ${qty} BTP từ ${sourceSku} sang ${targetSku}` };
     };
 
     if (typeof this.stockRepo?.manager?.transaction === 'function') {
@@ -925,17 +932,11 @@ export class InventoryService {
     updated_by: string = 'System',
     clientRequestIdHeader?: string,
   ) {
-    if (!fromWh || !toWh) throw new BadRequestException('Vui lòng chọn đủ 2 kho');
-    const normalizedFromWh = fromWh.trim();
-    const normalizedToWh = toWh.trim();
-    if (normalizedFromWh === normalizedToWh) {
-      throw new BadRequestException('Kho đi và kho đến phải khác nhau');
-    }
-
-    const numericQty = Number(quantity);
-    if (!Number.isFinite(numericQty) || numericQty <= 0) {
-      throw new BadRequestException('Số lượng chuyển kho phải lớn hơn 0');
-    }
+    const normalizedFrom = typeof fromWh === 'string' ? fromWh.trim() : '';
+    const normalizedTo = typeof toWh === 'string' ? toWh.trim() : '';
+    if (!normalizedFrom || !normalizedTo) throw new BadRequestException('Vui lòng chọn đủ 2 kho');
+    if (normalizedFrom === normalizedTo) throw new BadRequestException('Kho đi và kho đến phải khác nhau');
+    const qty = this.parsePositiveQuantity(quantity, 'Số lượng chuyển kho');
 
     const clientRequestId = this.resolveClientRequestId(clientRequestIdHeader);
     const fingerprint = clientRequestId
@@ -943,9 +944,9 @@ export class InventoryService {
           scope: 'TRANSFER',
           itemType,
           itemId: Number(itemId),
-          quantity: numericQty,
-          fromWh: normalizedFromWh,
-          toWh: normalizedToWh,
+          quantity: qty,
+          fromWh: normalizedFrom,
+          toWh: normalizedTo,
           note: note ?? null,
         })
       : null;
@@ -961,8 +962,8 @@ export class InventoryService {
             existing.reference_code === 'TRANSFER_OUT' &&
             existing.item_type === itemType &&
             Number(existing.item_id) === Number(itemId) &&
-            Number(existing.quantity) === numericQty &&
-            existing.warehouse === normalizedFromWh,
+            Number(existing.quantity) === qty &&
+            existing.warehouse === normalizedFrom,
           manager,
         );
         if (replay) {
@@ -971,15 +972,15 @@ export class InventoryService {
       }
 
       if (manager) {
-        const sortedWhs = [normalizedFromWh, normalizedToWh].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        const sortedWhs = [normalizedFrom, normalizedTo].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         for (const whCode of sortedWhs) {
-          await this.assertWarehouseInTx(whCode, whCode === normalizedToWh ? itemType : undefined, manager);
+          await this.assertWarehouseInTx(whCode, whCode === normalizedTo ? itemType : undefined, manager);
         }
         await this.lockMastersInOrder([{ itemType, itemId }], manager);
         await lockStocksInOrder(
           [
-            { warehouseCode: normalizedFromWh, itemType, itemId },
-            { warehouseCode: normalizedToWh, itemType, itemId },
+            { warehouseCode: normalizedFrom, itemType, itemId },
+            { warehouseCode: normalizedTo, itemType, itemId },
           ],
           manager,
         );
@@ -987,8 +988,8 @@ export class InventoryService {
 
       // Xuất kho nguồn
       await this.executeAdjustStock(
-        'EXPORT', itemType, itemId, numericQty, `TRANSFER_OUT`,
-        `Chuyển tới ${normalizedToWh}: ${note}`, normalizedFromWh, updated_by, manager,
+        'EXPORT', itemType, itemId, qty, `TRANSFER_OUT`,
+        `Chuyển tới ${normalizedTo}: ${note || ''}`, normalizedFrom, updated_by, manager,
         clientRequestId && fingerprint
           ? { clientRequestId, fingerprint, checkIdempotency: false }
           : undefined,
@@ -996,8 +997,8 @@ export class InventoryService {
 
       // Nhập kho đích
       await this.executeAdjustStock(
-        'IMPORT', itemType, itemId, numericQty, `TRANSFER_IN`,
-        `Nhận từ ${normalizedFromWh}: ${note}`, normalizedToWh, updated_by, manager,
+        'IMPORT', itemType, itemId, qty, `TRANSFER_IN`,
+        `Nhận từ ${normalizedFrom}: ${note || ''}`, normalizedTo, updated_by, manager,
       );
 
       return { message: 'Chuyển kho thành công' };
@@ -1172,6 +1173,12 @@ export class InventoryService {
           })
         : [];
       itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items);
+    }
+
+    if (data.items && data.items.length > 0) {
+      for (const item of data.items) {
+        this.parsePositiveQuantity(item?.quantity, 'Số lượng nhập');
+      }
     }
 
     const headerOrderId = data.production_order_id ? Number(data.production_order_id) : null;
@@ -1437,7 +1444,7 @@ export class InventoryService {
         for (const inputItem of data.items) {
           const matchedItem = (receipt.items || []).find(i => i.id === inputItem.id);
           if (matchedItem) {
-            matchedItem.quantity = inputItem.quantity;
+            matchedItem.quantity = this.parsePositiveQuantity(inputItem.quantity, 'Số lượng nhập');
             await receiptItemRepo.save(matchedItem);
           }
         }
@@ -2135,6 +2142,12 @@ export class InventoryService {
   // ==========================================
 
   async createGoodsIssue(data: any) {
+    if (data.items && data.items.length > 0) {
+      for (const item of data.items) {
+        this.parsePositiveQuantity(item?.quantity, 'Số lượng xuất');
+      }
+    }
+
     const gi = this.goodsIssueRepo.create({
       code: data.code || `PXK-${dayjs().format('YYMMDD')}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`,
       type: data.type || 'OUTSOURCING',
@@ -2334,6 +2347,9 @@ export class InventoryService {
 
     // CHỈ CHO PHÉP sửa danh sách NPL nếu phiếu còn nháp
     if (data.items && gi.status === GoodsIssueStatus.DRAFT) {
+      for (const item of data.items) {
+        this.parsePositiveQuantity(item?.quantity, 'Số lượng xuất');
+      }
       // Xóa hết item cũ
       if (gi.items && gi.items.length > 0) {
         await giItemRepo.remove(gi.items);
