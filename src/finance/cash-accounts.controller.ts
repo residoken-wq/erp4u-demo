@@ -139,7 +139,8 @@ export class CashAccountsController {
   @Perm('FINANCE', 'update')
   @RequirePermission('FINANCE', 'can_update')
   @Post('allocate')
-  allocateTransactions(@Body() body: any, @Req() req: any) {
+  async allocateTransactions(@Body() body: any, @Req() req: any) {
+    await this.ownerScope?.requireAll(req?.user);
     return this.service.allocateTransactions(body, req.user);
   }
 

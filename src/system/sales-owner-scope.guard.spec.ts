@@ -81,6 +81,27 @@ describe('owner scope on direct HTTP routes', () => {
     expect(query.innerJoin).toHaveBeenCalledWith('sales_orders', 'owner', 'owner.id = child.sales_order_id');
   });
 
+  it.each([
+    SalesController.prototype.previewDeliveryEmail,
+    SalesController.prototype.sendDeliveryEmail,
+  ])('checks the parent delivery order for %p', async handler => {
+    const request = context(handler, { deliveryId: '42' });
+    getRawOne.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ assigned_to_id: actor.id });
+    await expect(guard.canActivate(request)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(guard.canActivate(request)).resolves.toBe(true);
+    expect(query.from).toHaveBeenCalledWith('sales_deliveries', 'child');
+    expect(query.innerJoin).toHaveBeenCalledWith('sales_orders', 'owner', 'owner.id = child.order_id');
+    expect(query.where).toHaveBeenCalledWith('child.id = :value', { value: 42 });
+    expect(query.andWhere).toHaveBeenCalledWith(
+      '"owner"."assigned_to_id" = :salesOwnerScopeActorId', { salesOwnerScopeActorId: actor.id },
+    );
+
+    createQueryBuilder.mockClear();
+    getValue.mockResolvedValue('false');
+    await expect(guard.canActivate(request)).resolves.toBe(true);
+    expect(createQueryBuilder).not.toHaveBeenCalled();
+  });
+
   it('rejects reassignment by an actor with restricted scope', async () => {
     getRawOne.mockResolvedValueOnce({ assigned_to_id: actor.id });
     await expect(guard.canActivate(context(SalesController.prototype.update, { id: '8' }, { assigned_to_id: 23 })))

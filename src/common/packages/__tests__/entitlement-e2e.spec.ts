@@ -13,6 +13,7 @@ import { PackageKey } from '../package.registry';
 import { ConfigService } from '@nestjs/config';
 import { JwtAuthGuard } from '../../../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../../../auth/permissions.guard';
+import { SalesOwnerScopeGuard } from '../../../system/sales-owner-scope.guard';
 
 describe('Check 3: Entitlement E2E (Lightweight)', () => {
   let app: INestApplication;
@@ -74,6 +75,8 @@ describe('Check 3: Entitlement E2E (Lightweight)', () => {
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })
       .overrideGuard(PermissionsGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(SalesOwnerScopeGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

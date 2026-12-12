@@ -192,6 +192,7 @@ export class SalesController {
     @Perm('SALES', 'update')
     @RequirePermission('SALES', 'can_update')
     @Get('delivery/:deliveryId/email/preview')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     previewDeliveryEmail(@Param('deliveryId', ParseIntPipe) deliveryId: number) {
         return this.s.previewDeliveryEmail(deliveryId);
     }
@@ -199,6 +200,7 @@ export class SalesController {
     @Perm('SALES', 'update')
     @RequirePermission('SALES', 'can_update')
     @Post('delivery/:deliveryId/email')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     sendDeliveryEmail(@Param('deliveryId', ParseIntPipe) deliveryId: number) {
         return this.s.sendDeliveryEmail(deliveryId);
     }

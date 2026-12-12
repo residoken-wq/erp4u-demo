@@ -68,8 +68,9 @@ export class FinanceController {
   @RequirePermission('FINANCE', 'can_create')
   createBatchDeliveryExpense(
     @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string; cash_account_id?: number },
+    @Req() req?: any,
   ) {
-    return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body);
+    return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body, req?.user ?? null);
   }
 
   @Perm('FINANCE', 'create')
@@ -78,8 +79,9 @@ export class FinanceController {
   createDeliveryExpense(
     @Param('deliveryId') deliveryId: string,
     @Body() body?: any,
+    @Req() req?: any,
   ) {
-    return this.s.createOrUpdateDeliveryShippingExpense(Number(deliveryId), body);
+    return this.s.createOrUpdateDeliveryShippingExpense(Number(deliveryId), body, req?.user ?? null);
   }
 
   // --- MỚI: BÁO CÁO TÀI CHÍNH ---
