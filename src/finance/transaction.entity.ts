@@ -4,6 +4,8 @@ import { CashAccount } from './entities/cash-account.entity';
 
 @Entity('transactions')
 @Index('IDX_transactions_cash_account_date', ['cash_account_id', 'date'])
+@Index('IDX_transactions_status_date', ['status', 'date'])
+@Index('IDX_transactions_reference_code', ['reference_code'])
 export class Transaction {
   @PrimaryGeneratedColumn()
   id: number;
