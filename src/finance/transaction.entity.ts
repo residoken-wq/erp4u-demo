@@ -8,6 +8,8 @@ import { CashAccount } from './entities/cash-account.entity';
   unique: true,
   where: '"client_request_id" IS NOT NULL',
 })
+@Index('IDX_transactions_status_date', ['status', 'date'])
+@Index('IDX_transactions_reference_code', ['reference_code'])
 export class Transaction {
   @PrimaryGeneratedColumn()
   id: number;

@@ -53,6 +53,8 @@ export interface VatInvoiceRecord {
 }
 
 @Entity('sales_orders')
+@Index('IDX_sales_orders_status_order_date', ['status', 'order_date'])
+@Index('IDX_sales_orders_customer_id', ['customer_id'])
 export class SalesOrder {
   [key: string]: any; // TS suppression
   @PrimaryGeneratedColumn()
