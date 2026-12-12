@@ -1,0 +1,43 @@
+import { BadRequestException } from '@nestjs/common';
+import { createHash } from 'crypto';
+import type { EntityManager } from 'typeorm';
+
+/** Khoá idempotency do client gửi: header `x-client-request-id` ưu tiên, sau đó body `client_request_id`/`clientRequestId`. */
+export function extractClientRequestId(body: any, req?: any): string | undefined {
+  const rawHeader = req?.headers?.['x-client-request-id'];
+  const headerVal = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+  const trimmedHeader = typeof headerVal === 'string' ? headerVal.trim() : '';
+  if (trimmedHeader) return trimmedHeader;
+  const bodyVal = body?.client_request_id ?? body?.clientRequestId;
+  return bodyVal != null ? String(bodyVal) : undefined;
+}
+
+/** Chuẩn hoá và kiểm tra khoá: rỗng -> null; tối đa 64 ký tự [A-Za-z0-9_-]. */
+export function normalizeClientRequestId(raw?: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  if (trimmed.length > 64 || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
+    throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
+  }
+  return trimmed;
+}
+
+export function clientRequestFingerprint(payload: unknown): string {
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+
+/** Advisory lock theo transaction cho một khoá idempotency (chỉ Postgres). */
+export async function acquireClientRequestLock(
+  manager: EntityManager | undefined,
+  namespace: number,
+  clientRequestId: string,
+  dbType?: string,
+): Promise<void> {
+  if (manager && typeof manager.query === 'function' && dbType === 'postgres') {
+    await manager.query(
+      "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+      [namespace, clientRequestId],
+    );
+  }
+}

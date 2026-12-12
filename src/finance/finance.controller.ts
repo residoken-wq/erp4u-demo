@@ -7,6 +7,7 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService } from '../sales/sales-return.service';
+import { extractClientRequestId } from '../common/utils/client-request-id.util';
 import { HandleSalesReturnVatDto, SettleSalesReturnDto } from '../sales/dto/sales-return.dto';
 
 @Controller('finance')
@@ -99,20 +100,11 @@ export class FinanceController {
   }
   // --------------------------------------------------
 
-  private extractClientRequestId(body: any, req?: any): string | undefined {
-    const rawHeader = req?.headers?.['x-client-request-id'];
-    const headerVal = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
-    const trimmedHeader = typeof headerVal === 'string' ? headerVal.trim() : '';
-    if (trimmedHeader) return trimmedHeader;
-    const bodyVal = body?.client_request_id ?? body?.clientRequestId;
-    return bodyVal != null ? String(bodyVal) : undefined;
-  }
-
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
   @Post('payment')
   createPayment(@Body() b: any, @Req() req?: any) {
-    return this.s.createPayment(b, this.extractClientRequestId(b, req));
+    return this.s.createPayment(b, extractClientRequestId(b, req));
   }
 
   @Perm('FINANCE', 'create')
@@ -134,14 +126,14 @@ export class FinanceController {
   @Post('payment/po')
   createPOPayment(@Body() b: any, @Req() req?: any) {
     // b includes: amount, poCode, note, date, vatCode, vatUrl
-    return this.s.createPOPayment(b, this.extractClientRequestId(b, req));
+    return this.s.createPOPayment(b, extractClientRequestId(b, req));
   }
 
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
   @Post('payment/bulk-po')
   createBulkPOPayment(@Body() b: any, @Req() req?: any) {
-    return this.s.createBulkPoPayment(b, this.extractClientRequestId(b, req));
+    return this.s.createBulkPoPayment(b, extractClientRequestId(b, req));
   }
 
   // --- FIX DATA ENDPOINT ---

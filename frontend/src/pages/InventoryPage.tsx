@@ -1,4 +1,5 @@
 import usePendingActions from '../hooks/usePendingActions';
+import { createPaymentRequestId, resolveStableRequestId } from '../utils/paymentRequestId';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, InputNumber, Row, Col, Tabs, Tag, Statistic, Radio, Divider, Space, Badge, Checkbox, Popconfirm, DatePicker, Alert, Tooltip } from 'antd';
 import {
@@ -40,9 +41,15 @@ const DEFAULT_WAREHOUSES = [
 ];
 
 const InventoryPage: React.FC = () => {
-    const { pending, start, finish } = usePendingActions<number | 'receipt' | 'reset'>();
+    const { pending, start, finish } = usePendingActions<number | 'receipt' | 'reset' | 'adjust' | 'transfer' | 'convertBtp'>();
     const confirmingReceipt = pending.has('receipt');
     const resettingStock = pending.has('reset');
+    const adjustingStock = pending.has('adjust');
+    const transferringStock = pending.has('transfer');
+    const convertingBtp = pending.has('convertBtp');
+    const [adjustRequestId, setAdjustRequestId] = useState('');
+    const [transferRequestId, setTransferRequestId] = useState('');
+    const [convertBtpRequestId, setConvertBtpRequestId] = useState('');
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
 
@@ -240,16 +247,36 @@ const InventoryPage: React.FC = () => {
         return () => { active = false; };
     }, [canViewPlanning]);
 
+    const openAdjustModal = (preset?: Record<string, any>) => {
+        if (preset) {
+            form.setFieldsValue(preset);
+        } else {
+            form.resetFields();
+        }
+        setAdjustRequestId(createPaymentRequestId('inv-adj'));
+        setIsModalOpen(true);
+    };
+
     const handleAdjust = async (values: any) => {
-        if (!canCreate) return;
+        if (!canCreate || !start('adjust')) return;
+        const requestId = resolveStableRequestId(adjustRequestId, 'inv-adj');
+        if (requestId !== adjustRequestId) {
+            setAdjustRequestId(requestId);
+        }
         try {
-            await api.post('/inventory/adjust', values);
+            await api.post('/inventory/adjust', {
+                ...values,
+                client_request_id: requestId,
+            });
             message.success('Điều chỉnh thành công');
+            setAdjustRequestId('');
             setIsModalOpen(false);
             form.resetFields();
             fetchData();
-        } catch (error) {
-            message.error('Lỗi điều chỉnh kho');
+        } catch (error: any) {
+            message.error(error?.response?.data?.message || 'Lỗi điều chỉnh kho');
+        } finally {
+            finish('adjust');
         }
     };
 
@@ -296,14 +323,18 @@ const InventoryPage: React.FC = () => {
 
         setTransferTarget({ item: record, fromWh, toWh, title });
         transferForm.setFieldsValue({ quantity: 1, note: '' });
+        setTransferRequestId(createPaymentRequestId('inv-xfer'));
         setIsTransferModalOpen(true);
     };
 
     const handleTransfer = async () => {
-        if (!canCreate) return;
+        if (!canCreate || !transferTarget || !start('transfer')) return;
         try {
             const values = await transferForm.validateFields();
-            if (!transferTarget) return;
+            const requestId = resolveStableRequestId(transferRequestId, 'inv-xfer');
+            if (requestId !== transferRequestId) {
+                setTransferRequestId(requestId);
+            }
 
             await api.post('/inventory/transfer', {
                 itemType: transferTarget.item.item_type,
@@ -311,14 +342,20 @@ const InventoryPage: React.FC = () => {
                 quantity: values.quantity,
                 fromWh: transferTarget.fromWh,
                 toWh: transferTarget.toWh,
-                note: values.note
+                note: values.note,
+                client_request_id: requestId,
             });
 
             message.success('Chuyển kho thành công');
+            setTransferRequestId('');
             setIsTransferModalOpen(false);
             fetchData();
-        } catch (e) {
-            message.error('Lỗi chuyển kho');
+        } catch (e: any) {
+            if (!e?.errorFields) {
+                message.error(e?.response?.data?.message || 'Lỗi chuyển kho');
+            }
+        } finally {
+            finish('transfer');
         }
     };
 
@@ -330,26 +367,36 @@ const InventoryPage: React.FC = () => {
             quantity: 1,
             targetSku: undefined
         });
+        setConvertBtpRequestId(createPaymentRequestId('inv-btp'));
         setIsConvertBtpModalOpen(true);
     };
 
     const handleConvertBtp = async () => {
-        if (!canCreate) return;
+        if (!canCreate || !convertBtpTarget || !start('convertBtp')) return;
         try {
             const values = await convertBtpForm.validateFields();
-            if (!convertBtpTarget) return;
+            const requestId = resolveStableRequestId(convertBtpRequestId, 'inv-btp');
+            if (requestId !== convertBtpRequestId) {
+                setConvertBtpRequestId(requestId);
+            }
 
             await api.post('/inventory/convert-btp', {
                 sourceSku: values.sourceSku,
                 targetSku: values.targetSku,
-                quantity: values.quantity
+                quantity: values.quantity,
+                client_request_id: requestId,
             });
 
             message.success('Chuyển đổi BTP thành công');
+            setConvertBtpRequestId('');
             setIsConvertBtpModalOpen(false);
             fetchData();
         } catch (e: any) {
-            message.error(e.response?.data?.message || 'Lỗi chuyển đổi BTP');
+            if (!e?.errorFields) {
+                message.error(e.response?.data?.message || 'Lỗi chuyển đổi BTP');
+            }
+        } finally {
+            finish('convertBtp');
         }
     };
 
@@ -811,13 +858,12 @@ const InventoryPage: React.FC = () => {
             render: (_: any, r: any) => canCreate && (
                 <Space>
                     <Button size="small" icon={<SwapOutlined />} onClick={() => {
-                        form.setFieldsValue({
+                        openAdjustModal({
                             itemType: r.item_type,
                             itemId: r.id,
                             type: 'IMPORT',
                             warehouse: whCode || 'KHO_TP' // Default
                         });
-                        setIsModalOpen(true);
                     }}>Đ/C</Button>
 
                     {/* KHO LỖI: HIỆN NÚT XỬ LÝ */}
@@ -957,7 +1003,7 @@ const InventoryPage: React.FC = () => {
                             <Link to="/inventory/warehouses"><Button>Danh mục kho</Button></Link>
                             <Link to="/inventory/opening-stock"><Button>Tồn đầu kỳ</Button></Link>
                             <Link to="/inventory/stocktake"><Button>Kiểm kê kho</Button></Link>
-                            {canCreate && <Button type="primary" icon={<SwapOutlined />} onClick={() => { form.resetFields(); setIsModalOpen(true) }}>Điều Chỉnh Kho</Button>}
+                            {canCreate && <Button type="primary" icon={<SwapOutlined />} onClick={() => openAdjustModal()}>Điều Chỉnh Kho</Button>}
                             <Button icon={<ReloadOutlined />} onClick={fetchData}>Làm mới</Button>
                             {canDelete && <Button type="text" danger icon={<AlertOutlined />} onClick={() => setIsResetModalOpen(true)} title="Admin Reset System" />}
                         </Space>
@@ -1649,7 +1695,15 @@ const InventoryPage: React.FC = () => {
             </Card>
 
             {/* MODAL ĐIỀU CHỈNH */}
-            <Modal title="Phiếu Điều Chỉnh Kho" open={isModalOpen && canCreate} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()} okText="Xác nhận">
+            <Modal
+                title="Phiếu Điều Chỉnh Kho"
+                open={isModalOpen && canCreate}
+                onCancel={() => { if (!adjustingStock) setIsModalOpen(false); }}
+                onOk={() => form.submit()}
+                confirmLoading={adjustingStock}
+                cancelButtonProps={{ disabled: adjustingStock }}
+                okText="Xác nhận"
+            >
                 <Form form={form} layout="vertical" onFinish={handleAdjust} initialValues={{ type: 'IMPORT', itemType: 'PRODUCT', warehouse: 'KHO_TP', quantity: 1 }}>
 
                     <Form.Item name="warehouse" label="Chọn Kho tác động" rules={[{ required: true }]}>
@@ -1716,8 +1770,10 @@ const InventoryPage: React.FC = () => {
             <Modal
                 title={transferTarget?.title}
                 open={isTransferModalOpen && canCreate}
-                onCancel={() => setIsTransferModalOpen(false)}
+                onCancel={() => { if (!transferringStock) setIsTransferModalOpen(false); }}
                 onOk={handleTransfer}
+                confirmLoading={transferringStock}
+                cancelButtonProps={{ disabled: transferringStock }}
                 okText="Xác nhận Chuyển"
             >
                 <Form form={transferForm} layout="vertical">
@@ -1752,8 +1808,10 @@ const InventoryPage: React.FC = () => {
             <Modal
                 title={`Chuyển đổi BTP: ${convertBtpTarget?.name || ''}`}
                 open={isConvertBtpModalOpen && canCreate}
-                onCancel={() => setIsConvertBtpModalOpen(false)}
+                onCancel={() => { if (!convertingBtp) setIsConvertBtpModalOpen(false); }}
                 onOk={handleConvertBtp}
+                confirmLoading={convertingBtp}
+                cancelButtonProps={{ disabled: convertingBtp }}
                 okText="Xác nhận Chuyển đổi"
             >
                 <div style={{ background: '#e6f7ff', padding: 12, borderRadius: 8, marginBottom: 16 }}>
