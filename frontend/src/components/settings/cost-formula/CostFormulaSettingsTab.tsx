@@ -117,6 +117,9 @@ export const CostFormulaSettingsTab: React.FC = () => {
     try {
       await saveCostFormulaVatMode(mode);
       setVatMode(mode);
+      if (canPreview && parseResult.valid && parseResult.ast) {
+        await handleRunPreview();
+      }
       message.success('Đã lưu cài đặt VAT cho giá vốn');
     } catch {
       message.error('Không lưu được cài đặt VAT cho giá vốn');
@@ -262,12 +265,13 @@ export const CostFormulaSettingsTab: React.FC = () => {
     loadFormulasList();
   }, [loadFormulasList]);
 
-  const handleSelectFormula = async (formula: CostFormulaDefinitionItem) => {
+  const handleSelectFormula = async (formula: CostFormulaDefinitionItem, preferActive = false) => {
     try {
       const detail = await fetchCostFormulaDetail(formula.id);
       const versions = detail.versions || [];
       const draftVer = versions.find((v) => v.status === 'DRAFT');
-      const chosen = draftVer || detail.current_version || versions[0] || null;
+      const chosen = (preferActive ? detail.current_version : draftVer)
+        || draftVer || detail.current_version || versions[0] || null;
 
       setSelectedFormula(detail);
       setEditingVersion(chosen);
@@ -641,7 +645,7 @@ export const CostFormulaSettingsTab: React.FC = () => {
               <Switch
                 aria-label="Tính VAT vào đơn giá nhập"
                 checked={vatMode === 'INCLUDE'}
-                disabled={!canUpdateSystem || vatMode === null}
+                disabled={!canUpdateSystem || vatMode === null || previewLoading}
                 loading={loadingVatMode || savingVatMode}
                 onChange={handleSaveVatMode}
               />
@@ -754,7 +758,7 @@ export const CostFormulaSettingsTab: React.FC = () => {
                     <Button
                       size="small"
                       icon={<FolderOpenOutlined />}
-                      onClick={() => handleSelectFormula(row)}
+                      onClick={() => handleSelectFormula(row, true)}
                     >
                       Mở
                     </Button>
@@ -984,7 +988,7 @@ export const CostFormulaSettingsTab: React.FC = () => {
         onRoundingModeChange={setRoundingMode}
         zeroDivPolicy={zeroDivPolicy}
         onZeroDivPolicyChange={setZeroDivPolicy}
-        canRunPreview={parseResult.valid && Boolean(parseResult.ast)}
+        canRunPreview={!savingVatMode && parseResult.valid && Boolean(parseResult.ast)}
         canPreviewPermission={canPreview}
         previewLoading={previewLoading}
         previewResult={previewResult}

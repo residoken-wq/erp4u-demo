@@ -39,15 +39,23 @@ function referencesVatRate(node: CostFormulaAstNode): boolean {
   }
 }
 
+export function getReceiptUnitPrice(
+  preVatUnitPrice: number,
+  vatRate: number,
+  mode: CostFormulaVatMode,
+): number {
+  return mode === 'INCLUDE'
+    ? preVatUnitPrice + (preVatUnitPrice * vatRate) / 100
+    : preVatUnitPrice;
+}
+
 export function getCostFormulaUnitPrice(
   ast: CostFormulaAstNode,
   unitPrice: number,
   vatRate: number,
   mode: CostFormulaVatMode,
 ): number {
-  return mode === 'INCLUDE' && !referencesVatRate(ast)
-    ? unitPrice + (unitPrice * vatRate) / 100
-    : unitPrice;
+  return referencesVatRate(ast) ? unitPrice : getReceiptUnitPrice(unitPrice, vatRate, mode);
 }
 
 /**
@@ -62,9 +70,10 @@ export async function computeGoodStockBefore(
   const allStocks = await stockRepo.find({
     where: { item_type: itemType, item_id: itemId },
   });
-  const rawStockBefore = (allStocks || [])
+  const stockHundredths = (allStocks || [])
     .filter((s) => s.warehouse_code !== 'KHO_MAU' && s.warehouse_code !== 'KHO_LOI')
-    .reduce((sum, s) => sum + Number(s.quantity || 0), 0);
+    .reduce((sum, s) => sum + BigInt(Math.round(Number(s.quantity || 0) * 100)), 0n);
+  const rawStockBefore = Number(stockHundredths) / 100;
   return {
     rawStockBefore,
     stockBefore: rawStockBefore,
@@ -144,6 +153,7 @@ export function evaluateVersionForItem(params: {
   rawStockBefore: number;
   unitCost?: number;
   vatMode?: CostFormulaVatMode;
+  preVatUnitPrice?: number;
 }): EvaluatedItemCostResult {
   const { version, scope, itemCode, vars, rawStockBefore } = params;
   const formulaLabel = formatFormulaLabel(version);
@@ -180,7 +190,12 @@ export function evaluateVersionForItem(params: {
   const snapshot: Record<string, unknown> = {
     ...vars,
     ...(rawStockBefore < 0 ? { stock_before_raw: rawStockBefore } : {}),
-    ...(params.vatMode ? { vat_mode: params.vatMode } : {}),
+    ...(params.vatMode ? {
+      vat_mode: params.vatMode,
+      unit_cost_vat_basis: params.vatMode,
+      unit_price_pre_vat: params.preVatUnitPrice,
+      unit_price_ast: vars.unit_price,
+    } : {}),
     ...(warnings.length ? { fallback_reason: warnings.join(' ') } : {}),
   };
 

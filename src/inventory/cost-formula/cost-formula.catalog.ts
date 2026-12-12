@@ -184,7 +184,7 @@ function weightedAverageAst(includeVat: boolean, legacy = false): CostFormulaAst
   );
 }
 
-// Existing versions may store either original template verbatim.
+// These AST pairs are used by the WAC version migration. Keep their shapes stable.
 export const LEGACY_WAC_TEMPLATES = [false, true].map((includeVat) => ({
   oldAst: weightedAverageAst(includeVat, true),
   ast: weightedAverageAst(includeVat),

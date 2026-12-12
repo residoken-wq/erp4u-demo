@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { getVariableDefinition, LEGACY_WAC_TEMPLATES, WAC_DENOMINATOR } from './cost-formula.catalog';
+import { getVariableDefinition, WAC_DENOMINATOR } from './cost-formula.catalog';
 import {
   CostFormulaAstNode,
   CostFormulaBinaryOp,
@@ -84,10 +84,6 @@ export function evaluateFormula(
   return evaluateFormulaDetailed(ast, vars, opts).value;
 }
 
-export function getEffectiveCostFormulaAst(ast: CostFormulaAstNode): CostFormulaAstNode {
-  return LEGACY_WAC_TEMPLATES.find(({ oldAst }) => isDeepStrictEqual(ast, oldAst))?.ast ?? ast;
-}
-
 export function evaluateFormulaDetailed(
   ast: CostFormulaAstNode,
   vars: Record<string, number>,
@@ -116,7 +112,7 @@ export function evaluateFormulaDetailed(
   let nodeCount = 0;
   const ancestors = new WeakSet<object>();
 
-  const evalNode = (node: unknown, depth: number): number => {
+  const evalNode = (node: unknown, depth: number, sumQuantities = false): number => {
     nodeCount += 1;
     if (nodeCount > maxNodes) {
       throw new CostFormulaEvaluationError(
@@ -211,7 +207,7 @@ export function evaluateFormulaDetailed(
         const isWacDivision = node.op === '/' &&
           (isDeepStrictEqual(node.right, WAC_DENOMINATOR) ||
             isDeepStrictEqual(node.right, reversedWacDenominator));
-        const wacDenominator = isWacDivision ? evalNode(node.right, depth + 1) : undefined;
+        const wacDenominator = isWacDivision ? evalNode(node.right, depth + 1, true) : undefined;
         if (wacDenominator !== undefined && wacDenominator <= 0) {
           throw new CostFallbackSignal(
             'Tổng tồn trước nhập và số lượng nhập (stock_before + receipt_qty) không lớn hơn 0.',
@@ -224,7 +220,10 @@ export function evaluateFormulaDetailed(
         let result: number;
         switch (node.op as CostFormulaBinaryOp) {
           case '+':
-            result = left + right;
+            // Stock and receipt quantities have scale 2.
+            result = sumQuantities
+              ? (Math.round(left * 100) + Math.round(right * 100)) / 100
+              : left + right;
             break;
           case '-':
             result = left - right;
@@ -333,7 +332,7 @@ export function evaluateFormulaDetailed(
   };
 
   try {
-    const rawValue = evalNode(getEffectiveCostFormulaAst(ast), 1);
+    const rawValue = evalNode(ast, 1);
     ensureFiniteNumber(rawValue, 'cuối cùng');
     if (rawValue < 0) {
       throw new CostFormulaEvaluationError(

@@ -4,12 +4,15 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Category } from '../../categories/category.entity';
 import { AccountingPeriodService } from '../../finance/accounting-periods.service';
+import { SystemService } from '../../system/system.service';
+import { getCostFormulaUnitPrice, getCostFormulaVatMode } from './cost-formula-apply.helper';
 import {
   COST_FORMULA_SCOPES,
   COST_FORMULA_TEMPLATES,
@@ -20,7 +23,6 @@ import {
   evaluateFormula,
   evaluateFormulaDetailed,
   formatFormula,
-  getEffectiveCostFormulaAst,
 } from './cost-formula.evaluator';
 import {
   CostFormulaAstNode,
@@ -82,6 +84,7 @@ export class CostFormulasService {
     private readonly dataSource: DataSource,
     @Inject(forwardRef(() => AccountingPeriodService))
     private readonly accountingPeriodService: AccountingPeriodService,
+    @Optional() private readonly systemService?: SystemService,
   ) {}
 
   private validateAndFormatAst(
@@ -552,6 +555,7 @@ export class CostFormulasService {
     const qb = repo
       .createQueryBuilder('v')
       .innerJoinAndSelect('v.formula', 'd')
+      .leftJoin(CostFormulaVersion, 'prev', 'prev.id = v.supersedes_version_id')
       .where('d.target_scope = :scope', { scope })
       .andWhere('d.is_active = :isActive', { isActive: true })
       .andWhere('v.status = :status', { status: 'ACTIVE' })
@@ -570,16 +574,16 @@ export class CostFormulasService {
       qb.andWhere('d.category_id IS NULL');
     }
 
-    qb.addOrderBy('v.effective_from', 'DESC')
-      .addOrderBy('v.version_no', 'DESC')
-      .addOrderBy('v.id', 'DESC')
+    qb.addOrderBy('COALESCE(prev.effective_from, v.effective_from)', 'DESC')
+      .addOrderBy('COALESCE(prev.version_no, v.version_no)', 'DESC')
+      .addOrderBy('COALESCE(prev.id, v.id)', 'DESC')
       .limit(1);
 
     return qb.getOne();
   }
 
-  preview(dto: PreviewCostFormulaDto): CostFormulaPreviewResult {
-    const ast = getEffectiveCostFormulaAst(dto.ast_json);
+  async preview(dto: PreviewCostFormulaDto): Promise<CostFormulaPreviewResult> {
+    const ast = dto.ast_json;
     const { validation, expressionText } = this.validateAndFormatAst(
       ast,
       dto.target_scope,
@@ -589,9 +593,17 @@ export class CostFormulasService {
     const zeroDivPolicy: ZeroDivisionPolicy =
       dto.zero_div_policy ?? 'FALLBACK_CURRENT';
 
+    const variables = { ...dto.variables };
+    if (dto.target_scope !== 'PRODUCT_PRODUCTION' && Number.isFinite(variables.unit_price)) {
+      const vatMode = await getCostFormulaVatMode(this.systemService);
+      variables.unit_price = getCostFormulaUnitPrice(
+        ast, variables.unit_price, variables.vat_rate ?? 0, vatMode,
+      );
+    }
+
     let detailed;
     try {
-      detailed = evaluateFormulaDetailed(ast, dto.variables, {
+      detailed = evaluateFormulaDetailed(ast, variables, {
         context: dto.target_scope,
         rounding_mode: roundingMode,
         zero_div_policy: zeroDivPolicy,
@@ -610,7 +622,7 @@ export class CostFormulasService {
 
     const steps = this.buildEvaluationSteps(
       ast,
-      dto.variables,
+      variables,
       dto.target_scope,
       detailed.fallbackUsed,
       detailed.value,
@@ -636,13 +648,9 @@ export class CostFormulasService {
     finalResult: number,
   ): CostFormulaPreviewStep[] {
     const steps: CostFormulaPreviewStep[] = [];
-    const evalSubtree = (node: CostFormulaAstNode): number | null => {
+    const evalSubtree = (node: CostFormulaAstNode): void => {
       if (node.type === 'literal' || node.type === 'var') {
-        return evaluateFormula(node, vars, {
-          context: scope,
-          rounding_mode: 'NONE',
-          zero_div_policy: 'ERROR',
-        });
+        return;
       }
 
       if (node.type === 'unary') {
@@ -668,10 +676,8 @@ export class CostFormulasService {
           expression: formatFormula(node),
           value: subVal,
         });
-        return subVal;
       } catch {
         // Intermediate sub-expression may divide by zero or go negative before abs/max; ignore if fallback handled it
-        return null;
       }
     };
 

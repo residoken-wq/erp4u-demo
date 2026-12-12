@@ -25,6 +25,8 @@ describe('Migration 1795318750000 (CostFormulaStore)', () => {
     for (const tableName of targetTables) {
       const meta = ds.getMetadata(tableName);
       const table = Table.create(meta, ds.driver);
+      // This column is added by VersionWeightedAverageCost.
+      table.columns = table.columns.filter((column) => column.name !== 'supersedes_version_id');
       await schemaQr.createTable(table, false, true, true);
     }
     for (const tableName of targetTables) {

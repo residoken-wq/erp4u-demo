@@ -91,6 +91,7 @@ import {
   evaluateVersionForItem,
   getCostFormulaUnitPrice,
   getCostFormulaVatMode,
+  getReceiptUnitPrice,
   recordCostOnStockHistory,
 } from './cost-formula/cost-formula-apply.helper';
 
@@ -1549,8 +1550,9 @@ export class InventoryService {
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
               const unitCost =
-                unitPrice / conversionFactor +
+                historyUnitPrice / conversionFactor +
                 (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
 
               evaluatedCost = evaluateVersionForItem({
@@ -1571,6 +1573,7 @@ export class InventoryService {
                 rawStockBefore,
                 unitCost,
                 vatMode: costFormulaVatMode,
+                preVatUnitPrice,
               });
             }
           }
@@ -1649,8 +1652,9 @@ export class InventoryService {
               );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
               const unitCost =
-                unitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
+                historyUnitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
 
               evaluatedCost = evaluateVersionForItem({
                 version,
@@ -1673,6 +1677,7 @@ export class InventoryService {
                 rawStockBefore,
                 unitCost,
                 vatMode: costFormulaVatMode,
+                preVatUnitPrice,
               });
             }
           }

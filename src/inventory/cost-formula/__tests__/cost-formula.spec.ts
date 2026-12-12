@@ -13,6 +13,8 @@ import {
   validateFormula,
 } from '../index';
 
+import { LEGACY_WAC_TEMPLATES } from '../cost-formula.catalog';
+
 describe('CostFormula Engine (AST JSON)', () => {
   const basePurchaseVars = {
     unit_price: 50000,
@@ -25,6 +27,17 @@ describe('CostFormula Engine (AST JSON)', () => {
     conversion_factor: 1,
     preferred_supplier_price: 48000,
   };
+
+  it('keeps the original WAC AST semantics for historical versions', () => {
+    const { oldAst, ast } = LEGACY_WAC_TEMPLATES[0];
+    const vars = { ...basePurchaseVars, stock_before: -10, receipt_qty: 11, current_cost: 100, shipping_fee_allocated: 0 };
+    expect(evaluateFormula(oldAst, { ...vars, unit_price: 80 })).toBe(80);
+    expect(evaluateFormula(oldAst, { ...vars, unit_price: 120 })).toBe(120);
+    expect(evaluateFormula(ast, { ...vars, unit_price: 120 })).toBe(320);
+    expect(() => evaluateFormula(ast, { ...vars, unit_price: 80 })).toThrow(
+      expect.objectContaining({ code: 'NEGATIVE_RESULT' }),
+    );
+  });
 
   describe('Catalog & Built-in Templates', () => {
     it('exposes all expected variables from Mục 1A and allocated shipping', () => {
