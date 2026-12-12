@@ -4,9 +4,12 @@ import { PermissionCacheService } from '../auth/permission-cache.service';
 import { User } from '../users/entities/user.entity';
 import { Employee } from './entities/employee.entity';
 import { Payslip } from './entities/payslip.entity';
-import { HrSensitiveInterceptor } from './hr-sensitive.interceptor';
+import { Reflector } from '@nestjs/core';
+import { HrController } from './hr.controller';
+import { HrService } from './hr.service';
+import { HrSensitiveInterceptor, SKIP_HR_SENSITIVE_KEY } from './hr-sensitive.interceptor';
 
-function createResponse(canViewSensitive: boolean) {
+function createResponse(canViewSensitive: boolean, handler: Function = () => undefined) {
     const self = Object.assign(new Employee(), { id: 1, user_id: 11, base_salary: 100 });
     const other = Object.assign(new Employee(), {
         id: 2, user_id: 22, base_salary: 200, phone: '0900000001',
@@ -15,9 +18,11 @@ function createResponse(canViewSensitive: boolean) {
     const payslip = Object.assign(new Payslip(), { id: 3, employee_id: 2, employee: other, base_salary: 200 });
     const context = {
         switchToHttp: () => ({ getRequest: () => ({ user: { id: 11, groupId: 1 } }) }),
-    } as ExecutionContext;
+        getHandler: () => handler,
+        getClass: () => HrController,
+    } as unknown as ExecutionContext;
     const cache = { hasAny: jest.fn().mockResolvedValue(canViewSensitive) } as unknown as PermissionCacheService;
-    const interceptor = new HrSensitiveInterceptor(cache);
+    const interceptor = new HrSensitiveInterceptor(cache, new Reflector());
     return interceptor.intercept(context, { handle: () => of({ self, nested: { other }, payslip }) })
         .then(stream => firstValueFrom(stream));
 }
@@ -37,5 +42,44 @@ describe('HrSensitiveInterceptor', () => {
         const response = await createResponse(true);
         expect(response.nested.other.base_salary).toBe(200);
         expect(response.payslip.base_salary).toBe(200);
+    });
+
+    it('leaves payroll payment routes for finance unfiltered', async () => {
+        const reflector = new Reflector();
+        expect(reflector.get(SKIP_HR_SENSITIVE_KEY, HrController.prototype.findApprovedPayslips)).toBe(true);
+        expect(reflector.get(SKIP_HR_SENSITIVE_KEY, HrController.prototype.payPayslip)).toBe(true);
+        expect(reflector.get(SKIP_HR_SENSITIVE_KEY, HrController.prototype.findPayslips)).toBeUndefined();
+
+        const response = await createResponse(false, HrController.prototype.findApprovedPayslips);
+        expect(response.payslip.base_salary).toBe(200);
+        expect(response.nested.other.base_salary).toBe(200);
+    });
+});
+
+describe('HrController.createEmployee linked user', () => {
+    function makeController(canViewSensitive: boolean) {
+        const hrService = { createEmployee: jest.fn(async (data) => ({ id: 1, ...data })) } as unknown as HrService;
+        const cache = { hasAny: jest.fn().mockResolvedValue(canViewSensitive) } as unknown as PermissionCacheService;
+        return { controller: new HrController(hrService, cache), hrService };
+    }
+    const req = { user: { id: 11, groupId: 1 } };
+
+    it('requires HR_SENSITIVE:view when user_id is provided', async () => {
+        const { controller, hrService } = makeController(false);
+        await expect(controller.createEmployee({ full_name: 'Nhân viên Test 01', user_id: 22 }, req))
+            .rejects.toThrow('HR_SENSITIVE');
+        expect(hrService.createEmployee).not.toHaveBeenCalled();
+    });
+
+    it('allows creation without a linked user', async () => {
+        const { controller, hrService } = makeController(false);
+        await controller.createEmployee({ full_name: 'Nhân viên Test 01', user_id: null }, req);
+        expect(hrService.createEmployee).toHaveBeenCalled();
+    });
+
+    it('allows a linked user for HR_SENSITIVE readers', async () => {
+        const { controller, hrService } = makeController(true);
+        await controller.createEmployee({ full_name: 'Nhân viên Test 01', user_id: 22 }, req);
+        expect(hrService.createEmployee).toHaveBeenCalledWith({ full_name: 'Nhân viên Test 01', user_id: 22 });
     });
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Upload, Button, message, Popover } from 'antd';
 import { UploadOutlined, FileOutlined, DeleteOutlined, PaperClipOutlined, EyeOutlined, DownloadOutlined, CameraOutlined } from '@ant-design/icons';
 import { API_URL } from '../../config';
@@ -26,8 +26,10 @@ const AttachmentUpload: React.FC<Props> = ({
     allowDelete = true, // Default: allow delete
     allowUpload = true  // Default: allow upload
 }) => {
-    const { canCreate, canUpdate } = usePermission(module);
-    const canUpload = allowUpload && (canCreate || canUpdate);
+    // module có thể là danh sách cách nhau bởi dấu phẩy; DISCUSSION chỉ cần đăng nhập
+    const permissionModules = useMemo(() => module.split(',').map(m => m.trim()).filter(Boolean), [module]);
+    const { canCreate, canUpdate } = usePermission(permissionModules);
+    const canUpload = allowUpload && (module === 'DISCUSSION' || canCreate || canUpdate);
     const canDeleteFile = usePermission('CMS', 'delete');
     const [uploading, setUploading] = useState(false);
 

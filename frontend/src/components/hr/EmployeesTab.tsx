@@ -152,7 +152,7 @@ const EmployeesTab: React.FC<Props> = ({ employees, users, shifts, onRefresh }) 
                         {(canViewSensitive || (editing && 'base_salary' in editing)) && <Col span={12}><Form.Item name="base_salary" label="Lương cơ bản"><InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>}
                     </Row>
                     <Row gutter={16}>
-                        {(!editing || canViewSensitive) && <Col span={12}>
+                        {canViewSensitive && <Col span={12}>
                             <Form.Item name="user_id" label="Liên kết User">
                                 <Select allowClear placeholder="Chọn user hệ thống">
                                     {users.map(u => <Option key={u.id} value={u.id}>{u.username} - {u.full_name}</Option>)}

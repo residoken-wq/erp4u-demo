@@ -1,5 +1,5 @@
 import { Perm, AnyPerm, AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Post, Get, Delete, Param, Res, Body, Req, UseInterceptors, UseFilters, UploadedFile, BadRequestException, Query, Inject, Optional, forwardRef } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Param, Res, Body, Req, UseInterceptors, UseFilters, UploadedFile, BadRequestException, ForbiddenException, Query, Inject, Optional, forwardRef } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UploadService } from './upload.service';
 import { Response } from 'express';
@@ -17,6 +17,30 @@ import { UploadSizeLimitFilter } from './upload-size-limit.filter';
 import { validateImageSignature } from './image-signature';
 
 const UPLOAD_MODULES = new Set(['CMS', 'SALES', 'PRODUCT', 'PRODUCTION', 'PURCHASE', 'INVENTORY', 'FINANCE', 'HR', 'SYSTEM', 'DASHBOARD']);
+/** Module chỉ cần đăng nhập (thảo luận nội bộ là @AuthOnly). Phải gửi riêng, không ghép với module khác. */
+const AUTH_ONLY_UPLOAD_MODULES = new Set(['DISCUSSION']);
+const MAX_UPLOAD_MODULES = 4;
+
+/**
+ * Tách tham số module của upload: một mã hoặc danh sách cách nhau bởi dấu phẩy
+ * (VD 'INVENTORY,PURCHASE' cho màn hình nhận quyền của nhiều module).
+ */
+export function parseUploadModules(raw: unknown): string[] {
+  const modules = String(raw ?? '')
+    .split(',')
+    .map((m) => m.trim().toUpperCase())
+    .filter(Boolean);
+  const unique = Array.from(new Set(modules));
+  if (
+    unique.length === 0 ||
+    unique.length > MAX_UPLOAD_MODULES ||
+    unique.some((m) => !UPLOAD_MODULES.has(m) && !AUTH_ONLY_UPLOAD_MODULES.has(m)) ||
+    (unique.length > 1 && unique.some((m) => AUTH_ONLY_UPLOAD_MODULES.has(m)))
+  ) {
+    throw new BadRequestException('Invalid upload module');
+  }
+  return unique;
+}
 const TEMPLATE_MODULES = new Map<string, string[]>([
   ['materials', ['INVENTORY', 'PRODUCT']],
   ['products', ['PRODUCT']],
@@ -152,12 +176,20 @@ export class UploadController {
     return this.uploadService.importMaterials(file.buffer, canViewPurchaseCost);
   }
 
-  private async assertUploadPermission(user: unknown, module: string) {
-    if (!UPLOAD_MODULES.has(module)) throw new BadRequestException('Invalid upload module');
-    await assertAnyPermission(user, this.permCacheService, [
-      { module, action: 'create' },
-      { module, action: 'update' },
-    ]);
+  private async assertUploadPermission(user: unknown, moduleParam: unknown) {
+    const modules = parseUploadModules(moduleParam);
+    if (AUTH_ONLY_UPLOAD_MODULES.has(modules[0])) {
+      if (!user) throw new ForbiddenException('Quyền truy cập bị từ chối');
+      return;
+    }
+    await assertAnyPermission(
+      user,
+      this.permCacheService,
+      modules.flatMap((module) => [
+        { module, action: 'create' as const },
+        { module, action: 'update' as const },
+      ]),
+    );
   }
 
   @AuthOnly()

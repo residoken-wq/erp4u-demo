@@ -1,4 +1,5 @@
-import { assertPermission } from '../auth/rbac-assert.helper';
+import { assertAnyPermission } from '../auth/rbac-assert.helper';
+import { PermAction } from '../auth/permission-catalog';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { Public } from '../auth/public.decorator';
 import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException, Optional } from '@nestjs/common';
@@ -13,6 +14,33 @@ const PUBLIC_CONFIG_KEYS = new Set([
     'ALLOW_NEGATIVE_STOCK_POS',
     'POS_SHIFT_REQUIRED',
 ]);
+
+type ConfigReadPerm = { module: string; action: PermAction };
+const SALES_VIEW: ConfigReadPerm = { module: 'SALES', action: 'view' };
+const PRODUCT_VIEW: ConfigReadPerm = { module: 'PRODUCT', action: 'view' };
+const SYSTEM_VIEW: ConfigReadPerm = { module: 'SYSTEM', action: 'view' };
+
+/**
+ * Quyền đọc theo từng key cho GET /system/config/:key.
+ * Key nằm trong PUBLIC_CONFIG_KEYS chỉ cần đăng nhập; key không có ở đây cần SYSTEM:view.
+ * SYSTEM:view luôn được chấp nhận thêm cho các key bên dưới.
+ */
+export const CONFIG_KEY_READ_PERMS: Record<string, ConfigReadPerm[]> = {
+    QUOTE_TERMS_LIST: [SALES_VIEW],
+    QUOTE_DEFAULT_TERMS: [SALES_VIEW],
+    QUOTE_DEFAULT_NOTE: [SALES_VIEW],
+    ORDER_TERMS_LIST: [SALES_VIEW],
+    ORDER_DEFAULT_TERMS: [SALES_VIEW],
+    ORDER_DEFAULT_NOTE: [SALES_VIEW],
+    DELIVERY_NOTICE_TEMPLATES: [SALES_VIEW],
+    SALES_SHARED_DRIVE_LINK: [SALES_VIEW, PRODUCT_VIEW],
+};
+
+export function getConfigReadPerms(key: string): ConfigReadPerm[] | null {
+    if (PUBLIC_CONFIG_KEYS.has(key)) return null;
+    const perms = Object.prototype.hasOwnProperty.call(CONFIG_KEY_READ_PERMS, key) ? CONFIG_KEY_READ_PERMS[key] : [];
+    return [...perms, SYSTEM_VIEW];
+}
 
 @Controller('system')
 @CorePackage()
@@ -121,8 +149,14 @@ export class SystemController {
         if (isSecretConfigKey(key)) {
             throw new NotFoundException('Configuration not found');
         }
-        if (!PUBLIC_CONFIG_KEYS.has(key)) {
-            await assertPermission(req?.user, this.permCache, 'SYSTEM', 'view');
+        const perms = getConfigReadPerms(key);
+        if (perms) {
+            await assertAnyPermission(
+                req?.user,
+                this.permCache,
+                perms,
+                `Cần một trong các quyền: ${perms.map((p) => `${p.module}:${p.action}`).join(', ')}`,
+            );
         }
         const val = await this.s.getValue(key);
         return { key, value: val };

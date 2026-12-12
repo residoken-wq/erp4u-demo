@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe } from '@nestjs/common';
-import { HrSensitiveInterceptor } from './hr-sensitive.interceptor';
+import { HrSensitiveInterceptor, SkipHrSensitive } from './hr-sensitive.interceptor';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { HrService } from './hr.service';
@@ -72,7 +72,10 @@ export class HrController {
     @RequirePermission('HR', 'can_create')
     @Perm('HR', 'create')
     @Post('employees')
-    createEmployee(@Body() data: any) {
+    async createEmployee(@Body() data: any, @Request() req: any) {
+        if (data && (data.user_id != null || data.user != null)) {
+            await assertPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view');
+        }
         const { id, ...employee } = data;
         return this.hrService.createEmployee(employee);
     }
@@ -300,6 +303,7 @@ export class HrController {
 
     @RequirePermission('FINANCE', 'can_create')
     @Perm('FINANCE', 'create')
+    @SkipHrSensitive()
     @Get('payslips/approved')
     findApprovedPayslips() {
         return this.hrService.findApprovedPayslips();
@@ -307,6 +311,7 @@ export class HrController {
 
     @RequirePermission('FINANCE', 'can_create')
     @Perm('FINANCE', 'create')
+    @SkipHrSensitive()
     @Post('payslips/:id/pay')
     payPayslip(@Param('id', ParseIntPipe) id: number, @Body() data: any) {
         return this.hrService.payPayslip(id, data);

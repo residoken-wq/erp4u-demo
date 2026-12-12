@@ -333,7 +333,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 }
                 return (
                     <div style={{ maxWidth: 200 }}>
-                        <AttachmentUpload module="PURCHASE" value={files} maxFiles={0} />
+                        <AttachmentUpload module="FINANCE" value={files} maxFiles={0} />
                     </div>
                 );
             }
@@ -646,7 +646,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                     </Form.Item>
 
                     <Form.Item label="Chứng từ đính kèm (Ảnh ủy nhiệm chi, Hóa đơn, Biên nhận)">
-                        <AttachmentUpload module="PURCHASE" value={attachments} onChange={setAttachments} />
+                        <AttachmentUpload module="FINANCE" value={attachments} onChange={setAttachments} />
                     </Form.Item>
                 </Form>
             </Modal>
