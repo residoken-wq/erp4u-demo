@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import usePendingActions from '../../hooks/usePendingActions';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
 import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
@@ -86,6 +87,8 @@ const deliveryStatusLabels: Record<string, string> = {
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess }) => {
     const [history, setHistory] = useState<any[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const { pending, start, finish } = usePendingActions<number | 'save-delivery'>();
+    const savingDelivery = pending.has('save-delivery');
     const [shipNote, setShipNote] = useState('');
     const [shipItems, setShipItems] = useState<any[]>([]);
     const [editingDeliveryId, setEditingDeliveryId] = useState<number | null>(null);
@@ -608,8 +611,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const executePushGhtk = async (delivery: any) => {
+        const deliveryId = Number(delivery.id);
+        if (!start(deliveryId)) return;
+        const messageKey = `push_ghtk_${deliveryId}`;
         try {
-            message.loading({ content: 'Đang gửi thông tin sang GHTK để tạo vận đơn...', key: 'push_ghtk' });
+            message.loading({ content: 'Đang gửi thông tin sang GHTK để tạo vận đơn...', key: messageKey });
             // Chuẩn hóa địa chỉ trực tiếp từ phiếu xuất kho này để không bị nhầm dữ liệu form
             const parsed = smartParseVietnameseAddress(delivery.delivery_address || '');
 
@@ -677,17 +683,19 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 content: isMockPush
                     ? `Đã tạo mã vận đơn GHTK mô phỏng: ${res.data?.tracking_code} (Chưa có Token thật)`
                     : `Đã tạo mã vận đơn GHTK chính thức: ${res.data?.tracking_code}`, 
-                key: 'push_ghtk',
+                key: messageKey,
                 duration: 5
             });
-            fetchHistory();
+            await fetchHistory();
         } catch (e: any) {
-            message.error({ content: e.response?.data?.message || 'Lỗi khi đẩy đơn GHTK', key: 'push_ghtk' });
+            message.error({ content: e.response?.data?.message || 'Lỗi khi đẩy đơn GHTK', key: messageKey });
+        } finally {
+            finish(deliveryId);
         }
     };
 
     const handlePushSingleDeliveryGhtk = async (delivery: any) => {
-        if (!canManageCarrier) return;
+        if (!canManageCarrier || pending.has(Number(delivery.id))) return;
         const isDemo = delivery.tracking_code?.startsWith('GHTK-DEMO');
         const itemCount = (delivery.items && delivery.items.length > 0) ? delivery.items.length : (order?.items?.length || 0);
         const totalQty = (delivery.items && delivery.items.length > 0)
@@ -739,9 +747,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 okText: 'Cấu hình Token ngay',
                 cancelText: 'Vẫn tạo Demo',
                 onOk: () => handleOpenGhtkConfig(),
-                onCancel: async () => {
-                    executePushGhtk(delivery);
-                }
+                onCancel: () => executePushGhtk(delivery)
             });
             return;
         }
@@ -761,9 +767,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             ),
             okText: 'Đẩy đơn GHTK',
             cancelText: 'Hủy',
-            onOk: async () => {
-                executePushGhtk(delivery);
-            }
+            onOk: () => executePushGhtk(delivery)
         });
     };
 
@@ -1812,7 +1816,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleShip = async () => {
-        if (!(editingDeliveryId ? canUpdateSales : canCreateSales)) return;
+        if (!(editingDeliveryId ? canUpdateSales : canCreateSales) || !start('save-delivery')) return;
         try {
             const isGhtk = (shippingCarrier || '').toUpperCase().includes('GHTK');
             const payload = {
@@ -1849,7 +1853,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 const newDeliveryId = res.data?.id;
 
                 // Tự động đẩy vận đơn sang GHTK nếu được chọn
-                if (newDeliveryId && isGhtk && pushToGhtkDirectly && !isDraft) {
+                const deliveryId = Number(newDeliveryId);
+                if (newDeliveryId && isGhtk && pushToGhtkDirectly && !isDraft && start(deliveryId)) {
                     try {
                         const deliveryProducts = shipItems.filter(i => Number(i.quantity) > 0).map(i => {
                             const soItem = order?.items?.find((si: any) => si.sku === i.sku);
@@ -1910,6 +1915,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             key: 'ghtk_push',
                             duration: 6
                         });
+                    } finally {
+                        finish(deliveryId);
                     }
                 } else if (newDeliveryId && shippingCarrier === 'LALAMOVE' && pushToLalamoveDirectly && !isDraft) {
                     try {
@@ -1944,6 +1951,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             onSuccess();
         } catch (e: any) { 
             message.error(e.response?.data?.message || 'Lỗi lưu phiếu xuất kho'); 
+        } finally {
+            finish('save-delivery');
         }
     };
 
@@ -2545,8 +2554,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         if (r.shipping_carrier === 'GHTK' && (!r.tracking_code || r.tracking_code.startsWith('GHTK-DEMO'))) {
                             if (canManageCarrier) moreMenuItems.push({
                                 key: 'ghtk_push',
-                                icon: <SendOutlined style={{ color: '#fa8c16' }} />,
-                                disabled: order.status === 'CANCELLED',
+                                icon: pending.has(Number(r.id))
+                                    ? <SyncOutlined spin style={{ color: '#fa8c16' }} />
+                                    : <SendOutlined style={{ color: '#fa8c16' }} />,
+                                disabled: order.status === 'CANCELLED' || pending.has(Number(r.id)),
                                 label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}>
                                     <span>{r.tracking_code?.startsWith('GHTK-DEMO') ? 'Đẩy đơn sang GHTK thật' : 'Đẩy đơn sang GHTK'}</span>
                                 </Tooltip>,
@@ -2719,7 +2730,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 }
             ]} />
 
-            <Modal title={editingDeliveryId ? "Cập nhật Phiếu Xuất Kho" : "Tạo Phiếu Xuất Kho"} open={isModalOpen && (editingDeliveryId ? canUpdateSales : canCreateSales)} onCancel={() => setIsModalOpen(false)} onOk={handleShip} width={960}>
+            <Modal title={editingDeliveryId ? "Cập nhật Phiếu Xuất Kho" : "Tạo Phiếu Xuất Kho"} open={isModalOpen && (editingDeliveryId ? canUpdateSales : canCreateSales)} onCancel={() => { if (!savingDelivery) setIsModalOpen(false); }} onOk={handleShip} confirmLoading={savingDelivery} width={960}>
                 {/* WEBSITE ORDER BANNER */}
                 {websiteOrderParsed?.isWebsiteOrder && (
                     <Alert
