@@ -5,16 +5,24 @@ import {
   Injectable,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { InventoryService } from './inventory.service';
 import {
   InventoryAdjustmentRequest,
   InventoryAdjustmentRequestStatus,
 } from './entities/inventory-adjustment-request.entity';
+import { InventoryStock } from './inventory-stock.entity';
+import { assertNotComboProduct } from './inventory-lock.helper';
 import { SystemService } from '../system/system.service';
-import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
+import {
+  acquireClientRequestLock,
+  clientRequestFingerprint,
+  normalizeClientRequestId,
+} from '../common/utils/client-request-id.util';
+import { INVENTORY_ADJUSTMENT_REQUEST_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 
 export const INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL_KEY = 'INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL';
 
@@ -49,8 +57,22 @@ export class InventoryAdjustmentRequestsService {
     @Optional() private readonly systemService?: SystemService,
   ) {}
 
+  /**
+   * Đọc cài đặt duyệt điều chỉnh tồn. Nếu không đọc được cài đặt thì báo lỗi
+   * thay vì mặc định ghi tồn trực tiếp.
+   */
   async isApprovalRequired(): Promise<boolean> {
-    return isSystemFlagEnabled(this.systemService, INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL_KEY, false);
+    if (!this.systemService || typeof this.systemService.getValue !== 'function') return false;
+    let raw: string | null | undefined;
+    try {
+      raw = await this.systemService.getValue(INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL_KEY);
+    } catch {
+      throw new ServiceUnavailableException(
+        'Không đọc được cài đặt duyệt điều chỉnh tồn, vui lòng thử lại sau',
+      );
+    }
+    const normalized = String(raw ?? '').trim().toLowerCase();
+    return normalized === 'true' || normalized === '1';
   }
 
   private generateCode(): string {
@@ -92,26 +114,131 @@ export class InventoryAdjustmentRequestsService {
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw new BadRequestException('Số lượng phải lớn hơn 0');
     }
-    const request = this.repo.create({
-      code: this.generateCode(),
-      adjust_type: input.type,
-      item_type: input.itemType,
-      item_id: Number(input.itemId),
-      warehouse_code: String(input.warehouse || '').trim(),
-      quantity,
-      reason,
-      ref: input.ref ? String(input.ref).slice(0, 100) : null,
-      note: input.note ? String(input.note) : null,
-      status: 'PENDING',
-      requested_by_user_id: actor.id ?? null,
-      requested_by: actor.name,
-    });
-    const saved = await this.repo.save(request);
-    return { pending_approval: true, request: saved };
+    const itemId = Number(input.itemId);
+    const warehouseCode = String(input.warehouse || '').trim();
+    const ref = input.ref ? String(input.ref).slice(0, 100) : null;
+    const note = input.note ? String(input.note) : null;
+
+    const clientRequestId = normalizeClientRequestId(immediateOptions?.clientRequestId);
+    const fingerprint = clientRequestId
+      ? clientRequestFingerprint({
+          scope: 'ADJUST_REQUEST',
+          type: input.type,
+          itemType: input.itemType,
+          itemId,
+          quantity,
+          warehouse: warehouseCode,
+          reason,
+          ref,
+          note,
+        })
+      : null;
+
+    try {
+      return await this.repo.manager.transaction(async (manager) => {
+        const repo = manager.getRepository(InventoryAdjustmentRequest);
+        if (clientRequestId && fingerprint) {
+          await acquireClientRequestLock(
+            manager,
+            INVENTORY_ADJUSTMENT_REQUEST_LOCK_NAMESPACE,
+            clientRequestId,
+            (manager as any)?.connection?.options?.type,
+          );
+          const existing = await this.findReplay(repo, clientRequestId, fingerprint);
+          if (existing) return { pending_approval: true, replayed: true, request: existing };
+        }
+
+        await this.assertItemAdjustable(manager, input.itemType, itemId);
+        const stockAtRequest = await this.readStockQuantity(manager, warehouseCode, input.itemType, itemId);
+
+        const request = repo.create({
+          code: this.generateCode(),
+          adjust_type: input.type,
+          item_type: input.itemType,
+          item_id: itemId,
+          warehouse_code: warehouseCode,
+          quantity,
+          reason,
+          ref,
+          note,
+          status: 'PENDING',
+          requested_by_user_id: actor.id ?? null,
+          requested_by: actor.name,
+          stock_at_request: stockAtRequest,
+          client_request_id: clientRequestId,
+          client_request_fingerprint: fingerprint,
+        });
+        const saved = await repo.save(request);
+        return { pending_approval: true, request: saved };
+      });
+    } catch (err: any) {
+      // Hai yêu cầu cùng client_request_id chạy song song: trả về phiếu đã lưu
+      if (clientRequestId && fingerprint && this.isClientRequestIdUniqueViolation(err)) {
+        const existing = await this.findReplay(this.repo, clientRequestId, fingerprint);
+        if (existing) return { pending_approval: true, replayed: true, request: existing };
+      }
+      throw err;
+    }
   }
 
-  private composeNote(note?: string | null, reason?: string | null): string {
-    const parts = [String(note ?? '').trim(), reason ? `Lý do: ${String(reason).trim()}` : ''].filter(Boolean);
+  private async findReplay(
+    repo: Repository<InventoryAdjustmentRequest>,
+    clientRequestId: string,
+    fingerprint: string,
+  ): Promise<InventoryAdjustmentRequest | null> {
+    const existing = await repo.findOne({ where: { client_request_id: clientRequestId } });
+    if (!existing) return null;
+    if (existing.client_request_fingerprint !== fingerprint) {
+      throw new ConflictException('client_request_id đã được sử dụng cho yêu cầu điều chỉnh khác');
+    }
+    return existing;
+  }
+
+  private isClientRequestIdUniqueViolation(err: any): boolean {
+    const code = err?.code ?? err?.driverError?.code;
+    const text = `${err?.constraint ?? err?.driverError?.constraint ?? ''} ${err?.detail ?? err?.driverError?.detail ?? ''} ${err?.message ?? ''}`;
+    return String(code) === '23505' && text.includes('client_request_id');
+  }
+
+  /** Mặt hàng phải tồn tại; sản phẩm COMBO không có tồn riêng nên không lập phiếu. */
+  private async assertItemAdjustable(
+    manager: EntityManager,
+    itemType: 'PRODUCT' | 'MATERIAL',
+    itemId: number,
+  ): Promise<void> {
+    if (itemType === 'PRODUCT') {
+      const product = await manager.getRepository<any>('Product').findOne({ where: { id: itemId } });
+      if (!product) throw new BadRequestException('SP không tồn tại');
+      assertNotComboProduct(product);
+    } else {
+      const material = await manager.getRepository<any>('Material').findOne({ where: { id: itemId } });
+      if (!material) throw new BadRequestException('NPL không tồn tại');
+    }
+  }
+
+  private async readStockQuantity(
+    manager: EntityManager,
+    warehouseCode: string,
+    itemType: 'PRODUCT' | 'MATERIAL',
+    itemId: number,
+  ): Promise<number> {
+    const stock = await manager.getRepository(InventoryStock).findOne({
+      where: { warehouse_code: warehouseCode, item_type: itemType, item_id: itemId },
+    });
+    return Number(stock?.quantity ?? 0);
+  }
+
+  private static stockDiffers(stockAtRequest: unknown, current: number): boolean {
+    if (stockAtRequest === null || stockAtRequest === undefined) return false;
+    return Math.abs(Number(stockAtRequest) - current) > 1e-9;
+  }
+
+  private composeNote(note?: string | null, reason?: string | null, ref?: string | null): string {
+    const parts = [
+      ref ? `Ref: ${String(ref).trim()}` : '',
+      String(note ?? '').trim(),
+      reason ? `Lý do: ${String(reason).trim()}` : '',
+    ].filter(Boolean);
     return parts.join(' | ');
   }
 
@@ -120,7 +247,32 @@ export class InventoryAdjustmentRequestsService {
     if (status && ['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
       where.status = status as InventoryAdjustmentRequestStatus;
     }
-    return this.repo.find({ where, order: { id: 'DESC' }, take: 500 });
+    const rows = await this.repo.find({ where, order: { id: 'DESC' }, take: 500 });
+    const pending = rows.filter((r) => r.status === 'PENDING');
+    if (pending.length === 0) return rows;
+    const stockRepo = this.repo.manager.getRepository(InventoryStock);
+    const keys = new Map<string, { warehouse_code: string; item_type: 'PRODUCT' | 'MATERIAL'; item_id: number }>();
+    for (const r of pending) {
+      keys.set(`${r.warehouse_code}::${r.item_type}::${r.item_id}`, {
+        warehouse_code: r.warehouse_code,
+        item_type: r.item_type,
+        item_id: Number(r.item_id),
+      });
+    }
+    const stocks = await stockRepo.find({ where: Array.from(keys.values()) });
+    const qtyByKey = new Map<string, number>();
+    for (const st of stocks || []) {
+      qtyByKey.set(`${st.warehouse_code}::${st.item_type}::${st.item_id}`, Number(st.quantity ?? 0));
+    }
+    return rows.map((r) => {
+      if (r.status !== 'PENDING') return r;
+      const current = qtyByKey.get(`${r.warehouse_code}::${r.item_type}::${r.item_id}`) ?? 0;
+      return {
+        ...r,
+        current_stock: current,
+        stock_changed_since_request: InventoryAdjustmentRequestsService.stockDiffers(r.stock_at_request, current),
+      };
+    });
   }
 
   async approve(id: number, actor: AdjustActor, note?: string | null) {
@@ -133,16 +285,25 @@ export class InventoryAdjustmentRequestsService {
       }
       this.assertNotSelf(request, actor);
 
+      const currentStock = await this.readStockQuantity(
+        manager,
+        request.warehouse_code,
+        request.item_type,
+        Number(request.item_id),
+      );
+
       await this.inventoryService.adjustStock(
         request.adjust_type,
         request.item_type,
         request.item_id,
         Number(request.quantity),
         request.code,
-        this.composeNote(request.note, request.reason),
+        this.composeNote(request.note, request.reason, request.ref),
         request.warehouse_code,
         actor.name,
         manager,
+        undefined,
+        { rejectCombo: true },
       );
 
       request.status = 'APPROVED';
@@ -150,7 +311,15 @@ export class InventoryAdjustmentRequestsService {
       request.decided_by = actor.name;
       request.decided_at = new Date();
       request.decision_note = note ? String(note).trim() || null : null;
-      return repo.save(request);
+      const saved = await repo.save(request);
+      return {
+        ...saved,
+        current_stock_before_approval: currentStock,
+        stock_changed_since_request: InventoryAdjustmentRequestsService.stockDiffers(
+          request.stock_at_request,
+          currentStock,
+        ),
+      };
     });
   }
 

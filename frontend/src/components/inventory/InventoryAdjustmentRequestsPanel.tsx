@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Input, Modal, Segmented, Space, Table, Tag, Tooltip, message } from 'antd';
-import { CheckOutlined, CloseOutlined, ReloadOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 
@@ -17,11 +17,36 @@ export interface InventoryAdjustmentRequestRow {
     note: string | null;
     status: 'PENDING' | 'APPROVED' | 'REJECTED';
     requested_by: string | null;
+    requested_by_user_id?: number | null;
     decided_by: string | null;
     decided_at: string | null;
     decision_note: string | null;
     created_at: string;
+    /** Tồn hệ thống lúc lập phiếu */
+    stock_at_request?: number | string | null;
+    /** Tồn hiện tại (chỉ có với phiếu chờ duyệt) */
+    current_stock?: number | null;
+    stock_changed_since_request?: boolean;
 }
+
+/** Id người dùng đang đăng nhập (lưu trong localStorage khi đăng nhập). */
+export function readCurrentUserId(): number | null {
+    try {
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('user') : null;
+        const id = raw ? Number(JSON.parse(raw)?.id) : NaN;
+        return Number.isFinite(id) && id > 0 ? id : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Người lập phiếu không thấy nút Duyệt trên phiếu của mình. */
+export function canApproveRow(row: Pick<InventoryAdjustmentRequestRow, 'requested_by_user_id'>, currentUserId: number | null): boolean {
+    if (currentUserId == null || row.requested_by_user_id == null) return true;
+    return Number(row.requested_by_user_id) !== Number(currentUserId);
+}
+
+const fmtQty = (v: unknown) => (v === null || v === undefined || v === '' ? '-' : Number(v).toLocaleString('vi-VN'));
 
 interface Props {
     canUpdate: boolean;
@@ -44,6 +69,7 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
     const [rejecting, setRejecting] = useState<InventoryAdjustmentRequestRow | null>(null);
     const [rejectReason, setRejectReason] = useState('');
     const [busyId, setBusyId] = useState<number | null>(null);
+    const [currentUserId] = useState<number | null>(() => readCurrentUserId());
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -64,8 +90,12 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
     const approve = async (row: InventoryAdjustmentRequestRow) => {
         setBusyId(row.id);
         try {
-            await api.post(`/inventory/adjustment-requests/${row.id}/approve`, {});
-            message.success(`Đã duyệt ${row.code}, tồn kho đã được ghi`);
+            const res = await api.post(`/inventory/adjustment-requests/${row.id}/approve`, {});
+            if (res?.data?.stock_changed_since_request) {
+                message.warning(`Đã duyệt ${row.code}. Lưu ý: tồn hệ thống đã thay đổi so với lúc lập phiếu (${fmtQty(row.stock_at_request)} → ${fmtQty(res.data.current_stock_before_approval)}).`);
+            } else {
+                message.success(`Đã duyệt ${row.code}, tồn kho đã được ghi`);
+            }
             await load();
             onChanged?.();
         } catch (e: any) {
@@ -129,6 +159,18 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
                     { title: 'Mặt hàng', key: 'item', render: (_: any, r: InventoryAdjustmentRequestRow) => itemLabel(r.item_type, r.item_id) },
                     { title: 'Kho', dataIndex: 'warehouse_code', width: 100 },
                     { title: 'Số lượng', dataIndex: 'quantity', width: 90, align: 'right' as const, render: (v: number) => Number(v).toLocaleString('vi-VN') },
+                    {
+                        title: 'Tồn lúc lập / hiện tại', key: 'stock', width: 150, align: 'right' as const,
+                        render: (_: any, r: InventoryAdjustmentRequestRow) => {
+                            if (r.status !== 'PENDING') return fmtQty(r.stock_at_request);
+                            const text = `${fmtQty(r.stock_at_request)} / ${fmtQty(r.current_stock)}`;
+                            return r.stock_changed_since_request ? (
+                                <Tooltip title="Tồn hệ thống đã thay đổi kể từ lúc lập phiếu. Kiểm tra lại trước khi duyệt.">
+                                    <Tag color="orange" icon={<WarningOutlined />}>{text}</Tag>
+                                </Tooltip>
+                            ) : text;
+                        },
+                    },
                     { title: 'Lý do', dataIndex: 'reason', ellipsis: true },
                     { title: 'Người lập', dataIndex: 'requested_by', width: 130 },
                     {
@@ -143,7 +185,9 @@ const InventoryAdjustmentRequestsPanel: React.FC<Props> = ({ canUpdate, itemLabe
                         title: 'Thao tác', key: 'act', width: 110, align: 'center' as const,
                         render: (_: any, r: InventoryAdjustmentRequestRow) => (canUpdate && r.status === 'PENDING' ? (
                             <Space size={4}>
-                                <Button size="small" type="primary" icon={<CheckOutlined />} title="Duyệt" loading={busyId === r.id} onClick={() => approve(r)} />
+                                {canApproveRow(r, currentUserId) && (
+                                    <Button size="small" type="primary" icon={<CheckOutlined />} title="Duyệt" loading={busyId === r.id} onClick={() => approve(r)} />
+                                )}
                                 <Button size="small" danger icon={<CloseOutlined />} title="Từ chối" onClick={() => { setRejecting(r); setRejectReason(''); }} />
                             </Space>
                         ) : null),

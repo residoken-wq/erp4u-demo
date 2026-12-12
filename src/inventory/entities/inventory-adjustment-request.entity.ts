@@ -20,6 +20,10 @@ export type InventoryAdjustmentRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTE
 @Check('CHK_inventory_adjustment_requests_status', `"status" IN ('PENDING', 'APPROVED', 'REJECTED')`)
 @Check('CHK_inventory_adjustment_requests_type', `"adjust_type" IN ('IMPORT', 'EXPORT')`)
 @Index('IDX_inventory_adjustment_requests_status', ['status'])
+@Index('UQ_inventory_adjustment_requests_client_request_id', ['client_request_id'], {
+  unique: true,
+  where: '"client_request_id" IS NOT NULL',
+})
 export class InventoryAdjustmentRequest {
   @PrimaryGeneratedColumn({ primaryKeyConstraintName: 'PK_inventory_adjustment_requests_id' })
   id: number;
@@ -79,4 +83,15 @@ export class InventoryAdjustmentRequest {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  /** Tồn hệ thống của kho + mặt hàng tại thời điểm lập phiếu */
+  @Column('decimal', { precision: 15, scale: 2, nullable: true })
+  stock_at_request: number | null;
+
+  /** Khoá idempotency do client gửi khi lập phiếu */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_id: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_fingerprint: string | null;
 }
