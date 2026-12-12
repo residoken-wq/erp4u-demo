@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { SystemService } from '../system/system.service';
 import { SalesOrder } from './sales-order.entity';
 import * as crypto from 'crypto';
 import { firstValueFrom } from 'rxjs';
-import { DemoModeService } from '../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../common/services/demo-mode.service';
 
 function readNumberInVietnamese(number: number): string {
     const digits = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
@@ -75,13 +75,21 @@ export class EasyInvoiceService {
 
     private async getConfig() {
         const config = await this.systemService.getEasyInvoiceConfig();
-        const url = config.EASYINVOICE_URL || 'http://api.softdreams.vn/'; // Default to test
-        const username = config.EASYINVOICE_USERNAME;
+        const rawUrl = (config.EASYINVOICE_URL || '').trim();
+        const username = (config.EASYINVOICE_USERNAME || '').trim();
         const password = config.EASYINVOICE_PASSWORD;
-        const taxCode = config.EASYINVOICE_TAX_CODE;
+        const taxCode = (config.EASYINVOICE_TAX_CODE || '').trim();
         const pattern = config.EASYINVOICE_PATTERN;
         const serial = config.EASYINVOICE_SERIAL;
 
+        if (isProductionWithoutDemo(this.demoModeService)) {
+            if (!rawUrl || !username || !password || !taxCode) {
+                throw new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị');
+            }
+            return { url: rawUrl, username, password, taxCode, pattern, serial };
+        }
+
+        const url = rawUrl || 'http://api.softdreams.vn/'; // Default to test (non-production only)
         if (!username || !password || !taxCode) {
             throw new Error('EasyInvoice configuration is missing. Please configure in settings.');
         }
