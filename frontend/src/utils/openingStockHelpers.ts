@@ -1,3 +1,5 @@
+import { assertInventoryCsvRowLimit } from './inventoryCsvLimits.ts';
+
 export const WAREHOUSE_TYPE_OPTIONS = [
   { value: 'GENERAL', label: 'Kho tổng hợp', color: 'geekblue' },
   { value: 'FINISHED_GOODS', label: 'Kho thành phẩm', color: 'green' },
@@ -62,12 +64,12 @@ export function parseOpeningStockCsv(csvText: string): ParsedOpeningCsvRow[] {
   const normalizedText = String(csvText || '').replace(/^\uFEFF/, '');
   const rawLines = normalizedText
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+    .map((line, index) => ({ text: line.trim(), lineNumber: index + 1 }))
+    .filter(({ text }) => text.length > 0);
 
   if (rawLines.length === 0) return [];
 
-  const firstLine = rawLines[0];
+  const firstLine = rawLines[0].text;
   const delimiter =
     (firstLine.match(/;/g)?.length || 0) > (firstLine.match(/,/g)?.length || 0)
       ? ';'
@@ -80,10 +82,12 @@ export function parseOpeningStockCsv(csvText: string): ParsedOpeningCsvRow[] {
     );
 
   const startIndex = looksLikeHeader ? 1 : 0;
+  assertInventoryCsvRowLimit(rawLines.length - startIndex);
   const rows: ParsedOpeningCsvRow[] = [];
 
   for (let i = startIndex; i < rawLines.length; i++) {
-    const cells = splitCsvLine(rawLines[i], delimiter);
+    const { text, lineNumber } = rawLines[i];
+    const cells = splitCsvLine(text, delimiter);
     const rawType = (cells[0] || '').trim().toUpperCase();
     const code = (cells[1] || '').trim();
     const qtyRaw = Number((cells[2] || '').replace(/,/g, ''));
@@ -109,7 +113,7 @@ export function parseOpeningStockCsv(csvText: string): ParsedOpeningCsvRow[] {
     }
 
     rows.push({
-      lineNumber: i + 1,
+      lineNumber,
       item_type: itemType,
       code,
       quantity: Number.isFinite(qtyRaw) ? qtyRaw : 0,
