@@ -257,7 +257,7 @@ describe('PortalController.createCustomOrder', () => {
         expect(warnSpy).not.toHaveBeenCalled();
     });
 
-    it('returns 400 when selection option does not exist', async () => {
+    it('creates an unpriced quotation when a selection cannot be resolved', async () => {
         const { controller, salesService } = buildController();
 
         await expect(
@@ -272,9 +272,11 @@ describe('PortalController.createCustomOrder', () => {
                     selections: [{ step_id: 'B1', option_id: 'FAKE_OPTION' }],
                 },
             ),
-        ).rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
+        ).resolves.toMatchObject({ unit_price: 0, total_amount: 0 });
 
-        expect(salesService.createOrder).not.toHaveBeenCalled();
+        expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({
+            items: [{ sku: 'CUSTOM-B2B', quantity: 50, unit_price: 0 }],
+        }));
     });
 
     it('returns 400 when quantity is 0 or negative', async () => {
@@ -299,9 +301,9 @@ describe('PortalController.createCustomOrder', () => {
         expect(salesService.createOrder).not.toHaveBeenCalled();
     });
 
-    it('returns 400 when websiteService bridge is missing or lacks getWizardProducts', async () => {
+    it('creates an unpriced quotation when the wizard bridge is unavailable', async () => {
         for (const bridge of [null, {}]) {
-            const { controller, salesService } = buildController(bridge as any);
+            const { controller } = buildController(bridge as any);
             await expect(
                 controller.createCustomOrder(
                     'khach-hang-demo-42',
@@ -313,11 +315,7 @@ describe('PortalController.createCustomOrder', () => {
                         selections: [{ step_id: 'B1', option_id: 'SIZE_S' }],
                     },
                 ),
-            ).rejects.toMatchObject({
-                status: HttpStatus.BAD_REQUEST,
-                message: 'Chưa bật chức năng đặt hàng tự thiết kế',
-            });
-            expect(salesService.createOrder).not.toHaveBeenCalled();
+            ).resolves.toMatchObject({ unit_price: 0, total_amount: 0 });
         }
     });
 });
