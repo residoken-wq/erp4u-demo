@@ -797,6 +797,83 @@ export class FinanceService {
         return { paid_amount, netOrderTotal, basePaidAmount };
     }
 
+    async getOrderRemainingReceivable(order: SalesOrder, manager?: EntityManager): Promise<number> {
+        const { paid_amount, netOrderTotal } = await this.computeNetOrderPayment(order, order.order_code, manager);
+        return Math.max(0, Number((netOrderTotal - paid_amount).toFixed(2)));
+    }
+
+    async createCodReconciliationDraftReceipt(
+        params: {
+            orderId: number;
+            trackingCode: string;
+            pickMoney: number;
+            date?: string;
+        },
+        manager?: EntityManager,
+    ): Promise<Transaction | null> {
+        if (!manager && typeof this.transRepo?.manager?.transaction === 'function') {
+            return this.transRepo.manager.transaction(txManager =>
+                this.createCodReconciliationDraftReceipt(params, txManager),
+            );
+        }
+
+        const trackingCode = String(params.trackingCode || '').trim();
+        const pickMoney = Number(params.pickMoney || 0);
+        if (!params.orderId || !trackingCode || !(pickMoney > 0)) {
+            return null;
+        }
+
+        const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        const order = await lockFinanceRow(orderRepo, { id: params.orderId }, Boolean(manager));
+        if (!order || !order.order_code || order.status === SalesOrderStatus.CANCELLED) {
+            return null;
+        }
+
+        const txRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        const codNote = `Đối soát COD GHTK ${trackingCode}`;
+        const existingReceipts = await txRepo.find({
+            where: { reference_code: order.order_code, type: 'INCOME' },
+        });
+        const alreadyExists = existingReceipts.some(tx => {
+            if (tx.type !== 'INCOME' || tx.status === 'CANCELLED' || tx.reference_code !== order.order_code) {
+                return false;
+            }
+            const desc = String(tx.description || '').trim();
+            return (
+                desc === codNote ||
+                desc.startsWith(`${codNote} `) ||
+                desc.startsWith(`${codNote} [`) ||
+                desc.startsWith(`${codNote} |`)
+            );
+        });
+        if (alreadyExists) {
+            return null;
+        }
+
+        const remainingReceivable = await this.getOrderRemainingReceivable(order, manager);
+        const receiptAmount = Math.max(0, Number(Math.min(pickMoney, remainingReceivable).toFixed(2)));
+        if (!(receiptAmount > 0)) {
+            return null;
+        }
+
+        return this.createTransaction(
+            {
+                date: params.date || normalizeDateOnly(),
+                type: 'INCOME',
+                status: 'DRAFT',
+                amount: receiptAmount,
+                reference_code: order.order_code,
+                reference_type: 'SALES',
+                partner_name: order.customer_name || order.customer?.name || null,
+                description: codNote,
+                is_accounting: false,
+                _autoAccount: true,
+                _autoAdjustClosedPeriod: true,
+            },
+            manager,
+        );
+    }
+
     async updateTransaction(id: number, data: any) {
         return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager));
     }

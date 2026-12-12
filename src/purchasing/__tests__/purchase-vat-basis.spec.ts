@@ -1,0 +1,395 @@
+jest.mock('sanitize-html', () => jest.fn((html: string) => html));
+
+import { PurchasingService } from '../purchasing.service';
+import { PurchaseOrder, POStatus, POType } from '../entities/purchase-order.entity';
+import { PurchaseOrderItem } from '../entities/purchase-order-item.entity';
+import { GoodsReceipt, GoodsReceiptStatus } from '../../inventory/entities/goods-receipt.entity';
+import { GoodsReceiptItem } from '../../inventory/entities/goods-receipt-item.entity';
+import { InventoryService } from '../../inventory/inventory.service';
+import { PurchaseReturnsService } from '../../inventory/purchase-returns.service';
+import { PurchaseReturn } from '../../inventory/entities/purchase-return.entity';
+import { PurchaseReturnItem } from '../../inventory/entities/purchase-return-item.entity';
+import { InventoryStock } from '../../inventory/inventory-stock.entity';
+import { StockHistory } from '../../inventory/stock-history.entity';
+import { Warehouse } from '../../inventory/entities/warehouse.entity';
+import { Material } from '../../materials/material.entity';
+import { Product } from '../../products/product.entity';
+import { Supplier } from '../../suppliers/supplier.entity';
+import { Transaction } from '../../finance/transaction.entity';
+import {
+  PURCHASE_VAT_BASIS_CONFIG_KEY,
+  calculatePurchaseAmountByVatBasis,
+  getPurchaseVatBasis,
+  normalizePurchaseVatBasis,
+} from '../purchase-vat-basis.util';
+
+describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
+  describe('getPurchaseVatBasis & normalizePurchaseVatBasis', () => {
+    it('defaults to POST_VAT when unset, empty, invalid, or systemService unavailable', async () => {
+      expect(normalizePurchaseVatBasis(undefined)).toBe('POST_VAT');
+      expect(normalizePurchaseVatBasis(null)).toBe('POST_VAT');
+      expect(normalizePurchaseVatBasis('')).toBe('POST_VAT');
+      expect(normalizePurchaseVatBasis('INVALID')).toBe('POST_VAT');
+      expect(normalizePurchaseVatBasis('pre_vat')).toBe('PRE_VAT');
+      expect(normalizePurchaseVatBasis(' POST_VAT ')).toBe('POST_VAT');
+
+      expect(await getPurchaseVatBasis(undefined)).toBe('POST_VAT');
+      expect(await getPurchaseVatBasis({ getValue: jest.fn().mockResolvedValue(null) })).toBe('POST_VAT');
+      expect(await getPurchaseVatBasis({ getValue: jest.fn().mockResolvedValue('UNKNOWN') })).toBe('POST_VAT');
+      expect(await getPurchaseVatBasis({ getValue: jest.fn().mockRejectedValue(new Error('db')) })).toBe('POST_VAT');
+      expect(await getPurchaseVatBasis({ getValue: jest.fn().mockResolvedValue('PRE_VAT') })).toBe('PRE_VAT');
+    });
+
+    it('rounds amounts to integer VND under POST_VAT and PRE_VAT', () => {
+      expect(
+        calculatePurchaseAmountByVatBasis({
+          preVatGoodsAmount: 12340,
+          vatRate: 8,
+          shippingFee: 1000.4,
+          vatBasis: 'POST_VAT',
+        }),
+      ).toEqual({
+        preVatAmount: 12340,
+        vatAmount: 987,
+        shippingFee: 1000,
+        totalAmount: 14327,
+      });
+
+      expect(
+        calculatePurchaseAmountByVatBasis({
+          preVatGoodsAmount: 12340,
+          vatRate: 8,
+          shippingFee: 1000.4,
+          vatBasis: 'PRE_VAT',
+        }),
+      ).toEqual({
+        preVatAmount: 12340,
+        vatAmount: 0,
+        shippingFee: 1000,
+        totalAmount: 13340,
+      });
+    });
+  });
+
+  function createIntegratedHarness(configuredBasis: string | null) {
+    const store = {
+      pos: [] as any[],
+      poItems: [] as any[],
+      receipts: [] as any[],
+      receiptItems: [] as any[],
+      returns: [] as any[],
+      returnItems: [] as any[],
+      suppliers: [{ id: 1, name: 'NCC Demo 01', debt: 0, credit_balance: 0 }] as any[],
+      materials: [{ id: 10, code: 'VAI-01', name: 'Vải Demo 01', quantity_in_stock: 0 }] as any[],
+      stocks: [{ id: 1, item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL', quantity: 0 }] as any[],
+      histories: [] as any[],
+      warehouses: [{ id: 1, code: 'KHO_NPL', name: 'Kho NPL', is_active: true }] as any[],
+      transactions: [] as any[],
+    };
+    let nextId = 100;
+
+    const matchWhere = (row: any, where: any): boolean => {
+      if (!where) return true;
+      if (Array.isArray(where)) return where.some((w) => matchWhere(row, w));
+      for (const [k, v] of Object.entries(where)) {
+        if (v && typeof v === 'object' && '_value' in v) {
+          if (!(v as any)._value.includes(row[k])) return false;
+        } else if (row[k] !== v) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const makeRepo = (list: any[]) => ({
+      create: jest.fn((d: any) => ({ ...d })),
+      save: jest.fn(async (entity: any) => {
+        const items = Array.isArray(entity) ? entity : [entity];
+        for (const it of items) {
+          if (!it.id) {
+            it.id = ++nextId;
+            list.push(it);
+          } else {
+            const idx = list.findIndex((x) => x.id === it.id);
+            if (idx >= 0) list[idx] = { ...list[idx], ...it };
+            else list.push(it);
+          }
+        }
+        return Array.isArray(entity) ? items : items[0];
+      }),
+      find: jest.fn(async (opts?: any) => {
+        let rows = list.filter((r) => matchWhere(r, opts?.where));
+        if (list === store.receipts) {
+          rows = rows.map((r) => ({
+            ...r,
+            items: store.receiptItems.filter((ri) => ri.receipt_id === r.id),
+          }));
+        }
+        if (list === store.returns) {
+          rows = rows.map((r) => ({
+            ...r,
+            items: store.returnItems.filter((ri) => ri.return_id === r.id),
+          }));
+        }
+        return rows;
+      }),
+      findOne: jest.fn(async (opts?: any) => {
+        const row = list.find((r) => matchWhere(r, opts?.where));
+        if (!row) return null;
+        if (list === store.pos) {
+          return {
+            ...row,
+            items: store.poItems.filter((i) => i.po_id === row.id),
+            supplier: store.suppliers.find((s) => s.id === row.supplier_id) || null,
+            child_pos: store.pos.filter((c) => c.parent_po_id === row.id),
+          };
+        }
+        if (list === store.receipts) {
+          const po = store.pos.find((p) => p.id === row.po_id) || null;
+          return {
+            ...row,
+            items: store.receiptItems.filter((ri) => ri.receipt_id === row.id),
+            purchase_order: po
+              ? { ...po, items: store.poItems.filter((i) => i.po_id === po.id) }
+              : null,
+          };
+        }
+        if (list === store.returns) {
+          return {
+            ...row,
+            items: store.returnItems.filter((ri) => ri.return_id === row.id),
+            supplier: store.suppliers.find((s) => s.id === row.supplier_id) || null,
+            purchase_order: store.pos.find((p) => p.id === row.po_id) || null,
+          };
+        }
+        return row;
+      }),
+      delete: jest.fn(async () => ({ affected: 1 })),
+      update: jest.fn(async () => ({ affected: 1 })),
+    });
+
+    const poRepo: any = makeRepo(store.pos);
+    const poItemRepo: any = makeRepo(store.poItems);
+    const receiptRepo: any = makeRepo(store.receipts);
+    const receiptItemRepo: any = makeRepo(store.receiptItems);
+    const returnRepo: any = makeRepo(store.returns);
+    const returnItemRepo: any = makeRepo(store.returnItems);
+    const supplierRepo: any = makeRepo(store.suppliers);
+    const materialRepo: any = makeRepo(store.materials);
+    const productRepo: any = makeRepo([]);
+    const stockRepo: any = makeRepo(store.stocks);
+    const historyRepo: any = makeRepo(store.histories);
+    const warehouseRepo: any = makeRepo(store.warehouses);
+    const txRepo: any = makeRepo(store.transactions);
+
+    const manager: any = {
+      getRepository: jest.fn((entity: any) => {
+        if (entity === PurchaseOrder) return poRepo;
+        if (entity === PurchaseOrderItem) return poItemRepo;
+        if (entity === GoodsReceipt) return receiptRepo;
+        if (entity === GoodsReceiptItem) return receiptItemRepo;
+        if (entity === PurchaseReturn) return returnRepo;
+        if (entity === PurchaseReturnItem) return returnItemRepo;
+        if (entity === Supplier) return supplierRepo;
+        if (entity === Material) return materialRepo;
+        if (entity === Product) return productRepo;
+        if (entity === InventoryStock) return stockRepo;
+        if (entity === StockHistory) return historyRepo;
+        if (entity === Warehouse) return warehouseRepo;
+        if (entity === Transaction) return txRepo;
+        return makeRepo([]);
+      }),
+    };
+    poRepo.manager = { ...manager, transaction: jest.fn(async (cb: any) => cb(manager)) };
+    receiptRepo.manager = poRepo.manager;
+    returnRepo.manager = poRepo.manager;
+
+    const systemService = {
+      getValue: jest.fn(async (key: string) =>
+        key === PURCHASE_VAT_BASIS_CONFIG_KEY ? configuredBasis : null,
+      ),
+    } as any;
+
+    const financeService = {
+      createTransaction: jest.fn(async (dto: any) => {
+        const tx = { id: ++nextId, ...dto };
+        store.transactions.push(tx);
+        return tx;
+      }),
+    } as any;
+
+    const purchasingService = new PurchasingService(
+      poRepo,
+      poItemRepo,
+      receiptRepo,
+      {} as any,
+      { findOneBySku: jest.fn().mockResolvedValue(null) } as any,
+      {} as any,
+      { syncPoPrices: jest.fn(), checkAndUpdatePfoStatus: jest.fn() } as any,
+      { find: jest.fn().mockResolvedValue([]), findOne: jest.fn() } as any,
+      systemService,
+      undefined,
+    );
+
+    const inventoryService = new InventoryService(
+      historyRepo,
+      stockRepo,
+      productRepo,
+      materialRepo,
+      receiptRepo,
+      receiptItemRepo,
+      {} as any,
+      supplierRepo,
+      poRepo,
+      poItemRepo,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { getProductBOM: jest.fn().mockResolvedValue([]) } as any,
+      financeService,
+      { checkAndUpdatePfoStatus: jest.fn() } as any,
+      undefined,
+      returnItemRepo,
+      systemService,
+      undefined,
+    );
+
+    const purchaseReturnsService = new PurchaseReturnsService(
+      returnRepo,
+      returnItemRepo,
+      poRepo,
+      poItemRepo,
+      receiptRepo,
+      receiptItemRepo,
+      makeRepo([]) as any,
+      makeRepo([]) as any,
+      makeRepo([]) as any,
+      stockRepo,
+      historyRepo,
+      materialRepo,
+      productRepo,
+      supplierRepo,
+      inventoryService,
+      undefined,
+      systemService,
+      poRepo.manager,
+      financeService,
+      undefined,
+    );
+
+    return {
+      store,
+      purchasingService,
+      inventoryService,
+      purchaseReturnsService,
+    };
+  }
+
+  it.each([
+    { label: 'default (unset -> POST_VAT)', basisConfig: null, expectedPoTotal: 1100000, expectedDebtAfterReceipt: 1150000, expectedReturnTotal: 460000, expectedDebtAfterReturn: 690000, expectedOverpaidRefund: 550000 },
+    { label: 'explicit POST_VAT', basisConfig: 'POST_VAT', expectedPoTotal: 1100000, expectedDebtAfterReceipt: 1150000, expectedReturnTotal: 460000, expectedDebtAfterReturn: 690000, expectedOverpaidRefund: 550000 },
+    { label: 'explicit PRE_VAT', basisConfig: 'PRE_VAT', expectedPoTotal: 1000000, expectedDebtAfterReceipt: 1050000, expectedReturnTotal: 420000, expectedDebtAfterReturn: 630000, expectedOverpaidRefund: 500000 },
+  ])(
+    'keeps PO total, confirmReceipt supplier.debt, and PurchaseReturn DEBT_OFFSET/CASH_REFUND consistent under $label',
+    async ({
+      basisConfig,
+      expectedPoTotal,
+      expectedDebtAfterReceipt,
+      expectedReturnTotal,
+      expectedDebtAfterReturn,
+      expectedOverpaidRefund,
+    }) => {
+      const {
+        store,
+        purchasingService,
+        inventoryService,
+        purchaseReturnsService,
+      } = createIntegratedHarness(basisConfig);
+
+      // 1. Create PO (10 x 100,000, VAT 10%) -> status ORDERED
+      const po = await purchasingService.createPO({
+        po_code: 'PO-VAT-TEST',
+        supplier_id: 1,
+        vat_rate: 10,
+        items: [{ material_id: 10, quantity: 10, unit_price: 100000 }],
+      });
+      store.poItems.push({ id: 201, po_id: po.id, material_id: 10, quantity: 10, unit_price: 100000, subtotal: 1000000 });
+      store.pos[0].status = POStatus.ORDERED;
+      expect(Number(po.total_amount)).toBe(expectedPoTotal);
+
+      // updatePO changing only vat_rate recalculates total_amount consistently
+      const updatedPo = await purchasingService.updatePO(po.id, { vat_rate: 10 });
+      expect(Number(updatedPo.total_amount)).toBe(expectedPoTotal);
+
+      // 2. Confirm receipt for all 10 items + shipping_fee 50,000
+      const receipt = {
+        id: 301,
+        code: 'PNK-301',
+        po_id: po.id,
+        status: GoodsReceiptStatus.DRAFT,
+        shipping_fee: 0,
+      };
+      store.receipts.push(receipt);
+      store.receiptItems.push({
+        id: 401,
+        receipt_id: 301,
+        po_item_id: 201,
+        material_id: 10,
+        quantity: 10,
+      });
+
+      await inventoryService.confirmReceipt(
+        301,
+        { shipping_fee: 50000 },
+        'KHO_NPL',
+        'kho.demo',
+      );
+      expect(store.suppliers[0].debt).toBe(expectedDebtAfterReceipt);
+      expect(Number(store.pos[0].total_amount)).toBe(expectedDebtAfterReceipt);
+
+      // 3. Return 4 items with shipping_fee_refund 20,000 -> DEBT_OFFSET
+      const ret1 = await purchaseReturnsService.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: po.id,
+        goods_receipt_id: 301,
+        submit: true,
+        items: [{ goods_receipt_item_id: 401, quantity: 4 }],
+      });
+      await purchaseReturnsService.confirmStock(ret1.id, {}, { username: 'kho.demo' });
+
+      const settledOffset = await purchaseReturnsService.settleReturn(
+        ret1.id,
+        { settlement_method: 'DEBT_OFFSET', shipping_fee_refund: 20000 },
+        { username: 'kt.demo' },
+      );
+      expect(Number(settledOffset.total_amount)).toBe(expectedReturnTotal);
+      expect(Number(settledOffset.debt_reduced_amount)).toBe(expectedReturnTotal);
+      expect(store.suppliers[0].debt).toBe(expectedDebtAfterReturn);
+
+      // 4. Suppose PO was paid in full (expectedDebtAfterReceipt), return 5 more items -> CASH_REFUND
+      store.pos[0].paid_amount = expectedDebtAfterReceipt;
+      const ret2 = await purchaseReturnsService.createDraft({
+        return_type: 'VENDOR_RETURN',
+        po_id: po.id,
+        goods_receipt_id: 301,
+        submit: true,
+        items: [{ goods_receipt_item_id: 401, quantity: 5 }],
+      });
+      await purchaseReturnsService.confirmStock(ret2.id, {}, { username: 'kho.demo' });
+
+      const plan2 = await purchaseReturnsService.getSettlementSummary(ret2.id);
+      expect(plan2.total_overpaid_amount).toBe(expectedOverpaidRefund);
+
+      const settledRefund = await purchaseReturnsService.settleReturn(
+        ret2.id,
+        { settlement_method: 'CASH_REFUND' },
+        { username: 'kt.demo' },
+      );
+      expect(Number(settledRefund.total_amount)).toBe(expectedOverpaidRefund);
+      expect(Number(settledRefund.refund_amount)).toBe(expectedOverpaidRefund);
+      expect(Number(settledRefund.debt_reduced_amount)).toBe(0);
+    },
+  );
+});

@@ -1223,7 +1223,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(updatedOrder7.vat_invoice_data[0].items[0].quantity).toBe(1);
   });
 
-  it('computes getSalesReversalBalance and toggles cancelOrder guard via SALES_CANCEL_REQUIRE_REVERSAL (default false)', async () => {
+  it('computes getSalesReversalBalance and enforces cancelOrder guard by default via SALES_CANCEL_REQUIRE_REVERSAL (respecting false/0)', async () => {
     const h = createAccountingHarness();
     h.state.products.push({ id: 501, sku: 'R1-SKU', name: 'SP R1', cost_price: 40000 });
     h.state.customers.push({ id: 50, name: 'Khách R1', credit_balance: 0 });
@@ -1284,7 +1284,13 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(bal1.unresolved_vat_count).toBe(1);
     expect(bal1.can_cancel_after_reversal).toBe(false);
 
-    // When flag is enabled ('true'), cancelOrder MUST block!
+    // When flag is NOT set (default true), cancelOrder MUST block!
+    h.state.systemConfigs.delete('SALES_CANCEL_REQUIRE_REVERSAL');
+    await expect(h.salesService.cancelOrder(8, 'Hủy thử mặc định')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    // When flag is explicitly enabled ('true'), cancelOrder also blocks!
     h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', 'true');
     await expect(h.salesService.cancelOrder(8, 'Hủy thử')).rejects.toThrow(
       BadRequestException,
@@ -1314,15 +1320,31 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     const cancelledOrder = await h.salesService.cancelOrder(8, 'Đã đảo đủ chứng từ');
     expect(cancelledOrder.status).toBe(SalesOrderStatus.CANCELLED);
 
-    // Verify default flag = false allows cancelling unreversed PARTIAL_DELIVERY SO (STATE-FIX-D3 intact)
+    // Paid-only SO (no delivery, no VAT) is ALSO blocked when flag is unset, and allowed when set to 'false'
     h.state.systemConfigs.delete('SALES_CANCEL_REQUIRE_REVERSAL');
     h.state.orders.push({
       id: 9,
-      order_code: 'SO-D3-DEFAULT',
+      order_code: 'SO-PAID-DEFAULT',
       status: SalesOrderStatus.PARTIAL_DELIVERY,
+      total_amount: 200000,
       order_date: new Date(),
     });
-    const d3Cancelled = await h.salesService.cancelOrder(9, 'Default D3');
+    h.state.transactions.push({
+      id: 901,
+      type: 'INCOME',
+      status: 'COMPLETED',
+      reference_code: 'SO-PAID-DEFAULT',
+      reference_type: 'SALES',
+      amount: 100000,
+      date: '2026-12-01',
+    });
+    await expect(h.salesService.cancelOrder(9, 'Default blocks paid SO')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    // Verify explicit 'false' allows cancelling unreversed PARTIAL_DELIVERY paid SO as before
+    h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', 'false');
+    const d3Cancelled = await h.salesService.cancelOrder(9, 'Tenant disabled guard');
     expect(d3Cancelled.status).toBe(SalesOrderStatus.CANCELLED);
   });
 
