@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, Not } from 'typeorm';
 import { Supplier } from './supplier.entity';
@@ -6,6 +6,7 @@ import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 
 @Injectable()
 export class SuppliersService {
@@ -15,6 +16,7 @@ export class SuppliersService {
         @InjectRepository(ProductRouting) private routingRepo: Repository<ProductRouting>,
         @InjectRepository(Material) private materialRepo: Repository<Material>,
         @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        @Optional() @Inject(forwardRef(() => CostFormulasService)) private costFormulasService?: CostFormulasService,
     ) { }
 
     // --- HÀM CRUD CƠ BẢN (KHÔNG THỂ THIẾU) ---
@@ -108,7 +110,24 @@ export class SuppliersService {
         const saved = await this.supplierMaterialRepo.save(record);
 
         if (is_preferred) {
-            await this.materialRepo.update(material_id, { cost_price: price });
+            let shouldUpdateCostPrice = true;
+            if (this.costFormulasService) {
+                const material = await this.materialRepo.findOne({ where: { id: material_id } });
+                const categoryId = material
+                    ? await this.costFormulasService.resolveCategoryIdForItem(material as any)
+                    : null;
+                const activeVersion = await this.costFormulasService.resolveEffectiveVersion(
+                    'MATERIAL_PURCHASE',
+                    categoryId,
+                );
+                if (activeVersion) {
+                    const currentCost = Number(material?.cost_price ?? 0);
+                    shouldUpdateCostPrice = currentCost === 0;
+                }
+            }
+            if (shouldUpdateCostPrice) {
+                await this.materialRepo.update(material_id, { cost_price: price });
+            }
         }
         return saved;
     }

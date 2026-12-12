@@ -3335,7 +3335,7 @@ export class SalesReturnService {
     );
   }
 
-  // Task 3 (4): Foundation for R1 (guarded behind SALES_CANCEL_REQUIRE_REVERSAL=false by default)
+  // Task 3 (4): Foundation for R1 (enabled by default; tenant can disable via SALES_CANCEL_REQUIRE_REVERSAL=false)
   async getSalesReversalBalance(
     orderId: number,
     manager?: EntityManager,
