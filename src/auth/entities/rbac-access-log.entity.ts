@@ -2,6 +2,7 @@ import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Index } from 
 
 @Entity('rbac_access_logs')
 @Index(['route', 'decision'])
+@Index('IDX_rbac_access_logs_decision_created_at', ['decision', 'created_at'])
 export class RbacAccessLog {
   @PrimaryGeneratedColumn({ type: 'bigint' })
   id: string;

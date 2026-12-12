@@ -5,8 +5,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * trùng bằng unique index thay vì so khớp nội dung mô tả.
  * Dữ liệu cũ giữ NULL; FinanceService vẫn so khớp mô tả làm dự phòng.
  */
-export class TransactionCodTrackingCode1795318810000 implements MigrationInterface {
-  name = 'TransactionCodTrackingCode1795318810000';
+export class TransactionCodTrackingCode1795358810000 implements MigrationInterface {
+  name = 'TransactionCodTrackingCode1795358810000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

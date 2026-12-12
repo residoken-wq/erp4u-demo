@@ -5,7 +5,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-005',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -66,7 +66,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -113,7 +113,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-007',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.PRODUCTION],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -148,8 +148,8 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'src/planning/planning.controller.ts:33',
             'src/planning/planning.controller.ts:202',
             'src/sales/sales.controller.ts:13',
-            'src/sales/sales.controller.ts:306',
-            'src/sales/sales.controller.ts:388',
+            'src/sales/sales.controller.ts:313',
+            'src/sales/sales.controller.ts:395',
             'src/sales/sales.service.ts:2846',
             'src/sales/sales.service.ts:2873',
             'src/sales/sales.service.ts:2963',
@@ -180,7 +180,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-009',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -233,7 +233,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-010',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -313,7 +313,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-011',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -370,7 +370,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-012',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -444,7 +444,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-013',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -563,7 +563,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-018',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -625,7 +625,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-019',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -710,7 +710,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-020',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -761,7 +761,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-022',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -813,7 +813,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-025',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -859,7 +859,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.INVENTORY],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -877,10 +877,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'frontend/src/components/sales/SalesDeliveries.tsx:717',
             'frontend/src/components/sales/SalesDeliveries.tsx:750',
             'frontend/src/components/sales/SalesDeliveries.tsx:762',
-            'frontend/src/components/sales/SalesDeliveries.tsx:2551',
+            'frontend/src/components/sales/SalesDeliveries.tsx:2599',
             'src/sales/sales.controller.ts:13',
             'src/sales/sales.controller.ts:169',
-            'src/sales/sales.controller.ts:299',
+            'src/sales/sales.controller.ts:306',
             'src/shipping/shipping.controller.ts:22',
             'src/shipping/shipping.controller.ts:303',
         ],
@@ -910,7 +910,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-027',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.INVENTORY],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -923,21 +923,21 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'frontend/src/App.tsx:614',
             'frontend/src/components/SalesOrderDetail.tsx:2062',
             'frontend/src/components/SalesOrderDetail.tsx:2086',
-            'frontend/src/components/sales/SalesDeliveries.tsx:985',
-            'frontend/src/components/sales/SalesDeliveries.tsx:1004',
-            'frontend/src/components/sales/SalesDeliveries.tsx:1010',
-            'frontend/src/components/sales/SalesDeliveries.tsx:2607',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4216',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4223',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4248',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4256',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4323',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4355',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4369',
-            'frontend/src/components/sales/SalesDeliveries.tsx:4373',
+            'frontend/src/components/sales/SalesDeliveries.tsx:1033',
+            'frontend/src/components/sales/SalesDeliveries.tsx:1052',
+            'frontend/src/components/sales/SalesDeliveries.tsx:1058',
+            'frontend/src/components/sales/SalesDeliveries.tsx:2697',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4239',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4246',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4271',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4279',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4346',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4378',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4392',
+            'frontend/src/components/sales/SalesDeliveries.tsx:4396',
             'src/sales/sales.controller.ts:13',
             'src/sales/sales.controller.ts:169',
-            'src/sales/sales.controller.ts:299',
+            'src/sales/sales.controller.ts:306',
             'src/shipping/shipping.controller.ts:22',
             'src/shipping/shipping.controller.ts:449',
             'src/shipping/shipping.controller.ts:461',
@@ -949,7 +949,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Hàng (SO)'],
         summary: 'Mở biểu mẫu đặt xe. Xác nhận đặt xe.',
         estimatedReadTime: '3 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): INV-027-step-01-vi.png — /orders, Nhân viên bán hàng phụ trách giao nhận
@@ -959,7 +959,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Kiểm tra điểm lấy, điểm giao và giá',
-                description: 'Chọn loại xe, đối chiếu địa chỉ, tọa độ và thông tin người nhận. Nếu thay đổi thông tin, chọn “Lấy lại báo giá”. Kiểm tra chế độ tích hợp và cước trước khi tiếp tục.',
+                description: 'Chọn loại xe, đối chiếu địa chỉ và thông tin người nhận. Nhấn “Lấy tọa độ & báo giá” (hoặc nhập tọa độ thủ công rồi chọn “Lấy lại báo giá”) để xác định tọa độ và xem cước. Kiểm tra chế độ tích hợp và cước trước khi tiếp tục.',
             },
             {
                 title: '3. Xác nhận đặt xe',
@@ -972,7 +972,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-023',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [],
         audience: ['Mua hàng', 'Sản xuất', 'Kho', 'Kế toán'],
@@ -1032,7 +1032,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: "INV-029",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ["Nhân viên kho mẫu"],
@@ -1071,7 +1071,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-021',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -1120,7 +1120,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-001',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ['Nhân viên kho', 'Quản lý kho'],
@@ -1167,7 +1167,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-004',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ['Nhân viên kho', 'Quản lý kho'],
@@ -1241,7 +1241,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             "src/planning/planning.service.ts:882",
             "src/planning/planning.service.ts:889",
         ],
-        status: "review",
+        status: "approved",
         deepLink: { label: "Mở kế hoạch sản xuất", path: "/planning" },
         related: ["SAL-010","INV-022"],
         steps: [
@@ -1262,7 +1262,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-024',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.INVENTORY, PackageKey.FINANCE],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -1288,7 +1288,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'frontend/src/components/SalesOrderDetail.tsx:1329',
             'frontend/src/components/SalesOrderDetail.tsx:2062',
             'frontend/src/components/SalesOrderDetail.tsx:2114',
-            'frontend/src/components/sales/SalesDeliveries.tsx:2655',
+            'frontend/src/components/sales/SalesDeliveries.tsx:2697',
             'frontend/src/pages/PosPage.tsx:323',
             'frontend/src/pages/PosPage.tsx:483',
             'frontend/src/pages/PosPage.tsx:510',

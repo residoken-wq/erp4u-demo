@@ -5,7 +5,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-003",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SYSTEM', action: 'create' }],
         audience: ["Người quản trị cấu hình doanh nghiệp"],
@@ -59,7 +59,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-004",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ["Người dùng mới đã đăng nhập"],
@@ -116,7 +116,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-005",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }],
         audience: ["Người quản trị người dùng"],
@@ -181,7 +181,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-006",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ["Người quản lý danh mục sản phẩm"],
@@ -235,7 +235,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-007",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ["Người nhập dữ liệu sản phẩm"],
@@ -305,7 +305,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-008",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
         audience: ["Nhân viên bán hàng"],
@@ -365,7 +365,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
     {
         id: "GS-009",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ["Người quản lý sản phẩm"],
@@ -511,7 +511,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             "src/system/system.controller.ts:39",
             "src/system/system.service.ts:145",
         ],
-        status: "review",
+        status: "approved",
         deepLink: { label: "Mở Trung tâm trợ giúp", path: "/help" },
         related: ["GS-001","GS-003","INV-022","ADM-005"],
         steps: [
