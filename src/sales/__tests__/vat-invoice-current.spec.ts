@@ -29,6 +29,16 @@ describe('EasyInvoice draft totals', () => {
         request.mockReset().mockReturnValue(of({ data: { Status: 2, Data: { Ikey: 'TEST-SO-01' } } }));
     });
 
+    it('rejects a deletion response without EasyInvoice confirmation', async () => {
+        request.mockReturnValue(of({ data: { Status: 0, Message: 'Test deletion declined' } }));
+
+        await expect(service.removeDraftInvoice('TEST-DRAFT')).rejects.toThrow('Test deletion declined');
+        expect(request).toHaveBeenCalledWith(expect.objectContaining({
+            url: 'https://example.com/api/business/removeUnsignedInvoice',
+            timeout: 15_000,
+        }));
+    });
+
     it.each([
         { vatRate: 8, orderVat: 720, orderTotal: 10220, invoiceVat: 800, invoiceTotal: 10800 },
         { vatRate: 10, orderVat: 900, orderTotal: 10400, invoiceVat: 1000, invoiceTotal: 11000 },
@@ -174,15 +184,25 @@ describe('Sales VAT invoice lifecycle', () => {
         });
     });
 
-    it('logs an EasyInvoice deletion error but still removes the draft from JSONB and reports success', async () => {
+    it('logs an EasyInvoice deletion error and reports a bad gateway error', async () => {
         order.vat_invoice_data = [draft];
         removeDraftInvoice.mockRejectedValue(new Error('Test provider error'));
 
         await expect(controller.deleteDraftVatInvoice(1, draft.ikey))
-            .resolves.toMatchObject({ success: true, data: [] });
+            .rejects.toMatchObject({ status: 502 });
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('Test provider error'));
-        expect(update).toHaveBeenCalledWith(1, { vat_invoice_data: [], vat_invoice_link: '' });
+        expect(update).not.toHaveBeenCalled();
     });
 
-    it.skip('BUG: retain the draft and report an unconfirmed deletion when EasyInvoice fails', () => {});
+    it('retains the draft and reports an unconfirmed deletion when EasyInvoice times out', async () => {
+        order.vat_invoice_data.push(draft);
+        removeDraftInvoice.mockRejectedValue(new Error('Test provider timeout'));
+
+        await expect(controller.deleteDraftVatInvoice(1, draft.ikey)).rejects.toMatchObject({
+            status: 502,
+            message: 'Chưa xoá được nháp bên EasyInvoice, vui lòng thử lại hoặc đồng bộ trạng thái',
+        });
+        expect(order.vat_invoice_data).toEqual([signed, draft]);
+        expect(update).not.toHaveBeenCalled();
+    });
 });
