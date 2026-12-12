@@ -80,6 +80,7 @@ const StocktakePage = React.lazy(() => import('./pages/inventory/StocktakePage')
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
 const DeliveriesManagementPage = React.lazy(() => import('./pages/DeliveriesManagementPage'));
 const FinancePage = React.lazy(() => import('./pages/FinancePage'));
+const PayrollPaymentsTab = React.lazy(() => import('./components/finance/PayrollPaymentsTab'));
 const TasksPage = React.lazy(() => import('./pages/TasksPage'));
 const PurchasingPage = React.lazy(() => import('./pages/PurchasingPage'));
 const SalesPage = React.lazy(() => import('./pages/SalesPage'));
@@ -220,6 +221,7 @@ const AppShell: React.FC<AppShellProps> = ({
         return hasPermission(currentUser, moduleCode, 'view');
     };
 
+    const canPayPayroll = hasPermission(currentUser, 'FINANCE', 'create') && isEnabled(PackageKey.HR);
     const canImport = allowedImportTypes(module => hasPermission(currentUser, module, 'create')).length > 0;
     const menuItems = useMemo(() => {
         const items: MenuItem[] = [];
@@ -378,7 +380,7 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 7. Tài chính
-        if (hasPerm('FINANCE') && isRouteEnabled('/finance')) {
+        if ((hasPerm('FINANCE') || canPayPayroll) && isRouteEnabled('/finance')) {
             items.push(getItem(<Link to="/finance">Tài chính (Thu/Chi)</Link>, 'finance', <BankOutlined />));
         }
 
@@ -646,8 +648,10 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     </>
                                                 )}
 
-                                                {hasPerm('FINANCE') && (
-                                                    <Route path="/finance" element={renderRoute('/finance', <FinancePage />)} />
+                                                {(hasPerm('FINANCE') || canPayPayroll) && (
+                                                    <Route path="/finance" element={renderRoute('/finance',
+                                                        hasPerm('FINANCE') ? <FinancePage /> : <PayrollPaymentsTab />,
+                                                    )} />
                                                 )}
 
                                                 <Route path="/workspace" element={renderRoute('/workspace', <WorkSpacePage />)} />

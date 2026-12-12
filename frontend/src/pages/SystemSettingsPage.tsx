@@ -15,6 +15,7 @@ import {
     SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined, WarningOutlined, CalculatorOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MB } from '../utils/uploadLimits';
 import { getVietQRBankCode } from '../utils/vietqr';
 import ReactQuill from 'react-quill';
 import { API_URL } from '../config';
@@ -611,8 +612,8 @@ const PrintBrandingTab: React.FC = () => {
             message.error('Vui lòng chỉ tải lên file hình ảnh (PNG, JPG, WEBP, SVG)!');
             return;
         }
-        if (file.size > 5 * 1024 * 1024) {
-            message.error('Kích thước file ảnh không được vượt quá 5MB!');
+        if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
+            message.error(`Kích thước tệp ảnh không được vượt quá ${IMAGE_UPLOAD_MAX_MB} MB!`);
             return;
         }
 
