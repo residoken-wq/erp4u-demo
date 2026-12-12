@@ -985,7 +985,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(bal.can_cancel_after_reversal).toBe(false);
 
       // Flag mặc định false -> huỷ PO bình thường
-      const cancelled = await purchasingService.updatePO(200, { status: POStatus.CANCELLED });
+      const cancelled = await purchasingService.transitionPO(200, POStatus.CANCELLED);
       expect(cancelled.status).toBe(POStatus.CANCELLED);
     });
 
@@ -993,7 +993,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       configValues['PO_CANCEL_REQUIRE_REVERSAL'] = 'true';
 
       await expect(
-        purchasingService.updatePO(200, { status: POStatus.CANCELLED }),
+        purchasingService.transitionPO(200, POStatus.CANCELLED),
       ).rejects.toThrow(/chưa đảo hết chứng từ/);
       await expect(purchasingService.remove(200)).rejects.toThrow(/chưa đảo hết chứng từ/);
 
@@ -1052,7 +1052,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(balDone.can_cancel_after_reversal).toBe(true);
       expect(balDone.blocking_reasons).toEqual([]);
 
-      const cancelled = await purchasingService.updatePO(200, { status: POStatus.CANCELLED });
+      const cancelled = await purchasingService.transitionPO(200, POStatus.CANCELLED);
       expect(cancelled.status).toBe(POStatus.CANCELLED);
     });
   });

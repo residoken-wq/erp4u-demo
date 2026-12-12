@@ -340,7 +340,6 @@ const FinancePage: React.FC = () => {
     const handleOpenAccounting = (record: any) => {
         setAccountingTrans(record);
         formAccounting.setFieldsValue({
-            is_accounting: record.is_accounting || true, // Default checked
             accounting_invoice_code: record.accounting_invoice_code,
             accounting_note: record.accounting_note
         });
@@ -349,7 +348,7 @@ const FinancePage: React.FC = () => {
 
     const handleSaveAccounting = async (values: any) => {
         try {
-            await api.put(`/finance/transactions/${accountingTrans.id}`, values);
+            await api.post(`/finance/transactions/${accountingTrans.id}/account`, values);
             message.success('Đã hạch toán');
             setIsAccountingModalOpen(false);
             fetchData(); // Refresh list
@@ -576,7 +575,7 @@ const FinancePage: React.FC = () => {
             title: 'Hạch Toán', align: 'center' as const, width: 95,
             render: (_: any, r: any) => r.is_accounting
                 ? <Tag color="purple" icon={<FileTextOutlined />}>Đã HT</Tag>
-                : <Button size="small" icon={<FileTextOutlined />} onClick={() => handleOpenAccounting(r)}>Hạch toán</Button>
+                : <Button size="small" disabled={r.status !== 'COMPLETED'} icon={<FileTextOutlined />} onClick={() => handleOpenAccounting(r)}>Hạch toán</Button>
         },
         {
             title: 'Thao tác', key: 'act', width: 125, align: 'center' as const,
@@ -1597,12 +1596,6 @@ const FinancePage: React.FC = () => {
 
             <Modal title="Hạch Toán Giao Dịch" open={isAccountingModalOpen} onCancel={() => setIsAccountingModalOpen(false)} footer={null}>
                 <Form form={formAccounting} layout="vertical" onFinish={handleSaveAccounting}>
-                    <Form.Item name="is_accounting" valuePropName="checked" wrapperCol={{ span: 24 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, border: '1px solid #d9d9d9', borderRadius: 4, background: '#f6ffed' }}>
-                            <input type="checkbox" id="acc_chk" defaultChecked style={{ width: 20, height: 20 }} onChange={e => formAccounting.setFieldValue('is_accounting', e.target.checked)} />
-                            <label htmlFor="acc_chk" style={{ fontWeight: 600, fontSize: 16 }}>Xác nhận Hạch toán vào BCTC</label>
-                        </div>
-                    </Form.Item>
                     <Form.Item name="accounting_invoice_code" label="Số Hóa Đơn VAT / Chứng Từ" rules={[{ required: true, message: 'Nhập số hóa đơn' }]}><Input placeholder="VD: 0012345" /></Form.Item>
                     <Form.Item name="accounting_note" label="Ghi chú hạch toán"><Input.TextArea rows={3} /></Form.Item>
                     <Button type="primary" htmlType="submit" block size="large">Lưu Hạch Toán</Button>

@@ -218,7 +218,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       await expect(service.updatePO(404, { note: 'Updated' })).rejects.toThrow(NotFoundException);
     });
 
-    it('updates PO status to ORDERED, recalculates item subtotals & parent PO total, and syncs planning', async () => {
+    it('updates PO items and totals before ordering through the status action', async () => {
       const po = {
         id: 30,
         po_code: 'PO-30',
@@ -235,16 +235,18 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       };
       mockPoRepo.findOne
         .mockResolvedValueOnce(po)
-        .mockResolvedValueOnce(parentPo);
+        .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce(parentPo)
+        .mockResolvedValueOnce(po);
 
       const saved = await service.updatePO(30, {
-        status: POStatus.ORDERED,
         note: 'Đã đặt hàng NCC Test 01',
         vat_rate: 8,
         items: [{ id: 301, quantity: 12, unit_price: 20000 }],
       });
 
-      expect(saved.status).toBe(POStatus.ORDERED);
+      expect(saved.status).toBe(POStatus.CONFIRMED);
+      await expect(service.transitionPO(30, POStatus.ORDERED)).resolves.toMatchObject({ status: POStatus.ORDERED });
       expect(saved.total_amount).toBe(259200);
       expect(saved.vat_rate).toBe(8);
       expect(parentPo.total_amount).toBe(319200);

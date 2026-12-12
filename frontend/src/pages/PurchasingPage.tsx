@@ -154,7 +154,7 @@ const PurchasingPage: React.FC = () => {
     const handleStatusChange = async (id: number, status: string) => {
         if (!canUpdate) return;
         try {
-            await api.put(`/purchasing/${id}`, { status });
+            await api.post(`/purchasing/${id}/status`, { status });
             message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
             fetchData();
             fetchRequirements();
@@ -841,7 +841,6 @@ const PurchasingPage: React.FC = () => {
                 supplier_id: currentPO.supplier?.id, // Include Supplier ID
                 project_id: currentPO.project_id, // Include project
                 task_id: currentPO.task_id, // Include task
-                status: currentPO.status,
                 note: currentPO.note,
                 vat_rate: currentPO.vat_rate
             });
@@ -1299,16 +1298,17 @@ const PurchasingPage: React.FC = () => {
                         <Select
                             style={{ width: 150 }}
                             value={currentPO?.status || 'DRAFT'}
-                            onChange={(v) => setCurrentPO({ ...currentPO, status: v })}
+                            disabled={!canUpdate}
+                            onChange={(status) => handleStatusChange(currentPO.id, status)}
                             options={[
-                                { value: 'DRAFT', label: 'Nháp' },
-                                { value: 'SENT', label: 'Đã gửi NCC' },
-                                { value: 'CONFIRMED', label: 'NCC xác nhận' },
-                                { value: 'ORDERED', label: 'Đã đặt hàng' },
-                                { value: 'PARTIAL_DELIVERED', label: <><ClockCircleOutlined /> Giao 1 phần</> },
-                                { value: 'DELIVERED', label: <><CheckCircleOutlined /> Đã giao đủ</> },
-                                { value: 'COMPLETED', label: <><DollarOutlined /> Đã thanh toán</> },
-                                { value: 'CANCELLED', label: <><CloseCircleOutlined /> Đã hủy</> },
+                                { value: 'DRAFT', disabled: true, label: 'Nháp' },
+                                { value: 'SENT', disabled: currentPO?.status !== 'DRAFT', label: 'Đã gửi NCC' },
+                                { value: 'CONFIRMED', disabled: !['DRAFT', 'SENT'].includes(currentPO?.status), label: 'NCC xác nhận' },
+                                { value: 'ORDERED', disabled: currentPO?.status !== 'CONFIRMED', label: 'Đã đặt hàng' },
+                                { value: 'PARTIAL_DELIVERED', disabled: true, label: <><ClockCircleOutlined /> Giao 1 phần</> },
+                                { value: 'DELIVERED', disabled: currentPO?.type !== 'OUTSOURCING' || !['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO.status), label: <><CheckCircleOutlined /> Đã giao đủ</> },
+                                { value: 'COMPLETED', disabled: currentPO?.status !== 'DELIVERED' || Number(currentPO?.paid_amount || 0) < Number(currentPO?.total_amount || 0), label: <><DollarOutlined /> Đã thanh toán</> },
+                                { value: 'CANCELLED', disabled: !['DRAFT', 'SENT', 'CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO?.status), label: <><CloseCircleOutlined /> Đã hủy</> },
                             ]}
                         />
                     </Descriptions.Item>
@@ -1820,7 +1820,7 @@ const PurchasingPage: React.FC = () => {
                                                 </Tooltip>
                                             );
                                         })()}
-                                        {canUpdate && currentPO?.status !== 'DELIVERED' && (
+                                        {canUpdate && currentPO?.type === 'OUTSOURCING' && ['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO.status) && (
                                             <Popconfirm title="Xác nhận đã giao đủ hàng?" onConfirm={() => handleStatusChange(currentPO.id, 'DELIVERED')}>
                                                 <Button type="primary" style={{ background: '#52c41a', borderColor: '#52c41a' }} size="small" icon={<CheckCircleOutlined />}>Đã giao đủ</Button>
                                             </Popconfirm>

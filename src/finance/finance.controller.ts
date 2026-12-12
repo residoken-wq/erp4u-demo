@@ -47,11 +47,18 @@ export class FinanceController {
   @Perm('FINANCE', 'delete') @Delete('transactions/:id') @RequirePermission('FINANCE', 'can_delete') deleteTransaction(@Param('id') id: number) { return this.s.deleteTransaction(id); }
 
   @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
+  @Post('transactions/:id/account')
+  accountTransaction(@Param('id') id: string, @Body() body: Parameters<FinanceService['accountTransaction']>[1]) {
+    return this.s.accountTransaction(Number(id), body);
+  }
+
+  @Perm('FINANCE', 'update')
   @Put('transactions/:id/approve')
   @RequirePermission('FINANCE', 'can_update')
   approveTransaction(
     @Param('id') id: string,
-    @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number },
+    @Body() body: Parameters<FinanceService['approveTransaction']>[1],
   ) {
     return this.s.approveTransaction(Number(id), body);
   }

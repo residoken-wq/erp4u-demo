@@ -188,7 +188,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         : [{ id: 92, status: GoodsIssueStatus.CONFIRMED }]);
       mockTxRepo.find.mockResolvedValue([{ id: 50, reference_code: 'PO-15' }]);
 
-      const saved = await service.updatePO(15, { status: POStatus.CANCELLED });
+      const saved = await service.transitionPO(15, POStatus.CANCELLED);
 
       expect(saved.status).toBe(POStatus.CANCELLED);
       expect(mockGrRepo.update).toHaveBeenCalledWith(

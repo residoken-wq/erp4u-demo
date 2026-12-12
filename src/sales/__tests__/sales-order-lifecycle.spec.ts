@@ -150,7 +150,7 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       });
       mockDeliveryRepo.findOne.mockResolvedValue({ status: 'SHIPPED' });
 
-      await expect(service.update(20, { status: 'CANCELLED', cancel_reason: 'Demo' })).rejects.toThrow(
+      await expect(service.cancelOrder(20, 'Demo')).rejects.toThrow(
         'Đơn đã xuất kho một phần, cần lập phiếu trả hàng/hoàn kho trước khi huỷ',
       );
       expect(mockOrderRepo.save).not.toHaveBeenCalled();
@@ -166,13 +166,13 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       mockDeliveryRepo.findOne.mockResolvedValue(null);
       mockTransRepo.findOne.mockResolvedValue({ id: 1 });
 
-      await expect(service.update(20, { status: 'CANCELLED', cancel_reason: 'Demo' })).resolves.toMatchObject({
+      await expect(service.cancelOrder(20, 'Demo')).resolves.toMatchObject({
         status: SalesOrderStatus.CANCELLED, cancel_reason: 'Demo', vat_invoice_data: [invoice],
       });
       expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
     });
 
-    it('removes VAT drafts on cancellation via generic update when reversal guard is disabled', async () => {
+    it('removes VAT drafts on cancellation when reversal guard is disabled', async () => {
       mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       mockOrderRepo.findOne.mockResolvedValue({
         id: 20, status: SalesOrderStatus.SO_PENDING, order_code: 'SO-DEMO',
@@ -180,16 +180,16 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         vat_invoice_link: 'demo',
       });
 
-      await expect(service.update(20, { status: 'CANCELLED', cancel_reason: 'Demo' })).resolves.toMatchObject({
+      await expect(service.cancelOrder(20, 'Demo')).resolves.toMatchObject({
         status: 'CANCELLED', cancel_reason: 'Demo', vat_invoice_data: [], vat_invoice_link: '',
       });
       expect(mockInvoiceService.removeDraftInvoice).toHaveBeenCalledWith('draft', 'demo', 'demo');
     });
 
-    it('saves a quotation as SO_PENDING through the form update', async () => {
+    it('keeps quotation status during a general update', async () => {
       mockOrderRepo.findOne.mockResolvedValue({ id: 20, status: SalesOrderStatus.QUOTATION, items: [] });
-      await expect(service.update(20, { status: SalesOrderStatus.SO_PENDING, note: 'Demo' })).resolves.toMatchObject({
-        status: SalesOrderStatus.SO_PENDING, note: 'Demo',
+      await expect(service.update(20, { status: SalesOrderStatus.QUOTATION, note: 'Demo' })).resolves.toMatchObject({
+        status: SalesOrderStatus.QUOTATION, note: 'Demo',
       });
     });
 

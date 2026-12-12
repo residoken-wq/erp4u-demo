@@ -2581,7 +2581,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 onClick: async () => {
                                     if (!canUpdateSales || editBlockReason) return;
                                     try {
-                                        await api.put(`/sales/delivery/${r.id}`, { status: 'PENDING_EXPORT' });
+                                        await api.post(`/sales/delivery/${r.id}/approve`);
                                         message.success('Đã chuyển thành phiếu chính thức');
                                         fetchHistory();
                                     } catch (e: any) {

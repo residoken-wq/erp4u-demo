@@ -2314,6 +2314,9 @@ export class InventoryService {
 
     const gi = await giRepo.findOne({ where: { id }, relations: ['items'] });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+    if (data.status !== undefined && data.status !== gi.status) {
+      throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái phiếu xuất kho.');
+    }
 
     // Kiểm tra trạng thái cha hiện tại trước khi sửa
     await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id, manager);
