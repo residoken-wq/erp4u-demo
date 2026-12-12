@@ -65,6 +65,26 @@ const PfoStatus = {
 import * as dayjs from 'dayjs';
 
 import { SystemService } from '../system/system.service';
+import {
+  calculatePurchaseAmountByVatBasis,
+  getPurchaseVatBasis,
+} from '../purchasing/purchase-vat-basis.util';
+import {
+  getNegativeStockOverride,
+  InventoryPolicyService,
+  readAllowNegativeStock,
+  runWithNegativeStockOverride,
+} from './inventory-policy.service';
+import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
+import { SupplierMaterial } from '../suppliers/supplier-material.entity';
+import { CostFormulasService } from './cost-formula/cost-formulas.service';
+import {
+  allocateShippingFee,
+  computeGoodStockBefore,
+  EvaluatedItemCostResult,
+  evaluateVersionForItem,
+  recordCostOnStockHistory,
+} from './cost-formula/cost-formula-apply.helper';
 
 class GoodsIssueContextChanged extends Error {}
 
@@ -105,7 +125,24 @@ export class InventoryService {
     @Optional() @InjectRepository(PurchaseReturnItem) private purchaseReturnItemRepo?: Repository<PurchaseReturnItem>,
     @Optional() private systemService?: SystemService,
     @Optional() private warehousesService?: WarehousesService,
+    @Optional() private inventoryPolicyService?: InventoryPolicyService,
+    @Optional() private costFormulasService?: CostFormulasService,
   ) { }
+
+  runWithNegativeStockPolicy<T>(allowNegative: boolean, fn: () => Promise<T>): Promise<T> {
+    return runWithNegativeStockOverride(allowNegative, fn);
+  }
+
+  private async isNegativeStockAllowed(): Promise<boolean> {
+    const override = getNegativeStockOverride();
+    if (override !== undefined) {
+      return override;
+    }
+    if (this.inventoryPolicyService && typeof this.inventoryPolicyService.allowNegativeStock === 'function') {
+      return this.inventoryPolicyService.allowNegativeStock();
+    }
+    return readAllowNegativeStock(this.systemService);
+  }
 
   // --- SHIPPING CARRIER MANAGEMENT ---
   async getAllShippingCarriers() {
@@ -312,6 +349,12 @@ export class InventoryService {
   ) {
     warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
+    const numericQty = Number(quantity);
+    // Số âm làm EXPORT thành tăng tồn (và ngược lại) nên luôn chặn. Số 0 vẫn cho qua như cũ vì nhiều luồng
+    // nội bộ (nhập theo PO, xuất NVL, phiếu đầu kỳ) có thể có dòng 0; chỗ người dùng nhập đã chặn <= 0 riêng.
+    if (!Number.isFinite(numericQty) || numericQty < 0) {
+      throw new BadRequestException('Số lượng không được âm');
+    }
 
     // C5: Mọi ghi tồn đều đi trong transaction và khoá theo thứ tự chuẩn (Warehouse -> Master -> InventoryStock)
     if (!manager && typeof this.stockRepo?.manager?.transaction === 'function') {
@@ -395,11 +438,21 @@ export class InventoryService {
     }
 
     // 3. Tính toán
-    const change = type === 'EXPORT' ? -Number(quantity) : Number(quantity);
-    stockRecord.quantity = Number(stockRecord.quantity) + change;
+    const currentQty = Number(stockRecord.quantity);
+    const change = type === 'EXPORT' ? -numericQty : numericQty;
+    const nextQty = currentQty + change;
 
-    // Nếu xuất quá tồn kho (tùy nghiệp vụ, ở đây cho phép âm hoặc chặn)
-    // if (stockRecord.quantity < 0) throw new BadRequestException('Không đủ tồn kho để xuất');
+    // Kiểm tra tồn âm trong transaction sau khi khoá dòng tồn (mặc định chặn trừ khi cờ ALLOW_NEGATIVE_STOCK bật)
+    if (type === 'EXPORT' && nextQty < 0) {
+      const allowNegative = await this.isNegativeStockAllowed();
+      if (!allowNegative) {
+        throw new BadRequestException(
+          `Không đủ tồn kho để xuất ${itemCode} tại kho ${warehouse} (tồn hiện có: ${currentQty}, cần xuất: ${numericQty})`,
+        );
+      }
+    }
+
+    stockRecord.quantity = nextQty;
 
     await stockRepo.save(stockRecord);
 
@@ -419,7 +472,7 @@ export class InventoryService {
     // 5. Ghi Log
     const history = historyRepo.create({
       type, item_type: itemType, item_id: itemId, item_code: itemCode,
-      quantity: quantity,
+      quantity: numericQty,
       balance_after: stockRecord.quantity, // Balance của riêng kho này
       warehouse: warehouse, // Ghi nhận kho
       reference_code: refCode || 'MANUAL',
@@ -526,6 +579,10 @@ export class InventoryService {
   ) {
     if (!fromWh || !toWh) throw new BadRequestException('Vui lòng chọn đủ 2 kho');
     if (fromWh === toWh) throw new BadRequestException('Kho đi và kho đến phải khác nhau');
+    const numericQty = Number(quantity);
+    if (!Number.isFinite(numericQty) || numericQty <= 0) {
+      throw new BadRequestException('Số lượng chuyển kho phải lớn hơn 0');
+    }
 
     const runTransfer = async (manager?: EntityManager) => {
       if (manager) {
@@ -544,10 +601,10 @@ export class InventoryService {
       }
 
       // Xuất kho nguồn
-      await this.adjustStock('EXPORT', itemType, itemId, quantity, `TRANSFER_OUT`, `Chuyển tới ${toWh}: ${note}`, fromWh, updated_by, manager);
+      await this.adjustStock('EXPORT', itemType, itemId, numericQty, `TRANSFER_OUT`, `Chuyển tới ${toWh}: ${note}`, fromWh, updated_by, manager);
 
       // Nhập kho đích
-      await this.adjustStock('IMPORT', itemType, itemId, quantity, `TRANSFER_IN`, `Nhận từ ${fromWh}: ${note}`, toWh, updated_by, manager);
+      await this.adjustStock('IMPORT', itemType, itemId, numericQty, `TRANSFER_IN`, `Nhận từ ${fromWh}: ${note}`, toWh, updated_by, manager);
 
       return { message: 'Chuyển kho thành công' };
     };
@@ -915,6 +972,9 @@ export class InventoryService {
     const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
     const poItemRepo = manager ? manager.getRepository(PurchaseOrderItem) : this.poItemRepo;
     const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
+    const materialRepo = manager ? manager.getRepository(Material) : this.materialRepo;
+    const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
+    const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
     const supplierRepo = manager ? manager.getRepository(Supplier) : this.supplierRepo;
 
     if (manager) {
@@ -1024,10 +1084,111 @@ export class InventoryService {
 
     // 1. Loop items and import to stock
     let totalValue = 0;
+    const formulaAtTime = new Date();
+    const poItemByReceiptItem = new Map<GoodsReceiptItem, PurchaseOrderItem | null>();
 
     for (const item of sortedItems) {
+      let poItem: PurchaseOrderItem | null = null;
+      if (receipt.po_id && item.po_item_id) {
+        poItem =
+          (receipt.purchase_order?.items || []).find((pi) => pi.id === item.po_item_id) ??
+          (await poItemRepo.findOne({ where: { id: item.po_item_id } })) ??
+          null;
+      }
+      poItemByReceiptItem.set(item, poItem);
+    }
+
+    const allocatedShipping = this.costFormulasService
+      ? allocateShippingFee(
+          Number(receipt.shipping_fee || 0),
+          sortedItems.map((it) => {
+            const poIt = poItemByReceiptItem.get(it);
+            const unitPrice = poIt
+              ? Number(poIt.unit_price || 0)
+              : Number(it.return_snapshot?.unit_price || 0);
+            const qty = Number(it.quantity || 0);
+            return { value: qty * unitPrice, quantity: qty };
+          }),
+        )
+      : [];
+
+    for (let idx = 0; idx < sortedItems.length; idx += 1) {
+      const item = sortedItems[idx];
+      const poItem = poItemByReceiptItem.get(item) ?? null;
+
       if (item.material_id) {
-        await this.adjustStock(
+        let evaluatedCost: EvaluatedItemCostResult | null = null;
+        if (this.costFormulasService) {
+          const material = await materialRepo.findOne({ where: { id: item.material_id } });
+          if (material) {
+            const categoryId = await this.costFormulasService.resolveCategoryIdForItem(material as any, manager);
+            const version = await this.costFormulasService.resolveEffectiveVersion(
+              'MATERIAL_PURCHASE',
+              categoryId,
+              formulaAtTime,
+              manager,
+            );
+            if (version) {
+              const { rawStockBefore, stockBefore } = await computeGoodStockBefore(
+                stockRepo,
+                'MATERIAL',
+                item.material_id,
+              );
+              let preferredSupplierPrice = 0;
+              if (manager && typeof manager.getRepository === 'function') {
+                try {
+                  const smRepo = manager.getRepository(SupplierMaterial);
+                  if (smRepo && typeof smRepo.findOne === 'function') {
+                    const pref = await smRepo.findOne({
+                      where: { material_id: item.material_id, is_preferred: true },
+                      order: { updated_at: 'DESC' },
+                    });
+                    if (pref) preferredSupplierPrice = Number(pref.price || 0);
+                  }
+                } catch {
+                  preferredSupplierPrice = 0;
+                }
+              }
+              const unitPrice = poItem
+                ? Number(poItem.unit_price || 0)
+                : Number(item.return_snapshot?.unit_price || 0);
+              const receiptQty = Number(item.quantity || 0);
+              const currentCost =
+                Number(material.cost_price) || Number(material.cost_per_unit) || 0;
+              const conversionFactor =
+                Number(material.conversion_factor) > 0 ? Number(material.conversion_factor) : 1;
+              const vatRate = Number(
+                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
+              );
+              const shippingFeeTotal = Number(receipt.shipping_fee || 0);
+              const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const unitCost =
+                unitPrice / conversionFactor +
+                (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
+
+              evaluatedCost = evaluateVersionForItem({
+                version,
+                scope: 'MATERIAL_PURCHASE',
+                itemCode: material.code || `NPL#${item.material_id}`,
+                vars: {
+                  unit_price: unitPrice,
+                  receipt_qty: receiptQty,
+                  stock_before: stockBefore,
+                  current_cost: currentCost,
+                  shipping_fee_total: shippingFeeTotal,
+                  shipping_fee_allocated: shippingFeeAllocated,
+                  vat_rate: vatRate,
+                  conversion_factor: conversionFactor,
+                  preferred_supplier_price: preferredSupplierPrice,
+                },
+                rawStockBefore,
+                unitCost,
+              });
+            }
+          }
+        }
+
+        const history = await this.adjustStock(
           'IMPORT',
           'MATERIAL',
           item.material_id,
@@ -1038,13 +1199,94 @@ export class InventoryService {
           updated_by,
           manager,
         );
+        if (evaluatedCost) {
+          await materialRepo.update(item.material_id, { cost_price: evaluatedCost.costAfter });
+          await recordCostOnStockHistory(historyRepo, history, evaluatedCost);
+        }
       } else if (item.product_id) {
         let targetWarehouse = warehouseCode === 'KHO_NPL' ? 'KHO_TP' : warehouseCode;
         if (receipt.purchase_order?.type === 'OUTSOURCING' && !item.po_item_id) {
           targetWarehouse = 'KHO_BTP';
         }
 
-        await this.adjustStock(
+        let evaluatedCost: EvaluatedItemCostResult | null = null;
+        let product: Product | null = null;
+        if (
+          this.costFormulasService &&
+          receipt.purchase_order?.type === POType.OUTSOURCING
+        ) {
+          product = await productRepo.findOne({ where: { id: item.product_id } });
+          if (product) {
+            const categoryId = await this.costFormulasService.resolveCategoryIdForItem(product, manager);
+            const version = await this.costFormulasService.resolveEffectiveVersion(
+              'PRODUCT_OUTSOURCING',
+              categoryId,
+              formulaAtTime,
+              manager,
+            );
+            if (version) {
+              const { rawStockBefore, stockBefore } = await computeGoodStockBefore(
+                stockRepo,
+                'PRODUCT',
+                item.product_id,
+              );
+              let bomCost = 0;
+              let routingCost = 0;
+              let logisticsCost = 0;
+              let btpCost = 0;
+              if (
+                product.sku &&
+                typeof this.productsService?.calculateCostPrice === 'function'
+              ) {
+                try {
+                  const calc = await this.productsService.calculateCostPrice(product.sku, false);
+                  bomCost = Number(calc?.breakdowns?.boms ?? 0);
+                  routingCost = Number(calc?.breakdowns?.routings ?? 0);
+                  logisticsCost = Number(calc?.breakdowns?.logistics ?? 0);
+                  btpCost = Number(calc?.breakdowns?.btp ?? calc?.breakdowns?.components ?? 0);
+                } catch {
+                  // Fallback to 0 when product cost breakdown is unavailable
+                }
+              }
+              const unitPrice = poItem
+                ? Number(poItem.unit_price || 0)
+                : Number(item.return_snapshot?.unit_price || 0);
+              const receiptQty = Number(item.quantity || 0);
+              const currentCost = Number(product.cost_price || 0);
+              const vatRate = Number(
+                receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
+              );
+              const shippingFeeTotal = Number(receipt.shipping_fee || 0);
+              const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const unitCost =
+                unitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
+
+              evaluatedCost = evaluateVersionForItem({
+                version,
+                scope: 'PRODUCT_OUTSOURCING',
+                itemCode: product.sku || `SP#${item.product_id}`,
+                vars: {
+                  unit_price: unitPrice,
+                  receipt_qty: receiptQty,
+                  stock_before: stockBefore,
+                  current_cost: currentCost,
+                  shipping_fee_total: shippingFeeTotal,
+                  shipping_fee_allocated: shippingFeeAllocated,
+                  vat_rate: vatRate,
+                  conversion_factor: 1,
+                  bom_cost: bomCost,
+                  routing_cost: routingCost,
+                  logistics_cost: logisticsCost,
+                  btp_cost: btpCost,
+                },
+                rawStockBefore,
+                unitCost,
+              });
+            }
+          }
+        }
+
+        const history = await this.adjustStock(
           'IMPORT',
           'PRODUCT',
           item.product_id,
@@ -1055,12 +1297,16 @@ export class InventoryService {
           updated_by,
           manager,
         );
+        if (evaluatedCost) {
+          await productRepo.update(item.product_id, { cost_price: evaluatedCost.costAfter });
+          await recordCostOnStockHistory(historyRepo, history, evaluatedCost);
+        }
 
         // [MỚI] Tự động trừ Tồn kho NPL của NCC dựa trên Định mức (BOM)
         if (receipt.purchase_order && receipt.purchase_order.supplier_id) {
-          const product = await productRepo.findOne({ where: { id: item.product_id } });
-          if (product) {
-            const boms = await this.productsService.getProductBOM(product.sku);
+          const prodForBom = product ?? (await productRepo.findOne({ where: { id: item.product_id } }));
+          if (prodForBom) {
+            const boms = await this.productsService.getProductBOM(prodForBom.sku);
             const sortedBoms = [...(boms || [])].sort(
               (a, b) => Number(a.material_id || 0) - Number(b.material_id || 0),
             );
@@ -1073,7 +1319,7 @@ export class InventoryService {
                   -qtyConsumed,
                   SupplierTransactionType.CONSUME_NPL,
                   receipt.code,
-                  `Khấu trừ NPL sản xuất ${product.sku} (SL: ${item.quantity})`,
+                  `Khấu trừ NPL sản xuất ${prodForBom.sku} (SL: ${item.quantity})`,
                   manager,
                 );
               }
@@ -1083,25 +1329,29 @@ export class InventoryService {
       }
 
       // Calculate Debt: Find PO Price & snapshot giá trả hàng
-      if (receipt.po_id && item.po_item_id) {
-        const poItem = await poItemRepo.findOne({ where: { id: item.po_item_id } });
-        if (poItem) {
-          item.return_snapshot = {
-            unit_price: Number(poItem.unit_price),
-            vat_rate: Number(receipt.purchase_order?.vat_rate || 0),
-            product_id: item.product_id || null,
-          };
-          if (typeof receiptItemRepo?.save === 'function') {
-            await receiptItemRepo.save(item);
-          }
-          totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
+      if (receipt.po_id && item.po_item_id && poItem) {
+        item.return_snapshot = {
+          unit_price: Number(poItem.unit_price),
+          vat_rate: Number(receipt.purchase_order?.vat_rate || 0),
+          product_id: item.product_id || null,
+        };
+        if (typeof receiptItemRepo?.save === 'function') {
+          await receiptItemRepo.save(item);
         }
+        totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
       }
     }
 
     // 2. Update Supplier Debt
-    // Cộng thêm phí vận chuyển vào công nợ
-    const totalDebt = totalValue + Number(receipt.shipping_fee || 0);
+    // Cộng thêm phí vận chuyển và VAT (nếu cấu hình POST_VAT) vào công nợ
+    const vatBasis = await getPurchaseVatBasis(this.systemService);
+    const vatRate = Number(receipt.purchase_order?.vat_rate || 0);
+    const { totalAmount: totalDebt } = calculatePurchaseAmountByVatBasis({
+      preVatGoodsAmount: totalValue,
+      vatRate,
+      shippingFee: Number(receipt.shipping_fee || 0),
+      vatBasis,
+    });
 
     if (receipt.purchase_order && receipt.purchase_order.supplier_id && totalDebt > 0) {
       const supplier = await supplierRepo.findOne({
@@ -1109,7 +1359,7 @@ export class InventoryService {
         ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
       });
       if (supplier) {
-        supplier.debt = Number(supplier.debt || 0) + totalDebt;
+        supplier.debt = Math.round(Number(supplier.debt || 0) + totalDebt);
         await supplierRepo.save(supplier);
       }
     }
@@ -1118,7 +1368,7 @@ export class InventoryService {
     if (receipt.po_id) {
       const po = await poRepo.findOne({ where: { id: receipt.po_id } });
       if (po) {
-        po.total_amount = Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0);
+        po.total_amount = Math.round(Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0));
         await poRepo.save(po);
       }
     }
@@ -1250,8 +1500,7 @@ export class InventoryService {
       const order = await lockFinanceRow(orders, { id: entry.order_id });
       if (!order) throw new BadRequestException('Đơn hàng không tồn tại');
       if (order.status === SalesOrderStatus.CANCELLED) {
-        const config = await this.systemService?.getValue('SALES_CANCEL_REQUIRE_REVERSAL');
-        if (['1', 'true'].includes(String(config).trim().toLowerCase())) {
+        if (await isSystemFlagEnabled(this.systemService, 'SALES_CANCEL_REQUIRE_REVERSAL', true)) {
           throw new BadRequestException('Đơn bán đã hủy');
         }
         throw new BadRequestException('Không thể xác nhận xuất kho: đơn hàng đã bị hủy (CANCELLED)');
@@ -2062,7 +2311,13 @@ export class InventoryService {
       for (const inputItem of body.items) {
         const matchedItem = gi.items.find(i => i.id === inputItem.id);
         if (matchedItem) {
-          if (inputItem.quantity !== undefined) matchedItem.quantity = inputItem.quantity;
+          if (inputItem.quantity !== undefined) {
+            const qty = Number(inputItem.quantity);
+            if (!Number.isFinite(qty) || qty <= 0) {
+              throw new BadRequestException('Số lượng xuất kho phải lớn hơn 0');
+            }
+            matchedItem.quantity = qty;
+          }
           if (inputItem.supplier_id !== undefined) matchedItem.supplier_id = inputItem.supplier_id;
           await giItemRepo.save(matchedItem);
         }
