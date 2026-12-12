@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
@@ -192,4 +193,14 @@ export async function lockRowsByIdInOrder<T extends { id: number } = any>(
     if (row) map.set(id, row as T);
   }
   return map;
+}
+
+export const COMBO_STOCK_ADJUST_ERROR =
+  'Sản phẩm COMBO không có tồn riêng — điều chỉnh tồn các sản phẩm thành phần';
+
+/** Chặn điều chỉnh thủ công hoặc kiểm kê trực tiếp trên sản phẩm COMBO. */
+export function assertNotComboProduct(product?: { product_type?: string | null } | null): void {
+  if (product?.product_type === 'COMBO') {
+    throw new BadRequestException(COMBO_STOCK_ADJUST_ERROR);
+  }
 }
