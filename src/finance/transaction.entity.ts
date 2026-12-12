@@ -4,6 +4,10 @@ import { CashAccount } from './entities/cash-account.entity';
 
 @Entity('transactions')
 @Index('IDX_transactions_cash_account_date', ['cash_account_id', 'date'])
+@Index('UQ_transactions_client_request_id', ['client_request_id'], {
+  unique: true,
+  where: '"client_request_id" IS NOT NULL',
+})
 @Index('IDX_transactions_status_date', ['status', 'date'])
 @Index('IDX_transactions_reference_code', ['reference_code'])
 export class Transaction {
@@ -105,4 +109,10 @@ export class Transaction {
   @Index('IDX_transactions_pos_shift_id')
   @Column({ type: 'int', nullable: true })
   pos_shift_id: number | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_id: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_fingerprint: string | null;
 }
