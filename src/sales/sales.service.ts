@@ -1,9 +1,10 @@
 import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { todayVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, Like, IsNull } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -31,6 +32,7 @@ import { User } from '../users/entities/user.entity';
 import { v4 as uuidv4 } from 'uuid';
 import { SalesOrderVersion } from './sales-order-version.entity';
 import { SystemService } from '../system/system.service';
+import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesTarget } from './sales-target.entity';
 import { Customer } from '../customers/customer.entity';
@@ -53,8 +55,16 @@ import {
     computeOrderReturnProgressStatus,
 } from './sales-return-source.service';
 import { SalesReturnService } from './sales-return.service';
+import { PosShift } from './pos-shifts/pos-shift.entity';
 
 export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
+export const POS_SHIFT_REQUIRED_KEY = 'POS_SHIFT_REQUIRED';
+export const POS_SHIFT_REQUIRE_SAME_DAY_KEY = 'POS_SHIFT_REQUIRE_SAME_DAY';
+export const POS_CLIENT_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function escapeSqlLikePattern(value: string): string {
+    return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
 // --- CHECKLIST TEMPLATES ---
 const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; sort: number }>> = {
     QUOTATION: [
@@ -138,6 +148,9 @@ export class SalesService {
         private readonly salesReturnSourceService?: SalesReturnSourceService,
         @Optional()
         private readonly salesReturnService?: SalesReturnService,
+        @Optional()
+        @InjectRepository(PosShift)
+        private readonly posShiftRepo?: Repository<PosShift>,
     ) { }
 
 
@@ -195,6 +208,42 @@ export class SalesService {
     }
 
     async createOrder(data: any) {
+        const saved = await this.createOrderCore(data);
+        await this.runPostCreateOrderEffects(saved, data);
+        return saved;
+    }
+
+    async createOrderFromPromotion(promotionId: number, orderData: any) {
+        const runInTx = async (manager?: EntityManager) => {
+            const promoRepo = manager ? manager.getRepository(Promotion) : this.promotionRepo;
+            const result = await promoRepo
+                .createQueryBuilder()
+                .update(Promotion)
+                .set({ used_count: () => 'used_count + 1' })
+                .where('id = :id', { id: promotionId })
+                .andWhere('(max_uses IS NULL OR used_count < max_uses)')
+                .execute();
+
+            if (!result.affected) {
+                throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
+            }
+
+            return this.createOrderCore(orderData, manager);
+        };
+
+        const saved = this.dataSource
+            ? await this.dataSource.transaction((manager) => runInTx(manager))
+            : await runInTx();
+
+        await this.runPostCreateOrderEffects(saved, orderData);
+        return saved;
+    }
+
+    private async createOrderCore(data: any, manager?: EntityManager) {
+        const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        const customerRepo = manager ? manager.getRepository(Customer) : this.customerRepo;
+        const itemManager = manager || this.orderRepo.manager;
+
         // --- AUTO GENERATE CODE IF NEEDED ---
         let orderCode = data.order_code;
         const isWebOrder = data.order_source === 'WEBSITE';
@@ -209,11 +258,16 @@ export class SalesService {
         if (data.customer_id === -1) {
             customerName = 'Sản Xuất Nội Bộ';
         } else if (!customerName && data.customer_id) {
-            const cust = await this.customerRepo.findOne({ where: { id: data.customer_id } });
+            const cust = await customerRepo.findOne({ where: { id: data.customer_id } });
             if (cust) customerName = cust.name;
         }
 
-        const order = this.orderRepo.create({
+        const vatRate = data.vat_rate !== undefined && data.vat_rate !== null ? Number(data.vat_rate) : 0;
+        const shippingFee = data.shipping_fee !== undefined && data.shipping_fee !== null ? Number(data.shipping_fee) : 0;
+        const discountRate = data.discount_rate !== undefined && data.discount_rate !== null ? Number(data.discount_rate) : 0;
+        const discountAmount = data.discount_amount !== undefined && data.discount_amount !== null ? Number(data.discount_amount) : 0;
+
+        const order = orderRepo.create({
             order_code: orderCode,
             customer: (data.customer_id && data.customer_id !== -1) ? { id: data.customer_id } : null,
             customer_name: customerName,
@@ -221,12 +275,12 @@ export class SalesService {
             delivery_date: data.delivery_date,
             status: data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING,
             uuid: uuidv4(),
-            vat_company_name: data.vat_company_name, vat_tax_code: data.vat_tax_code, vat_address: data.vat_address, vat_rate: Number(data.vat_rate) || 0,
+            vat_company_name: data.vat_company_name, vat_tax_code: data.vat_tax_code, vat_address: data.vat_address, vat_rate: vatRate,
             vat_invoice_link: data.vat_invoice_link, vat_email: data.vat_email,
             require_invoice: data.require_invoice !== undefined ? data.require_invoice : true,
-            shipping_address: data.shipping_address, receiver_name: data.receiver_name, receiver_phone: data.receiver_phone, shipping_carrier: data.shipping_carrier, shipping_fee: Number(data.shipping_fee) || 0,
-            discount_rate: Number(data.discount_rate) || 0,
-            discount_amount: Number(data.discount_amount) || 0,
+            shipping_address: data.shipping_address, receiver_name: data.receiver_name, receiver_phone: data.receiver_phone, shipping_carrier: data.shipping_carrier, shipping_fee: shippingFee,
+            discount_rate: discountRate,
+            discount_amount: discountAmount,
             deposit_percent: Number(data.deposit_percent) || 0,
             deposit_amount: Number(data.deposit_amount) || 0,
             payment_note: data.payment_note, terms_content: data.terms_content, note: data.note,
@@ -237,17 +291,16 @@ export class SalesService {
         });
 
         const validItems = (data.items || []).filter((i: any) => i.sku);
-        let itemsTotal = 0;
 
         const orderItems = await Promise.all(validItems.map(async (itemData: any) => {
-            const qty = Number(itemData.quantity) || 0;
-            const price = Number(itemData.unit_price || itemData.price) || 0;
+            const qty = Number(itemData.quantity);
+            const rawPrice = itemData.unit_price !== undefined ? itemData.unit_price : itemData.price;
+            const price = rawPrice === undefined || rawPrice === null ? 0 : Number(rawPrice);
             const sub = qty * price;
-            itemsTotal += sub;
 
             const product = await this.productsService.findOneBySku(itemData.sku);
 
-            return this.orderRepo.manager.create(SalesOrderItem, {
+            return itemManager.create(SalesOrderItem, {
                 sku: itemData.sku,
                 product: product,
                 quantity: qty,
@@ -279,8 +332,10 @@ export class SalesService {
         order.paid_amount = 0;
         order.payment_status = PaymentStatus.UNPAID;
 
-        const saved = await this.orderRepo.save(order);
+        return orderRepo.save(order);
+    }
 
+    private async runPostCreateOrderEffects(saved: SalesOrder, data: any) {
         // AUTO-INIT CHECKLIST
         await this.applyChecklistStage(saved.id, saved.status);
 
@@ -300,23 +355,157 @@ export class SalesService {
                 });
             }
         }
+    }
 
-        return saved;
+    private resolvePosTenantKey(): string | null {
+        try {
+            const ctx = TenantContext.current();
+            const tenantId = typeof ctx?.tenantId === 'string' ? ctx.tenantId.trim() : '';
+            const schema = typeof ctx?.schema === 'string' ? ctx.schema.trim() : '';
+            if (!tenantId && !schema) return null;
+            return `${tenantId}:${schema}`;
+        } catch {
+            return null;
+        }
+    }
+
+    private resolvePosUserKey(actor?: any): string {
+        const rawUserId = actor?.id ?? actor?.userId ?? actor?.sub ?? actor?.username;
+        if (rawUserId !== undefined && rawUserId !== null) {
+            const normalized = String(rawUserId).trim();
+            if (normalized !== '') return normalized;
+        }
+        return 'anonymous';
+    }
+
+    async isSystemFlagEnabled(key: string, defaultValue = false): Promise<boolean> {
+        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
+            return defaultValue;
+        }
+        try {
+            const raw = await this.systemService.getValue(key);
+            if (raw === null || raw === undefined) return defaultValue;
+            const normalized = String(raw).trim().toLowerCase();
+            if (!normalized) return defaultValue;
+            if (normalized === 'false' || normalized === '0' || normalized === 'no' || normalized === 'off') {
+                return false;
+            }
+            if (normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'on') {
+                return true;
+            }
+            return defaultValue;
+        } catch {
+            return defaultValue;
+        }
+    }
+
+    private normalizeShiftBusinessDate(value: string | Date | null | undefined): string {
+        if (value instanceof Date) {
+            return value.toISOString().slice(0, 10);
+        }
+        return String(value || '').trim().slice(0, 10);
+    }
+
+    /**
+     * Resolve and lock the cashier's OPEN POS shift BEFORE Warehouse -> Product -> InventoryStock locks.
+     * When POS_SHIFT_REQUIRED is disabled, returns the matching OPEN shift id if present, otherwise null.
+     */
+    private async resolvePosShiftForCheckoutInTx(
+        manager: EntityManager,
+        dto: PosCheckoutDto,
+        actor?: any,
+    ): Promise<number | null> {
+        const shiftRequired = await this.isSystemFlagEnabled(POS_SHIFT_REQUIRED_KEY, true);
+        const requireSameDay = await this.isSystemFlagEnabled(POS_SHIFT_REQUIRE_SAME_DAY_KEY, true);
+        const posShiftRepo = manager?.getRepository?.(PosShift) ?? this.posShiftRepo;
+        const actorId = Number(actor?.id ?? actor?.userId);
+        const hasValidActorId = Number.isInteger(actorId) && actorId > 0;
+        const hasRequestedShiftId = dto.pos_shift_id !== undefined && dto.pos_shift_id !== null;
+        const requestedShiftId = hasRequestedShiftId ? Number(dto.pos_shift_id) : null;
+
+        if (hasRequestedShiftId && (!Number.isInteger(requestedShiftId) || (requestedShiftId as number) <= 0)) {
+            if (shiftRequired) {
+                throw new BadRequestException('pos_shift_id không hợp lệ (phải là số nguyên dương)');
+            }
+            return null;
+        }
+
+        if (!hasValidActorId) {
+            if (shiftRequired) {
+                throw new BadRequestException('Chưa mở ca thu ngân. Không xác định được thu ngân thực hiện thanh toán POS');
+            }
+            return null;
+        }
+
+        if (!posShiftRepo || typeof posShiftRepo.findOne !== 'function') {
+            if (shiftRequired) {
+                throw new BadRequestException('Chưa mở ca thu ngân. Không thể kiểm tra thông tin ca thu ngân');
+            }
+            return null;
+        }
+
+        const shift = requestedShiftId !== null
+            ? await posShiftRepo.findOne({
+                where: { id: requestedShiftId },
+                lock: { mode: 'pessimistic_write' },
+            })
+            : await posShiftRepo.findOne({
+                where: { cashier_id: actorId, status: 'OPEN' },
+                order: { opened_at: 'DESC', id: 'DESC' },
+                lock: { mode: 'pessimistic_write' },
+            });
+
+        if (!shiftRequired) {
+            if (shift && Number(shift.cashier_id) === actorId && shift.status === 'OPEN') {
+                return shift.id;
+            }
+            return null;
+        }
+
+        if (!shift) {
+            throw new BadRequestException('Chưa mở ca thu ngân. Vui lòng mở ca làm việc trước khi thanh toán POS');
+        }
+        if (Number(shift.cashier_id) !== actorId) {
+            throw new BadRequestException('Chưa mở ca thu ngân hợp lệ: ca thu ngân được chọn thuộc người khác');
+        }
+        if (shift.status !== 'OPEN') {
+            throw new BadRequestException(`Chưa mở ca thu ngân: ca ${shift.shift_code || '#' + shift.id} đã đóng`);
+        }
+        if (requireSameDay) {
+            const shiftDate = this.normalizeShiftBusinessDate(shift.business_date);
+            const currentDate = todayVN();
+            if (shiftDate !== currentDate) {
+                throw new BadRequestException(
+                    `Ca thu ngân ${shift.shift_code || '#' + shift.id} thuộc ngày ${shiftDate} khác ngày hiện tại (${currentDate}). Vui lòng đóng ca cũ trước khi bán`,
+                );
+            }
+        }
+        return shift.id;
     }
 
     async posCheckout(dto: PosCheckoutDto, actor?: any, clientRequestIdHeader?: string) {
         const rawRequestId = clientRequestIdHeader || dto.client_request_id;
         const clientRequestId = rawRequestId ? String(rawRequestId).trim() : '';
+        const tenantKey = this.resolvePosTenantKey();
+        const userKey = this.resolvePosUserKey(actor);
+        const posCacheKey = clientRequestId && tenantKey
+            ? `${tenantKey}:${userKey}:${clientRequestId}`
+            : null;
 
         // 1. Validate client_request_id and check in-memory cache
         if (clientRequestId) {
-            if (clientRequestId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(clientRequestId)) {
+            if (!POS_CLIENT_REQUEST_ID_REGEX.test(clientRequestId)) {
                 throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
             }
 
-            const cached = this.posIdempotencyCache.get(clientRequestId);
-            if (cached && Date.now() < cached.expiresAt) {
-                return cached.order;
+            if (posCacheKey) {
+                const cached = this.posIdempotencyCache.get(posCacheKey);
+                if (cached) {
+                    if (Date.now() < cached.expiresAt) {
+                        return cached.order;
+                    }
+                    this.posIdempotencyCache.delete(posCacheKey);
+                }
             }
         }
 
@@ -438,9 +627,15 @@ export class SalesService {
                     );
                 }
 
+                const escapedClientRequestId = escapeSqlLikePattern(clientRequestId);
                 const existingOrder = await manager.getRepository(SalesOrder).findOne({
                     where: [
-                        { payment_note: Like(`%[client_request_id:${clientRequestId}]%`) }
+                        {
+                            payment_note: Raw(
+                                (column) => `${column} LIKE :clientRequestPattern ESCAPE '\\'`,
+                                { clientRequestPattern: `%[client_request_id:${escapedClientRequestId}]%` },
+                            ),
+                        },
                     ],
                     relations: ['items', 'items.product']
                 });
@@ -448,6 +643,9 @@ export class SalesService {
                     return { order: existingOrder, isExisting: true };
                 }
             }
+
+            // Lock POS shift row (pessimistic_write) BEFORE Warehouse -> Product -> InventoryStock locks
+            const posShiftId = await this.resolvePosShiftForCheckoutInTx(manager, dto, actor);
 
             const nowStr = new Date().toISOString().split('T')[0];
             if (payments.some((p: any) => Number(p.amount) > 0) && this.financeService?.assertPeriodOpenForDate) {
@@ -583,6 +781,7 @@ export class SalesService {
                 payment_note: clientRequestId ? `[client_request_id:${clientRequestId}] ${dto.notes || ''}` : (dto.notes || ''),
                 contract_variables: clientRequestId ? { client_request_id: clientRequestId } : null,
                 require_invoice: false,
+                pos_shift_id: posShiftId,
             });
 
             const savedOrder = await manager.getRepository(SalesOrder).save(order);
@@ -641,6 +840,7 @@ export class SalesService {
                         date: nowStr,
                         partner_name: savedOrder.customer_name || 'Khách lẻ',
                         description: `Thanh toán POS đơn ${savedOrder.order_code} (${p.method || 'CASH'})`,
+                        pos_shift_id: posShiftId,
                         ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                     });
                     await manager.getRepository(Transaction).save(trans);
@@ -680,10 +880,18 @@ export class SalesService {
 
         let result: { order: SalesOrder; isExisting: boolean };
         try {
-            if (this.dataSource?.transaction) {
-                result = await this.dataSource.transaction(executeInTransaction);
+            const runPosTx = () => (
+                this.dataSource?.transaction
+                    ? this.dataSource.transaction(executeInTransaction)
+                    : executeInTransaction(this.orderRepo.manager)
+            );
+            const runWithPolicy = (this.inventoryService as {
+                runWithNegativeStockPolicy?: <T>(allow: boolean, fn: () => Promise<T>) => Promise<T>;
+            })?.runWithNegativeStockPolicy;
+            if (typeof runWithPolicy === 'function') {
+                result = await runWithPolicy.call(this.inventoryService, allowNegative, runPosTx);
             } else {
-                result = await executeInTransaction(this.orderRepo.manager);
+                result = await runPosTx();
             }
         } catch (err: any) {
             this.logger.error(`POS Checkout thất bại: ${err.message}`);
@@ -693,8 +901,8 @@ export class SalesService {
 
         const resultOrder = result.order;
 
-        if (clientRequestId) {
-            this.posIdempotencyCache.set(clientRequestId, { order: resultOrder, expiresAt: Date.now() + 60000 });
+        if (posCacheKey) {
+            this.posIdempotencyCache.set(posCacheKey, { order: resultOrder, expiresAt: Date.now() + 60000 });
         }
 
         if (!result.isExisting) {
@@ -880,17 +1088,7 @@ export class SalesService {
     }
 
     async isCancelReversalGuardEnabled(): Promise<boolean> {
-        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
-            return false;
-        }
-        try {
-            const raw = await this.systemService.getValue(SALES_CANCEL_REQUIRE_REVERSAL_KEY);
-            if (raw === null || raw === undefined) return false;
-            const normalized = String(raw).trim().toLowerCase();
-            return normalized === 'true' || normalized === '1';
-        } catch {
-            return false;
-        }
+        return isSystemFlagEnabled(this.systemService, SALES_CANCEL_REQUIRE_REVERSAL_KEY, true);
     }
 
     async getSalesReversalBalance(orderId: number, manager?: EntityManager) {
@@ -1155,150 +1353,190 @@ export class SalesService {
 
     // --- UPDATE ---
     async update(id: number, data: any) {
-        const order = await this.orderRepo.findOne({ where: { id }, relations: ['items'] });
-        if (!order) throw new NotFoundException('Order Not Found');
-        if (data.status === SalesOrderStatus.CANCELLED && order.status !== SalesOrderStatus.CANCELLED) {
-            return this.cancelOrder(id, data.cancel_reason ?? data.reason);
-        }
-
-        const oldOrder = { ...order, items: order.items?.map(i => ({ sku: i.sku, qty: i.quantity })) };
-        if (data.status && data.status !== order.status) {
-            if (data.status === SalesOrderStatus.PARTIAL_DELIVERY || data.status === SalesOrderStatus.DELIVERED) {
-                throw new BadRequestException('Trạng thái giao hàng được cập nhật khi kho xác nhận xuất hàng.');
+        if (data.status === SalesOrderStatus.CANCELLED) {
+            const existing = await this.orderRepo.findOne({ where: { id } });
+            if (!existing) throw new NotFoundException('Order Not Found');
+            if (existing.status !== SalesOrderStatus.CANCELLED) {
+                return this.cancelOrder(id, data.cancel_reason ?? data.reason);
             }
-            order.status = data.status;
         }
 
-        if (data.customer_id) {
-            if (data.customer_id === -1) {
-                order.customer = null;
-                order.customer_name = 'Sản Xuất Nội Bộ';
-            } else {
-                order.customer = { id: data.customer_id } as any;
-                if (data.customer_name) {
-                    order.customer_name = data.customer_name;
+        const runInTransaction = async <T>(fn: (manager?: EntityManager) => Promise<T>): Promise<T> => {
+            if (typeof this.dataSource?.transaction === 'function') {
+                return this.dataSource.transaction(fn);
+            }
+            if (typeof this.orderRepo?.manager?.transaction === 'function') {
+                return this.orderRepo.manager.transaction(fn);
+            }
+            return fn();
+        };
+
+        const { saved, oldOrder } = await runInTransaction(async (manager) => {
+            const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+            const itemsRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
+            const customers = manager?.getRepository(Customer) ?? this.customerRepo;
+
+            if (manager && !(await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } }))) {
+                throw new NotFoundException('Order Not Found');
+            }
+            const order = await orders.findOne({ where: { id }, relations: ['items'] });
+            if (!order) throw new NotFoundException('Order Not Found');
+
+            const oldOrder = { ...order, items: order.items?.map(i => ({ sku: i.sku, qty: i.quantity })) };
+            if (data.status && data.status !== order.status) {
+                if (data.status === SalesOrderStatus.PARTIAL_DELIVERY || data.status === SalesOrderStatus.DELIVERED) {
+                    throw new BadRequestException('Trạng thái giao hàng được cập nhật khi kho xác nhận xuất hàng.');
+                }
+                order.status = data.status;
+            }
+
+            if (data.customer_id) {
+                if (data.customer_id === -1) {
+                    order.customer = null;
+                    order.customer_name = 'Sản Xuất Nội Bộ';
                 } else {
-                    const cust = await this.customerRepo.findOne({ where: { id: data.customer_id } });
-                    if (cust) order.customer_name = cust.name;
+                    order.customer = { id: data.customer_id } as any;
+                    if (data.customer_name) {
+                        order.customer_name = data.customer_name;
+                    } else {
+                        const cust = await customers.findOne({ where: { id: data.customer_id } });
+                        if (cust) order.customer_name = cust.name;
+                    }
                 }
             }
-        }
-        if (data.order_date) order.order_date = data.order_date;
-        if (data.delivery_date) order.delivery_date = data.delivery_date;
-        // if (data.delivery_date) order.delivery_date = data.delivery_date; // Remove duplicate
-        if (data.note !== undefined) order.note = data.note;
-        if (data.terms_content !== undefined) order.terms_content = data.terms_content;
-        if (data.is_production_sample_approved !== undefined) order.is_production_sample_approved = data.is_production_sample_approved;
+            if (data.order_date) order.order_date = data.order_date;
+            if (data.delivery_date) order.delivery_date = data.delivery_date;
+            if (data.note !== undefined) order.note = data.note;
+            if (data.terms_content !== undefined) order.terms_content = data.terms_content;
+            if (data.is_production_sample_approved !== undefined) order.is_production_sample_approved = data.is_production_sample_approved;
 
-        // --- SAMPLE IMAGES ---
-        if (data.approved_sample_images !== undefined) {
-            order.approved_sample_images = data.approved_sample_images;
-            await this.orderRepo.update(id, { approved_sample_images: data.approved_sample_images });
-        }
+            // --- SAMPLE IMAGES ---
+            if (data.approved_sample_images !== undefined) {
+                order.approved_sample_images = data.approved_sample_images;
+                await orders.update(id, { approved_sample_images: data.approved_sample_images });
+            }
 
-        // --- INVOICE INFO ---
-        if (data.vat_company_name !== undefined) order.vat_company_name = data.vat_company_name;
-        if (data.vat_tax_code !== undefined) order.vat_tax_code = data.vat_tax_code;
-        if (data.vat_address !== undefined) order.vat_address = data.vat_address;
-        if (data.vat_invoice_link !== undefined) order.vat_invoice_link = data.vat_invoice_link;
-        if (data.vat_email !== undefined) order.vat_email = data.vat_email;
-        if (data.require_invoice !== undefined) order.require_invoice = data.require_invoice;
+            // --- INVOICE INFO ---
+            if (data.vat_company_name !== undefined) order.vat_company_name = data.vat_company_name;
+            if (data.vat_tax_code !== undefined) order.vat_tax_code = data.vat_tax_code;
+            if (data.vat_address !== undefined) order.vat_address = data.vat_address;
+            if (data.vat_invoice_link !== undefined) order.vat_invoice_link = data.vat_invoice_link;
+            if (data.vat_email !== undefined) order.vat_email = data.vat_email;
+            if (data.require_invoice !== undefined) order.require_invoice = data.require_invoice;
 
-        // --- DELIVERY & CONTACT INFO ---
-        if (data.shipping_address !== undefined) order.shipping_address = data.shipping_address;
-        if (data.receiver_name !== undefined) order.receiver_name = data.receiver_name;
-        if (data.receiver_phone !== undefined) order.receiver_phone = data.receiver_phone;
-        if (data.shipping_carrier !== undefined) order.shipping_carrier = data.shipping_carrier;
-        if (data.contact_name !== undefined) order.contact_name = data.contact_name;
-        if (data.contact_phone !== undefined) order.contact_phone = data.contact_phone;
+            // --- DELIVERY & CONTACT INFO ---
+            if (data.shipping_address !== undefined) order.shipping_address = data.shipping_address;
+            if (data.receiver_name !== undefined) order.receiver_name = data.receiver_name;
+            if (data.receiver_phone !== undefined) order.receiver_phone = data.receiver_phone;
+            if (data.shipping_carrier !== undefined) order.shipping_carrier = data.shipping_carrier;
+            if (data.contact_name !== undefined) order.contact_name = data.contact_name;
+            if (data.contact_phone !== undefined) order.contact_phone = data.contact_phone;
 
-        order.vat_rate = Number(data.vat_rate) || 0;
-        order.shipping_fee = Number(data.shipping_fee) || 0;
+            if (data.vat_rate !== undefined) order.vat_rate = Number(data.vat_rate) || 0;
+            if (data.shipping_fee !== undefined) order.shipping_fee = Number(data.shipping_fee) || 0;
 
-        if (data.discount_rate !== undefined) order.discount_rate = Number(data.discount_rate);
-        if (data.discount_amount !== undefined) order.discount_amount = Number(data.discount_amount);
-        if (data.deposit_percent !== undefined) order.deposit_percent = Number(data.deposit_percent);
-        if (data.deposit_amount !== undefined) order.deposit_amount = Number(data.deposit_amount);
-        if (data.assigned_to_id !== undefined) order.assigned_to = data.assigned_to_id ? { id: data.assigned_to_id } as any : null;
+            if (data.discount_rate !== undefined) order.discount_rate = Number(data.discount_rate) || 0;
+            if (data.discount_amount !== undefined) {
+                order.discount_amount = Number(data.discount_amount) || 0;
+            } else if (data.discount_rate !== undefined) {
+                order.discount_amount = 0;
+            }
+            if (data.deposit_percent !== undefined) order.deposit_percent = Number(data.deposit_percent) || 0;
+            if (data.deposit_amount !== undefined) order.deposit_amount = Number(data.deposit_amount) || 0;
+            if (data.assigned_to_id !== undefined) order.assigned_to = data.assigned_to_id ? { id: data.assigned_to_id } as any : null;
 
-        // --- CONTRACT BUILDER DATA ---
-        if (data.contract_html !== undefined) order.contract_html = data.contract_html;
-        if (data.contract_variables !== undefined) order.contract_variables = data.contract_variables;
-        if (data.contract_template_id !== undefined) order.contract_template_id = data.contract_template_id;
-        if (data.contract_status !== undefined) order.contract_status = data.contract_status;
+            // --- CONTRACT BUILDER DATA ---
+            if (data.contract_html !== undefined) order.contract_html = data.contract_html;
+            if (data.contract_variables !== undefined) order.contract_variables = data.contract_variables;
+            if (data.contract_template_id !== undefined) order.contract_template_id = data.contract_template_id;
+            if (data.contract_status !== undefined) order.contract_status = data.contract_status;
 
-        if (data.items) {
-            console.log('--- UPDATING ITEMS ---');                    // DEBUG
-            console.log(JSON.stringify(data.items, null, 2));         // DEBUG
+            const hasPricingFieldChange =
+                data.items !== undefined ||
+                data.vat_rate !== undefined ||
+                data.shipping_fee !== undefined ||
+                data.discount_rate !== undefined ||
+                data.discount_amount !== undefined;
 
-            // --- PRESERVE BOOKING DATA FROM OLD ITEMS ---
-            const oldItems = order.items || [];
-            const bookingMap = new Map<string, { booking_status: string, booked_quantity: number, booking_expires_at: Date | null }>();
-            for (const oldItem of oldItems) {
-                if (oldItem.booking_status && oldItem.booking_status !== 'NONE') {
-                    bookingMap.set(oldItem.sku, {
-                        booking_status: oldItem.booking_status,
-                        booked_quantity: Number(oldItem.booked_quantity || 0),
-                        booking_expires_at: oldItem.booking_expires_at
+            if (data.items) {
+                // --- PRESERVE BOOKING DATA FROM OLD ITEMS ---
+                const oldItems = order.items || [];
+                const bookingMap = new Map<string, { booking_status: string, booked_quantity: number, booking_expires_at: Date | null }>();
+                for (const oldItem of oldItems) {
+                    if (oldItem.booking_status && oldItem.booking_status !== 'NONE') {
+                        bookingMap.set(oldItem.sku, {
+                            booking_status: oldItem.booking_status,
+                            booked_quantity: Number(oldItem.booked_quantity || 0),
+                            booking_expires_at: oldItem.booking_expires_at
+                        });
+                    }
+                }
+
+                await itemsRepo.delete({ order: { id: id } });
+                const validItems = data.items.filter((i: any) => i.sku);
+
+                const newItems = await Promise.all(validItems.map(async (itemData: any) => {
+                    const qty = Number(itemData.quantity) || 0;
+                    const price = Number(itemData.unit_price) || 0;
+                    const sub = qty * price;
+
+                    const product = await this.productsService.findOneBySku(itemData.sku);
+
+                    // Restore booking data if exists for this SKU
+                    const bookingData = bookingMap.get(itemData.sku);
+
+                    return itemsRepo.create({
+                        order,
+                        sku: itemData.sku,
+                        product: product,
+                        quantity: qty,
+                        unit_price: price,
+                        subtotal: sub,
+                        variant_color: itemData.variant_color,
+                        vat_content: itemData.vat_content,
+                        sample_image: itemData.sample_image, // <--- Ensure this is mapped
+                        image_url: itemData.image_url || (product ? product.image_url : null), // <--- Prioritize User Input
+                        position: validItems.indexOf(itemData) + 1, // Save Position
+                        price_ranges: itemData.price_ranges,
+                        customer_note: itemData.customer_note,
+                        internal_note: itemData.internal_note,
+                        // --- RESTORE BOOKING FIELDS ---
+                        booking_status: bookingData?.booking_status as any || BookingStatus.NONE,
+                        booked_quantity: bookingData?.booked_quantity || 0,
+                        booking_expires_at: bookingData?.booking_expires_at || null,
                     });
-                }
+                }));
+
+                await itemsRepo.save(newItems);
+
+                // --- QUAN TRỌNG: Cập nhật lại relation trong object Order để save(order) ko bị cascade lại items cũ ---
+                order.items = newItems;
             }
 
-            await this.itemRepo.delete({ order: { id: id } });
-            const validItems = data.items.filter((i: any) => i.sku);
-            let itemsTotal = 0;
-
-            const newItems = await Promise.all(validItems.map(async (itemData: any) => {
-                const qty = Number(itemData.quantity) || 0;
-                const price = Number(itemData.unit_price) || 0;
-                const sub = qty * price;
-                itemsTotal += sub;
-
-                const product = await this.productsService.findOneBySku(itemData.sku);
-
-                // Restore booking data if exists for this SKU
-                const bookingData = bookingMap.get(itemData.sku);
-
-                return this.itemRepo.create({
-                    order,
-                    sku: itemData.sku,
-                    product: product,
-                    quantity: qty,
-                    unit_price: price,
-                    subtotal: sub,
-                    variant_color: itemData.variant_color,
-                    vat_content: itemData.vat_content,
-                    sample_image: itemData.sample_image, // <--- Ensure this is mapped
-                    image_url: itemData.image_url || (product ? product.image_url : null), // <--- Prioritize User Input
-                    position: validItems.indexOf(itemData) + 1, // Save Position
-                    price_ranges: itemData.price_ranges,
-                    customer_note: itemData.customer_note,
-                    internal_note: itemData.internal_note,
-                    // --- RESTORE BOOKING FIELDS ---
-                    booking_status: bookingData?.booking_status as any || BookingStatus.NONE,
-                    booked_quantity: bookingData?.booked_quantity || 0,
-                    booking_expires_at: bookingData?.booking_expires_at || null,
+            if (hasPricingFieldChange) {
+                const calc = calculateOrderTotals({
+                    items: order.items || [],
+                    discount_rate: order.discount_rate,
+                    discount_amount: order.discount_amount,
+                    vat_rate: order.vat_rate,
+                    shipping_fee: order.shipping_fee,
                 });
-            }));
+                order.discount_amount = calc.discountAmount;
+                order.total_amount = calc.totalAmount;
+            }
 
-            await this.itemRepo.save(newItems);
+            const saved = await orders.save(order);
+            if (
+                hasPricingFieldChange &&
+                saved.order_code &&
+                this.financeService &&
+                typeof this.financeService.syncSOPaymentStatus === 'function'
+            ) {
+                await this.financeService.syncSOPaymentStatus(saved.order_code, manager);
+            }
 
-            // --- QUAN TRỌNG: Cập nhật lại relation trong object Order để save(order) ko bị cascade lại items cũ ---
-            order.items = newItems;
-
-            // Recalculate Total
-            const calc = calculateOrderTotals({
-                items: newItems,
-                discount_rate: order.discount_rate,
-                discount_amount: order.discount_amount,
-                vat_rate: order.vat_rate,
-                shipping_fee: order.shipping_fee,
-            });
-            order.discount_amount = calc.discountAmount;
-            order.total_amount = calc.totalAmount;
-        }
-
-        const saved = await this.orderRepo.save(order);
+            return { saved, oldOrder };
+        });
 
         // SYNC CHECKLIST IF STATUS CHANGED
         if (data.status) {
@@ -2455,6 +2693,18 @@ export class SalesService {
             }
 
             const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
+            const effectiveBookingMap = new Map<number, number>();
+            const getEffectiveBooking = (prod: Product): number => {
+                const id = Number(prod.id);
+                if (!effectiveBookingMap.has(id)) {
+                    effectiveBookingMap.set(
+                        id,
+                        Math.max(Number(prod.booking_stock || 0), Number(prod.approved_booking_stock || 0)),
+                    );
+                }
+                return effectiveBookingMap.get(id)!;
+            };
+
             for (const reqItem of itemsToBook) {
                 const orderItem = order.items.find(i => i.id === reqItem.itemId);
                 if (!orderItem) continue;
@@ -2474,17 +2724,22 @@ export class SalesService {
                     const components = comboComponentsByItemId.get(orderItem.id) ?? [];
                     let canBookCombo = true;
 
-                    // 1. Verify using real stock
+                    // 1. Verify using real stock minus total booking (TEMPORARY + CONFIRMED) and prior lines in this request
+                    const neededByChildId = new Map<number, number>();
                     for (const comp of components) {
                         const child = lockedProducts.get(comp.child_product?.id) ?? comp.child_product;
+                        if (!child) continue;
+                        const childId = Number(child.id);
                         const neededQty = qtyToBook * Number(comp.quantity);
-                        const realStock = stockMap.get(child.id) || 0;
-                        const available = realStock - Number(child.approved_booking_stock || 0);
+                        const prevNeeded = neededByChildId.get(childId) || 0;
+                        const realStock = stockMap.get(childId) || 0;
+                        const available = realStock - getEffectiveBooking(child) - prevNeeded;
                         if (available < neededQty) {
                             canBookCombo = false;
                             errors.push(`Thành phần ${child.sku} của Combo ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${neededQty})`);
                             break;
                         }
+                        neededByChildId.set(childId, prevNeeded + neededQty);
                     }
 
                     if (canBookCombo) {
@@ -2498,6 +2753,7 @@ export class SalesService {
                             }))
                             .sort((a, b) => a.id - b.id);
                         for (const inc of increments) {
+                            effectiveBookingMap.set(Number(inc.id), getEffectiveBooking(inc.child) + inc.neededQty);
                             inc.child.booking_stock = Number(inc.child.booking_stock || 0) + inc.neededQty;
                             if (manager) {
                                 await this.incrementBooking(manager, inc.id, inc.neededQty);
@@ -2515,15 +2771,16 @@ export class SalesService {
                         bookedCount++;
                     }
                 } else {
-                    // NORMAL PRODUCT - Use real stock from inventory
+                    // NORMAL PRODUCT - Use real stock from inventory minus total booking (TEMPORARY + CONFIRMED)
                     const lockedProduct = lockedProducts.get(product.id) ?? product;
                     const realStock = stockMap.get(product.id) || 0;
-                    const available = realStock - Number(lockedProduct.approved_booking_stock || 0);
+                    const available = realStock - getEffectiveBooking(lockedProduct);
                     if (available < qtyToBook) {
                         errors.push(`Sản phẩm ${product.sku} không đủ tồn kho. (Avail: ${available}, Need: ${qtyToBook})`);
                         continue;
                     }
 
+                    effectiveBookingMap.set(Number(product.id), getEffectiveBooking(lockedProduct) + qtyToBook);
                     lockedProduct.booking_stock = Number(lockedProduct.booking_stock || 0) + qtyToBook;
                     if (manager) {
                         await this.incrementBooking(manager, product.id, qtyToBook);
@@ -2559,125 +2816,86 @@ export class SalesService {
             : [DEFAULT_TENANT_CONTEXT];
 
         for (const tenant of tenants) {
-            await TenantContext.run(tenant, async () => {
-                if (this.entitlementProvider && !(await this.entitlementProvider.isEnabled(PackageKey.SALES))) {
-                    this.logger.debug(`Package SALES is not enabled for tenant ${tenant.tenantId}, skipping checkExpiredBookings cron`);
-                    return;
-                }
-                try {
+            try {
+                await TenantContext.run(tenant, async () => {
+                    if (this.entitlementProvider && !(await this.entitlementProvider.isEnabled(PackageKey.SALES))) {
+                        this.logger.debug(`Package SALES is not enabled for tenant ${tenant.tenantId}, skipping checkExpiredBookings cron`);
+                        return;
+                    }
+
                     const now = new Date();
-                    const expiredCandidates = await this.itemRepo.find({
-                        where: {
-                            booking_status: BookingStatus.TEMPORARY,
-                            booking_expires_at: LessThan(now)
-                        },
-                        relations: ['product']
-                    });
-
-                    if (expiredCandidates.length === 0) return;
-
-                    const txRunner = this.dataSource?.transaction
-                        ? this.dataSource.transaction.bind(this.dataSource)
-                        : (this.itemRepo.manager?.transaction
-                            ? this.itemRepo.manager.transaction.bind(this.itemRepo.manager)
-                            : null);
+                    const expiryCriteria = {
+                        booking_status: BookingStatus.TEMPORARY,
+                        booking_expires_at: LessThan(now),
+                    };
+                    const candidates = await this.itemRepo.find({ where: expiryCriteria });
+                    const transactionHost = this.dataSource ?? this.itemRepo.manager;
 
                     let expiredCount = 0;
-                    const processExpired = async (manager?: EntityManager) => {
-                        let itemsToExpire = expiredCandidates;
-                        if (manager) {
-                            const orderIds = [...new Set(
-                                expiredCandidates
-                                    .map(item => Number(item.order_id || item.order?.id))
-                                    .filter(id => Number.isSafeInteger(id) && id > 0),
-                            )].sort((a, b) => a - b);
-                            const ordersRepo = manager.getRepository(SalesOrder);
-                            if (typeof ordersRepo?.findOne === 'function') {
-                                for (const orderId of orderIds) {
-                                    await ordersRepo.findOne({ where: { id: orderId }, lock: { mode: 'pessimistic_write' } });
-                                }
-                            }
-                            const candidateIds = expiredCandidates.map(item => item.id).filter(Boolean);
-                            const itemsRepo = manager.getRepository(SalesOrderItem);
-                            if (candidateIds.length > 0 && typeof itemsRepo?.find === 'function') {
-                                itemsToExpire = await itemsRepo.find({
-                                    where: {
-                                        id: In(candidateIds),
-                                        booking_status: BookingStatus.TEMPORARY,
-                                        booking_expires_at: LessThan(now),
-                                    },
-                                    relations: ['product', 'product.components', 'product.components.child_product'],
+                    for (const candidate of candidates) {
+                        const expired = await transactionHost.transaction(async manager => {
+                            const orderId = Number(candidate.order_id || candidate.order?.id);
+                            if (Number.isSafeInteger(orderId) && orderId > 0) {
+                                await manager.getRepository(SalesOrder).findOne({
+                                    where: { id: orderId },
+                                    lock: { mode: 'pessimistic_write' },
                                 });
                             }
-                        }
 
-                        if (itemsToExpire.length === 0) return;
+                            const items = manager.getRepository(SalesOrderItem);
+                            const criteria = { id: candidate.id, ...expiryCriteria };
+                            const item = await items.findOne({
+                                where: criteria,
+                                relations: ['product', 'product.components', 'product.components.child_product'],
+                            });
+                            if (!item) return false;
 
-                        const releases: Array<{ productId: number; product: Product; quantity: number }> = [];
-                        for (const item of itemsToExpire) {
+                            const { affected } = await items.update(criteria, {
+                                booking_status: BookingStatus.EXPIRED,
+                                booked_quantity: 0,
+                                booking_expires_at: null,
+                            });
+                            if (!affected) return false;
+
                             const bookedQty = Number(item.booked_quantity || 0);
                             const product = item.product;
                             if (product && bookedQty > 0) {
+                                const releases: Array<{ productId: number; quantity: number }> = [];
                                 if (product.product_type === 'COMBO') {
                                     const components = product.components?.length
                                         ? product.components
                                         : await this.productsService.getComboComponents(product.sku);
-                                    for (const comp of components) {
-                                        const child = comp.child_product;
-                                        if (child) {
+                                    for (const component of components) {
+                                        if (component.child_product) {
                                             releases.push({
-                                                productId: child.id,
-                                                product: child,
-                                                quantity: bookedQty * Number(comp.quantity),
+                                                productId: component.child_product.id,
+                                                quantity: bookedQty * Number(component.quantity),
                                             });
                                         }
                                     }
                                 } else {
-                                    releases.push({
-                                        productId: product.id,
-                                        product,
-                                        quantity: bookedQty,
-                                    });
+                                    releases.push({ productId: product.id, quantity: bookedQty });
+                                }
+
+                                releases.sort((a, b) => a.productId - b.productId);
+                                await this.lockProductsAscending(manager, releases.map(release => release.productId));
+                                for (const release of releases) {
+                                    await this.decrementBooking(manager, release.productId, release.quantity, false);
                                 }
                             }
-                        }
 
-                        releases.sort((a, b) => a.productId - b.productId);
-                        if (manager && releases.length > 0) {
-                            await this.lockProductsAscending(manager, releases.map(r => r.productId));
-                        }
-                        for (const release of releases) {
-                            if (manager) {
-                                await this.decrementBooking(manager, release.productId, release.quantity, false);
-                            } else {
-                                release.product.booking_stock = Math.max(0, Number(release.product.booking_stock || 0) - release.quantity);
-                                await this.productsService.update(release.productId, { booking_stock: release.product.booking_stock });
-                            }
-                        }
-
-                        const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
-                        for (const item of itemsToExpire) {
-                            item.booking_status = BookingStatus.EXPIRED;
-                            item.booked_quantity = 0;
-                            item.booking_expires_at = null;
-                            await itemRepo.save(item);
-                            expiredCount++;
-                        }
-                    };
-
-                    if (txRunner) {
-                        await txRunner(processExpired);
-                    } else {
-                        await processExpired();
+                            return true;
+                        });
+                        if (expired) expiredCount++;
                     }
 
                     if (expiredCount > 0) {
                         this.logger.log(`[tenant=${tenant.tenantId}] Expired ${expiredCount} temporary bookings.`);
                     }
-                } catch (err: any) {
-                    this.logger.error(`[tenant=${tenant.tenantId}] checkExpiredBookings failed: ${err?.message}`);
-                }
-            });
+                });
+            } catch {
+                this.logger.error(`[tenant=${tenant.tenantId}] checkExpiredBookings failed`);
+            }
         }
     }
 
@@ -3899,6 +4117,28 @@ export class SalesService {
         }
     }
 
+    async getActiveProductForPortal(identifier: { sku?: string; product_id?: number }) {
+        let product: any = null;
+        if (identifier.sku) {
+            product = await this.productsService.findOneBySku(String(identifier.sku).trim());
+        } else if (identifier.product_id !== undefined && identifier.product_id !== null) {
+            const pid = Number(identifier.product_id);
+            if (!Number.isInteger(pid) || pid <= 0) {
+                throw new BadRequestException('product_id không hợp lệ');
+            }
+            product = await this.productsService.findOne(pid);
+        }
+        if (!product || product.is_active === false) {
+            throw new BadRequestException('Sản phẩm không tồn tại hoặc đã ngừng kinh doanh');
+        }
+        return {
+            id: product.id,
+            sku: product.sku,
+            name: product.name,
+            base_price: Number(product.base_price),
+        };
+    }
+
     async getPromotionWithProducts(promotionId: number, customerId: number) {
         const promotion = await this.promotionRepo.findOne({ where: { id: promotionId } });
         if (!promotion) throw new NotFoundException('Promotion not found');
@@ -3910,9 +4150,19 @@ export class SalesService {
         }
 
         // Check if promotion is active
+        const toYmd = (d: Date | string) =>
+            d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
         const today = new Date().toISOString().split('T')[0];
-        if (!promotion.is_active || promotion.start_date > new Date(today) || promotion.end_date < new Date(today)) {
+        if (!promotion.is_active || toYmd(promotion.start_date) > today || toYmd(promotion.end_date) < today) {
             throw new NotFoundException('Promotion is no longer active');
+        }
+
+        if (
+            promotion.max_uses !== null &&
+            promotion.max_uses !== undefined &&
+            Number(promotion.used_count || 0) >= Number(promotion.max_uses)
+        ) {
+            throw new BadRequestException('Chương trình khuyến mãi đã hết lượt sử dụng');
         }
 
         // If no applicable products, return empty products list
@@ -4300,10 +4550,16 @@ export class SalesService {
         if (order.status === SalesOrderStatus.CANCELLED) throw new BadRequestException('Không thể thao tác hóa đơn VAT của đơn đã hủy');
 
         const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
-        return this.removeDraftVatInvoice(order, invoices, ikey);
+        return this.removeDraftVatInvoice(order, invoices, ikey, this.orderRepo, { requireConfirmation: true });
     }
 
-    private async removeDraftVatInvoice(order: SalesOrder, invoices: VatInvoiceRecord[], ikey: string, orders = this.orderRepo) {
+    private async removeDraftVatInvoice(
+        order: SalesOrder,
+        invoices: VatInvoiceRecord[],
+        ikey: string,
+        orders = this.orderRepo,
+        { requireConfirmation = false } = {},
+    ) {
         const invoiceIndex = invoices.findIndex(i => i.ikey === ikey);
         if (invoiceIndex === -1) {
             throw new NotFoundException(`Không tìm thấy hóa đơn với mã ikey: ${ikey}`);
@@ -4314,11 +4570,16 @@ export class SalesService {
             throw new BadRequestException('Chỉ có thể xóa hóa đơn ở trạng thái Bản nháp (chưa ký số).');
         }
 
-        // Cố gắng gọi EasyInvoice xóa nếu có thể
         try {
             await this.easyInvoiceService.removeDraftInvoice(target.ikey, target.pattern, target.serial);
         } catch (e: any) {
             this.logger.warn(`Could not remove draft from EasyInvoice server: ${e.message}`);
+            if (requireConfirmation) {
+                throw new HttpException(
+                    'Chưa xoá được nháp bên EasyInvoice, vui lòng thử lại hoặc đồng bộ trạng thái',
+                    HttpStatus.BAD_GATEWAY,
+                );
+            }
         }
 
         // Xóa khỏi danh sách hóa đơn của order

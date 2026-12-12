@@ -28,6 +28,29 @@ describe('comboCostHelper', () => {
         });
     });
 
+    it('matches the server combo cost when a component is semi-finished', () => {
+        const metrics = calculateComboPreviewMetrics(
+            [
+                { sku: 'DEMO-SP-1', quantity: 2 },
+                { sku: 'DEMO-SP-2', quantity: 1 },
+                { sku: 'DEMO-BTP', quantity: 1 },
+            ],
+            {
+                'DEMO-SP-1': { price: 20000, cost: 12000.4, product_type: 'STANDARD' },
+                'DEMO-SP-2': { price: 10000, cost: 5000, product_type: 'STANDARD' },
+                'DEMO-BTP': { price: 100000, cost: 90000, product_type: 'SEMI_FINISHED' },
+            },
+            150000,
+        );
+
+        assert.deepEqual(metrics, {
+            totalRefCost: 29001,
+            totalRefSell: 150000,
+            diff: 0,
+            profit: 120999,
+        });
+    });
+
     it('buildComboSavePayload omits cost_price so server computes it', () => {
         const payload = buildComboSavePayload({
             sku: 'COMBO-DEMO-01',

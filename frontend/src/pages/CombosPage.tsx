@@ -104,6 +104,7 @@ const CombosPage: React.FC = () => {
             acc[sku] = {
                 price: Number(p.price) || 0,        // Giá bán lẻ
                 cost: Number(p.cost_price) || 0,    // Giá vốn
+                product_type: p.product_type,
                 quantity_in_stock: Number(p.quantity_in_stock) || 0, // Tồn kho
                 name: p.label.split(' - ')[1],
                 unit: p.unit,
@@ -123,6 +124,7 @@ const CombosPage: React.FC = () => {
                     value: p.sku,
                     price: Number(p.base_price) || 0,
                     cost_price: Number(p.cost_price) || 0, // Lấy thêm giá vốn
+                    product_type: p.product_type,
                     quantity_in_stock: Number(p.quantity_in_stock) || 0, // Tồn kho
                     unit: p.unit,
                     customer_description: p.customer_description // NEW

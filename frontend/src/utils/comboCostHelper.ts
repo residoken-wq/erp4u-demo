@@ -6,6 +6,7 @@ export interface ComboPreviewItem {
 export interface ComboProductInfo {
     price: number;
     cost: number;
+    product_type?: string;
 }
 
 export interface ComboPreviewMetrics {
@@ -34,7 +35,9 @@ export function calculateComboPreviewMetrics(
             if (info) {
                 const qty = Number(item.quantity);
                 totalRefSell += qty * info.price;
-                totalRefCost += qty * info.cost;
+                if (info.product_type !== 'SEMI_FINISHED') {
+                    totalRefCost += qty * info.cost;
+                }
             }
         }
     }
