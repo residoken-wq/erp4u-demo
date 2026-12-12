@@ -759,7 +759,7 @@ const ProductsPage: React.FC = () => {
                         <Tooltip title="Tính Giá Vốn"><Button icon={<DollarOutlined />} size="small" onClick={() => handleCalculateCost(r.sku)} type="primary" ghost /></Tooltip>
                     )}
                     {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openEdit(r)} />}
-                    {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
+                    {canDelete && <Popconfirm title={`Xóa sản phẩm ${r.sku} — ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
                 </Space>
             )
         }

@@ -1,5 +1,6 @@
 import { fetchWithAuth, getApiBaseUrl } from './copilotApi';
 import { stripDisplayFields } from './draftRoutes';
+import { getAiErrorMessage } from '../../utils/aiErrorMessages';
 
 export interface CopilotDraftItem {
   id: string;
@@ -30,13 +31,13 @@ export interface DraftConfirmResult {
 export interface DraftApiErrorResponse {
   code?: string;
   message?: string;
+  package?: string;
   errors?: Array<{ field: string; message: string }>;
 }
 
 export const DRAFT_ERROR_MESSAGES: Record<string, string> = {
   DRAFT_INVALID: 'Dữ liệu nháp không hợp lệ, vui lòng kiểm tra lại các trường lỗi',
   FORBIDDEN: 'Bạn không có quyền thực hiện hành động này',
-  PACKAGE_NOT_ENABLED: 'Gói tính năng của bản nháp này chưa được kích hoạt',
   NOT_FOUND: 'Bản nháp không tồn tại hoặc bạn không có quyền truy cập',
   DRAFT_NOT_PENDING: 'Bản nháp không còn ở trạng thái chờ duyệt',
   EMAIL_RECIPIENT_NOT_ALLOWED: 'Địa chỉ người nhận không thuộc thông tin đã lưu của khách hàng',
@@ -44,11 +45,11 @@ export const DRAFT_ERROR_MESSAGES: Record<string, string> = {
   RATE_LIMITED: 'Bạn đã vượt quá giới hạn thao tác trong giờ, vui lòng thử lại sau',
 };
 
-export function getDraftErrorMessage(code?: string | null, fallbackMessage?: string): string {
-  if (code && DRAFT_ERROR_MESSAGES[code]) {
+export function getDraftErrorMessage(code?: string | null, fallbackMessage?: string, packageName?: string): string {
+  if (code && Object.prototype.hasOwnProperty.call(DRAFT_ERROR_MESSAGES, code)) {
     return DRAFT_ERROR_MESSAGES[code];
   }
-  return fallbackMessage || 'Có lỗi xảy ra khi xử lý bản nháp';
+  return getAiErrorMessage(code, fallbackMessage || 'Có lỗi xảy ra khi xử lý bản nháp', packageName);
 }
 
 /**
@@ -58,9 +59,11 @@ export async function getDraftDetail(id: string, baseUrl: string = getApiBaseUrl
   const res = await fetchWithAuth(`${baseUrl}/ai/drafts/${encodeURIComponent(id)}`);
   if (!res.ok) {
     if (res.status === 404) {
-      throw new Error('Bản nháp không tồn tại hoặc bạn không có quyền truy cập');
+      throw new Error(DRAFT_ERROR_MESSAGES.NOT_FOUND);
     }
-    throw new Error(`Không thể tải thông tin bản nháp (${res.status})`);
+    const data: DraftApiErrorResponse | null = await res.json().catch(() => null);
+    const fallback = `Không thể tải thông tin bản nháp (${res.status})`;
+    throw new Error(getDraftErrorMessage(data?.code, data?.message || fallback, data?.package));
   }
   return res.json();
 }
@@ -80,13 +83,8 @@ export async function confirmDraft(
   });
 
   if (!res.ok) {
-    let errData: DraftApiErrorResponse = {};
-    try {
-      errData = await res.json();
-    } catch {
-      // response không phải JSON
-    }
-    const message = getDraftErrorMessage(errData.code, errData.message);
+    const errData: DraftApiErrorResponse = (await res.json().catch(() => null)) ?? {};
+    const message = getDraftErrorMessage(errData.code, errData.message, errData.package);
     const error: any = new Error(message);
     error.status = res.status;
     error.code = errData.code;
@@ -109,13 +107,8 @@ export async function rejectDraft(
   });
 
   if (!res.ok) {
-    let errData: DraftApiErrorResponse = {};
-    try {
-      errData = await res.json();
-    } catch {
-      // response không phải JSON
-    }
-    const message = getDraftErrorMessage(errData.code, errData.message);
+    const errData: DraftApiErrorResponse = (await res.json().catch(() => null)) ?? {};
+    const message = getDraftErrorMessage(errData.code, errData.message, errData.package);
     const error: any = new Error(message);
     error.status = res.status;
     error.code = errData.code;

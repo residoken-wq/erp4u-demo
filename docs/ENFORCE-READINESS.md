@@ -193,7 +193,7 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 | `/packing-specs` | `DELETE /products/packing-specs/:id` | PRODUCT:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q04 = A** — Ẩn hoặc khóa thao tác ghi ngoài quyền. Vai trò quản trị dữ liệu sản phẩm được phân công thực hiện theo quyền PRODUCT tương ứng. |
 | `/planning` | `POST /sales/:id/delivery` | SALES:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q09 = A** — Ẩn tạo giao hàng ngoài quyền. Vai trò giao hàng được phân công thực hiện với SALES:create. |
 | `/planning` | `DELETE /inventory/goods-issue/:id` | INVENTORY:delete | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q09 = A** — Ẩn xóa phiếu xuất ngoài quyền. Vai trò Kho được phân công thực hiện với INVENTORY:delete. |
-| `/planning` | `PUT /purchasing/:id` | PURCHASE:update | Phụ | Dùng quyền cập nhật PO khi lưu bán thành phẩm gia công. | Dự báo 403 cho nhóm Sản xuất nếu gửi request. Quản trị có quyền qua RBAC. |
+| `/planning` | `PUT /purchasing/:id` | PURCHASE:update | Phụ | Dùng quyền cập nhật PO khi lưu bán thành phẩm gia công. | Dự báo qua cổng RBAC cho Quản trị, Mua hàng và Sản xuất sau seed D1; các nhóm còn lại nhận 403. |
 | `/routes` | `POST /products/:id/routings` | PRODUCT:update | Chính | Sản xuất xem định tuyến. | **Đã quyết Q01 = A** — Giao diện ẩn nút lưu và mở biểu mẫu chỉ xem khi thiếu PRODUCT:update. Vai trò được phân công có quyền này lưu định tuyến. |
 | `/products` | `PUT /products/:id`<br>`POST /products/:id/boms`<br>`POST /products/:id/routings`<br>`POST /products/:id/pattern`<br>`POST /products/:id/logistics` | PRODUCT:update | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q04 = A** — Ẩn hoặc khóa thao tác ghi ngoài quyền. Vai trò quản trị dữ liệu sản phẩm được phân công thực hiện theo quyền PRODUCT tương ứng. |
 | `/products` | `POST /products`<br>`POST /products/create-variant`<br>`POST /products/copy-bom`<br>`POST /products/copy-routings`<br>`POST /products/copy-logistics`<br>`POST /products/copy-semi-finished`<br>`POST /products/:id/components` | PRODUCT:create | Phụ | Chấp nhận cho nhóm chỉ đọc và ẩn thao tác. Nếu là nhiệm vụ của nhóm, trình Owner duyệt quyền phù hợp. | **Đã quyết Q04 = A** — Ẩn hoặc khóa thao tác ghi ngoài quyền. Vai trò quản trị dữ liệu sản phẩm được phân công thực hiện theo quyền PRODUCT tương ứng. |
@@ -289,6 +289,12 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 ### Rủi ro premium và ZNS đối chiếu với #83
 
 Các trạng thái dưới đây mô tả cổng quyền và khả năng tải dữ liệu quan sát được trên frontend. Xem [Route add-on (cloud)](#route-add-on-cloud) để theo dõi quyền API theo hợp đồng cloud.
+
+**Giao diện khi API từ chối (402/403)**
+
+- Copilot, bản nháp AI, quét chứng từ và Gợi ý AI trong CRM hiển thị thông báo theo mã lỗi để phân biệt thiếu gói, thiếu cấu hình và hết hạn mức (#251). Sản xuất và Kế hoạch hiển thị cảnh báo thiếu gói khi tải danh sách (#253).
+- Một số thao tác vẫn hiện trên giao diện nhưng API có thể từ chối nếu người dùng thiếu quyền bổ sung. Các thao tác gồm lưu cấu hình hoặc chạy ngay trong Alerts, đính kèm hoặc đổi loại chứng từ trong Copilot, và xác nhận bản nháp đơn mua hàng, lệnh sản xuất hoặc email. Điều chỉnh giao diện đang chờ duyệt ở PR #247.
+- Một số màn hình có thể hiện hai toast cho cùng một lỗi. Vấn đề còn mở và cần quyết định cách xử lý.
 
 | Màn hình / luồng | Rủi ro | Trạng thái |
 | --- | --- | --- |
@@ -1163,13 +1169,13 @@ Nguồn `frontend/src/pages/QCPage.tsx`. Menu `/qc` · Quản trị, Sản xuấ
 
 ### RbacLogPage
 
-Nguồn `frontend/src/pages/RbacLogPage.tsx`. Menu `/system/rbac` · Quản trị.
+Nguồn `frontend/src/pages/RbacLogPage.tsx`. Menu và route `/system/rbac` dùng `canAccessRbacLog` (`SYSTEM:view`) từ #225. Trong 7 nhóm mẫu sau seed, Quản trị có quyền mở màn hình. Trang chỉ mở báo cáo và thao tác đổi chế độ khi có `SYSTEM:update`.
 
 | API backend | Tier / quyền | Gói | Vị trí frontend | Backend |
 | --- | --- | --- | --- | --- |
 | `GET /auth/rbac/mode` | `PERM SYSTEM:view` | `CORE` | `pages/RbacLogPage.tsx:133` | `src/auth/rbac.controller.ts:28` |
 | `GET /auth/rbac/readiness` | `PERM SYSTEM:view` | `CORE` | `pages/RbacLogPage.tsx:152` | `src/auth/rbac.controller.ts:43` |
-| `GET /auth/rbac/report` | `PERM SYSTEM:view` | `CORE` | `pages/RbacLogPage.tsx:170` | `src/auth/rbac.controller.ts:51` |
+| `GET /auth/rbac/report` | `PERM SYSTEM:view` và kiểm tra `SYSTEM:update` trong handler | `CORE` | `pages/RbacLogPage.tsx:170` | `src/auth/rbac.controller.ts:51` |
 | `GET /auth/rbac/unclassified` | `PERM SYSTEM:view` | `CORE` | `pages/RbacLogPage.tsx:191` | `src/auth/rbac.controller.ts:63` |
 | `PUT /auth/rbac/mode` | `PERM SYSTEM:update` | `CORE` | `pages/RbacLogPage.tsx:219`<br>`pages/RbacLogPage.tsx:258` | `src/auth/rbac.controller.ts:35` |
 
@@ -1448,6 +1454,8 @@ Nguồn `frontend/src/pages/WorkSpacePage.tsx`. Menu `/workspace` · Quản tr�
 
 ## Route add-on (cloud)
 
+Các dòng dưới đây mô tả hợp đồng cloud. Controller của 70 route này nằm ngoài cây `src/` của core public tại bản đối chiếu này.
+
 Dự báo 200/403 tại cổng quyền khi gửi request hợp lệ, với add-on đã bật và các điều kiện nghiệp vụ liên quan được đáp ứng. Dự báo dùng 7 nhóm trong `src/auth/default-group-templates.ts` sau khi áp dụng seed `src/auth/rbac-seed.service.ts` cho tenant mới (gồm D1 chép PRODUCTION sang PURCHASE và D2 chép SALES sang MARKETING khi chưa có quyền đích). Route có nhiều quyền chỉ cần thỏa một quyền (OR). Với `AUTH`, các điều kiện kiểm tra thêm trong service được ghi theo từng dòng. Quyền của route scan phụ thuộc loại tài liệu hoặc chứng từ tham chiếu. Mức Chính áp dụng cho chức năng chính của màn hình hoặc luồng được nêu, mức Phụ áp dụng cho dữ liệu bổ trợ và thao tác tùy chọn.
 
 | API | Màn hình | `@Perm` | Mức và dự báo theo nhóm |
@@ -1532,7 +1540,7 @@ Dự báo 200/403 tại cổng quyền khi gửi request hợp lệ, với add-o
 
 ## Khoảng trống kiểm thử role matrix
 
-So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai mảng hiện chỉ chạy GET. Kiểm thử riêng `lookupApis` tiếp tục bao phủ lookup theo nhóm và được giữ ngoài danh sách dưới. Dòng dự kiến cho phép nên bổ sung vào `mainApis` khi có fixture thích hợp. Dòng phải chặn nên thêm vào `deniedApis` hoặc kiểm thử tích hợp riêng theo method. Các GET hiện nằm ở phía đối diện quyền dự kiến được đánh dấu để kiểm tra lại.
+Dự báo tại cổng RBAC dùng 7 nhóm mẫu của tenant mới sau `RBAC_SEED_V1`. So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai mảng hiện chỉ chạy GET. Kiểm thử riêng `lookupApis` tiếp tục bao phủ lookup theo nhóm và được giữ ngoài danh sách dưới. Dòng dự kiến cho phép nên bổ sung vào `mainApis` khi có fixture thích hợp. Dòng phải chặn nên thêm vào `deniedApis` hoặc kiểm thử tích hợp riêng theo method. Các GET hiện nằm ở phía đối diện quyền dự kiến được đánh dấu để kiểm tra lại.
 
 ### Quản trị
 
@@ -1909,7 +1917,7 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `GET /products/combo/:sku` | CrmPage, SalesPage | Cho qua RBAC |
 | `GET /products/packing-specs` | CrmPage, SalesPage | 403 |
 | `GET /public/proxy-image` | CrmPage, SalesPage | Cho qua RBAC |
-| `GET /sales/:code/payment-history` | CrmPage, SalesPage | Cho qua RBAC |
+| `GET /sales/:code/payment-history` | CrmPage, SalesPage | 403 |
 | `GET /sales/:id/activities` | CrmPage, SalesPage | Cho qua RBAC |
 | `GET /sales/:id/checklist` | CrmPage, SalesPage | Cho qua RBAC |
 | `GET /sales/:id/comments` | CrmPage, SalesPage | Cho qua RBAC |
@@ -1931,7 +1939,7 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `GET /upload/template/:type` | UploadPage | Cho qua RBAC |
 | `POST /customers` | CrmPage, CustomersPage | Cho qua RBAC |
 | `POST /customers/:id/comment` | CustomersPage, DashboardPage | Cho qua RBAC |
-| `POST /customers/:id/credits` | CrmPage, SalesPage | Cho qua RBAC |
+| `POST /customers/:id/credits` | CrmPage, SalesPage | 403 |
 | `POST /customers/:id/follow` | CrmPage | Cho qua RBAC |
 | `POST /customers/:id/impersonate` | CustomersPage | Cho qua RBAC |
 | `POST /discussions` | WorkSpacePage | Cho qua RBAC |
@@ -2052,7 +2060,7 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `POST /inventory/transfer` | InventoryPage | Cho qua RBAC |
 | `POST /materials` | MaterialsPage | Cho qua RBAC |
 | `POST /processes/seed` | ManufacturersPage | 403 |
-| `POST /shipping/delivery/:deliveryId/create-expense` | DeliveriesManagementPage | Cho qua RBAC |
+| `POST /shipping/delivery/:deliveryId/create-expense` | DeliveriesManagementPage | 403 |
 | `POST /shipping/delivery/:deliveryId/sync-carrier` | DeliveriesManagementPage | Cho qua RBAC |
 | `POST /suppliers` | ManufacturersPage, SuppliersPage | Cho qua RBAC |
 | `POST /suppliers/:id/material-price` | SuppliersPage | Cho qua RBAC |
@@ -2112,7 +2120,7 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `GET /products/packing-specs` | PackingSpecsPage | Cho qua RBAC |
 | `GET /projects` | ProjectsPage | 403 |
 | `GET /purchasing/:id/outsourcing-materials` | PurchasingPage | Cho qua RBAC |
-| `GET /purchasing/:id/payment-history` | PurchasingPage | Cho qua RBAC |
+| `GET /purchasing/:id/payment-history` | PurchasingPage | 403 |
 | `GET /suppliers` | ProductsPage | Cho qua RBAC |
 | `GET /system/config/:key` | ProductsPage | Cho qua RBAC |
 | `GET /upload/list` | WorkSpacePage | 403 |
@@ -2139,7 +2147,7 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `POST /products/:id/logistics` | ProductsPage | 403 |
 | `POST /products/:id/pattern` | ProductsPage | 403 |
 | `POST /products/:id/routings` | ProductsPage | 403 |
-| `POST /products/calculate-all-costs` | ProductsPage | Cho qua RBAC |
+| `POST /products/calculate-all-costs` | ProductsPage | 403 |
 | `POST /products/copy-bom` | ProductsPage | 403 |
 | `POST /products/copy-logistics` | ProductsPage | 403 |
 | `POST /products/copy-routings` | ProductsPage | 403 |
@@ -2180,8 +2188,8 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `DELETE /products/packing-specs/:id` | PackingSpecsPage | 403 |
 | `DELETE /qc/:id` | QCPage | Cho qua RBAC |
 | `DELETE /qc/defects/:defectId` | QCPage | Cho qua RBAC |
-| `DELETE /suppliers/:id` | ManufacturersPage, SuppliersPage | 403 |
-| `DELETE /suppliers/material-price/:id` | SuppliersPage | 403 |
+| `DELETE /suppliers/:id` | ManufacturersPage, SuppliersPage | Cho qua RBAC |
+| `DELETE /suppliers/material-price/:id` | SuppliersPage | Cho qua RBAC |
 | `DELETE /tasks/:id` | WorkSpacePage | Cho qua RBAC |
 | `GET /categories` | CategoriesPage, PackingSpecsPage, PlanningPage, ProductsPage | Cho qua RBAC |
 | `GET /customers` | SampleInventoryPage | 403 |
@@ -2262,7 +2270,7 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `POST /products/:id/logistics` | ProductsPage | 403 |
 | `POST /products/:id/pattern` | ProductsPage | 403 |
 | `POST /products/:id/routings` | ProductionRoutePage, ProductsPage | 403 |
-| `POST /products/calculate-all-costs` | ProductsPage | Cho qua RBAC |
+| `POST /products/calculate-all-costs` | ProductsPage | 403 |
 | `POST /products/copy-bom` | ProductsPage | 403 |
 | `POST /products/copy-logistics` | ProductsPage | 403 |
 | `POST /products/copy-routings` | ProductsPage | 403 |
@@ -2276,9 +2284,9 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `POST /sales/:id/delivery` | PlanningPage | 403 |
 | `POST /shipping/delivery/:deliveryId/create-expense` | DeliveriesManagementPage | 403 |
 | `POST /shipping/delivery/:deliveryId/sync-carrier` | DeliveriesManagementPage | 403 |
-| `POST /suppliers` | ManufacturersPage, SuppliersPage | 403 |
-| `POST /suppliers/:id/material-price` | SuppliersPage | 403 |
-| `POST /suppliers/price` | ManufacturersPage | 403 |
+| `POST /suppliers` | ManufacturersPage, SuppliersPage | Cho qua RBAC |
+| `POST /suppliers/:id/material-price` | SuppliersPage | Cho qua RBAC |
+| `POST /suppliers/price` | ManufacturersPage | Cho qua RBAC |
 | `POST /tasks` | WorkSpacePage | Cho qua RBAC |
 | `POST /upload/boms` | UploadPage | 403 |
 | `POST /upload/combos` | UploadPage | 403 |
@@ -2296,8 +2304,8 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `PUT /processes/:id` | ProcessesPage | Cho qua RBAC |
 | `PUT /products/:id` | CombosPage, ProductsPage, WebsiteProductsPage | 403 |
 | `PUT /products/packing-specs/:id` | PackingSpecsPage | 403 |
-| `PUT /purchasing/:id` | DesignManagementPage, ProductsPage | 403 |
-| `PUT /suppliers/:id` | ManufacturersPage, SuppliersPage | 403 |
+| `PUT /purchasing/:id` | DesignManagementPage, ProductsPage | Cho qua RBAC |
+| `PUT /suppliers/:id` | ManufacturersPage, SuppliersPage | Cho qua RBAC |
 | `PUT /tasks/:id` | WorkSpacePage | Cho qua RBAC |
 
 ### Kế toán
@@ -2376,9 +2384,9 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `GET /upload/template/:type` | UploadPage | Cho qua RBAC |
 | `POST /customers` | CrmPage, CustomersPage | 403 |
 | `POST /customers/:id/comment` | CustomersPage, DashboardPage | 403 |
-| `POST /customers/:id/credits` | CrmPage, SalesPage | 403 |
+| `POST /customers/:id/credits` | CrmPage, SalesPage | Cho qua RBAC |
 | `POST /customers/:id/follow` | CrmPage | 403 |
-| `POST /customers/:id/impersonate` | CustomersPage | Cho qua RBAC |
+| `POST /customers/:id/impersonate` | CustomersPage | 403 |
 | `POST /discussions` | WorkSpacePage | Cho qua RBAC |
 | `POST /finance/categories` | FinancePage | Cho qua RBAC |
 | `POST /finance/payment` | CrmPage, SalesPage | Cho qua RBAC |
@@ -2401,16 +2409,16 @@ So sánh method + route đã chuẩn hóa với `mainApis` và `deniedApis`. Hai
 | `POST /sales/:id/approve-samples` | CrmPage, SalesPage | 403 |
 | `POST /sales/:id/book-items` | CrmPage, SalesPage | 403 |
 | `POST /sales/:id/cancel` | CrmPage, SalesPage | 403 |
-| `POST /sales/:id/checklist/add` | CrmPage, SalesPage | Cho qua RBAC |
-| `POST /sales/:id/checklist/sync` | CrmPage, SalesPage | Cho qua RBAC |
-| `POST /sales/:id/checklist/toggle/:itemId` | CrmPage, SalesPage | Cho qua RBAC |
+| `POST /sales/:id/checklist/add` | CrmPage, SalesPage | 403 |
+| `POST /sales/:id/checklist/sync` | CrmPage, SalesPage | 403 |
+| `POST /sales/:id/checklist/toggle/:itemId` | CrmPage, SalesPage | 403 |
 | `POST /sales/:id/comment` | CrmPage, SalesPage | 403 |
 | `POST /sales/:id/convert` | CrmPage | 403 |
 | `POST /sales/:id/delivery` | CrmPage, SalesPage | 403 |
 | `POST /sales/:id/issue-vat-invoice` | CrmPage, SalesPage | Cho qua RBAC với FINANCE:update (Q11 = C) |
 | `POST /sales/:id/revision` | CrmPage, SalesPage | 403 |
 | `POST /sales/:id/vat-invoice-email` | CrmPage, SalesPage | Cho qua RBAC với FINANCE:update (Q11 = C) |
-| `POST /sales/analytics/push-reminder` | SalesStrategyDashboard | Cho qua RBAC |
+| `POST /sales/analytics/push-reminder` | SalesStrategyDashboard | 403 |
 | `POST /sales/comment/:id/toggle` | CrmPage, SalesPage | 403 |
 | `POST /sales/price-lists` | PriceListPage | 403 |
 | `POST /sales/price-lists/:id/rules` | PriceListPage | 403 |
