@@ -4,6 +4,7 @@ import { SystemService } from '../system/system.service';
 import { SalesOrder } from './sales-order.entity';
 import * as crypto from 'crypto';
 import { firstValueFrom } from 'rxjs';
+import { buildEInvoiceLines } from './einvoice-lines.util';
 import { DemoModeService, isProductionWithoutDemo } from '../common/services/demo-mode.service';
 
 function readNumberInVietnamese(number: number): string {
@@ -152,7 +153,12 @@ export class EasyInvoiceService {
         });
     }
 
-    private buildInvoiceXml(order: SalesOrder, customItems?: any[], ikey?: string): {
+    private buildInvoiceXml(
+        order: SalesOrder,
+        customItems?: any[],
+        ikey?: string,
+        options?: { includeOrderAdjustments?: boolean },
+    ): {
         xml: string;
         totalAmount: number;
         totalVatAmount: number;
@@ -160,66 +166,47 @@ export class EasyInvoiceService {
         items: any[];
         ikey: string;
     } {
-        // Build product xml
-        let productsXml = '';
-        let totalAmount = 0;
-        const processedItems: any[] = [];
-        const itemsToProcess = (customItems && customItems.length > 0) ? customItems : (order.items || []);
-        
-        if (itemsToProcess && itemsToProcess.length > 0) {
-            itemsToProcess.forEach((item, index) => {
-                const sku = item.sku || item.code || '';
-                const productName = item.vat_content || item.productName || item.product?.name || sku || 'Sản phẩm';
-                const unit = (item.unit && String(item.unit).trim()) || item.product?.unit || 'Cái';
-                const qty = Number(item.quantity) || 0;
-                const price = Number(item.unit_price !== undefined ? item.unit_price : item.price) || 0;
-                const total = Number((qty * price).toFixed(6)); // Total trước thuế
-                const vatRate = order.vat_rate || 0;
-                let vatAmount = 0;
-                if (vatRate > 0) {
-                     vatAmount = Number((total * (vatRate / 100)).toFixed(6));
-                }
-                const amount = total + vatAmount;
+        const hasCustomItems = Boolean(customItems && customItems.length > 0);
+        const itemsToProcess = hasCustomItems ? customItems! : (order.items || []);
+        // Mặc định: xuất cả đơn (không truyền dòng riêng) thì tính cả chiết khấu tổng đơn và phí vận chuyển
+        const includeOrderAdjustments = options?.includeOrderAdjustments ?? !hasCustomItems;
+        const built = buildEInvoiceLines(order, itemsToProcess, { includeOrderAdjustments });
 
-                totalAmount += total;
-                processedItems.push({
-                    sku,
-                    productName,
-                    unit,
-                    quantity: qty,
-                    unit_price: price,
-                    total,
-                    vatRate,
-                    vatAmount,
-                    amount,
-                });
+        const processedItems = built.lines.map((line) => ({
+            sku: line.sku,
+            productName: line.productName,
+            unit: line.unit,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            total: line.total,
+            vatRate: line.vatRate,
+            vatAmount: line.vatAmount,
+            amount: line.amount,
+            feature: line.feature,
+            kind: line.kind,
+        }));
 
-                productsXml += `
+        const productsXml = built.lines.map((line) => `
                 <Product>
-                    <Code>${this.escapeXml(sku)}</Code>
-                    <No>${index + 1}</No>
-                    <Feature>1</Feature>
-                    <ProdName>${this.escapeXml(productName)}</ProdName>
-                    <ProdUnit>${this.escapeXml(unit)}</ProdUnit>
-                    <ProdQuantity>${qty}</ProdQuantity>
-                    <ProdPrice>${price}</ProdPrice>
-                    <Total>${total}</Total>
-                    <VATRate>${vatRate}</VATRate>
-                    <VATAmount>${vatAmount}</VATAmount>
-                    <Amount>${amount}</Amount>
+                    <Code>${this.escapeXml(line.sku)}</Code>
+                    <No>${line.no}</No>
+                    <Feature>${line.feature}</Feature>
+                    <ProdName>${this.escapeXml(line.productName)}</ProdName>
+                    <ProdUnit>${this.escapeXml(line.unit)}</ProdUnit>
+                    <ProdQuantity>${line.quantity}</ProdQuantity>
+                    <ProdPrice>${line.unit_price}</ProdPrice>
+                    <Total>${line.total}</Total>
+                    <VATRate>${line.vatRate}</VATRate>
+                    <VATAmount>${line.vatAmount}</VATAmount>
+                    <Amount>${line.amount}</Amount>
                 </Product>
-                `;
-            });
-        }
+                `).join('');
 
-        // Calculate totals
-        const vatRate = order.vat_rate || 0;
-        let totalVatAmount = 0;
-        if (vatRate > 0) {
-            totalVatAmount = Number((totalAmount * (vatRate / 100)).toFixed(6));
-        }
-        const grandTotal = totalAmount + totalVatAmount;
-        
+        const totalAmount = built.totalAmount;
+        const totalVatAmount = built.totalVatAmount;
+        const grandTotal = built.grandTotal;
+        const headerVatRateXml = built.uniformVatRate !== null ? `<VATRate>${built.uniformVatRate}</VATRate>` : '';
+
         // Basic customer info
         const buyer = order.contact_name || order.receiver_name || 'Khách hàng';
         const cusName = order.vat_company_name || order.customer?.legal_name || order.customer?.name || '';
@@ -249,7 +236,7 @@ export class EasyInvoiceService {
                         ${productsXml}
                     </Products>
                     <Total>${totalAmount}</Total>
-                    <VATRate>${vatRate}</VATRate>
+                    ${headerVatRateXml}
                     <VATAmount>${totalVatAmount}</VATAmount>
                     <Amount>${grandTotal}</Amount>
                     <AmountInWords>${amountInWords}</AmountInWords>
@@ -268,9 +255,14 @@ export class EasyInvoiceService {
     }
 
     // 1. Tạo hóa đơn nháp (API V.1)
-    async createDraftInvoice(order: SalesOrder, customItems?: any[], ikey?: string) {
+    async createDraftInvoice(
+        order: SalesOrder,
+        customItems?: any[],
+        ikey?: string,
+        options?: { includeOrderAdjustments?: boolean },
+    ) {
         if (this.demoModeService.guard('EasyInvoice', order.code || ikey || 'DRAFT')) {
-            const { totalAmount, totalVatAmount, grandTotal, items, ikey: invoiceIkey } = this.buildInvoiceXml(order, customItems, ikey);
+            const { totalAmount, totalVatAmount, grandTotal, items, ikey: invoiceIkey } = this.buildInvoiceXml(order, customItems, ikey, options);
             return {
                 apiResult: {
                     Ikey: invoiceIkey,
@@ -288,7 +280,7 @@ export class EasyInvoiceService {
         }
 
         const config = await this.getConfig();
-        const { xml, totalAmount, totalVatAmount, grandTotal, items, ikey: invoiceIkey } = this.buildInvoiceXml(order, customItems, ikey);
+        const { xml, totalAmount, totalVatAmount, grandTotal, items, ikey: invoiceIkey } = this.buildInvoiceXml(order, customItems, ikey, options);
         
         const payload = {
             XmlData: xml,
