@@ -1,5 +1,5 @@
 import { Perm, AnyPerm, AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Post, Get, Delete, Param, Res, Body, Req, UseInterceptors, UploadedFile, BadRequestException, Query, Inject, Optional, forwardRef } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Param, Res, Body, Req, UseInterceptors, UseFilters, UploadedFile, BadRequestException, Query, Inject, Optional, forwardRef } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UploadService } from './upload.service';
 import { Response } from 'express';
@@ -11,9 +11,12 @@ import { SystemConfig } from '../system/system-config.entity';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { WEBSITE_SERVICE, WebsiteMediaUsageBridge } from '../common/extension-points';
 import { PermissionCacheService } from '../auth/permission-cache.service';
+import { ATTACHMENT_UPLOAD_MAX_BYTES, EXCEL_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES, WATERMARK_UPLOAD_MAX_BYTES } from './upload-limits';
+import { UploadSizeLimitFilter } from './upload-size-limit.filter';
+import { validateImageSignature } from './image-signature';
 
 const EXCEL_FILE_UPLOAD_OPTIONS = {
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit for Excel imports
+  limits: { fileSize: EXCEL_UPLOAD_MAX_BYTES },
 };
 
 @Controller('upload')
@@ -139,9 +142,11 @@ export class UploadController {
 
   @AuthOnly()
   @Post('image')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeLimitFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMAGE_UPLOAD_MAX_BYTES, files: 1 } }))
   async uploadImage(@UploadedFile() file: Express.Multer.File, @Body('source') source?: string) {
     if (!file) throw new BadRequestException('Chua chon file!');
+    validateImageSignature(file);
     return this.uploadService.uploadImage(file, source);
   }
 
@@ -218,7 +223,8 @@ export class UploadController {
 
   @AuthOnly()
   @Post('file')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeLimitFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: ATTACHMENT_UPLOAD_MAX_BYTES, files: 1 } }))
   async uploadFile(@UploadedFile() file: Express.Multer.File, @Body('source') source?: string) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
     return this.uploadService.uploadFile(file, source);
@@ -227,9 +233,11 @@ export class UploadController {
   // --- WATERMARK MANAGEMENT ---
   @Perm('CMS', 'create')
   @Post('watermark/image')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeLimitFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: WATERMARK_UPLOAD_MAX_BYTES, files: 1 } }))
   async uploadWatermarkImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file watermark!');
+    validateImageSignature(file);
     return this.uploadService.setWatermarkImage(file, 'watermark_config');
   }
 
@@ -248,9 +256,11 @@ export class UploadController {
   // --- B2B WATERMARK MANAGEMENT ---
   @Perm('CMS', 'create')
   @Post('watermark/b2b/image')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(UploadSizeLimitFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: WATERMARK_UPLOAD_MAX_BYTES, files: 1 } }))
   async uploadWatermarkB2BImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file watermark B2B!');
+    validateImageSignature(file);
     return this.uploadService.setWatermarkImage(file, 'watermark_b2b_config');
   }
 

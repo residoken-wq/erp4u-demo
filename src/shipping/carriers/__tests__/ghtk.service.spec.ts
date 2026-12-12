@@ -286,8 +286,16 @@ describe('GhtkService', () => {
                 delivery_address: '20 Đường Test, Phường 1, Quận 1, TP. Hồ Chí Minh',
                 contact_name: 'Khách hàng Test 01',
                 contact_phone: '0900000001',
-                items: [],
-                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, total_amount: 400000, items: [] },
+                items: [{ sku: 'SKU-01', quantity: '1.5' }],
+                sales_order: {
+                    status: SalesOrderStatus.IN_PRODUCTION,
+                    items: [{ sku: 'SKU-01', quantity: 4, unit_price: 100000 }],
+                    discount_rate: 10,
+                    discount_amount: '40000',
+                    vat_rate: 8,
+                    shipping_fee: 30000,
+                    total_amount: 418800,
+                },
             });
 
             mockedAxios.post
@@ -302,13 +310,16 @@ describe('GhtkService', () => {
             const res = await service.pushDeliveryToGhtk(5, {
                 package_length: 120,
                 package_count: 2,
-                products: [{ name: 'Sản phẩm Test', quantity: 2, price: 200000 }],
+                products: [{ name: 'Sản phẩm Test', product_code: 'SKU-01', quantity: 1.5, price: 100000 }],
             });
 
             expect(res.success).toBe(true);
             expect(res.tracking_code).toBe('S999888');
             expect(res.fee).toBe(28000);
             expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+            expect(mockedAxios.post.mock.calls[1][1]).toEqual(expect.objectContaining({
+                order: expect.objectContaining({ value: 145800 }),
+            }));
         });
 
         it('cancelGhtkOrder validates missing delivery/tracking and cancels mock or real order', async () => {
@@ -327,6 +338,26 @@ describe('GhtkService', () => {
             mockedAxios.post.mockRejectedValueOnce(new Error('404')).mockResolvedValueOnce({ data: { success: true } });
             const apiCancel = await service.cancelGhtkOrder(2);
             expect(apiCancel.success).toBe(true);
+            expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+        });
+
+        it.each(['GHTK-DEMO-1', 'DEMO-GHTK-1-123'])('cancels simulated tracking %s locally with a configured token', async (trackingCode) => {
+            configureToken();
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ id: 1, status: 'DRAFT', tracking_code: trackingCode });
+
+            await expect(service.cancelGhtkOrder(1)).resolves.toMatchObject({ success: true });
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+        });
+
+        it('cancels a real tracking code locally in demo mode', async () => {
+            configureToken();
+            mockDemoModeService.guard.mockReturnValue(true);
+            const delivery = { id: 1, status: 'SHIPPED', tracking_code: 'S123' };
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(delivery);
+
+            await expect(service.cancelGhtkOrder(1)).resolves.toMatchObject({ success: true });
+            expect(delivery).toMatchObject({ shipping_status_id: -1 });
+            expect(mockedAxios.post).not.toHaveBeenCalled();
         });
     });
 

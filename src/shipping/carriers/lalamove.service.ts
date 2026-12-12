@@ -601,44 +601,46 @@ export class LalamoveService {
         const clean = address.trim();
         const lower = clean.toLowerCase();
 
-        // Chuẩn bị danh sách query phân cấp từ chi tiết đến bao quát
-        // VD: "384D khu phố 3, phường 8, Vĩnh Long"
-        // 1: "384D khu phố 3, phường 8, Vĩnh Long, Việt Nam"
-        // 2: "phường 8, Vĩnh Long, Việt Nam" (bỏ số nhà/ấp chi tiết)
-        // 3: "phường 8, Vĩnh Long, Việt Nam"
-        // 4: "Vĩnh Long, Việt Nam"
-        const parts = clean.split(',').map(p => p.trim()).filter(Boolean);
-        const candidateQueries: string[] = [];
+        if (!this.demoModeService.guard('Nominatim (geocode)')) {
+            // Chuẩn bị danh sách query phân cấp từ chi tiết đến bao quát
+            // VD: "384D khu phố 3, phường 8, Vĩnh Long"
+            // 1: "384D khu phố 3, phường 8, Vĩnh Long, Việt Nam"
+            // 2: "phường 8, Vĩnh Long, Việt Nam" (bỏ số nhà/ấp chi tiết)
+            // 3: "phường 8, Vĩnh Long, Việt Nam"
+            // 4: "Vĩnh Long, Việt Nam"
+            const parts = clean.split(',').map(p => p.trim()).filter(Boolean);
+            const candidateQueries: string[] = [];
 
-        candidateQueries.push(clean + ', Việt Nam');
-        if (parts.length > 1) {
-            candidateQueries.push(parts.slice(1).join(', ') + ', Việt Nam');
-        }
-        if (parts.length > 2) {
-            candidateQueries.push(parts.slice(parts.length - 2).join(', ') + ', Việt Nam');
-        }
-        if (parts.length > 0) {
-            candidateQueries.push(parts[parts.length - 1] + ', Việt Nam');
-        }
+            candidateQueries.push(clean + ', Việt Nam');
+            if (parts.length > 1) {
+                candidateQueries.push(parts.slice(1).join(', ') + ', Việt Nam');
+            }
+            if (parts.length > 2) {
+                candidateQueries.push(parts.slice(parts.length - 2).join(', ') + ', Việt Nam');
+            }
+            if (parts.length > 0) {
+                candidateQueries.push(parts[parts.length - 1] + ', Việt Nam');
+            }
 
-        for (const queryStr of candidateQueries) {
-            try {
-                const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(queryStr)}&format=json&limit=1`;
-                const res = await axios.get(url, {
-                    headers: { 'User-Agent': 'ERP4UERP-Shipping/1.0' },
-                    timeout: 4000,
-                });
+            for (const queryStr of candidateQueries) {
+                try {
+                    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(queryStr)}&format=json&limit=1`;
+                    const res = await axios.get(url, {
+                        headers: { 'User-Agent': 'ERP4UERP-Shipping/1.0' },
+                        timeout: 4000,
+                    });
 
-                if (res.data && res.data.length > 0) {
-                    const item = res.data[0];
-                    this.logger.log(`Geocoding successful for query "${queryStr}": lat=${item.lat}, lng=${item.lon}`);
-                    return {
-                        lat: String(Number(item.lat).toFixed(7)),
-                        lng: String(Number(item.lon).toFixed(7)),
-                    };
+                    if (res.data && res.data.length > 0) {
+                        const item = res.data[0];
+                        this.logger.log('Lalamove geocoding: Nominatim match');
+                        return {
+                            lat: String(Number(item.lat).toFixed(7)),
+                            lng: String(Number(item.lon).toFixed(7)),
+                        };
+                    }
+                } catch {
+                    this.logger.warn('Lalamove geocoding: Nominatim query failed');
                 }
-            } catch (e: any) {
-                this.logger.warn(`Nominatim query failed for "${queryStr}": ${e.message}`);
             }
         }
 
@@ -648,7 +650,7 @@ export class LalamoveService {
         for (const provKey of provinceKeys) {
             if (lower.includes(provKey)) {
                 const coord = VIETNAM_PROVINCE_COORDINATES[provKey];
-                this.logger.log(`Geocoding matched province fallback "${provKey}" for address "${clean}": lat=${coord.lat}, lng=${coord.lng}`);
+                this.logger.log('Lalamove geocoding: province fallback match');
                 return coord;
             }
         }
@@ -1344,10 +1346,15 @@ export class LalamoveService {
      * Xử lý Webhook nhận callback sự kiện từ Lalamove
      */
     async handleWebhook(body: any) {
-        this.logger.log(`Received Lalamove Webhook: ${JSON.stringify(body)}`);
-
         const orderData = body?.data?.order || body?.data;
         const event = body?.eventType || body?.event || body?.data?.event;
+        const orderRef = orderData?.orderId;
+        const status = orderData?.status;
+        this.logger.log(`Lalamove webhook: ${JSON.stringify({
+            event: typeof event === 'string' ? event : 'unknown',
+            status: typeof status === 'string' ? status : 'unknown',
+            orderId: typeof orderRef === 'string' || typeof orderRef === 'number' ? orderRef : 'unknown',
+        })}`);
 
         if (!orderData || !orderData.orderId) {
             return { success: true, message: 'Ignored: No orderId found' };
@@ -1395,7 +1402,7 @@ export class LalamoveService {
         // Tự động chuyển trạng thái phiếu xuất kho
         if (orderData.status === 'COMPLETED') {
             // Nếu chưa có cước phí đầy đủ từ webhook, chủ động truy vấn getOrderDetails để chốt cước chính xác
-            if (!finalFee || finalFee <= 0) {
+            if ((!finalFee || finalFee <= 0) && !this.demoModeService.guard('Lalamove (webhook lookup)', orderId)) {
                 try {
                     const fullOrder = await this.getOrderDetails(orderId);
                     const fetchedFee = Number(fullOrder?.priceBreakdown?.total);
