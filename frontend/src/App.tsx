@@ -29,7 +29,14 @@ import LoadingDisplay from './components/LoadingDisplay';
 import CopilotPanel from './components/copilot/CopilotPanel';
 import AnnouncementBanner from './components/common/AnnouncementBanner'; // <--- Import Announcement Banner
 import { LanguageSwitcher } from './components/common/LanguageSwitcher';
-import { canAccessRbacLog, hasPermission } from './utils/permissions';
+import {
+    canAccessDeliveries,
+    canAccessMaterials,
+    canAccessRbacLog,
+    canAccessSuppliers,
+    getInventoryMenuAccess,
+    hasPermission,
+} from './utils/permissions';
 import { allowedImportTypes } from './utils/importPermissions';
 
 ConfigProvider.config({
@@ -302,17 +309,20 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 4. Kho hàng & NCC
-        if (hasPerm('INVENTORY')) {
+        const invAccess = getInventoryMenuAccess(currentUser, isRouteEnabled);
+        if (invAccess.showSection) {
             const invChildren: MenuItem[] = [];
-            if (isRouteEnabled('/materials')) invChildren.push(getItem(<Link to="/materials">Nguyên liệu</Link>, '3'));
-            if (isRouteEnabled('/suppliers')) invChildren.push(getItem(<Link to="/suppliers">Nhà cung cấp (NPL)</Link>, 'supp'));
-            if (isRouteEnabled('/manufacturers')) invChildren.push(getItem(<Link to="/manufacturers">Nhà gia công</Link>, 'manu'));
-            if (isRouteEnabled('/inventory')) invChildren.push(getItem(<Link to="/inventory">Nhập xuất kho</Link>, '4'));
-            if (isRouteEnabled('/inventory/warehouses')) invChildren.push(getItem(<Link to="/inventory/warehouses">Danh mục kho</Link>, 'inv_warehouses'));
-            if (isRouteEnabled('/inventory/opening-stock')) invChildren.push(getItem(<Link to="/inventory/opening-stock">Tồn đầu kỳ</Link>, 'inv_opening_stock'));
-            if (isRouteEnabled('/inventory/stocktake')) invChildren.push(getItem(<Link to="/inventory/stocktake">Kiểm kê kho</Link>, 'inv_stocktake'));
-            if (isRouteEnabled('/inventory/samples')) invChildren.push(getItem(<Link to="/inventory/samples">Kho hàng mẫu</Link>, 'inv_samples'));
-            if (isRouteEnabled('/inventory/deliveries')) invChildren.push(getItem(<Link to="/inventory/deliveries">Giao nhận</Link>, 'inv_deliveries'));
+            if (invAccess.materials) invChildren.push(getItem(<Link to="/materials">Nguyên liệu</Link>, '3'));
+            if (invAccess.suppliers) invChildren.push(getItem(<Link to="/suppliers">Nhà cung cấp (NPL)</Link>, 'supp'));
+            if (hasPerm('INVENTORY')) {
+                if (isRouteEnabled('/manufacturers')) invChildren.push(getItem(<Link to="/manufacturers">Nhà gia công</Link>, 'manu'));
+                if (isRouteEnabled('/inventory')) invChildren.push(getItem(<Link to="/inventory">Nhập xuất kho</Link>, '4'));
+                if (isRouteEnabled('/inventory/warehouses')) invChildren.push(getItem(<Link to="/inventory/warehouses">Danh mục kho</Link>, 'inv_warehouses'));
+                if (isRouteEnabled('/inventory/opening-stock')) invChildren.push(getItem(<Link to="/inventory/opening-stock">Tồn đầu kỳ</Link>, 'inv_opening_stock'));
+                if (isRouteEnabled('/inventory/stocktake')) invChildren.push(getItem(<Link to="/inventory/stocktake">Kiểm kê kho</Link>, 'inv_stocktake'));
+                if (isRouteEnabled('/inventory/samples')) invChildren.push(getItem(<Link to="/inventory/samples">Kho hàng mẫu</Link>, 'inv_samples'));
+            }
+            if (invAccess.deliveries) invChildren.push(getItem(<Link to="/inventory/deliveries">Giao nhận</Link>, 'inv_deliveries'));
             if (invChildren.length > 0) {
                 items.push(getItem('Kho hàng & NCC', 'sub1', <DropboxOutlined />, invChildren));
             }
@@ -581,18 +591,24 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     </>
                                                 )}
 
+                                                {canAccessMaterials(currentUser) && (
+                                                    <Route path="/materials" element={renderRoute('/materials', <MaterialsPage />)} />
+                                                )}
+                                                {canAccessSuppliers(currentUser) && (
+                                                    <Route path="/suppliers" element={renderRoute('/suppliers', <SuppliersPage />)} />
+                                                )}
                                                 {hasPerm('INVENTORY') && (
                                                     <>
-                                                        <Route path="/materials" element={renderRoute('/materials', <MaterialsPage />)} />
-                                                        <Route path="/suppliers" element={renderRoute('/suppliers', <SuppliersPage />)} />
                                                         <Route path="/manufacturers" element={renderRoute('/manufacturers', <ManufacturersPage />)} />
                                                         <Route path="/inventory" element={renderRoute('/inventory', <InventoryPage />)} />
                                                         <Route path="/inventory/warehouses" element={renderRoute('/inventory/warehouses', <WarehousesPage />)} />
                                                         <Route path="/inventory/opening-stock" element={renderRoute('/inventory/opening-stock', <OpeningStockPage />)} />
                                                         <Route path="/inventory/stocktake" element={renderRoute('/inventory/stocktake', <StocktakePage />)} />
                                                         <Route path="/inventory/samples" element={renderRoute('/inventory/samples', <SampleInventoryPage />)} />
-                                                        <Route path="/inventory/deliveries" element={renderRoute('/inventory/deliveries', <DeliveriesManagementPage />)} />
                                                     </>
+                                                )}
+                                                {canAccessDeliveries(currentUser) && (
+                                                    <Route path="/inventory/deliveries" element={renderRoute('/inventory/deliveries', <DeliveriesManagementPage />)} />
                                                 )}
 
                                                 {hasPerm('SALES') && (
