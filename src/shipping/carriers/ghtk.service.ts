@@ -873,6 +873,32 @@ export class GhtkService {
             }
         }
 
+        // Tính giá trị khai báo từ số lượng và đơn giá gốc trước khi làm tròn dữ liệu kiện hàng.
+        const salesOrder = delivery.sales_order;
+        const orderItems = salesOrder?.items ?? [];
+        const deliveredItems = delivery.items?.length
+            ? delivery.items.map(item => ({
+                quantity: item.quantity,
+                price: orderItems.find(line => line.sku === item.sku)?.unit_price,
+            }))
+            : orderItems.length ? orderItems.map(item => ({
+                quantity: item.quantity,
+                price: item.unit_price,
+            })) : (options.products ?? []);
+        const gross = deliveredItems.reduce((sum, item) =>
+            sum + (Number(item.quantity) || 0) * (Number(item.price) || 0), 0);
+        const orderGross = orderItems.reduce((sum, item) =>
+            sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0);
+        // discount_amount lưu cả số tiền đã quy đổi từ discount_rate.
+        const discountAmount = Number(salesOrder?.discount_amount) || 0;
+        const discountFraction = discountAmount > 0 && orderGross > 0
+            ? discountAmount / orderGross
+            : (Number(salesOrder?.discount_rate) || 0) / 100;
+        const taxable = Math.max(0, gross - gross * discountFraction);
+        const deliveryTotalValue = deliveredItems.length
+            ? Math.round(taxable * (100 + (Number(salesOrder?.vat_rate) || 0)) / 100)
+            : Math.max(0, Math.round((Number(salesOrder?.total_amount) || 0) - (Number(salesOrder?.shipping_fee) || 0)));
+
         // 2.4. Fallback cuối cùng: tạo 1 sản phẩm đại diện từ mã đơn để GHTK không bao giờ bị 0 sản phẩm
         if (products.length === 0) {
             products = [{
@@ -880,19 +906,8 @@ export class GhtkService {
                 weight: Math.max(0.1, Math.round(totalWeight * 100) / 100),
                 quantity: pkgCount || 1,
                 product_code: delivery.code,
-                price: Number(delivery.sales_order?.total_amount) || 0,
+                price: deliveryTotalValue,
             }];
-        }
-
-        // 3. Tính tổng số tiền sản phẩm của đợt giao hàng này (đẩy vào order.value)
-        let deliveryTotalValue = 0;
-        if (options.value !== undefined && options.value !== null && Number(options.value) > 0) {
-            deliveryTotalValue = Number(options.value);
-        } else if (products.length > 0) {
-            deliveryTotalValue = products.reduce((sum, p) => sum + ((Number(p.price) || 0) * (Number(p.quantity) || 0)), 0);
-        }
-        if (deliveryTotalValue <= 0) {
-            deliveryTotalValue = Number(delivery.sales_order?.total_amount) || 0;
         }
 
         // Lấy thông tin kho lấy hàng thực tế từ GHTK
@@ -999,7 +1014,7 @@ export class GhtkService {
                 note: finalNote,
                 is_freeship: isFreeship,
                 total_weight: totalWeight,
-                value: Math.round(deliveryTotalValue), // Tổng giá trị sản phẩm của đợt giao hàng này
+                value: deliveryTotalValue, // Tổng giá trị sản phẩm của đợt giao hàng này
                 transport: options.transport || 'road',
                 tags,
                 pick_option: pickOption,
@@ -1572,8 +1587,13 @@ export class GhtkService {
      * Xử lý Webhook callback trạng thái từ GHTK
      */
     async handleWebhook(body: any) {
-        this.logger.log(`Received GHTK Webhook: ${JSON.stringify(body)}`);
         const labelId = body.label_id || body.tracking_id;
+        const status = body.status_id;
+        this.logger.log(`GHTK webhook: ${JSON.stringify({
+            event: 'STATUS_UPDATE',
+            status: typeof status === 'string' || typeof status === 'number' ? status : 'unknown',
+            tracking: typeof labelId === 'string' || typeof labelId === 'number' ? labelId : 'unknown',
+        })}`);
         if (!labelId) return { success: false, message: 'Missing label_id' };
 
         const runWebhook = async (manager?: EntityManager) => {
