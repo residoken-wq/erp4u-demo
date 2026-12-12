@@ -65,8 +65,8 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
     expect(zeroPo.total_amount).toBe(0);
   });
 
-  it('createPO cộng tổng header từ tích thô chưa làm tròn trong khi từng dòng lưu DB decimal(15,2) làm tròn độc lập', async () => {
-    // Ví dụ GAP-CHECK11: hai dòng 0,01 x 100,49 -> tích thô mỗi dòng 1,0049 (lưu dòng 1,00 -> tổng 2,00), tổng header thô 2,0098 (lưu 2,01)
+  it('createPO cộng tổng header làm tròn theo đồng trong khi từng dòng lưu tích thô', async () => {
+    // Hai dòng 0,01 x 100,49 -> tích thô mỗi dòng 1,0049, tổng header làm tròn theo đồng = 2
     const po = await service.createPO({
       po_code: 'PO-ROUND-01',
       supplier_id: 1,
@@ -80,16 +80,13 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
       (sum: number, item: PurchaseOrderItem) => sum + Number(Number(item.subtotal).toFixed(2)),
       0,
     );
-    const dbRoundedHeader = Number(Number(po.total_amount).toFixed(2));
 
     expect(po.items[0].subtotal).toBeCloseTo(1.0049, 6);
     expect(dbRoundedLineSum).toBe(2.0);
-    expect(po.total_amount).toBeCloseTo(2.0098, 6);
-    expect(dbRoundedHeader).toBe(2.01);
+    expect(po.total_amount).toBe(2);
   });
 
-  it('updatePO lưu vat_rate mới nhưng total_amount vẫn cộng từ subtotal chưa thuế của các dòng', async () => {
-    // Ví dụ GAP-CHECK11: PO 10 x 100.000, VAT 10% -> vat_rate = 10 nhưng total_amount vẫn 1.000.000
+  it('updatePO tính VAT vào total_amount theo mặc định POST_VAT và không cộng VAT khi PRE_VAT', async () => {
     const existingPo: any = {
       id: 10,
       po_code: 'PO-VAT-01',
@@ -102,16 +99,28 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
     };
     mockPoRepo.findOne.mockResolvedValueOnce(existingPo);
 
-    const updated = await service.updatePO(10, {
+    const updatedPostVat = await service.updatePO(10, {
       vat_rate: 10,
       items: [{ id: 101, quantity: 10, unit_price: 100000 }],
     });
 
-    expect(updated.vat_rate).toBe(10);
-    expect(updated.total_amount).toBe(1000000);
+    expect(updatedPostVat.vat_rate).toBe(10);
+    expect(updatedPostVat.total_amount).toBe(1100000);
+
+    // Chuyển cấu hình sang PRE_VAT
+    (service as any).systemService = {
+      getValue: jest.fn().mockResolvedValue('PRE_VAT'),
+    };
+    mockPoRepo.findOne.mockResolvedValueOnce({ ...existingPo, items: [{ id: 101, quantity: 10, unit_price: 100000, subtotal: 1000000 }] });
+
+    const updatedPreVat = await service.updatePO(10, {
+      vat_rate: 10,
+      items: [{ id: 101, quantity: 10, unit_price: 100000 }],
+    });
+    expect(updatedPreVat.total_amount).toBe(1000000);
   });
 
-  it.skip('BUG: createPO/updatePO phải từ chối số lượng âm/0 hoặc thiếu đơn giá và làm tròn nhất quán giữa dòng với header', async () => {
+  it.skip('BUG: createPO/updatePO phải từ chối số lượng âm/0 hoặc thiếu đơn giá', async () => {
     await expect(
       service.createPO({
         po_code: 'PO-NEG-02',
@@ -119,23 +128,5 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
         items: [{ description: 'Vật tư lỗi', quantity: -1, unit_price: 100 }],
       }),
     ).rejects.toThrow();
-  });
-
-  it.skip('BUG: updatePO phải tính VAT vào tổng tiền PO hoặc tách rõ subtotal/VAT/total thay vì lưu total_amount chưa thuế', async () => {
-    const existingPo: any = {
-      id: 11,
-      po_code: 'PO-VAT-02',
-      status: POStatus.DRAFT,
-      vat_rate: 0,
-      total_amount: 1000000,
-      items: [{ id: 102, quantity: 10, unit_price: 100000, subtotal: 1000000 }],
-    };
-    mockPoRepo.findOne.mockResolvedValueOnce(existingPo);
-
-    const updated = await service.updatePO(11, {
-      vat_rate: 10,
-      items: [{ id: 102, quantity: 10, unit_price: 100000 }],
-    });
-    expect(updated.total_amount).toBe(1100000);
   });
 });

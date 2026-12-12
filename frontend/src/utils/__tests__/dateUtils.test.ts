@@ -86,27 +86,21 @@ describe('dateUtils - formatInvoiceDate', () => {
     });
   });
 
-  // BUG: formatInvoiceDate matches /^(\d{4})-(\d{1,2})-(\d{1,2})/ on ISO timestamps with Z/offset,
-  // returning the UTC date prefix instead of converting to Vietnam time (Asia/Ho_Chi_Minh).
-  it.skip('converts ISO UTC timestamp at 00:30 VN (17:30Z) to Vietnam calendar date', () => {
+  it('converts ISO UTC timestamp at 00:30 VN (17:30Z) to Vietnam calendar date', () => {
     withTimezone('Asia/Ho_Chi_Minh', () => {
       assert.equal(formatInvoiceDate('2026-03-31T17:30:00.000Z'), '01/04/2026');
       assert.equal(formatInvoiceDate('2024-02-28T17:30:00.000Z'), '29/02/2024');
     });
   });
 
-  // BUG: When machine TZ is UTC, dayjs(Date) formats in local TZ (UTC) rather than Vietnam time (UTC+7),
-  // causing 00:30 VN (17:30Z) Date objects to render as the previous day.
-  it.skip('formats Date object at 00:30 VN in Vietnam timezone even when machine TZ is UTC', () => {
+  it('formats Date object at 00:30 VN in Vietnam timezone even when machine TZ is UTC', () => {
     const vn0030 = new Date('2026-03-31T17:30:00.000Z');
     withTimezone('UTC', () => {
       assert.equal(formatInvoiceDate(vn0030), '01/04/2026');
     });
   });
 
-  // BUG: Regex matches invalid YYYY-MM-DD dates like '2026-99-99' or '2025-02-29' (non-leap year)
-  // and reformats them without calendar validation.
-  it.skip('does not reformat invalid YYYY-MM-DD calendar dates', () => {
+  it('does not reformat invalid YYYY-MM-DD calendar dates', () => {
     assert.equal(formatInvoiceDate('2025-02-29'), '2025-02-29');
     assert.equal(formatInvoiceDate('2026-99-99'), '2026-99-99');
   });
