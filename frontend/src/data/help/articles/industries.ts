@@ -5,7 +5,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-001',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành may mặc và đồng phục",
         category: 'SALES',
         categoryName: 'Playbook theo ngành',
@@ -24,7 +24,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kinh doanh","Kế hoạch sản xuất","Thủ kho","Kế toán"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/sales/sales.controller.ts:323',
+            'src/sales/sales.controller.ts:330',
             'src/products/products.controller.ts:164',
             'src/products/products.controller.ts:234',
             'src/planning/planning.controller.ts:127',
@@ -99,7 +99,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-002',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành thương mại và phân phối",
         category: 'INVENTORY',
         categoryName: 'Playbook theo ngành',
@@ -120,7 +120,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         evidence: [
             'src/inventory/inventory.controller.ts:110',
             'src/inventory/inventory.controller.ts:125',
-            'src/sales/sales.controller.ts:323',
+            'src/sales/sales.controller.ts:330',
             'src/sales/sales.controller.ts:174',
             'src/inventory/inventory.controller.ts:150',
             'src/inventory/inventory.controller.ts:46',
@@ -182,7 +182,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-003',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành sản xuất SME",
         category: 'PRODUCTION',
         categoryName: 'Playbook theo ngành',
@@ -264,7 +264,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-004',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành giáo dục và đào tạo",
         category: 'ALL',
         categoryName: 'Playbook theo ngành',
@@ -346,7 +346,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-005',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành dịch vụ chuyên nghiệp",
         category: 'ALL',
         categoryName: 'Playbook theo ngành',
@@ -363,7 +363,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kinh doanh dịch vụ","Quản lý dự án","Kế toán"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/sales/sales.controller.ts:323',
+            'src/sales/sales.controller.ts:330',
             'src/projects/projects.controller.ts:51',
             'src/projects/projects.controller.ts:89',
             'src/projects/projects.controller.ts:81',
@@ -422,7 +422,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-006',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành bán lẻ",
         category: 'SALES',
         categoryName: 'Playbook theo ngành',
@@ -499,7 +499,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
     {
         id: 'IND-007',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         title: "Playbook ERP4U cho ngành thương mại điện tử",
         category: 'SALES',
         categoryName: 'Playbook theo ngành',

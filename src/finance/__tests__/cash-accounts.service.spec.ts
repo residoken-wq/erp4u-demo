@@ -366,16 +366,17 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
       expect(ledger.transactions[1].running_balance).toBe(-750000);
     });
 
-    it('exports UTF-8 BOM CSV with masked account number and formula sanitization', async () => {
-      expect(sanitizeCsvCell('=SUM(A1)')).toBe("'=SUM(A1)");
+    it('exports masked account numbers, neutralized text and numeric balances', async () => {
+      expect(sanitizeCsvCell(-1500000)).toBe('-1500000');
+      expect(sanitizeCsvCell('-1500000')).toBe("'-1500000");
       const txs = [
         {
           id: 21,
           date: '2026-12-03',
-          type: 'INCOME',
+          type: 'EXPENSE',
           status: 'COMPLETED',
-          amount: 250000,
-          description: '=CMD()',
+          amount: 1500000,
+          description: '+Ghi chú',
           partner_name: 'Khách hàng Demo 01',
           reference_code: 'SO-001',
           cash_account_id: 3,
@@ -390,7 +391,8 @@ describe('CashAccountsService & Ledger (P0-PKG6 / FIN-002)', () => {
       expect(csv.startsWith('\uFEFF')).toBe(true);
       expect(csv).toContain('********4567');
       expect(csv).not.toContain('0071001234567');
-      expect(csv).toContain("'=CMD()");
+      expect(csv).toContain("'+Ghi chú");
+      expect(csv).toContain(',0,1500000,-1500000\r\n');
     });
 
     it('excludes non-cash entries (COGS, NPL, reversals, debt offsets) from ledger balances and transactions even if cash_account_id is null or set', async () => {
