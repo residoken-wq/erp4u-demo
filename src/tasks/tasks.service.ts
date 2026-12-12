@@ -115,7 +115,7 @@ export class TasksService {
         // Notify assignee when assigned
         if (task.assignee_id && task.assignee_id !== task.creator_id) {
             await this.notificationsService.create({
-                title: '📋 Bạn được giao việc mới',
+                title: 'Bạn được giao việc mới',
                 message: `Công việc "${task.title}" đã được giao cho bạn.`,
                 type: 'INFO',
                 user_id: task.assignee_id,
@@ -159,7 +159,7 @@ export class TasksService {
         // Notify if assignee changed
         if (sanitized.assignee_id && sanitized.assignee_id !== oldAssigneeId && sanitized.assignee_id !== updatedTask?.creator_id) {
             await this.notificationsService.create({
-                title: '📋 Bạn được giao việc mới',
+                title: 'Bạn được giao việc mới',
                 message: `Công việc "${updatedTask?.title}" đã được giao cho bạn.`,
                 type: 'INFO',
                 user_id: sanitized.assignee_id,
@@ -182,7 +182,7 @@ export class TasksService {
             // Notify creator (if different from who changed it)
             if (updatedTask?.creator_id && updatedTask.creator_id !== updatedTask.assignee_id) {
                 await this.notificationsService.create({
-                    title: '🔄 Cập nhật trạng thái công việc',
+                    title: 'Cập nhật trạng thái công việc',
                     message: `Công việc "${updatedTask.title}" đã chuyển sang: ${statusLabel}`,
                     type: sanitized.status === 'DONE' ? 'SUCCESS' : 'INFO',
                     user_id: updatedTask.creator_id,
@@ -195,7 +195,7 @@ export class TasksService {
             // Notify assignee (if different from who changed it and different from creator)
             if (updatedTask?.assignee_id && updatedTask.assignee_id !== updatedTask.creator_id) {
                 await this.notificationsService.create({
-                    title: '🔄 Cập nhật trạng thái công việc',
+                    title: 'Cập nhật trạng thái công việc',
                     message: `Công việc "${updatedTask.title}" đã chuyển sang: ${statusLabel}`,
                     type: sanitized.status === 'DONE' ? 'SUCCESS' : 'INFO',
                     user_id: updatedTask.assignee_id,
@@ -337,18 +337,30 @@ export class TasksService {
 
                     for (const task of tasks) {
                         if (task.assignee) {
-                            // Tạo thông báo
-                            await this.notificationsService.create({
-                                title: '⏰ Nhắc nhở công việc',
-                                message: `Công việc "${task.title}" sắp đến hạn hoặc đã quá hạn!`,
-                                type: 'WARNING',
-                                user_id: task.assignee.id,
-                                link: `/tasks?task=${task.id}&highlight=task-${task.id}`,
-                                is_read: false
-                            });
+                            const claim = await this.taskRepo.update(
+                                { id: task.id, is_reminded: false },
+                                { is_reminded: true },
+                            );
+                            if (!claim.affected) continue;
 
-                            // Đánh dấu đã nhắc để không spam
-                            await this.taskRepo.update(task.id, { is_reminded: true });
+                            try {
+                                await this.notificationsService.create({
+                                    title: 'Nhắc nhở công việc',
+                                    message: `Công việc "${task.title}" sắp đến hạn hoặc đã quá hạn!`,
+                                    type: 'WARNING',
+                                    user_id: task.assignee.id,
+                                    link: `/tasks?task=${task.id}&highlight=task-${task.id}`,
+                                    is_read: false
+                                });
+                            } catch (err: any) {
+                                this.logger.error(`[tenant=${tenant.tenantId}] Reminder for Task ${task.id} failed: ${err?.message}`);
+                                try {
+                                    await this.taskRepo.update(task.id, { is_reminded: false });
+                                } catch (resetErr: any) {
+                                    this.logger.error(`[tenant=${tenant.tenantId}] Resetting reminder for Task ${task.id} failed: ${resetErr?.message}`);
+                                }
+                                continue;
+                            }
                             this.logger.log(`[tenant=${tenant.tenantId}] Reminded User ${task.assignee.id} about Task ${task.id}`);
                         }
                     }

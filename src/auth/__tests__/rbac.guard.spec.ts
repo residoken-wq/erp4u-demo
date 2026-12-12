@@ -68,8 +68,8 @@ describe('RbacGuard (SHADOW, ENFORCE & Fail-Closed)', () => {
   }
 
   describe('Public & ApiKey bypass', () => {
-    it('allows public route without token in ENFORCE mode', async () => {
-      rbacModeService.get.mockResolvedValue('ENFORCE');
+    it.each(['SHADOW', 'ENFORCE'] as const)('allows public route without token in %s mode', async (mode) => {
+      rbacModeService.get.mockResolvedValue(mode);
       reflector.getAllAndOverride.mockImplementation((key) => {
         if (key === IS_PUBLIC_KEY) return true;
         return undefined;
@@ -92,16 +92,23 @@ describe('RbacGuard (SHADOW, ENFORCE & Fail-Closed)', () => {
   });
 
   describe('SHADOW mode behavior', () => {
-    it('allows request without token and records DENY_NO_AUTH log', async () => {
+    it('requires authentication and records DENY_NO_AUTH for requests without a token', async () => {
       rbacModeService.get.mockResolvedValue('SHADOW');
       reflector.getAllAndOverride.mockReturnValue(undefined); // unclassified -> tier AUTH
 
       const ctx = createMockContext();
-      const result = await guard.canActivate(ctx);
-      expect(result).toBe(true);
+      await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
       expect(accessLog.record).toHaveBeenCalledWith(
         expect.objectContaining({ decision: 'DENY_NO_AUTH', mode: 'SHADOW' }),
       );
+    });
+
+    it('requires authentication when an internal error occurs before user validation', async () => {
+      reflector.getAllAndOverride.mockImplementation(() => {
+        throw new Error('Could not read route metadata');
+      });
+
+      await expect(guard.canActivate(createMockContext())).rejects.toThrow(UnauthorizedException);
     });
 
     it('allows admin without group permission and records DENY_NO_PERM log', async () => {

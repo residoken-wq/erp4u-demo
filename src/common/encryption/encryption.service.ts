@@ -9,7 +9,7 @@ export class EncryptionService {
   private key: Buffer | null = null;
 
   constructor() {
-    this.logger.log('🔒 Encryption service initialized (AES-256-GCM)');
+    this.logger.log('Encryption service initialized (AES-256-GCM)');
   }
 
   private getKey(): Buffer {

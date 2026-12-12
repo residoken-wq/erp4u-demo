@@ -717,7 +717,7 @@ const PurchasingPage: React.FC = () => {
                             </Tooltip>
                         </Popconfirm>
                     )}
-                    {r.status === 'DRAFT' && canDelete && (<Popconfirm title="Xóa?" onConfirm={() => handleDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>)}
+                    {r.status === 'DRAFT' && canDelete && (<Popconfirm title={`Xóa đơn mua hàng nháp ${r.po_code}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>)}
                 </Space>
             )
         }
@@ -835,7 +835,7 @@ const PurchasingPage: React.FC = () => {
         if (!canUpdate) return;
         const isPooled = currentPO?.type === 'POOLED';
         try {
-            await api.put(`/purchasing/${currentPO.id}`, {
+            const res = await api.put(`/purchasing/${currentPO.id}`, {
                 items: isPooled ? undefined : editingItems, // FIX: POOLED PO không có items riêng
                 packing_list_details: packingList,
                 supplier_id: currentPO.supplier?.id, // Include Supplier ID
@@ -849,15 +849,16 @@ const PurchasingPage: React.FC = () => {
             fetchData(); // Refresh global list
             fetchRequirements(); // Refresh requirements list
             
-            // Update local currentPO to reflect changes safely
-            const updatedPO = { ...currentPO, items: editingItems, packing_list_details: packingList };
-            // Recalc total
-            const newTotal = editingItems.reduce((acc, i) => acc + Number(i.subtotal || 0), 0);
-            const vatRate = Number(currentPO.vat_rate || 0);
-            const finalTotal = newTotal * (1 + vatRate / 100);
-            
-            updatedPO.total_amount = finalTotal;
-            setCurrentPO(updatedPO);
+            // Update local currentPO using backend-computed total_amount
+            const savedPO = res?.data && typeof res.data === 'object' ? res.data : {};
+            setCurrentPO((prev: any) => ({
+                ...prev,
+                ...savedPO,
+                supplier: savedPO.supplier ?? prev?.supplier,
+                pfo: savedPO.pfo ?? prev?.pfo,
+                items: savedPO.items ?? editingItems,
+                packing_list_details: savedPO.packing_list_details ?? packingList,
+            }));
         } catch (e: any) {
             const errMsg = e?.response?.data?.message || 'Lỗi lưu PO';
             message.error(errMsg);
