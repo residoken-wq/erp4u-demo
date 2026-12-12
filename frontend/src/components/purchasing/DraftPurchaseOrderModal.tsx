@@ -15,6 +15,8 @@ import {
 } from 'antd';
 import { RobotOutlined, PlusOutlined, DeleteOutlined, ShoppingCartOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import usePermission from '../../hooks/usePermission';
+import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { confirmDraft } from '../copilot/draftApi';
 import { mapDraftValidationErrors } from '../copilot/draftRoutes';
 import { buildPurchaseOrderDraftPayload } from '../copilot/draftPayloads';
@@ -38,6 +40,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
   suppliers = [],
   onSuccess,
 }) => {
+  const canCreatePurchase = usePermission('PURCHASE', 'create');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<any[]>([]);
@@ -100,6 +103,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
   }, [items]);
 
   const handleSubmit = async (values: any) => {
+    if (!canCreatePurchase) return;
     if (!draftId) {
       message.error('Không tìm thấy mã nháp');
       return;
@@ -165,6 +169,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
       render: (val: number, record: any) => (
         <InputNumber
           min={0}
+          precision={2}
           value={val}
           style={{ width: '100%' }}
           formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
@@ -179,8 +184,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
       align: 'right' as const,
       render: (_: any, record: any) => (
         <b>
-          {((Number(record.quantity) || 0) * (Number(record.unit_price) || 0)).toLocaleString()}{' '}
-          ₫
+          {formatCurrencyVND((Number(record.quantity) || 0) * (Number(record.unit_price) || 0))}
         </b>
       ),
     },
@@ -216,6 +220,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
         </Button>,
         <Button
           key="save"
+          disabled={!canCreatePurchase}
           type="primary"
           loading={loading}
           onClick={() => form.submit()}
@@ -284,7 +289,7 @@ export const DraftPurchaseOrderModal: React.FC<DraftPurchaseOrderModalProps> = (
               </Table.Summary.Cell>
               <Table.Summary.Cell index={1} align="right">
                 <Text strong style={{ color: '#0284c7', fontSize: 14 }}>
-                  {totalAmount.toLocaleString()} ₫
+                  {formatCurrencyVND(totalAmount)}
                 </Text>
               </Table.Summary.Cell>
               <Table.Summary.Cell index={2} />

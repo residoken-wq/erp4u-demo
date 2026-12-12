@@ -69,7 +69,7 @@ const CategoriesPage: React.FC = () => {
               <Space>
                   {canUpdate && <Button size="small" onClick={() => handleSyncSize(r.id)}>Đồng bộ K.thước</Button>}
                   {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={()=>{setEditingItem(r); form.setFieldsValue(r); setIsModalOpen(true)}} />}
-                  {canDelete && <Popconfirm title="Xóa?" onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
+                  {canDelete && <Popconfirm title={`Xóa danh mục hàng ${r.code} — ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={()=>handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
               </Space>
           )
       }

@@ -3,6 +3,59 @@ import { POStatus, POType } from '../purchasing/entities/purchase-order.entity';
 import { GoodsIssueStatus, GoodsIssueType } from './entities/goods-issue.entity';
 import { InventoryService } from './inventory.service';
 
+describe('InventoryService.getAllStocks', () => {
+  const stockRepo = { find: jest.fn(), manager: { query: jest.fn() } };
+  const service: InventoryService = Object.assign(Object.create(InventoryService.prototype), {
+    stockRepo,
+  });
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it('looks up names once for three BTP stocks and preserves PO and item precedence', async () => {
+    const stocks = [1, 2, 3].map(item_id => ({
+      item_id,
+      item_type: 'PRODUCT',
+      warehouse_code: 'KHO_BTP',
+    }));
+    stockRepo.find.mockResolvedValue(stocks);
+    stockRepo.manager.query.mockResolvedValue([
+      { semi_finished_products: JSON.stringify([
+        { product_id: '1', btp_name: 'BTP Demo 01' },
+        { product_id: 1, btp_name: 'Duplicate item' },
+        { product_id: 2, btp_name: '' },
+        { product_id: 2, btp_name: 'Duplicate after empty name' },
+      ]) },
+      { semi_finished_products: '[invalid JSON' },
+      { semi_finished_products: [
+        { product_id: 1, btp_name: 'Older PO' },
+        { product_id: 2, btp_name: 'BTP Demo 02' },
+        { product_id: 3, btp_name: 'BTP Demo 03' },
+      ] },
+    ]);
+    const expected = stocks.map((stock, index) => ({
+      ...stock,
+      btp_name: `BTP Demo 0${index + 1}`,
+    }));
+
+    await expect(service.getAllStocks()).resolves.toEqual(expected);
+    expect(stockRepo.manager.query).toHaveBeenCalledTimes(1);
+    expect(stockRepo.manager.query).toHaveBeenCalledWith(expect.stringMatching(/ORDER BY id DESC\s+LIMIT 10/));
+  });
+
+  it('skips the lookup when no stock is a BTP product', async () => {
+    const stocks = [
+      { item_id: 1, item_type: 'MATERIAL', warehouse_code: 'KHO_BTP' },
+      { item_id: 2, item_type: 'PRODUCT', warehouse_code: 'KHO_TP' },
+    ];
+    stockRepo.find.mockResolvedValue(stocks);
+
+    await expect(service.getAllStocks()).resolves.toBe(stocks);
+    expect(stockRepo.manager.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('InventoryService.linkGoodsIssueToPo', () => {
   const issue = { id: 12, type: GoodsIssueType.OUTSOURCING, supplier_id: 7, pfo_id: 8, po_id: null };
   const po = { id: 34, type: POType.OUTSOURCING, supplier_id: 7, pfo_id: 8, status: POStatus.CONFIRMED };

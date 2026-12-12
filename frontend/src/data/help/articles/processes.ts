@@ -5,7 +5,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-001',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ báo giá đến xuất kho và thu tiền',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -104,7 +104,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-002',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ đơn mua đến nhập kho và trả nhà cung cấp',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -164,7 +164,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-003',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ định mức đến kế hoạch, kiểm tra chất lượng và nhập hàng',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -249,7 +249,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-004',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Đối chiếu và điều chỉnh chênh lệch tồn kho',
         category: 'INVENTORY',
         categoryName: 'Kho',
@@ -292,7 +292,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Ghi phần chênh lệch có căn cứ',
                 description: 'Chọn “Điều Chỉnh Kho”, điền kho, mã hàng và lượng điều chỉnh, rồi chọn “Xác nhận”. Làm mới và đối chiếu tồn sau điều chỉnh với dòng mới trong “Nhật Ký GD”.',
-                warning: 'Nếu hệ thống báo “Lỗi điều chỉnh kho”, kiểm tra lại mã hàng và kho trước khi gửi lại theo FAQ-016.',
+                warning: 'Số lượng điều chỉnh phải lớn hơn 0 và mặc định không được xuất âm kho (trừ khi bật tùy chọn tồn âm trong Cài đặt). Nếu hệ thống báo lỗi, kiểm tra lại mã hàng, kho và tồn hiện có trước khi gửi lại theo FAQ-016.',
             },
         ],
     },
@@ -300,7 +300,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-005',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Đối chiếu công nợ và thu tiền khách hàng',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -373,7 +373,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-006',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Đối chiếu công nợ và thanh toán nhà cung cấp',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -506,7 +506,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-008',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Gia công ngoài và quản lý cấp phát nguyên phụ liệu',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -576,7 +576,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-009',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Kiểm tra chất lượng sản phẩm và xử lý sau kiểm tra',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -641,7 +641,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-010',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ khách hàng tiềm năng đến khách hàng chính thức và đơn đầu tiên',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -657,8 +657,14 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'MARKETING', action: 'view' },
         ],
         audience: ['Nhân viên kinh doanh', 'Nhân viên marketing', 'Quản lý bán hàng'],
-        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
+        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
         evidence: [
+            'frontend/src/App.tsx:326',
+            'frontend/src/pages/CustomersPage.tsx:415',
+            'frontend/src/pages/CrmPage.tsx:1029',
+            'frontend/src/pages/DashboardPage.tsx:388',
+            'frontend/src/components/crm/LeadCareModal.tsx:91',
+            'frontend/src/components/crm/LeadCarePanel.tsx:121',
             'frontend/src/utils/premiumGuards.ts:141',
             'frontend/src/pages/DashboardPage.tsx:471',
             'frontend/src/components/crm/LeadCarePanel.tsx:111',
@@ -688,7 +694,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-010-step-02-vi.png — /customers, Nhân viên kinh doanh
             {
                 title: '2. Chăm sóc và cập nhật nhu cầu',
-                description: 'Mở chi tiết khách hàng trên /customers hoặc CRM (/sales), ghi nhận lịch sử trao đổi, nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001. Khi mở chăm sóc lead từ Tổng quan, nút “Gợi ý AI” cần gói AI. Rê chuột lên nút mờ để xem lý do.',
+                description: 'Mở hồ sơ trong “Danh sách Khách hàng” (/customers) để cập nhật nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001. Để ghi chú lead trong “Leads & Báo giá” (/sales), mở “Chăm sóc” rồi chọn “Lưu Ghi Chú”. Để dùng “Gợi ý AI”, mở tab “Chăm sóc Lead” trong hồ sơ khách hàng hoặc mở lead từ “Leads cần chăm sóc” ở Tổng quan. Nút cần gói AI. Rê chuột lên nút mờ để xem lý do.',
             },
             // TODO(KH-014 screenshot): BP-010-step-03-vi.png — /sales, Nhân viên kinh doanh
             {
@@ -706,7 +712,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-011',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: "Quản lý hồ sơ nhân viên từ tiếp nhận đến thôi việc",
         category: 'HR',
         categoryName: 'Nhân sự',
@@ -768,7 +774,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-012',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ chấm công, xét duyệt nghỉ phép đến chốt lương và chi trả',
         category: 'HR',
         categoryName: 'Nhân sự',
@@ -830,7 +836,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-013',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Quản lý dự án từ khởi tạo đến phân công, theo dõi và hoàn thành',
         category: 'ALL',
         categoryName: 'Dự án',
@@ -889,7 +895,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-014',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ chiến dịch marketing đến chuyển đổi cơ hội và đơn hàng',
         category: 'ALL',
         categoryName: 'Marketing',
@@ -947,7 +953,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-015',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Từ trải nghiệm website cửa hàng đến đồng bộ đơn và xử lý bán hàng',
         category: 'ALL',
         categoryName: 'Website',
@@ -1000,7 +1006,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
     {
         id: 'BP-016',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         title: 'Vận hành tác nghiệp với sự hỗ trợ của trợ lý Copilot',
         category: 'ALL',
         categoryName: 'AI',

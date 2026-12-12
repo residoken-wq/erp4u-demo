@@ -1223,7 +1223,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(updatedOrder7.vat_invoice_data[0].items[0].quantity).toBe(1);
   });
 
-  it('computes getSalesReversalBalance and toggles cancelOrder guard via SALES_CANCEL_REQUIRE_REVERSAL (default false)', async () => {
+  it('computes getSalesReversalBalance and enforces cancelOrder guard by default via SALES_CANCEL_REQUIRE_REVERSAL (respecting false/0)', async () => {
     const h = createAccountingHarness();
     h.state.products.push({ id: 501, sku: 'R1-SKU', name: 'SP R1', cost_price: 40000 });
     h.state.customers.push({ id: 50, name: 'Khách R1', credit_balance: 0 });
@@ -1284,7 +1284,13 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(bal1.unresolved_vat_count).toBe(1);
     expect(bal1.can_cancel_after_reversal).toBe(false);
 
-    // When flag is enabled ('true'), cancelOrder MUST block!
+    // When flag is NOT set (default true), cancelOrder MUST block!
+    h.state.systemConfigs.delete('SALES_CANCEL_REQUIRE_REVERSAL');
+    await expect(h.salesService.cancelOrder(8, 'Hủy thử mặc định')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    // When flag is explicitly enabled ('true'), cancelOrder also blocks!
     h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', 'true');
     await expect(h.salesService.cancelOrder(8, 'Hủy thử')).rejects.toThrow(
       BadRequestException,
@@ -1314,15 +1320,31 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     const cancelledOrder = await h.salesService.cancelOrder(8, 'Đã đảo đủ chứng từ');
     expect(cancelledOrder.status).toBe(SalesOrderStatus.CANCELLED);
 
-    // Verify default flag = false allows cancelling unreversed PARTIAL_DELIVERY SO (STATE-FIX-D3 intact)
+    // Paid-only SO (no delivery, no VAT) is ALSO blocked when flag is unset, and allowed when set to 'false'
     h.state.systemConfigs.delete('SALES_CANCEL_REQUIRE_REVERSAL');
     h.state.orders.push({
       id: 9,
-      order_code: 'SO-D3-DEFAULT',
+      order_code: 'SO-PAID-DEFAULT',
       status: SalesOrderStatus.PARTIAL_DELIVERY,
+      total_amount: 200000,
       order_date: new Date(),
     });
-    const d3Cancelled = await h.salesService.cancelOrder(9, 'Default D3');
+    h.state.transactions.push({
+      id: 901,
+      type: 'INCOME',
+      status: 'COMPLETED',
+      reference_code: 'SO-PAID-DEFAULT',
+      reference_type: 'SALES',
+      amount: 100000,
+      date: '2026-12-01',
+    });
+    await expect(h.salesService.cancelOrder(9, 'Default blocks paid SO')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    // Verify explicit 'false' allows cancelling unreversed PARTIAL_DELIVERY paid SO as before
+    h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', 'false');
+    const d3Cancelled = await h.salesService.cancelOrder(9, 'Tenant disabled guard');
     expect(d3Cancelled.status).toBe(SalesOrderStatus.CANCELLED);
   });
 
@@ -1465,5 +1487,157 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
 
     expect(h.easyInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
     expect(h.easyInvoiceService.createDraftInvoice).not.toHaveBeenCalled();
+  });
+
+  it('caps max_refundable_amount and reversal balance to the order allocated portion of a grouped receipt', async () => {
+    const h = createAccountingHarness();
+    h.state.products.push({ id: 701, sku: 'GRP-SKU-01', name: 'SP Nhóm', cost_price: 40000 });
+    h.state.customers.push({ id: 70, name: 'Khách hàng Demo 02', credit_balance: 0 });
+    h.state.orders.push(
+      {
+        id: 71,
+        order_code: 'SO-GRP-01',
+        customer_id: 70,
+        customer_name: 'Khách hàng Demo 02',
+        status: SalesOrderStatus.DELIVERED,
+        payment_status: PaymentStatus.PARTIAL_PAID,
+        total_amount: 1000000,
+        vat_invoice_data: [],
+        order_date: new Date('2026-12-01'),
+      },
+      {
+        id: 72,
+        order_code: 'SO-GRP-02',
+        customer_id: 70,
+        customer_name: 'Khách hàng Demo 02',
+        status: SalesOrderStatus.DELIVERED,
+        payment_status: PaymentStatus.PAID,
+        total_amount: 700000,
+        vat_invoice_data: [],
+        order_date: new Date('2026-12-01'),
+      },
+    );
+    h.state.orderItems.push(
+      {
+        id: 711,
+        order_id: 71,
+        sku: 'GRP-SKU-01',
+        product_id: 701,
+        quantity: 10,
+        unit_price: 100000,
+      },
+      {
+        id: 721,
+        order_id: 72,
+        sku: 'GRP-SKU-01',
+        product_id: 701,
+        quantity: 7,
+        unit_price: 100000,
+      },
+    );
+    h.state.allocations.push(
+      {
+        id: 71,
+        allocation_key: 'DEL71',
+        issue_group_key: 'DELIVERY:71:ITEM:1:SOI:711',
+        sales_order_id: 71,
+        sales_order_item_id: 711,
+        source_type: 'DELIVERY',
+        sold_sku: 'GRP-SKU-01',
+        sold_product_id: 701,
+        component_product_id: 701,
+        component_sku: 'GRP-SKU-01',
+        is_combo_component: false,
+        combo_ratio: 1,
+        sold_quantity: 10,
+        component_quantity: 10,
+        warehouse_code: 'KHO_TP',
+        allocated_cost_total: 400000,
+        reconciliation_status: 'MATCHED',
+      },
+      {
+        id: 72,
+        allocation_key: 'DEL72',
+        issue_group_key: 'DELIVERY:72:ITEM:1:SOI:721',
+        sales_order_id: 72,
+        sales_order_item_id: 721,
+        source_type: 'DELIVERY',
+        sold_sku: 'GRP-SKU-01',
+        sold_product_id: 701,
+        component_product_id: 701,
+        component_sku: 'GRP-SKU-01',
+        is_combo_component: false,
+        combo_ratio: 1,
+        sold_quantity: 7,
+        component_quantity: 7,
+        warehouse_code: 'KHO_TP',
+        allocated_cost_total: 280000,
+        reconciliation_status: 'MATCHED',
+      },
+    );
+
+    // One grouped receipt totaling 1,000,000: 300,000 for SO-GRP-01 and 700,000 for SO-GRP-02
+    h.state.transactions.push({
+      id: 7001,
+      type: 'INCOME',
+      status: 'COMPLETED',
+      reference_code: 'SO-GRP-01',
+      reference_type: 'SALES',
+      amount: 1000000,
+      allocations: [
+        { refCode: 'SO-GRP-01', amount: 300000 },
+        { refCode: 'SO-GRP-02', amount: 700000 },
+      ],
+      date: '2026-12-01',
+      description: 'Thu gộp 2 đơn (TRANSFER)',
+    });
+
+    // SO-GRP-01 returns 10 units (1,000,000). Since only 300,000 was allocated to SO-GRP-01,
+    // receivable_offset_amount = 700,000 and max_refundable_amount MUST be 300,000 (not 1,000,000).
+    const r1 = await h.returnService.createDraft(71, {
+      reason: 'Trả toàn bộ đơn 1',
+      submit: true,
+      items: [{ issue_group_key: 'DELIVERY:71:ITEM:1:SOI:711', requested_quantity: 10 }],
+    });
+    await h.returnService.approveReturn(71, r1.id, {});
+    await h.returnService.receiveReturn(r1.id, {});
+
+    const sum1 = await h.returnService.getAccountingSummary(r1.id);
+    expect(sum1.order_gross_paid).toBe(300000);
+    expect(sum1.receivable_offset_amount).toBe(700000);
+    expect(sum1.max_refundable_amount).toBe(300000);
+    expect(sum1.original_receipts).toHaveLength(1);
+    expect(sum1.original_receipts[0].amount).toBe(300000);
+    expect(sum1.original_receipts[0].remaining_refundable_amount).toBe(300000);
+
+    const bal1 = await h.returnService.getSalesReversalBalance(71);
+    expect(bal1.gross_collected_amount).toBe(300000);
+    expect(bal1.net_collected_amount).toBe(300000);
+
+    await expect(
+      h.returnService.settleReturn(r1.id, { settlement_type: 'REFUND', amount: 500000 }),
+    ).rejects.toThrow(BadRequestException);
+
+    const settled1 = await h.returnService.settleReturn(r1.id, {
+      settlement_type: 'REFUND',
+      amount: 300000,
+    });
+    expect(settled1.settled_amount).toBe(300000);
+
+    // SO-GRP-02 (second order in allocations) must also see its 700,000 allocated amount
+    const r2 = await h.returnService.createDraft(72, {
+      reason: 'Trả toàn bộ đơn 2',
+      submit: true,
+      items: [{ issue_group_key: 'DELIVERY:72:ITEM:1:SOI:721', requested_quantity: 7 }],
+    });
+    await h.returnService.approveReturn(72, r2.id, {});
+    await h.returnService.receiveReturn(r2.id, {});
+
+    const sum2 = await h.returnService.getAccountingSummary(r2.id);
+    expect(sum2.order_gross_paid).toBe(700000);
+    expect(sum2.max_refundable_amount).toBe(700000);
+    expect(sum2.original_receipts).toHaveLength(1);
+    expect(sum2.original_receipts[0].amount).toBe(700000);
+    expect(sum2.original_receipts[0].remaining_refundable_amount).toBe(700000);
   });
 });
