@@ -107,20 +107,25 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
     if (!summary?.reconciliation_items?.length) {
       return computePurchaseReturnSettlementPreview(summary, shippingFeeRefund);
     }
-    const byPo = new Map<number, number>();
+    const isPreVat = summary?.vat_basis === 'PRE_VAT';
+    const byPoPreVat = new Map<number, number>();
+    const byPoWithVat = new Map<number, number>();
     let addedGross = 0;
     for (const item of summary.reconciliation_items) {
       const price = documentPrices[item.id];
       const subtotal = Math.round(item.quantity * (price?.unit_price ?? 0) * 100) / 100;
-      byPo.set(item.po_id, (byPo.get(item.po_id) || 0) + subtotal);
-      addedGross += subtotal + Math.round(subtotal * (price?.vat_rate ?? 0)) / 100;
+      const vatAmt = isPreVat ? 0 : Math.round(subtotal * (price?.vat_rate ?? 0)) / 100;
+      byPoPreVat.set(item.po_id, (byPoPreVat.get(item.po_id) || 0) + subtotal);
+      byPoWithVat.set(item.po_id, (byPoWithVat.get(item.po_id) || 0) + subtotal + vatAmt);
+      addedGross += subtotal + vatAmt;
     }
     return computePurchaseReturnSettlementPreview({
       ...summary,
       total_goods_amount: Number(summary.total_goods_amount || 0) + addedGross,
-      po_breakdown: summary.po_breakdown.map((row: { po_id: number; pre_vat_goods_amount: number }) => ({
+      po_breakdown: summary.po_breakdown.map((row: { po_id: number; pre_vat_goods_amount: number; goods_amount_with_vat?: number }) => ({
         ...row,
-        pre_vat_goods_amount: Number(row.pre_vat_goods_amount || 0) + (byPo.get(row.po_id) || 0),
+        pre_vat_goods_amount: Number(row.pre_vat_goods_amount || 0) + (byPoPreVat.get(row.po_id) || 0),
+        goods_amount_with_vat: Number(row.goods_amount_with_vat ?? row.pre_vat_goods_amount ?? 0) + (byPoWithVat.get(row.po_id) || 0),
       })),
     }, shippingFeeRefund);
   }, [summary, shippingFeeRefund, documentPrices]);
@@ -250,10 +255,10 @@ const PurchaseReturnSettleModal: React.FC<Props> = ({
                   <Tag color="orange">PXK: {summary.goods_issue_code}</Tag>
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label="Tiền hàng trả (gồm VAT)">
+              <Descriptions.Item label={summary.vat_basis === 'PRE_VAT' ? 'Tiền hàng trả (trước VAT)' : 'Tiền hàng trả (gồm VAT)'}>
                 <span>
                   {Number(summary.pre_vat_goods_amount || 0).toLocaleString()} ₫
-                  {Number(summary.vat_amount || 0) > 0 && (
+                  {summary.vat_basis !== 'PRE_VAT' && Number(summary.vat_amount || 0) > 0 && (
                     <span style={{ color: '#888' }}>
                       {' '}
                       + VAT {Number(summary.vat_amount).toLocaleString()} ₫

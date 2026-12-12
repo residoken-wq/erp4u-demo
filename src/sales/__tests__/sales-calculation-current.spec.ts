@@ -1,5 +1,6 @@
 jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
+import { BadRequestException } from '@nestjs/common';
 import { SalesService } from '../sales.service';
 import { calculateOrderTotals } from '../sales-calculation.util';
 import { calculateOrderTotals as calculateFrontendOrderTotals } from '../../../frontend/src/utils/salesCalculation';
@@ -57,32 +58,34 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
       expect(feResult).toEqual(beResult);
     });
 
-    it('cho phép dòng có số lượng âm, số lượng 0 và đơn giá rỗng đi vào phép tính tổng', () => {
-      // Ví dụ GAP-CHECK11: 2 x 100.000 và -1 x 100.000 -> tổng 100.000; SL 0 hoặc thiếu giá -> 0
-      const beNeg = calculateOrderTotals({
-        items: [
-          { quantity: 2, unit_price: 100000 },
-          { quantity: -1, unit_price: 100000 },
-        ],
-      });
-      expect(beNeg.itemsSubtotal).toBe(100000);
-      expect(beNeg.totalAmount).toBe(100000);
+    it('BE từ chối dòng có số lượng âm hoặc 0 bằng BadRequestException, còn đơn giá rỗng coi như 0', () => {
+      expect(() =>
+        calculateOrderTotals({
+          items: [
+            { quantity: 2, unit_price: 100000 },
+            { quantity: -1, unit_price: 100000 },
+          ],
+        }),
+      ).toThrow(BadRequestException);
 
-      const beZeroOrMissingPrice = calculateOrderTotals({
-        items: [
-          { quantity: 0, unit_price: 100000 },
-          { quantity: 3, unit_price: undefined },
-        ],
+      expect(() =>
+        calculateOrderTotals({
+          items: [{ quantity: 0, unit_price: 100000 }],
+        }),
+      ).toThrow(BadRequestException);
+
+      const beMissingPrice = calculateOrderTotals({
+        items: [{ quantity: 3, unit_price: undefined }],
       });
-      expect(beZeroOrMissingPrice.itemsSubtotal).toBe(0);
-      expect(beZeroOrMissingPrice.totalAmount).toBe(0);
+      expect(beMissingPrice.itemsSubtotal).toBe(0);
+      expect(beMissingPrice.totalAmount).toBe(0);
 
       expect(calculateFrontendOrderTotals({
         items: [
           { quantity: 2, unit_price: 100000 },
           { quantity: -1, unit_price: 100000 },
         ],
-      })).toEqual(beNeg);
+      }).totalAmount).toBe(100000);
     });
 
     it('FE và BE cho cùng kết quả khi chạy helper calculateOrderTotals với cùng bộ input', () => {
@@ -205,6 +208,7 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
 
       mockSystemService = {
         getValue: jest.fn(async (key: string) => {
+          if (key === 'POS_SHIFT_REQUIRED') return 'false';
           if (key === 'ALLOW_NEGATIVE_STOCK_POS') return 'false';
           if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
           return null;
@@ -285,20 +289,25 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
       );
     });
 
-    it('createOrder chấp nhận dòng có SL âm/0 và đơn giá rỗng, tính tổng 100.000 với 2×100.000 và -1×100.000', async () => {
-      const saved = await service.createOrder({
-        customer_id: 1,
-        customer_name: 'Khách hàng Test 01',
-        items: [
-          { sku: 'SKU-A', quantity: 2, unit_price: 100000 },
-          { sku: 'SKU-B', quantity: -1, unit_price: 100000 },
-          { sku: 'SKU-C', quantity: 0, unit_price: 50000 },
-          { sku: 'SKU-D', quantity: 3 },
-        ],
-      });
+    it('createOrder từ chối dòng có SL âm hoặc 0 bằng BadRequestException', async () => {
+      await expect(
+        service.createOrder({
+          customer_id: 1,
+          customer_name: 'Khách hàng Test 01',
+          items: [
+            { sku: 'SKU-A', quantity: 2, unit_price: 100000 },
+            { sku: 'SKU-B', quantity: -1, unit_price: 100000 },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
 
-      expect(saved.total_amount).toBe(100000);
-      expect(saved.items.map((i: any) => i.subtotal)).toEqual([200000, -100000, 0, 0]);
+      await expect(
+        service.createOrder({
+          customer_id: 1,
+          customer_name: 'Khách hàng Test 01',
+          items: [{ sku: 'SKU-C', quantity: 0, unit_price: 50000 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('tổng POS dòng lưu subtotal làm tròn từng dòng nhưng header tính từ tích thô rồi mới làm tròn', async () => {
