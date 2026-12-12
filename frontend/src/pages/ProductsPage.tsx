@@ -12,6 +12,7 @@ import {
     calculateNameSimilarity
 } from '../utils/stringSimilarity';
 import { buildProductHierarchy, matchesHierarchySearch } from '../utils/productHierarchy';
+import { prepareProductSavePayload } from '../utils/comboCostHelper';
 
 // --- IMPORTS CÁC COMPONENT ĐÃ TÁCH ---
 import ProductBOMTab from '../components/products/ProductBOMTab';
@@ -252,15 +253,19 @@ const ProductsPage: React.FC = () => {
     const handleSave = async (values: any) => {
         if (!(editingItem ? canUpdate : canCreate)) return;
         try {
-            const payload = { ...values };
-            if (!canViewCost) {
-                delete payload.cost_price;
-                delete payload.profit_margin;
-            }
+            const payload = prepareProductSavePayload(values, {
+                canViewCost,
+                editingProductType: editingItem?.product_type,
+            });
             let savedProduct: any;
 
             if (editingItem) {
-                await api.put(`/products/${editingItem.id}`, payload);
+                const res = await api.put(`/products/${editingItem.id}`, payload);
+                savedProduct = res.data;
+                if (savedProduct) {
+                    setEditingItem(savedProduct);
+                    form.setFieldsValue(savedProduct);
+                }
                 message.success('Đã lưu thành công');
                 setIsModalOpen(false);
                 fetchData();
