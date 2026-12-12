@@ -118,6 +118,9 @@ const ChatbotRequestsPage = React.lazy(() => import('./pages/chatbot/ChatbotRequ
 const SubscriptionPage = React.lazy(() => import('./pages/SubscriptionPage'));
 const AlertsPage = React.lazy(() => import('./pages/AlertsPage'));
 
+// Chờ API: GET /reports/print-production chưa tồn tại ở core lẫn cloud
+export const PRINT_REPORT_ENABLED = false;
+
 
 function getItem(label: React.ReactNode, key: React.Key, icon?: React.ReactNode, children?: MenuItem[]): MenuItem {
     return { key, icon, children, label } as MenuItem;
@@ -355,13 +358,15 @@ const AppShell: React.FC<AppShellProps> = ({
             prodChildren.push(getItem(<Link to="/purchasing">Đơn Mua Hàng & GC</Link>, 'po_page'));
         }
         if (hasPerm('PRODUCT') || hasPerm('PRODUCTION')) {
-            prodChildren.push(
-                getItem(
-                    <Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>,
-                    'print-production',
-                    <PrinterOutlined />
-                )
-            );
+            if (PRINT_REPORT_ENABLED) {
+                prodChildren.push(
+                    getItem(
+                        <Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>,
+                        'print-production',
+                        <PrinterOutlined />
+                    )
+                );
+            }
             prodChildren.push(
                 getItem(
                     <Link to="/designs">Thiết kế In ấn & Thêu {!isDesignInstalled && cloudBadge}</Link>,
@@ -634,7 +639,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                                 {(hasPerm('PRODUCT') || hasPerm('PRODUCTION')) && (
                                                     <>
                                                         <Route path="/designs" element={renderRoute('/designs', <DesignManagementPage />)} />
-                                                        <Route path="/print-production" element={renderRoute('/print-production', <PrintReportDashboard />)} />
+                                                        {PRINT_REPORT_ENABLED && (
+                                                            <Route path="/print-production" element={renderRoute('/print-production', <PrintReportDashboard />)} />
+                                                        )}
                                                     </>
                                                 )}
 

@@ -1,6 +1,7 @@
 import { Between, In, Not } from 'typeorm';
 import { POStatus } from '../../purchasing/entities/purchase-order.entity';
 import { PaymentStatus, SalesOrderStatus } from '../../sales/sales-order.entity';
+import { monthBoundsVN } from '../../common/business-date';
 import { DashboardController } from '../../system/dashboard.controller';
 import { buildCashFlowSqlCondition, isCashFlowReferenceType } from '../cash-account.utils';
 import { CashFlowService } from '../cash-flow.service';
@@ -30,7 +31,7 @@ describe('Dashboard monthly revenue', () => {
       expect((await controller.getStats()).sales.revenueMonth).toBe(1200);
       expect(revenueQuery.select.mock.calls).toEqual([['SUM(order.total_amount)', 'total']]);
       expect(revenueQuery.where.mock.calls).toEqual([
-        ['order.order_date >= :start', { start: new Date(2026, 5, 1) }],
+        ['order.order_date >= :start', { start: monthBoundsVN('2026-06').start }],
       ]);
       expect(revenueQuery.andWhere.mock.calls).toEqual([
         ['order.status != :cancelled', { cancelled: SalesOrderStatus.CANCELLED }],
@@ -69,14 +70,14 @@ describe('Financial report profit', () => {
     ];
     const transRepo = { find: jest.fn().mockResolvedValue(rows) };
     const service = new FinanceService(transRepo as any, null, null, null, null, null, null);
-    const dateString = (date: Date) => date.toISOString().split('T')[0];
+    const { startDate, endDate } = monthBoundsVN('2026-06');
 
     const report = await service.getFinancialReport('2026-06');
 
     expect(transRepo.find.mock.calls).toEqual([[{
       where: {
         is_accounting: true,
-        date: Between(dateString(new Date(2026, 5, 1)), dateString(new Date(2026, 5, 30))),
+        date: Between(startDate, endDate),
       },
       order: { date: 'ASC' },
     }]]);
