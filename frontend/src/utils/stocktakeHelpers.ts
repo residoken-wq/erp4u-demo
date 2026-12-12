@@ -1,3 +1,5 @@
+import { assertInventoryCsvRowLimit } from './inventoryCsvLimits.ts';
+
 export interface ParsedStocktakeCsvRow {
   lineNumber: number;
   item_type: 'PRODUCT' | 'MATERIAL' | null;
@@ -86,6 +88,7 @@ export function parseStocktakeCsv(csvText: string): ParsedStocktakeCsvRow[] {
   }
 
   const startIndex = looksLikeHeader ? 1 : 0;
+  assertInventoryCsvRowLimit(rawLines.length - startIndex);
   const rows: ParsedStocktakeCsvRow[] = [];
 
   for (let i = startIndex; i < rawLines.length; i++) {
@@ -199,8 +202,10 @@ export function computeStocktakeClientSummary(
   };
 }
 
-function escapeCsvCell(val: unknown): string {
-  const text = String(val ?? '');
+function escapeCsvCell(value: string | number): string {
+  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value)
+    ? `'${value}`
+    : String(value);
   if (/[",\n\r]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }

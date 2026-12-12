@@ -79,7 +79,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Bìa giáo án, mẫu vải, phụ kiện nhỏ gọn (< 30kg)',
         maxWeightKg: 30,
         dimensions: '50 x 40 x 50 cm',
-        icon: '🛵'
+        icon: ''
     },
     {
         key: 'VAN_500KG',
@@ -87,7 +87,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Phù hợp 20 - 40 kiện hàng, tránh mưa ướt tuyệt đối',
         maxWeightKg: 500,
         dimensions: '160 x 120 x 100 cm',
-        icon: '🚐'
+        icon: ''
     },
     {
         key: 'VAN_1000KG',
@@ -95,7 +95,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Phù hợp 50 - 80 kiện hàng hoặc combo sản phẩm',
         maxWeightKg: 1000,
         dimensions: '210 x 130 x 120 cm',
-        icon: '🚐'
+        icon: ''
     },
     {
         key: 'TRUCK_1000KG',
@@ -103,7 +103,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Đơn hàng dự án doanh nghiệp, kiện cồng kềnh, chuyển kho',
         maxWeightKg: 1000,
         dimensions: '300 x 160 x 160 cm',
-        icon: '🚚'
+        icon: ''
     },
     {
         key: 'TRUCK_1500KG',
@@ -111,7 +111,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Giao sỉ ra Chành xe Bến xe Miền Đông / Bến xe Miền Tây',
         maxWeightKg: 1500,
         dimensions: '340 x 170 x 170 cm',
-        icon: '🚚'
+        icon: ''
     },
     {
         key: 'TRUCK_2000KG',
@@ -119,7 +119,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Đơn hàng dự án doanh nghiệp lớn',
         maxWeightKg: 2000,
         dimensions: '420 x 180 x 180 cm',
-        icon: '🚛'
+        icon: ''
     },
 ];
 

@@ -1,8 +1,8 @@
 import { validateWebhookToken } from '../webhook-token';
 import { saveCarrierDelivery } from '../delivery-export-status';
-import { Injectable, Logger, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, NotFoundException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import axios from 'axios';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
@@ -10,6 +10,7 @@ import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
 import { DemoModeService } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
+import { FinanceService } from '../../finance/finance.service';
 
 export interface GhtkConfig {
     apiUrl: string;
@@ -260,6 +261,7 @@ export class GhtkService {
         private readonly orderRepo: Repository<SalesOrder>,
         private readonly demoModeService: DemoModeService,
         @Optional() private readonly tenantConfigService?: TenantConfigService,
+        @Optional() @Inject(forwardRef(() => FinanceService)) private readonly financeService?: FinanceService,
     ) {
     }
 
@@ -1301,7 +1303,7 @@ export class GhtkService {
 </head>
 <body>
     <div class="no-print" style="margin-bottom: 12px; text-align: center;">
-        <button onclick="window.print()" style="background:#008444;color:#fff;border:none;padding:8px 18px;font-size:14px;border-radius:4px;cursor:pointer;font-weight:bold;">🖨️ In nhãn ngay</button>
+        <button onclick="window.print()" style="background:#008444;color:#fff;border:none;padding:8px 18px;font-size:14px;border-radius:4px;cursor:pointer;font-weight:bold;">In nhãn ngay</button>
         <span style="margin-left: 10px; color: #666; font-size: 12px;">(Nhãn mô phỏng dành cho đơn chạy thử nghiệm)</span>
     </div>
     <div class="label-container">
@@ -1445,7 +1447,7 @@ export class GhtkService {
 </head>
 <body>
     <div class="error-card">
-        <div class="icon-box">⚠️</div>
+        <div class="icon-box">!</div>
         <h2>Không thể tải nhãn in GHTK</h2>
         <div class="tracking-badge">${trackingCode || 'Chưa có mã vận đơn'}</div>
         <div class="msg">${message || 'Đã có lỗi xảy ra khi yêu cầu nhãn in từ hãng GHTK'}</div>
@@ -1559,23 +1561,43 @@ export class GhtkService {
         const labelId = body.label_id || body.tracking_id;
         if (!labelId) return { success: false, message: 'Missing label_id' };
 
-        const delivery = await this.deliveryRepo.findOne({ where: { tracking_code: labelId } });
-        if (!delivery) {
-            this.logger.warn(`No delivery found for tracking code: ${labelId}`);
-            return { success: false, message: 'Delivery not found' };
-        }
+        const runWebhook = async (manager?: EntityManager) => {
+            const deliveryRepo = manager ? manager.getRepository(SalesDelivery) : this.deliveryRepo;
+            const delivery = await deliveryRepo.findOne({ where: { tracking_code: labelId } });
+            if (!delivery) {
+                this.logger.warn(`No delivery found for tracking code: ${labelId}`);
+                return { success: false, message: 'Delivery not found' };
+            }
 
-        const statusId = Number(body.status_id);
-        delivery.shipping_status_id = statusId;
-        delivery.shipping_status_text = body.status_text || this.mapStatusIdToText(statusId);
-        delivery.shipping_metadata = {
-            ...(delivery.shipping_metadata || {}),
-            last_webhook: body,
-            updated_at: new Date().toISOString(),
+            const statusId = Number(body.status_id);
+            delivery.shipping_status_id = statusId;
+            delivery.shipping_status_text = body.status_text || this.mapStatusIdToText(statusId);
+            delivery.shipping_metadata = {
+                ...(delivery.shipping_metadata || {}),
+                last_webhook: body,
+                updated_at: new Date().toISOString(),
+            };
+
+            await saveCarrierDelivery(deliveryRepo, delivery, this.logger, this.getExportProgress(statusId));
+
+            if (statusId === 6 && this.financeService && delivery.order_id && Number(delivery.pick_money || 0) > 0) {
+                await this.financeService.createCodReconciliationDraftReceipt(
+                    {
+                        orderId: delivery.order_id,
+                        trackingCode: String(delivery.tracking_code || labelId),
+                        pickMoney: Number(delivery.pick_money || 0),
+                    },
+                    manager,
+                );
+            }
+
+            return { success: true };
         };
 
-        await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger, this.getExportProgress(statusId));
-        return { success: true };
+        if (this.deliveryRepo?.manager && typeof this.deliveryRepo.manager.transaction === 'function') {
+            return this.deliveryRepo.manager.transaction(txManager => runWebhook(txManager));
+        }
+        return runWebhook();
     }
 
     private mapStatusIdToText(statusId: number): string {
