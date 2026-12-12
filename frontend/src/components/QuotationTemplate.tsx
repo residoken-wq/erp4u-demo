@@ -4,6 +4,7 @@ import { CheckCircleFilled } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { cleanComboDescription } from '../utils/productDescription';
 import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
+import { resolveOrderDisplayTotals } from '../utils/orderMoneyDisplay';
 
 const { Title, Text } = Typography;
 
@@ -18,9 +19,10 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
     const isOrder = data.status !== 'QUOTATION';
     const docTitle = isOrder ? "ĐƠN ĐẶT HÀNG" : "BẢNG BÁO GIÁ";
 
-    const paidAmount = Number(data.paid_amount) || 0;
-    const remainingAmount = Math.round(Number(data.total_amount) - paidAmount);
-    const finalAmount = roundVietQRAmount(remainingAmount > 0 ? remainingAmount : Number(data.total_amount));
+    const totals = resolveOrderDisplayTotals(data);
+    const paidAmount = Math.round(Number(data.paid_amount) || 0);
+    const remainingAmount = Math.max(0, totals.totalAmount - paidAmount);
+    const finalAmount = roundVietQRAmount(remainingAmount > 0 ? remainingAmount : totals.totalAmount);
 
     const customerName = data.customer?.name || data.customer_name || data.receiver_name || 'Khách lẻ';
     const bankInfo = getCompanyBankInfo(data.company_info || data.companyConfig);
@@ -133,12 +135,8 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                     { title: 'Thành tiền', dataIndex: 'subtotal', align: 'right', width: 110, render: (v: any) => <b>{Number(v).toLocaleString()}</b> }
                 ]}
                 summary={() => {
-                    const itemsSubtotal = (data.items || []).reduce((s: number, i: any) => s + (Number(i.subtotal) || (Number(i.quantity) * Number(i.unit_price)) || 0), 0);
-                    const discountAmt = Number(data.discount_amount || 0);
-                    const taxable = Math.max(0, itemsSubtotal - discountAmt);
+                    const { itemsSubtotal, discountAmount: discountAmt, vatAmount, shippingFee, totalAmount } = totals;
                     const vatRate = Number(data.vat_rate || 0);
-                    const vatAmount = Math.round(taxable * vatRate / 100);
-                    const shippingFee = Number(data.shipping_fee || 0);
 
                     return (
                         <>
@@ -156,7 +154,7 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                                     </Table.Summary.Cell>
                                 </Table.Summary.Row>
                             )}
-                            {vatRate > 0 && (
+                            {(vatRate > 0 || vatAmount > 0) && (
                                 <Table.Summary.Row>
                                     <Table.Summary.Cell index={0} colSpan={6} align="right">Thuế GTGT ({vatRate}%):</Table.Summary.Cell>
                                     <Table.Summary.Cell index={1} align="right">
@@ -172,7 +170,7 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
                             )}
                             <Table.Summary.Row style={{ background: '#f1f5f9' }}>
                                 <Table.Summary.Cell index={0} colSpan={6} align="right"><b style={{ fontSize: 16, color: '#1e3a8a', fontFamily: "'Outfit', sans-serif" }}>TỔNG CỘNG:</b></Table.Summary.Cell>
-                                <Table.Summary.Cell index={1} align="right"><b style={{ fontSize: 16, color: '#dc2626' }}>{Number(data.total_amount).toLocaleString()} ₫</b></Table.Summary.Cell>
+                                <Table.Summary.Cell index={1} align="right"><b style={{ fontSize: 16, color: '#dc2626' }}>{totalAmount.toLocaleString()} ₫</b></Table.Summary.Cell>
                             </Table.Summary.Row>
                             {paidAmount > 0 && (
                                 <Table.Summary.Row>

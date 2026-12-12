@@ -100,6 +100,123 @@ export interface PurchaseReceiptDraftInput {
   note?: string;
 }
 
+export function parsePositiveReceiptUnits(quantity: unknown): number {
+  const units = typeof quantity === 'number' ? Math.round(quantity * 100) : NaN;
+  if (!Number.isSafeInteger(units) || units <= 0 ||
+    Math.abs((quantity as number) - units / 100) > Number.EPSILON * (quantity as number)) {
+    throw new BadRequestException('Số lượng nhập phải dương và có tối đa hai chữ số thập phân');
+  }
+  return units;
+}
+
+export interface ValidatedPoReceiptItem {
+  po_item_id?: number | null;
+  material_id?: number | null;
+  product_id?: number | null;
+  quantity: number;
+  packing_data?: Record<string, number> | null;
+  production_order_id?: number | null;
+}
+
+export function validatePoReceiptItems(
+  po: PurchaseOrder,
+  poItems: PurchaseOrderItem[],
+  existingReceipts: GoodsReceipt[],
+  lines: Array<{
+    po_item_id?: number | null;
+    material_id?: number | null;
+    product_id?: number | null;
+    sku?: string | null;
+    quantity?: unknown;
+    packing_data?: Record<string, number> | null;
+    production_order_id?: number | null;
+  }>,
+): ValidatedPoReceiptItem[] {
+  const outputLimits = new Map<number, number>();
+  if (po.type === 'OUTSOURCING' && Array.isArray(po.semi_finished_products)) {
+    for (const output of po.semi_finished_products) {
+      const productId = Number(output?.product_id);
+      const units = Math.round(Number(output?.output_quantity ?? output?.quantity ?? 1) * 100);
+      if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(units) && units > 0) {
+        outputLimits.set(productId, (outputLimits.get(productId) ?? 0) + units);
+      }
+    }
+  }
+
+  // Store quantities in hundredths to match the receipt item's decimal scale.
+  const used = new Map<number, number>();
+  const unresolvedItemIds = new Set<number>();
+  for (const receipt of existingReceipts) {
+    for (const line of receipt.items || []) {
+      let itemId = line.po_item_id;
+      if (!itemId && !line.material_id && outputLimits.has(line.product_id)) {
+        const remaining = outputLimits.get(line.product_id)! - Math.round(Number(line.quantity) * 100);
+        outputLimits.set(line.product_id, remaining);
+        continue;
+      }
+      if (!itemId) {
+        const matches = poItems.filter((item) => line.material_id
+          ? item.material_id === line.material_id
+          : line.product_id && item.product_id === line.product_id);
+        if (matches.length !== 1) {
+          for (const match of matches) unresolvedItemIds.add(match.id);
+          continue;
+        }
+        itemId = matches[0].id;
+      }
+      used.set(itemId, (used.get(itemId) ?? 0) + Math.round(Number(line.quantity) * 100));
+    }
+  }
+
+  return lines.map((line) => {
+    const units = parsePositiveReceiptUnits(line?.quantity);
+
+    if (line.po_item_id == null && line.material_id == null && line.sku == null && line.product_id != null && outputLimits.has(line.product_id)) {
+      const remaining = outputLimits.get(line.product_id)! - units;
+      if (remaining < 0) {
+        throw new BadRequestException('Số lượng nhập vượt số lượng bán thành phẩm còn lại trên đơn mua');
+      }
+      outputLimits.set(line.product_id, remaining);
+      return { product_id: line.product_id, quantity: units / 100 };
+    }
+
+    const matches = poItems.filter((item) =>
+      (item.material_id || item.product_id) &&
+      (line.po_item_id != null || line.material_id != null || line.product_id != null || line.sku != null) &&
+      (line.po_item_id == null || line.po_item_id === item.id) &&
+      (line.material_id == null || line.material_id === item.material_id) &&
+      (line.product_id == null || line.product_id === item.product_id) &&
+      (line.sku == null || line.sku === (item.material?.code ?? item.product?.sku)),
+    );
+    if (matches.length !== 1) {
+      throw new BadRequestException('Dòng hàng phải khớp với một dòng trên đơn mua');
+    }
+    const poItem = matches[0];
+    if (unresolvedItemIds.has(poItem.id)) {
+      throw new BadRequestException('Không xác định được số lượng còn lại do phiếu nhập cũ chưa gắn dòng đơn mua');
+    }
+    const total = (used.get(poItem.id) ?? 0) + units;
+    if (total > Math.round(Number(poItem.quantity) * 100)) {
+      throw new BadRequestException('Số lượng nhập vượt số lượng còn lại trên đơn mua');
+    }
+    used.set(poItem.id, total);
+
+    const packingData: Record<string, number> = {};
+    for (const key of ['n1', 'n2', 'c1', 'c2', 'g1', 'g2', 'odd', 'border']) {
+      const value = line.packing_data?.[key];
+      if (Number.isFinite(value) && value >= 0) packingData[key] = value;
+    }
+    return {
+      po_item_id: poItem.id,
+      material_id: poItem.material_id,
+      product_id: poItem.product_id,
+      quantity: units / 100,
+      packing_data: Object.keys(packingData).length ? packingData : null,
+      ...(line.production_order_id != null ? { production_order_id: line.production_order_id } : {}),
+    };
+  });
+}
+
 @Injectable()
 export class InventoryService {
   constructor(
@@ -722,97 +839,11 @@ export class InventoryService {
         where: { purchase_order: { id: poId } },
         relations: ['material', 'product'],
       });
-      const outputLimits = new Map<number, number>();
-      if (po.type === 'OUTSOURCING' && Array.isArray(po.semi_finished_products)) {
-        for (const output of po.semi_finished_products) {
-          const productId = Number(output?.product_id);
-          const units = Math.round(Number(output?.output_quantity ?? output?.quantity ?? 1) * 100);
-          if (Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(units) && units > 0) {
-            outputLimits.set(productId, (outputLimits.get(productId) ?? 0) + units);
-          }
-        }
-      }
-
       const receipts = await manager.getRepository(GoodsReceipt).find({
         where: { po_id: poId, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
         relations: ['items'],
       });
-      // Store quantities in hundredths to match the receipt item's decimal scale.
-      const used = new Map<number, number>();
-      const unresolvedItemIds = new Set<number>();
-      for (const receipt of receipts) {
-        for (const line of receipt.items) {
-          let itemId = line.po_item_id;
-          if (!itemId && !line.material_id && outputLimits.has(line.product_id)) {
-            const remaining = outputLimits.get(line.product_id)! - Math.round(Number(line.quantity) * 100);
-            outputLimits.set(line.product_id, remaining);
-            continue;
-          }
-          if (!itemId) {
-            const matches = poItems.filter((item) => line.material_id
-              ? item.material_id === line.material_id
-              : line.product_id && item.product_id === line.product_id);
-            if (matches.length !== 1) {
-              for (const match of matches) unresolvedItemIds.add(match.id);
-              continue;
-            }
-            itemId = matches[0].id;
-          }
-          used.set(itemId, (used.get(itemId) ?? 0) + Math.round(Number(line.quantity) * 100));
-        }
-      }
-
-      const items = input.items.map((line) => {
-        const quantity = line?.quantity;
-        const units = typeof quantity === 'number' ? Math.round(quantity * 100) : NaN;
-        if (!Number.isSafeInteger(units) || units <= 0 ||
-          Math.abs(quantity - units / 100) > Number.EPSILON * quantity) {
-          throw new BadRequestException('Số lượng nhập phải dương và có tối đa hai chữ số thập phân');
-        }
-
-        if (line.po_item_id == null && line.material_id == null && line.sku == null && outputLimits.has(line.product_id)) {
-          const remaining = outputLimits.get(line.product_id)! - units;
-          if (remaining < 0) {
-            throw new BadRequestException('Số lượng nhập vượt số lượng bán thành phẩm còn lại trên đơn mua');
-          }
-          outputLimits.set(line.product_id, remaining);
-          return { product_id: line.product_id, quantity: units / 100 };
-        }
-
-        const matches = poItems.filter((item) =>
-          (item.material_id || item.product_id) &&
-          (line.po_item_id != null || line.material_id != null || line.product_id != null || line.sku != null) &&
-          (line.po_item_id == null || line.po_item_id === item.id) &&
-          (line.material_id == null || line.material_id === item.material_id) &&
-          (line.product_id == null || line.product_id === item.product_id) &&
-          (line.sku == null || line.sku === (item.material?.code ?? item.product?.sku)),
-        );
-        if (matches.length !== 1) {
-          throw new BadRequestException('Dòng hàng phải khớp với một dòng trên đơn mua');
-        }
-        const poItem = matches[0];
-        if (unresolvedItemIds.has(poItem.id)) {
-          throw new BadRequestException('Không xác định được số lượng còn lại do phiếu nhập cũ chưa gắn dòng đơn mua');
-        }
-        const total = (used.get(poItem.id) ?? 0) + units;
-        if (total > Math.round(Number(poItem.quantity) * 100)) {
-          throw new BadRequestException('Số lượng nhập vượt số lượng còn lại trên đơn mua');
-        }
-        used.set(poItem.id, total);
-
-        const packingData: Record<string, number> = {};
-        for (const key of ['n1', 'n2', 'c1', 'c2', 'g1', 'g2', 'odd', 'border']) {
-          const value = line.packing_data?.[key];
-          if (Number.isFinite(value) && value >= 0) packingData[key] = value;
-        }
-        return {
-          po_item_id: poItem.id,
-          material_id: poItem.material_id,
-          product_id: poItem.product_id,
-          quantity: units / 100,
-          packing_data: Object.keys(packingData).length ? packingData : null,
-        };
-      });
+      const items = validatePoReceiptItems(po, poItems, receipts, input.items);
 
       return this.createDraftReceipt({
         code: `PNK-${Date.now()}-${randomUUID().slice(0, 4).toUpperCase()}`,
@@ -831,15 +862,39 @@ export class InventoryService {
     note?: string;
     code?: string;
   }, manager?: EntityManager) {
+    if (!manager && data?.po_id && typeof this.poRepo?.manager?.transaction === 'function') {
+      return this.poRepo.manager.transaction((txManager) => this.createDraftReceipt(data, txManager));
+    }
+
     const poRepo = manager ? manager.getRepository(PurchaseOrder) : this.poRepo;
+    const poItemRepo = manager ? manager.getRepository(PurchaseOrderItem) : this.poItemRepo;
     const receiptRepo = manager ? manager.getRepository(GoodsReceipt) : this.receiptRepo;
     const receiptItemRepo = manager ? manager.getRepository(GoodsReceiptItem) : this.receiptItemRepo;
+    let itemsToSave = data.items;
     if (data.po_id) {
-      const po = await poRepo.findOne({ where: { id: data.po_id } });
+      const po = await poRepo.findOne({
+        where: { id: data.po_id },
+        ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
       if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
       if (po.status === POStatus.CANCELLED || po.status === POStatus.COMPLETED) {
         throw new BadRequestException(`Không thể tạo phiếu nhập nháp: PO đang ở trạng thái ${po.status}`);
       }
+      if (!Array.isArray(data.items) || data.items.length === 0) {
+        throw new BadRequestException('Phiếu nhập phải có ít nhất một dòng hàng');
+      }
+      const poItems = po.items?.length
+        ? po.items
+        : typeof poItemRepo?.find === 'function'
+          ? await poItemRepo.find({ where: { purchase_order: { id: po.id } }, relations: ['material', 'product'] })
+          : [];
+      const existingReceipts = typeof receiptRepo?.find === 'function'
+        ? await receiptRepo.find({
+            where: { po_id: po.id, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
+            relations: ['items'],
+          })
+        : [];
+      itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items);
     }
 
     const headerOrderId = data.production_order_id ? Number(data.production_order_id) : null;
@@ -857,8 +912,8 @@ export class InventoryService {
     await receiptRepo.save(receipt);
 
     // 2. Create Items
-    if (data.items && data.items.length > 0) {
-      for (const item of data.items) {
+    if (itemsToSave && itemsToSave.length > 0) {
+      for (const item of itemsToSave) {
         const rItem = receiptItemRepo.create({
           receipt: receipt,
           material_id: item.material_id,
@@ -1013,17 +1068,48 @@ export class InventoryService {
     if (!receipt) throw new BadRequestException('Phiếu nhập không tồn tại');
     if (receipt.status !== GoodsReceiptStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
 
+    let linkedPo: PurchaseOrder | null = null;
     if (receipt.po_id || receipt.purchase_order) {
-      const po = receipt.purchase_order || (receipt.po_id ? await poRepo.findOne({ where: { id: receipt.po_id } }) : null);
-      if (!po) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
-      if (!manager && po.parent_po_id) {
-        const parent = await poRepo.findOne({ where: { id: po.parent_po_id } });
+      linkedPo = receipt.purchase_order || (receipt.po_id ? await poRepo.findOne({ where: { id: receipt.po_id } }) : null);
+      if (!linkedPo) throw new BadRequestException('Đơn đặt hàng (PO) liên kết không tồn tại');
+      if (!manager && linkedPo.parent_po_id) {
+        const parent = await poRepo.findOne({ where: { id: linkedPo.parent_po_id } });
         if (parent?.status === POStatus.CANCELLED) throw new BadRequestException('PO gộp đã hủy');
       }
-      if (!InventoryService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
+      if (!InventoryService.ALLOWED_RECEIPT_PO_STATUSES.includes(linkedPo.status)) {
         throw new BadRequestException(
-          `Không thể xác nhận nhập kho: PO đang ở trạng thái ${po.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`
+          `Không thể xác nhận nhập kho: PO đang ở trạng thái ${linkedPo.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`
         );
+      }
+    }
+
+    if (Array.isArray(data?.items) && data.items.length > 0) {
+      const overrideById = new Map<number, unknown>();
+      for (const inputItem of data.items) {
+        parsePositiveReceiptUnits(inputItem?.quantity);
+        if (inputItem?.id != null) {
+          overrideById.set(Number(inputItem.id), inputItem.quantity);
+        }
+      }
+      if (linkedPo) {
+        const poItems = linkedPo.items?.length
+          ? linkedPo.items
+          : typeof poItemRepo?.find === 'function'
+            ? await poItemRepo.find({ where: { purchase_order: { id: linkedPo.id } }, relations: ['material', 'product'] })
+            : ((await poRepo.findOne({ where: { id: linkedPo.id }, relations: ['items', 'items.material', 'items.product'] }))?.items ?? []);
+        const completedReceipts = ((typeof receiptRepo?.find === 'function'
+          ? await receiptRepo.find({
+              where: { po_id: linkedPo.id, status: GoodsReceiptStatus.COMPLETED },
+              relations: ['items'],
+            })
+          : []) || []).filter((r) => r.id !== receipt.id);
+        const effectiveItems = (receipt.items || []).map((item) => ({
+          po_item_id: item.po_item_id,
+          material_id: item.material_id,
+          product_id: item.product_id,
+          quantity: overrideById.has(Number(item.id)) ? overrideById.get(Number(item.id)) : Number(item.quantity),
+        }));
+        validatePoReceiptItems(linkedPo, poItems, completedReceipts, effectiveItems);
       }
     }
 

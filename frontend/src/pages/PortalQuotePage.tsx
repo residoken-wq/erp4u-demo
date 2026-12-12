@@ -9,6 +9,7 @@ import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import { getVietQRBankCode } from '../utils/vietqr';
 import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
+import { resolveOrderDisplayTotals } from '../utils/orderMoneyDisplay';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { isSystemAdmin } from '../utils/permissions';
 import PackageLockedPage from './PackageLockedPage';
@@ -273,16 +274,16 @@ const PortalQuotePage: React.FC = () => {
         const footerNote = data.print_footer_note || '';
 
         // Calculate totals
-        const subTotal = data.items.reduce((sum: number, item: any) => sum + Number(item.subtotal), 0);
-        const discountAmount = Number(data.discount_amount || 0);
-        const vatRate = data.vat_rate || 0;
-        const taxable = Math.max(0, subTotal - discountAmount);
-        const vatAmount = Math.round(taxable * (vatRate / 100));
-        const shippingFee = Number(data.shipping_fee || 0);
-        const total = taxable + vatAmount + shippingFee;
-        const paidAmount = Number(data.paid_amount || 0);
-        const depositAmount = Number(data.deposit_amount || 0);
-        const remaining = total - paidAmount;
+        const totals = resolveOrderDisplayTotals(data);
+        const subTotal = totals.itemsSubtotal;
+        const discountAmount = totals.discountAmount;
+        const vatRate = Number(data.vat_rate || 0);
+        const vatAmount = totals.vatAmount;
+        const shippingFee = totals.shippingFee;
+        const total = totals.totalAmount;
+        const paidAmount = Math.round(Number(data.paid_amount) || 0);
+        const depositAmount = Math.round(Number(data.deposit_amount) || 0);
+        const remaining = Math.max(0, total - paidAmount);
 
         // QR Code
         let qrAmount = total;
@@ -1259,7 +1260,7 @@ const PortalQuotePage: React.FC = () => {
 
                             <div style={{ background: '#f6ffed', padding: 10, borderRadius: 8, border: '1px solid #b7eb8f', textAlign: 'center', marginBottom: 10 }}>
                                 <div style={{ color: '#52c41a', fontSize: 11, textTransform: 'uppercase', fontWeight: 600 }}>Cần thanh toán</div>
-                                <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{(Number(data.total_amount) - Number(data.paid_amount)).toLocaleString()} ₫</div>
+                                <div style={{ fontSize: 20, fontWeight: '800', color: '#389e0d' }}>{Math.max(0, resolveOrderDisplayTotals(data).totalAmount - Math.round(Number(data.paid_amount) || 0)).toLocaleString()} ₫</div>
                             </div>
                             {bankInfo.hasBankInfo ? (
                                 <div style={{ fontSize: 13, lineHeight: 1.6 }}>
@@ -1419,12 +1420,12 @@ const PortalQuotePage: React.FC = () => {
                                     className="quote-table"
                                     summary={() => {
                                         // Summary handled below for B2B portal desktop view.
-                                        const vatRate = data.vat_rate || 0;
-                                        const subTotal = data.items.reduce((sum: number, item: any) => sum + Number(item.subtotal), 0);
-                                        const discountAmount = Number(data.discount_amount || 0);
-                                        const taxable = Math.max(0, subTotal - discountAmount);
-                                        const vatAmount = Math.round(taxable * (vatRate / 100));
-                                        const total = taxable + vatAmount + Number(data.shipping_fee || 0);
+                                        const vatRate = Number(data.vat_rate || 0);
+                                        const totals = resolveOrderDisplayTotals(data);
+                                        const subTotal = totals.itemsSubtotal;
+                                        const discountAmount = totals.discountAmount;
+                                        const vatAmount = totals.vatAmount;
+                                        const total = totals.totalAmount;
 
                                         return (
                                             <Table.Summary fixed>
@@ -1444,7 +1445,7 @@ const PortalQuotePage: React.FC = () => {
                                                 </Table.Summary.Row>
                                                 <Table.Summary.Row>
                                                     <Table.Summary.Cell index={0} colSpan={7} align="right"><span style={{ color: '#888' }}>Phí vận chuyển</span></Table.Summary.Cell>
-                                                    <Table.Summary.Cell index={1} align="right">{Number(data.shipping_fee || 0).toLocaleString()}</Table.Summary.Cell>
+                                                    <Table.Summary.Cell index={1} align="right">{totals.shippingFee.toLocaleString()}</Table.Summary.Cell>
                                                 </Table.Summary.Row>
                                                 <Table.Summary.Row style={{ background: '#fafafa' }}>
                                                     <Table.Summary.Cell index={0} colSpan={7} align="right"><b style={{ fontSize: 18, color: '#272F72' }}>TỔNG CỘNG</b></Table.Summary.Cell>
@@ -1458,12 +1459,12 @@ const PortalQuotePage: React.FC = () => {
 
                             {/* MOBILE SUMMARY BLOCK (Since Table Summary won't show in List) */}
                             {isMobile && !data.is_design_order && (() => {
-                                const subTotal = data.items.reduce((sum: number, item: any) => sum + Number(item.subtotal), 0);
-                                const discountAmount = Number(data.discount_amount || 0);
-                                const vatRate = data.vat_rate || 0;
-                                const taxable = Math.max(0, subTotal - discountAmount);
-                                const vatAmount = Math.round(taxable * (vatRate / 100));
-                                const total = taxable + vatAmount + Number(data.shipping_fee || 0);
+                                const totals = resolveOrderDisplayTotals(data);
+                                const subTotal = totals.itemsSubtotal;
+                                const discountAmount = totals.discountAmount;
+                                const vatRate = Number(data.vat_rate || 0);
+                                const vatAmount = totals.vatAmount;
+                                const total = totals.totalAmount;
 
                                 return (
                                     <div style={{ background: '#fff', padding: 16, borderRadius: 12, marginTop: 16, border: '1px solid #f0f0f0', boxShadow: '0 4px 16px rgba(0,0,0,0.04)' }}>
@@ -1481,10 +1482,10 @@ const PortalQuotePage: React.FC = () => {
                                             <span style={{ color: '#8c8c8c' }}>Thuế GTGT ({vatRate}%)</span>
                                             <span style={{ fontWeight: 600, color: '#262626' }}>{vatAmount.toLocaleString()}</span>
                                         </div>
-                                        {Number(data.shipping_fee || 0) > 0 && (
+                                        {totals.shippingFee > 0 && (
                                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 14 }}>
                                                 <span style={{ color: '#8c8c8c' }}>Phí vận chuyển</span>
-                                                <span style={{ fontWeight: 600, color: '#262626' }}>{Number(data.shipping_fee).toLocaleString()}</span>
+                                                <span style={{ fontWeight: 600, color: '#262626' }}>{totals.shippingFee.toLocaleString()}</span>
                                             </div>
                                         )}
                                         <Divider style={{ margin: '12px 0' }} />
@@ -1769,10 +1770,10 @@ const PortalQuotePage: React.FC = () => {
                         {/* --- PAYMENT HISTORY & QR --- */}
                         <Card title={<span><DollarOutlined /> Thanh Toán & Lịch Sử</span>} size="small" style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.03)', borderRadius: 12 }}>
                             {(() => {
-                                const totalAmount = Number(data.total_amount) || 0;
-                                const depositAmount = Number(data.deposit_amount) || 0;
-                                const paidAmount = Number(data.paid_amount) || 0;
-                                const remaining = totalAmount - paidAmount;
+                                const totalAmount = resolveOrderDisplayTotals(data).totalAmount;
+                                const depositAmount = Math.round(Number(data.deposit_amount) || 0);
+                                const paidAmount = Math.round(Number(data.paid_amount) || 0);
+                                const remaining = Math.max(0, totalAmount - paidAmount);
 
                                 let qrAmount = totalAmount;
                                 if (depositAmount > 0 && paidAmount === 0) {
