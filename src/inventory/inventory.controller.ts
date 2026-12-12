@@ -11,6 +11,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService } from '../sales/sales-return.service';
 import { ReceiveSalesReturnDto } from '../sales/dto/sales-return.dto';
+import { extractClientRequestId } from '../common/utils/client-request-id.util';
 
 const INVENTORY_RETURN_COST_KEYS = [
   ...DEFAULT_COST_KEYS,
@@ -81,7 +82,9 @@ export class InventoryController {
       dto.ref,
       dto.note,
       dto.warehouse,
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      undefined,
+      extractClientRequestId(dto, req),
     );
   }
 
@@ -118,7 +121,8 @@ export class InventoryController {
     return this.inventoryService.transferStock(
       body.itemType, body.itemId, qty,
       fromWh, toWh, body.note ?? '',
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      extractClientRequestId(body, req),
     );
   }
 
@@ -129,7 +133,8 @@ export class InventoryController {
   async convertBtp(@Body() body: ConvertBtpDto, @Req() req: any) {
     return this.inventoryService.convertBtp(
       body.sourceSku, body.targetSku, body.quantity,
-      req.user?.full_name || req.user?.username || 'System'
+      req.user?.full_name || req.user?.username || 'System',
+      extractClientRequestId(body, req),
     );
   }
 
