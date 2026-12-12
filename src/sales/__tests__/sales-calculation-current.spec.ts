@@ -396,6 +396,110 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
       expect(res.newInvoice.grandTotal).toBe(orderTotals.totalAmount);
     });
 
+    describe('issueVatInvoice với payload giống giao diện (luôn gửi { items })', () => {
+      // 2 x 5.000, CK 1.000, VAT 10%, phí ship 500 -> tổng đơn 10.400
+      const makeOrder = (extra: Partial<SalesOrder> = {}): Partial<SalesOrder> => ({
+        id: 60,
+        order_code: 'SO-TEST-UI-01',
+        status: SalesOrderStatus.SO_PENDING,
+        payment_status: PaymentStatus.UNPAID,
+        vat_company_name: 'Công ty Test 01',
+        vat_rate: 10,
+        discount_amount: 1000,
+        shipping_fee: 500,
+        total_amount: '10400.00' as any,
+        vat_invoice_data: null as any,
+        items: [
+          {
+            id: 7,
+            sku: 'SKU-TEST-UI',
+            quantity: '2.00' as any,
+            unit_price: '5000.00' as any,
+            subtotal: 10000,
+            product: { id: 7, sku: 'SKU-TEST-UI', name: 'Sản phẩm Test UI', unit: 'Cái' } as any,
+          } as any,
+        ],
+        ...extra,
+      });
+      // Giống confirmIssueInvoiceDraft trong SalesOrderDetail.tsx
+      const uiItem = (quantity: number, extra: Record<string, unknown> = {}) => ({
+        id: 7,
+        key: 'draft-0',
+        sku: 'SKU-TEST-UI',
+        productName: 'Sản phẩm Test UI',
+        unit: 'Cái',
+        unit_price: 5000,
+        order_quantity: 2,
+        already_invoiced_quantity: 0,
+        remaining_quantity: 2,
+        quantity,
+        total: quantity * 5000,
+        ...extra,
+      });
+
+      it('đủ mọi dòng, đủ SL, chưa có hoá đơn: gồm chiết khấu tổng đơn và phí ship, tổng bằng tổng đơn', async () => {
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder());
+        const res = await service.issueVatInvoice(60, { items: [uiItem(2)] });
+
+        expect(res.success).toBe(true);
+        expect(res.newInvoice.grandTotal).toBe(10400);
+        expect(res.newInvoice.items.map((i: any) => i.kind)).toEqual(['GOODS', 'DISCOUNT', 'SHIPPING']);
+      });
+
+      it('bỏ qua đơn giá, thuế suất, chiết khấu dòng do client gửi; lấy từ dòng đơn', async () => {
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder());
+        const res = await service.issueVatInvoice(60, {
+          items: [uiItem(2, { unit_price: 1, vat_rate: 0, discount_amount: 5000, discount_rate: 50, total: 2 })],
+        });
+
+        expect(res.success).toBe(true);
+        expect(res.newInvoice.grandTotal).toBe(10400);
+        expect(res.newInvoice.items[0]).toMatchObject({ kind: 'GOODS', unit_price: 5000, total: 10000, vatRate: 10, vatAmount: 1000 });
+      });
+
+      it('xuất một phần SL: giữ cách cũ, không có chiết khấu tổng đơn và phí ship', async () => {
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder());
+        const res = await service.issueVatInvoice(60, { items: [uiItem(1)] });
+
+        expect(res.success).toBe(true);
+        expect(res.newInvoice).toMatchObject({ totalAmount: 5000, vatAmount: 500, grandTotal: 5500 });
+        expect(res.newInvoice.items.map((i: any) => i.kind)).toEqual(['GOODS']);
+      });
+
+      it('đơn đã có hoá đơn còn hiệu lực: không cộng lại chiết khấu và phí ship; hoá đơn đã huỷ không tính', async () => {
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder({
+          vat_invoice_data: [{ ikey: 'SO-TEST-UI-01', invoiceStatus: 1 }] as any,
+        }));
+        const partial = await service.issueVatInvoice(60, { items: [uiItem(2)] });
+        expect(partial.newInvoice.grandTotal).toBe(11000);
+
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder({
+          vat_invoice_data: [{ ikey: 'SO-TEST-UI-01', invoiceStatus: 5 }] as any,
+        }));
+        const whole = await service.issueVatInvoice(60, { items: [uiItem(2)] });
+        expect(whole.newInvoice.grandTotal).toBe(10400);
+      });
+
+      it('tổng đơn đã lưu khác tổng tính lại: trả lỗi 400, không tạo nháp', async () => {
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder({ total_amount: 10500 }));
+        mockOrderRepo.update.mockClear();
+
+        await expect(service.issueVatInvoice(60, { items: [uiItem(2)] }))
+          .rejects.toMatchObject({ status: 400, message: expect.stringContaining('khác tổng đơn đã lưu') });
+        expect(mockOrderRepo.update).not.toHaveBeenCalled();
+      });
+
+      it('dòng không thuộc đơn hoặc SL vượt SL đơn: trả lỗi 400', async () => {
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder());
+        await expect(service.issueVatInvoice(60, { items: [{ id: 999, sku: 'SKU-KHAC', quantity: 1, unit_price: 1 }] }))
+          .rejects.toMatchObject({ status: 400 });
+
+        mockOrderRepo.findOne.mockResolvedValueOnce(makeOrder());
+        await expect(service.issueVatInvoice(60, { items: [uiItem(3)] }))
+          .rejects.toMatchObject({ status: 400 });
+      });
+    });
+
     it.skip('BUG: tổng header POS phải bằng tổng subtotal các dòng đã lưu (200 thay vì 201) và chặn SL dưới scale 2', async () => {
       const order = await service.posCheckout({
         items: [

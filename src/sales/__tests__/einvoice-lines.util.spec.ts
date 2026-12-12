@@ -1,5 +1,5 @@
 import { calculateOrderTotals } from '../sales-calculation.util';
-import { buildEInvoiceLines } from '../einvoice-lines.util';
+import { assertWholeOrderTotalMatches, buildEInvoiceLines, EInvoiceValidationException } from '../einvoice-lines.util';
 
 const goods = (sku: string, quantity: number, unit_price: number, extra: Record<string, unknown> = {}) => ({
   sku,
@@ -39,7 +39,7 @@ describe('buildEInvoiceLines (EINV-MATCH)', () => {
     expect(res.lines.every((l) => Number.isInteger(l.total) && Number.isInteger(l.vatAmount))).toBe(true);
   });
 
-  it('có chiết khấu số tiền, không phí ship; lệch làm tròn VAT dồn vào dòng hàng cuối', () => {
+  it('có chiết khấu số tiền, không phí ship; lệch làm tròn VAT dồn vào dòng hàng có Total lớn nhất', () => {
     // 3 dòng 3.333đ: VAT từng dòng làm tròn 333 → 999, còn VAT trên tổng sau chiết khấu khác
     const order = {
       vat_rate: 10,
@@ -51,9 +51,11 @@ describe('buildEInvoiceLines (EINV-MATCH)', () => {
     expect(res.grandTotal).toBe(calc.totalAmount);
     expect(res.totalVatAmount).toBe(calc.vatAmount);
     const goodsLines = res.lines.filter((l) => l.kind === 'GOODS');
-    expect(goodsLines[0].vatAmount).toBe(334);
-    expect(goodsLines[2].vatAmount).not.toBe(goodsLines[0].vatAmount);
-    expect(goodsLines[2].amount).toBe(goodsLines[2].total + goodsLines[2].vatAmount);
+    // Các dòng bằng nhau: chênh lệch dồn vào dòng có Total lớn nhất đứng đầu tiên
+    expect(goodsLines[1].vatAmount).toBe(334);
+    expect(goodsLines[2].vatAmount).toBe(334);
+    expect(goodsLines[0].vatAmount).not.toBe(334);
+    expect(goodsLines[0].amount).toBe(goodsLines[0].total + goodsLines[0].vatAmount);
   });
 
   it('không chiết khấu, có phí ship với VAT 0%: phí ship giữ nguyên, không tách thuế', () => {
@@ -98,5 +100,47 @@ describe('buildEInvoiceLines (EINV-MATCH)', () => {
     );
     expect(res.lines).toHaveLength(1);
     expect(res.grandTotal).toBe(55000);
+  });
+});
+
+describe('buildEInvoiceLines: làm tròn và đối chiếu tổng đơn đã lưu', () => {
+  it('hàng tặng 0 đồng ở dòng cuối: chênh lệch VAT dồn vào dòng có Total lớn nhất, không dòng nào VAT âm', () => {
+    const order = {
+      vat_rate: 10,
+      discount_amount: 1,
+      items: [goods('SKU-T01', 1, 3335), goods('SKU-T02', 1, 3335), goods('SKU-T03', 1, 3336), goods('SKU-GIFT', 1, 0)],
+    };
+    const calc = calculateOrderTotals(order);
+    const res = buildEInvoiceLines(order, order.items, { includeOrderAdjustments: true });
+
+    expect(res.grandTotal).toBe(calc.totalAmount);
+    const gift = res.lines.find((l) => l.sku === 'SKU-GIFT')!;
+    expect(gift).toMatchObject({ total: 0, vatAmount: 0, amount: 0 });
+    expect(res.lines.every((l) => l.vatAmount >= 0)).toBe(true);
+    const adjusted = res.lines.find((l) => l.kind === 'GOODS' && l.vatAmount !== Math.round(l.total * 0.1));
+    expect(adjusted?.sku).toBe('SKU-T03');
+  });
+
+  it('SL/giá thập phân: tiền hàng dồn chênh lệch làm tròn để khớp tổng đơn đã lưu', () => {
+    const order = {
+      vat_rate: 10,
+      items: [goods('SKU-T01', 1.5, 33333.33), goods('SKU-T02', 1.5, 33333.33), goods('SKU-T03', 1.5, 33333.33)],
+    };
+    const calc = calculateOrderTotals(order);
+    const res = buildEInvoiceLines(order, order.items, { includeOrderAdjustments: true });
+
+    expect(res.totalAmount).toBe(calc.itemsSubtotal);
+    expect(res.grandTotal).toBe(calc.totalAmount);
+    expect(() => assertWholeOrderTotalMatches({ ...order, total_amount: calc.totalAmount }, res)).not.toThrow();
+  });
+
+  it('chặn khi tổng đơn đã lưu khác tổng hoá đơn tính lại, bỏ qua khi đơn chưa có total_amount', () => {
+    const order = { vat_rate: 10, discount_amount: 1000, shipping_fee: 500, items: [goods('SKU-T01', 2, 5000)] };
+    const res = buildEInvoiceLines(order, order.items, { includeOrderAdjustments: true });
+    expect(res.grandTotal).toBe(10400);
+
+    expect(() => assertWholeOrderTotalMatches({ ...order, total_amount: '10400.00' }, res)).not.toThrow();
+    expect(() => assertWholeOrderTotalMatches({ ...order, total_amount: null }, res)).not.toThrow();
+    expect(() => assertWholeOrderTotalMatches({ ...order, total_amount: 10401 }, res)).toThrow(EInvoiceValidationException);
   });
 });

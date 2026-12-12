@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { calculateOrderTotals } from './sales-calculation.util';
 
 /**
@@ -9,7 +10,11 @@ import { calculateOrderTotals } from './sales-calculation.util';
  *   dòng "Chiết khấu thương mại" (Feature = 3) mang số dương, được trừ khỏi tổng.
  * - Phí vận chuyển: một dòng dịch vụ riêng. Phí trên đơn đã gồm VAT theo thuế suất của đơn
  *   (đơn bán cộng phí ship sau VAT), nên tách ngược: tiền trước thuế = round(phí × 100 / (100 + VAT)).
- * - Làm tròn đến đồng; nếu tổng dòng lệch so với số trên đơn thì dồn chênh lệch vào dòng hàng cuối.
+ * - Làm tròn đến đồng. Khi xuất cả đơn:
+ *   + tiền hàng của đơn là round(Σ SL × giá) còn dòng hoá đơn là round(SL × giá) từng dòng; chênh lệch
+ *     (chỉ xảy ra với SL/giá thập phân) được dồn vào dòng hàng có Total lớn nhất;
+ *   + chênh lệch VAT do làm tròn từng dòng được dồn vào dòng hàng có Total dương lớn nhất cùng thuế
+ *     suất của đơn, không bao giờ dồn vào dòng 0 đồng (hàng tặng).
  */
 
 export const EINVOICE_FEATURE_GOODS = 1;
@@ -35,6 +40,7 @@ export interface EInvoiceOrderInput {
   discount_rate?: number | string | null;
   discount_amount?: number | string | null;
   shipping_fee?: number | string | null;
+  total_amount?: number | string | null;
 }
 
 export interface EInvoiceLine {
@@ -72,6 +78,10 @@ const toNum = (v: unknown): number => {
 };
 
 const vatOf = (net: number, rate: number) => (rate > 0 ? Math.round((net * rate) / 100) : 0);
+
+/** Dòng có Total lớn nhất; khi bằng nhau lấy dòng đứng trước. */
+const largestLine = (lines: EInvoiceLine[]): EInvoiceLine | undefined =>
+  lines.reduce<EInvoiceLine | undefined>((best, l) => (!best || l.total > best.total ? l : best), undefined);
 
 export function buildEInvoiceLines(
   order: EInvoiceOrderInput,
@@ -117,6 +127,20 @@ export function buildEInvoiceLines(
   let expectedGrandTotal: number | null = null;
 
   if (options.includeOrderAdjustments && goodsLines.length > 0) {
+    // 1b. Tiền hàng của đơn làm tròn trên tổng (calculateOrderTotals), dòng hoá đơn làm tròn từng dòng.
+    //     Khi không có chiết khấu dòng, dồn chênh lệch vào dòng có Total lớn nhất để khớp số đã lưu.
+    const hasLineDiscount = goodsLines.some((l) => l.total !== Math.round(l.quantity * l.unit_price));
+    if (!hasLineDiscount) {
+      const rawGoods = Math.round(goodsLines.reduce((s, l) => s + l.quantity * l.unit_price, 0));
+      const goodsDiff = rawGoods - goodsLines.reduce((s, l) => s + l.total, 0);
+      const target = largestLine(goodsLines);
+      if (goodsDiff !== 0 && target && target.total + goodsDiff >= 0) {
+        target.total += goodsDiff;
+        target.vatAmount = vatOf(target.total, target.vatRate);
+        target.amount = target.total + target.vatAmount;
+      }
+    }
+
     // 2. Chiết khấu tổng đơn, phân bổ theo nhóm thuế suất
     const goodsNet = goodsLines.reduce((s, l) => s + l.total, 0);
     let orderDiscount = toNum(order.discount_amount);
@@ -187,10 +211,11 @@ export function buildEInvoiceLines(
       const vatSum = lines.reduce((s, l) => s + signed(l) * l.vatAmount, 0);
       const vatTarget = calc.vatAmount + lines.filter((l) => l.kind === 'SHIPPING').reduce((s, l) => s + l.vatAmount, 0);
       const diff = vatTarget - vatSum;
-      if (diff !== 0) {
-        const last = goodsLines[goodsLines.length - 1];
-        last.vatAmount += diff;
-        last.amount = last.total + last.vatAmount;
+      // Dồn chênh lệch vào dòng hàng có Total dương lớn nhất cùng thuế suất (không dồn vào hàng tặng 0 đồng)
+      const target = largestLine(goodsLines.filter((l) => l.vatRate === orderVat && l.total > 0));
+      if (diff !== 0 && target) {
+        target.vatAmount += diff;
+        target.amount = target.total + target.vatAmount;
       }
     }
   }
@@ -208,4 +233,28 @@ export function buildEInvoiceLines(
     uniformVatRate: rateSet.size === 1 ? [...rateSet][0] : (rateSet.size === 0 ? orderVat : null),
     expectedGrandTotal,
   };
+}
+
+/** Lỗi dữ liệu yêu cầu xuất hoá đơn: trả về HTTP 400 để người dùng sửa đơn hoặc lựa chọn dòng. */
+export class EInvoiceValidationException extends BadRequestException {}
+
+const formatVnd = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
+
+/**
+ * Xuất cả đơn: tổng hoá đơn phải bằng total_amount đã lưu trên đơn (không cho lệch đồng nào).
+ * Lệch nghĩa là đơn đã đổi sau khi lưu tổng (giá, SL, chiết khấu, phí ship...) nên chặn để nhân viên
+ * mở đơn, kiểm tra và lưu lại.
+ * Trường hợp bỏ qua: đơn cũ chưa có total_amount (null/rỗng) thì không có số để đối chiếu.
+ */
+export function assertWholeOrderTotalMatches(order: EInvoiceOrderInput, built: EInvoiceLinesResult): void {
+  const raw = order.total_amount;
+  if (raw === undefined || raw === null || raw === '') return;
+  const stored = Math.round(toNum(raw));
+  const computed = built.expectedGrandTotal ?? built.grandTotal;
+  if (computed !== stored || built.grandTotal !== stored) {
+    throw new EInvoiceValidationException(
+      `Tổng hoá đơn tính lại (${formatVnd(built.grandTotal)}) khác tổng đơn đã lưu (${formatVnd(stored)}). ` +
+      'Vui lòng mở đơn, kiểm tra giá, số lượng, chiết khấu, phí vận chuyển và lưu lại trước khi xuất hoá đơn.',
+    );
+  }
 }

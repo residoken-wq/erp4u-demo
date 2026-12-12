@@ -4,7 +4,7 @@ import { SystemService } from '../system/system.service';
 import { SalesOrder } from './sales-order.entity';
 import * as crypto from 'crypto';
 import { firstValueFrom } from 'rxjs';
-import { buildEInvoiceLines } from './einvoice-lines.util';
+import { assertWholeOrderTotalMatches, buildEInvoiceLines } from './einvoice-lines.util';
 import { DemoModeService, isProductionWithoutDemo } from '../common/services/demo-mode.service';
 
 function readNumberInVietnamese(number: number): string {
@@ -171,6 +171,8 @@ export class EasyInvoiceService {
         // Mặc định: xuất cả đơn (không truyền dòng riêng) thì tính cả chiết khấu tổng đơn và phí vận chuyển
         const includeOrderAdjustments = options?.includeOrderAdjustments ?? !hasCustomItems;
         const built = buildEInvoiceLines(order, itemsToProcess, { includeOrderAdjustments });
+        // Xuất cả đơn: chặn trước khi gọi nhà cung cấp nếu tổng hoá đơn khác tổng đơn đã lưu
+        if (includeOrderAdjustments) assertWholeOrderTotalMatches(order, built);
 
         const processedItems = built.lines.map((line) => ({
             sku: line.sku,
