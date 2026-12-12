@@ -1,3 +1,4 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
@@ -57,7 +58,7 @@ export class SalesController {
 
     @Perm('SALES', 'view')
     @Get('samples/all')
-    getAllSamples() { return this.s.sampleRepo.find({ order: { created_at: 'DESC' } }); }
+    getAllSamples(@Req() req?: any) { return this.s.getAllSamples(req?.user ?? null); }
 
     // --- ANALYTICS DASHBOARD ---
     @Perm('SALES', 'view')
@@ -105,6 +106,7 @@ export class SalesController {
 
     @Perm('SALES', 'view')
     @Get('promotions/for-customer/:customerId')
+    @RequireSalesOwnerScope({ resource: 'customer', param: 'customerId' })
     getPromotionsForCustomer(@Param('customerId') customerId: number) {
         return this.s.getActivePromotionsForCustomer(Number(customerId));
     }
@@ -134,48 +136,57 @@ export class SalesController {
 
     @Perm('SALES', 'view')
     @Get(':id/comments')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     getComments(@Param('id') id: number, @Req() req: any) { return this.s.getComments(id, req.user); }
 
     @Perm('SALES', 'create')
     @Post(':id/comment')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     addComment(@Param('id') id: number, @Body() body: any, @Req() req: any) {
         return this.s.addStaffComment(Number(id), body, req.user);
     }
 
     @Perm('SALES', 'update')
     @Put('comment/:id')
+    @RequireSalesOwnerScope({ resource: 'comment', param: 'id' })
     updateComment(@Param('id') id: number, @Body() body: any, @Req() req: any) {
         return this.s.updateStaffComment(Number(id), body?.content, req.user);
     }
 
     @Perm('SALES', 'create')
     @Post('comment/:id/toggle')
+    @RequireSalesOwnerScope({ resource: 'comment', param: 'id' })
     toggleComment(@Param('id') id: number, @Req() req: any) {
         return this.s.toggleCommentVisibility(Number(id), req.user);
     }
 
     @Perm('SALES', 'delete')
     @Delete('comment/:id')
+    @RequireSalesOwnerScope({ resource: 'comment', param: 'id' })
     softDeleteComment(@Param('id') id: number, @Req() req: any) {
         return this.s.softDeleteStaffComment(Number(id), req.user);
     }
 
     @Perm('SALES', 'view')
     @Get(':id/activities')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     getActivities(@Param('id') id: number) {
         return this.s.getActivities(id);
     }
 
     @Perm('SALES', 'view')
     @Get(':id/deliveries')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     getDeliveries(@Param('id') id: number) { return this.s.getDeliveryHistory(id); }
 
     @Perm('SALES', 'create')
     @Post(':id/delivery')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     createDelivery(@Param('id') id: number, @Body() b: any) { return this.s.createDelivery(id, b); }
 
     @Perm('SALES', 'update')
     @Put('delivery/:deliveryId')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     updateDelivery(@Param('deliveryId') deliveryId: number, @Body() b: any) { return this.s.updateDelivery(deliveryId, b); }
 
     @Perm('SALES', 'update')
@@ -195,21 +206,25 @@ export class SalesController {
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get(':code/payments')
-    getPayments(@Param('code') code: string) { return this.s.getPaymentHistory(code); }
+    @RequireSalesOwnerScope({ resource: 'order', param: 'code', lookup: 'code' })
+    getPayments(@Param('code') code: string, @Req() req?: any) { return this.s.getPaymentHistory(code, req?.user ?? null); }
 
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get(':code/payment-history')
-    getPaymentHistory(@Param('code') code: string) { return this.s.getPaymentHistory(code); }
+    @RequireSalesOwnerScope({ resource: 'order', param: 'code', lookup: 'code' })
+    getPaymentHistory(@Param('code') code: string, @Req() req?: any) { return this.s.getPaymentHistory(code, req?.user ?? null); }
 
     @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
     @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
     @Get(':code/payment-summary')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'code', lookup: 'code' })
     getPaymentSummary(@Param('code') code: string) { return this.s.getPaymentSummary(code); }
 
     // --- EASYINVOICE APIS ---
     @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Post(':id/issue-vat-invoice')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     issueVatInvoice(@Param('id') id: number, @Body() body?: { items?: any[] }) {
         return this.s.issueVatInvoice(Number(id), body);
@@ -217,6 +232,7 @@ export class SalesController {
 
     @Perm('SALES', 'view')
     @Get(':id/vat-invoice-status')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_view')
     getVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
         return this.s.getVatInvoiceStatus(Number(id), ikey);
@@ -224,6 +240,7 @@ export class SalesController {
 
     @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Post(':id/vat-invoice-status/sync')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     syncVatInvoiceStatus(@Param('id') id: number, @Query('ikey') ikey?: string) {
         return this.s.syncVatInvoiceStatus(Number(id), ikey);
@@ -231,6 +248,7 @@ export class SalesController {
 
     @Perm('SALES', 'view')
     @Get(':id/vat-invoice-preview')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_view')
     previewVatInvoice(@Param('id') id: number, @Query('ikey') ikey?: string) {
         return this.s.previewVatInvoice(Number(id), ikey);
@@ -238,6 +256,7 @@ export class SalesController {
 
     @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Post(':id/vat-invoice-email')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     sendVatInvoiceEmail(@Param('id') id: number, @Body() body: { email: string; ikey?: string }) {
         return this.s.sendVatInvoiceEmail(Number(id), body.email, body.ikey);
@@ -245,6 +264,7 @@ export class SalesController {
 
     @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
     @Delete(':id/vat-invoice/:ikey')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
     deleteDraftVatInvoice(@Param('id') id: number, @Param('ikey') ikey: string) {
         return this.s.deleteDraftVatInvoice(Number(id), ikey);
@@ -252,6 +272,7 @@ export class SalesController {
 
     @Perm('SALES', 'view')
     @Get(':id/easyinvoice-pdf')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_view')
     async downloadEasyInvoicePdf(@Param('id') id: number, @Query('ikey') ikey: string, @Res() res: Response) {
         try {
@@ -301,33 +322,36 @@ export class SalesController {
     @Perm('SALES', 'create')
     @Post()
     @RequirePermission('SALES', 'can_create')
-    create(@Body() b: any) { return this.s.createOrder(b); }
+    create(@Body() b: any, @Req() req?: any) { return this.s.createOrder(b, req?.user ?? null); }
 
     @Perm('SALES', 'view')
     @Get()
     @RequirePermission('SALES', 'can_view')
-    findAll() { return this.s.findAll(); }
+    findAll(@Req() req?: any) { return this.s.findAll(req?.user ?? null); }
 
     // --- QUAN TRỌNG: FIX LỖI 500 ---
     // Dùng chung 1 API để tìm theo ID hoặc CODE
     @Perm('SALES', 'view')
     @Get(':idOrCode')
-    findOne(@Param('idOrCode') idOrCode: string) {
+    @RequireSalesOwnerScope({ resource: 'order', param: 'idOrCode', lookup: 'idOrCode' })
+    findOne(@Param('idOrCode') idOrCode: string, @Req() req?: any) {
         console.log('--- GET /sales/:idOrCode ---', idOrCode); // Debug
-        return this.s.findOne(idOrCode);
+        return this.s.findOne(idOrCode, req?.user ?? null);
     }
 
     // --- QUAN TRỌNG: FIX LỖI 404 CANNOT PUT ---
     @Perm('SALES', 'update')
     @Put(':id')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id', reassign: true })
     @RequirePermission('SALES', 'can_update')
-    update(@Param('id') id: number, @Body() b: any) {
-        return this.s.update(Number(id), b);
+    update(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+        return this.s.update(Number(id), b, req?.user ?? null);
     }
 
     @Perm('SALES', 'update')
     @RequirePermission('SALES', 'can_update')
     @Post(':id/confirm')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     confirmOrder(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
         return this.s.confirmOrder(id, req.user);
     }
@@ -335,50 +359,60 @@ export class SalesController {
 
     @Perm('SALES', 'create')
     @Post(':id/convert')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     convert(@Param('id') id: number, @Body('accepted') accepted: boolean) { return this.s.convertQuoteToSo(id, accepted); }
 
     // --- BOD FOLLOW UP ---
     @Perm('SALES', 'update')
     @Put(':id/bod-follow-up')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     updateBodFollowUp(@Param('id') id: number, @Body() body: any) {
         return this.s.updateBodFollowUp(Number(id), body);
     }
 
     @Perm('SALES', 'update')
     @Put('quote/:id')
-    updateQuote(@Param('id') id: number, @Body() b: any) { return this.s.updateQuote(id, b); }
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id', reassign: true })
+    updateQuote(@Param('id') id: number, @Body() b: any, @Req() req?: any) { return this.s.updateQuote(id, b, req?.user ?? null); }
 
     @Perm('SALES', 'delete')
     @Delete('quote/:id')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     deleteQuote(@Param('id') id: number, @Query('cascade') cascade?: boolean) { 
         return this.s.deleteQuote(id, String(cascade) === 'true'); 
     }
 
     @Perm('SALES', 'create')
     @Post(':id/approve-samples')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     approveSamples(@Param('id') id: number) { return this.s.approveAllSamples(id); }
 
     @Perm('SALES', 'create')
     @Post(':id/complete')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     complete(@Param('id') id: number) { return this.s.completeOrder(id); }
 
     @Perm('SALES', 'create')
     @Post(':id/cancel')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     cancel(@Param('id') id: number, @Body('reason') reason: string) { return this.s.cancelOrder(id, reason); }
 
     // --- REVISIONS ---
     @Perm('SALES', 'create')
     @Post(':id/revision')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     createRevision(@Param('id') id: number, @Body() body: any) {
         return this.s.createRevision(id, body.userId, body.username);
     }
 
     @Perm('SALES', 'view')
     @Get(':id/revisions')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     getRevisions(@Param('id') id: number) { return this.s.getRevisions(id); }
 
     @Perm('SALES', 'delete')
     @Delete('delivery/:deliveryId')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     deleteDelivery(@Param('deliveryId') deliveryId: number) {
         return this.s.deleteDelivery(deliveryId);
     }
@@ -386,6 +420,7 @@ export class SalesController {
     // --- DELETE ORDER (Only SO_PENDING status allowed) ---
     @Perm('SALES', 'delete')
     @Delete(':id')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_delete')
     deleteOrder(@Param('id') id: number, @Query('cascade') cascade?: boolean) {
         return this.s.deleteOrder(Number(id), String(cascade) === 'true');
@@ -394,6 +429,7 @@ export class SalesController {
     // --- BOOK ITEMS ---
     @Perm('SALES', 'create')
     @Post(':id/book-items')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     bookItems(@Param('id') id: number, @Body() body: any) {
         return this.s.bookItems(Number(id), body.items || []);
     }
@@ -405,10 +441,12 @@ export class SalesController {
 
     @Perm('SALES', 'view')
     @Get(':id/checklist')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     getChecklist(@Param('id') id: number) { return this.s.getChecklist(id); }
 
     @Perm('SALES', 'update')
     @Post(':id/checklist/init')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_update')
     initChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
         return this.s.initChecklist(id, status);
@@ -416,6 +454,7 @@ export class SalesController {
 
     @Perm('SALES', 'update')
     @Post(':id/checklist/toggle/:itemId')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_update')
     toggleChecklistItem(
         @Param('id', ParseIntPipe) id: number,
@@ -427,6 +466,7 @@ export class SalesController {
 
     @Perm('SALES', 'update')
     @Post(':id/checklist/add')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_update')
     addChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
         return this.s.addCustomChecklistItem(id, body?.task_name, body?.due_date);
@@ -434,6 +474,7 @@ export class SalesController {
 
     @Perm('SALES', 'update')
     @Put(':id/checklist/:itemId/note')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     updateChecklistNote(
         @Param('id', ParseIntPipe) id: number,
         @Param('itemId', ParseIntPipe) itemId: number,
@@ -444,12 +485,14 @@ export class SalesController {
 
     @Perm('SALES', 'delete')
     @Delete(':id/checklist/:itemId')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     deleteChecklistItem(@Param('id', ParseIntPipe) id: number, @Param('itemId', ParseIntPipe) itemId: number) {
         return this.s.deleteChecklistItem(id, itemId);
     }
 
     @Perm('SALES', 'update')
     @Post(':id/checklist/sync')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     @RequirePermission('SALES', 'can_update')
     syncChecklist(@Param('id', ParseIntPipe) id: number, @Body('status') status: unknown) {
         return this.s.syncChecklistWithStatus(id, status);

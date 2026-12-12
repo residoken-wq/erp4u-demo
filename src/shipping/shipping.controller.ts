@@ -1,3 +1,5 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
+import { matchesOwner, SalesOwnerScopeService } from '../system/sales-owner-scope.service';
 import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -35,6 +37,7 @@ export class ShippingController {
         private readonly transRepo: Repository<Transaction>,
         @Optional()
         private readonly permCache?: PermissionCacheService,
+        @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) {}
 
     private async canViewFinance(req?: any): Promise<boolean> {
@@ -64,6 +67,9 @@ export class ShippingController {
             .leftJoinAndSelect('so.items', 'so_items')
             .leftJoinAndSelect('so_items.product', 'product')
             .leftJoinAndSelect('d.items', 'items');
+
+        const scope = await this.ownerScope?.predicate(req?.user, 'so');
+        if (scope) qb.andWhere(scope.sql, scope.parameters);
 
         // Carrier filter
         if (carrier && carrier !== 'ALL') {
@@ -164,6 +170,7 @@ export class ShippingController {
         const enriched = deliveries.map(d => {
             const so = d.sales_order;
             const customer = so?.customer;
+            const showCustomerDetails = customer && matchesOwner(scope ?? null, customer);
 
             // Map delivery items with product info from sales_order.items
             const mappedItems = (d.items || []).map(di => {
@@ -191,12 +198,12 @@ export class ShippingController {
                 code: d.code,
                 order_id: d.order_id,
                 order_code: so?.order_code || '',
-                customer_id: customer?.id || so?.customer_id,
+                customer_id: scope && !showCustomerDetails ? undefined : customer?.id || so?.customer_id,
                 customer_name: customer?.name || so?.customer_name || 'Quý khách',
-                customer_phone: d.contact_phone || customer?.phone || so?.receiver_phone || so?.contact_phone || '',
-                customer_address: d.delivery_address || customer?.address || so?.shipping_address || '',
+                customer_phone: d.contact_phone || (showCustomerDetails ? customer.phone : null) || so?.receiver_phone || so?.contact_phone || '',
+                customer_address: d.delivery_address || (showCustomerDetails ? customer.address : null) || so?.shipping_address || '',
                 contact_name: d.contact_name || so?.receiver_name || customer?.name || '',
-                contact_phone: d.contact_phone || so?.receiver_phone || customer?.phone || '',
+                contact_phone: d.contact_phone || so?.receiver_phone || (showCustomerDetails ? customer.phone : null) || '',
                 delivery_date: d.delivery_date,
                 created_at: d.created_at,
                 status: d.status,
@@ -302,6 +309,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
     @Post('delivery/:deliveryId/push-ghtk')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async pushDeliveryToGhtk(
         @Param('deliveryId') deliveryId: string,
         @Body() options: any,
@@ -311,18 +319,21 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
     @Post('delivery/:deliveryId/cancel-ghtk')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async cancelGhtkOrder(@Param('deliveryId') deliveryId: string) {
         return this.ghtkService.cancelGhtkOrder(Number(deliveryId));
     }
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
     @Get('delivery/:deliveryId/tracking')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async getTracking(@Param('deliveryId') deliveryId: string) {
         return this.ghtkService.getTracking(Number(deliveryId));
     }
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
     @Get('delivery/:deliveryId/label')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async getLabelUrl(
         @Param('deliveryId') deliveryId: string,
         @Query('pageSize') pageSize: string = 'A6',
@@ -345,6 +356,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
     @Get('delivery/:deliveryId/print-label')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async printLabel(
         @Param('deliveryId') deliveryId: string,
         @Query('pageSize') pageSize: string = 'A6',
@@ -355,6 +367,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
     @Get('delivery/:deliveryId/label-pdf')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async printLabelPdf(
         @Param('deliveryId') deliveryId: string,
         @Query('pageSize') pageSize: string = 'A6',
@@ -460,6 +473,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
     @Post('delivery/:deliveryId/push-lalamove')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async pushDeliveryToLalamove(
         @Param('deliveryId') deliveryId: string,
         @Body() options: LalamovePushOrderOptions,
@@ -469,12 +483,14 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
     @Post('delivery/:deliveryId/sync-lalamove')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async syncLalamoveStatus(@Param('deliveryId') deliveryId: string) {
         return this.lalamoveService.syncDeliveryStatus(Number(deliveryId));
     }
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
     @Post('delivery/:deliveryId/sync-carrier')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async syncCarrierStatus(@Param('deliveryId') deliveryId: string) {
         const id = Number(deliveryId);
         const delivery = await this.deliveryRepo.findOne({ where: { id } });
@@ -501,6 +517,7 @@ export class ShippingController {
     @Perm('FINANCE', 'create')
     @RequirePermission('FINANCE', 'can_create')
     @Post('delivery/:deliveryId/create-expense')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async createDeliveryExpense(
         @Param('deliveryId') deliveryId: string,
         @Body() body?: any,
@@ -510,6 +527,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
     @Get('delivery/:deliveryId/lalamove-order/:orderId')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async getLalamoveOrderDetails(
         @Param('deliveryId') deliveryId: string,
         @Param('orderId') orderId: string,
@@ -524,6 +542,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
     @Get('delivery/:deliveryId/lalamove-driver/:driverId')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async getLalamoveDriverDetails(
         @Param('deliveryId') deliveryId: string,
         @Param('driverId') driverId: string,
@@ -562,6 +581,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
     @Post('delivery/:deliveryId/lalamove-priority-fee')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async addLalamovePriorityFee(
         @Param('deliveryId') deliveryId: string,
         @Body('priorityFee') priorityFee: number,
@@ -571,6 +591,7 @@ export class ShippingController {
 
     @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
     @Post('delivery/:deliveryId/cancel-lalamove')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async cancelLalamoveOrder(@Param('deliveryId') deliveryId: string) {
         return this.lalamoveService.cancelOrder(Number(deliveryId));
     }

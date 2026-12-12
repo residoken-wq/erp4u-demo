@@ -1,3 +1,4 @@
+import { SystemModule } from '../system/system.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ShippingController } from './shipping.controller';
@@ -15,6 +16,7 @@ import { AuthModule } from '../auth/auth.module';
         TypeOrmModule.forFeature([SystemConfig, SalesDelivery, SalesOrder, Transaction]),
         forwardRef(() => FinanceModule),
         AuthModule,
+        SystemModule,
     ],
     controllers: [ShippingController],
     providers: [GhtkService, LalamoveService],

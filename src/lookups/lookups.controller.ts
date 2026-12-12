@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthOnly } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
@@ -22,8 +22,8 @@ export class LookupsController {
   }
 
   @Get('customers')
-  getCustomers(@Query('q') q?: string, @Query('limit') limit?: string) {
-    return this.lookupsService.getCustomers(q, limit ? Number(limit) : undefined);
+  getCustomers(@Query('q') q?: string, @Query('limit') limit?: string, @Req() req?: any) {
+    return this.lookupsService.getCustomers(q, limit ? Number(limit) : undefined, req?.user ?? null);
   }
 
   @Get('suppliers')
@@ -92,8 +92,8 @@ export class LookupsController {
   }
 
   @Get('sales-orders')
-  getSalesOrders(@Query('q') q?: string, @Query('limit') limit?: string) {
-    return this.lookupsService.getSalesOrders(q, this.parseMinimalLookupLimit(q, limit));
+  getSalesOrders(@Query('q') q?: string, @Query('limit') limit?: string, @Req() req?: any) {
+    return this.lookupsService.getSalesOrders(q, this.parseMinimalLookupLimit(q, limit), req?.user ?? null);
   }
 
   @Get('user-groups')
