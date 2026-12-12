@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCompanyBankInfo, generateVietQRUrl } from '../companyBankHelper.ts';
+import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../companyBankHelper.ts';
 
 describe('companyBankHelper - getCompanyBankInfo', () => {
   it('returns full bank info when config is properly set', () => {
@@ -76,6 +76,20 @@ describe('companyBankHelper - generateVietQRUrl', () => {
     assert.equal(generateVietQRUrl({ bankName: 'ACB', bankAccount: '' }), null);
     assert.equal(generateVietQRUrl({ bankName: 'ACB', bankAccount: fakeZero }), null);
     assert.equal(generateVietQRUrl({ bankAccount: '123456' }), null);
+  });
+
+  it('rounds QR amount to nearest integer VND instead of flooring (#18)', () => {
+    assert.equal(roundVietQRAmount(100000.6), 100001);
+    assert.equal(roundVietQRAmount(100000.4), 100000);
+    assert.equal(roundVietQRAmount(-50), 0);
+    assert.equal(roundVietQRAmount(NaN), 0);
+
+    const url = generateVietQRUrl(
+      { bankName: 'ACB', bankAccount: '987654321', bankHolder: 'CONIX ERP4U' },
+      { amount: 100000.6, orderCode: 'SO-2612-0001' },
+    );
+    assert.ok(url);
+    assert.ok(url.includes('amount=100001'));
   });
 });
 

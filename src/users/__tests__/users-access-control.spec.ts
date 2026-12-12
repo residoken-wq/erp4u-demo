@@ -547,4 +547,193 @@ describe('UsersAccessControl (Unit Test)', () => {
       expect(mockGroupRepo.save).toHaveBeenCalled();
     });
   });
+
+  describe('UsersService Atomic Group Permissions Transaction & Cache Invalidation', () => {
+    const actorAdmin = { id: 1, username: 'admin', groupId: 1 };
+
+    function createTransactionalHarness(options?: { failOnPermSave?: boolean; events?: string[] }) {
+      let committedGroup = { id: 5, name: 'Target Group', description: 'Old desc' };
+      let committedPerms: any[] = [
+        { id: 101, group_id: 5, module_code: 'SALES', can_view: true, can_create: false },
+      ];
+      const events = options?.events ?? [];
+
+      const localGroupRepo = {
+        findOne: jest.fn().mockImplementation(async ({ where }: any) => {
+          return where?.id === committedGroup.id ? { ...committedGroup } : null;
+        }),
+      };
+      const localPermRepo = {
+        find: jest.fn().mockResolvedValue([
+          { module_code: 'SALES', can_view: true, can_create: true, can_update: true, can_delete: true },
+          { module_code: 'INVENTORY', can_view: true, can_create: true },
+        ]),
+      };
+      const localCacheService = {
+        ...permCacheService,
+        invalidateGroup: jest.fn().mockImplementation(() => {
+          events.push('cache:invalidate');
+        }),
+      } as unknown as jest.Mocked<PermissionCacheService>;
+
+      const mockDataSource = {
+        transaction: jest.fn().mockImplementation(async (work: (manager: any) => Promise<any>) => {
+          events.push('tx:begin');
+          let txGroup = { ...committedGroup };
+          let txPerms = committedPerms.map((p) => ({ ...p }));
+
+          const txGroupRepo = {
+            create: jest.fn().mockImplementation((g) => ({ ...g })),
+            save: jest.fn().mockImplementation(async (g) => {
+              events.push('tx:group-save');
+              return { id: 9, ...g };
+            }),
+            update: jest.fn().mockImplementation(async (id, patch) => {
+              events.push('tx:group-update');
+              if (id === txGroup.id) {
+                txGroup = { ...txGroup, ...patch };
+              }
+              return { affected: 1 };
+            }),
+          };
+
+          const txPermRepo = {
+            delete: jest.fn().mockImplementation(async (criteria) => {
+              events.push('tx:perm-delete');
+              txPerms = txPerms.filter((p) => p.group_id !== criteria.group_id);
+              return { affected: 1 };
+            }),
+            create: jest.fn().mockImplementation((items) => items),
+            save: jest.fn().mockImplementation(async (items) => {
+              events.push('tx:perm-save');
+              if (options?.failOnPermSave) {
+                throw new Error('DB failure during perm insert');
+              }
+              const list = Array.isArray(items) ? items : [items];
+              txPerms.push(...list.map((item, idx) => ({ id: 200 + idx, ...item })));
+              return txPerms;
+            }),
+          };
+
+          const manager = {
+            getRepository: jest.fn().mockImplementation((entity) => {
+              const name = typeof entity === 'function' ? entity.name : String(entity);
+              if (name === 'UserGroup') return txGroupRepo;
+              if (name === 'GroupPermission') return txPermRepo;
+              throw new Error(`Unexpected entity ${name}`);
+            }),
+          };
+
+          const result = await work(manager);
+          // Commit only if work succeeded without throwing
+          committedGroup = txGroup;
+          committedPerms = txPerms;
+          events.push('tx:commit');
+          return result;
+        }),
+      } as any;
+
+      const txService = new UsersService(
+        mockUserRepo,
+        localGroupRepo as any,
+        localPermRepo as any,
+        localCacheService,
+        demoModeService,
+        undefined,
+        undefined,
+        mockDataSource,
+      );
+
+      return {
+        txService,
+        mockDataSource,
+        localCacheService,
+        getCommittedGroup: () => committedGroup,
+        getCommittedPerms: () => committedPerms,
+      };
+    }
+
+    it('rolls back delete and group update when save fails mid-way, keeping old permissions and not invalidating cache', async () => {
+      const events: string[] = [];
+      const harness = createTransactionalHarness({ failOnPermSave: true, events });
+
+      await expect(
+        harness.txService.updateGroupPermissions(
+          5,
+          {
+            name: 'Renamed Group',
+            description: 'Updated desc',
+            permissions: [{ module_code: 'INVENTORY', can_view: true }],
+          },
+          actorAdmin,
+        ),
+      ).rejects.toThrow('DB failure during perm insert');
+
+      expect(harness.mockDataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(harness.getCommittedGroup()).toEqual({
+        id: 5,
+        name: 'Target Group',
+        description: 'Old desc',
+      });
+      expect(harness.getCommittedPerms()).toEqual([
+        { id: 101, group_id: 5, module_code: 'SALES', can_view: true, can_create: false },
+      ]);
+      expect(harness.localCacheService.invalidateGroup).not.toHaveBeenCalled();
+      expect(events).toEqual(['tx:begin', 'tx:group-update', 'tx:perm-delete', 'tx:perm-save']);
+    });
+
+    it('commits group update + permission replacement in one transaction and invalidates cache strictly after commit', async () => {
+      const events: string[] = [];
+      const harness = createTransactionalHarness({ failOnPermSave: false, events });
+
+      const res = await harness.txService.updateGroupPermissions(
+        5,
+        {
+          name: 'Renamed Group',
+          description: 'Updated desc',
+          permissions: [{ module_code: 'INVENTORY', can_view: true, can_create: true }],
+        },
+        actorAdmin,
+      );
+
+      expect(res).toEqual({ success: true });
+      expect(harness.getCommittedGroup()).toEqual({
+        id: 5,
+        name: 'Renamed Group',
+        description: 'Updated desc',
+      });
+      expect(harness.getCommittedPerms()).toEqual([
+        { id: 200, group_id: 5, module_code: 'INVENTORY', can_view: true, can_create: true },
+      ]);
+      expect(harness.localCacheService.invalidateGroup).toHaveBeenCalledTimes(1);
+      expect(harness.localCacheService.invalidateGroup).toHaveBeenCalledWith(5);
+      expect(events).toEqual([
+        'tx:begin',
+        'tx:group-update',
+        'tx:perm-delete',
+        'tx:perm-save',
+        'tx:commit',
+        'cache:invalidate',
+      ]);
+    });
+
+    it('rolls back createGroup when saving permissions fails and does not invalidate cache', async () => {
+      const events: string[] = [];
+      const harness = createTransactionalHarness({ failOnPermSave: true, events });
+
+      await expect(
+        harness.txService.createGroup(
+          {
+            name: 'New Group',
+            description: 'Test',
+            permissions: [{ module_code: 'SALES', can_view: true }],
+          },
+          actorAdmin,
+        ),
+      ).rejects.toThrow('DB failure during perm insert');
+
+      expect(harness.localCacheService.invalidateGroup).not.toHaveBeenCalled();
+      expect(events).toEqual(['tx:begin', 'tx:group-save', 'tx:perm-save']);
+    });
+  });
 });
