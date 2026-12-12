@@ -100,8 +100,6 @@ export class PublicController {
             name, email, job_post_id: jobId, phone, cv_url, extra_info,
         });
 
-        // TODO: Send email to candidate with portal_token here if SMTP is configured
-
         return {
             success: true,
             message: 'Application submitted',

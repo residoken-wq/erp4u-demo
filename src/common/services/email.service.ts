@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import * as nodemailer from 'nodemailer';
@@ -135,6 +135,32 @@ export class EmailService {
         if (this.demoModeService.isDemoMode()) return false;
         const { host, port, user, pass } = await this.getResolvedSmtpConfig();
         return Boolean(host && port && user && pass);
+    }
+
+    async sendRequiredHtmlMail(
+        to: string, subject: string, html: string,
+        cfg: Awaited<ReturnType<EmailService['getResolvedSmtpConfig']>>,
+    ): Promise<void> {
+        if (this.demoModeService.guard('EMAIL', '[REDACTED]')) {
+            throw new BadRequestException('Chế độ demo không hỗ trợ gửi email thật.');
+        }
+        const transporter = await this.createTransporter(cfg, true);
+        if (!transporter) throw new BadRequestException('Chưa cấu hình SMTP gửi email.');
+
+        try {
+            const result = await transporter.sendMail({
+                from: { name: cfg.fromName, address: cfg.fromEmail },
+                to: [{ name: '', address: to }],
+                subject,
+                html,
+                disableFileAccess: true,
+                disableUrlAccess: true,
+            });
+            if (result.accepted?.length) return;
+        } catch {
+            this.logger.warn('SMTP delivery failed');
+        }
+        throw new BadRequestException('Không thể gửi email. Vui lòng kiểm tra cấu hình SMTP.');
     }
 
     async sendConfidentialMail(to: string, subject: string, text: string): Promise<void> {

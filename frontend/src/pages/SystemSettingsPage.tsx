@@ -1808,6 +1808,48 @@ const DeliveryNoticeTemplatesTab: React.FC = () => {
 // =========================================================================
 // TAB 5: EMAIL (SMTP) & MẪU EMAIL
 // =========================================================================
+const CandidateEmailSetting: React.FC = () => {
+    const key = 'HR_CANDIDATE_EMAIL_ENABLED';
+    const canUpdate = usePermission('SYSTEM', 'update');
+    const [enabled, setEnabled] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loaded, setLoaded] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/${key}`)
+            .then(({ data }) => {
+                setEnabled(data.value === 'true');
+                setLoaded(true);
+            })
+            .catch(() => message.error('Không thể tải cài đặt email ứng viên.'))
+            .finally(() => setLoading(false));
+    }, []);
+
+    const save = async (checked: boolean) => {
+        setLoading(true);
+        try {
+            await api.post('/system/config', {
+                key,
+                value: String(checked),
+                description: 'Cho phép gửi email ứng viên sau khi xem trước',
+            });
+            setEnabled(checked);
+            message.success('Đã lưu cài đặt email ứng viên.');
+        } catch {
+            message.error('Không thể lưu cài đặt email ứng viên.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <Space style={{ marginBottom: 16 }}>
+            <Switch aria-label="Cho phép gửi email ứng viên" checked={enabled} loading={loading} disabled={!loaded || !canUpdate} onChange={save} />
+            <span>Cho phép gửi email ứng viên</span>
+        </Space>
+    );
+};
+
 const EmailSettingsTab: React.FC = () => {
     return (
         <div>
@@ -1825,7 +1867,7 @@ const EmailSettingsTab: React.FC = () => {
                     {
                         key: 'smtp_config',
                         label: 'Cấu Hình Máy Chủ SMTP',
-                        children: <SmtpConfigSubTab />
+                        children: <><CandidateEmailSetting /><SmtpConfigSubTab /></>
                     },
                     {
                         key: 'email_templates',

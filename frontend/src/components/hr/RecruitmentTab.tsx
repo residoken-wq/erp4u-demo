@@ -10,6 +10,17 @@ const { TabPane } = Tabs;
 const { TextArea } = Input;
 const { Paragraph, Text } = Typography;
 
+const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
+
+interface CandidateEmailPreview {
+    candidateId: number;
+    to: string;
+    subject: string;
+    html: string;
+    previewVersion: string;
+    lastSentAt: string | null;
+}
+
 const RecruitmentTab: React.FC = () => {
     const { canUpdate } = usePermission('HR');
     const [activeKey, setActiveKey] = useState('jobs');
@@ -19,6 +30,50 @@ const RecruitmentTab: React.FC = () => {
     const [candidates, setCandidates] = useState<any[]>([]);
     const [interviews, setInterviews] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+
+    const [candidateEmailEnabled, setCandidateEmailEnabled] = useState(false);
+    const [emailPreview, setEmailPreview] = useState<CandidateEmailPreview | null>(null);
+    const [previewingEmail, setPreviewingEmail] = useState(false);
+    const [sendingEmail, setSendingEmail] = useState(false);
+
+    useEffect(() => {
+        if (activeKey !== 'candidates' || !canUpdate) return;
+        let active = true;
+        setCandidateEmailEnabled(false);
+        api.get(`/system/config/${CANDIDATE_EMAIL_SETTING}`)
+            .then(({ data }) => { if (active) setCandidateEmailEnabled(data.value === 'true'); })
+            .catch(() => { if (active) setCandidateEmailEnabled(false); });
+        return () => { active = false; };
+    }, [activeKey, canUpdate]);
+
+    const openEmailPreview = async (candidateId: number) => {
+        setPreviewingEmail(true);
+        try {
+            const { data } = await api.get(`/hr/recruitment/candidates/${candidateId}/email/preview`);
+            setEmailPreview({ ...data, candidateId });
+        } catch (error: any) {
+            message.error(error.response?.data?.message || 'Không thể tải bản xem trước email.');
+        } finally {
+            setPreviewingEmail(false);
+        }
+    };
+
+    const sendCandidateEmail = async () => {
+        if (!emailPreview || sendingEmail) return;
+        setSendingEmail(true);
+        try {
+            await api.post(`/hr/recruitment/candidates/${emailPreview.candidateId}/email/send`, {
+                previewVersion: emailPreview.previewVersion,
+            });
+            message.success('Đã gửi email cho ứng viên.');
+            setEmailPreview(null);
+        } catch (error: any) {
+            message.error(error.response?.data?.message || 'Không thể gửi email cho ứng viên.');
+            if (error.response?.status === 409) setEmailPreview(null);
+        } finally {
+            setSendingEmail(false);
+        }
+    };
 
     // Modals
     const [jobModalVisible, setJobModalVisible] = useState(false);
@@ -124,11 +179,11 @@ const RecruitmentTab: React.FC = () => {
             }
 
             await api.post(`/hr/recruitment/candidates/${selectedCandidate.id}/send-assessment`, { questions });
-            message.success('Đã gửi bài đánh giá');
+            message.success('Đã đăng bài đánh giá lên Cổng ứng viên.');
             setAssessmentDrawerVisible(false);
             loadCandidates();
         } catch {
-            message.error('Lỗi khi gửi');
+            message.error('Không thể đăng bài đánh giá.');
         }
     }
 
@@ -243,7 +298,7 @@ const RecruitmentTab: React.FC = () => {
         if (!candidateDetail?.id) return;
         try {
             await api.post(`/hr/recruitment/assessments/${candidateDetail.id}/approve-interview`);
-            message.success('Đã xác nhận mời phỏng vấn và gửi email cho ứng viên!');
+            message.success('Đã xác nhận lịch phỏng vấn.');
             setCandidateDetailVisible(false);
             loadCandidates();
             if (activeKey === 'interviews') loadInterviews();
@@ -256,7 +311,7 @@ const RecruitmentTab: React.FC = () => {
         if (!candidateDetail?.id) return;
         try {
             await api.post(`/hr/recruitment/assessments/${candidateDetail.id}/reject`);
-            message.success('Đã xác nhận từ chối và gửi email phản hồi cho ứng viên!');
+            message.success('Đã cập nhật trạng thái từ chối.');
             setCandidateDetailVisible(false);
             loadCandidates();
         } catch (e: any) {
@@ -333,10 +388,15 @@ const RecruitmentTab: React.FC = () => {
                             {
                                 title: 'Thao tác', key: 'actions', render: (_, record) => (
                                     <Space size="small" wrap>
+                                        {canUpdate && candidateEmailEnabled && (
+                                            <Button size="small" type="text" disabled={previewingEmail} onClick={() => openEmailPreview(record.id)}>
+                                                Xem trước email
+                                            </Button>
+                                        )}
                                         <Tooltip title="Copy Portal Link">
                                             <Button size="small" type="text" icon={<CopyOutlined />} onClick={() => copyPortalLink(record.portal_token)} />
                                         </Tooltip>
-                                        <Tooltip title="Tạo & Gửi bài Test">
+                                        <Tooltip title="Tạo bài đánh giá trên Cổng ứng viên">
                                             <Button size="small" type="text" icon={<SendOutlined />} onClick={() => { 
                                                 setSelectedCandidate(record); 
                                                 assessmentForm.resetFields(); 
@@ -456,18 +516,18 @@ const RecruitmentTab: React.FC = () => {
 
             {/* ASSESSMENT DRAWER */}
             <Drawer
-                title={`Gửi bài test cho ${selectedCandidate?.name}`}
+                title={`Tạo bài đánh giá cho ${selectedCandidate?.name}`}
                 open={assessmentDrawerVisible}
                 onClose={() => setAssessmentDrawerVisible(false)}
                 width={960}
                 extra={
                     <Space>
                         <Button onClick={() => setAssessmentDrawerVisible(false)}>Hủy</Button>
-                        <Button type="primary" onClick={sendAssessment} icon={<SendOutlined />}>Duyệt & Gửi Ứng Viên</Button>
+                        <Button type="primary" onClick={sendAssessment} icon={<SendOutlined />}>Đăng bài đánh giá</Button>
                     </Space>
                 }
             >
-                <Alert message="Sẽ tạo 1 link Portal riêng cho ứng viên và thay đổi trạng thái thành 'Đã Gửi Bài Test'" type="info" showIcon style={{marginBottom: 16}} />
+                <Alert message="Bài đánh giá sẽ hiển thị trên Cổng ứng viên." type="info" showIcon style={{marginBottom: 16}} />
                 <Button type="dashed" block style={{marginBottom: 16}} loading={aiLoading} onClick={handleGenerateAIQuestions} icon={!aiLoading ? <RobotOutlined /> : undefined}>
                     {aiLoading ? 'AI đang tạo câu hỏi và tiêu chí chấm điểm...' : 'Gợi ý câu hỏi và tiêu chí chấm điểm bằng AI'}
                 </Button>
@@ -554,6 +614,32 @@ const RecruitmentTab: React.FC = () => {
                 </Form>
             </Modal>
 
+            <Modal
+                title="Xem trước email ứng viên"
+                open={!!emailPreview}
+                width={720}
+                okText="Gửi"
+                cancelText="Đóng"
+                confirmLoading={sendingEmail}
+                cancelButtonProps={{ disabled: sendingEmail }}
+                closable={!sendingEmail}
+                maskClosable={!sendingEmail}
+                keyboard={!sendingEmail}
+                onOk={sendCandidateEmail}
+                onCancel={() => setEmailPreview(null)}
+            >
+                {emailPreview && (
+                    <Space direction="vertical" style={{ width: '100%' }}>
+                        {emailPreview.lastSentAt && (
+                            <Alert type="warning" showIcon message={`Đã gửi email cho ứng viên này lúc ${dayjs(emailPreview.lastSentAt).format('DD/MM/YYYY HH:mm')}. Kiểm tra trước khi gửi lại.`} />
+                        )}
+                        <div><Text strong>Người nhận</Text> {emailPreview.to}</div>
+                        <div><Text strong>Tiêu đề</Text> {emailPreview.subject}</div>
+                        <iframe title="Nội dung email ứng viên" sandbox="" srcDoc={emailPreview.html} style={{ width: '100%', height: 280, border: '1px solid #d9d9d9' }} />
+                    </Space>
+                )}
+            </Modal>
+
             {/* CANDIDATE DETAIL DRAWER */}
             <Drawer title={`Hồ sơ ứng viên: ${selectedCandidate?.name}`} open={candidateDetailVisible} onClose={() => setCandidateDetailVisible(false)} width={960}>
                 {selectedCandidate && (
@@ -596,7 +682,7 @@ const RecruitmentTab: React.FC = () => {
                                 <Space wrap>
                                     <Popconfirm
                                         title="Xác nhận mời phỏng vấn?"
-                                        description="Tạo lịch phỏng vấn và gửi email mời cho ứng viên."
+                                        description="Tạo lịch phỏng vấn trên Cổng ứng viên."
                                         onConfirm={handleApproveInterview}
                                         okText="Xác nhận"
                                         cancelText="Hủy"
@@ -607,7 +693,7 @@ const RecruitmentTab: React.FC = () => {
                                     </Popconfirm>
                                     <Popconfirm
                                         title="Xác nhận từ chối ứng viên?"
-                                        description="Cập nhật trạng thái Từ chối và gửi email thông báo cho ứng viên."
+                                        description="Cập nhật hồ sơ sang trạng thái Từ chối."
                                         onConfirm={handleRejectAssessment}
                                         okText="Từ chối"
                                         cancelText="Hủy"
