@@ -7,7 +7,7 @@ import axios from 'axios';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { DemoModeService } from '../../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
 import { FinanceService } from '../../finance/finance.service';
@@ -107,7 +107,7 @@ const VIETNAM_PROVINCES = [
     { names: ['hòa bình', 'hoa binh'], standard: 'Hòa Bình', defaultCity: 'Thành phố Hòa Bình' },
 ];
 
-function smartParseVietnameseAddress(rawAddress: string) {
+export function smartParseVietnameseAddress(rawAddress: string) {
     if (!rawAddress || !rawAddress.trim()) {
         return { province: '', district: '', ward: '', hamlet: 'Khác', street: '' };
     }
@@ -135,14 +135,14 @@ function smartParseVietnameseAddress(rawAddress: string) {
         if (province) break;
     }
 
-    const wardMatch = workText.match(/(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=\\s+(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)|[\\,\\.]|$)/i);
+    const wardMatch = workText.match(/(?:phường|p\.|xã|x\.|thị trấn|tt\.)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=\s+(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)|[\,\.]|$)/i);
     if (wardMatch) {
         ward = wardMatch[0].trim();
         workText = workText.replace(wardMatch[0], '').trim();
     }
 
     if (!district) {
-        const distMatch = workText.match(/(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=[\\,\\.]|$)/i);
+        const distMatch = workText.match(/(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=[\,\.]|$)/i);
         if (distMatch) {
             district = distMatch[0].trim();
             workText = workText.replace(distMatch[0], '').trim();
@@ -150,7 +150,7 @@ function smartParseVietnameseAddress(rawAddress: string) {
     }
 
     // Bóc tách Thôn / Ấp / Xóm / Tổ / Bản / Buôn / Khu phố / Sóc / Đội
-    const hamletMatch = workText.match(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội)\\s+([0-9a-zA-Zà-ỹÀ-Ỹ\\s]+?)(?=\\s+(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.|quận|huyện|thị xã|tx\\.|tp\\.|thành phố)|[\\,\\.]|$)/i);
+    const hamletMatch = workText.match(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội)\s+([0-9a-zA-Zà-ỹÀ-Ỹ\s]+?)(?=\s+(?:phường|p\.|xã|x\.|thị trấn|tt\.|quận|huyện|thị xã|tx\.|tp\.|thành phố)|[\,\.]|$)/i);
     if (hamletMatch) {
         hamlet = hamletMatch[0].trim();
         workText = workText.replace(hamletMatch[0], '').trim();
@@ -167,9 +167,9 @@ function smartParseVietnameseAddress(rawAddress: string) {
             if (!province) province = segments[2];
             const middle = segments[1].trim();
             // Nếu đoạn giữa bắt đầu bằng 'phường'/'xã'/'thị trấn', đây là WARD, TUYỆT ĐỐI KHÔNG GÁN VÀO DISTRICT!
-            if (/^(?:phường|p\\.|xã|x\\.|thị trấn|tt\\.)/i.test(middle)) {
+            if (/^(?:phường|p\.|xã|x\.|thị trấn|tt\.)/i.test(middle)) {
                 if (!ward) ward = middle;
-            } else if (/^(?:quận|huyện|thị xã|tx\\.|tp\\.|thành phố)/i.test(middle)) {
+            } else if (/^(?:quận|huyện|thị xã|tx\.|tp\.|thành phố)/i.test(middle)) {
                 if (!district) district = middle;
             } else {
                 if (!district && !ward) district = middle;
@@ -182,14 +182,14 @@ function smartParseVietnameseAddress(rawAddress: string) {
     // SUY ĐOÁN QUẬN/HUYỆN THÔNG MINH CHO TỈNH:
     // Tại Việt Nam, tất cả các Phường của các Tỉnh đều trực thuộc Thành phố (hoặc Thị xã) của Tỉnh đó!
     if (!district && matchedProvItem?.defaultCity && ward) {
-        if (/^(?:phường|p\\.)/i.test(ward.trim())) {
+        if (/^(?:phường|p\.)/i.test(ward.trim())) {
             district = matchedProvItem.defaultCity;
         }
     }
 
-    const splitIndex = clean.search(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội|phường|p\\.|xã|x\\.|thị trấn|tt\\.|quận|huyện|thị xã|tx\\.|tp\\.|thành phố)/i);
+    const splitIndex = clean.search(/(?:thôn|ấp|xóm|tổ|tổ dân phố|khu phố|khóm|bản|buôn|sóc|đội|phường|p\.|xã|x\.|thị trấn|tt\.|quận|huyện|thị xã|tx\.|tp\.|thành phố)/i);
     if (splitIndex > 0) {
-        street = clean.substring(0, splitIndex).trim().replace(/[\\,\\-\\s]+$/, '').replace(/^[\\,\\-\\s]+/, '').trim();
+        street = clean.substring(0, splitIndex).trim().replace(/[\,\-\s]+$/, '').replace(/^[\,\-\s]+/, '').trim();
     } else {
         street = workText.replace(/[\\,\\-\\s]+$/, '').replace(/^[\\,\\-\\s]+/, '').trim();
     }
@@ -770,6 +770,10 @@ export class GhtkService {
 
         const { headers, cfg } = await this.getHeaders();
 
+        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị');
+        }
+
         // 1. Đồng bộ kích thước kiện và số lượng kiện
         const pkgLength = options.package_length !== undefined && options.package_length !== null
             ? Number(options.package_length)
@@ -1126,7 +1130,18 @@ export class GhtkService {
             throw new BadRequestException('Phiếu này chưa có mã vận đơn để hủy');
         }
 
+        if (this.demoModeService.guard('GHTK (cancel)', deliveryId)) {
+            delivery.shipping_status_id = -1;
+            delivery.shipping_status_text = 'Đã hủy đơn GHTK (Demo Mode)';
+            await saveCarrierDelivery(this.deliveryRepo, delivery, this.logger);
+            return { success: true, message: 'Đã hủy đơn GHTK mô phỏng (demo mode)', demo: true };
+        }
+
         const { headers, cfg } = await this.getHeaders();
+
+        if (!cfg.token && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình GHTK — liên hệ quản trị');
+        }
 
         if (!cfg.token || delivery.tracking_code.startsWith('GHTK-DEMO')) {
             delivery.shipping_status_id = -1;

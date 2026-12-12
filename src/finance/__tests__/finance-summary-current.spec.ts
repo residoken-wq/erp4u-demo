@@ -135,12 +135,15 @@ describe('Cash flow debt totals', () => {
 
   it.skip('BUG: payable total and supplier rows use the same PO eligibility and balances after returns', () => {});
 
-  it('sums stored gross SO balances, keeps negative results and filters payment and order statuses', async () => {
+  it('sums net SO balances after received/completed returns, clamps non-negative and filters payment and order statuses', async () => {
     const { service, receivablesQuery } = setup();
 
     expect((await service.getCashFlowSummary()).receivablesTotal).toBe(-100);
     expect(receivablesQuery.select.mock.calls).toEqual([
-      ['SUM(so.total_amount - COALESCE(so.paid_amount, 0))', 'receivablesTotal'],
+      [
+        "SUM(GREATEST(0, GREATEST(0, so.total_amount - COALESCE((SELECT SUM(sr.total_received_amount) FROM sales_returns sr WHERE sr.sales_order_id = so.id AND sr.status IN ('RECEIVED', 'COMPLETED')), 0)) - COALESCE(so.paid_amount, 0)))",
+        'receivablesTotal',
+      ],
     ]);
     expect(receivablesQuery.where.mock.calls).toEqual([
       ['so.payment_status IN (:...statuses)', { statuses: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID] }],
@@ -149,6 +152,4 @@ describe('Cash flow debt totals', () => {
       ['so.status NOT IN (:...cancelled)', { cancelled: [SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION] }],
     ]);
   });
-
-  it.skip('BUG: receivables use net SO amounts after returns and allocated payments', () => {});
 });
