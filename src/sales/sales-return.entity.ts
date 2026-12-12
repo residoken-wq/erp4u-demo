@@ -11,6 +11,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
+import { PosShift } from './pos-shifts/pos-shift.entity';
 import { SalesOrder } from './sales-order.entity';
 import { SalesReturnItem } from './sales-return-item.entity';
 
@@ -174,4 +175,15 @@ export class SalesReturn {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @ManyToOne(() => PosShift, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'pos_shift_id', foreignKeyConstraintName: 'FK_sales_returns_pos_shift' })
+  pos_shift: PosShift | null;
+
+  @Index('IDX_sales_returns_pos_shift_id')
+  @Column({ type: 'int', nullable: true })
+  pos_shift_id: number | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  request_fingerprint: string | null;
 }
