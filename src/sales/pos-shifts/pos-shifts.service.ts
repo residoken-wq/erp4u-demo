@@ -408,23 +408,22 @@ export class PosShiftsService {
       });
     }
 
-    let returnsCount = 0;
-    let returnsTotalCents = 0;
-    const activeOrderIds = activeOrders.map((o) => o.id).filter(Boolean);
-    if (activeOrderIds.length > 0 && typeof returnRepo?.find === 'function') {
-      const returns = (await returnRepo.find({
-        where: {
-          sales_order_id: In(activeOrderIds),
-          status: In(['RECEIVED', 'COMPLETED'] as SalesReturnStatus[]),
-        },
-        select: ['id', 'total_received_amount', 'total_requested_amount', 'status'],
-      })) || [];
-      returnsCount = returns.length;
-      returnsTotalCents = returns.reduce(
-        (sum, r) => sum + toCents(r.total_received_amount || r.total_requested_amount),
-        0,
-      );
-    }
+    const snapshot = shift.status === 'CLOSED' ? shift.return_summary_snapshot : null;
+    const returns = !snapshot && typeof returnRepo?.find === 'function'
+      ? (await returnRepo.find({
+          where: {
+            pos_shift_id: shift.id,
+            status: In(['RECEIVED', 'COMPLETED'] as SalesReturnStatus[]),
+          },
+          select: ['id', 'total_received_amount'],
+        })) || []
+      : [];
+    const returnSummary = snapshot ?? {
+      cash_refunds_total: fromCents(cashRefundsCents),
+      refunds_total: fromCents(refundsTotalCents),
+      returns_count: returns.length,
+      returns_total: fromCents(returns.reduce((sum, r) => sum + toCents(r.total_received_amount), 0)),
+    };
 
     const movements = (await movementRepo.find({
       where: { pos_shift_id: shift.id },
@@ -454,10 +453,7 @@ export class PosShiftsService {
         total: fromCents(cashSalesCents + transferSalesCents + otherSalesCents),
       },
       cash_sales_total: fromCents(cashSalesCents),
-      cash_refunds_total: fromCents(cashRefundsCents),
-      refunds_total: fromCents(refundsTotalCents),
-      returns_count: returnsCount,
-      returns_total: fromCents(returnsTotalCents),
+      ...returnSummary,
       opening_cash: fromCents(openingCashCents),
       cash_in_total: fromCents(cashInCents),
       cash_out_total: fromCents(cashOutCents),
@@ -854,6 +850,12 @@ export class PosShiftsService {
         shift.cash_in_total = preCloseSummary.cash_in_total;
         shift.cash_out_total = preCloseSummary.cash_out_total;
         shift.expected_cash = expectedCash;
+        shift.return_summary_snapshot = {
+          cash_refunds_total: preCloseSummary.cash_refunds_total,
+          refunds_total: preCloseSummary.refunds_total,
+          returns_count: preCloseSummary.returns_count,
+          returns_total: preCloseSummary.returns_total,
+        };
         shift.actual_cash = actualCash;
         shift.difference_amount = differenceAmount;
         shift.denominations = dto.denominations?.length ? dto.denominations : null;

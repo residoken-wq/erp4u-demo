@@ -91,6 +91,14 @@ export class PosShift {
   @Column({ type: 'numeric', precision: 15, scale: 2, nullable: true })
   expected_cash: number | null;
 
+  @Column({ type: 'jsonb', nullable: true })
+  return_summary_snapshot: {
+    cash_refunds_total: number;
+    refunds_total: number;
+    returns_count: number;
+    returns_total: number;
+  } | null;
+
   @Column({ type: 'numeric', precision: 15, scale: 2, nullable: true })
   actual_cash: number | null;
 

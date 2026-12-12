@@ -6,6 +6,7 @@ import {
   IsArray,
   IsInt,
   IsNumber,
+  IsOptional,
   IsString,
   Max,
   MaxLength,
@@ -51,14 +52,19 @@ export class ConfirmPosReturnDto {
   pos_shift_id: number;
 
   @IsString()
-  @Matches(/S/)
+  @Matches(/\S/)
   @MaxLength(160)
   request_key: string;
 
   @IsString()
-  @Matches(/S/)
+  @Matches(/\S/)
   @MaxLength(1000)
   reason: string;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  expected_refund_amount?: number;
 
   @IsArray()
   @ArrayMinSize(1)

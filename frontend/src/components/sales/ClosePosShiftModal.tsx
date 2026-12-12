@@ -307,7 +307,7 @@ const ClosePosShiftModal: React.FC<Props> = ({
                 <Descriptions.Item label="Thu Phương thức khác">
                   {formatCurrencyVND(summary.revenue_by_method?.other)}
                 </Descriptions.Item>
-                <Descriptions.Item label={`Trả hàng (${summary.returns_count} phiếu)`}>
+                <Descriptions.Item label={`Trả hàng tại ca (${summary.returns_count} phiếu)`}>
                   {formatCurrencyVND(summary.returns_total)}
                 </Descriptions.Item>
                 <Descriptions.Item label="Hoàn tiền mặt trả hàng">
