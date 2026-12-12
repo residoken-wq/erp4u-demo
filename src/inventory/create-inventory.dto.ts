@@ -31,4 +31,12 @@ export class CreateInventoryDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  client_request_id?: string;
+
+  @IsOptional()
+  @IsString()
+  clientRequestId?: string;
 }

@@ -31,3 +31,10 @@ test('resolveStableRequestId keeps existing valid ID across retries and rotates 
   assert.match(afterSuccessReset, CLIENT_REQUEST_ID_RE);
   assert.notEqual(afterSuccessReset, initial);
 });
+
+test('inventory prefixes (inv-adj, inv-xfer) reuse the shared request-id util', () => {
+  const adj = createPaymentRequestId('inv-adj');
+  assert.match(adj, CLIENT_REQUEST_ID_RE);
+  const xfer = createPaymentRequestId('inv-xfer');
+  assert.equal(resolveStableRequestId(xfer, 'inv-xfer'), xfer);
+});

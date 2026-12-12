@@ -23,6 +23,21 @@ import { AI_ASSISTANT_SERVICE, AiAssistantBridge } from '../common/extension-poi
 import { EmailService } from '../common/services/email.service';
 import { randomUUID } from 'crypto';
 
+const PAYSLIP_CALC_INPUT_FIELDS: ReadonlyArray<keyof Payslip> = [
+    'employee_id',
+    'base_salary',
+    'standard_work_days',
+    'actual_work_days',
+    'allowance_meal',
+    'allowance_transport',
+    'allowance_phone',
+    'bonus',
+    'include_insurance',
+    'union_fee',
+    'tax_income',
+    'other_deductions',
+];
+
 @Injectable()
 export class HrService {
     private readonly logger = new Logger(HrService.name);
@@ -398,6 +413,10 @@ export class HrService {
         return this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
     }
 
+    private hasPayslipCalculationInput(data: Partial<Payslip>): boolean {
+        return PAYSLIP_CALC_INPUT_FIELDS.some((field) => data[field] !== undefined);
+    }
+
     async findApprovedPayslips() {
         return this.payslipRepo.find({
             where: { is_approved: true, is_paid: false },
@@ -507,11 +526,15 @@ export class HrService {
     }
 
     async updatePayslip(id: number, data: Partial<Payslip>) {
-        const { id: bodyId, is_approved, is_paid, paid_date, ...changes } = data;
+        const { id: bodyId, is_approved, is_paid, paid_date, ...rawChanges } = data;
+        const changes = Object.fromEntries(
+            Object.entries(rawChanges).filter(([, value]) => value !== undefined),
+        ) as Partial<Payslip>;
         return this.withLockedPayslip(id, async (repo, existing) => {
             if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
             this.assertPayslipEditable(existing);
-            if (changes.base_salary !== undefined || changes.actual_work_days !== undefined) {
+            // Tính lại khi có bất kỳ trường đầu vào lương nào (kể cả 0 hoặc false).
+            if (this.hasPayslipCalculationInput(changes)) {
                 return this.saveCalculatedPayslip({ ...existing, ...changes }, repo);
             }
             if (Object.keys(changes).length) await repo.update(id, changes);

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, ConflictException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
 import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus } from './order-payment';
@@ -402,28 +403,16 @@ export class FinanceService {
     }
 
     private resolveClientRequestId(data: any, headerKey?: string): string | null {
-        const raw = headerKey ?? data?.client_request_id ?? data?.clientRequestId;
-        if (raw === undefined || raw === null) return null;
-        const trimmed = String(raw).trim();
-        if (!trimmed) return null;
-        if (trimmed.length > 64 || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
-            throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
-        }
-        return trimmed;
+        return normalizeClientRequestId(headerKey ?? data?.client_request_id ?? data?.clientRequestId);
     }
 
     private paymentRequestFingerprint(payload: unknown): string {
-        return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+        return clientRequestFingerprint(payload);
     }
 
     private async acquirePaymentIdempotencyLock(clientRequestId: string, manager?: EntityManager) {
         const dbType = manager?.connection?.options?.type || this.transRepo?.manager?.connection?.options?.type;
-        if (manager && typeof manager.query === 'function' && dbType === 'postgres') {
-            await manager.query(
-                "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
-                [PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId],
-            );
-        }
+        await acquireClientRequestLock(manager, PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE, clientRequestId, dbType);
     }
 
     private async findIdempotentPayment(

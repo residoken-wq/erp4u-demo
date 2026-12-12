@@ -26,6 +26,14 @@ export class TransferInventoryDto {
   @IsOptional()
   @IsString({ message: 'Ghi chú phải là chuỗi' })
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  client_request_id?: string;
+
+  @IsOptional()
+  @IsString()
+  clientRequestId?: string;
 }
 
 export class ConvertBtpDto {
@@ -41,4 +49,12 @@ export class ConvertBtpDto {
   @IsNumber({ allowNaN: false, allowInfinity: false }, { message: 'Số lượng phải là số hợp lệ' })
   @IsPositive({ message: 'Số lượng chuyển đổi phải lớn hơn 0' })
   quantity: number;
+
+  @IsOptional()
+  @IsString()
+  client_request_id?: string;
+
+  @IsOptional()
+  @IsString()
+  clientRequestId?: string;
 }
