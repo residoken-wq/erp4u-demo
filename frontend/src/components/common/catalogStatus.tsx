@@ -4,7 +4,9 @@ import api from '../../utils/api';
 import {
   type CatalogResource,
   catalogActivePath,
+  catalogDebtWarning,
   catalogDeleteErrorMessage,
+  catalogStockWarning,
   isCatalogInUseError,
 } from '../../utils/catalogLifecycle';
 
@@ -68,13 +70,20 @@ export function CatalogActiveButton({
   row,
   canUpdate,
   onChanged,
+  stockQty,
+  debt,
 }: {
   resource: CatalogResource;
   row: { id: number; is_active?: boolean | null };
   canUpdate: boolean;
   onChanged?: () => void;
+  /** Tồn kho hiện tại: khác 0 thì cảnh báo trong hộp xác nhận ngừng dùng (không chặn). */
+  stockQty?: number | string | null;
+  /** Công nợ hiện tại: khác 0 thì cảnh báo trong hộp xác nhận ngừng dùng (không chặn). */
+  debt?: number | string | null;
 }) {
   if (!canUpdate || !row?.id) return null;
+  const warning = catalogStockWarning({ quantity_in_stock: stockQty }) ?? catalogDebtWarning(debt);
   const inactive = row.is_active === false;
   if (inactive) {
     return (
@@ -91,7 +100,12 @@ export function CatalogActiveButton({
   }
   return (
     <Popconfirm
-      title="Ngừng sử dụng bản ghi này? Bản ghi sẽ ẩn khỏi danh sách chọn nhưng chứng từ cũ vẫn giữ nguyên."
+      title={
+        <div style={{ maxWidth: 320 }}>
+          Ngừng sử dụng bản ghi này? Bản ghi sẽ ẩn khỏi danh sách chọn nhưng chứng từ cũ vẫn giữ nguyên.
+          {warning ? <div style={{ marginTop: 6, color: '#d46b08' }}>{warning}</div> : null}
+        </div>
+      }
       okText="Ngừng sử dụng"
       cancelText="Huỷ"
       onConfirm={async () => {

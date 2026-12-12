@@ -1,4 +1,5 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { In } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 
 /**
@@ -54,14 +55,7 @@ export async function assertCatalogDeletable(
   checks: CatalogReferenceCheck[],
 ): Promise<void> {
   const labels = await findCatalogReferences(manager, checks);
-  if (labels.length > 0) {
-    throw new ConflictException({
-      statusCode: 409,
-      code: 'CATALOG_IN_USE',
-      message: `${subject} đã phát sinh ${labels.join(', ')} nên không thể xoá. Hãy dùng "Ngừng sử dụng" để ẩn khỏi danh sách.`,
-      references: labels,
-    });
-  }
+  if (labels.length > 0) throw catalogInUseException(subject, labels);
 }
 
 export type CatalogAuditAction = 'DELETE' | 'DEACTIVATE' | 'REACTIVATE';
@@ -108,12 +102,36 @@ export function parseIncludeInactive(raw: unknown): boolean {
   return s === 'true' || s === '1' || s === 'yes';
 }
 
-async function runCatalogTx<T>(repo: any, fn: (manager: EntityManager, txRepo: any) => Promise<T>): Promise<T> {
+async function runCatalogTx<T>(
+  repo: any,
+  fn: (manager: EntityManager, txRepo: any, inTx: boolean) => Promise<T>,
+): Promise<T> {
   const manager = repo?.manager;
   if (manager && typeof manager.transaction === 'function') {
-    return manager.transaction((tx: EntityManager) => fn(tx, tx.getRepository(repo.target)));
+    return manager.transaction((tx: EntityManager) => fn(tx, tx.getRepository(repo.target), true));
   }
-  return fn(manager, repo);
+  return fn(manager, repo, false);
+}
+
+/** Đọc bản ghi danh mục; trong transaction thì khoá dòng (SELECT ... FOR UPDATE) để chặn ghi song song. */
+async function findCatalogRow<T>(repo: any, id: number, inTx: boolean): Promise<T | null> {
+  return repo.findOne({ where: { id }, ...(inTx ? { lock: { mode: 'pessimistic_write' } } : {}) });
+}
+
+/** Lỗi vi phạm khoá ngoại của Postgres (23503). */
+export function isForeignKeyViolation(err: unknown): boolean {
+  const e = err as { code?: string; driverError?: { code?: string } } | null;
+  return e?.code === '23503' || e?.driverError?.code === '23503';
+}
+
+function catalogInUseException(subject: string, labels: string[]): ConflictException {
+  const what = labels.length > 0 ? labels.join(', ') : 'chứng từ hoặc dữ liệu liên quan';
+  return new ConflictException({
+    statusCode: 409,
+    code: 'CATALOG_IN_USE',
+    message: `${subject} đã phát sinh ${what} nên không thể xoá. Hãy dùng "Ngừng sử dụng" để ẩn khỏi danh sách.`,
+    references: labels,
+  });
 }
 
 export interface CatalogRemoveOptions<T> {
@@ -133,23 +151,40 @@ export interface CatalogRemoveOptions<T> {
 
 /** Xoá bản ghi danh mục nếu chưa có chứng từ tham chiếu; ngược lại 409. Ghi nhật ký người xoá. */
 export async function removeCatalogRecord<T extends { id: number }>(opts: CatalogRemoveOptions<T>) {
-  return runCatalogTx(opts.repo, async (manager, repo) => {
-    const row: T | null = await repo.findOne({ where: { id: opts.id } });
-    if (!row) throw new NotFoundException(opts.notFoundMessage);
-    opts.guard?.(row);
-    const subject = opts.subject(row);
-    await assertCatalogDeletable(manager, subject, opts.references(row));
-    await repo.delete(opts.id);
-    await logCatalogAction(manager, opts.actor, {
-      action: 'DELETE',
-      module: opts.module,
-      entityId: opts.id,
-      description: `Xoá ${subject}`,
-      reason: opts.reason,
-      snapshot: opts.snapshot?.(row),
+  let subject = `#${opts.id}`;
+  try {
+    return await runCatalogTx(opts.repo, async (manager, repo, inTx) => {
+      const row = await findCatalogRow<T>(repo, opts.id, inTx);
+      if (!row) throw new NotFoundException(opts.notFoundMessage);
+      opts.guard?.(row);
+      subject = opts.subject(row);
+      return deleteCheckedRow(manager, repo, row, subject, opts);
     });
-    return { deleted: true, id: opts.id };
+  } catch (err) {
+    // Lưới an toàn: bảng tham chiếu chưa có trong danh sách kiểm vẫn trả 409 thay vì 500
+    if (isForeignKeyViolation(err)) throw catalogInUseException(subject, []);
+    throw err;
+  }
+}
+
+async function deleteCheckedRow<T extends { id: number }>(
+  manager: EntityManager,
+  repo: any,
+  row: T,
+  subject: string,
+  opts: CatalogRemoveOptions<T>,
+) {
+  await assertCatalogDeletable(manager, subject, opts.references(row));
+  await repo.delete(opts.id);
+  await logCatalogAction(manager, opts.actor, {
+    action: 'DELETE',
+    module: opts.module,
+    entityId: opts.id,
+    description: `Xoá ${subject}`,
+    reason: opts.reason,
+    snapshot: opts.snapshot?.(row),
   });
+  return { deleted: true, id: opts.id };
 }
 
 export interface CatalogSetActiveOptions<T> {
@@ -166,8 +201,8 @@ export interface CatalogSetActiveOptions<T> {
 
 /** Ngừng sử dụng / kích hoạt lại bản ghi danh mục (cột is_active) và ghi nhật ký. */
 export async function setCatalogActive<T extends { id: number; is_active?: boolean }>(opts: CatalogSetActiveOptions<T>) {
-  return runCatalogTx(opts.repo, async (manager, repo) => {
-    const row: T | null = await repo.findOne({ where: { id: opts.id } });
+  return runCatalogTx(opts.repo, async (manager, repo, inTx) => {
+    const row = await findCatalogRow<T>(repo, opts.id, inTx);
     if (!row) throw new NotFoundException(opts.notFoundMessage);
     opts.guard?.(row, opts.active);
     if (row.is_active !== opts.active) {
@@ -195,4 +230,48 @@ export function catalogActorFromRequest(req: any): CatalogActor | null {
 export function catalogReasonFrom(body: any, query?: any): string | null {
   const raw = body?.reason ?? query?.reason;
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+/**
+ * Chặn tạo chứng từ MỚI với bản ghi danh mục đã ngừng sử dụng (is_active === false).
+ * Không dùng cho sửa / huỷ / đọc chứng từ cũ.
+ */
+export function assertCatalogActiveForNewDocument(
+  row: { is_active?: boolean | null } | null | undefined,
+  subject: string,
+): void {
+  if (row && row.is_active === false) {
+    throw new BadRequestException(`${subject} đã ngừng sử dụng, không thể tạo chứng từ mới. Hãy kích hoạt lại trước khi dùng.`);
+  }
+}
+
+/** Bỏ is_active khỏi payload cập nhật: đổi trạng thái chỉ qua deactivate/reactivate (có ghi nhật ký). */
+export function stripCatalogActiveFlag<T extends Record<string, any>>(data: T | null | undefined): T {
+  if (!data || typeof data !== 'object') return (data ?? {}) as T;
+  const { is_active: _ignored, ...rest } = data as any;
+  return rest as T;
+}
+
+/**
+ * Kiểm danh sách id danh mục (theo tên entity) còn hoạt động trước khi tạo chứng từ mới.
+ * Không cần import entity của package khác. Entity chưa đăng ký hoặc repo không đọc được thì bỏ qua.
+ */
+export async function assertCatalogIdsActiveForNewDocument(
+  manager: EntityManager | null | undefined,
+  entity: string,
+  ids: Array<number | string | null | undefined>,
+  describe: (row: any) => string,
+): Promise<void> {
+  const uniq = Array.from(new Set(ids.map((v) => Number(v)).filter((v) => Number.isInteger(v) && v > 0)));
+  if (uniq.length === 0 || typeof manager?.getRepository !== 'function') return;
+  let repo: any;
+  try {
+    repo = manager.getRepository<any>(entity);
+  } catch (err) {
+    if (isMissingMetadataError(err)) return;
+    throw err;
+  }
+  if (typeof repo?.find !== 'function') return;
+  const rows: any[] = (await repo.find({ where: { id: In(uniq) } })) ?? [];
+  for (const row of rows) assertCatalogActiveForNewDocument(row, describe(row));
 }

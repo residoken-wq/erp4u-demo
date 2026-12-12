@@ -34,3 +34,17 @@ export function isCatalogInactive(row: { is_active?: boolean | null } | null | u
 export function catalogListParams(showInactive: boolean): Record<string, string> {
   return showInactive ? { include_inactive: 'true' } : {};
 }
+
+/** Cảnh báo khi ngừng dùng mặt hàng còn tồn kho (dựa trên quantity_in_stock đã có trong danh sách). */
+export function catalogStockWarning(row: { quantity_in_stock?: number | string | null } | null | undefined): string | null {
+  const qty = Number(row?.quantity_in_stock ?? 0);
+  if (!Number.isFinite(qty) || qty === 0) return null;
+  return `Mặt hàng còn tồn ${qty.toLocaleString('vi-VN')}. Sau khi ngừng dùng vẫn xem và điều chỉnh được ở màn Tồn kho.`;
+}
+
+/** Cảnh báo khi ngừng dùng khách hàng / NCC còn công nợ. */
+export function catalogDebtWarning(debt: number | string | null | undefined): string | null {
+  const value = Number(debt ?? 0);
+  if (!Number.isFinite(value) || Math.abs(value) < 1) return null;
+  return `Còn công nợ ${Math.round(value).toLocaleString('vi-VN')} đ. Bật "Hiện bản ghi ngừng dùng" để xem lại sau khi ngừng.`;
+}

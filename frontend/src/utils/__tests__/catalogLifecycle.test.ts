@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
     CATALOG_IN_USE_FALLBACK,
     catalogActivePath,
+    catalogDebtWarning,
+    catalogStockWarning,
     catalogDeleteErrorMessage,
     catalogListParams,
     isCatalogInactive,
@@ -43,5 +45,15 @@ describe('catalogLifecycle (DEL-SOFT)', () => {
         assert.equal(isCatalogInactive(null), false);
         assert.deepEqual(catalogListParams(false), {});
         assert.deepEqual(catalogListParams(true), { include_inactive: 'true' });
+    });
+
+    it('cảnh báo ngừng dùng khi còn tồn kho hoặc công nợ, không cảnh báo khi bằng 0', () => {
+        assert.equal(catalogStockWarning({ quantity_in_stock: 0 }), null);
+        assert.equal(catalogStockWarning(null), null);
+        assert.match(catalogStockWarning({ quantity_in_stock: '50' }) ?? '', /còn tồn 50/);
+        assert.match(catalogStockWarning({ quantity_in_stock: -3 }) ?? '', /còn tồn -3/);
+        assert.equal(catalogDebtWarning(0), null);
+        assert.equal(catalogDebtWarning(undefined), null);
+        assert.match(catalogDebtWarning(1500000) ?? '', /Còn công nợ/);
     });
 });

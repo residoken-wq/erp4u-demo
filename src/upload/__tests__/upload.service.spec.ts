@@ -789,6 +789,19 @@ describe('UploadService unit tests (TEST-COV15)', () => {
     );
   });
 
+  it('importSalesOrders báo lỗi và bỏ qua đơn của khách hàng đã ngừng sử dụng (DEL-SOFT)', async () => {
+    const { service, customerRepo, salesService } = createHarness();
+    customerRepo.findOne.mockResolvedValueOnce({ id: 11, code: 'KH-OFF', name: 'Khách hàng Test 02', is_active: false });
+    const orderBuf = await buildWorkbookBuffer(
+      ['CustomerCode', 'OrderDate', 'DeliveryDate', 'ProductSKU', 'Quantity', 'UnitPrice', 'OrderNote'],
+      [['KH-OFF', '2026-08-25', '', 'SP-1', 1, 1000, '']],
+    );
+    const res = await service.importSalesOrders(orderBuf);
+    expect(res.count).toBe(0);
+    expect(res.errors).toEqual([expect.objectContaining({ error: expect.stringContaining('đã ngừng sử dụng') })]);
+    expect(salesService.createOrder).not.toHaveBeenCalled();
+  });
+
   it('getTemplate builds buffers for all valid template types and throws on unknown type', async () => {
     const { service } = createHarness();
     for (const type of ['materials', 'products', 'boms', 'combos', 'customers', 'suppliers', 'sales']) {

@@ -248,7 +248,7 @@ const CustomersPage: React.FC = () => {
                         setIsModalOpen(true);
                         fetchOrders(r.id); // Load lịch sử mua hàng
                     }} />}
-                    <CatalogActiveButton resource="customers" row={r} canUpdate={canUpdate} onChanged={fetchData} />
+                    <CatalogActiveButton resource="customers" row={r} canUpdate={canUpdate} onChanged={fetchData} debt={r.current_debt} />
                     {canDelete && <Popconfirm title={`Xóa khách hàng ${r.code} — ${r.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(r.id)}><Button icon={<DeleteOutlined />} size="small" danger /></Popconfirm>}
                 </Space>
             ),
@@ -271,6 +271,7 @@ const CustomersPage: React.FC = () => {
                 extra={
                     isMobile ? (
                         <Space size={4}>
+                            <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
                             {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setActiveTabKey('1'); setIsModalOpen(true); setHistoryOrders([]); }} />}
                             <Button icon={<ReloadOutlined />} onClick={fetchData} />
                         </Space>

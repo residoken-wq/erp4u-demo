@@ -6,7 +6,7 @@ import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
-import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
+import { CatalogActor, removeCatalogRecord, setCatalogActive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 
 @Injectable()
@@ -69,7 +69,12 @@ export class SuppliersService {
         if (!supplier) throw new NotFoundException('Not found');
         return supplier;
     }
-    async update(id: number, data: any) { await this.supplierRepo.update(id, data); return this.findOne(id); }
+    async update(id: number, data: any) {
+        // DEL-SOFT: is_active chỉ đổi qua deactivate/reactivate (có ghi nhật ký)
+        const clean = stripCatalogActiveFlag(data);
+        if (Object.keys(clean).length > 0) await this.supplierRepo.update(id, clean);
+        return this.findOne(id);
+    }
     async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
         return removeCatalogRecord<Supplier>({
             repo: this.supplierRepo,
@@ -85,6 +90,15 @@ export class SuppliersService {
                 { entity: 'GoodsIssue', where: { supplier_id: s.id }, label: 'phiếu xuất gia công' },
                 { entity: 'SupplierStock', where: { supplier_id: s.id }, label: 'tồn gửi NCC' },
                 { entity: 'OutsourcingAssignment', where: { supplier_id: s.id }, label: 'giao việc gia công' },
+                { entity: 'GoodsIssueItem', where: { supplier_id: s.id }, label: 'phiếu xuất gia công' },
+                { entity: 'ProductionOrderIssueAllocation', where: { supplier_id: s.id }, label: 'cấp phát sản xuất' },
+                { entity: 'QualityInspection', where: { supplier_id: s.id }, label: 'phiếu kiểm tra chất lượng' },
+                { entity: 'PrintSample', where: { supplier_id: s.id }, label: 'mẫu in' },
+                { entity: 'ProductionFulfillmentOrder', where: { vendor_id: s.id }, label: 'lệnh PFO' },
+                { entity: 'PfoMilestone', where: { vendor_id: s.id }, label: 'lệnh PFO' },
+                { entity: 'PfoMaterialRequirement', where: { supplier_id: s.id }, label: 'lệnh PFO' },
+                { entity: 'WorkOrderStep', where: { supplier_id: s.id }, label: 'công đoạn lệnh sản xuất' },
+                { entity: 'ProductRouting', where: { supplier_id: s.id }, label: 'quy trình gia công sản phẩm' },
             ],
             snapshot: (s) => ({ code: s.code }),
             actor,

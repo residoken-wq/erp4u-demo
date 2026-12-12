@@ -136,7 +136,7 @@ const MaterialsPage: React.FC = () => {
       render: (_: any, record: any) => (
         <Space>
           {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => { setEditingItem(record); form.setFieldsValue(record); setIsModalOpen(true); }} />}
-          <CatalogActiveButton resource="materials" row={record} canUpdate={canUpdate} onChanged={fetchData} />
+          <CatalogActiveButton resource="materials" row={record} canUpdate={canUpdate} onChanged={fetchData} stockQty={record.quantity_in_stock} />
           {canDelete && <Popconfirm title={`Xóa vật tư ${record.code} — ${record.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(record.id)}>
             <Button icon={<DeleteOutlined />} size="small" danger />
           </Popconfirm>}

@@ -9,7 +9,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { stripCostPrice } from './cost-filter.helper';
 import { CostVisible } from '../auth/cost-visibility';
-import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
+import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 
 @Controller('products')
 @CorePackage()
@@ -155,7 +155,12 @@ export class ProductsController {
       delete b.cost_price;
       delete b.profit_margin;
     }
-    return this.service.update(id, b);
+    // DEL-SOFT: trạng thái hoạt động đổi qua setActive để ghi nhật ký người thao tác
+    const nextActive = typeof b?.is_active === 'boolean' ? b.is_active : undefined;
+    const updated = await this.service.update(id, stripCatalogActiveFlag(b));
+    if (nextActive === undefined || !updated || updated.is_active === nextActive) return updated;
+    await this.service.setActive(Number(id), nextActive, catalogActorFromRequest(req), catalogReasonFrom(b));
+    return { ...updated, is_active: nextActive };
   }
 
   @Perm('PRODUCT', 'delete') @Delete(':id') @RequirePermission('PRODUCT', 'can_delete') remove(@Param('id') id: number, @Req() req?: any, @Body() b?: any, @Query() q?: any) {

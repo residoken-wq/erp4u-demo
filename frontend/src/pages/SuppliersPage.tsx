@@ -351,7 +351,7 @@ const SuppliersPage: React.FC = () => {
                             loadPOs(r.id);
                         }} />
                     </Tooltip>}
-                    <CatalogActiveButton resource="suppliers" row={r} canUpdate={canUpdate} onChanged={fetchData} />
+                    <CatalogActiveButton resource="suppliers" row={r} canUpdate={canUpdate} onChanged={fetchData} debt={r.debt} />
                     {canDelete && <Tooltip title="Xóa">
                         <Button type="text" danger icon={<DeleteOutlined />} onClick={() => Modal.confirm({
                             title: `Xóa nhà cung cấp ${r.code} — ${r.name}?`, content: 'Thao tác không thể hoàn tác.', onOk: () => handleDelete(r.id)

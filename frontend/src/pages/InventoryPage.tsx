@@ -21,6 +21,7 @@ import CreatePurchaseReturnModal from '../components/purchasing/CreatePurchaseRe
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import useAiScan from '../hooks/useAiScan';
 import usePermission from '../hooks/usePermission';
+import { CatalogInactiveTag } from '../components/common/catalogStatus';
 import {
     getGoodsReceiptConfirmBlockReason,
     getGoodsIssueParentBlockReason,
@@ -148,8 +149,8 @@ const InventoryPage: React.FC = () => {
         setLoading(true);
         try {
             const [pRes, mRes, sRes, hRes, grRes, dRes, cdRes, cRes, giRes, supRes, srRes, prRes, whRes] = await Promise.all([
-                api.get('/products').catch(() => ({ data: [] })),
-                api.get('/materials').catch(() => ({ data: [] })),
+                api.get('/products', { params: { include_inactive: true } }).catch(() => ({ data: [] })),
+                api.get('/materials', { params: { include_inactive: true } }).catch(() => ({ data: [] })),
                 api.get('/inventory/stocks'),
                 api.get('/inventory/history').catch(() => ({ data: [] })),
                 api.get('/inventory/goods-receipt/pending').catch(() => ({ data: [] })),
@@ -839,7 +840,7 @@ const InventoryPage: React.FC = () => {
                     return <span style={{ color: '#272F72', fontWeight: 500 }}>{btpStock.btp_name}</span>;
                 }
             }
-            return val;
+            return <>{val}<CatalogInactiveTag row={r} /></>;
         } },
         { title: 'ĐVT', dataIndex: 'unit', align: 'center' as const, width: 80 },
         {
@@ -909,13 +910,15 @@ const InventoryPage: React.FC = () => {
     ];
 
     // List item cho Select trong Modal (Chỉ hiện item đúng loại đã chọn)
+    const inactiveSuffix = (row: { is_active?: boolean | null }) => (row?.is_active === false ? ' (Ngừng sử dụng)' : '');
     const itemList = useMemo(() => {
         if (itemType === 'PRODUCT') {
             return products
                 .filter(p => p.product_type !== 'COMBO')
-                .map(p => ({ label: `${p.sku} - ${p.name}`, value: p.id }));
+                .map(p => ({ label: `${p.sku} - ${p.name}${inactiveSuffix(p)}`, value: p.id }));
         }
-        if (itemType === 'MATERIAL') return materials.map(m => ({ label: `${m.code} - ${m.name}`, value: m.id }));
+        // Điều chỉnh / kiểm kê vẫn cho chọn mặt hàng ngừng dùng để đưa tồn về đúng số thực tế
+        if (itemType === 'MATERIAL') return materials.map(m => ({ label: `${m.code} - ${m.name}${inactiveSuffix(m)}`, value: m.id }));
         return [];
     }, [itemType, products, materials]);
 
@@ -2224,7 +2227,7 @@ const InventoryPage: React.FC = () => {
                             }}
                             value={null}
                         >
-                            {materials.map(m => (
+                            {materials.filter(m => m.is_active !== false).map(m => (
                                 <Option key={m.id} value={m.id}>{m.code} - {m.name}</Option>
                             ))}
                         </Select>

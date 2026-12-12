@@ -310,6 +310,22 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
+    it('createOrder chặn tạo đơn mới cho khách hàng / sản phẩm đã ngừng sử dụng (DEL-SOFT)', async () => {
+      mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 1, code: 'KH-TEST-01', name: 'Khách hàng Test 01', is_active: false });
+      const errCustomer: any = await service
+        .createOrder({ customer_id: 1, customer_name: 'Khách hàng Test 01', items: [{ sku: 'SKU-A', quantity: 1, unit_price: 1000 }] })
+        .catch((e) => e);
+      expect(errCustomer).toBeInstanceOf(BadRequestException);
+      expect(errCustomer.message).toContain('Khách hàng KH-TEST-01 đã ngừng sử dụng');
+
+      mockProductsService.findOneBySku.mockResolvedValueOnce({ id: 102, sku: 'SKU-OFF', name: 'Sản phẩm Test ngừng', is_active: false });
+      const errProduct: any = await service
+        .createOrder({ customer_id: 1, items: [{ sku: 'SKU-OFF', quantity: 1, unit_price: 1000 }] })
+        .catch((e) => e);
+      expect(errProduct).toBeInstanceOf(BadRequestException);
+      expect(errProduct.message).toContain('Sản phẩm SKU-OFF đã ngừng sử dụng');
+    });
+
     it('tổng POS dòng lưu subtotal làm tròn từng dòng nhưng header tính từ tích thô rồi mới làm tròn', async () => {
       // Ví dụ GAP-CHECK11: hai dòng 1 x 100,49 -> subtotal mỗi dòng lưu 100 (tổng dòng 200), header tính từ 200,98 -> 201
       const order = await service.posCheckout({

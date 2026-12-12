@@ -56,6 +56,7 @@ import {
 } from './sales-return-source.service';
 import { SalesReturnService } from './sales-return.service';
 import { PosShift } from './pos-shifts/pos-shift.entity';
+import { assertCatalogActiveForNewDocument } from '../common/utils/catalog-delete.util';
 
 export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
 export const POS_SHIFT_REQUIRED_KEY = 'POS_SHIFT_REQUIRED';
@@ -263,9 +264,11 @@ export class SalesService {
         let customerName = data.customer_name;
         if (data.customer_id === -1) {
             customerName = 'Sản Xuất Nội Bộ';
-        } else if (!customerName && data.customer_id) {
+        } else if (data.customer_id) {
             const cust = await customerRepo.findOne({ where: { id: data.customer_id } });
-            if (cust) customerName = cust.name;
+            // DEL-SOFT: không tạo đơn/báo giá mới cho khách đã ngừng sử dụng
+            assertCatalogActiveForNewDocument(cust, `Khách hàng ${cust?.code || cust?.name || `#${data.customer_id}`}`);
+            if (cust && !customerName) customerName = cust.name;
         }
 
         const vatRate = data.vat_rate !== undefined && data.vat_rate !== null ? Number(data.vat_rate) : 0;
@@ -305,6 +308,7 @@ export class SalesService {
             const sub = qty * price;
 
             const product = await this.productsService.findOneBySku(itemData.sku);
+            assertCatalogActiveForNewDocument(product as any, `Sản phẩm ${itemData.sku}`);
 
             return itemManager.create(SalesOrderItem, {
                 sku: itemData.sku,
@@ -664,6 +668,7 @@ export class SalesService {
             let customerId: number | null = dto.customer_id || null;
             if (customerId && customerId !== -1) {
                 const cust = await manager.getRepository(Customer).findOne({ where: { id: customerId } });
+                assertCatalogActiveForNewDocument(cust, `Khách hàng ${cust?.code || cust?.name || `#${customerId}`}`);
                 if (cust) customerName = cust.name;
             } else {
                 customerId = null;

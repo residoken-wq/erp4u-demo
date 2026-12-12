@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Material } from './material.entity';
-import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
+import { CatalogActor, removeCatalogRecord, setCatalogActive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
 
 @Injectable()
 export class MaterialsService {
@@ -33,7 +33,9 @@ export class MaterialsService {
   }
 
   async update(id: number, data: Partial<Material>) {
-    await this.materialRepo.update(id, data);
+    // DEL-SOFT: is_active chỉ đổi qua deactivate/reactivate (có ghi nhật ký)
+    const clean = stripCatalogActiveFlag(data);
+    if (Object.keys(clean).length > 0) await this.materialRepo.update(id, clean);
     return this.materialRepo.findOne({ where: { id } });
   }
 
@@ -53,6 +55,12 @@ export class MaterialsService {
         { entity: 'GoodsIssueItem', where: { material_id: m.id }, label: 'phiếu xuất' },
         { entity: 'BOM', where: { material_id: m.id }, label: 'định mức (BOM)' },
         { entity: 'ProductionOrderIssueAllocation', where: { material_id: m.id }, label: 'cấp phát sản xuất' },
+        { entity: 'ProductionConsumptionItem', where: { material_id: m.id }, label: 'quyết toán tiêu hao sản xuất' },
+        { entity: 'PurchaseReturnItem', where: { material_id: m.id }, label: 'phiếu trả hàng NCC' },
+        { entity: 'SupplierTransaction', where: { material_id: m.id }, label: 'giao dịch công nợ NCC' },
+        { entity: 'SupplierStock', where: { material_id: m.id }, label: 'tồn gửi NCC' },
+        { entity: 'SupplierMaterial', where: { material: { id: m.id } }, label: 'bảng giá NCC' },
+        { entity: 'PfoMaterialRequirement', where: { material_id: m.id }, label: 'nhu cầu NPL lệnh PFO' },
       ],
       snapshot: (m) => ({ code: m.code }),
       actor,
