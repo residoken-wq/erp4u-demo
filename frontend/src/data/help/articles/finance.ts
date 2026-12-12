@@ -210,14 +210,14 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'src/finance/cash-flow.service.ts:253',
             'frontend/src/pages/FinancePage.tsx:38',
         ],
-        related: ['FIN-002', 'FIN-009', 'FIN-013', 'FIN-017', 'FIN-021', 'GLO-013'],
+        related: ['FIN-002', 'FIN-009', 'FIN-013', 'FIN-017', 'FIN-021', 'GLO-013', 'FIN-023'],
         title: 'Xem công nợ phải thu và phải trả',
         category: 'FINANCE',
         categoryName: 'Tài Chính & Thu Chi',
         tags: ['Tài chính', 'Xem công nợ phải thu và phải trả'],
         summary: 'Xem số còn nợ theo khách hàng và nhà cung cấp trong tab Dòng tiền.',
         estimatedReadTime: '3 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '12/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
@@ -227,7 +227,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FIN-008-step-02-vi.png — /finance, nhân viên FINANCE:view
             {
                 title: '2. Kiểm tra Công nợ phải thu',
-                description: 'Trong “Công nợ phải thu”, tìm “Khách hàng” và đọc “Còn nợ”. Danh sách gộp theo khách hàng từ SO chưa trả hoặc trả một phần và bỏ báo giá, đơn đã hủy. Với SO đã hoàn thành còn nợ, mở SO để lập hoặc duyệt phiếu thu theo FIN-006.',
+                description: 'Trong “Công nợ phải thu”, tìm “Khách hàng” và đọc “Còn nợ”. Danh sách gộp theo khách hàng từ SO chưa trả hoặc trả một phần và bỏ báo giá, đơn đã hủy. Khách có công nợ đầu kỳ chuyển đổi còn phải thu có thêm dòng mã DKKH-… (xem FIN-023). Với SO đã hoàn thành còn nợ, mở SO để lập hoặc duyệt phiếu thu theo FIN-006.',
             },
             {
                 title: '3. Kiểm tra Công nợ phải trả',
