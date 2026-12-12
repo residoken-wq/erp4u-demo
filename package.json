@@ -59,7 +59,7 @@
     "pg": "^8.23.1",
     "reflect-metadata": "^0.1.13",
     "rxjs": "^7.8.1",
-    "sanitize-html": "2.14.0",
+    "sanitize-html": "2.18.2",
     "sharp": "^0.35.6",
     "typeorm": "^0.3.17",
     "uuid": "^11.1.1"
@@ -74,7 +74,7 @@
     "@types/multer": "^1.4.7",
     "@types/node": "^20.19.43",
     "@types/passport-jwt": "^4.0.2",
-    "@types/sanitize-html": "2.13.0",
+    "@types/sanitize-html": "2.16.2",
     "@types/supertest": "^2.0.12",
     "@typescript-eslint/eslint-plugin": "^6.0.0",
     "@typescript-eslint/parser": "^6.0.0",
@@ -100,8 +100,22 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.(t|j)s$": "ts-jest"
+      "^.+\\.ts$": "ts-jest",
+      "^.+\\.js$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "allowJs": true,
+            "module": "commonjs",
+            "target": "ES2021",
+            "esModuleInterop": true
+          }
+        }
+      ]
     },
+    "transformIgnorePatterns": [
+      "node_modules[/\\\\](?!(htmlparser2|domhandler|domutils|dom-serializer|entities|domelementtype|nanoid)[/\\\\])"
+    ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"
     ],

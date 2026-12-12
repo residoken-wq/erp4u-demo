@@ -155,4 +155,48 @@ describe('finance transaction state guards', () => {
         expect(purchasing.updatePayments).toHaveBeenCalledWith([{ id: 10, code: undefined, amount: -5000 }], expect.anything(), undefined);
         expect(repo.delete).toHaveBeenCalledWith(1);
     });
+
+    it('does not change PO paid_amount when deleting a DRAFT purchase expense', async () => {
+        const po = { id: 10, paid_amount: 5000, status: 'ORDERED' };
+        purchasing.updatePayments.mockImplementation(async (splits: any[]) => {
+            for (const s of splits) {
+                if (s.id === po.id) po.paid_amount += s.amount;
+            }
+        });
+        repo.findOne.mockResolvedValue({
+            id: 2,
+            type: 'EXPENSE',
+            reference_type: 'PURCHASE',
+            status: 'DRAFT',
+            amount: 3000,
+            allocations: [{ po_id: 10, amount: 3000 }],
+        });
+
+        await expect(service.deleteTransaction(2)).resolves.toEqual({ deleted: true });
+        expect(purchasing.updatePayments).not.toHaveBeenCalled();
+        expect(po.paid_amount).toBe(5000);
+        expect(repo.delete).toHaveBeenCalledWith(2);
+    });
+
+    it('subtracts PO paid_amount when deleting a COMPLETED purchase expense', async () => {
+        const po = { id: 10, paid_amount: 5000, status: 'ORDERED' };
+        purchasing.updatePayments.mockImplementation(async (splits: any[]) => {
+            for (const s of splits) {
+                if (s.id === po.id) po.paid_amount += s.amount;
+            }
+        });
+        repo.findOne.mockResolvedValue({
+            id: 3,
+            type: 'EXPENSE',
+            reference_type: 'PURCHASE',
+            status: 'COMPLETED',
+            amount: 3000,
+            allocations: [{ po_id: 10, amount: 3000 }],
+        });
+
+        await expect(service.deleteTransaction(3)).resolves.toEqual({ deleted: true });
+        expect(purchasing.updatePayments).toHaveBeenCalledWith([{ id: 10, code: undefined, amount: -3000 }], expect.anything(), undefined);
+        expect(po.paid_amount).toBe(2000);
+        expect(repo.delete).toHaveBeenCalledWith(3);
+    });
 });

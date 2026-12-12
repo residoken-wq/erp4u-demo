@@ -1,11 +1,17 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, LessThan, MoreThan, Not, In } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { SalesOrder, PaymentStatus, SalesOrderStatus } from '../sales/sales-order.entity';
 import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { SystemService } from '../system/system.service';
-import { buildCashFlowSqlCondition, isCashFlowTransaction } from './cash-account.utils';
+import { CashAccountsService } from './cash-accounts.service';
+import { SalesReturnService } from '../sales/sales-return.service';
+import {
+    buildCashFlowSqlCondition,
+    getActiveCashAccountsInitialBalance,
+    isCashFlowTransaction,
+} from './cash-account.utils';
 
 export interface CashFlowSummary {
     currentBalance: number;
@@ -59,7 +65,15 @@ export class CashFlowService {
         @InjectRepository(SalesOrder) private salesRepo: Repository<SalesOrder>,
         @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
         @Inject(forwardRef(() => SystemService)) private systemService: SystemService,
+        @Optional() private readonly cashAccountsService?: CashAccountsService,
+        @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturnService?: SalesReturnService,
     ) { }
+
+    private buildSoReceivableRemainingSql(alias = 'so'): string {
+        const returnedSql =
+            `COALESCE((SELECT SUM(sr.total_received_amount) FROM sales_returns sr WHERE sr.sales_order_id = ${alias}.id AND sr.status IN ('RECEIVED', 'COMPLETED')), 0)`;
+        return `GREATEST(0, GREATEST(0, ${alias}.total_amount - ${returnedSql}) - COALESCE(${alias}.paid_amount, 0))`;
+    }
 
     // --- Lấy ngưỡng cảnh báo từ Settings ---
     private async getThreshold(): Promise<number> {
@@ -84,7 +98,8 @@ export class CashFlowService {
             .getRawOne();
         const totalIncome = Number(totalRaw?.totalIncome || 0);
         const totalExpense = Number(totalRaw?.totalExpense || 0);
-        const currentBalance = totalIncome - totalExpense;
+        const initialBalance = await getActiveCashAccountsInitialBalance(this.cashAccountsService);
+        const currentBalance = initialBalance + totalIncome - totalExpense;
 
         // 2. Thu/Chi hôm nay (chỉ giao dịch dòng tiền COMPLETED)
         const todayRaw = await this.transRepo.createQueryBuilder('t')
@@ -102,8 +117,9 @@ export class CashFlowService {
         next7Days.setDate(next7Days.getDate() + 7);
         const next7Str = next7Days.toISOString().split('T')[0];
 
+        const soRemainingSql = this.buildSoReceivableRemainingSql('so');
         const expectedIncomeRaw = await this.salesRepo.createQueryBuilder('so')
-            .select('SUM(so.total_amount - COALESCE(so.paid_amount, 0))', 'expectedIncome')
+            .select(`SUM(${soRemainingSql})`, 'expectedIncome')
             .where('so.payment_status IN (:...statuses)', { statuses: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID] })
             .andWhere('so.status NOT IN (:...cancelled)', { cancelled: [SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION] })
             .andWhere('so.delivery_date BETWEEN :start AND :end', { start: today, end: next7Str })
@@ -113,6 +129,7 @@ export class CashFlowService {
         const expectedExpenseRaw = await this.poRepo.createQueryBuilder('po')
             .select('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'expectedExpense')
             .where('po.status IN (:...statuses)', { statuses: [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.DELIVERED] })
+            .andWhere('po.expected_delivery_date BETWEEN :start AND :end', { start: today, end: next7Str })
             .getRawOne();
         const expectedExpense = Number(expectedExpenseRaw?.expectedExpense || 0);
 
@@ -120,7 +137,7 @@ export class CashFlowService {
 
         // 4. Tổng công nợ phải thu/trả
         const receivablesRaw = await this.salesRepo.createQueryBuilder('so')
-            .select('SUM(so.total_amount - COALESCE(so.paid_amount, 0))', 'receivablesTotal')
+            .select(`SUM(${soRemainingSql})`, 'receivablesTotal')
             .where('so.payment_status IN (:...statuses)', { statuses: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID] })
             .andWhere('so.status NOT IN (:...cancelled)', { cancelled: [SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION] })
             .getRawOne();
@@ -177,14 +194,17 @@ export class CashFlowService {
         let runningBalance = 0;
         const result: CashFlowChartPoint[] = [];
 
-        // Get initial balance (before start date, cash-flow transactions only)
-        const beforeTransRaw = await this.transRepo.createQueryBuilder('t')
-            .select("SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END)", 'balance')
-            .where('t.date < :startDate', { startDate: startStr })
-            .andWhere('t.status = :status', { status: 'COMPLETED' })
-            .andWhere(buildCashFlowSqlCondition('t.reference_type'))
-            .getRawOne();
-        runningBalance = Number(beforeTransRaw?.balance || 0);
+        // Get initial balance (active accounts initial_balance + cash-flow transactions before start date)
+        const [initialBalance, beforeTransRaw] = await Promise.all([
+            getActiveCashAccountsInitialBalance(this.cashAccountsService),
+            this.transRepo.createQueryBuilder('t')
+                .select("SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END)", 'balance')
+                .where('t.date < :startDate', { startDate: startStr })
+                .andWhere('t.status = :status', { status: 'COMPLETED' })
+                .andWhere(buildCashFlowSqlCondition('t.reference_type'))
+                .getRawOne(),
+        ]);
+        runningBalance = initialBalance + Number(beforeTransRaw?.balance || 0);
 
         // Build chart data
         dataMap.forEach((value, date) => {
@@ -212,13 +232,21 @@ export class CashFlowService {
             relations: ['customer']
         });
 
+        const returnFinancialMap =
+            this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummaryMap === 'function'
+                ? await this.salesReturnService.getOrderReturnFinancialSummaryMap(orders.map(o => o.id))
+                : new Map();
+
         // Group by customer
         const customerMap = new Map<number, Receivable>();
 
         orders.forEach(o => {
             const custId = o.customer_id || 0;
             const custName = o.customer?.name || o.customer_name || 'Khách lẻ';
-            const remaining = Number(o.total_amount) - Number(o.paid_amount);
+            const retSummary = returnFinancialMap.get(o.id);
+            const returnedAmount = Number(retSummary?.returned_amount ?? (o as any).returned_amount ?? 0);
+            const netOrderAmount = Math.max(0, Number(o.total_amount || 0) - returnedAmount);
+            const remaining = Math.max(0, netOrderAmount - Number(o.paid_amount || 0));
             const isOverdue = o.delivery_date && new Date(o.delivery_date) < new Date(today);
 
             if (!customerMap.has(custId)) {
@@ -234,13 +262,13 @@ export class CashFlowService {
             }
 
             const cust = customerMap.get(custId)!;
-            cust.total_amount += Number(o.total_amount);
-            cust.paid_amount += Number(o.paid_amount);
+            cust.total_amount += netOrderAmount;
+            cust.paid_amount += Number(o.paid_amount || 0);
             cust.remaining += remaining;
             if (isOverdue) cust.overdue_count++;
             cust.orders.push({
                 order_code: o.order_code,
-                amount: Number(o.total_amount),
+                amount: netOrderAmount,
                 remaining,
                 delivery_date: o.delivery_date
             });
