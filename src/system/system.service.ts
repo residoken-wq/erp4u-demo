@@ -593,7 +593,6 @@ export class SystemService {
         }
 
         // Save Booleans/Numbers
-        console.log('[System] Saving Home Config:', JSON.stringify(data).substring(0, 500));
         if (data.video_enabled !== undefined) await this.setValue('video_enabled', String(data.video_enabled), 'Home Page Config');
         if (data.cta_enabled !== undefined) await this.setValue('cta_enabled', String(data.cta_enabled), 'Home Page Config');
         if (data.products_limit !== undefined) await this.setValue('products_limit', String(data.products_limit), 'Home Page Config');
