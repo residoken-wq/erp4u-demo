@@ -79,6 +79,8 @@ export const NON_CASH_REFERENCE_TYPES = [
   'CUSTOMER_CREDIT_OFFSET_REVERSAL',
   'CREDIT_OFFSET',
   'DEBT_OFFSET',
+  'STOCKTAKE_SHORTAGE',
+  'STOCKTAKE_SURPLUS',
 ] as const;
 
 export function isCashFlowReferenceType(refType?: string | null): boolean {

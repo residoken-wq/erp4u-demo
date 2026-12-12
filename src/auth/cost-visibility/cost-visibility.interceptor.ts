@@ -73,6 +73,7 @@ export class CostVisibilityInterceptor implements NestInterceptor {
           costKeys: meta.keys,
           purchaseKeys: meta.purchaseKeys,
           productCostDetector: meta.productCostDetector,
+          redactCostFields: meta.redactCostFields,
         }),
       ),
     );

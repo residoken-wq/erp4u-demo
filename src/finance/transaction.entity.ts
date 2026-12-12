@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, JoinColumn, Index, ForeignKey } from 'typeorm';
 import { TransactionCategory } from './transaction-category.entity';
 import { CashAccount } from './entities/cash-account.entity';
 
@@ -10,6 +10,14 @@ import { CashAccount } from './entities/cash-account.entity';
 })
 @Index('IDX_transactions_status_date', ['status', 'date'])
 @Index('IDX_transactions_reference_code', ['reference_code'])
+@Index('UQ_transactions_stocktake_voucher_type', ['stocktake_voucher_id', 'reference_type'], {
+  unique: true,
+  where: '"stocktake_voucher_id" IS NOT NULL',
+})
+@ForeignKey('InventoryVoucher', ['stocktake_voucher_id'], ['id'], {
+  name: 'FK_transactions_stocktake_voucher',
+  onDelete: 'RESTRICT',
+})
 export class Transaction {
   @PrimaryGeneratedColumn()
   id: number;
@@ -115,4 +123,7 @@ export class Transaction {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   client_request_fingerprint: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  stocktake_voucher_id: number | null;
 }

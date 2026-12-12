@@ -49,6 +49,7 @@ import {
   sortUniqueNumericIds,
   StockLockTarget,
 } from './inventory-lock.helper';
+import { resolveMaterialUnitCost } from './material-unit-cost';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
 import {
@@ -1532,8 +1533,7 @@ export class InventoryService {
                 ? Number(poItem.unit_price || 0)
                 : Number(item.return_snapshot?.unit_price || 0);
               const receiptQty = Number(item.quantity || 0);
-              const currentCost =
-                Number(material.cost_price) || Number(material.cost_per_unit) || 0;
+              const currentCost = resolveMaterialUnitCost(material);
               const conversionFactor =
                 Number(material.conversion_factor) > 0 ? Number(material.conversion_factor) : 1;
               const vatRate = Number(

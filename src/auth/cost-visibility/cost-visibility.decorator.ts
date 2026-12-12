@@ -25,6 +25,9 @@ export interface CostVisibleOptions {
    * kể cả khi họ có quyền xem giá mua NVL (`PURCHASE:can_view`).
    */
   productCostDetector?: (item: any) => boolean;
+
+  /** Lọc các trường phụ thuộc vào loại bản ghi trên response. */
+  redactCostFields?: (record: Record<string, any>) => void;
 }
 
 export const CostVisible = (options?: CostVisibleOptions): CustomDecorator<string> =>

@@ -1,5 +1,7 @@
 import { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { firstValueFrom, of } from 'rxjs';
+import { CostVisibilityInterceptor } from '../../auth/cost-visibility';
 import { PermissionsGuard } from '../../auth/permissions.guard';
 import { RbacGuard } from '../../auth/rbac.guard';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
@@ -70,6 +72,25 @@ describe('FIN-REVIEW2 RBAC & Financial Exposure Guards (Issues #1 & #2)', () => 
       switchToHttp: () => ({ getRequest: () => request }),
     } as ExecutionContext;
   }
+
+  it.each(['getTransactions', 'getHistory'])('redacts stocktake values for a FINANCE:view user on %s', async (handler) => {
+    const { permissionsGuard, permCache } = buildGuards([{ module_code: 'FINANCE', can_view: true }]);
+    const context = makeContext(FinanceController, handler);
+    await expect(permissionsGuard.canActivate(context)).resolves.toBe(true);
+    const ordinary = { reference_type: 'PURCHASE', amount: 80, allocations: [{ unit_cost: 40, value: 80 }] };
+    const rows = [
+      { reference_type: ' stocktake_shortage ', amount: 60, allocations: [{ variance: -2, unit_cost: 30, value: 60 }] },
+      { reference_type: 'STOCKTAKE_SURPLUS', amount: 30, allocations: [{ variance: 1, unit_cost: 30, value: 30 }] },
+      structuredClone(ordinary),
+    ];
+    const interceptor = new CostVisibilityInterceptor(new Reflector(), permCache);
+    const response = await interceptor.intercept(context, { handle: () => of(rows) });
+    await expect(firstValueFrom(response)).resolves.toEqual([
+      { reference_type: ' stocktake_shortage ', allocations: [{ variance: -2 }] },
+      { reference_type: 'STOCKTAKE_SURPLUS', allocations: [{ variance: 1 }] },
+      ordinary,
+    ]);
+  });
 
   describe('Issue #1: CashFlowController & FinanceController enforce PermissionsGuard even in SHADOW mode', () => {
     it.each(['getSummary', 'getChart', 'getReceivables', 'getPayables', 'getAlerts'])(
