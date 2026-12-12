@@ -280,8 +280,10 @@ export function summarizeCashFlowTotals<
 }
 
 export function sanitizeCsvCell(value: unknown): string {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
   const str = value == null ? '' : String(value);
-  // Prevent CSV formula injection (=, +, -, @, tab, CR)
   const needsPrefix = /^[=+\-@\t\r]/.test(str);
   const safe = needsPrefix ? `'${str}` : str;
   if (/[",\r\n]/.test(safe)) {

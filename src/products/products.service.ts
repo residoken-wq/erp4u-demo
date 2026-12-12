@@ -256,7 +256,20 @@ export class ProductsService implements OnModuleInit {
 
     async create(data: Partial<Product>) {
         try {
-            return await this.productRepo.save(this.cleanData(data));
+            const clean = this.cleanData(data);
+            const isCombo = clean.product_type === 'COMBO';
+            if (isCombo) {
+                clean.cost_price = 0;
+            }
+            const saved = await this.productRepo.save(clean);
+            if (isCombo) {
+                if (Array.isArray((data as any).components)) {
+                    await this.persistComponents(saved.id, (data as any).components);
+                }
+                const costPrice = await this.recalculateComboCostPriceOnly(saved.id);
+                saved.cost_price = costPrice;
+            }
+            return saved;
         } catch (error: any) {
             if (error.code === '23505') {
                 throw new ConflictException(`Mã SKU "${data.sku}" đã tồn tại trên hệ thống.`);
@@ -267,8 +280,35 @@ export class ProductsService implements OnModuleInit {
 
     async update(id: number, data: Partial<Product>) {
         try {
-            await this.productRepo.update(id, this.cleanData(data));
-            return this.productRepo.findOne({ where: { id } });
+            const clean = this.cleanData(data);
+            let existing: Product | null | undefined;
+            if (clean.product_type === undefined && clean.cost_price !== undefined) {
+                existing = await this.productRepo.findOne({ where: { id } });
+            }
+
+            const isExplicitCombo = clean.product_type === 'COMBO';
+            const isExistingCombo = clean.product_type === undefined && existing?.product_type === 'COMBO';
+
+            if (isExplicitCombo || isExistingCombo) {
+                delete clean.cost_price;
+            }
+
+            if (Object.values(clean).some((v) => v !== undefined) || (!isExplicitCombo && !isExistingCombo)) {
+                await this.productRepo.update(id, clean);
+            }
+
+            const updated = await this.productRepo.findOne({ where: { id } });
+            const effectiveType = clean.product_type ?? updated?.product_type ?? existing?.product_type;
+
+            if (updated && effectiveType === 'COMBO') {
+                if (Array.isArray((data as any).components)) {
+                    await this.persistComponents(id, (data as any).components);
+                }
+                const costPrice = await this.recalculateComboCostPriceOnly(id);
+                updated.cost_price = costPrice;
+            }
+
+            return updated;
         } catch (error: any) {
             if (error.code === '23505') {
                 throw new ConflictException(`Mã SKU "${data.sku}" đã tồn tại trên hệ thống.`);
@@ -703,6 +743,51 @@ export class ProductsService implements OnModuleInit {
         return Math.ceil(price / 1000) * 1000;
     }
 
+    private async computeComboComponentsCost(productId: number): Promise<number> {
+        // Giá vốn Combo = Tổng giá vốn các sản phẩm con cấu thành (loại trừ SEMI_FINISHED)
+        const components = await this.componentRepo.find({
+            where: { parent_product: { id: productId } },
+            relations: ['child_product'],
+        });
+
+        let componentsCost = 0;
+        for (const comp of components || []) {
+            if (comp.child_product && comp.child_product.product_type !== 'SEMI_FINISHED') {
+                componentsCost += Number(comp.child_product?.cost_price ?? 0) * Number(comp.quantity || 0);
+            }
+        }
+        return componentsCost;
+    }
+
+    private async persistComponents(productId: number, items: any[]) {
+        const pId = Number(productId);
+        await this.componentRepo.delete({ parent_product: { id: pId } });
+
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const sku = item?.sku ?? item?.child_sku ?? item?.child_product?.sku;
+            const childId = item?.child_product_id ?? item?.child_id;
+            const child = sku
+                ? await this.productRepo.findOne({ where: { sku } })
+                : (childId ? await this.productRepo.findOne({ where: { id: Number(childId) } }) : null);
+            if (child) {
+                await this.componentRepo.save(this.componentRepo.create({
+                    parent_product: { id: pId },
+                    child_product: child,
+                    quantity: Number(item.quantity),
+                    sort_order: i + 1, // Save sort order (1-based)
+                    include_in_cost: Boolean(item.include_in_cost),
+                }));
+            }
+        }
+    }
+
+    private async recalculateComboCostPriceOnly(productId: number): Promise<number> {
+        const totalCost = Math.round(await this.computeComboComponentsCost(productId));
+        await this.productRepo.update(productId, { cost_price: totalCost });
+        return totalCost;
+    }
+
     async calculateCostPrice(sku: string, persist = true): Promise<any> {
         const product = await this.productRepo.findOne({ where: { sku }, relations: ['category_link'] });
         if (!product) throw new NotFoundException('SP khong ton tai');
@@ -715,19 +800,7 @@ export class ProductsService implements OnModuleInit {
 
         // 1. Trường hợp riêng: Sản phẩm COMBO
         if (product.product_type === 'COMBO') {
-            // Giá vốn Combo = Tổng giá vốn các sản phẩm con cấu thành (loại trừ SEMI_FINISHED)
-            const components = await this.componentRepo.find({
-                where: { parent_product: { id: product.id } },
-                relations: ['child_product']
-            });
-
-            if (components.length > 0) {
-                for (const comp of components) {
-                    if (comp.child_product && comp.child_product.product_type !== 'SEMI_FINISHED') {
-                        componentsCost += Number(comp.child_product?.cost_price ?? 0) * Number(comp.quantity);
-                    }
-                }
-            }
+            componentsCost = await this.computeComboComponentsCost(product.id);
             totalCost = componentsCost;
         } else {
             // 2. Sản phẩm thông thường / Biến thể:
@@ -931,21 +1004,7 @@ export class ProductsService implements OnModuleInit {
         if (!items || !Array.isArray(items)) return [];
         const pId = Number(productId);
 
-        await this.componentRepo.delete({ parent_product: { id: pId } });
-
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-            const child = await this.productRepo.findOne({ where: { sku: item.sku } });
-            if (child) {
-                await this.componentRepo.save(this.componentRepo.create({
-                    parent_product: { id: pId },
-                    child_product: child,
-                    quantity: Number(item.quantity),
-                    sort_order: i + 1, // Save sort order (1-based)
-                    include_in_cost: Boolean(item.include_in_cost)
-                }));
-            }
-        }
+        await this.persistComponents(pId, items);
 
         const parent = await this.productRepo.findOne({ where: { id: pId } });
         if (parent) await this.calculateCostPrice(parent.sku);
