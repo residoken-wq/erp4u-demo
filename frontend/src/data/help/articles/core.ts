@@ -5,7 +5,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-001',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng được cấp tài khoản'],
@@ -43,7 +43,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-002',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng quên mật khẩu'],
@@ -83,7 +83,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-003',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.HR],
         permissions: [],
         audience: ['Nhân viên có tài khoản liên kết hồ sơ'],
@@ -123,7 +123,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-004',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }, { module: 'USERS', action: 'update' }],
         audience: ['Người quản lý tài khoản'],
@@ -185,7 +185,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-005',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }],
         audience: ['Người quản lý nhóm người dùng'],
@@ -236,7 +236,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-007',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SYSTEM', action: 'view' }],
         audience: ['Người phụ trách kiểm tra quyền'],
@@ -278,7 +278,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-008',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }],
         audience: ['Người theo dõi hoạt động hệ thống'],
@@ -315,7 +315,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-009',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SYSTEM', action: 'view' }, { module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }, { module: 'USERS', action: 'delete' }],
         audience: ['Người phụ trách tích hợp'],
@@ -367,7 +367,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-010',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }],
         audience: ['Nhân viên bán hàng'],
@@ -411,7 +411,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-011',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'update' }],
         audience: ['Nhân viên cập nhật hồ sơ khách hàng'],
@@ -461,7 +461,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-012',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ['Kinh doanh', 'Kế toán'],
@@ -506,7 +506,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-014',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'SALES', action: 'view' }, { module: 'SALES', action: 'create' }, { module: 'FINANCE', action: 'view' }, { module: 'FINANCE', action: 'create' }],
         audience: ['Nhân viên ghi nhận thanh toán đơn bán'],
@@ -553,7 +553,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-015',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }, { module: 'INVENTORY', action: 'create' }],
         audience: ['Nhân viên phụ trách nhà cung cấp'],
@@ -596,7 +596,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-016',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }, { module: 'INVENTORY', action: 'create' }],
         audience: ['Nhân viên phụ trách bảng giá nhà cung cấp'],
@@ -638,7 +638,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-017',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên quản lý danh mục sản phẩm'],
@@ -677,7 +677,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-018',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên quản lý biến thể'],
@@ -715,7 +715,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-019',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên quản lý combo'],
@@ -755,7 +755,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-020',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên quản lý danh mục sản phẩm'],
@@ -794,7 +794,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-021',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }, { module: 'INVENTORY', action: 'create' }],
         audience: ['Nhân viên phụ trách xưởng gia công'],
@@ -833,7 +833,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-022',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên khai báo đóng gói'],
@@ -875,7 +875,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-023',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'update' }],
         audience: ['Nhân viên cập nhật chi phí sản phẩm'],
@@ -916,7 +916,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-024',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SALES', action: 'create' }, { module: 'INVENTORY', action: 'create' }],
         audience: ['Nhân viên nhập dữ liệu danh mục'],
@@ -969,7 +969,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-025',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên nhập dữ liệu danh mục'],
@@ -1017,7 +1017,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'view' }, { module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên nhập dữ liệu danh mục'],
@@ -1066,7 +1066,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-027',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ['Người dùng đã đăng nhập và có dự án để ghi giờ'],
@@ -1122,7 +1122,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-028',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [],
         audience: ['Thành viên dùng gói PROJECTS'],
@@ -1165,7 +1165,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-029',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }],
         audience: ['Người quản lý bảng tin nội bộ'],
@@ -1208,7 +1208,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: 'COR-030',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng đã đăng nhập'],
@@ -1251,7 +1251,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
     {
         id: "COR-031",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PROJECTS],
         permissions: [],
         audience: ["Thành viên có quyền truy cập chủ đề"],

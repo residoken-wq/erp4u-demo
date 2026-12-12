@@ -166,7 +166,7 @@ describe('Shipping Carriers & Delivery Export Status (TEST-COV10)', () => {
       expect(parsed).toMatchObject(expected);
     });
 
-    it.skip('BUG: smartParseVietnameseAddress regex literals double-escape \\s and \\. so ward/district/hamlet extraction fails on comma-less addresses', async () => {
+    it('smartParseVietnameseAddress extracts ward/district/province from comma-less addresses', async () => {
       const parsed = await service.parseAddress('10 Lê Lợi Phường Bến Nghé Quận 1 Hồ Chí Minh');
       expect(parsed.ward).toBe('Phường Bến Nghé');
       expect(parsed.district).toBe('Quận 1');

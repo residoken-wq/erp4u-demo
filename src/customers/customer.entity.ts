@@ -1,5 +1,5 @@
 import { EncryptionTransformer } from '../common/encryption/encryption.transformer';
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { SalesOrder } from '../sales/sales-order.entity';
 import { CustomerContact } from './customer-contact.entity';
 import { CustomerCredit } from './customer-credit.entity';
@@ -11,6 +11,7 @@ export enum CustomerType {
 }
 
 @Entity('customers')
+@Index('IDX_customers_type_created_at', ['type', 'created_at'])
 export class Customer {
   @PrimaryGeneratedColumn()
   id: number;
