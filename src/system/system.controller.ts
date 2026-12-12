@@ -119,6 +119,12 @@ export class SystemController {
     }
 
     @Perm('SYSTEM', 'update')
+    @Get('sales-owner-scope/audit')
+    getSalesOwnerAssignmentAudit() {
+        return this.s.getSalesOwnerAssignmentAudit();
+    }
+
+    @Perm('SYSTEM', 'update')
     @Post('config')
     saveConfig(@Body() body: { key: string; value: string; description?: string }) {
         return this.s.setValue(body.key, body.value, body.description);

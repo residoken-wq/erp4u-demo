@@ -64,13 +64,13 @@ export class SalesController {
     @Perm('SALES', 'view')
     @Get('analytics')
     @RequirePermission('SALES', 'can_view')
-    getAnalytics(@Query() query: any) {
+    getAnalytics(@Query() query: any, @Req() req?: any) {
         return this.s.getAnalyticsDashboard({
             startDate: query.startDate,
             endDate: query.endDate,
             assignedToId: query.assignedToId ? Number(query.assignedToId) : undefined,
             productType: query.productType,
-        });
+        }, req?.user ?? null);
     }
 
     @Perm('SALES', 'update')

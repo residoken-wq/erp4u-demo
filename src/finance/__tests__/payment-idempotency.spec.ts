@@ -1,16 +1,17 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { FinanceService } from '../finance.service';
 import { FinanceController } from '../finance.controller';
 import { Transaction } from '../transaction.entity';
 import { SalesOrderStatus } from '../../sales/sales-order.entity';
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
+import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 
 describe('Finance Payment Idempotency (TASK IDEM1)', () => {
-  function setupEnv(options?: { dbType?: string }) {
+  function setupEnv(options?: { dbType?: string; ownerScope?: SalesOwnerScopeService }) {
     let nextId = 100;
     const savedTxs: Transaction[] = [];
     const orders: any[] = [
-      { id: 1, order_code: 'SO-001', status: SalesOrderStatus.SO_PENDING, total_amount: 500000, paid_amount: 0 },
+      { id: 1, order_code: 'SO-001', assigned_to_id: 17, status: SalesOrderStatus.SO_PENDING, total_amount: 500000, paid_amount: 0 },
     ];
     const pos: any[] = [
       { id: 10, po_code: 'PO-001', supplier_id: 7, supplier: { id: 7, name: 'NCC Demo 01' }, status: 'ORDERED', total_amount: 300000, paid_amount: 0 },
@@ -36,6 +37,7 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
     };
 
     const orderRepo: any = {
+      find: jest.fn(async () => orders),
       findOne: jest.fn(async ({ where }: any) => orders.find((o) => matchWhere(o, where)) ?? null),
       save: jest.fn(async (o) => o),
     };
@@ -85,6 +87,11 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
       {} as any,
       cashAccountsService,
       accountingPeriodService,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      options?.ownerScope,
     );
 
     return {
@@ -150,6 +157,23 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
 
       expect(second.id).toBe(first.id);
       expect(savedTxs).toHaveLength(1);
+      expect(transRepo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('enforces current order visibility when replaying a receipt', async () => {
+      const ownerScope = {
+        predicate: jest.fn(async (actor: { id: number }) => ({
+          parameters: { salesOwnerScopeActorId: actor.id },
+        })),
+      } as unknown as SalesOwnerScopeService;
+      const { service, transRepo } = setupEnv({ ownerScope });
+      const payload = { refCode: 'SO-001', amount: 100000, status: 'DRAFT', date: '2026-12-08' };
+      const key = 'scoped-receipt-01';
+      const owner = { id: 17 };
+
+      const receipt = await service.createPayment(payload, key, owner);
+      await expect(service.createPayment(payload, key, owner)).resolves.toMatchObject({ id: receipt.id });
+      await expect(service.createPayment(payload, key, { id: 18 })).rejects.toThrow(NotFoundException);
       expect(transRepo.save).toHaveBeenCalledTimes(1);
     });
 
@@ -310,10 +334,12 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
       };
       const controller = new FinanceController(mockService);
 
-      controller.createPayment({ refCode: 'SO-001', client_request_id: 'body-k' }, { headers: { 'x-client-request-id': 'hdr-k' } });
+      const user = { id: 17 };
+      controller.createPayment({ refCode: 'SO-001', client_request_id: 'body-k' }, { headers: { 'x-client-request-id': 'hdr-k' }, user });
       expect(mockService.createPayment).toHaveBeenCalledWith(
         { refCode: 'SO-001', client_request_id: 'body-k' },
         'hdr-k',
+        user,
       );
 
       controller.createPOPayment({ poCode: 'PO-001', client_request_id: 'body-po' }, { headers: {} });

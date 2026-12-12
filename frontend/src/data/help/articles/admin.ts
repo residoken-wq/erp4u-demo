@@ -3,6 +3,39 @@ import type { HelpTopic } from '../types';
 
 export const ADMIN_ARTICLES: HelpTopic[] = [
     {
+        id: 'ADM-028',
+        type: 'howto',
+        title: 'Bật phạm vi theo người phụ trách bán hàng',
+        category: 'ALL',
+        categoryName: 'Quản trị & Tích hợp',
+        tags: ['Người phụ trách', 'Phân quyền bán hàng', 'Hồ sơ chưa giao'],
+        summary: 'Rà hồ sơ chưa giao và đối soát quyền xem trước khi bật phạm vi.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '12/12/2026',
+        packages: [PackageKey.CORE],
+        permissions: [{ module: 'SYSTEM', action: 'update' }],
+        audience: ['Quản trị viên'],
+        evidence: [
+            'src/system/system.controller.ts:121',
+            'frontend/src/components/settings/SalesOwnerScopeSettingsTab.tsx:1',
+        ],
+        deepLink: { label: 'Mở Cài đặt hệ thống', path: '/system/settings?tab=sales-owner-scope' },
+        steps: [
+            {
+                title: 'Rà soát và phân công',
+                description: 'Mở tab “Phạm vi người phụ trách” trong Cài đặt hệ thống. Ghi nhận số khách hàng, báo giá và đơn bán chưa giao. Gán người phụ trách trong từng hồ sơ theo phân công thực tế rồi chọn “Rà soát lại”. Khách hàng và đơn bán có người phụ trách riêng.',
+            },
+            {
+                title: 'Cấp quyền và bật phạm vi',
+                description: 'Trong phân quyền nhóm, cấp SALES_SCOPE_ALL:view cho nhóm cần xem toàn bộ. Quay lại Cài đặt hệ thống, bật “Phạm vi theo người phụ trách” và xác nhận. Hồ sơ chưa giao chỉ hiển thị cho nhóm xem toàn bộ.',
+            },
+            {
+                title: 'Đối soát bằng hai nhóm',
+                description: 'Với cùng khoảng ngày, đối chiếu doanh số và công nợ của nhóm xem toàn bộ với số tổng trước khi bật. Kiểm tra một tài khoản giới hạn chỉ thấy đơn đã giao cho mình và tệp sổ công nợ có cùng số dư như màn hình.',
+            },
+        ],
+    },
+    {
         id: "ADM-002",
         type: "howto",
         status: "approved",
