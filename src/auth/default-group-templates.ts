@@ -22,7 +22,7 @@ export interface DefaultGroupTemplate {
  * - Kho: INVENTORY
  * - Mua hàng: PURCHASE + xem PRODUCT
  * - Sản xuất: PRODUCTION + xem PRODUCT/INVENTORY
- * - Kế toán: FINANCE + xem SALES/PURCHASE
+ * - Kế toán: FINANCE + xem SALES/PURCHASE + xem/sửa COST_FORMULA
  * - Nhân sự: HR
  * - Mọi nhóm: DASHBOARD (can_view: true)
  * - Không ai ngoài Quản trị có USERS/SYSTEM.
@@ -84,6 +84,8 @@ export const DEFAULT_GROUP_TEMPLATES: DefaultGroupTemplate[] = [
       { module_code: 'FINANCE', can_view: true, can_create: true, can_update: true, can_delete: true, view_cost_price: true },
       { module_code: 'SALES', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: true },
       { module_code: 'PURCHASE', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: true },
+      // Quyết định 12/12/2026: Kế toán xem/sửa công thức giá vốn
+      { module_code: 'COST_FORMULA', can_view: true, can_create: false, can_update: true, can_delete: false, view_cost_price: false },
     ],
   },
   {
