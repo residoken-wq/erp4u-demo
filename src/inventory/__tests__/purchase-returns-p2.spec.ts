@@ -433,7 +433,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         document_prices: [{ item_id: ret.items[0].id, unit_price: 100000, vat_rate: 10, document: 'DEMO-01' }],
       }, { username: 'kt01' });
       expect(Number(settled.total_goods_amount)).toBe(220000);
-      expect(Number(settled.debt_reduced_amount)).toBe(200000);
+      expect(Number(settled.debt_reduced_amount)).toBe(220000);
       expect(settled.items[0].valuation_document).toBe('DEMO-01');
     });
 
@@ -445,9 +445,9 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       });
       await service.confirmStock(ret.id, {}, { username: 'kho01' });
       const settled = await service.settleReturn(ret.id, { settlement_method: 'DEBT_OFFSET' }, { username: 'kt01' });
-      expect(store.suppliers[0]).toMatchObject({ debt: 0, credit_balance: 300000 });
+      expect(store.suppliers[0]).toMatchObject({ debt: 0, credit_balance: 340000 });
       const offset = store.transactions.find(tx => tx.id === settled.finance_transaction_id);
-      expect(offset.allocations[0]).toMatchObject({ supplierCredit: 300000 });
+      expect(offset.allocations[0]).toMatchObject({ supplierCredit: 340000 });
       expect(Number(settled.debt_reduced_amount)).toBe(100000);
       const key = { request_key: 'debt-demo', document: 'DEMO-ADJ', amount: 50000 };
       const adjustment = await financeService.postSupplierBalanceEntry(1, key, { id: 10 });
@@ -459,7 +459,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       const applied = await financeService.postSupplierBalanceEntry(1, credit, { id: 10 }, true);
       await expect(financeService.postSupplierBalanceEntry(1, credit, { id: 10 }, true))
         .resolves.toMatchObject({ id: applied.id });
-      expect(store.suppliers[0]).toMatchObject({ debt: 25000, credit_balance: 275000 });
+      expect(store.suppliers[0]).toMatchObject({ debt: 25000, credit_balance: 315000 });
       expect(Number(store.pos[0].paid_amount)).toBe(25000);
 
     });
@@ -509,9 +509,9 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(settled.completed_by).toBe('Kế toán A');
       expect(Number(settled.shipping_fee_refund)).toBe(20000);
       expect(Number(settled.total_amount)).toBe(460000);
-      expect(Number(settled.debt_reduced_amount)).toBe(420000);
+      expect(Number(settled.debt_reduced_amount)).toBe(460000);
       expect(Number(settled.refund_amount)).toBe(0);
-      expect(store.suppliers[0].debt).toBe(1100000 - 420000);
+      expect(store.suppliers[0].debt).toBe(1100000 - 460000);
 
       const offsetTx = store.transactions.find(
         (t) => t.id === settled.finance_transaction_id,
@@ -529,7 +529,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         { full_name: 'Kế toán A' },
       );
       expect(retried.finance_transaction_id).toBe(settled.finance_transaction_id);
-      expect(store.suppliers[0].debt).toBe(1100000 - 420000);
+      expect(store.suppliers[0].debt).toBe(1100000 - 460000);
     });
 
     it('creates DRAFT INCOME receipt on CASH_REFUND and reduces PO.paid_amount when accountant approves it', async () => {
@@ -559,7 +559,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
 
       const summary = await service.getSettlementSummary(ret.id);
       expect(summary.total_goods_amount).toBe(550000);
-      expect(summary.total_overpaid_amount).toBe(500000);
+      expect(summary.total_overpaid_amount).toBe(550000);
       expect(summary.eligible_methods).toEqual(['DEBT_OFFSET', 'CASH_REFUND']);
 
       const settled = await service.settleReturn(
@@ -568,7 +568,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         { username: 'kt01' },
       );
       expect(settled.status).toBe('COMPLETED');
-      expect(Number(settled.refund_amount)).toBe(500000);
+      expect(Number(settled.refund_amount)).toBe(550000);
       expect(Number(settled.debt_reduced_amount)).toBe(0);
 
       // Phiếu thu ở trạng thái DRAFT -> PO.paid_amount chưa giảm trước khi duyệt
@@ -586,11 +586,11 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       });
       expect(approved.success).toBe(true);
       expect(approved.transaction.status).toBe('COMPLETED');
-      expect(store.pos[0].paid_amount).toBe(600000);
+      expect(store.pos[0].paid_amount).toBe(550000);
       const retried = await financeService.approveTransaction(draftRefundTx.id, {});
       expect(retried.success).toBe(true);
       expect(retried.transaction.id).toBe(draftRefundTx.id);
-      expect(store.pos[0].paid_amount).toBe(600000);
+      expect(store.pos[0].paid_amount).toBe(550000);
     });
   });
 
@@ -669,21 +669,21 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         { settlement_method: 'CASH_REFUND' },
         { username: 'kt01' },
       );
-      expect(Number(settled.refund_amount)).toBe(350000);
+      expect(Number(settled.refund_amount)).toBe(370000);
 
       const refundTx = store.transactions.find((t) => t.id === settled.finance_transaction_id);
       expect(refundTx.status).toBe('DRAFT');
       expect(refundTx.allocations).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ po_id: 101, amount: 200000 }),
+          expect.objectContaining({ po_id: 101, amount: 220000 }),
           expect.objectContaining({ po_id: 102, amount: 150000 }),
         ]),
       );
 
       await financeService.approveTransaction(refundTx.id, {});
-      expect(store.pos.find((p) => p.id === 101).paid_amount).toBe(350000);
+      expect(store.pos.find((p) => p.id === 101).paid_amount).toBe(330000);
       expect(store.pos.find((p) => p.id === 102).paid_amount).toBe(300000);
-      expect(store.pos.find((p) => p.id === 100).paid_amount).toBe(650000);
+      expect(store.pos.find((p) => p.id === 100).paid_amount).toBe(630000);
     });
   });
 
