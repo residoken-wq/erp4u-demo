@@ -42,3 +42,20 @@ export class DemoModeService {
         return DEMO_USERNAMES.includes(username.toLowerCase().trim());
     }
 }
+
+/**
+ * Returns true when running in production with DEMO_MODE disabled.
+ * Used to forbid silent mock fallbacks when external integrations are unconfigured.
+ */
+export function isProductionWithoutDemo(
+    demoModeService?: Pick<DemoModeService, 'isDemoMode'>,
+): boolean {
+    if (process.env.NODE_ENV !== 'production') {
+        return false;
+    }
+    const isDemo =
+        typeof demoModeService?.isDemoMode === 'function'
+            ? demoModeService.isDemoMode()
+            : process.env.DEMO_MODE === 'true';
+    return !isDemo;
+}

@@ -13,6 +13,7 @@ import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnList
 import { aggregateSupplierReturnMetrics } from '../utils/purchaseReturnHelper';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
+import { createPaymentRequestId, resolveStableRequestId } from '../utils/paymentRequestId.ts';
 
 const { RangePicker } = DatePicker;
 const { Text, Title } = Typography;
@@ -366,11 +367,13 @@ const SuppliersPage: React.FC = () => {
     const [vatCode, setVatCode] = useState('');
     const [vatUrl, setVatUrl] = useState('');
     const [allocations, setAllocations] = useState<Record<number, number>>({});
+    const [bulkPaymentRequestId, setBulkPaymentRequestId] = useState('');
 
     const openDebtModal = async (supplier: any) => {
         if (!canViewPO || !canPay) return;
         setCurrentSupplier(supplier);
         setCashAccountId(prev => prev ?? pickDefaultCashAccountId(cashAccounts));
+        setBulkPaymentRequestId(createPaymentRequestId(`bulk-po-${supplier?.id ?? 'sup'}`));
         setIsDebtModalOpen(true);
         // Fetch Unpaid POs
         try {
@@ -429,12 +432,17 @@ const SuppliersPage: React.FC = () => {
     const totalAllocated = allocationData.reduce((sum, a) => sum + a.amount, 0);
 
     const handleBulkPayment = async () => {
-        if (!canViewPO || !canPay) return;
+        if (!canViewPO || !canPay || submittingPayment) return;
         if (allocationData.length === 0) return message.warning('Vui lòng nhập số tiền phân bổ lớn hơn 0 cho ít nhất 1 PO');
         if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
         if (!start('payment')) return;
-        try {
 
+        const requestId = resolveStableRequestId(bulkPaymentRequestId, `bulk-po-${currentSupplier?.id ?? 'sup'}`);
+        if (requestId !== bulkPaymentRequestId) {
+            setBulkPaymentRequestId(requestId);
+        }
+
+        try {
             await api.post('/finance/payment/bulk-po', {
                 poCode: selectedDebtPOs.map((p: any) => p.id), // Send IDs array as fallback
                 amount: totalAllocated,
@@ -446,12 +454,14 @@ const SuppliersPage: React.FC = () => {
                 supplier_id: currentSupplier.id, // <--- IMPORTANT: Link Transaction to Supplier
                 allocations: allocationData,
                 cash_account_id: cashAccountId,
+                client_request_id: requestId,
             });
             message.success('Thanh toán thành công');
+            setBulkPaymentRequestId(createPaymentRequestId(`bulk-po-${currentSupplier?.id ?? 'sup'}`));
             setIsDebtModalOpen(false);
             fetchData(); // Reload main list
-        } catch (e) {
-            message.error('Lỗi thanh toán');
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi thanh toán');
         } finally {
             finish('payment');
         }

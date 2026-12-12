@@ -368,7 +368,7 @@ describe('Negative Stock Policy (ALLOW_NEGATIVE_STOCK) & Positive Quantity Guard
       for (const badQty of [0, -2, 'abc', null]) {
         await expect(
           controller.transfer(
-            { itemType: 'PRODUCT', itemId: 10, quantity: badQty, fromWh: 'KHO_TP', toWh: 'KHO_BTP' },
+            { itemType: 'PRODUCT', itemId: 10, quantity: badQty as number, fromWh: 'KHO_TP', toWh: 'KHO_BTP' },
             { user: { username: 'tester' } },
           ),
         ).rejects.toThrow(BadRequestException);

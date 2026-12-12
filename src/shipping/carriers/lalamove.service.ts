@@ -8,7 +8,7 @@ import * as crypto from 'crypto';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { DemoModeService } from '../../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
 
@@ -251,6 +251,18 @@ export const normalizeLalamoveServiceType = (serviceType?: string): string => {
     return s || 'VAN';
 };
 
+/**
+ * Giữ nguyên quy tắc cũ: giá trị LALAMOVE_SANDBOX đã lưu (kể cả rỗng) được ưu tiên;
+ * nếu chưa lưu thì chỉ key `pk_prod_` mới chạy môi trường thật, còn lại mặc định sandbox
+ * (an toàn: không đặt cuốc thật khi chưa cấu hình rõ).
+ */
+function resolveLalamoveSandbox(apiKey: string, storedSandbox?: string): boolean {
+    if (storedSandbox !== undefined) {
+        return String(storedSandbox).toLowerCase() === 'true';
+    }
+    return !apiKey.startsWith('pk_prod_');
+}
+
 @Injectable()
 export class LalamoveService {
     private readonly logger = new Logger(LalamoveService.name);
@@ -293,14 +305,10 @@ export class LalamoveService {
         const apiKey = (configMap.get('LALAMOVE_API_KEY') || readLegacyEnv('LALAMOVE_API_KEY') || '').trim();
         const apiSecret = (configMap.get('LALAMOVE_API_SECRET') || readLegacyEnv('LALAMOVE_API_SECRET') || '').trim();
 
-        const envSandbox = (readLegacyEnv('LALAMOVE_SANDBOX') || '').toLowerCase() === 'true' || 
-                           (readLegacyEnv('LALAMOVE_ENVIRONMENT') || '').toUpperCase() === 'SANDBOX';
-        
-        // Tự động suy đoán môi trường dựa trên tiền tố API Key nếu chưa từng được lưu trong DB
-        const defaultSandbox = apiKey.startsWith('pk_prod_') ? false : (envSandbox || true);
-        const isSandbox = configMap.has('LALAMOVE_SANDBOX')
-            ? (configMap.get('LALAMOVE_SANDBOX') || '').toLowerCase() === 'true'
-            : defaultSandbox;
+        const isSandbox = resolveLalamoveSandbox(
+            apiKey,
+            configMap.has('LALAMOVE_SANDBOX') ? (configMap.get('LALAMOVE_SANDBOX') ?? '') : undefined,
+        );
 
         const defaultUrl = isSandbox 
             ? 'https://rest.sandbox.lalamove.com' 
@@ -349,16 +357,7 @@ export class LalamoveService {
         ]);
         const apiKey = (cfg['LALAMOVE_API_KEY'] || '').trim();
         const apiSecret = (cfg['LALAMOVE_API_SECRET'] || '').trim();
-        const envSandbox =
-            (cfg['LALAMOVE_SANDBOX'] || '').toLowerCase() === 'true' ||
-            (cfg['LALAMOVE_ENVIRONMENT'] || '').toUpperCase() === 'SANDBOX';
-        const defaultSandbox = apiKey.startsWith('pk_prod_')
-            ? false
-            : envSandbox || true;
-        const isSandbox =
-            cfg['LALAMOVE_SANDBOX'] !== undefined
-                ? cfg['LALAMOVE_SANDBOX'].toLowerCase() === 'true'
-                : defaultSandbox;
+        const isSandbox = resolveLalamoveSandbox(apiKey, cfg['LALAMOVE_SANDBOX']);
         const defaultUrl = isSandbox
             ? 'https://rest.sandbox.lalamove.com'
             : 'https://rest.lalamove.com';
@@ -602,44 +601,46 @@ export class LalamoveService {
         const clean = address.trim();
         const lower = clean.toLowerCase();
 
-        // Chuẩn bị danh sách query phân cấp từ chi tiết đến bao quát
-        // VD: "384D khu phố 3, phường 8, Vĩnh Long"
-        // 1: "384D khu phố 3, phường 8, Vĩnh Long, Việt Nam"
-        // 2: "phường 8, Vĩnh Long, Việt Nam" (bỏ số nhà/ấp chi tiết)
-        // 3: "phường 8, Vĩnh Long, Việt Nam"
-        // 4: "Vĩnh Long, Việt Nam"
-        const parts = clean.split(',').map(p => p.trim()).filter(Boolean);
-        const candidateQueries: string[] = [];
+        if (!this.demoModeService.guard('Nominatim (geocode)')) {
+            // Chuẩn bị danh sách query phân cấp từ chi tiết đến bao quát
+            // VD: "384D khu phố 3, phường 8, Vĩnh Long"
+            // 1: "384D khu phố 3, phường 8, Vĩnh Long, Việt Nam"
+            // 2: "phường 8, Vĩnh Long, Việt Nam" (bỏ số nhà/ấp chi tiết)
+            // 3: "phường 8, Vĩnh Long, Việt Nam"
+            // 4: "Vĩnh Long, Việt Nam"
+            const parts = clean.split(',').map(p => p.trim()).filter(Boolean);
+            const candidateQueries: string[] = [];
 
-        candidateQueries.push(clean + ', Việt Nam');
-        if (parts.length > 1) {
-            candidateQueries.push(parts.slice(1).join(', ') + ', Việt Nam');
-        }
-        if (parts.length > 2) {
-            candidateQueries.push(parts.slice(parts.length - 2).join(', ') + ', Việt Nam');
-        }
-        if (parts.length > 0) {
-            candidateQueries.push(parts[parts.length - 1] + ', Việt Nam');
-        }
+            candidateQueries.push(clean + ', Việt Nam');
+            if (parts.length > 1) {
+                candidateQueries.push(parts.slice(1).join(', ') + ', Việt Nam');
+            }
+            if (parts.length > 2) {
+                candidateQueries.push(parts.slice(parts.length - 2).join(', ') + ', Việt Nam');
+            }
+            if (parts.length > 0) {
+                candidateQueries.push(parts[parts.length - 1] + ', Việt Nam');
+            }
 
-        for (const queryStr of candidateQueries) {
-            try {
-                const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(queryStr)}&format=json&limit=1`;
-                const res = await axios.get(url, {
-                    headers: { 'User-Agent': 'ERP4UERP-Shipping/1.0' },
-                    timeout: 4000,
-                });
+            for (const queryStr of candidateQueries) {
+                try {
+                    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(queryStr)}&format=json&limit=1`;
+                    const res = await axios.get(url, {
+                        headers: { 'User-Agent': 'ERP4UERP-Shipping/1.0' },
+                        timeout: 4000,
+                    });
 
-                if (res.data && res.data.length > 0) {
-                    const item = res.data[0];
-                    this.logger.log(`Geocoding successful for query "${queryStr}": lat=${item.lat}, lng=${item.lon}`);
-                    return {
-                        lat: String(Number(item.lat).toFixed(7)),
-                        lng: String(Number(item.lon).toFixed(7)),
-                    };
+                    if (res.data && res.data.length > 0) {
+                        const item = res.data[0];
+                        this.logger.log('Lalamove geocoding: Nominatim match');
+                        return {
+                            lat: String(Number(item.lat).toFixed(7)),
+                            lng: String(Number(item.lon).toFixed(7)),
+                        };
+                    }
+                } catch {
+                    this.logger.warn('Lalamove geocoding: Nominatim query failed');
                 }
-            } catch (e: any) {
-                this.logger.warn(`Nominatim query failed for "${queryStr}": ${e.message}`);
             }
         }
 
@@ -649,7 +650,7 @@ export class LalamoveService {
         for (const provKey of provinceKeys) {
             if (lower.includes(provKey)) {
                 const coord = VIETNAM_PROVINCE_COORDINATES[provKey];
-                this.logger.log(`Geocoding matched province fallback "${provKey}" for address "${clean}": lat=${coord.lat}, lng=${coord.lng}`);
+                this.logger.log('Lalamove geocoding: province fallback match');
                 return coord;
             }
         }
@@ -767,6 +768,13 @@ export class LalamoveService {
         }
 
         const config = await this.getConfig();
+        const isDemoGuarded = this.demoModeService.guard(
+            'Lalamove',
+            delivery.code || String(delivery.id),
+        );
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
 
         // 1. Chuẩn bị tọa độ điểm lấy (Kho ERP4U)
         const pickLat = options.senderLat ? String(options.senderLat) : String(config.defaultPickLat);
@@ -798,7 +806,7 @@ export class LalamoveService {
         const serviceType = options.serviceType || 'VAN_500KG';
 
         // 3. Nếu Demo Mode hoặc chưa cấu hình Key -> Tạo đơn mô phỏng
-        if (this.demoModeService.guard('Lalamove', delivery.code || String(delivery.id)) || !config.apiKey || !config.apiSecret) {
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret) {
             return this.createMockOrder(delivery, serviceType, pickAddress, dropAddress, senderPhone, recipientPhone);
         }
 
@@ -1059,7 +1067,11 @@ export class LalamoveService {
         const config = await this.getConfig();
         const orderId = delivery.tracking_code;
 
-        if (this.demoModeService.guard('Lalamove (priority-fee)', orderId) || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        const isDemoGuarded = this.demoModeService.guard('Lalamove (priority-fee)', orderId);
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             return { success: true, message: `[Demo] Đã thêm ${priorityFee.toLocaleString()}đ phí ưu tiên cho tài xế.` };
         }
 
@@ -1093,7 +1105,11 @@ export class LalamoveService {
         const config = await this.getConfig();
         const orderId = delivery.tracking_code;
 
-        if (this.demoModeService.guard('Lalamove (cancel)', orderId) || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        const isDemoGuarded = this.demoModeService.guard('Lalamove (cancel)', orderId);
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             delivery.shipping_status_text = 'CANCELED';
             if (delivery.shipping_metadata?.lalamove) {
                 delivery.shipping_metadata.lalamove.status = 'CANCELED';
@@ -1330,10 +1346,15 @@ export class LalamoveService {
      * Xử lý Webhook nhận callback sự kiện từ Lalamove
      */
     async handleWebhook(body: any) {
-        this.logger.log(`Received Lalamove Webhook: ${JSON.stringify(body)}`);
-
         const orderData = body?.data?.order || body?.data;
         const event = body?.eventType || body?.event || body?.data?.event;
+        const orderRef = orderData?.orderId;
+        const status = orderData?.status;
+        this.logger.log(`Lalamove webhook: ${JSON.stringify({
+            event: typeof event === 'string' ? event : 'unknown',
+            status: typeof status === 'string' ? status : 'unknown',
+            orderId: typeof orderRef === 'string' || typeof orderRef === 'number' ? orderRef : 'unknown',
+        })}`);
 
         if (!orderData || !orderData.orderId) {
             return { success: true, message: 'Ignored: No orderId found' };
@@ -1381,7 +1402,7 @@ export class LalamoveService {
         // Tự động chuyển trạng thái phiếu xuất kho
         if (orderData.status === 'COMPLETED') {
             // Nếu chưa có cước phí đầy đủ từ webhook, chủ động truy vấn getOrderDetails để chốt cước chính xác
-            if (!finalFee || finalFee <= 0) {
+            if ((!finalFee || finalFee <= 0) && !this.demoModeService.guard('Lalamove (webhook lookup)', orderId)) {
                 try {
                     const fullOrder = await this.getOrderDetails(orderId);
                     const fetchedFee = Number(fullOrder?.priceBreakdown?.total);

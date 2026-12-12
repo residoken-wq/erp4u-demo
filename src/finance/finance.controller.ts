@@ -7,6 +7,7 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService } from '../sales/sales-return.service';
+import { extractClientRequestId } from '../common/utils/client-request-id.util';
 import { HandleSalesReturnVatDto, SettleSalesReturnDto } from '../sales/dto/sales-return.dto';
 
 @Controller('finance')
@@ -105,7 +106,10 @@ export class FinanceController {
 
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
-  @Post('payment') createPayment(@Body() b: any) { return this.s.createPayment(b); }
+  @Post('payment')
+  createPayment(@Body() b: any, @Req() req?: any) {
+    return this.s.createPayment(b, extractClientRequestId(b, req));
+  }
 
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
@@ -124,16 +128,16 @@ export class FinanceController {
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
   @Post('payment/po')
-  createPOPayment(@Body() b: any) {
+  createPOPayment(@Body() b: any, @Req() req?: any) {
     // b includes: amount, poCode, note, date, vatCode, vatUrl
-    return this.s.createPOPayment(b);
+    return this.s.createPOPayment(b, extractClientRequestId(b, req));
   }
 
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
   @Post('payment/bulk-po')
-  createBulkPOPayment(@Body() b: any) {
-    return this.s.createBulkPoPayment(b);
+  createBulkPOPayment(@Body() b: any, @Req() req?: any) {
+    return this.s.createBulkPoPayment(b, extractClientRequestId(b, req));
   }
 
   // --- FIX DATA ENDPOINT ---

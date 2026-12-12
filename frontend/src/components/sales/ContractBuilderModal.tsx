@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import api from '../../utils/api';
 import { numberToWords } from '../../utils/numberToWords';
+import { resolveOrderDisplayTotals } from '../../utils/orderMoneyDisplay';
 
 const formatImgUrl = (url?: string) => {
     if (!url) return '';
@@ -199,22 +200,15 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
     // Format auto values when toggle changes or when variables loaded
     useEffect(() => {
         if (autoFillValues && orderVars.length > 0) {
-            let subtotal = 0;
-            initialData.items?.forEach((item: any) => {
-                 subtotal += Number(item.quantity || 0) * Number(item.unit_price || 0);
-            });
-            const discountValue = Number(initialData.discount_amount || 0) || (subtotal * Number(initialData.discount_rate || 0) / 100);
-            const subtotalAfterDiscount = subtotal - discountValue;
-            const vat = (subtotalAfterDiscount * Number(initialData.vat_rate || 0)) / 100;
-            const total = subtotalAfterDiscount + vat + Number(initialData.shipping_fee || 0);
-            
+            const totals = resolveOrderDisplayTotals(initialData);
+
             const updates: any = {};
             orderVars.forEach(v => {
                 const vl = v.toLowerCase();
-                if (vl.includes('subtotal') || vl.includes('sub_total') || vl.includes('tien_hang')) updates[v] = subtotal.toLocaleString('vi-VN');
-                else if (vl.includes('vat') || vl.includes('thue')) updates[v] = vat.toLocaleString('vi-VN');
-                else if (vl.includes('word') || vl.includes('bang_chu') || vl.includes('chu')) updates[v] = numberToWords(total);
-                else if (vl.includes('total') || vl.includes('tong_cong')) updates[v] = total.toLocaleString('vi-VN');
+                if (vl.includes('subtotal') || vl.includes('sub_total') || vl.includes('tien_hang')) updates[v] = totals.itemsSubtotal.toLocaleString('vi-VN');
+                else if (vl.includes('vat') || vl.includes('thue')) updates[v] = totals.vatAmount.toLocaleString('vi-VN');
+                else if (vl.includes('word') || vl.includes('bang_chu') || vl.includes('chu')) updates[v] = numberToWords(totals.totalAmount);
+                else if (vl.includes('total') || vl.includes('tong_cong')) updates[v] = totals.totalAmount.toLocaleString('vi-VN');
             });
             if (Object.keys(updates).length > 0) {
                 form.setFieldsValue(updates);
@@ -260,7 +254,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             order_code: initialData.order_code || '...',
             contract_code: `TLG/${dayjs().format('YYYY')}-${initialData.id || ''}`,
             order_date: dayjs(initialData.order_date).format('DD/MM/YYYY'),
-            total_amount_text: (initialData.total_amount || 0).toLocaleString() + ' đ',
+            total_amount_text: resolveOrderDisplayTotals(initialData).totalAmount.toLocaleString() + ' đ',
 
             // Seller info from settings
             ...sellerInfo,
@@ -308,14 +302,8 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
         // Product List
         if (values.include_product_list) {
-            let subtotal = 0;
-            initialData.items?.forEach((item: any) => {
-                 subtotal += Number(item.quantity || 0) * Number(item.unit_price || 0);
-            });
-            const discountValue = Number(initialData.discount_amount || 0) || (subtotal * Number(initialData.discount_rate || 0) / 100);
-            const subtotalAfterDiscount = subtotal - discountValue;
-            const vat = (subtotalAfterDiscount * Number(initialData.vat_rate || 0)) / 100;
-            const shippingFee = Number(initialData.shipping_fee || 0);
+            const totals = resolveOrderDisplayTotals(initialData);
+            const { itemsSubtotal: subtotal, discountAmount: discountValue, vatAmount: vat, shippingFee, totalAmount } = totals;
 
             let tfootHtml = `
                              <tr>
@@ -350,7 +338,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
             tfootHtml += `
                              <tr>
                                 <td colspan="5" style="text-align:right; padding: 8px; font-weight:bold">Tổng cộng:</td>
-                                <td style="text-align:right; padding: 8px; font-weight:bold">${Number(initialData.total_amount || 0).toLocaleString('vi-VN')}</td>
+                                <td style="text-align:right; padding: 8px; font-weight:bold">${totalAmount.toLocaleString('vi-VN')}</td>
                             </tr>
             `;
 
@@ -381,7 +369,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                     </td>
                                     <td style="text-align:center; padding: 8px;">${item.quantity}</td>
                                     <td style="text-align:right; padding: 8px;">${Number(item.unit_price || 0).toLocaleString('vi-VN')}</td>
-                                    <td style="text-align:right; padding: 8px;">${(Number(item.quantity || 0) * Number(item.unit_price || 0)).toLocaleString('vi-VN')}</td>
+                                    <td style="text-align:right; padding: 8px;">${Math.round(Number(item.quantity || 0) * Number(item.unit_price || 0)).toLocaleString('vi-VN')}</td>
                                 </tr>
                             `).join('')}
                         </tbody>
@@ -481,7 +469,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
 
                 order_code: initialData.order_code || '',
                 order_date: dayjs(initialData.order_date).format('DD/MM/YYYY'),
-                total_amount_text: (initialData.total_amount || 0).toLocaleString() + ' đ',
+                total_amount_text: resolveOrderDisplayTotals(initialData).totalAmount.toLocaleString() + ' đ',
                 ...sellerInfo,
                 ...values,
                 sign_date: values.sign_date ? dayjs(values.sign_date).format('DD/MM/YYYY') : '',

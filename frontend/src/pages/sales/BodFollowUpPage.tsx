@@ -11,6 +11,7 @@ import RichTextEditor from '../../components/common/RichTextEditor';
 import useMobile from '../../hooks/useMobile';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
+import { calculateOrderDebt } from '../../utils/orderMoneyDisplay';
 
 dayjs.extend(isBetween);
 
@@ -147,7 +148,7 @@ export default function BodFollowUpPage() {
 
     const totalRevenue = filteredData.reduce((acc, curr) => acc + (Number(curr.total_amount) || 0), 0);
     const totalPaid = filteredData.reduce((acc, curr) => acc + (Number(curr.paid_amount) || 0), 0);
-    const totalDebt = totalRevenue - totalPaid;
+    const totalDebt = filteredData.reduce((acc, curr) => acc + calculateOrderDebt(curr), 0);
 
 
     const checkPermissionForCol = (colKey: FollowUpKey) => {

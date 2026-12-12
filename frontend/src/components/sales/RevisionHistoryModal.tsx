@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Table, Button, Tag } from 'antd';
 import { HistoryOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { calculateRevisionTotals } from '../../utils/moneyDisplayHelpers';
 
 interface Revision {
     id: number;
@@ -87,10 +88,7 @@ const RevisionHistoryModal: React.FC<Props> = ({
                             }
                         ]}
                         summary={() => {
-                            const subtotal = snapItems.reduce((s: number, i: any) => {
-                                const itemTotal = Number(i.subtotal) || Number(i.total_price) || (Number(i.quantity || 0) * Number(i.unit_price || 0));
-                                return s + itemTotal;
-                            }, 0);
+                            const { subtotal, vatAmount } = calculateRevisionTotals(snapshot);
                             return (
                                 <>
                                     <Table.Summary.Row>
@@ -103,11 +101,11 @@ const RevisionHistoryModal: React.FC<Props> = ({
                                             <Table.Summary.Cell index={1} align="right"><span style={{ color: 'green' }}>-{Number(snapshot.discount_amount).toLocaleString()}</span></Table.Summary.Cell>
                                         </Table.Summary.Row>
                                     )}
-                                    {Number(snapshot.vat_rate) > 0 && (
+                                    {(Number(snapshot.vat_rate) > 0 || vatAmount > 0) && (
                                         <Table.Summary.Row>
-                                            <Table.Summary.Cell index={0} colSpan={3} align="right">VAT ({snapshot.vat_rate}%)</Table.Summary.Cell>
+                                            <Table.Summary.Cell index={0} colSpan={3} align="right">VAT ({snapshot.vat_rate || 0}%)</Table.Summary.Cell>
                                             <Table.Summary.Cell index={1} align="right">
-                                                {((Number(snapshot.total_amount) - Number(snapshot.shipping_fee || 0)) - (subtotal - Number(snapshot.discount_amount || 0))).toLocaleString()}
+                                                {vatAmount.toLocaleString()}
                                             </Table.Summary.Cell>
                                         </Table.Summary.Row>
                                     )}

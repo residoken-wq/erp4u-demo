@@ -83,6 +83,41 @@ describe('finance transaction state guards', () => {
         expectNoWrites();
     });
 
+    it.each(['createTransaction', 'createPayment'] as const)('rejects mismatched allocations in %s before saving', async method => {
+        await expect(service[method]({
+            type: 'INCOME',
+            amount: 101,
+            allocations: [{ refCode: 'SO-DELIVERED', amount: 40 }, { refCode: 'SO-COMPLETED', amount: 60 }],
+        })).rejects.toMatchObject({
+            status: 400,
+            message: 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+        });
+        expectNoWrites();
+    });
+
+    it('allows a multi-order receipt when the allocation total matches after rounding to whole đồng', async () => {
+        await expect(service.createTransaction({
+            type: 'INCOME',
+            status: 'DRAFT',
+            amount: 100.49,
+            allocations: [{ refCode: 'SO-DELIVERED', amount: '40.20' }, { refCode: 'SO-COMPLETED', amount: 59.9 }],
+        })).resolves.toMatchObject({ amount: 100.49 });
+        expect(repo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects an amount edit that leaves a draft receipt out of balance', async () => {
+        orders.findOne.mockResolvedValue({ status: 'DELIVERED' });
+        repo.findOne.mockResolvedValue({
+            id: 1, type: 'INCOME', reference_type: 'SALES', status: 'DRAFT', amount: 100,
+            allocations: [{ refCode: 'SO-DELIVERED', amount: 40 }, { refCode: 'SO-COMPLETED', amount: 60 }],
+        });
+        await expect(service.updateTransaction(1, { amount: 101 })).rejects.toMatchObject({
+            status: 400,
+            message: 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+        });
+        expectNoWrites();
+    });
+
     it('allows a new receipt on a completed SO', async () => {
         await expect(service.createPayment({ refCode: 'SO-COMPLETED', amount: 50 })).resolves.toMatchObject({
             status: 'COMPLETED', reference_code: 'SO-COMPLETED',
@@ -154,5 +189,49 @@ describe('finance transaction state guards', () => {
         await expect(service.deleteTransaction(1)).resolves.toEqual({ deleted: true });
         expect(purchasing.updatePayments).toHaveBeenCalledWith([{ id: 10, code: undefined, amount: -5000 }], expect.anything(), undefined);
         expect(repo.delete).toHaveBeenCalledWith(1);
+    });
+
+    it('does not change PO paid_amount when deleting a DRAFT purchase expense', async () => {
+        const po = { id: 10, paid_amount: 5000, status: 'ORDERED' };
+        purchasing.updatePayments.mockImplementation(async (splits: any[]) => {
+            for (const s of splits) {
+                if (s.id === po.id) po.paid_amount += s.amount;
+            }
+        });
+        repo.findOne.mockResolvedValue({
+            id: 2,
+            type: 'EXPENSE',
+            reference_type: 'PURCHASE',
+            status: 'DRAFT',
+            amount: 3000,
+            allocations: [{ po_id: 10, amount: 3000 }],
+        });
+
+        await expect(service.deleteTransaction(2)).resolves.toEqual({ deleted: true });
+        expect(purchasing.updatePayments).not.toHaveBeenCalled();
+        expect(po.paid_amount).toBe(5000);
+        expect(repo.delete).toHaveBeenCalledWith(2);
+    });
+
+    it('subtracts PO paid_amount when deleting a COMPLETED purchase expense', async () => {
+        const po = { id: 10, paid_amount: 5000, status: 'ORDERED' };
+        purchasing.updatePayments.mockImplementation(async (splits: any[]) => {
+            for (const s of splits) {
+                if (s.id === po.id) po.paid_amount += s.amount;
+            }
+        });
+        repo.findOne.mockResolvedValue({
+            id: 3,
+            type: 'EXPENSE',
+            reference_type: 'PURCHASE',
+            status: 'COMPLETED',
+            amount: 3000,
+            allocations: [{ po_id: 10, amount: 3000 }],
+        });
+
+        await expect(service.deleteTransaction(3)).resolves.toEqual({ deleted: true });
+        expect(purchasing.updatePayments).toHaveBeenCalledWith([{ id: 10, code: undefined, amount: -3000 }], expect.anything(), undefined);
+        expect(po.paid_amount).toBe(2000);
+        expect(repo.delete).toHaveBeenCalledWith(3);
     });
 });
