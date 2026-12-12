@@ -113,3 +113,81 @@ export function hasAnyPermission(
 export function canAccessRbacLog(user: UserWithPermissions | null | undefined): boolean {
     return hasPermission(user, 'SYSTEM', 'view');
 }
+
+export const MATERIALS_ACCESS_REQUIREMENTS: ReadonlyArray<PermissionRequirement> = [
+    ['INVENTORY', 'view'],
+    ['PURCHASE', 'view'],
+];
+
+// Matches GET /suppliers (@AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view']))
+export const SUPPLIERS_ACCESS_REQUIREMENTS: ReadonlyArray<PermissionRequirement> = [
+    ['INVENTORY', 'view'],
+    ['PURCHASE', 'view'],
+];
+
+export const DELIVERIES_ACCESS_REQUIREMENTS: ReadonlyArray<PermissionRequirement> = [
+    ['INVENTORY', 'view'],
+    ['SALES', 'view'],
+];
+
+const OTHER_INVENTORY_MENU_PATHS = [
+    '/manufacturers',
+    '/inventory',
+    '/inventory/warehouses',
+    '/inventory/opening-stock',
+    '/inventory/stocktake',
+    '/inventory/samples',
+] as const;
+
+export interface InventoryMenuAccess {
+    materials: boolean;
+    suppliers: boolean;
+    deliveries: boolean;
+    otherInventoryItems: boolean;
+    showSection: boolean;
+}
+
+/**
+ * Checks if a user can access /materials (INVENTORY:view || PURCHASE:view).
+ */
+export function canAccessMaterials(user: UserWithPermissions | null | undefined): boolean {
+    return hasAnyPermission(user, MATERIALS_ACCESS_REQUIREMENTS);
+}
+
+/**
+ * Checks if a user can access /suppliers (INVENTORY:view || PURCHASE:view).
+ */
+export function canAccessSuppliers(user: UserWithPermissions | null | undefined): boolean {
+    return hasAnyPermission(user, SUPPLIERS_ACCESS_REQUIREMENTS);
+}
+
+/**
+ * Checks if a user can access /inventory/deliveries (INVENTORY:view || SALES:view).
+ */
+export function canAccessDeliveries(user: UserWithPermissions | null | undefined): boolean {
+    return hasAnyPermission(user, DELIVERIES_ACCESS_REQUIREMENTS);
+}
+
+/**
+ * Computes visibility of the "Kho hàng & NCC" menu branch and its children.
+ * Shows the parent section whenever at least one permitted child route is enabled.
+ */
+export function getInventoryMenuAccess(
+    user: UserWithPermissions | null | undefined,
+    isRouteEnabled: (path: string) => boolean = () => true
+): InventoryMenuAccess {
+    const hasInventoryView = hasPermission(user, 'INVENTORY', 'view');
+    const materials = canAccessMaterials(user) && isRouteEnabled('/materials');
+    const suppliers = canAccessSuppliers(user) && isRouteEnabled('/suppliers');
+    const deliveries = canAccessDeliveries(user) && isRouteEnabled('/inventory/deliveries');
+    const otherInventoryItems =
+        hasInventoryView && OTHER_INVENTORY_MENU_PATHS.some((path) => isRouteEnabled(path));
+
+    return {
+        materials,
+        suppliers,
+        deliveries,
+        otherInventoryItems,
+        showSection: materials || suppliers || deliveries || otherInventoryItems,
+    };
+}
