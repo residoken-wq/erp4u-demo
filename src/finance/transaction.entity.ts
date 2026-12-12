@@ -97,4 +97,12 @@ export class Transaction {
 
   @Column({ type: 'date', nullable: true })
   business_date: string | null;
+
+  @ManyToOne('PosShift', { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'pos_shift_id', foreignKeyConstraintName: 'FK_transactions_pos_shift' })
+  pos_shift: any;
+
+  @Index('IDX_transactions_pos_shift_id')
+  @Column({ type: 'int', nullable: true })
+  pos_shift_id: number | null;
 }

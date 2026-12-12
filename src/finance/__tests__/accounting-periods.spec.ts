@@ -323,7 +323,7 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
     periodRepo.manager = { transaction: jest.fn(async (cb: any) => cb(manager)) };
 
     const systemService: any = {
-      getValue: jest.fn(async () => '2'),
+      getValue: jest.fn(async (key?: string) => (key === 'POS_SHIFT_REQUIRED' ? 'false' : '2')),
       setValue: jest.fn(),
       logAction: jest.fn(),
     };

@@ -5,6 +5,7 @@ import { Customer } from '../customers/customer.entity';
 import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { SalesComment } from './sales-comment.entity';
 import { User } from '../users/entities/user.entity';
+import { PosShift } from './pos-shifts/pos-shift.entity';
 
 export enum SalesOrderStatus {
   QUOTATION = 'QUOTATION',
@@ -187,4 +188,12 @@ export class SalesOrder {
 
   @Column('text', { nullable: true })
   confirmed_by_name: string | null;
+
+  @ManyToOne(() => PosShift, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'pos_shift_id', foreignKeyConstraintName: 'FK_sales_orders_pos_shift' })
+  pos_shift: PosShift | null;
+
+  @Index('IDX_sales_orders_pos_shift_id')
+  @Column({ type: 'int', nullable: true })
+  pos_shift_id: number | null;
 }

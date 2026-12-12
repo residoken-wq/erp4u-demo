@@ -1,4 +1,16 @@
 import dayjs from 'dayjs';
+import { classifyListError, getListErrorResponse } from './fetchFallback.ts';
+
+export function classifyProductionListError(error: unknown): {
+  data: [];
+  lockedMessage: string | null;
+} {
+  if (getListErrorResponse(error)?.status !== 402) {
+    return { data: [], lockedMessage: null };
+  }
+  const { data, unavailableMessage } = classifyListError(error);
+  return { data, lockedMessage: unavailableMessage };
+}
 
 export const PRODUCTION_ORDER_STATUS_META: Record<
   string,

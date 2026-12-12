@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Card, Modal, Form, Input, InputNumber, DatePicker, Tabs, Button, message, Drawer, Space, Typography, Tag, Divider, Row, Col, Table, Statistic, Descriptions, Tooltip } from 'antd';
+import { Alert, Card, Modal, Form, Input, InputNumber, DatePicker, Tabs, Button, message, Drawer, Space, Typography, Tag, Divider, Row, Col, Table, Statistic, Descriptions, Tooltip } from 'antd';
 import { ReloadOutlined, PlusOutlined, SettingOutlined, CalculatorOutlined, ShoppingCartOutlined, FileTextOutlined, DeleteOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
+import { classifyProductionListError } from '../utils/productionOrderHelpers';
 
 // Components
 import ControlTowerKPI from '../components/planning/ControlTowerKPI';
@@ -33,6 +34,7 @@ const PlanningPage: React.FC = () => {
     const [pendingOrders, setPendingOrders] = useState<any[]>([]);
     const [pfos, setPfos] = useState<any[]>([]);
     const [productionOrders, setProductionOrders] = useState<any[]>([]);
+    const [productionOrdersLockedMessage, setProductionOrdersLockedMessage] = useState<string | null>(null);
     const [products, setProducts] = useState<any[]>([]);
     const [stats, setStats] = useState<any>({});
     const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -72,7 +74,9 @@ const PlanningPage: React.FC = () => {
                 api.get('/planning/pfo/suggestions').catch(() => ({ data: [] })),
                 api.get('/planning').catch(() => ({ data: [] })),
                 api.get('/lookups/suppliers').catch(() => ({ data: [] })),
-                api.get('/production/orders').catch(() => ({ data: [] })),
+                api.get('/production/orders')
+                    .then(({ data }) => ({ data, lockedMessage: null }))
+                    .catch(classifyProductionListError),
                 api.get('/lookups/products').catch(() => ({ data: [] })),
             ]);
             setPendingOrders(Array.isArray(resSuggest.data) ? resSuggest.data : []);
@@ -81,6 +85,7 @@ const PlanningPage: React.FC = () => {
             setPfos(loadedPfos);
             setSuppliers(Array.isArray(resSuppliers.data) ? resSuppliers.data : []);
             setProductionOrders(Array.isArray(resProdOrders.data) ? resProdOrders.data : []);
+            setProductionOrdersLockedMessage(resProdOrders.lockedMessage);
             setProducts(Array.isArray(resProducts.data) ? resProducts.data : []);
             
             // Calculate real stats
@@ -368,8 +373,10 @@ const PlanningPage: React.FC = () => {
                     },
                     {
                         key: 'PRODUCTION_ORDERS',
-                        label: `Lệnh sản xuất (${productionOrders.length})`,
-                        children: (
+                        label: productionOrdersLockedMessage ? 'Lệnh sản xuất' : `Lệnh sản xuất (${productionOrders.length})`,
+                        children: productionOrdersLockedMessage ? (
+                            <Alert type="warning" showIcon message={productionOrdersLockedMessage} />
+                        ) : (
                             <ProductionOrdersTab
                                 orders={productionOrders}
                                 products={products}

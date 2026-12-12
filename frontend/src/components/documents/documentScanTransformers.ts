@@ -9,6 +9,8 @@
  * 5. Tuyệt đối không render HTML thô từ extracted / warnings.
  */
 
+import { getAiErrorMessage } from '../../utils/aiErrorMessages.ts';
+
 export type FieldConfidenceLevel = 'high' | 'medium' | 'low' | 'missing';
 
 export interface MarkedFieldInfo {
@@ -559,7 +561,7 @@ export function validateScanFile(file: File): { valid: boolean; error?: string; 
 /**
  * Ánh xạ mã lỗi API sang thông báo tiếng Việt chuẩn
  */
-export function mapScanErrorCode(errorCode?: string | null, fallbackMessage?: string): string {
+export function mapScanErrorCode(errorCode?: string | null, fallbackMessage?: string, packageName?: string): string {
   switch (errorCode) {
     case 'UNSUPPORTED_FILE':
       return 'Định dạng file không được hỗ trợ (chỉ nhận ảnh JPEG/PNG/WebP/HEIC, PDF hoặc XML)';
@@ -567,10 +569,6 @@ export function mapScanErrorCode(errorCode?: string | null, fallbackMessage?: st
       return 'Kích thước file vượt quá giới hạn 10 MB';
     case 'TOO_MANY_PAGES':
       return 'File PDF vượt quá giới hạn tối đa 5 trang';
-    case 'INSUFFICIENT_OCR_QUOTA':
-      return 'Đã hết hạn mức đọc chứng từ (OCR) của gói AI trong tháng';
-    case 'PACKAGE_NOT_ENABLED':
-      return 'Gói tính năng AI chưa được kích hoạt';
     case 'OCR_DISABLED':
       return 'Tính năng đọc ảnh/PDF bằng AI (OCR) đã bị tắt bởi quản trị viên. Bạn vẫn có thể tải file hoá đơn điện tử XML hoặc liên hệ quản trị viên bật OCR trong Cài đặt AI.';
     case 'FORBIDDEN':
@@ -580,7 +578,7 @@ export function mapScanErrorCode(errorCode?: string | null, fallbackMessage?: st
     case 'RATE_LIMITED':
       return 'Vượt quá giới hạn 30 lần đọc/giờ. Vui lòng thử lại sau';
     default:
-      return fallbackMessage || 'Lỗi khi đọc chứng từ';
+      return getAiErrorMessage(errorCode, fallbackMessage || 'Lỗi khi đọc chứng từ', packageName);
   }
 }
 

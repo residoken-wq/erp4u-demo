@@ -1,7 +1,9 @@
+import usePendingActions from '../hooks/usePendingActions';
 import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, BankOutlined, DollarOutlined, AppstoreOutlined, CalendarOutlined, StarFilled, StarOutlined, ShopOutlined, LinkOutlined, ReloadOutlined, HistoryOutlined, MoreOutlined, FilterOutlined, EnvironmentOutlined, PhoneOutlined, MailOutlined, FileTextOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { classifyListError } from '../utils/fetchFallback';
 import OrderReferenceLookup from '../components/common/OrderReferenceLookup';
 import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
@@ -18,6 +20,8 @@ const { Text, Title } = Typography;
 const supplierModules = ['INVENTORY', 'PURCHASE'];
 
 const SuppliersPage: React.FC = () => {
+    const { pending, start, finish } = usePendingActions<'payment'>();
+    const submittingPayment = pending.has('payment');
     const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
     const [data, setData] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -37,6 +41,7 @@ const SuppliersPage: React.FC = () => {
     const canPay = usePermission('FINANCE', 'create');
     const [allPurchaseReturns, setAllPurchaseReturns] = useState<any[]>([]);
     const [draftRefundTxIds, setDraftRefundTxIds] = useState<Set<number>>(new Set());
+    const [refundUnavailableMessage, setRefundUnavailableMessage] = useState<string | null>(null);
     const [poError, setPOError] = useState('');
     const [currentSupplier, setCurrentSupplier] = useState<any>(null);
     const [priceList, setPriceList] = useState<any[]>([]);
@@ -62,8 +67,10 @@ const SuppliersPage: React.FC = () => {
                     ? api.get('/inventory/purchase-returns').catch(() => ({ data: [] }))
                     : Promise.resolve({ data: [] }),
                 canViewFinance
-                    ? api.get('/finance/transactions?type=INCOME&status=DRAFT').catch(() => ({ data: [] }))
-                    : Promise.resolve({ data: [] }),
+                    ? api.get('/finance/transactions?type=INCOME&status=DRAFT')
+                        .then(({ data }) => ({ data, unavailableMessage: null }))
+                        .catch(classifyListError)
+                    : Promise.resolve({ data: [], unavailableMessage: null }),
             ]);
             setData(Array.isArray(supRes.data) ? supRes.data : []);
             setAllPurchaseReturns(Array.isArray(retRes.data) ? retRes.data : []);
@@ -73,6 +80,7 @@ const SuppliersPage: React.FC = () => {
                     .map((t: any) => Number(t.id)),
             );
             setDraftRefundTxIds(draftIds);
+            setRefundUnavailableMessage(txRes.unavailableMessage);
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
         setLoading(false);
     };
@@ -246,22 +254,26 @@ const SuppliersPage: React.FC = () => {
             width: 210,
             render: (_: any, r: any) => {
                 const m = supplierReturnMetrics[r.id];
-                if (!m || (m.debtReducedAmount <= 0 && m.pendingRefundAmount <= 0 && m.awaitingSettlementCount <= 0)) {
+                if (!refundUnavailableMessage && (!m || (m.debtReducedAmount <= 0 && m.pendingRefundAmount <= 0 && m.awaitingSettlementCount <= 0))) {
                     return <span style={{ color: '#bfbfbf', fontSize: 12 }}>—</span>;
                 }
                 return (
                     <Space direction="vertical" size={2}>
-                        {m.debtReducedAmount > 0 && (
+                        {m?.debtReducedAmount > 0 && (
                             <Tag color="blue" style={{ margin: 0 }}>
                                 Đã giảm trừ trả hàng: {m.debtReducedAmount.toLocaleString()} ₫
                             </Tag>
                         )}
-                        {m.pendingRefundAmount > 0 && (
+                        {refundUnavailableMessage ? (
+                            <Tooltip title={refundUnavailableMessage}>
+                                <Text type="secondary">Chưa xác định trạng thái hoàn tiền</Text>
+                            </Tooltip>
+                        ) : m?.pendingRefundAmount > 0 && (
                             <Tag color="orange" style={{ margin: 0 }}>
                                 Còn phải thu hoàn tiền NCC: {m.pendingRefundAmount.toLocaleString()} ₫
                             </Tag>
                         )}
-                        {m.awaitingSettlementCount > 0 && (
+                        {m?.awaitingSettlementCount > 0 && (
                             <Tag
                                 color="volcano"
                                 style={{ margin: 0, cursor: 'pointer' }}
@@ -330,7 +342,7 @@ const SuppliersPage: React.FC = () => {
                     </Tooltip>}
                     {canDelete && <Tooltip title="Xóa">
                         <Button type="text" danger icon={<DeleteOutlined />} onClick={() => Modal.confirm({
-                            title: 'Xóa Nhà Cung Cấp?', content: 'Hành động này không thể hoàn tác.', onOk: () => handleDelete(r.id)
+                            title: `Xóa nhà cung cấp ${r.code} — ${r.name}?`, content: 'Thao tác không thể hoàn tác.', onOk: () => handleDelete(r.id)
                         })} />
                     </Tooltip>}
                 </Space>
@@ -409,25 +421,19 @@ const SuppliersPage: React.FC = () => {
         }
     ];
 
+    const allocationData = selectedDebtPOs.map((p: any) => ({
+        po_id: p.id,
+        poCode: p.po_code,
+        amount: allocations[p.id] || 0,
+    })).filter(a => a.amount > 0);
+    const totalAllocated = allocationData.reduce((sum, a) => sum + a.amount, 0);
+
     const handleBulkPayment = async () => {
         if (!canViewPO || !canPay) return;
+        if (allocationData.length === 0) return message.warning('Vui lòng nhập số tiền phân bổ lớn hơn 0 cho ít nhất 1 PO');
+        if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
+        if (!start('payment')) return;
         try {
-            const allocationData = selectedDebtPOs.map((p: any) => ({
-                po_id: p.id,
-                poCode: p.po_code,
-                amount: allocations[p.id] || 0
-            })).filter(a => a.amount > 0);
-
-            if (allocationData.length === 0) {
-                message.warning('Vui lòng nhập số tiền phân bổ lớn hơn 0 cho ít nhất 1 PO');
-                return;
-            }
-            if (!cashAccountId) {
-                message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
-                return;
-            }
-
-            const totalAllocated = allocationData.reduce((sum, a) => sum + a.amount, 0);
 
             await api.post('/finance/payment/bulk-po', {
                 poCode: selectedDebtPOs.map((p: any) => p.id), // Send IDs array as fallback
@@ -444,7 +450,11 @@ const SuppliersPage: React.FC = () => {
             message.success('Thanh toán thành công');
             setIsDebtModalOpen(false);
             fetchData(); // Reload main list
-        } catch (e) { message.error('Lỗi thanh toán'); }
+        } catch (e) {
+            message.error('Lỗi thanh toán');
+        } finally {
+            finish('payment');
+        }
     };
 
     return (
@@ -745,7 +755,7 @@ const SuppliersPage: React.FC = () => {
             </Drawer>
 
             {/* MODAL CÔNG NỢ (DEBT) - For Bulk Payment Action */}
-            <Modal title={`Quản Lý Công Nợ: ${currentSupplier?.name}`} open={isDebtModalOpen} onCancel={() => setIsDebtModalOpen(false)} width={900} footer={null}>
+            <Modal title={`Quản Lý Công Nợ: ${currentSupplier?.name}`} open={isDebtModalOpen} onCancel={() => { if (!submittingPayment) setIsDebtModalOpen(false); }} width={900} footer={null}>
                 <Row gutter={24}>
                     <Col span={16}>
                         <Table
@@ -837,9 +847,21 @@ const SuppliersPage: React.FC = () => {
                             <Form.Item label="Ghi chú">
                                 <Input.TextArea rows={2} value={paymentNote} onChange={e => setPaymentNote(e.target.value)} />
                             </Form.Item>
-                            <Button type="primary" block icon={<DollarOutlined />} onClick={handleBulkPayment} disabled={selectedDebtPOs.length === 0}>
-                                Thanh Toán ({selectedDebtPOs.length})
-                            </Button>
+                            <Popconfirm
+                                title={`Xác nhận chi ${totalAllocated.toLocaleString("vi-VN")} ₫ cho ${allocationData.length} PO?`}
+                                description={allocationData.map(a => a.poCode || `#${a.po_id}`).join(", ")}
+                                disabled={submittingPayment || !allocationData.length || !cashAccountId}
+                                onConfirm={handleBulkPayment}
+                            >
+                                <Button
+                                    type="primary" block icon={<DollarOutlined />}
+                                    onClick={!allocationData.length || !cashAccountId ? handleBulkPayment : undefined}
+                                    disabled={submittingPayment || selectedDebtPOs.length === 0}
+                                    loading={submittingPayment}
+                                >
+                                    Thanh Toán ({selectedDebtPOs.length})
+                                </Button>
+                            </Popconfirm>
                         </Form>
                     </Col>
                 </Row>

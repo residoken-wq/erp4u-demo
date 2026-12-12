@@ -1,0 +1,583 @@
+import axios from 'axios';
+import * as crypto from 'crypto';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { LalamoveService } from '../lalamove.service';
+import { SalesOrderStatus } from '../../../sales/sales-order.entity';
+import { DemoModeService } from '../../../common/services/demo-mode.service';
+
+jest.mock('axios');
+const mockedAxios = axios as jest.Mocked<typeof axios>;
+
+describe('LalamoveService', () => {
+    let service: LalamoveService;
+    let mockConfigRepo: any;
+    let mockDeliveryRepo: any;
+    let mockOrderRepo: any;
+    let mockDemoModeService: any;
+
+    const fakeTestKey = 'pk_test_demo_001';
+    const fakeProdKey = 'pk_prod_demo_001';
+    const fakeSecret = 'sk_test_demo_secret_001';
+    const fakeWebhookToken = 'test-lalamove-wh-token-01';
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        mockConfigRepo = {
+            find: jest.fn().mockResolvedValue([]),
+            findOne: jest.fn().mockResolvedValue(null),
+            create: jest.fn((d) => ({ ...d })),
+            save: jest.fn(async (d) => d),
+        };
+
+        mockDeliveryRepo = {
+            findOne: jest.fn(),
+            save: jest.fn(async (d) => d),
+            update: jest.fn().mockResolvedValue({ affected: 1 }),
+        };
+
+        mockOrderRepo = {};
+        mockDemoModeService = {
+            guard: jest.fn().mockReturnValue(false),
+        };
+
+        service = new LalamoveService(
+            mockConfigRepo,
+            mockDeliveryRepo,
+            mockOrderRepo,
+            mockDemoModeService,
+        );
+    });
+
+    const configureKeys = (apiKey = fakeTestKey, apiSecret = fakeSecret, sandbox?: string) => {
+        const rows = [
+            { key: 'LALAMOVE_API_KEY', value: apiKey },
+            { key: 'LALAMOVE_API_SECRET', value: apiSecret },
+        ];
+        if (sandbox !== undefined) {
+            rows.push({ key: 'LALAMOVE_SANDBOX', value: sandbox });
+        }
+        mockConfigRepo.find.mockResolvedValue(rows);
+    };
+
+    describe('config & testConnection', () => {
+        it('getConfig auto-detects production for pk_prod_ and supports TenantConfigService', async () => {
+            configureKeys(fakeProdKey, fakeSecret);
+            const prodCfg = await service.getConfig();
+            expect(prodCfg.isSandbox).toBe(false);
+            expect(prodCfg.apiUrl).toBe('https://rest.lalamove.com');
+
+            const mockTenantCfg = {
+                getMany: jest.fn().mockResolvedValue({
+                    LALAMOVE_API_KEY: fakeTestKey,
+                    LALAMOVE_API_SECRET: fakeSecret,
+                    LALAMOVE_SANDBOX: 'true',
+                    LALAMOVE_MARKET: 'VN',
+                }),
+                get: jest.fn().mockResolvedValue(fakeWebhookToken),
+                set: jest.fn().mockResolvedValue(undefined),
+            } as any;
+
+            const tenantService = new LalamoveService(
+                mockConfigRepo,
+                mockDeliveryRepo,
+                mockOrderRepo,
+                mockDemoModeService,
+                mockTenantCfg,
+            );
+            const tCfg = await tenantService.getConfig();
+            expect(tCfg.isSandbox).toBe(true);
+            expect(tCfg.apiUrl).toBe('https://rest.sandbox.lalamove.com');
+            expect(await tenantService.getWebhookToken()).toBe(fakeWebhookToken);
+
+            await tenantService.saveConfig({
+                webhookToken: fakeWebhookToken,
+                apiKey: fakeTestKey,
+                apiSecret: fakeSecret,
+                isSandbox: true,
+                market: 'VN',
+            });
+            expect(mockTenantCfg.set).toHaveBeenCalled();
+        });
+
+        it('saveConfig stores credentials and validates webhookToken', async () => {
+            await expect(service.saveConfig({ webhookToken: 'short' })).rejects.toThrow(BadRequestException);
+
+            mockConfigRepo.findOne.mockResolvedValue(null);
+            const res = await service.saveConfig({
+                webhookToken: fakeWebhookToken,
+                apiKey: ` ${fakeTestKey} `,
+                apiSecret: ` ${fakeSecret} `,
+                isSandbox: false,
+                defaultPickAddress: 'Kho Test 01',
+                defaultPickLat: 10.8,
+                defaultPickLng: 106.6,
+                defaultSenderName: 'Thủ kho Test',
+                defaultSenderPhone: '0900000001',
+            });
+            expect(res.success).toBe(true);
+            expect(mockConfigRepo.save).toHaveBeenCalled();
+
+            mockConfigRepo.findOne.mockResolvedValueOnce({ key: 'LALAMOVE_WEBHOOK_TOKEN', value: fakeWebhookToken });
+            expect(await service.getWebhookToken()).toBe(fakeWebhookToken);
+        });
+
+        it('testConnection validates missing credentials, filters VN cities, and diagnoses 401 mismatches', async () => {
+            const missing = await service.testConnection({ apiKey: '', apiSecret: '' });
+            expect(missing.success).toBe(false);
+
+            mockedAxios.get.mockResolvedValueOnce({
+                status: 200,
+                data: { data: [{ locode: 'VN SGN', name: 'Ho Chi Minh' }, { locode: 'TH BKK', name: 'Bangkok' }] },
+            });
+            const ok = await service.testConnection({ apiKey: fakeTestKey, apiSecret: fakeSecret, isSandbox: true });
+            expect(ok.success).toBe(true);
+            expect(ok.cities).toHaveLength(1);
+
+            mockedAxios.get.mockRejectedValueOnce({ response: { status: 401, data: {} }, message: 'Unauthorized' });
+            const prodOnSandbox = await service.testConnection({ apiKey: fakeProdKey, apiSecret: fakeSecret, isSandbox: true });
+            expect(prodOnSandbox.success).toBe(false);
+            expect(prodOnSandbox.message).toContain('Production');
+
+            mockedAxios.get.mockRejectedValueOnce({ response: { status: 401, data: {} }, message: 'Unauthorized' });
+            const testOnProd = await service.testConnection({ apiKey: fakeTestKey, apiSecret: fakeSecret, isSandbox: false });
+            expect(testOnProd.success).toBe(false);
+            expect(testOnProd.message).toContain('Sandbox');
+        });
+    });
+
+    describe('geocodeAddress, getQuotation & estimateFee', () => {
+        it('geocodeAddress returns default on empty, resolves via Nominatim, or falls back to province dictionary', async () => {
+            expect(await service.geocodeAddress('  ')).toEqual({ lat: '10.8230989', lng: '106.6296638' });
+
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.254', lon: '105.972' }] });
+            const nom = await service.geocodeAddress('Phường 1, Vĩnh Long');
+            expect(nom).toEqual({ lat: '10.2540000', lng: '105.9720000' });
+
+            mockedAxios.get.mockRejectedValue(new Error('nominatim unavailable'));
+            const prov = await service.geocodeAddress('Số 10 Đường Test, Hà Nội');
+            expect(prov.lat).toBe('21.0285110');
+
+            const fallback = await service.geocodeAddress('Unknown Place XYZ');
+            expect(fallback).toEqual({ lat: '10.776889', lng: '106.700806' });
+        });
+
+        it('getQuotation returns mock when unconfigured and calls HMAC API when configured', async () => {
+            const mockQuo = await service.getQuotation({
+                serviceType: 'TRUCK_2000KG',
+                stops: [
+                    { coordinates: { lat: '10.8', lng: '106.6' }, address: 'Kho A' },
+                    { coordinates: { lat: '10.7', lng: '106.7' }, address: 'Kho B' },
+                ],
+            });
+            expect((mockQuo as any).is_mock).toBe(true);
+            expect(mockQuo.data.priceBreakdown.base).toBe('550000');
+
+            configureKeys();
+            mockedAxios.post.mockResolvedValueOnce({
+                data: {
+                    data: {
+                        quotationId: 'QUO-123',
+                        priceBreakdown: { total: '195000', currency: 'VND' },
+                        distance: { value: '8500', unit: 'm' },
+                        stops: [{ stopId: 'S1' }, { stopId: 'S2' }],
+                    },
+                },
+            });
+
+            const est = await service.estimateFee({
+                dropoffAddress: '10 Lê Lợi, Quận 1, TP.HCM',
+                dropoffLat: '10.77',
+                dropoffLng: '106.70',
+                serviceType: 'VAN_500KG',
+            });
+            expect(est.success).toBe(true);
+            expect(est.estimatedFee).toBe(195000);
+            expect(est.distanceKm).toBe('8.5');
+
+            await expect(service.estimateFee({ dropoffAddress: '' })).rejects.toThrow(BadRequestException);
+        });
+    });
+
+    describe('pushDeliveryToLalamove, details, priorityFee & cancelOrder', () => {
+        it('rejects missing delivery or cancelled SO on push', async () => {
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(null);
+            await expect(service.pushDeliveryToLalamove(1, {})).rejects.toThrow(NotFoundException);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 1,
+                sales_order: { status: SalesOrderStatus.CANCELLED },
+            });
+            await expect(service.pushDeliveryToLalamove(1, {})).rejects.toThrow(BadRequestException);
+        });
+
+        it('creates mock LLM_ order when unconfigured and real order when configured', async () => {
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 10,
+                code: 'PXK-10',
+                status: 'DRAFT',
+                delivery_address: 'Số 5, Quận 1, TP.HCM',
+                contact_phone: '0900000001',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.77', lng: '106.70' }] });
+
+            const mockRes = await service.pushDeliveryToLalamove(10, { serviceType: 'MOTORCYCLE' });
+            expect(mockRes.is_mock).toBe(true);
+            expect(mockRes.cost).toBe(45000);
+            expect(mockRes.tracking_code).toMatch(/^LLM_/);
+
+            configureKeys();
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 11,
+                code: 'PXK-11',
+                status: 'SHIPPED',
+                delivery_address: 'Số 8, Quận 3, TP.HCM',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION, code: 'SO-11' },
+            });
+            mockedAxios.post
+                .mockResolvedValueOnce({
+                    data: {
+                        data: {
+                            quotationId: 'Q-11',
+                            priceBreakdown: { total: '210000' },
+                            stops: [{ stopId: 'STOP-1' }, { stopId: 'STOP-2' }],
+                        },
+                    },
+                })
+                .mockResolvedValueOnce({
+                    data: {
+                        data: {
+                            orderId: 'LLM-REAL-11',
+                            status: 'ASSIGNING_DRIVER',
+                            shareLink: 'https://share.lalamove.com/11',
+                            priceBreakdown: { total: '210000' },
+                        },
+                    },
+                });
+
+            const realRes = await service.pushDeliveryToLalamove(11, {
+                recipientLat: '10.78',
+                recipientLng: '106.69',
+            });
+            expect(realRes.is_mock).toBe(false);
+            expect(realRes.tracking_code).toBe('LLM-REAL-11');
+            expect(realRes.cost).toBe(210000);
+        });
+
+        it('validates delivery order/driver details, addPriorityFee, and cancelOrder', async () => {
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(null);
+            await expect(service.getDeliveryOrderDetails(1, 'ORD-1')).rejects.toThrow(NotFoundException);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 1,
+                tracking_code: 'ORD-1',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            await expect(service.getDeliveryOrderDetails(1, 'ORD-OTHER')).rejects.toThrow(NotFoundException);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 1,
+                tracking_code: 'LLM_123',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            const mockOrder = await service.getDeliveryOrderDetails(1, 'LLM_123');
+            expect(mockOrder.is_mock).toBe(true);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 1,
+                tracking_code: 'LLM_123',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            const mockDriver = await service.getDeliveryDriverDetails(1, 'DRV-1');
+            expect(mockDriver.is_mock).toBe(true);
+
+            // addPriorityFee
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(null);
+            await expect(service.addPriorityFee(1, 20000)).rejects.toThrow(NotFoundException);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 1,
+                tracking_code: 'ORD-1',
+                sales_order: { status: SalesOrderStatus.CANCELLED },
+            });
+            await expect(service.addPriorityFee(1, 20000)).rejects.toThrow(BadRequestException);
+
+            configureKeys();
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 2,
+                tracking_code: 'REAL-2',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            mockedAxios.post.mockResolvedValueOnce({ data: { data: { priorityFee: '25000' } } });
+            const feeRes = await service.addPriorityFee(2, 25000);
+            expect(feeRes.success).toBe(true);
+
+            // cancelOrder
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ id: 2, status: 'SHIPPED', tracking_code: 'LLM_2', shipping_metadata: { lalamove: {} } });
+            const mockCancel = await service.cancelOrder(2);
+            expect(mockCancel.success).toBe(true);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ id: 3, status: 'SHIPPED', tracking_code: 'REAL-3', shipping_metadata: { lalamove: {} } });
+            mockedAxios.delete.mockResolvedValueOnce({ data: {} });
+            const realCancel = await service.cancelOrder(3);
+            expect(realCancel.success).toBe(true);
+        });
+    });
+
+    describe('syncDeliveryStatus & handleWebhook', () => {
+        it('syncDeliveryStatus handles missing tracking, mock LLM_ orders, and real Lalamove orders with POD', async () => {
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({ id: 1, tracking_code: null });
+            const noCode = await service.syncDeliveryStatus(1);
+            expect(noCode.success).toBe(false);
+
+            const mockDelivery = {
+                id: 2,
+                status: 'SHIPPED',
+                tracking_code: 'LLM_2',
+                shipping_status_text: 'ASSIGNING_DRIVER',
+                shipping_cost: 0,
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            };
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(mockDelivery);
+            const mockSync = await service.syncDeliveryStatus(2);
+            expect(mockSync.is_mock).toBe(true);
+            expect(mockDelivery.shipping_status_text).toBe('COMPLETED');
+            expect(mockDelivery.shipping_cost).toBe(180000);
+            expect(mockDelivery.status).toBe('COMPLETED');
+
+            configureKeys();
+            const realDelivery = {
+                id: 3,
+                status: 'SHIPPED',
+                tracking_code: 'REAL-3',
+                shipping_metadata: {},
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            } as any;
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(realDelivery);
+            mockedAxios.get.mockResolvedValueOnce({
+                data: {
+                    data: {
+                        orderId: 'REAL-3',
+                        status: 'ON_GOING',
+                        driverId: 'DRV-9',
+                        shareLink: 'https://share.lalamove.com/3',
+                        priceBreakdown: { total: '220000' },
+                        stops: [{ POD: { status: 'DELIVERED', image: 'https://example.com/pod.jpg', deliveredAt: '2026-12-08T00:00:00Z' } }],
+                    },
+                },
+            });
+            const realSync = await service.syncDeliveryStatus(3);
+            expect(realSync.success).toBe(true);
+            expect(realDelivery.shipping_cost).toBe(220000);
+            expect(realDelivery.status).toBe('DELIVERING');
+        });
+
+        it('handleWebhook ignores missing orderId/delivery and fetches order details when COMPLETED lacks fee', async () => {
+            expect(await service.handleWebhook({ data: {} })).toEqual({
+                success: true,
+                message: 'Ignored: No orderId found',
+            });
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(null);
+            expect(await service.handleWebhook({ data: { order: { orderId: 'MISS-1' } } })).toEqual({
+                success: true,
+                message: 'Delivery not found in ERP',
+            });
+
+            configureKeys();
+            const delivery = {
+                id: 7,
+                status: 'DELIVERING',
+                tracking_code: 'REAL-7',
+                shipping_cost: 0,
+                shipping_metadata: {},
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            } as any;
+            mockDeliveryRepo.findOne.mockResolvedValueOnce(delivery);
+            mockedAxios.get.mockResolvedValueOnce({
+                data: {
+                    data: {
+                        orderId: 'REAL-7',
+                        priceBreakdown: { total: '245000' },
+                        stops: [{ POD: { status: 'DELIVERED', image: 'https://example.com/pod7.jpg' } }],
+                    },
+                },
+            });
+
+            const res = await service.handleWebhook({
+                eventType: 'ORDER_STATUS_CHANGED',
+                data: { order: { orderId: 'REAL-7', status: 'COMPLETED', driverId: 'DRV-7' } },
+            });
+
+            expect(res.success).toBe(true);
+            expect(res.cost).toBe(245000);
+            expect(delivery.status).toBe('COMPLETED');
+            expect(delivery.shipping_metadata.lalamove.pod.image).toBe('https://example.com/pod7.jpg');
+        });
+    });
+
+    describe('production no-mock guard & sandbox resolution', () => {
+        const origNodeEnv = process.env.NODE_ENV;
+        const origDemoMode = process.env.DEMO_MODE;
+        const origLalamoveSandbox = process.env.LALAMOVE_SANDBOX;
+        const origLalamoveEnv = process.env.LALAMOVE_ENVIRONMENT;
+
+        const createLalamoveWithRealDemo = () => {
+            const realDemoMode = new DemoModeService({
+                get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : undefined),
+            } as any);
+            return new LalamoveService(mockConfigRepo, mockDeliveryRepo, mockOrderRepo, realDemoMode);
+        };
+
+        afterEach(() => {
+            if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+            else process.env.NODE_ENV = origNodeEnv;
+            if (origDemoMode === undefined) delete process.env.DEMO_MODE;
+            else process.env.DEMO_MODE = origDemoMode;
+            if (origLalamoveSandbox === undefined) delete process.env.LALAMOVE_SANDBOX;
+            else process.env.LALAMOVE_SANDBOX = origLalamoveSandbox;
+            if (origLalamoveEnv === undefined) delete process.env.LALAMOVE_ENVIRONMENT;
+            else process.env.LALAMOVE_ENVIRONMENT = origLalamoveEnv;
+        });
+
+        it('keeps the safe default: without a stored LALAMOVE_SANDBOX value, only pk_prod_ keys use the live API', async () => {
+            const randomKey = `key_${crypto.randomBytes(6).toString('hex')}`;
+            const randomSecret = `sec_${crypto.randomBytes(8).toString('hex')}`;
+            process.env.LALAMOVE_SANDBOX = 'false';
+            mockConfigRepo.find.mockResolvedValueOnce([
+                { key: 'LALAMOVE_API_KEY', value: randomKey },
+                { key: 'LALAMOVE_API_SECRET', value: randomSecret },
+            ]);
+
+            const cfg = await service.getConfig();
+            expect(cfg.isSandbox).toBe(true);
+            expect(cfg.apiUrl).toBe('https://rest.sandbox.lalamove.com');
+        });
+
+        it('uses the stored LALAMOVE_SANDBOX value when the tenant has saved one', async () => {
+            const randomKey = `key_${crypto.randomBytes(6).toString('hex')}`;
+            const randomSecret = `sec_${crypto.randomBytes(8).toString('hex')}`;
+            mockConfigRepo.find.mockResolvedValueOnce([
+                { key: 'LALAMOVE_API_KEY', value: randomKey },
+                { key: 'LALAMOVE_API_SECRET', value: randomSecret },
+                { key: 'LALAMOVE_SANDBOX', value: 'false' },
+            ]);
+
+            const cfg = await service.getConfig();
+            expect(cfg.isSandbox).toBe(false);
+        });
+
+        it('rejects order placement, priority fee, and cancel without running mock when NODE_ENV=production, DEMO_MODE is off, and keys are missing', async () => {
+            process.env.NODE_ENV = 'production';
+            delete process.env.DEMO_MODE;
+            const prodService = createLalamoveWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 201,
+                code: 'PXK-201',
+                status: 'DRAFT',
+                delivery_address: 'Số 5, Quận 1, TP.HCM',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+
+            await expect(prodService.pushDeliveryToLalamove(201, { serviceType: 'MOTORCYCLE' })).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị'),
+            );
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.get).not.toHaveBeenCalled();
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 202,
+                tracking_code: `ORD-${crypto.randomBytes(4).toString('hex')}`,
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            await expect(prodService.addPriorityFee(202, 20000)).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị'),
+            );
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 203,
+                status: 'SHIPPED',
+                tracking_code: `ORD-${crypto.randomBytes(4).toString('hex')}`,
+                shipping_metadata: { lalamove: {} },
+            });
+            await expect(prodService.cancelOrder(203)).rejects.toThrow(
+                new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị'),
+            );
+            expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+            expect(mockedAxios.delete).not.toHaveBeenCalled();
+
+            // Quotation keeps mock with is_mock: true
+            const quo = await prodService.getQuotation({
+                serviceType: 'VAN_500KG',
+                stops: [
+                    { coordinates: { lat: '10.8', lng: '106.6' }, address: 'Kho Demo' },
+                    { coordinates: { lat: '10.7', lng: '106.7' }, address: 'Khách Demo' },
+                ],
+            });
+            expect((quo as any).is_mock).toBe(true);
+        });
+
+        it('allows mock order placement and cancel in production when DEMO_MODE=true', async () => {
+            process.env.NODE_ENV = 'production';
+            process.env.DEMO_MODE = 'true';
+            const prodDemoService = createLalamoveWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 204,
+                code: 'PXK-204',
+                status: 'DRAFT',
+                delivery_address: 'Số 5, Quận 1, TP.HCM',
+                contact_phone: '0900000001',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.77', lng: '106.70' }] });
+
+            const createRes = await prodDemoService.pushDeliveryToLalamove(204, { serviceType: 'MOTORCYCLE' });
+            expect(createRes.is_mock).toBe(true);
+            expect(createRes.tracking_code).toMatch(/^LLM_/);
+            expect(mockedAxios.post).not.toHaveBeenCalled();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 205,
+                status: 'SHIPPED',
+                tracking_code: createRes.tracking_code,
+                shipping_metadata: { lalamove: {} },
+            });
+            const cancelRes = await prodDemoService.cancelOrder(205);
+            expect(cancelRes.success).toBe(true);
+            expect(mockedAxios.delete).not.toHaveBeenCalled();
+        });
+
+        it('keeps mock order placement and cancel in non-production when keys are missing', async () => {
+            process.env.NODE_ENV = 'development';
+            delete process.env.DEMO_MODE;
+            const devService = createLalamoveWithRealDemo();
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 206,
+                code: 'PXK-206',
+                status: 'DRAFT',
+                delivery_address: 'Số 5, Quận 1, TP.HCM',
+                contact_phone: '0900000001',
+                sales_order: { status: SalesOrderStatus.IN_PRODUCTION },
+            });
+            mockedAxios.get.mockResolvedValueOnce({ data: [{ lat: '10.77', lng: '106.70' }] });
+
+            const createRes = await devService.pushDeliveryToLalamove(206, { serviceType: 'MOTORCYCLE' });
+            expect(createRes.is_mock).toBe(true);
+            expect(createRes.tracking_code).toMatch(/^LLM_/);
+
+            mockDeliveryRepo.findOne.mockResolvedValueOnce({
+                id: 207,
+                status: 'SHIPPED',
+                tracking_code: createRes.tracking_code,
+                shipping_metadata: { lalamove: {} },
+            });
+            const cancelRes = await devService.cancelOrder(207);
+            expect(cancelRes.success).toBe(true);
+        });
+    });
+});
