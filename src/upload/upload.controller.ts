@@ -13,6 +13,7 @@ import { WEBSITE_SERVICE, WebsiteMediaUsageBridge } from '../common/extension-po
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { ATTACHMENT_UPLOAD_MAX_BYTES, EXCEL_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_BYTES, WATERMARK_UPLOAD_MAX_BYTES } from './upload-limits';
 import { UploadSizeLimitFilter } from './upload-size-limit.filter';
+import { validateImageSignature } from './image-signature';
 
 const EXCEL_FILE_UPLOAD_OPTIONS = {
   limits: { fileSize: EXCEL_UPLOAD_MAX_BYTES },
@@ -145,6 +146,7 @@ export class UploadController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMAGE_UPLOAD_MAX_BYTES, files: 1 } }))
   async uploadImage(@UploadedFile() file: Express.Multer.File, @Body('source') source?: string) {
     if (!file) throw new BadRequestException('Chua chon file!');
+    validateImageSignature(file);
     return this.uploadService.uploadImage(file, source);
   }
 
@@ -226,6 +228,7 @@ export class UploadController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: WATERMARK_UPLOAD_MAX_BYTES, files: 1 } }))
   async uploadWatermarkImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file watermark!');
+    validateImageSignature(file);
     return this.uploadService.setWatermarkImage(file, 'watermark_config');
   }
 
@@ -248,6 +251,7 @@ export class UploadController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: WATERMARK_UPLOAD_MAX_BYTES, files: 1 } }))
   async uploadWatermarkB2BImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('Chưa chọn file watermark B2B!');
+    validateImageSignature(file);
     return this.uploadService.setWatermarkImage(file, 'watermark_b2b_config');
   }
 
