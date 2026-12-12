@@ -12,7 +12,7 @@ import {
     QrcodeOutlined, BgColorsOutlined, CheckCircleOutlined, ReloadOutlined, 
     SafetyCertificateOutlined, EyeOutlined, ProjectOutlined, DollarOutlined,
     GlobalOutlined, BankOutlined, PhoneOutlined, PictureOutlined, CarOutlined, ThunderboltOutlined,
-    SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined, WarningOutlined
+    SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined, WarningOutlined, CalculatorOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
 import { getVietQRBankCode } from '../utils/vietqr';
@@ -25,6 +25,7 @@ import { ZnsConfigTab } from '../components/settings/ZnsConfigTab';
 import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
+import CostFormulaSettingsTab from '../components/settings/cost-formula/CostFormulaSettingsTab';
 import { generateShippingWebhookToken, shippingWebhookTokenError, shippingWebhookTokenPayload, shippingWebhookTokenStatus } from '../utils/shippingWebhookToken';
 import { usePermission } from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
@@ -61,6 +62,14 @@ const SystemSettingsPage: React.FC = () => {
         entitlementsLoading,
         isEnabled,
     });
+    const costFormulaPerm = usePermission('COST_FORMULA');
+    const showCostFormulaTab =
+        canRenderSystemSettingsPackageTab({
+            pkg: PackageKey.INVENTORY,
+            entitlementsLoading,
+            isEnabled,
+        }) &&
+        (costFormulaPerm.canView || costFormulaPerm.canCreate || costFormulaPerm.canUpdate);
     const [aiSettingsProbe, setAiSettingsProbe] = useState<AiAdminSettings | null>(null);
     const [aiSettingsAvailable, setAiSettingsAvailable] = useState<boolean>(false);
 
@@ -98,6 +107,12 @@ const SystemSettingsPage: React.FC = () => {
             setActiveTab('company');
         }
     }, [showAiSettingsTab, activeTab]);
+
+    useEffect(() => {
+        if (requestedTab === 'cost_formula' && showCostFormulaTab) {
+            setActiveTab('cost_formula');
+        }
+    }, [requestedTab, showCostFormulaTab]);
 
     return (
         <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 40 }}>
@@ -250,6 +265,20 @@ const SystemSettingsPage: React.FC = () => {
                             ),
                             children: <div style={{ padding: '24px 32px' }}><OperationsConfigTab /></div>
                         },
+                        ...(showCostFormulaTab
+                            ? [
+                                {
+                                    key: 'cost_formula',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <CalculatorOutlined style={{ fontSize: 16 }} />
+                                            <span>Công thức giá vốn</span>
+                                        </div>
+                                    ),
+                                    children: <div style={{ padding: '24px 32px' }}><CostFormulaSettingsTab /></div>
+                                },
+                            ]
+                            : []),
                         ...(showChatbotConfigTab
                             ? [
                                 {
@@ -2644,9 +2673,27 @@ const OperationsConfigTab: React.FC = () => {
                 <NumberConfigItem label="Ngưỡng cảnh báo quỹ thấp (VNĐ)" configKey="CASH_FLOW_THRESHOLD" defaultValue={50000000} />
             </Card>
 
+            <Card title="Cấu Hình Chính Sách Kho" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+                <BooleanConfigItem
+                    label="Cho phép xuất kho khi không đủ tồn (tồn âm)"
+                    configKey="ALLOW_NEGATIVE_STOCK"
+                    defaultValue={false}
+                    helpText="Mặc định tắt: hệ thống chặn xuất kho, chuyển kho và xuất NVL khi số lượng vượt tồn hiện có. Khi bật, tồn kho có thể giảm xuống dưới 0 và cần kiểm kê bù trừ sau; cài đặt này không thay đổi quy tắc tồn âm riêng của POS."
+                />
+            </Card>
+
             <Card title="Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
                 <NumberConfigItem label="Thời hạn cho phép khách trả hàng (ngày)" configKey="SALES_RETURN_WINDOW_DAYS" defaultValue={30} unit="ngày" />
+                <Divider style={{ margin: '16px 0' }} />
+                <SwitchConfigItem
+                    label="Bắt buộc hoàn tiền khi huỷ đơn đã thu"
+                    description="Khi bật, không cho phép huỷ đơn bán đã thu tiền, đã xuất kho hoặc đã xuất hoá đơn VAT trước khi hoàn tiền/ghi có hoặc đảo chứng từ."
+                    configKey="SALES_CANCEL_REQUIRE_REVERSAL"
+                    defaultValue={true}
+                />
             </Card>
+
+            <PurchaseVatBasisConfigCard />
 
             <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
                 <LinkConfigItem label="Folder Ảnh Sản Phẩm (Google Drive)" configKey="SALES_SHARED_DRIVE_LINK" placeholder="https://drive.google.com/..." />
@@ -3036,6 +3083,186 @@ const NumberConfigItem = ({ label, configKey, defaultValue, unit = 'VNĐ' }: { l
                 <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>Lưu</Button>
             </div>
         </Form.Item>
+    );
+};
+
+const BooleanConfigItem = ({
+    label,
+    configKey,
+    defaultValue = false,
+    helpText,
+}: {
+    label: string;
+    configKey: string;
+    defaultValue?: boolean;
+    helpText?: string;
+}) => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const [val, setVal] = useState<boolean>(defaultValue);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/${configKey}`)
+            .then((res) => {
+                if (res.data && res.data.value !== null && res.data.value !== undefined) {
+                    setVal(res.data.value === 'true');
+                }
+            })
+            .catch(() => {
+                setVal(defaultValue);
+            });
+    }, [configKey, defaultValue]);
+
+    const handleChange = async (checked: boolean) => {
+        const previous = val;
+        setVal(checked);
+        setLoading(true);
+        try {
+            await api.post(`/system/config`, {
+                key: configKey,
+                value: checked ? 'true' : 'false',
+                description: label,
+            });
+            message.success('Đã lưu');
+        } catch (e) {
+            setVal(previous);
+            message.error('Lỗi lưu');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <Form.Item label={label} extra={helpText} style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                <Switch checked={val} loading={loading} disabled={!canUpdateSystem} onChange={handleChange} />
+                <span style={{ color: '#666', fontSize: 13 }}>
+                    {val ? 'Đang bật (cho phép tồn âm)' : 'Đang tắt (chặn xuất vượt tồn)'}
+                </span>
+            </div>
+        </Form.Item>
+    );
+};
+
+const SwitchConfigItem = ({
+    label,
+    description,
+    configKey,
+    defaultValue = true,
+}: {
+    label: string;
+    description?: string;
+    configKey: string;
+    defaultValue?: boolean;
+}) => {
+    const [checked, setChecked] = useState<boolean>(defaultValue);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/${configKey}`)
+            .then(res => {
+                const raw = res.data?.value;
+                if (raw === null || raw === undefined || String(raw).trim() === '') {
+                    setChecked(defaultValue);
+                    return;
+                }
+                const normalized = String(raw).trim().toLowerCase();
+                if (normalized === 'false' || normalized === '0') {
+                    setChecked(false);
+                } else if (normalized === 'true' || normalized === '1') {
+                    setChecked(true);
+                } else {
+                    setChecked(defaultValue);
+                }
+            })
+            .catch(() => {
+                setChecked(defaultValue);
+            });
+    }, [configKey, defaultValue]);
+
+    const handleChange = async (next: boolean) => {
+        const prev = checked;
+        setChecked(next);
+        setLoading(true);
+        try {
+            await api.post(`/system/config`, {
+                key: configKey,
+                value: next ? 'true' : 'false',
+                description: label,
+            });
+            message.success('Đã lưu');
+        } catch (e) {
+            setChecked(prev);
+            message.error('Lỗi lưu');
+        }
+        setLoading(false);
+    };
+
+    return (
+        <Form.Item label={label} extra={description} style={{ marginBottom: 0 }}>
+            <Switch
+                checked={checked}
+                loading={loading}
+                onChange={handleChange}
+                checkedChildren="Bật"
+                unCheckedChildren="Tắt"
+            />
+        </Form.Item>
+    );
+};
+
+const PurchaseVatBasisConfigCard: React.FC = () => {
+    const [basis, setBasis] = useState<'POST_VAT' | 'PRE_VAT'>('POST_VAT');
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/PURCHASE_VAT_BASIS`)
+            .then(res => {
+                const raw = String(res?.data?.value ?? '').trim().toUpperCase();
+                setBasis(raw === 'PRE_VAT' ? 'PRE_VAT' : 'POST_VAT');
+            })
+            .catch(() => setBasis('POST_VAT'));
+    }, []);
+
+    const handleSave = async () => {
+        setLoading(true);
+        try {
+            await api.post(`/system/config`, {
+                key: 'PURCHASE_VAT_BASIS',
+                value: basis,
+                description: 'Cơ sở tính tổng PO và công nợ NCC (trước/sau VAT)',
+            });
+            message.success('Đã lưu cơ sở tính VAT mua hàng');
+        } catch (e) {
+            message.error('Lỗi lưu cấu hình cơ sở tính VAT mua hàng');
+        }
+        setLoading(false);
+    };
+
+    return (
+        <Card title="Tổng PO & Công Nợ Nhà Cung Cấp (Trước / Sau VAT)" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+            <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message="Lưu ý: Đổi giữa kỳ chỉ áp dụng cho chứng từ mới."
+            />
+            <Form.Item label="Cơ sở tính tổng PO, ghi nhận công nợ khi nhập và hoàn trả NCC" style={{ marginBottom: 12 }}>
+                <Radio.Group value={basis} onChange={e => setBasis(e.target.value)}>
+                    <Space direction="vertical">
+                        <Radio value="POST_VAT">
+                            <b>Sau VAT (Mặc định)</b> — Tổng PO, công nợ NCC khi nhập kho và giảm nợ trả hàng đều tính gồm VAT
+                        </Radio>
+                        <Radio value="PRE_VAT">
+                            <b>Trước VAT</b> — Tổng PO, công nợ NCC khi nhập kho và giảm nợ trả hàng chỉ tính trên giá chưa VAT
+                        </Radio>
+                    </Space>
+                </Radio.Group>
+            </Form.Item>
+            <Button type="primary" icon={<SaveOutlined />} loading={loading} onClick={handleSave}>
+                Lưu cấu hình VAT mua hàng
+            </Button>
+        </Card>
     );
 };
 
