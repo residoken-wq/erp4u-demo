@@ -327,7 +327,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         category: 'HR',
         categoryName: 'Nhân Sự & Vận Hành',
         tags: ["Tạo phiếu và tính lương theo ngày hoặc giờ", 'HR'],
-        summary: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ.",
+        summary: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ. Cần quyền HR_SENSITIVE:view để xem lương và thông tin cá nhân của nhân viên khác. Mỗi nhân viên có thể xem phiếu của mình trong Hồ sơ cá nhân.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         type: 'howto',

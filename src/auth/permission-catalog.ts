@@ -29,6 +29,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'PRODUCTION', name: 'Sản xuất (MRP)', group: 'Nghiệp vụ' },
   { code: 'FINANCE', name: 'Tài chính (Thu/Chi)', group: 'Nghiệp vụ' },
   { code: 'HR', name: 'Nhân sự (HR)', group: 'Nghiệp vụ' },
+  { code: 'HR_SENSITIVE', name: 'Nhân sự - Lương và dữ liệu cá nhân', group: 'Nghiệp vụ' },
   { code: 'CMS', name: 'CMS Website', group: 'Website' },
   { code: 'CHATBOT', name: 'Trợ lý AI website — Hộp thư, Yêu cầu, CSKH', group: 'Website' },
   { code: 'CHATBOT_KB', name: 'Trợ lý AI website — Tri thức & Giá (Xoá = Duyệt/Xuất bản)', group: 'Website' },

@@ -1,4 +1,7 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe } from '@nestjs/common';
+import { HrSensitiveInterceptor } from './hr-sensitive.interceptor';
+import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 import { HrService } from './hr.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { LeaveStatus } from './entities/leave-request.entity';
@@ -9,10 +12,11 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 
 @Controller('hr')
+@UseInterceptors(HrSensitiveInterceptor)
 @RequiresPackage(PackageKey.HR)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class HrController {
-    constructor(private readonly hrService: HrService) { }
+    constructor(private readonly hrService: HrService, private readonly permCache: PermissionCacheService) { }
 
     // ==================== WORK SHIFT ====================
     @RequirePermission('HR', 'can_view')
@@ -69,13 +73,17 @@ export class HrController {
     @Perm('HR', 'create')
     @Post('employees')
     createEmployee(@Body() data: any) {
-        return this.hrService.createEmployee(data);
+        const { id, ...employee } = data;
+        return this.hrService.createEmployee(employee);
     }
 
     @RequirePermission('HR', 'can_update')
     @Perm('HR', 'update')
     @Put('employees/:id')
-    updateEmployee(@Param('id') id: string, @Body() data: any) {
+    async updateEmployee(@Param('id') id: string, @Body() data: any, @Request() req: any) {
+        if ('user_id' in data || 'user' in data || 'id' in data) {
+            await assertPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view');
+        }
         return this.hrService.updateEmployee(+id, data);
     }
 
@@ -242,13 +250,23 @@ export class HrController {
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
     @Get('payslips')
-    findPayslips(
+    async findPayslips(
+        @Request() req: any,
         @Query('employee_id') employeeId?: string,
         @Query('month') month?: string,
         @Query('year') year?: string,
     ) {
+        let targetEmployeeId = employeeId ? +employeeId : undefined;
+        if (!(await hasPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view'))) {
+            const userId = Number(req.user?.id ?? req.user?.userId);
+            if (!userId) return [];
+            const employee = await this.hrService.findEmployeeByUserId(userId);
+            if (!employee || (employeeId && targetEmployeeId !== employee.id)) return [];
+            targetEmployeeId = employee.id;
+        }
+
         return this.hrService.findPayslips(
-            employeeId ? +employeeId : undefined,
+            targetEmployeeId,
             month ? +month : undefined,
             year ? +year : undefined,
         );
@@ -257,14 +275,19 @@ export class HrController {
     @RequirePermission('HR', 'can_create')
     @Perm('HR', 'create')
     @Post('payslips')
-    createPayslip(@Body() data: any) {
-        return this.hrService.createPayslip(data);
+    async createPayslip(@Body() data: any) {
+        const { id, ...payslip } = data;
+        const saved = await this.hrService.createPayslip(payslip);
+        return this.hrService.findOnePayslip(saved.id);
     }
 
     @RequirePermission('HR', 'can_update')
     @Perm('HR', 'update')
     @Put('payslips/:id')
-    updatePayslip(@Param('id') id: string, @Body() data: any) {
+    async updatePayslip(@Param('id') id: string, @Body() data: any, @Request() req: any) {
+        if ('employee_id' in data || 'employee' in data || 'id' in data) {
+            await assertPermission(req.user, this.permCache, 'HR_SENSITIVE', 'view');
+        }
         return this.hrService.updatePayslip(+id, data);
     }
 

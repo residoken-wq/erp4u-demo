@@ -334,7 +334,7 @@ const DiscussionDetailPage: React.FC = () => {
                             ))}
                         </Select>
                     </div>
-                    <RichTextEditor
+                    <RichTextEditor uploadModule="DASHBOARD"
                         value={commentContent}
                         onChange={setCommentContent}
                         placeholder="Nhập nội dung bình luận..."
@@ -380,7 +380,7 @@ const DiscussionDetailPage: React.FC = () => {
                         label="Nội dung"
                         rules={[{ required: true, message: 'Vui lòng nhập nội dung thảo luận' }]}
                     >
-                        <RichTextEditor minHeight={250} />
+                        <RichTextEditor uploadModule="DASHBOARD" minHeight={250} />
                     </Form.Item>
                 </Form>
             </Modal>
@@ -398,7 +398,7 @@ const DiscussionDetailPage: React.FC = () => {
                 cancelText="Hủy"
                 width={600}
             >
-                <RichTextEditor
+                <RichTextEditor uploadModule="DASHBOARD"
                     value={commentEditContent}
                     onChange={setCommentEditContent}
                     minHeight={180}

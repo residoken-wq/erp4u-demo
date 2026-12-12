@@ -729,7 +729,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         title: 'Chứng từ', render: (r: any) => {
                             const canEditAttachments = canUpdate && r.status !== 'COMPLETED';
                             return (
-                                <AttachmentUpload
+                                <AttachmentUpload module="SALES"
                                     value={r.attachments || []}
                                     allowDelete={canEditAttachments && !isCompleted}
                                     allowUpload={canEditAttachments}
@@ -846,7 +846,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                         <Input.TextArea rows={2} value={note} onChange={e => setNote(e.target.value)} placeholder="Nhập ghi chú..." />
                     </Form.Item>
                     <Form.Item label="Chứng từ kèm theo">
-                        <AttachmentUpload value={attachments} onChange={setAttachments} />
+                        <AttachmentUpload module="SALES" value={attachments} onChange={setAttachments} />
                     </Form.Item>
                 </Form>
             </Modal>

@@ -86,6 +86,7 @@ const DesignOrderDetail: React.FC<DesignOrderDetailProps> = ({ orderId, onStatus
         const formData = new FormData();
         formData.append('file', file);
         formData.append('source', 'erp');
+        formData.append('module', 'PRODUCTION');
         setUploading(true);
         try {
             // Using existing image upload endpoint for now, ideally needs a generic file upload

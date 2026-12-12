@@ -85,6 +85,10 @@ export class FinanceController {
   
   @Perm('FINANCE', 'view')
   @Get('so-profit')
+  @CostVisible({
+    modules: ['FINANCE'],
+    keys: [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs', 'real_expense'],
+  })
   @RequirePermission('FINANCE', 'can_view')
   getSOProfit(@Query('month') month: string) {
     return this.s.getSOProfitList(month);

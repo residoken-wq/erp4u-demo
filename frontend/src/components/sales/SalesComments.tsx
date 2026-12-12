@@ -236,6 +236,7 @@ const SalesComments: React.FC<SalesCommentsProps> = ({ orderId, defaultTab, high
             const formData = new FormData();
             formData.append('file', compressed);
             formData.append('source', 'erp');
+            formData.append('module', 'SALES');
 
             const res = await api.post(`/upload/image`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }

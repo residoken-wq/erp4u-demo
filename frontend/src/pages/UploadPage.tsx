@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Card, Typography, Space, Button, Row, Col, Tag } from 'antd';
+import { Card, Typography, Space, Button, Row, Col, Tag, message } from 'antd';
 import {
   FileExcelOutlined,
   CloudUploadOutlined,
@@ -10,7 +10,7 @@ import {
   ShopOutlined,
   InfoCircleOutlined,
 } from '@ant-design/icons';
-import { API_URL } from '../config';
+import api from '../utils/api';
 import ExcelUploadModal from '../components/ExcelUploadModal';
 
 const { Title, Paragraph, Text } = Typography;
@@ -104,8 +104,18 @@ const UploadPage: React.FC = () => {
   const [modalType, setModalType] = useState<ImportType>('materials');
   const [modalTitle, setModalTitle] = useState('');
 
-  const handleDownloadTemplate = (type: ImportType) => {
-    window.open(`${API_URL}/upload/template/${type}`, '_blank');
+  const handleDownloadTemplate = async (type: ImportType) => {
+    try {
+      const { data } = await api.get<Blob>(`/upload/template/${type}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${type}_template.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch {
+      message.error('Lỗi tải mẫu');
+    }
   };
 
   const openImportModal = (type: ImportType, title: string) => {

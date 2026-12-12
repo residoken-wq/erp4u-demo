@@ -158,6 +158,7 @@ export const ChatbotConfigTab: React.FC = () => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('source', 'erp');
+    formData.append('module', 'SYSTEM');
 
     const hide = message.loading('Đang tải ảnh avatar lên...', 0);
     try {

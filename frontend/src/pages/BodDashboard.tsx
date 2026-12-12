@@ -587,7 +587,8 @@ const BodDashboard: React.FC = () => {
 
     // === NEW: ACCOUNTS RECEIVABLE AGING ===
     const AccountsReceivable = () => {
-        const ar = data?.accountsReceivable || { details: [], summary: {} };
+        const ar = data?.accountsReceivable;
+        if (!ar) return null;
         const summary = ar.summary || {};
         const totalAR = Object.values(summary).reduce((s: number, b: any) => s + (b?.total || 0), 0);
 
