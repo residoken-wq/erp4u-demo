@@ -350,6 +350,7 @@ export class FinanceService {
             'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL',
         ].includes(String(refTypeNorm));
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
+            this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
         } else if (manager && ['PURCHASE', 'BULK_PURCHASE'].includes(refTypeNorm)) {
             const refs = [
@@ -513,6 +514,7 @@ export class FinanceService {
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                 ...(clientRequestId ? { client_request_id: clientRequestId, client_request_fingerprint: fingerprint } : {}),
             });
+            this.assertReceiptAllocationTotal(trans);
             await this.assertSalesReceiptParent(trans, manager);
             const savedTrans = await repo.save(trans);
 
@@ -523,6 +525,16 @@ export class FinanceService {
 
             return this.sanitizeTransaction(savedTrans);
         });
+    }
+
+    private assertReceiptAllocationTotal({ type, amount, allocations }: Partial<Transaction>) {
+        if (type !== 'INCOME' || !Array.isArray(allocations) || allocations.length < 2) return;
+
+        const total = allocations.reduce((sum, allocation) => sum + Number(allocation?.amount), 0);
+        const receiptAmount = Number(amount);
+        if (!Number.isFinite(total) || !Number.isFinite(receiptAmount) || Math.round(total) !== Math.round(receiptAmount)) {
+            throw new BadRequestException('Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).');
+        }
     }
 
     private referenceCodes(trans: Partial<Transaction>) {
@@ -1062,6 +1074,9 @@ export class FinanceService {
 
         const nextReferenceType = data.reference_type !== undefined ? data.reference_type : trans.reference_type;
         const isCashFlow = isCashFlowReferenceType(nextReferenceType);
+        if (!metadataOnly && isCashFlow) {
+            this.assertReceiptAllocationTotal({ ...trans, ...data });
+        }
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
         delete updatePayload.account_id;
