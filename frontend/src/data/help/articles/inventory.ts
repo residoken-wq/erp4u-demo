@@ -554,7 +554,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Xác nhận nhập kho và theo dõi phần còn lại',
-                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO đạt ngưỡng giao đủ khi lượng nhập ròng của mỗi dòng đạt ít nhất 95% số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 95 m và đã xuất trả 5 m thì còn 90 m nhập ròng, dưới ngưỡng 95%. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác.',
+                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO đạt ngưỡng giao đủ khi lượng nhập ròng của mỗi dòng đạt ít nhất 95% số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 95 m và đã xuất trả 5 m thì còn 90 m nhập ròng, dưới ngưỡng 95%. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác. Khi xác nhận, công nợ nhà cung cấp tăng theo giá trị lượng nhận cộng phí vận chuyển; có cộng VAT hay không theo lựa chọn “Tính tổng PO và công nợ NCC” trong Cài đặt (mặc định sau VAT).',
                 warning: 'Vì sao nút Nhập Kho bị khóa hoặc báo lỗi? Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Riêng phiếu nhập nháp (DRAFT) chưa cộng tồn kho nên vẫn xóa/hủy được kể cả khi PO đã đóng hoặc hủy để dọn phiếu treo.',
             },
         ],
@@ -805,7 +805,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Ghi lượng chênh lệch và kiểm tra lại',
                 description: 'Chọn “Mã hàng”, nhập “Số lượng” chênh lệch và ghi “Mã tham chiếu” như DC-TEST-01 nếu có. Ví dụ tồn 20 và đếm thực tế 18 thì xuất 2. Chọn “Xác nhận” và đối chiếu “Tồn sau” trong “Nhật Ký GD”.',
-                warning: 'Kiểm tra số lượng trước khi xuất điều chỉnh. Backend hiện cho phép tồn âm.',
+                warning: 'Số lượng nhập vào phải lớn hơn 0. Mặc định hệ thống chặn xuất vượt tồn; chỉ khi bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống mới cho phép tồn âm.',
             },
         ],
     },

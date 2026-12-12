@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request } from 'express';
 import * as fs from 'fs';
@@ -54,6 +55,10 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
 
   let adminDs: DataSource;
   let app: INestApplication;
+  let jwtService: JwtService;
+  // RbacGuard toàn cục yêu cầu xác thực cả ở SHADOW: gửi JWT hợp lệ gắn đúng tenant.
+  const bearerFor = (tid: string) =>
+    `Bearer ${jwtService.sign({ sub: 9001, username: 'isolation_test_admin', group_id: 1, tid })}`;
   let dataSource: DataSource;
   let rbacAccessLogService: RbacAccessLogService;
   let tenantConfigService: TenantConfigService;
@@ -98,6 +103,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     await runMigrationsForSchema(TENANT_A.schema);
     await runMigrationsForSchema(TENANT_B.schema);
 
+
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -111,9 +117,19 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
       .useValue({ canActivate: () => true })
       .compile();
 
+    jwtService = moduleRef.get(JwtService);
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    // Người dùng test có thật trong từng schema (sau seed khi khởi động) để JWT qua được resolveSessionUser.
+    for (const schema of [TENANT_A.schema, TENANT_B.schema]) {
+      await adminDs.query(
+        `INSERT INTO "${schema}"."users" ("id", "username", "password", "full_name", "group_id", "is_active")
+         VALUES (9001, 'isolation_test_admin', 'not-a-login-password', 'Isolation Test Admin',
+                 (SELECT "id" FROM "${schema}"."user_groups" ORDER BY "id" LIMIT 1), true)
+         ON CONFLICT DO NOTHING`,
+      );
+    }
     stopBackgroundJobs(app);
 
     dataSource = moduleRef.get(DataSource);
@@ -146,6 +162,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     const createResA = await request(app.getHttpServer())
       .post('/api/customers')
       .set('X-Test-Tenant', 'tenant_a')
+      .set('Authorization', bearerFor('tenant_a'))
       .send({
         code: 'DEMO-A-01',
         name: 'Khách hàng Demo A01',
@@ -164,6 +181,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     const listResB = await request(app.getHttpServer())
       .get('/api/customers')
       .set('X-Test-Tenant', 'tenant_b')
+      .set('Authorization', bearerFor('tenant_b'))
       .expect(200);
 
     expect(Array.isArray(listResB.body)).toBe(true);
@@ -173,6 +191,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     const listResA = await request(app.getHttpServer())
       .get('/api/customers')
       .set('X-Test-Tenant', 'tenant_a')
+      .set('Authorization', bearerFor('tenant_a'))
       .expect(200);
 
     expect(listResA.body).toHaveLength(1);
@@ -182,6 +201,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     await request(app.getHttpServer())
       .post('/api/customers')
       .set('X-Test-Tenant', 'tenant_b')
+      .set('Authorization', bearerFor('tenant_b'))
       .send({
         code: 'DEMO-B-01',
         name: 'Khách hàng Demo B01',
@@ -194,12 +214,14 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     const listResAAgain = await request(app.getHttpServer())
       .get('/api/customers')
       .set('X-Test-Tenant', 'tenant_a')
+      .set('Authorization', bearerFor('tenant_a'))
       .expect(200);
     expect(listResAAgain.body.map((c: any) => c.code)).toEqual(['DEMO-A-01']);
 
     const listResBAgain = await request(app.getHttpServer())
       .get('/api/customers')
       .set('X-Test-Tenant', 'tenant_b')
+      .set('Authorization', bearerFor('tenant_b'))
       .expect(200);
     expect(listResBAgain.body.map((c: any) => c.code)).toEqual(['DEMO-B-01']);
   });
@@ -399,6 +421,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     const uploadRes = await request(app.getHttpServer())
       .post('/api/upload/file')
       .set('X-Test-Tenant', 'tenant_a')
+      .set('Authorization', bearerFor('tenant_a'))
       .attach('file', fileContent, {
         filename: 'isolation-test-doc.txt',
         contentType: 'text/plain',
@@ -414,6 +437,7 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     const readARes = await request(app.getHttpServer())
       .get(`/api/upload/files/${filename}`)
       .set('X-Test-Tenant', 'tenant_a')
+      .set('Authorization', bearerFor('tenant_a'))
       .expect(200);
     const bodyText =
       readARes.text ??
@@ -424,12 +448,14 @@ describe('Multi-Tenant Schema Isolation (Integration)', () => {
     await request(app.getHttpServer())
       .get(`/api/upload/files/${filename}`)
       .set('X-Test-Tenant', 'tenant_b')
+      .set('Authorization', bearerFor('tenant_b'))
       .expect(404);
 
     // Tenant B cannot see Tenant A's file in /api/upload/list
     const listBRes = await request(app.getHttpServer())
       .get('/api/upload/list')
       .set('X-Test-Tenant', 'tenant_b')
+      .set('Authorization', bearerFor('tenant_b'))
       .expect(200);
     expect(Array.isArray(listBRes.body)).toBe(true);
     expect(listBRes.body.some((item: any) => item.name === filename)).toBe(false);
