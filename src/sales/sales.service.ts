@@ -993,6 +993,66 @@ export class SalesService {
         }).where('id = :id', { id, quantity }).execute();
     }
 
+    private async releaseBookingQuantities(
+        itemsToRelease: Array<{ item: SalesOrderItem; quantity: number }>,
+        manager?: EntityManager,
+    ): Promise<void> {
+        if (!itemsToRelease || itemsToRelease.length === 0) return;
+
+        const releases: Array<{ productId: number; product: Product; quantity: number; isConfirmed: boolean }> = [];
+        for (const { item, quantity } of itemsToRelease) {
+            const releaseQty = Number(quantity || 0);
+            if (releaseQty <= 0 || item.booking_status === BookingStatus.NONE || item.booking_status === BookingStatus.EXPIRED) {
+                continue;
+            }
+
+            const isConfirmed = item.booking_status === BookingStatus.CONFIRMED;
+            const product = item.product || (item.sku ? await this.productsService.findOneBySku(item.sku) : null);
+            if (!product) continue;
+
+            if (product.product_type === 'COMBO') {
+                const components = product.components?.length
+                    ? product.components
+                    : await this.productsService.getComboComponents(product.sku);
+                for (const comp of components) {
+                    if (comp.child_product) {
+                        releases.push({
+                            productId: comp.child_product.id,
+                            product: comp.child_product,
+                            quantity: releaseQty * Number(comp.quantity),
+                            isConfirmed,
+                        });
+                    }
+                }
+            } else {
+                releases.push({
+                    productId: product.id,
+                    product,
+                    quantity: releaseQty,
+                    isConfirmed,
+                });
+            }
+        }
+
+        releases.sort((a, b) => a.productId - b.productId);
+        if (manager && releases.length > 0) {
+            await this.lockProductsAscending(manager, releases.map(r => r.productId));
+        }
+        for (const release of releases) {
+            if (manager) {
+                await this.decrementBooking(manager, release.productId, release.quantity, release.isConfirmed);
+            } else {
+                release.product.booking_stock = Math.max(0, Number(release.product.booking_stock || 0) - release.quantity);
+                const updates: any = { booking_stock: release.product.booking_stock };
+                if (release.isConfirmed) {
+                    release.product.approved_booking_stock = Math.max(0, Number(release.product.approved_booking_stock || 0) - release.quantity);
+                    updates.approved_booking_stock = release.product.approved_booking_stock;
+                }
+                await this.productsService.update(release.productId, updates);
+            }
+        }
+    }
+
     // --- REVERT BOOKED INVENTORY ---
     private async releaseOrderBookings(order: SalesOrder, manager?: EntityManager): Promise<void> {
         if (!manager && this.dataSource?.transaction) {
@@ -1013,67 +1073,23 @@ export class SalesService {
         }
         if (!order.items || order.items.length === 0) return;
 
-        const releases: Array<{ productId: number; product: Product; quantity: number; isConfirmed: boolean }> = [];
-        const itemsToClear: SalesOrderItem[] = [];
+        const itemsToRelease: Array<{ item: SalesOrderItem; quantity: number }> = [];
         for (const item of order.items) {
             const bookedQty = Number(item.booked_quantity || 0);
             if (bookedQty <= 0 || item.booking_status === BookingStatus.NONE || item.booking_status === BookingStatus.EXPIRED) {
                 continue;
             }
 
-            const isConfirmed = item.booking_status === BookingStatus.CONFIRMED;
-            const product = item.product || (item.sku ? await this.productsService.findOneBySku(item.sku) : null);
-            if (product) {
-                if (product.product_type === 'COMBO') {
-                    const components = product.components?.length
-                        ? product.components
-                        : await this.productsService.getComboComponents(product.sku);
-                    for (const comp of components) {
-                        if (comp.child_product) {
-                            releases.push({
-                                productId: comp.child_product.id,
-                                product: comp.child_product,
-                                quantity: bookedQty * Number(comp.quantity),
-                                isConfirmed,
-                            });
-                        }
-                    }
-                } else {
-                    releases.push({
-                        productId: product.id,
-                        product,
-                        quantity: bookedQty,
-                        isConfirmed,
-                    });
-                }
-            }
+            itemsToRelease.push({ item, quantity: bookedQty });
+        }
 
+        await this.releaseBookingQuantities(itemsToRelease, manager);
+
+        const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
+        for (const { item } of itemsToRelease) {
             item.booking_status = BookingStatus.NONE;
             item.booked_quantity = 0;
             item.booking_expires_at = null as any;
-            itemsToClear.push(item);
-        }
-
-        releases.sort((a, b) => a.productId - b.productId);
-        if (manager && releases.length > 0) {
-            await this.lockProductsAscending(manager, releases.map(r => r.productId));
-        }
-        for (const release of releases) {
-            if (manager) {
-                await this.decrementBooking(manager, release.productId, release.quantity, release.isConfirmed);
-            } else {
-                release.product.booking_stock = Math.max(0, Number(release.product.booking_stock || 0) - release.quantity);
-                const updates: any = { booking_stock: release.product.booking_stock };
-                if (release.isConfirmed) {
-                    release.product.approved_booking_stock = Math.max(0, Number(release.product.approved_booking_stock || 0) - release.quantity);
-                    updates.approved_booking_stock = release.product.approved_booking_stock;
-                }
-                await this.productsService.update(release.productId, updates);
-            }
-        }
-
-        const itemRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
-        for (const item of itemsToClear) {
             await itemRepo.save(item);
         }
     }
@@ -1096,6 +1112,24 @@ export class SalesService {
             throw new BadRequestException('SalesReturnService chưa sẵn sàng để kiểm tra số dư đảo');
         }
         return this.salesReturnService.getSalesReversalBalance(orderId, manager);
+    }
+
+    private async findExportedDeliveryForOrder(orderId: number, manager?: EntityManager): Promise<SalesDelivery | null> {
+        const deliveries = manager?.getRepository(SalesDelivery) ?? this.deliveryRepo;
+        if (!deliveries || typeof deliveries.findOne !== 'function') {
+            return null;
+        }
+        const exported = await deliveries.findOne({
+            where: {
+                order_id: orderId,
+                status: In([...EXPORTED_DELIVERY_STATUSES]),
+            },
+        });
+        if (!exported) return null;
+        if (exported.status && !isExportedDeliveryStatus(exported.status)) {
+            return null;
+        }
+        return exported;
     }
 
     // --- CANCEL ORDER ---
@@ -1121,6 +1155,10 @@ export class SalesService {
                         `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
                     );
                 }
+            } else if (await this.findExportedDeliveryForOrder(order.id, manager)) {
+                throw new BadRequestException(
+                    'Đơn đã xuất kho một phần, cần lập phiếu trả hàng/hoàn kho trước khi huỷ',
+                );
             }
             const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
             for (const invoice of invoices.filter(invoice => invoice.invoiceStatus === 0)) {
@@ -1376,11 +1414,28 @@ export class SalesService {
             const itemsRepo = manager?.getRepository(SalesOrderItem) ?? this.itemRepo;
             const customers = manager?.getRepository(Customer) ?? this.customerRepo;
 
-            if (manager && !(await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } }))) {
-                throw new NotFoundException('Order Not Found');
+            if (manager) {
+                const lockedOrder = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+                if (!lockedOrder) throw new NotFoundException('Order Not Found');
             }
-            const order = await orders.findOne({ where: { id }, relations: ['items'] });
+            const order = await orders.findOne({ where: { id }, relations: ['items', 'items.product'] });
             if (!order) throw new NotFoundException('Order Not Found');
+
+            if (data.items) {
+                const hasExportedDelivery = await this.findExportedDeliveryForOrder(order.id, manager);
+                if (
+                    hasExportedDelivery ||
+                    [
+                        SalesOrderStatus.PARTIAL_DELIVERY,
+                        SalesOrderStatus.DELIVERED,
+                        SalesOrderStatus.COMPLETED,
+                    ].includes(order.status)
+                ) {
+                    throw new BadRequestException(
+                        'Không thể sửa danh sách sản phẩm khi đơn hàng đã xuất kho hoặc hoàn thành',
+                    );
+                }
+            }
 
             const oldOrder = { ...order, items: order.items?.map(i => ({ sku: i.sku, qty: i.quantity })) };
             if (data.status && data.status !== order.status) {
@@ -1459,33 +1514,88 @@ export class SalesService {
                 data.discount_amount !== undefined;
 
             if (data.items) {
-                // --- PRESERVE BOOKING DATA FROM OLD ITEMS ---
                 const oldItems = order.items || [];
-                const bookingMap = new Map<string, { booking_status: string, booked_quantity: number, booking_expires_at: Date | null }>();
+                const validItems = data.items.filter((i: any) => i.sku);
+                const oldItemsById = new Map<number, SalesOrderItem>();
                 for (const oldItem of oldItems) {
-                    if (oldItem.booking_status && oldItem.booking_status !== 'NONE') {
-                        bookingMap.set(oldItem.sku, {
-                            booking_status: oldItem.booking_status,
-                            booked_quantity: Number(oldItem.booked_quantity || 0),
-                            booking_expires_at: oldItem.booking_expires_at
-                        });
+                    if (Number.isSafeInteger(Number(oldItem.id)) && Number(oldItem.id) > 0) {
+                        oldItemsById.set(Number(oldItem.id), oldItem);
                     }
                 }
 
-                await itemsRepo.delete({ order: { id: id } });
-                const validItems = data.items.filter((i: any) => i.sku);
+                // Map kept items by line id first so duplicate SKUs never overwrite each other;
+                // only fall back to unmatched same-SKU FIFO when caller omits line id.
+                const matchedOldSet = new Set<SalesOrderItem>();
+                const matchedOldPerIndex: Array<SalesOrderItem | null> = new Array(validItems.length).fill(null);
+                validItems.forEach((itemData: any, idx: number) => {
+                    const itemId = Number(itemData.id);
+                    if (Number.isSafeInteger(itemId) && itemId > 0) {
+                        const oldItem = oldItemsById.get(itemId);
+                        if (oldItem && oldItem.sku === itemData.sku && !matchedOldSet.has(oldItem)) {
+                            matchedOldSet.add(oldItem);
+                            matchedOldPerIndex[idx] = oldItem;
+                        }
+                    }
+                });
 
-                const newItems = await Promise.all(validItems.map(async (itemData: any) => {
+                const unmatchedBySku = new Map<string, SalesOrderItem[]>();
+                for (const oldItem of oldItems) {
+                    if (matchedOldSet.has(oldItem)) continue;
+                    const list = unmatchedBySku.get(oldItem.sku) ?? [];
+                    list.push(oldItem);
+                    unmatchedBySku.set(oldItem.sku, list);
+                }
+
+                validItems.forEach((itemData: any, idx: number) => {
+                    if (matchedOldPerIndex[idx]) return;
+                    const itemId = Number(itemData.id);
+                    if (Number.isSafeInteger(itemId) && itemId > 0) return;
+                    const queue = unmatchedBySku.get(itemData.sku);
+                    if (queue && queue.length > 0) {
+                        const oldItem = queue.shift()!;
+                        matchedOldSet.add(oldItem);
+                        matchedOldPerIndex[idx] = oldItem;
+                    }
+                });
+
+                const itemsToRelease: Array<{ item: SalesOrderItem; quantity: number }> = [];
+                const removedOldItems = oldItems.filter(oldItem => !matchedOldSet.has(oldItem));
+                for (const removed of removedOldItems) {
+                    const bookedQty = Number(removed.booked_quantity || 0);
+                    if (
+                        bookedQty > 0 &&
+                        removed.booking_status &&
+                        removed.booking_status !== BookingStatus.NONE &&
+                        removed.booking_status !== BookingStatus.EXPIRED
+                    ) {
+                        itemsToRelease.push({ item: removed, quantity: bookedQty });
+                    }
+                }
+
+                const newItems = await Promise.all(validItems.map(async (itemData: any, idx: number) => {
                     const qty = Number(itemData.quantity) || 0;
                     const price = Number(itemData.unit_price) || 0;
                     const sub = qty * price;
 
-                    const product = await this.productsService.findOneBySku(itemData.sku);
+                    const matchedOld = matchedOldPerIndex[idx];
+                    const product = (await this.productsService.findOneBySku(itemData.sku)) ?? matchedOld?.product ?? null;
 
-                    // Restore booking data if exists for this SKU
-                    const bookingData = bookingMap.get(itemData.sku);
+                    const oldBookedQty = Number(matchedOld?.booked_quantity || 0);
+                    const hasActiveBooking = Boolean(
+                        matchedOld &&
+                        oldBookedQty > 0 &&
+                        matchedOld.booking_status &&
+                        matchedOld.booking_status !== BookingStatus.NONE &&
+                        matchedOld.booking_status !== BookingStatus.EXPIRED,
+                    );
+                    const targetBookedQty = hasActiveBooking ? Math.min(oldBookedQty, Math.max(0, qty)) : 0;
+                    const releaseQty = hasActiveBooking ? Math.max(0, oldBookedQty - targetBookedQty) : 0;
+                    if (matchedOld && releaseQty > 0) {
+                        itemsToRelease.push({ item: matchedOld, quantity: releaseQty });
+                    }
 
                     return itemsRepo.create({
+                        ...(matchedOld?.id ? { id: matchedOld.id } : {}),
                         order,
                         sku: itemData.sku,
                         product: product,
@@ -1494,20 +1604,31 @@ export class SalesService {
                         subtotal: sub,
                         variant_color: itemData.variant_color,
                         vat_content: itemData.vat_content,
-                        sample_image: itemData.sample_image, // <--- Ensure this is mapped
-                        image_url: itemData.image_url || (product ? product.image_url : null), // <--- Prioritize User Input
-                        position: validItems.indexOf(itemData) + 1, // Save Position
+                        sample_image: itemData.sample_image,
+                        image_url: itemData.image_url || (product ? product.image_url : null),
+                        position: idx + 1,
                         price_ranges: itemData.price_ranges,
                         customer_note: itemData.customer_note,
                         internal_note: itemData.internal_note,
-                        // --- RESTORE BOOKING FIELDS ---
-                        booking_status: bookingData?.booking_status as any || BookingStatus.NONE,
-                        booked_quantity: bookingData?.booked_quantity || 0,
-                        booking_expires_at: bookingData?.booking_expires_at || null,
+                        booking_status: targetBookedQty > 0 ? matchedOld!.booking_status : BookingStatus.NONE,
+                        booked_quantity: targetBookedQty,
+                        booking_expires_at: targetBookedQty > 0 ? matchedOld!.booking_expires_at : null,
                     });
                 }));
 
-                await itemsRepo.save(newItems);
+                if (itemsToRelease.length > 0) {
+                    await this.releaseBookingQuantities(itemsToRelease, manager);
+                }
+
+                const removedIds = removedOldItems
+                    .map(oldItem => Number(oldItem.id))
+                    .filter(itemId => Number.isSafeInteger(itemId) && itemId > 0);
+                if (removedIds.length > 0) {
+                    await itemsRepo.delete({ id: In(removedIds) });
+                }
+                if (newItems.length > 0) {
+                    await itemsRepo.save(newItems);
+                }
 
                 // --- QUAN TRỌNG: Cập nhật lại relation trong object Order để save(order) ko bị cascade lại items cũ ---
                 order.items = newItems;
