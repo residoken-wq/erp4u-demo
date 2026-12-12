@@ -28,6 +28,9 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
     mockLeaveRepo = makeRepo();
     mockEntitlementRepo = makeRepo();
     mockPayslipRepo = makeRepo();
+    mockPayslipRepo.manager = {
+      transaction: (callback: any) => callback({ getRepository: () => mockPayslipRepo }),
+    };
     mockShiftRepo = makeRepo();
 
     service = new HrService(
@@ -411,8 +414,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
       expect(updated.net_salary).toBe(13000000);
     });
 
-    // BUG: updatePayslip checks `if (data.base_salary || data.actual_work_days)` so passing 0 skips recalculation
-    it.skip('BUG: recalculates payslip when actual_work_days is updated to 0', async () => {
+    it('recalculates payslip when actual_work_days is updated to 0', async () => {
       const existing = {
         id: 9,
         employee_id: 1,

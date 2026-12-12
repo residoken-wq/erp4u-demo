@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid, Tooltip } from 'antd';
+import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, DollarOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
@@ -13,12 +13,14 @@ interface Props {
     employees: any[];
     payslips: any[];
     onRefresh: () => void;
+    paymentOnly?: boolean;
 }
 
-const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
-    const canPostFinance = usePermission('FINANCE', 'create');
-    const canUpdateHr = usePermission('HR', 'update');
-    const canPayPayslip = canPostFinance && canUpdateHr;
+const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOnly = false }) => {
+    const canPayPayslip = usePermission('FINANCE', 'create');
+    const { canCreate, canUpdate, canDelete } = usePermission('HR');
+    const canUpdateHr = !paymentOnly && canUpdate;
+    const canDeleteHr = !paymentOnly && canDelete;
     const [modal, setModal] = useState(false);
     const [form] = Form.useForm();
     const [viewPayslip, setViewPayslip] = useState<any>(null);
@@ -30,6 +32,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     const screens = Grid.useBreakpoint();
 
     React.useEffect(() => {
+        if (!canPayPayslip) return;
         api.get('/lookups/cash-accounts')
             .then((res) => {
                 const list = Array.isArray(res.data) ? res.data : [];
@@ -37,7 +40,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
                 setPayAccountId((prev) => prev ?? pickDefaultCashAccountId(list));
             })
             .catch(() => setCashAccounts([]));
-    }, []);
+    }, [canPayPayslip]);
 
     const formatMoney = (v: any) => {
         const num = Number(v) || 0;
@@ -145,6 +148,16 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi xóa'); }
     };
 
+    const handleApprove = async (id: number) => {
+        try {
+            await api.post('/hr/payslips/' + id + '/approve');
+            message.success('Đã duyệt phiếu lương');
+            onRefresh();
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi duyệt phiếu lương');
+        }
+    };
+
     const openPayModal = (payslip: any) => {
         setPayingPayslip(payslip);
         setPayAccountId((prev) => prev ?? pickDefaultCashAccountId(cashAccounts));
@@ -174,8 +187,8 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     const columns = [
         { title: 'Nhân viên', dataIndex: ['employee', 'full_name'] },
         { title: 'Tháng', render: (_: any, r: any) => `${r.month}/${r.year}` },
-        { title: 'Lương CB', dataIndex: 'base_salary', render: (v: number) => formatMoney(v) },
-        { title: 'Công', dataIndex: 'actual_work_days', render: (v: any, r: any) => r.employee?.work_shift?.calc_type === 'HOURLY' ? `${v} giờ` : `${v} ngày` },
+        ...(paymentOnly ? [] : [{ title: 'Lương CB', dataIndex: 'base_salary', render: (v: number) => formatMoney(v) },
+        { title: 'Công', dataIndex: 'actual_work_days', render: (v: any, r: any) => r.employee?.work_shift?.calc_type === 'HOURLY' ? `${v} giờ` : `${v} ngày` }]),
         { title: 'Tổng thu', dataIndex: 'gross_income', render: (v: number) => formatMoney(v) },
         { 
             title: (
@@ -188,29 +201,30 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             render: (v: number) => <b style={{ color: 'green' }}>{formatMoney(v)}</b> 
         },
         {
-            title: 'Trạng thái', dataIndex: 'is_paid', render: (p: boolean) => p ?
+            title: 'Trạng thái', render: (_: unknown, r: any) => r.is_paid ?
                 <Tag color="green" icon={<CheckCircleOutlined />}>Đã thanh toán</Tag> :
-                <Tag color="orange">Chưa TT</Tag>
+                r.is_approved ? <Tag color="blue">Đã duyệt</Tag> : <Tag color="orange">Chờ duyệt</Tag>
         },
         {
             title: 'Thao tác',
             render: (_: any, r: any) => (
                 <Space size="small">
-                    <Button size="small" onClick={() => setViewPayslip(r)}>Xem</Button>
-                    {canPayPayslip && !r.is_paid && (
-                        <Button size="small" type="primary" icon={<DollarOutlined />} onClick={() => openPayModal(r)}>Thanh toán</Button>
+                    {!paymentOnly && <Button size="small" onClick={() => setViewPayslip(r)}>Xem</Button>}
+                    {canUpdateHr && !r.is_approved && !r.is_paid && (
+                        <Popconfirm title="Duyệt và khóa phiếu lương này?" onConfirm={() => handleApprove(r.id)}>
+                            <Button size="small">Duyệt</Button>
+                        </Popconfirm>
                     )}
-                    {r.is_paid ? (
-                        <Tooltip title="Phiếu lương đã được thanh toán.">
-                            <span><Button size="small" disabled icon={<EditOutlined />} /> <Button size="small" disabled icon={<DeleteOutlined />} /></span>
-                        </Tooltip>
-                    ) : (
-                        <>
-                            <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(r)} />
-                            <Popconfirm title="Xóa phiếu lương này?" onConfirm={() => handleDelete(r.id)}>
-                                <Button size="small" danger icon={<DeleteOutlined />} />
-                            </Popconfirm>
-                        </>
+                    {canPayPayslip && r.is_approved && !r.is_paid && (
+                        <Button size="small" type="primary" icon={<DollarOutlined />} onClick={() => openPayModal(r)}>Chi</Button>
+                    )}
+                    {!r.is_paid && !r.is_approved && canUpdateHr && (
+                        <Button size="small" icon={<EditOutlined />} onClick={() => handleEdit(r)} />
+                    )}
+                    {!r.is_paid && !r.is_approved && canDeleteHr && (
+                        <Popconfirm title="Xóa phiếu lương này?" onConfirm={() => handleDelete(r.id)}>
+                            <Button size="small" danger icon={<DeleteOutlined />} />
+                        </Popconfirm>
                     )}
                 </Space>
             )
@@ -220,9 +234,9 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     return (
         <>
             <Space style={{ marginBottom: 16 }}>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); form.resetFields(); setModal(true); }}>
+                {!paymentOnly && canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); form.resetFields(); setModal(true); }}>
                     Tạo phiếu lương
-                </Button>
+                </Button>}
                 <Input.Search
                     placeholder="Tìm tên nhân viên..."
                     allowClear

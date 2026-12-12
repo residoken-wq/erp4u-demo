@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Not } from 'typeorm';
 import { HrService } from '../hr.service';
@@ -32,6 +32,7 @@ describe('HrService.payPayslip & HrController.payPayslip (FIX-HR2)', () => {
           year: 2026,
           net_salary: 12000000,
           is_paid: false,
+          is_approved: true,
           paid_date: null,
           note: null,
         },
@@ -329,37 +330,30 @@ describe('HrService.payPayslip & HrController.payPayslip (FIX-HR2)', () => {
     });
   });
 
-  describe('HrController.payPayslip permission checks', () => {
-    it('gắn metadata quyền HR:update và yêu cầu FINANCE:create khi chi lương', async () => {
-      const reflector = new Reflector();
-      const legacyPerm = reflector.get(PERMISSION_KEY, HrController.prototype.payPayslip);
-      const rbacRule = reflector.get(RBAC_KEY, HrController.prototype.payPayslip);
+  it('requires approval before payment and locks approved slips against changes', async () => {
+    const { service, db, mockFinanceService } = createHarness();
+    db.payslips[0].is_approved = false;
 
-      expect(legacyPerm).toEqual({ moduleCode: 'HR', action: 'can_update' });
-      expect(rbacRule).toEqual({ tier: 'PERM', any: [{ module: 'HR', action: 'update' }] });
+    await expect(service.payPayslip(1)).rejects.toThrow('Phiếu lương chưa được duyệt.');
+    expect(mockFinanceService.createTransaction).not.toHaveBeenCalled();
 
-      const mockHrService: any = {
-        payPayslip: jest.fn().mockResolvedValue({ payslip: { id: 1, is_paid: true } }),
-      };
-      const mockPermCache: any = {
-        hasAny: jest.fn().mockResolvedValue(false),
-      };
-      const controller = new HrController(mockHrService, mockPermCache);
-
-      await expect(
-        controller.payPayslip(1, { cash_account_id: 7 }, { user: { userId: 1, groupId: 2 } }),
-      ).rejects.toThrow(ForbiddenException);
-      expect(mockPermCache.hasAny).toHaveBeenCalledWith(2, [{ module: 'FINANCE', action: 'create' }]);
-      expect(mockHrService.payPayslip).not.toHaveBeenCalled();
-
-      mockPermCache.hasAny.mockResolvedValueOnce(true);
-      const res = await controller.payPayslip(
-        1,
-        { cash_account_id: 7 },
-        { user: { userId: 1, groupId: 2 } },
-      );
-      expect(res).toEqual({ payslip: { id: 1, is_paid: true } });
-      expect(mockHrService.payPayslip).toHaveBeenCalledWith(1, { cash_account_id: 7 });
+    await expect(service.approvePayslip(1)).resolves.toMatchObject({ is_approved: true, is_paid: false });
+    await expect(service.approvePayslip(1)).resolves.toMatchObject({ is_approved: true });
+    await expect(service.updatePayslip(1, { net_salary: 1 })).rejects.toThrow(ConflictException);
+    await expect(service.deletePayslip(1)).rejects.toThrow(ConflictException);
+    await expect(service.payPayslip(1, { cash_account_id: 7 })).resolves.toMatchObject({
+      payslip: { is_paid: true },
     });
+  });
+
+  it.each([
+    ['approvePayslip', 'HR', 'update'],
+    ['findApprovedPayslips', 'FINANCE', 'create'],
+    ['payPayslip', 'FINANCE', 'create'],
+  ] as const)('guards %s with %s:%s only', (method, module, action) => {
+    const reflector = new Reflector();
+    const handler = HrController.prototype[method];
+    expect(reflector.get(PERMISSION_KEY, handler)).toEqual({ moduleCode: module, action: 'can_' + action });
+    expect(reflector.get(RBAC_KEY, handler)).toEqual({ tier: 'PERM', any: [{ module, action }] });
   });
 });

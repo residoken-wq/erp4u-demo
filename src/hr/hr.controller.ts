@@ -1,12 +1,10 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request, Optional, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request, ParseIntPipe } from '@nestjs/common';
 import { HrService } from './hr.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { LeaveStatus } from './entities/leave-request.entity';
 import { Public } from '../auth/public.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm } from '../auth/permissions.decorator';
-import { PermissionCacheService } from '../auth/permission-cache.service';
-import { assertPermission } from '../auth/rbac-assert.helper';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 
@@ -14,10 +12,7 @@ import { PackageKey } from '../common/packages/package.registry';
 @RequiresPackage(PackageKey.HR)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class HrController {
-    constructor(
-        private readonly hrService: HrService,
-        @Optional() private readonly permCacheService?: PermissionCacheService,
-    ) { }
+    constructor(private readonly hrService: HrService) { }
 
     // ==================== WORK SHIFT ====================
     @RequirePermission('HR', 'can_view')
@@ -275,19 +270,22 @@ export class HrController {
 
     @RequirePermission('HR', 'can_update')
     @Perm('HR', 'update')
+    @Post('payslips/:id/approve')
+    approvePayslip(@Param('id', ParseIntPipe) id: number) {
+        return this.hrService.approvePayslip(id);
+    }
+
+    @RequirePermission('FINANCE', 'can_create')
+    @Perm('FINANCE', 'create')
+    @Get('payslips/approved')
+    findApprovedPayslips() {
+        return this.hrService.findApprovedPayslips();
+    }
+
+    @RequirePermission('FINANCE', 'can_create')
+    @Perm('FINANCE', 'create')
     @Post('payslips/:id/pay')
-    async payPayslip(
-        @Param('id', ParseIntPipe) id: number,
-        @Body() data: any,
-        @Request() req: any,
-    ) {
-        await assertPermission(
-            req?.user,
-            this.permCacheService,
-            'FINANCE',
-            'create',
-            'Bạn không có quyền "Tạo mới" trong module "FINANCE".',
-        );
+    payPayslip(@Param('id', ParseIntPipe) id: number, @Body() data: any) {
         return this.hrService.payPayslip(id, data);
     }
 
