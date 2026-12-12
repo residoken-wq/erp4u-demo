@@ -21,6 +21,9 @@ import {
   calculatePurchaseAmountByVatBasis,
   getPurchaseVatBasis,
   normalizePurchaseVatBasis,
+  parseStoredPurchaseVatBasis,
+  pickPurchaseVatBasis,
+  resolvePurchaseVatBasis,
 } from '../purchase-vat-basis.util';
 
 describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
@@ -38,6 +41,22 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
       expect(await getPurchaseVatBasis({ getValue: jest.fn().mockResolvedValue('UNKNOWN') })).toBe('POST_VAT');
       expect(await getPurchaseVatBasis({ getValue: jest.fn().mockRejectedValue(new Error('db')) })).toBe('POST_VAT');
       expect(await getPurchaseVatBasis({ getValue: jest.fn().mockResolvedValue('PRE_VAT') })).toBe('PRE_VAT');
+    });
+
+    it('resolves document VAT basis: stored value first, current setting for legacy NULL', async () => {
+      expect(parseStoredPurchaseVatBasis(null)).toBeNull();
+      expect(parseStoredPurchaseVatBasis('')).toBeNull();
+      expect(parseStoredPurchaseVatBasis('XYZ')).toBeNull();
+      expect(parseStoredPurchaseVatBasis('pre_vat')).toBe('PRE_VAT');
+
+      expect(pickPurchaseVatBasis([null, 'PRE_VAT'], 'POST_VAT')).toBe('PRE_VAT');
+      expect(pickPurchaseVatBasis(['POST_VAT', 'PRE_VAT'], 'PRE_VAT')).toBe('POST_VAT');
+      expect(pickPurchaseVatBasis([null, undefined], 'PRE_VAT')).toBe('PRE_VAT');
+
+      const settingPre = { getValue: jest.fn().mockResolvedValue('PRE_VAT') };
+      expect(await resolvePurchaseVatBasis(['POST_VAT'], settingPre)).toBe('POST_VAT');
+      expect(settingPre.getValue).not.toHaveBeenCalled();
+      expect(await resolvePurchaseVatBasis([null], settingPre)).toBe('PRE_VAT');
     });
 
     it('rounds amounts to integer VND under POST_VAT and PRE_VAT', () => {
@@ -284,6 +303,9 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
       purchasingService,
       inventoryService,
       purchaseReturnsService,
+      setBasis: (value: string | null) => {
+        configuredBasis = value;
+      },
     };
   }
 
@@ -392,4 +414,67 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
       expect(Number(settledRefund.debt_reduced_amount)).toBe(0);
     },
   );
+
+  it('keeps the VAT basis snapshotted on PO/return when the setting changes mid-period', async () => {
+    const { store, purchasingService, inventoryService, purchaseReturnsService, setBasis } =
+      createIntegratedHarness('POST_VAT');
+
+    const po = await purchasingService.createPO({
+      po_code: 'PO-VAT-SNAP',
+      supplier_id: 1,
+      vat_rate: 10,
+      items: [{ material_id: 10, quantity: 10, unit_price: 100000 }],
+    });
+    expect(store.pos[0].vat_basis).toBe('POST_VAT');
+    store.poItems.push({ id: 201, po_id: po.id, material_id: 10, quantity: 10, unit_price: 100000, subtotal: 1000000 });
+    store.pos[0].status = POStatus.ORDERED;
+
+    store.receipts.push({ id: 301, code: 'PNK-301', po_id: po.id, status: GoodsReceiptStatus.DRAFT, shipping_fee: 0 });
+    store.receiptItems.push({ id: 401, receipt_id: 301, po_item_id: 201, material_id: 10, quantity: 10 });
+    await inventoryService.confirmReceipt(301, { shipping_fee: 50000 }, 'KHO_NPL', 'kho.demo');
+    expect(store.suppliers[0].debt).toBe(1150000);
+
+    // Đổi cài đặt giữa kỳ sang PRE_VAT
+    setBasis('PRE_VAT');
+
+    // Sửa PO vẫn tính theo POST_VAT đã chốt (gồm phí ship phiếu nhập; PRE_VAT sẽ ra 1.050.000)
+    const updated = await purchasingService.updatePO(po.id, { vat_rate: 10 });
+    expect(Number(updated.total_amount)).toBe(1150000);
+
+    // Phiếu trả mới của PO cũ dùng cơ sở của PO (POST_VAT), không theo cài đặt mới
+    const ret = await purchaseReturnsService.createDraft({
+      return_type: 'VENDOR_RETURN',
+      po_id: po.id,
+      goods_receipt_id: 301,
+      submit: true,
+      items: [{ goods_receipt_item_id: 401, quantity: 4 }],
+    });
+    expect(store.returns.find((r) => r.id === ret.id)?.vat_basis).toBe('POST_VAT');
+    await purchaseReturnsService.confirmStock(ret.id, {}, { username: 'kho.demo' });
+    const settled = await purchaseReturnsService.settleReturn(
+      ret.id,
+      { settlement_method: 'DEBT_OFFSET', shipping_fee_refund: 20000 },
+      { username: 'kt.demo' },
+    );
+    expect(Number(settled.total_amount)).toBe(460000);
+    expect(store.suppliers[0].debt).toBe(690000);
+  });
+
+  it('uses the current setting for legacy PO without vat_basis and snapshots it on recompute', async () => {
+    const { store, purchasingService, setBasis } = createIntegratedHarness('POST_VAT');
+    const po = await purchasingService.createPO({
+      po_code: 'PO-VAT-LEGACY',
+      supplier_id: 1,
+      vat_rate: 10,
+      items: [{ material_id: 10, quantity: 10, unit_price: 100000 }],
+    });
+    store.poItems.push({ id: 201, po_id: po.id, material_id: 10, quantity: 10, unit_price: 100000, subtotal: 1000000 });
+    // Giả lập PO cũ tạo trước khi có cột vat_basis
+    store.pos[0].vat_basis = null;
+
+    setBasis('PRE_VAT');
+    const updated = await purchasingService.updatePO(po.id, { vat_rate: 10 });
+    expect(Number(updated.total_amount)).toBe(1000000);
+    expect(store.pos[0].vat_basis).toBe('PRE_VAT');
+  });
 });

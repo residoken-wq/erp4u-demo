@@ -64,6 +64,7 @@ import { StockHistory } from './stock-history.entity';
 import {
   PurchaseVatBasis,
   getPurchaseVatBasis,
+  pickPurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
 
 export const DEFAULT_PURCHASE_RETURN_WINDOW_DAYS = 30;
@@ -137,6 +138,8 @@ interface ValidatedReturnDraft {
   total_amount: number;
   policy: PurchaseReturnPolicyEvaluation;
   items: ResolvedReturnItemData[];
+  /** Cơ sở VAT dùng để định giá phiếu trả NCC (null với trả NPL gia công) */
+  vat_basis?: PurchaseVatBasis | null;
 }
 
 @Injectable()
@@ -763,6 +766,8 @@ export class PurchaseReturnsService {
       warehouse_code?: string | null;
       settlement_method?: PurchaseReturnSettlementMethod;
       items: PurchaseReturnItemInput[];
+      /** Cơ sở VAT đã chốt trên phiếu trả (khi sửa nháp) */
+      stored_vat_basis?: string | null;
     },
     excludeReturnId: number | null,
     manager: EntityManager,
@@ -797,6 +802,8 @@ export class PurchaseReturnsService {
       warehouse_code?: string | null;
       settlement_method?: PurchaseReturnSettlementMethod;
       items: PurchaseReturnItemInput[];
+      /** Cơ sở VAT đã chốt trên phiếu trả (khi sửa nháp) */
+      stored_vat_basis?: string | null;
     },
     excludeReturnId: number | null,
     manager: EntityManager,
@@ -1024,7 +1031,11 @@ export class PurchaseReturnsService {
       }
     }
 
-    const vatBasis = await this.getPurchaseVatBasis();
+    // Ưu tiên cơ sở VAT đã chốt trên phiếu trả -> PO; chứng từ cũ (NULL) dùng cài đặt hiện tại
+    const vatBasis = pickPurchaseVatBasis(
+      [input.stored_vat_basis, po.vat_basis],
+      await this.getPurchaseVatBasis(),
+    );
     const valuation = this.computeGoodsValuationWithVat(resolvedItems, po.id, vatBasis);
     const totalGoodsAmount = valuation.total_goods_amount;
     const windowDays = await this.getReturnWindowDays();
@@ -1055,6 +1066,7 @@ export class PurchaseReturnsService {
       total_amount: totalGoodsAmount,
       policy,
       items: resolvedItems,
+      vat_basis: vatBasis,
     };
   }
 
@@ -1066,6 +1078,8 @@ export class PurchaseReturnsService {
       warehouse_code?: string | null;
       settlement_method?: PurchaseReturnSettlementMethod;
       items: PurchaseReturnItemInput[];
+      /** Cơ sở VAT đã chốt trên phiếu trả (khi sửa nháp) */
+      stored_vat_basis?: string | null;
     },
     excludeReturnId: number | null,
     manager: EntityManager,
@@ -1620,6 +1634,7 @@ export class PurchaseReturnsService {
         total_goods_amount: resolved.total_goods_amount,
         shipping_fee_refund: 0,
         total_amount: resolved.total_amount,
+        vat_basis: resolved.vat_basis ?? null,
         refund_amount: 0,
         debt_reduced_amount: 0,
         supplier_vat_adjust_code: dto.supplier_vat_adjust_code || null,
@@ -1734,6 +1749,7 @@ export class PurchaseReturnsService {
           warehouse_code: nextWarehouse,
           settlement_method: ret.settlement_method,
           items: itemsToValidate,
+          stored_vat_basis: ret.vat_basis,
         },
         ret.id,
         manager,
@@ -1743,6 +1759,7 @@ export class PurchaseReturnsService {
       ret.settlement_method = resolved.settlement_method;
       ret.total_goods_amount = resolved.total_goods_amount;
       ret.total_amount = resolved.total_amount;
+      if (!ret.vat_basis && resolved.vat_basis) ret.vat_basis = resolved.vat_basis;
       ret.is_overdue = resolved.policy.is_overdue;
       ret.return_window_days = resolved.policy.window_days;
       ret.overdue_warning = resolved.policy.warning_message;
@@ -2612,7 +2629,9 @@ export class PurchaseReturnsService {
       }
     }
 
-    const vatBasis = await this.getPurchaseVatBasis();
+    // Cơ sở VAT của chứng từ: phiếu trả -> PO; chứng từ cũ (NULL) dùng cài đặt hiện tại
+    const settingVatBasis = await this.getPurchaseVatBasis();
+    const vatBasis = pickPurchaseVatBasis([ret.vat_basis, po.vat_basis], settingVatBasis);
     const valuation = this.computeGoodsValuationWithVat(items, po.id, vatBasis);
     const totalGoodsAmount = valuation.total_goods_amount;
     const totalAmount = round2(totalGoodsAmount + round2(shippingFeeRefund));
@@ -2727,7 +2746,7 @@ export class PurchaseReturnsService {
       const prevVal = this.computeGoodsValuationWithVat(
         prev.items || [],
         prev.po_id,
-        vatBasis,
+        pickPurchaseVatBasis([prev.vat_basis, po.vat_basis], settingVatBasis),
       );
       const prevShipping = Number(prev.shipping_fee_refund || 0);
       const prevWeights = Array.from(prevVal.by_po.entries()).map(([pid, v]) => ({
@@ -3356,8 +3375,14 @@ export class PurchaseReturnsService {
           );
         }, 0),
     );
-    const vatBasis = await this.getPurchaseVatBasis();
+    // Công nợ nhận hàng tính theo cơ sở VAT đã chốt của PO nhận (PO con nếu là PO gộp)
+    const settingVatBasis = await this.getPurchaseVatBasis();
+    const poVatBasis = pickPurchaseVatBasis([po.vat_basis], settingVatBasis);
+    const vatBasisByPoId = new Map<number, PurchaseVatBasis>(
+      targetPos.map((p) => [p.id, pickPurchaseVatBasis([p.vat_basis, po.vat_basis], settingVatBasis)]),
+    );
     const receivedPayable = completedReceipts.reduce((sum, receipt) => {
+      const vatBasis = vatBasisByPoId.get(Number(receipt.po_id)) ?? poVatBasis;
       let goodsPreVat = 0;
       let vatRate = 0;
       for (const item of receipt.items || []) {
@@ -3377,7 +3402,11 @@ export class PurchaseReturnsService {
     const returnedPayable = returns
       .filter(ret => ret.return_type === 'VENDOR_RETURN' && ret.status === 'COMPLETED')
       .reduce((sum, ret) => {
-        const valuation = this.computeGoodsValuationWithVat(ret.items || [], ret.po_id, vatBasis);
+        const valuation = this.computeGoodsValuationWithVat(
+          ret.items || [],
+          ret.po_id,
+          pickPurchaseVatBasis([ret.vat_basis, po.vat_basis], settingVatBasis),
+        );
         const weights = Array.from(valuation.by_po, ([key, value]) => ({ key, weight: value.pre_vat }));
         const shipping = this.distributeAmountProportionally(Number(ret.shipping_fee_refund || 0), weights);
         return sum + targetPoIds.reduce((total, id) =>

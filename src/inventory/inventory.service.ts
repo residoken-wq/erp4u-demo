@@ -67,7 +67,7 @@ import * as dayjs from 'dayjs';
 import { SystemService } from '../system/system.service';
 import {
   calculatePurchaseAmountByVatBasis,
-  getPurchaseVatBasis,
+  resolvePurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
 import {
   getNegativeStockOverride,
@@ -1430,7 +1430,11 @@ export class InventoryService {
 
     // 2. Update Supplier Debt
     // Cộng thêm phí vận chuyển và VAT (nếu cấu hình POST_VAT) vào công nợ
-    const vatBasis = await getPurchaseVatBasis(this.systemService);
+    // Dùng cơ sở VAT đã chốt trên PO; PO cũ (NULL) dùng cài đặt hiện tại và được chốt bên dưới
+    const vatBasis = await resolvePurchaseVatBasis(
+      [receipt.purchase_order?.vat_basis],
+      this.systemService,
+    );
     const vatRate = Number(receipt.purchase_order?.vat_rate || 0);
     const { totalAmount: totalDebt } = calculatePurchaseAmountByVatBasis({
       preVatGoodsAmount: totalValue,
@@ -1455,6 +1459,7 @@ export class InventoryService {
       const po = await poRepo.findOne({ where: { id: receipt.po_id } });
       if (po) {
         po.total_amount = Math.round(Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0));
+        if (!po.vat_basis) po.vat_basis = vatBasis;
         await poRepo.save(po);
       }
     }

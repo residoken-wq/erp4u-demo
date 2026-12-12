@@ -23,6 +23,7 @@ import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
     getPurchaseVatBasis,
+    resolvePurchaseVatBasis,
 } from './purchase-vat-basis.util';
 
 function legacyDistributePooledPayment(
@@ -162,7 +163,9 @@ export class PurchasingService {
                 po.items.push(item);
             }
         }
+        // Chốt cơ sở VAT tại lúc tạo PO; đổi cài đặt sau này không tính lại PO này
         const vatBasis = await this.getPurchaseVatBasis();
+        po.vat_basis = vatBasis;
         po.total_amount = calculatePurchaseAmountByVatBasis({
             preVatGoodsAmount: total,
             vatRate: po.vat_rate,
@@ -628,7 +631,9 @@ export class PurchasingService {
                     0,
                 );
             }
-            const vatBasis = await this.getPurchaseVatBasis();
+            // Dùng cơ sở VAT đã chốt trên PO; PO cũ (NULL) dùng cài đặt hiện tại rồi chốt luôn
+            const vatBasis = await resolvePurchaseVatBasis([po.vat_basis], this.systemService);
+            if (!po.vat_basis) po.vat_basis = vatBasis;
             po.total_amount = calculatePurchaseAmountByVatBasis({
                 preVatGoodsAmount: itemsTotal,
                 vatRate: po.vat_rate,

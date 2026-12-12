@@ -3245,7 +3245,8 @@ const PurchaseVatBasisConfigCard: React.FC = () => {
                 type="warning"
                 showIcon
                 style={{ marginBottom: 12 }}
-                message="Lưu ý: Đổi giữa kỳ chỉ áp dụng cho chứng từ mới."
+                message="Lưu ý: Mỗi PO và phiếu trả NCC chốt cơ sở VAT tại lúc tạo; đổi cài đặt chỉ áp dụng cho chứng từ tạo sau đó."
+                description="Chứng từ tạo trước khi có cơ chế chốt (chưa lưu cơ sở VAT) sẽ dùng cài đặt hiện tại ở lần tính lại kế tiếp (nhập kho, sửa PO, trả hàng) và được chốt từ lần đó."
             />
             <Form.Item label="Cơ sở tính tổng PO, ghi nhận công nợ khi nhập và hoàn trả NCC" style={{ marginBottom: 12 }}>
                 <Radio.Group value={basis} onChange={e => setBasis(e.target.value)}>
