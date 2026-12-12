@@ -6,7 +6,7 @@ import { InventoryStock } from '../../inventory/inventory-stock.entity';
 import { SalesOrder } from '../sales-order.entity';
 import { SalesOrderItem } from '../sales-order-item.entity';
 import { Transaction } from '../../finance/transaction.entity';
-import { dateRangeVN, todayVN } from '../../common/business-date';
+import { dateBoundsVN, todayVN } from '../../common/business-date';
 
 describe('SalesService — POS Default Date & Analytics Date Range Current Behavior (TEST-COV13)', () => {
   afterEach(() => {
@@ -263,99 +263,74 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
   }
 
   describe('getAnalyticsDashboard date range boundaries', () => {
-    it('truyền startDate/endDate thuần (2026-12-01..2026-12-31) phân tích start ở 00:00 UTC và end.setHours(23,59,59,999) theo TZ tiến trình', async () => {
-      const { service, capturedBetween } = createAnalyticsHarness();
+    const originalTz = process.env.TZ;
 
-      await service.getAnalyticsDashboard({
-        startDate: '2026-12-01',
-        endDate: '2026-12-31',
-      });
-
-      const expectedStart = new Date('2026-12-01');
-      const expectedEnd = new Date('2026-12-31');
-      expectedEnd.setHours(23, 59, 59, 999);
-
-      // KPI actualRevenue query trên SalesOrder
-      const actualRevenueFilter = capturedBetween.find(
-        (c) => c.alias === 'o' && c.clause === 'o.order_date BETWEEN :start AND :end' && c.params?.start instanceof Date,
-      );
-      expect(actualRevenueFilter).toBeDefined();
-      expect(actualRevenueFilter!.params.start.toISOString()).toBe('2026-12-01T00:00:00.000Z');
-      expect(actualRevenueFilter!.params.end.getTime()).toBe(expectedEnd.getTime());
-
-      // Trên TZ=UTC: end = 2026-12-31T23:59:59.999Z (lệch 7 giờ so với ngày VN 2026-11-30T17:00Z..2026-12-31T17:00Z)
-      if (expectedEnd.getTimezoneOffset() === 0) {
-        expect(actualRevenueFilter!.params.end.toISOString()).toBe('2026-12-31T23:59:59.999Z');
+    afterEach(() => {
+      if (originalTz === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = originalTz;
       }
-
-      // sumOrderPaidRevenueInRange cắt chuỗi ISO sang YYYY-MM-DD
-      const paidRevenueFilter = capturedBetween.find(
-        (c) => c.alias === 't' && c.clause === 't.date BETWEEN :start AND :end' && typeof c.params?.start === 'string',
-      );
-      expect(paidRevenueFilter).toBeDefined();
-      expect(paidRevenueFilter!.params).toEqual({
-        start: expectedStart.toISOString().split('T')[0],
-        end: expectedEnd.toISOString().split('T')[0],
-      });
     });
+
+    it.each(['UTC', 'Asia/Ho_Chi_Minh'])(
+      'truyền startDate/endDate thuần (2026-12-01..2026-12-31) dựng biên giờ VN và lọc đúng t.date trên TZ=%s',
+      async (tz) => {
+        process.env.TZ = tz;
+        const { service, capturedBetween } = createAnalyticsHarness();
+        const bounds = dateBoundsVN('2026-12-01', '2026-12-31');
+
+        await service.getAnalyticsDashboard({
+          startDate: '2026-12-01',
+          endDate: '2026-12-31',
+        });
+
+        const actualRevenueFilter = capturedBetween.find(
+          (c) => c.alias === 'o' && c.clause === 'o.order_date BETWEEN :start AND :end' && c.params?.start instanceof Date,
+        );
+        expect(actualRevenueFilter).toBeDefined();
+        expect(actualRevenueFilter!.params.start.toISOString()).toBe(bounds.start.toISOString());
+        expect(actualRevenueFilter!.params.end.toISOString()).toBe(bounds.end.toISOString());
+
+        const paidRevenueFilter = capturedBetween.find(
+          (c) => c.alias === 't' && c.clause === 't.date BETWEEN :start AND :end' && typeof c.params?.start === 'string',
+        );
+        expect(paidRevenueFilter).toBeDefined();
+        expect(paidRevenueFilter!.params).toEqual({
+          start: '2026-12-01',
+          end: '2026-12-31',
+        });
+      },
+    );
 
     it.each([
       {
         label: '00:30 giờ VN ngày 01/12 (17:30 UTC ngày 30/11)',
         utcIso: '2026-11-30T17:30:00.000Z',
-        expectedMonthInUtc: 10, // tháng 11 (0-indexed)
+        expectedStartIso: '2026-11-30T17:00:00.000Z',
+        expectedEndIso: '2026-12-01T16:59:59.999Z',
       },
       {
-        label: '06:59 giờ VN ngày 01/12 (23:59 UTC ngày 30/11)',
-        utcIso: '2026-11-30T23:59:00.000Z',
-        expectedMonthInUtc: 10, // vẫn tháng 11 (0-indexed)
-      },
-      {
-        label: '07:00 giờ VN ngày 01/12 (00:00 UTC ngày 01/12)',
-        utcIso: '2026-12-01T00:00:00.000Z',
-        expectedMonthInUtc: 11, // sang tháng 12 (0-indexed)
+        label: '23:30 giờ VN ngày 31/12 (16:30 UTC ngày 31/12)',
+        utcIso: '2026-12-31T16:30:00.000Z',
+        expectedStartIso: '2026-11-30T17:00:00.000Z',
+        expectedEndIso: '2026-12-31T16:59:59.999Z',
       },
     ])(
-      'bỏ trống startDate/endDate lúc $label dựng mốc đầu tháng theo giờ tiến trình',
-      async ({ utcIso, expectedMonthInUtc }) => {
+      'bỏ trống startDate/endDate lúc $label dựng mốc đầu tháng và cuối ngày theo giờ VN',
+      async ({ utcIso, expectedStartIso, expectedEndIso }) => {
         jest.useFakeTimers().setSystemTime(new Date(utcIso));
         const { service, capturedBetween } = createAnalyticsHarness();
 
         await service.getAnalyticsDashboard({});
 
-        const now = new Date();
-        const expectedDefaultStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const expectedDefaultEnd = new Date();
-        expectedDefaultEnd.setHours(23, 59, 59, 999);
-
-        const leadFilter = capturedBetween.find(
-          (c) => c.alias === 'c' && c.clause === 'c.created_at BETWEEN :start AND :end' && c.params?.start instanceof Date,
+        const orderFilter = capturedBetween.find(
+          (c) => c.alias === 'o' && c.clause === 'o.order_date BETWEEN :start AND :end' && c.params?.start instanceof Date,
         );
-        expect(leadFilter).toBeDefined();
-        expect(leadFilter!.params.start.getTime()).toBe(expectedDefaultStart.getTime());
-        expect(leadFilter!.params.end.getTime()).toBe(expectedDefaultEnd.getTime());
-
-        if (expectedDefaultStart.getTimezoneOffset() === 0) {
-          expect(leadFilter!.params.start.getUTCMonth()).toBe(expectedMonthInUtc);
-        }
+        expect(orderFilter).toBeDefined();
+        expect(orderFilter!.params.start.toISOString()).toBe(expectedStartIso);
+        expect(orderFilter!.params.end.toISOString()).toBe(expectedEndIso);
       },
     );
-
-    it.skip('BUG: getAnalyticsDashboard phải quy đổi startDate/endDate theo khoảng nửa mở ngày VN (dateRangeVN) và lấy tháng mặc định theo todayVN', async () => {
-      jest.useFakeTimers().setSystemTime(new Date('2026-11-30T17:30:00.000Z')); // 00:30 VN ngày 2026-12-01
-      const { service, capturedBetween } = createAnalyticsHarness();
-      const range = dateRangeVN('2026-12-01', '2027-01-01');
-
-      await service.getAnalyticsDashboard({
-        startDate: '2026-12-01',
-        endDate: '2026-12-31',
-      });
-
-      const orderFilter = capturedBetween.find(
-        (c) => c.alias === 'o' && c.params?.start instanceof Date,
-      );
-      expect(orderFilter?.params.start.toISOString()).toBe(range.timestamps.start.toISOString());
-      expect(orderFilter?.params.end.toISOString()).toBe(range.timestamps.nextStart.toISOString());
-    });
   });
 });
