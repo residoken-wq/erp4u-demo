@@ -1,4 +1,4 @@
-import { POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { todayVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
@@ -161,46 +161,49 @@ export class SalesService {
     async createPriceListRule(id: number, data: any) { return this.priceListRuleRepo.save(this.priceListRuleRepo.create({ ...data, price_list_id: id })); }
     async getPriceListRules(id: number) { return this.priceListRuleRepo.find({ where: { price_list_id: id } }); }
 
+    private async lockOrderCodePrefix(codePrefix: string, manager?: EntityManager): Promise<void> {
+        if (!manager || typeof manager.query !== 'function') return;
+        const dbType = this.dataSource?.options?.type || (manager as any)?.connection?.options?.type;
+        if (dbType && dbType !== 'postgres') return;
+        await manager.query(
+            "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+            [ORDER_CODE_LOCK_NAMESPACE, codePrefix],
+        );
+    }
+
     // --- HELPER: GENERATE ORDER CODE ---
-    async generateOrderCode(type: 'SO' | 'QUOTE' | 'SO_WEB'): Promise<string> {
+    async generateOrderCode(type: 'SO' | 'QUOTE' | 'SO_WEB', manager?: EntityManager): Promise<string> {
         // SO_WEB = Website order: SO_Web_0001
         // SO = Regular order: SO-YYMM-0001
         // QUOTE = Quotation: BG-YYMM-0001
+        const repo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
 
+        let codePrefix: string;
+        let separator: '_' | '-';
         if (type === 'SO_WEB') {
-            // Website orders: SO_Web_xxxx (simple sequential)
-            const codePrefix = 'SO_Web_';
-            const lastOrder = await this.orderRepo.createQueryBuilder('order')
-                .where('order.order_code LIKE :code', { code: `${codePrefix}%` })
-                .orderBy('order.id', 'DESC')
-                .getOne();
-
-            let sequence = 1;
-            if (lastOrder) {
-                const parts = lastOrder.order_code.split('_');
-                const lastSeq = parseInt(parts[parts.length - 1]);
-                if (!isNaN(lastSeq)) sequence = lastSeq + 1;
-            }
-            return `${codePrefix}${String(sequence).padStart(4, '0')}`;
+            codePrefix = 'SO_Web_';
+            separator = '_';
+        } else {
+            const prefix = type === 'SO' ? 'SO' : 'BG'; // BG = Báo Giá
+            const now = new Date();
+            const year = String(now.getFullYear()).slice(-2);
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            codePrefix = `${prefix}-${year}${month}-`;
+            separator = '-';
         }
 
-        // Regular SO and QUOTE: XX-YYMM-0001
-        const prefix = type === 'SO' ? 'SO' : 'BG'; // BG = Báo Giá
-        const now = new Date();
-        const year = String(now.getFullYear()).slice(-2);
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const codePrefix = `${prefix}-${year}${month}-`;
+        await this.lockOrderCodePrefix(codePrefix, manager);
 
-        // Tìm mã lớn nhất trong tháng hiện tại để tăng số thứ tự
-        const lastOrder = await this.orderRepo.createQueryBuilder('order')
+        // Tìm mã lớn nhất trong kỳ hiện tại để tăng số thứ tự
+        const lastOrder = await repo.createQueryBuilder('order')
             .where('order.order_code LIKE :code', { code: `${codePrefix}%` })
             .orderBy('order.id', 'DESC')
             .getOne();
 
         let sequence = 1;
         if (lastOrder) {
-            const parts = lastOrder.order_code.split('-');
-            const lastSeq = parseInt(parts[parts.length - 1]);
+            const parts = lastOrder.order_code.split(separator);
+            const lastSeq = parseInt(parts[parts.length - 1], 10);
             if (!isNaN(lastSeq)) sequence = lastSeq + 1;
         }
 
@@ -208,7 +211,10 @@ export class SalesService {
     }
 
     async createOrder(data: any) {
-        const saved = await this.createOrderCore(data);
+        // Sinh mã + lưu đơn trong cùng transaction để khoá theo tiền tố mã có hiệu lực
+        const saved = this.dataSource
+            ? await this.dataSource.transaction((manager) => this.createOrderCore(data, manager))
+            : await this.createOrderCore(data);
         await this.runPostCreateOrderEffects(saved, data);
         return saved;
     }
@@ -251,7 +257,7 @@ export class SalesService {
         if (!orderCode || orderCode.startsWith('AUTO-')) {
             // Use SO_WEB for website orders, QUOTE for quotations, SO for regular
             const codeType = data.is_quotation ? 'QUOTE' : (isWebOrder ? 'SO_WEB' : 'SO');
-            orderCode = await this.generateOrderCode(codeType);
+            orderCode = await this.generateOrderCode(codeType, manager);
         }
 
         let customerName = data.customer_name;
@@ -760,7 +766,7 @@ export class SalesService {
                 posExportComponentsByIdx.push(capturedComponents);
             }
 
-            const orderCode = await this.generateOrderCode('SO');
+            const orderCode = await this.generateOrderCode('SO', manager);
 
             const order = manager.getRepository(SalesOrder).create({
                 order_code: orderCode,
