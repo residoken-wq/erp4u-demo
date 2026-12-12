@@ -11,5 +11,5 @@ export function getHelpSectionAnchor(topic: Pick<HelpTopic, 'id' | 'steps'>, has
     const sections = getHelpSections(topic);
     const legacyStep = /^#help-step-([1-9]\d*)$/.exec(hash);
     if (legacyStep) return sections[Number(legacyStep[1]) - 1]?.anchor;
-    return sections.find(({ anchor }) => hash === `#${encodeURIComponent(anchor)}`)?.anchor;
+    return sections.find(({ anchor }) => hash === `#${anchor}`)?.anchor;
 }

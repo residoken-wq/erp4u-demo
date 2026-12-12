@@ -72,4 +72,11 @@ describe('openingStockHelpers', () => {
       totalValue: 525000,
     });
   });
+
+  it('limits CSV data rows without counting the header or blank lines', () => {
+    const csv = 'item_type,code,quantity,unit_cost\r\n\r\n'
+      + 'PRODUCT,SP-001,10,1000\r\n'.repeat(5_000);
+    assert.equal(parseOpeningStockCsv(csv).length, 5_000);
+    assert.throws(() => parseOpeningStockCsv(csv + 'PRODUCT,SP-002,1,1000'), /5\.000 dòng dữ liệu/);
+  });
 });
