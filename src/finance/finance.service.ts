@@ -777,13 +777,19 @@ export class FinanceService {
         );
     }
 
-    private async lockWritableTransaction(id: number, manager: EntityManager, changes?: Partial<Transaction>, approvalDate?: string | null) {
+    private async lockWritableTransaction(
+        id: number,
+        manager: EntityManager,
+        changes?: Partial<Transaction>,
+        approvalDate?: string | null,
+        accounting = false,
+    ) {
         const repo = manager.getRepository(Transaction);
         const before = await repo.findOne({ where: { id } });
         if (!before) return null;
         await this.assertPeriodsOpen([before.date, changes?.date, approvalDate], manager);
         const approving = approvalDate !== undefined;
-        const purchase = await this.assertTransactionWritable(before, changes, manager, approving);
+        const purchase = await this.assertTransactionWritable(before, changes, manager, approving, accounting);
         const current = await lockFinanceRow(repo, { id });
         if (!current) return null;
         if (this.writeDependencies(before) !== this.writeDependencies(current)) {
@@ -809,12 +815,15 @@ export class FinanceService {
         changes?: Partial<Transaction>,
         manager?: EntityManager,
         approving = false,
+        accounting = false,
     ) {
         if ([trans.reference_type, changes?.reference_type].some(type =>
             ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(normalizeReferenceType(type) ?? ''))) {
             throw new BadRequestException('Bút toán NCC đã ghi sổ là bất biến');
         }
-        const metadataOnly = this.isMetadataOnly(changes);
+        // The dedicated account action only sets is_accounting / accounting_invoice_code /
+        // accounting_note on an approved transaction, so it is treated as a metadata change.
+        const metadataOnly = accounting || this.isMetadataOnly(changes);
         const codes = new Set<string>();
         const poIds = new Set<number>();
         for (const snapshot of changes ? [trans, { ...trans, ...changes }] : [trans]) {
@@ -866,7 +875,7 @@ export class FinanceService {
         if (!metadataOnly && (refTypeNorm === 'CUSTOMER_CREDIT_OFFSET' || refTypeNorm === 'CUSTOMER_CREDIT_OFFSET_REVERSAL')) {
             throw new BadRequestException('Bút toán cấn trừ / đảo bù Credit không được sửa hoặc xóa trực tiếp — hãy dùng chức năng Đảo bù Credit');
         }
-        if (salesReceipt && trans.status === 'COMPLETED') {
+        if (!accounting && salesReceipt && trans.status === 'COMPLETED') {
             throw new BadRequestException('Phiếu thu đã duyệt — lập bút toán điều chỉnh');
         }
         return purchase;
@@ -1049,7 +1058,7 @@ export class FinanceService {
     private async updateTransactionFields(id: number, data: any, manager: EntityManager, action?: 'account' | 'approve') {
         const account = action === 'account';
         const transactions = manager.getRepository(Transaction);
-        const trans = (await this.lockWritableTransaction(id, manager, data))?.row;
+        const trans = (await this.lockWritableTransaction(id, manager, data, undefined, account))?.row;
         if (!trans) return trans;
         if (action === 'approve' && trans.status !== 'DRAFT') {
             throw new BadRequestException('Chỉ được sửa và duyệt phiếu giao dịch nháp.');
@@ -1063,7 +1072,7 @@ export class FinanceService {
         if (account && (trans.status !== 'COMPLETED' || trans.is_accounting)) {
             throw new BadRequestException('Chỉ được hạch toán phiếu đã duyệt và chưa hạch toán.');
         }
-        const metadataOnly = this.isMetadataOnly(data);
+        const metadataOnly = account || this.isMetadataOnly(data);
 
         const isPurchaseExpense =
             trans.type === 'EXPENSE' &&

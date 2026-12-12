@@ -1142,16 +1142,31 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         finally { setLoading(false); }
     };
 
-    const handleCompleteOrder = async () => {
+    // Status actions reload the order and close the drawer, so unsaved form edits would be lost.
+    const confirmUnsavedChanges = (run: () => Promise<void>) => {
+        if (!form.isFieldsTouched()) {
+            void run();
+            return;
+        }
+        Modal.confirm({
+            title: 'Có thay đổi chưa lưu',
+            content: 'Các chỉnh sửa chưa lưu trên đơn hàng sẽ bị mất khi thực hiện thao tác này. Tiếp tục?',
+            okText: 'Tiếp tục',
+            cancelText: 'Hủy',
+            onOk: () => run(),
+        });
+    };
+
+    const handleCompleteOrder = () => confirmUnsavedChanges(async () => {
         if (!canUpdateSales) return;
         if (!initialData?.id) return;
         try {
             await api.post(`/sales/${initialData.id}/complete`);
             message.success('Đã hoàn tất đơn hàng'); onSuccess(); onClose();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
-    };
+    });
 
-    const handleOrderTransition = async (action: 'convert' | 'mark-deposited' | 'start-production' | 'production-sample-approval', approved?: boolean) => {
+    const handleOrderTransition = (action: 'convert' | 'mark-deposited' | 'start-production' | 'production-sample-approval', approved?: boolean) => confirmUnsavedChanges(async () => {
         if (!initialData?.id || !(action === 'convert' ? canCreateSales : canUpdateSales)) return;
         try {
             const id = initialData.id;
@@ -1165,9 +1180,9 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
         }
-    };
+    });
 
-    const handleApproveSamples = async () => {
+    const handleApproveSamples = () => confirmUnsavedChanges(async () => {
         if (!canCreateSales) return;
         if (!initialData?.id) return;
         try {
@@ -1178,7 +1193,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         } catch (e) {
             message.error('Lỗi khi duyệt mẫu');
         }
-    };
+    });
 
     const handleCancelOrder = async () => {
         if (!canCreateSales) return;
@@ -1502,7 +1517,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     ['PARTIAL_PAID', 'PAID'].includes(initialData?.payment_status) && (
                                     <Button onClick={() => handleOrderTransition('mark-deposited')}>Ghi nhận đặt cọc</Button>
                                 )}
-                                {canUpdateSales && ['SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData?.status) &&
+                                {canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData?.status) &&
                                     initialData?.is_production_sample_approved && (
                                     <Button onClick={() => handleOrderTransition('start-production')}>Bắt đầu sản xuất</Button>
                                 )}

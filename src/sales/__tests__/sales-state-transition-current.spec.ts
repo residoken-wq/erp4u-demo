@@ -138,4 +138,19 @@ describe('SalesService order status', () => {
     mockOrderRepo.findOne.mockResolvedValue(makeOrder({ status: SalesOrderStatus.DELIVERED }));
     await expect(service.completeOrder(1)).resolves.toMatchObject({ status: SalesOrderStatus.COMPLETED });
   });
+
+  it('starts production from SO_PENDING when the production sample is approved', async () => {
+    mockOrderRepo.findOne.mockResolvedValue(
+      makeOrder({ status: SalesOrderStatus.SO_PENDING, is_production_sample_approved: true }),
+    );
+    await expect(service.startOrderProduction(1)).resolves.toMatchObject({ status: SalesOrderStatus.IN_PRODUCTION });
+  });
+
+  it('rejects starting production from SO_PENDING without production sample approval', async () => {
+    mockOrderRepo.findOne.mockResolvedValue(
+      makeOrder({ status: SalesOrderStatus.SO_PENDING, is_production_sample_approved: false }),
+    );
+    await expect(service.startOrderProduction(1)).rejects.toThrow(BadRequestException);
+    expect(mockOrderRepo.save).not.toHaveBeenCalled();
+  });
 });

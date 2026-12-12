@@ -1461,7 +1461,7 @@ export class SalesService {
                 throw new BadRequestException('Chỉ được ghi nhận đặt cọc cho đơn đã có thanh toán và đang chờ hoặc đã duyệt mẫu.');
             }
             if (transition === SalesOrderStatus.IN_PRODUCTION &&
-                (![SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status) ||
+                (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status) ||
                     !order.is_production_sample_approved)) {
                 throw new BadRequestException('Chỉ được bắt đầu sản xuất đơn đã duyệt mẫu và ở trạng thái phù hợp.');
             }
