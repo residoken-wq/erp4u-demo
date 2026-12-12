@@ -21,6 +21,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'PRODUCT', name: 'Quản lý Sản phẩm', group: 'Nghiệp vụ' },
   { code: 'SALES', name: 'Bán hàng (Sales/CRM)', group: 'Nghiệp vụ' },
   { code: 'SALES_RETURN_APPROVE', name: 'Duyệt phiếu trả hàng (Quản lý bán hàng)', group: 'Nghiệp vụ' },
+  { code: 'POS_SHIFT', name: 'Ca thu ngân POS', group: 'Nghiệp vụ' },
   { code: 'PROJECTS', name: 'Dự án', group: 'Nghiệp vụ' },
   { code: 'MARKETING', name: 'Marketing & Kênh bán (Social/TikTok)', group: 'Nghiệp vụ' },
   { code: 'INVENTORY', name: 'Kho & Tồn kho', group: 'Nghiệp vụ' },
@@ -33,6 +34,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'CHATBOT_KB', name: 'Trợ lý AI website — Tri thức & Giá (Xoá = Duyệt/Xuất bản)', group: 'Website' },
   { code: 'USERS', name: 'Hệ thống & User', group: 'Quản trị' },
   { code: 'SYSTEM', name: 'Cấu hình tích hợp (SMTP, Hoá đơn, Vận chuyển, ZNS)', group: 'Quản trị' },
+  { code: 'COST_FORMULA', name: 'Công thức giá vốn', group: 'Quản trị' },
   // 6 mã FUP_* copy nguyên tên từ frontend/src/pages/UserGroupsPage.tsx:18-23 (FUP_SALES … FUP_OTHER), group: 'BOD FollowUp'
   { code: 'FUP_SALES', name: 'BOD FollowUp - Cột Sales (Chăm sóc, Giao hàng)', group: 'BOD FollowUp' },
   { code: 'FUP_PURCHASE', name: 'BOD FollowUp - Cột Mua hàng (NPL)', group: 'BOD FollowUp' },
