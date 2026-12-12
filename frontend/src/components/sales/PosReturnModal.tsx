@@ -28,6 +28,10 @@ function errorMessage(error: unknown, fallback: string) {
   return typeof detail === 'string' && /\s/.test(detail) ? detail : fallback;
 }
 
+function replayMessage(result: PosReturnResult) {
+  return `Phiếu đã được ghi trước đó (${result.return_code}, ${formatCurrencyVND(result.refund_amount)}) — đối chiếu tiền đã giao trước khi chi`;
+}
+
 function printReceipt(result: PosReturnResult) {
   const receipt = window.open('', '_blank', 'popup,width=420,height=450');
   if (!receipt) return false;
@@ -40,7 +44,7 @@ function printReceipt(result: PosReturnResult) {
   for (const line of [
     `Phiếu trả hàng: ${result.return_code}`,
     `Đơn POS: ${result.order_code}`,
-    `Tiền mặt đã hoàn: ${formatCurrencyVND(result.refund_amount)}`,
+    result.replayed ? replayMessage(result) : `Tiền mặt đã hoàn: ${formatCurrencyVND(result.refund_amount)}`,
   ]) {
     const row = receipt.document.createElement('p');
     row.textContent = line;
@@ -182,7 +186,8 @@ export default function PosReturnModal({ shiftId, onClose, onRefreshShift }: Pro
       <Space direction="vertical" style={{ width: '100%' }}>
         {error && <Alert type="error" showIcon message={error} />}
         {result ? (
-          <Alert type="success" showIcon message={`Đã hoàn ${formatCurrencyVND(result.refund_amount)}`}
+          <Alert type={result.replayed ? 'warning' : 'success'} showIcon
+            message={result.replayed ? replayMessage(result) : `Đã hoàn ${formatCurrencyVND(result.refund_amount)}`}
             description={`Phiếu ${result.return_code} · Đơn ${result.order_code}`} />
         ) : (
           <>

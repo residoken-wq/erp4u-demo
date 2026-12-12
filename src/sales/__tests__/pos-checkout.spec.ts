@@ -207,13 +207,15 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
         client_request_id: 'REQ-SUCCESS-01',
       };
 
-      const result = await service.posCheckout(dto, { username: 'cashier1' });
+      const result = await service.posCheckout(dto, { id: 11, username: 'cashier1' });
 
       expect(result).toBeDefined();
       expect(result.status).toBe(SalesOrderStatus.COMPLETED);
       expect(result.payment_status).toBe(PaymentStatus.PAID);
       expect(result.paid_amount).toBe(100000);
       expect(result.total_amount).toBe(100000);
+      expect(result.pos_shift_id).toBeNull();
+      expect(result.assigned_to_id).toBe(11);
 
       // Verify transaction / receipt created
       expect(mockTransRepo.create).toHaveBeenCalledWith(
@@ -221,6 +223,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
           type: 'INCOME',
           status: 'COMPLETED',
           amount: 100000,
+          payment_method: 'CASH',
           reference_code: expect.any(String),
           partner_name: 'Khách lẻ Test',
         }),

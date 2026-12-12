@@ -116,19 +116,28 @@ export class FinanceService {
     async getTransactionsByRefCodes(
         refCodes: string[],
         manager?: EntityManager,
-        options?: { includeOrderAllocations?: boolean },
+        options?: { includeOrderAllocations?: boolean; forPosRefund?: boolean },
     ) {
         if (!refCodes || refCodes.length === 0) return [];
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         // includeOrderAllocations: cũng lấy phiếu gộp có allocations[].refCode trùng mã đơn
         // (chỉ dùng cho luồng theo đơn bán; người gọi phải tính theo phần phân bổ).
+        const where = options?.includeOrderAllocations
+            ? [
+                { reference_code: In(refCodes) },
+                { allocations: matchOrderAllocation(refCodes) },
+            ]
+            : { reference_code: In(refCodes) };
+        if (options?.forPosRefund && manager) {
+            return repo.createQueryBuilder('tx')
+                .setFindOptions({ where, relations: { cash_account: true } })
+                .orderBy('tx.id', 'ASC')
+                .setLock('pessimistic_read', undefined, ['tx'])
+                .getMany();
+        }
         return repo.find({
-            where: options?.includeOrderAllocations
-                ? [
-                    { reference_code: In(refCodes) },
-                    { allocations: matchOrderAllocation(refCodes) },
-                ]
-                : { reference_code: In(refCodes) },
+            where,
+            ...(options?.forPosRefund ? { relations: { cash_account: true } } : {}),
             order: { date: 'DESC', created_at: 'DESC' },
         });
     }
