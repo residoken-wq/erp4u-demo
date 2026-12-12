@@ -330,8 +330,11 @@ export function getPurchaseReturnAvailableActions(
   };
 }
 
+export type PurchaseVatBasis = 'POST_VAT' | 'PRE_VAT';
+
 export interface SettlementPlanPreviewInput {
   return_type: PurchaseReturnType | string;
+  vat_basis?: PurchaseVatBasis;
   total_goods_amount: number;
   po_breakdown?: Array<{
     po_id: number;
@@ -395,8 +398,15 @@ export function computePurchaseReturnSettlementPreview(
     };
   }
 
+  const vatBasis: PurchaseVatBasis =
+    summary.vat_basis === 'PRE_VAT' ? 'PRE_VAT' : 'POST_VAT';
+  const pickGoodsBasis = (b: NonNullable<SettlementPlanPreviewInput['po_breakdown']>[number]) =>
+    vatBasis === 'PRE_VAT'
+      ? Number(b.pre_vat_goods_amount ?? b.goods_amount_with_vat ?? b.return_amount ?? 0)
+      : Number(b.goods_amount_with_vat ?? b.pre_vat_goods_amount ?? b.return_amount ?? 0);
+
   const totalWeight = breakdown.reduce(
-    (s, b) => s + Math.max(0, Number(b.pre_vat_goods_amount ?? b.goods_amount_with_vat ?? b.return_amount ?? 0)),
+    (s, b) => s + Math.max(0, pickGoodsBasis(b)),
     0,
   );
   let remainingShip = shipFee;
@@ -404,7 +414,7 @@ export function computePurchaseReturnSettlementPreview(
   let totalUnpaid = 0;
 
   breakdown.forEach((b, idx) => {
-    const baseGoods = round2(Number(b.pre_vat_goods_amount ?? b.goods_amount_with_vat ?? b.return_amount ?? 0));
+    const baseGoods = round2(pickGoodsBasis(b));
     let shipShare = 0;
     if (shipFee > 0) {
       if (idx === breakdown.length - 1) {

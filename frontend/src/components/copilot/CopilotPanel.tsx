@@ -305,7 +305,7 @@ export const CopilotPanel: React.FC = () => {
       if (!selectTrackerRef.current.isCurrent(reqId)) {
         return;
       }
-      antdMessage.error('Không thể tải lịch sử cuộc trò chuyện');
+      antdMessage.error(err?.message || 'Không thể tải lịch sử cuộc trò chuyện');
     } finally {
       if (selectTrackerRef.current.isCurrent(reqId)) {
         setLoadingConv(false);
@@ -494,8 +494,9 @@ export const CopilotPanel: React.FC = () => {
               const errorMsg: ConversationMessage = {
                 id: `err-${Date.now()}`,
                 role: 'assistant',
-                content: event.data.message,
-                error_code: event.data.code,
+                content: event.data?.message || '',
+                error_code: event.data?.code || 'UNKNOWN_ERROR',
+                error_package: event.data?.package,
                 created_at: new Date().toISOString(),
               };
               setMessages((prev) => [...prev, errorMsg]);

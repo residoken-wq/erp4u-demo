@@ -8,7 +8,7 @@ import * as crypto from 'crypto';
 import { SystemConfig } from '../../system/system-config.entity';
 import { SalesDelivery } from '../../sales/sales-delivery.entity';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';
-import { DemoModeService } from '../../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../../common/services/demo-mode.service';
 import { TenantConfigService } from '../../common/tenancy/tenant-config.service';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../../common/tenancy/tenant-context';
 
@@ -79,7 +79,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Bìa giáo án, mẫu vải, phụ kiện nhỏ gọn (< 30kg)',
         maxWeightKg: 30,
         dimensions: '50 x 40 x 50 cm',
-        icon: '🛵'
+        icon: ''
     },
     {
         key: 'VAN_500KG',
@@ -87,7 +87,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Phù hợp 20 - 40 kiện hàng, tránh mưa ướt tuyệt đối',
         maxWeightKg: 500,
         dimensions: '160 x 120 x 100 cm',
-        icon: '🚐'
+        icon: ''
     },
     {
         key: 'VAN_1000KG',
@@ -95,7 +95,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Phù hợp 50 - 80 kiện hàng hoặc combo sản phẩm',
         maxWeightKg: 1000,
         dimensions: '210 x 130 x 120 cm',
-        icon: '🚐'
+        icon: ''
     },
     {
         key: 'TRUCK_1000KG',
@@ -103,7 +103,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Đơn hàng dự án doanh nghiệp, kiện cồng kềnh, chuyển kho',
         maxWeightKg: 1000,
         dimensions: '300 x 160 x 160 cm',
-        icon: '🚚'
+        icon: ''
     },
     {
         key: 'TRUCK_1500KG',
@@ -111,7 +111,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Giao sỉ ra Chành xe Bến xe Miền Đông / Bến xe Miền Tây',
         maxWeightKg: 1500,
         dimensions: '340 x 170 x 170 cm',
-        icon: '🚚'
+        icon: ''
     },
     {
         key: 'TRUCK_2000KG',
@@ -119,7 +119,7 @@ export const LALAMOVE_VIETNAM_VEHICLES = [
         description: 'Đơn hàng dự án doanh nghiệp lớn',
         maxWeightKg: 2000,
         dimensions: '420 x 180 x 180 cm',
-        icon: '🚛'
+        icon: ''
     },
 ];
 
@@ -251,6 +251,18 @@ export const normalizeLalamoveServiceType = (serviceType?: string): string => {
     return s || 'VAN';
 };
 
+/**
+ * Giữ nguyên quy tắc cũ: giá trị LALAMOVE_SANDBOX đã lưu (kể cả rỗng) được ưu tiên;
+ * nếu chưa lưu thì chỉ key `pk_prod_` mới chạy môi trường thật, còn lại mặc định sandbox
+ * (an toàn: không đặt cuốc thật khi chưa cấu hình rõ).
+ */
+function resolveLalamoveSandbox(apiKey: string, storedSandbox?: string): boolean {
+    if (storedSandbox !== undefined) {
+        return String(storedSandbox).toLowerCase() === 'true';
+    }
+    return !apiKey.startsWith('pk_prod_');
+}
+
 @Injectable()
 export class LalamoveService {
     private readonly logger = new Logger(LalamoveService.name);
@@ -293,14 +305,10 @@ export class LalamoveService {
         const apiKey = (configMap.get('LALAMOVE_API_KEY') || readLegacyEnv('LALAMOVE_API_KEY') || '').trim();
         const apiSecret = (configMap.get('LALAMOVE_API_SECRET') || readLegacyEnv('LALAMOVE_API_SECRET') || '').trim();
 
-        const envSandbox = (readLegacyEnv('LALAMOVE_SANDBOX') || '').toLowerCase() === 'true' || 
-                           (readLegacyEnv('LALAMOVE_ENVIRONMENT') || '').toUpperCase() === 'SANDBOX';
-        
-        // Tự động suy đoán môi trường dựa trên tiền tố API Key nếu chưa từng được lưu trong DB
-        const defaultSandbox = apiKey.startsWith('pk_prod_') ? false : (envSandbox || true);
-        const isSandbox = configMap.has('LALAMOVE_SANDBOX')
-            ? (configMap.get('LALAMOVE_SANDBOX') || '').toLowerCase() === 'true'
-            : defaultSandbox;
+        const isSandbox = resolveLalamoveSandbox(
+            apiKey,
+            configMap.has('LALAMOVE_SANDBOX') ? (configMap.get('LALAMOVE_SANDBOX') ?? '') : undefined,
+        );
 
         const defaultUrl = isSandbox 
             ? 'https://rest.sandbox.lalamove.com' 
@@ -349,16 +357,7 @@ export class LalamoveService {
         ]);
         const apiKey = (cfg['LALAMOVE_API_KEY'] || '').trim();
         const apiSecret = (cfg['LALAMOVE_API_SECRET'] || '').trim();
-        const envSandbox =
-            (cfg['LALAMOVE_SANDBOX'] || '').toLowerCase() === 'true' ||
-            (cfg['LALAMOVE_ENVIRONMENT'] || '').toUpperCase() === 'SANDBOX';
-        const defaultSandbox = apiKey.startsWith('pk_prod_')
-            ? false
-            : envSandbox || true;
-        const isSandbox =
-            cfg['LALAMOVE_SANDBOX'] !== undefined
-                ? cfg['LALAMOVE_SANDBOX'].toLowerCase() === 'true'
-                : defaultSandbox;
+        const isSandbox = resolveLalamoveSandbox(apiKey, cfg['LALAMOVE_SANDBOX']);
         const defaultUrl = isSandbox
             ? 'https://rest.sandbox.lalamove.com'
             : 'https://rest.lalamove.com';
@@ -767,6 +766,13 @@ export class LalamoveService {
         }
 
         const config = await this.getConfig();
+        const isDemoGuarded = this.demoModeService.guard(
+            'Lalamove',
+            delivery.code || String(delivery.id),
+        );
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
 
         // 1. Chuẩn bị tọa độ điểm lấy (Kho ERP4U)
         const pickLat = options.senderLat ? String(options.senderLat) : String(config.defaultPickLat);
@@ -798,7 +804,7 @@ export class LalamoveService {
         const serviceType = options.serviceType || 'VAN_500KG';
 
         // 3. Nếu Demo Mode hoặc chưa cấu hình Key -> Tạo đơn mô phỏng
-        if (this.demoModeService.guard('Lalamove', delivery.code || String(delivery.id)) || !config.apiKey || !config.apiSecret) {
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret) {
             return this.createMockOrder(delivery, serviceType, pickAddress, dropAddress, senderPhone, recipientPhone);
         }
 
@@ -1059,7 +1065,11 @@ export class LalamoveService {
         const config = await this.getConfig();
         const orderId = delivery.tracking_code;
 
-        if (this.demoModeService.guard('Lalamove (priority-fee)', orderId) || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        const isDemoGuarded = this.demoModeService.guard('Lalamove (priority-fee)', orderId);
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             return { success: true, message: `[Demo] Đã thêm ${priorityFee.toLocaleString()}đ phí ưu tiên cho tài xế.` };
         }
 
@@ -1093,7 +1103,11 @@ export class LalamoveService {
         const config = await this.getConfig();
         const orderId = delivery.tracking_code;
 
-        if (this.demoModeService.guard('Lalamove (cancel)', orderId) || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
+        const isDemoGuarded = this.demoModeService.guard('Lalamove (cancel)', orderId);
+        if (!isDemoGuarded && (!config.apiKey || !config.apiSecret) && isProductionWithoutDemo(this.demoModeService)) {
+            throw new BadRequestException('Chưa cấu hình Lalamove — liên hệ quản trị');
+        }
+        if (isDemoGuarded || !config.apiKey || !config.apiSecret || orderId.startsWith('LLM_')) {
             delivery.shipping_status_text = 'CANCELED';
             if (delivery.shipping_metadata?.lalamove) {
                 delivery.shipping_metadata.lalamove.status = 'CANCELED';

@@ -1,6 +1,16 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Index,
+} from 'typeorm';
+import { CostFormulaVersion } from './cost-formula/entities/cost-formula-version.entity';
 
 @Entity('stock_history')
+@Index('IDX_stock_history_formula_version_id', ['formula_version_id'])
 export class StockHistory {
   @PrimaryGeneratedColumn()
   id: number;
@@ -40,4 +50,27 @@ export class StockHistory {
 
   @CreateDateColumn()
   created_at: Date;
+
+  @Column({ type: 'numeric', precision: 18, scale: 4, nullable: true })
+  unit_cost: number | null;
+
+  @Column({ type: 'numeric', precision: 18, scale: 4, nullable: true })
+  cost_before: number | null;
+
+  @Column({ type: 'numeric', precision: 18, scale: 4, nullable: true })
+  cost_after: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  formula_version_id: number | null;
+
+  @ManyToOne(() => CostFormulaVersion, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'formula_version_id',
+    foreignKeyConstraintName: 'FK_stock_history_formula_version',
+  })
+  formula_version?: CostFormulaVersion | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  cost_inputs_snapshot: Record<string, unknown> | null;
+
 }

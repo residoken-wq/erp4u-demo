@@ -227,7 +227,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
     return (
         <>
             <Space style={{ marginBottom: 16 }}>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); setModal(true); }}>
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); form.resetFields(); setModal(true); }}>
                     Tạo phiếu lương
                 </Button>
                 <Input.Search
@@ -255,7 +255,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
             />
 
             {/* Create Modal */}
-            <Modal title="Tạo phiếu lương" open={modal} onCancel={() => setModal(false)} onOk={() => form.submit()} width={650}>
+            <Modal title={editing ? "Sửa phiếu lương" : "Tạo phiếu lương"} open={modal} onCancel={() => { setModal(false); setEditing(null); form.resetFields(); }} onOk={() => form.submit()} width={650}>
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
                         <Select onChange={async (id) => {
@@ -286,7 +286,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh }) => {
                         <Col span={6}><Form.Item name="actual_work_days" label="Thực tế" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} step={0.5} /></Form.Item></Col>
                     </Row>
                     <Row gutter={16}>
-                        <Col span={12}><Form.Item name="base_salary" label="Lương cơ bản"><InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
+                        <Col span={12}><Form.Item name="base_salary" label="Lương cơ bản"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
                         <Col span={12}><Form.Item name="bonus" label="Thưởng"><InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
                     </Row>
                     <Row gutter={16}>

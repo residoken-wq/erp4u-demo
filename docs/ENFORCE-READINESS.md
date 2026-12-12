@@ -290,6 +290,12 @@ Quyền trong API kiểu `PermAny` được xét theo OR. Các dòng dưới đ�
 
 Các trạng thái dưới đây mô tả cổng quyền và khả năng tải dữ liệu quan sát được trên frontend. Xem [Route add-on (cloud)](#route-add-on-cloud) để theo dõi quyền API theo hợp đồng cloud.
 
+**Giao diện khi API từ chối (402/403)**
+
+- Copilot, bản nháp AI, quét chứng từ và Gợi ý AI trong CRM hiển thị thông báo theo mã lỗi để phân biệt thiếu gói, thiếu cấu hình và hết hạn mức (#251). Sản xuất và Kế hoạch hiển thị cảnh báo thiếu gói khi tải danh sách (#253).
+- Một số thao tác vẫn hiện trên giao diện nhưng API có thể từ chối nếu người dùng thiếu quyền bổ sung. Các thao tác gồm lưu cấu hình hoặc chạy ngay trong Alerts, đính kèm hoặc đổi loại chứng từ trong Copilot, và xác nhận bản nháp đơn mua hàng, lệnh sản xuất hoặc email. Điều chỉnh giao diện đang chờ duyệt ở PR #247.
+- Một số màn hình có thể hiện hai toast cho cùng một lỗi. Vấn đề còn mở và cần quyết định cách xử lý.
+
 | Màn hình / luồng | Rủi ro | Trạng thái |
 | --- | --- | --- |
 | AI Dashboard | Phân tích cần USERS:view, tải riêng dữ liệu chủ động. | **Đã xử lý (`6cc87dc`)** — `AiDashboardPage.tsx:14, 20–44, 68–78` xét quyền trước khi gọi phân tích và xử lý từng kết quả tải. |

@@ -1,3 +1,4 @@
+import usePendingActions from '../hooks/usePendingActions';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, InputNumber, Row, Col, Tabs, Tag, Statistic, Radio, Divider, Space, Badge, Checkbox, Popconfirm, DatePicker, Alert, Tooltip } from 'antd';
 import {
@@ -39,6 +40,9 @@ const DEFAULT_WAREHOUSES = [
 ];
 
 const InventoryPage: React.FC = () => {
+    const { pending, start, finish } = usePendingActions<number | 'receipt' | 'reset'>();
+    const confirmingReceipt = pending.has('receipt');
+    const resettingStock = pending.has('reset');
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
 
@@ -109,6 +113,8 @@ const InventoryPage: React.FC = () => {
     // --- CONFIRM GOODS ISSUE MODAL STATE ---
     const [isConfirmGiModalOpen, setIsConfirmGiModalOpen] = useState(false);
     const [selectedGiForConfirm, setSelectedGiForConfirm] = useState<any>(null);
+    const { pending: pendingGi, start: startGi, finish: finishGi } = usePendingActions<number>();
+    const confirmingGi = pendingGi.has(selectedGiForConfirm?.id);
     const [confirmGiItems, setConfirmGiItems] = useState<any[]>([]);
     const [bulkSupplierId, setBulkSupplierId] = useState<number | null>(null);
 
@@ -362,10 +368,9 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleConfirmReceipt = async () => {
-        if (!canCreate) return;
+        if (!canCreate || !selectedReceipt || !start('receipt')) return;
         try {
             const values = await confirmReceiptForm.validateFields();
-            if (!selectedReceipt) return;
             
             const payload = {
                 actual_receive_date: values.actual_receive_date ? values.actual_receive_date.format('YYYY-MM-DD') : undefined,
@@ -383,6 +388,8 @@ const InventoryPage: React.FC = () => {
             fetchData();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi nhập kho');
+        } finally {
+            finish('receipt');
         }
     };
 
@@ -398,14 +405,16 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleConfirmExport = async (id: number) => {
-        if (!canCreate) return;
+        if (!canCreate || !start(id)) return;
         try {
             // Defaulting to KHO_TP for now as per requirement, but could be selectable
             await api.post(`/inventory/deliveries/${id}/confirm`, { warehouse: 'KHO_TP' });
             message.success('Đã xác nhận xuất kho');
-            fetchData();
+            await fetchData();
         } catch (e: any) {
             message.error(e?.response?.data?.message || 'Lỗi xác nhận xuất kho');
+        } finally {
+            finish(id);
         }
     };
 
@@ -608,16 +617,20 @@ const InventoryPage: React.FC = () => {
 
     const handleConfirmGiSubmit = async () => {
         if (!canCreate || !selectedGiForConfirm) return;
+        const id = selectedGiForConfirm.id;
+        if (!startGi(id)) return;
         try {
-            await api.post(`/inventory/goods-issue/${selectedGiForConfirm.id}/confirm`, {
+            await api.post(`/inventory/goods-issue/${id}/confirm`, {
                 supplier_id: bulkSupplierId,
                 items: confirmGiItems
             });
             message.success('Đã xác nhận xuất kho!');
             setIsConfirmGiModalOpen(false);
-            fetchData();
+            await fetchData();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi xác nhận xuất kho');
+        } finally {
+            finishGi(id);
         }
     };
 
@@ -861,13 +874,18 @@ const InventoryPage: React.FC = () => {
     const handleSystemReset = async () => {
         if (!canDelete) return;
         if (resetCode !== 'RESET') return message.error('Mã xác nhận không đúng');
+        if (!start('reset')) return;
         try {
             await api.post('/inventory/reset');
             message.success('Hệ thống kho đã được Reset về 0');
             setIsResetModalOpen(false);
             setResetCode('');
             fetchData();
-        } catch (e) { message.error('Lỗi reset hệ thống'); }
+        } catch (e) {
+            message.error('Lỗi reset hệ thống');
+        } finally {
+            finish('reset');
+        }
     };
 
     return (
@@ -1036,8 +1054,8 @@ const InventoryPage: React.FC = () => {
                                 { title: 'Ghi chú', dataIndex: 'note' },
                                 {
                                     title: 'Thao tác', render: (r: any) => canCreate && (
-                                        <Popconfirm title="Xác nhận đủ hàng và xuất kho?" onConfirm={() => handleConfirmExport(r.id)}>
-                                            <Button type="primary" danger size="small" icon={<CheckCircleOutlined />}>Xuất Kho</Button>
+                                        <Popconfirm title={`Xác nhận đủ hàng và xuất kho phiếu ${r.code || "#" + r.id}?`} disabled={pending.has(r.id)} onConfirm={() => handleConfirmExport(r.id)}>
+                                            <Button type="primary" danger size="small" icon={<CheckCircleOutlined />} loading={pending.has(r.id)} disabled={pending.has(r.id)}>Xuất Kho</Button>
                                         </Popconfirm>
                                     )
                                 }
@@ -1139,7 +1157,8 @@ const InventoryPage: React.FC = () => {
                                                             type="primary"
                                                             size="small"
                                                             icon={<CheckCircleOutlined />}
-                                                            disabled={Boolean(parentBlockReason)}
+                                                            loading={pendingGi.has(r.id)}
+                                                            disabled={Boolean(parentBlockReason) || pendingGi.has(r.id)}
                                                             onClick={() => openConfirmGiModal(r)}
                                                         >
                                                             Xác nhận xuất
@@ -1568,15 +1587,16 @@ const InventoryPage: React.FC = () => {
                                                             type="primary"
                                                             size="small"
                                                             icon={<CheckCircleOutlined />}
-                                                            disabled={Boolean(confirmBlockReason)}
+                                                            disabled={Boolean(confirmBlockReason) || confirmingReceipt}
+                                                            loading={confirmingReceipt && selectedReceipt?.id === r.id}
                                                             onClick={() => openConfirmReceiptModal(r)}
                                                         >
                                                             Nhập Kho
                                                         </Button>
                                                     </Tooltip>
                                                 )}
-                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
-                                                    <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
+                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn xóa phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
+                                                    <Button danger size="small" icon={<DeleteOutlined />}>Xóa</Button>
                                                 </Popconfirm>}
                                                 <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
                                             </Space>
@@ -1670,8 +1690,9 @@ const InventoryPage: React.FC = () => {
             <Modal
                 title={<span style={{ color: 'red' }}><AlertOutlined /> DANGER ZONE: Reset Inventory</span>}
                 open={isResetModalOpen && canDelete}
-                onCancel={() => setIsResetModalOpen(false)}
+                onCancel={() => { if (!resettingStock) setIsResetModalOpen(false); }}
                 onOk={handleSystemReset}
+                confirmLoading={resettingStock}
                 okText="Xác nhận XÓA HẾT"
                 okButtonProps={{ danger: true }}
             >
@@ -1813,10 +1834,11 @@ const InventoryPage: React.FC = () => {
 
             {/* MODAL XÁC NHẬN NHẬP KHO */}
             <Modal
-                title="Xác nhận nhận hàng & Nhập kho"
+                title={`Xác nhận nhận hàng & Nhập kho ${selectedReceipt?.code || (selectedReceipt ? "#" + selectedReceipt.id : "")}`}
                 open={isConfirmReceiptModalOpen && canCreate}
-                onCancel={() => setIsConfirmReceiptModalOpen(false)}
+                onCancel={() => { if (!confirmingReceipt) setIsConfirmReceiptModalOpen(false); }}
                 onOk={handleConfirmReceipt}
+                confirmLoading={confirmingReceipt}
                 okText="Xác nhận Nhập Kho"
                 width={800}
             >
@@ -1928,8 +1950,9 @@ const InventoryPage: React.FC = () => {
                     </div>
                 }
                 open={isConfirmGiModalOpen && canCreate}
-                onCancel={() => setIsConfirmGiModalOpen(false)}
+                onCancel={() => { if (!confirmingGi) setIsConfirmGiModalOpen(false); }}
                 onOk={handleConfirmGiSubmit}
+                confirmLoading={confirmingGi}
                 width={900}
                 okText="Xác nhận"
                 cancelText="Hủy"

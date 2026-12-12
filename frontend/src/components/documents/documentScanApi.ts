@@ -88,9 +88,10 @@ export async function uploadScanDocument(
     });
     return res.data;
   } catch (err: any) {
-    const errorCode = err?.response?.data?.code || err?.response?.data?.error_code;
-    const fallbackMsg = err?.response?.data?.message || err?.message;
-    const vietnameseMsg = mapScanErrorCode(errorCode, fallbackMsg);
+    const data = err?.response?.data;
+    const errorCode = data?.code || data?.error_code;
+    const fallbackMsg = err?.response ? data?.message : err?.message;
+    const vietnameseMsg = mapScanErrorCode(errorCode, fallbackMsg, data?.package);
     const error: any = new Error(vietnameseMsg);
     error.code = errorCode;
     error.statusCode = err?.response?.status;
