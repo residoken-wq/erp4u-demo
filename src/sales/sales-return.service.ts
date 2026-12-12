@@ -627,6 +627,9 @@ export class SalesReturnService {
       if (!preview.eligible || !receiptIds || !policy) {
         throw new BadRequestException({ message: 'POS_RETURN_INELIGIBLE', blocking_reasons: preview.blocking_reasons });
       }
+      if (dto.expected_refund_amount != null && dto.expected_refund_amount !== preview.refund_amount) {
+        throw new ConflictException('POS_RETURN_AMOUNT_CHANGED');
+      }
 
       const targetWarehouse = inputs[0].target_warehouse_code!;
       const { itemsData, totalRequestedAmount } = await this.validateAndBuildReturnItems(

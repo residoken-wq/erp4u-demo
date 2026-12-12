@@ -643,6 +643,11 @@ export const HELP_TOPICS: HelpTopic[] = [
                 description: "Kiểm tra tổng tiền và phương thức thanh toán rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
                 warning: "Cần mở ca thu ngân trong ngày trước khi thanh toán. Nếu ca của hôm trước chưa đóng, đóng ca đó rồi mở ca mới. Quản trị có thể tắt yêu cầu này trong Cài đặt.",
             },
+            {
+                title: "4. Trả hàng tại quầy",
+                description: "Mở ca thu ngân trong ngày, chọn “Khách trả hàng” rồi quét QR hoặc nhập mã đơn POS. Kiểm tra số lượng còn trả, nhập số lượng và lý do, rồi chọn “Tính tiền hoàn”. Kiểm tra tổng tiền và chọn “Xác nhận hoàn tiền”. Khi thấy mã phiếu và số tiền đã hoàn, chi tiền mặt và chọn “In lại biên nhận” nếu cần. Giỏ hàng đang soạn vẫn được giữ. Xem phiếu và tiền hoàn trong tổng kết ca thực hiện trả hàng.",
+                warning: "Cần quyền trả hàng POS và quyền xem ca. Nếu chưa nhận được kết quả, chọn “Thử lại xác nhận” trước khi chi tiền. Nếu ca hoặc số lượng thay đổi, kiểm tra lại và tính lại tiền hoàn. Với đơn cần xử lý VAT, quá hạn hoặc không đủ điều kiện hoàn nhanh, mở đơn gốc trong “Đơn Hàng (SO)” và chọn “Trả hàng” theo quy trình B2B.",
+            },
         ],
     },
 

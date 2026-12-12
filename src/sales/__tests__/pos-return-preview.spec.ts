@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, ValidationPipe } from '@nestjs/common';
+import { ConfirmPosReturnDto } from '../dto/pos-return-preview.dto';
 import { todayVN } from '../../common/business-date';
 import { SalesOrder, SalesOrderStatus } from '../sales-order.entity';
 import { Product } from '../../products/product.entity';
@@ -216,6 +217,22 @@ describe('POS return lookup and preview', () => {
         syncPayment: dependencies.financeService.syncSOPaymentStatus,
       };
     }
+
+    it('accepts a generated request key and a Vietnamese reason through body validation', async () => {
+      const pipe = new ValidationPipe({ transform: true });
+      const meta = { type: 'body', metatype: ConfirmPosReturnDto } as const;
+      await expect(pipe.transform({
+        ...request, reason: 'Khách đổi ý', expected_refund_amount: 100,
+      }, meta)).resolves.toMatchObject({ request_key: request.request_key, reason: 'Khách đổi ý' });
+      await expect(pipe.transform({ ...request, reason: '  ' }, meta)).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects a changed refund amount before writing stock or payment', async () => {
+      const { service, state } = confirmationFixture();
+      await expect(service.confirmPosReturn({ ...request, expected_refund_amount: 90 }, actor))
+        .rejects.toThrow('POS_RETURN_AMOUNT_CHANGED');
+      expect(state()).toEqual({ header: null, items: [], settlements: [], journals: [], stockQuantity: 0 });
+    });
 
     it('receives into stock, reverses original cost and settles via the current cash drawer', async () => {
       const { service, state, syncPayment } = confirmationFixture();
