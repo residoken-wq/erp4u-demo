@@ -30,7 +30,7 @@ export class SystemController {
         return this.s.getSmtpConfig();
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('smtp')
     saveSmtpConfig(@Body() body: any) {
         return this.s.saveSmtpConfig(body);
@@ -48,7 +48,7 @@ export class SystemController {
         return this.s.getCompanyConfig();
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('company')
     saveCompanyConfig(@Body() body: any) {
         return this.s.saveCompanyConfig(body);
@@ -67,7 +67,7 @@ export class SystemController {
         return this.s.getEasyInvoiceConfig();
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('easyinvoice')
     saveEasyInvoiceConfig(@Body() body: any) {
         return this.s.saveEasyInvoiceConfig(body);
@@ -129,7 +129,7 @@ export class SystemController {
     @Get('templates')
     getTemplates() { return this.s.getTemplates(); }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('templates')
     saveTemplate(@Body() body: any) { return this.s.saveTemplate(body); }
 
@@ -142,7 +142,7 @@ export class SystemController {
     @Get('email-templates')
     getEmailTemplates() { return this.s.getEmailTemplates(); }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('email-templates')
     saveEmailTemplate(@Body() body: any) { return this.s.saveEmailTemplate(body); }
 
@@ -155,7 +155,7 @@ export class SystemController {
     @Get('home-config')
     getHomeConfig() { return this.s.getHomeConfig(); }
 
-    @Perm('CMS', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('home-config')
     saveHomeConfig(@Body() body: any) { return this.s.saveHomeConfig(body); }
 
@@ -164,7 +164,7 @@ export class SystemController {
     @Get('about-config')
     getAboutConfig() { return this.s.getAboutConfig(); }
 
-    @Perm('CMS', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('about-config')
     saveAboutConfig(@Body() body: any) { return this.s.saveAboutConfig(body); }
 
@@ -173,7 +173,7 @@ export class SystemController {
     @Get('so-project-template')
     getSOProjectTemplate() { return this.s.getSOProjectTemplate(); }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('so-project-template')
     saveSOProjectTemplate(@Body() body: any) { return this.s.saveSOProjectTemplate(body); }
 }
