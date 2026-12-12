@@ -1,7 +1,8 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic } from 'antd';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { Alert, Table, Tag, Tooltip, Progress, Drawer, Button, Form, Checkbox, message, Space, Card, Typography, Input, DatePicker, Select, Tabs, Statistic } from 'antd';
 import { EditOutlined, SearchOutlined, CalendarOutlined, DownloadOutlined, ProfileOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { classifyListError } from '../../utils/fetchFallback';
 import OrderReferenceLookup from '../../components/common/OrderReferenceLookup';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
@@ -32,6 +33,7 @@ export default function BodFollowUpPage() {
 
     const [loadingPfo, setLoadingPfo] = useState(false);
     const [pfoBodDetails, setPfoBodDetails] = useState<any>(null);
+    const pfoRequestId = useRef(0);
 
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
@@ -178,28 +180,38 @@ export default function BodFollowUpPage() {
         setCurrentColumn(colKey);
 
         const fup = order.bod_follow_up || {};
+        const requestId = ++pfoRequestId.current;
+        setPfoBodDetails(null);
+        setLoadingPfo(false);
 
         if (['npl', 'production'].includes(colKey)) {
             const relatedPfo = pfos.find((p: any) => p.sales_order_id === order.id || p.sales_order_code === order.order_code);
             if (canViewPlanning && relatedPfo) {
                 setLoadingPfo(true);
                 Promise.all([
-                    api.get(`/planning/pfo/${relatedPfo.id}`).catch(() => ({ data: null })),
-                    api.get(`/planning/pfo/${relatedPfo.id}/pos`).catch(() => ({ data: { pos_npl: [], pos_gc: [] } })),
-                    api.get(`/planning/pfo/${relatedPfo.id}/pxks`).catch(() => ({ data: { pxk_npl: [], pxk_gc: [] } }))
+                    api.get(`/planning/pfo/${relatedPfo.id}`)
+                        .then(({ data }) => ({ data, unavailableMessage: null }))
+                        .catch(error => ({ data: null, unavailableMessage: classifyListError(error).unavailableMessage })),
+                    api.get(`/planning/pfo/${relatedPfo.id}/pos`)
+                        .then(({ data }) => ({ data, unavailableMessage: null }))
+                        .catch(classifyListError),
+                    api.get(`/planning/pfo/${relatedPfo.id}/pxks`)
+                        .then(({ data }) => ({ data, unavailableMessage: null }))
+                        .catch(classifyListError),
                 ]).then(([res, poRes, pxkRes]) => {
-                    if (res.data) {
-                        setPfoBodDetails({ ...res.data, pos: poRes.data, pxks: pxkRes.data });
-                    } else {
-                        setPfoBodDetails(null);
+                    if (requestId !== pfoRequestId.current) return;
+                    if (res.data || res.unavailableMessage || poRes.unavailableMessage || pxkRes.unavailableMessage) {
+                        setPfoBodDetails({
+                            pos: poRes.data,
+                            pxks: pxkRes.data,
+                            detailUnavailableMessage: res.unavailableMessage,
+                            poUnavailableMessage: poRes.unavailableMessage,
+                            pxkUnavailableMessage: pxkRes.unavailableMessage,
+                        });
                     }
                     setLoadingPfo(false);
                 });
-            } else {
-                setPfoBodDetails(null);
             }
-        } else {
-            setPfoBodDetails(null);
         }
 
         switch (colKey) {
@@ -855,11 +867,16 @@ export default function BodFollowUpPage() {
                 
                 {currentColumn === 'npl' && canViewPlanning && !loadingPfo && pfoBodDetails && (
                     <Card size="small" title={<><ProfileOutlined /> Thông tin Lệnh SX (PFO) - NPL</>} style={{ marginTop: 16 }}>
+                        {pfoBodDetails.detailUnavailableMessage && (
+                            <Alert type="warning" showIcon message={`Chi tiết PFO: ${pfoBodDetails.detailUnavailableMessage}`} />
+                        )}
                         <Tabs items={[
                             {
                                 key: 'PO_NPL',
                                 label: 'PO_NPL',
-                                children: (
+                                children: pfoBodDetails.poUnavailableMessage ? (
+                                    <Alert type="warning" showIcon message={pfoBodDetails.poUnavailableMessage} />
+                                ) : (
                                     <Table 
                                         columns={[
                                             { title: 'Mã PO', dataIndex: 'po_code', key: 'po_code' },
@@ -882,7 +899,9 @@ export default function BodFollowUpPage() {
                             {
                                 key: 'PXK_NPL',
                                 label: 'PXK NPL',
-                                children: (
+                                children: pfoBodDetails.pxkUnavailableMessage ? (
+                                    <Alert type="warning" showIcon message={pfoBodDetails.pxkUnavailableMessage} />
+                                ) : (
                                     <Table 
                                         columns={[
                                             { title: 'Mã PXK', dataIndex: 'code', key: 'code', render: (val: any, record: any) => record.pxk_code || record.code || val || 'N/A' },
@@ -908,11 +927,16 @@ export default function BodFollowUpPage() {
 
                 {currentColumn === 'production' && canViewPlanning && !loadingPfo && pfoBodDetails && (
                     <Card size="small" title={<><ProfileOutlined /> Thông tin Lệnh SX (PFO) - Gia Công</>} style={{ marginTop: 16 }}>
+                        {pfoBodDetails.detailUnavailableMessage && (
+                            <Alert type="warning" showIcon message={`Chi tiết PFO: ${pfoBodDetails.detailUnavailableMessage}`} />
+                        )}
                         <Tabs items={[
                             {
                                 key: 'PO_GC',
                                 label: 'PO_GC',
-                                children: (
+                                children: pfoBodDetails.poUnavailableMessage ? (
+                                    <Alert type="warning" showIcon message={pfoBodDetails.poUnavailableMessage} />
+                                ) : (
                                     <Table 
                                         columns={[
                                             { title: 'Mã PO', dataIndex: 'po_code', key: 'po_code' },
@@ -935,7 +959,9 @@ export default function BodFollowUpPage() {
                             {
                                 key: 'PXK_GC',
                                 label: 'PXK GC',
-                                children: (
+                                children: pfoBodDetails.pxkUnavailableMessage ? (
+                                    <Alert type="warning" showIcon message={pfoBodDetails.pxkUnavailableMessage} />
+                                ) : (
                                     <Table 
                                         columns={[
                                             { title: 'Mã PXK', dataIndex: 'code', key: 'code', render: (val: any, record: any) => record.pxk_code || record.code || val || 'N/A' },

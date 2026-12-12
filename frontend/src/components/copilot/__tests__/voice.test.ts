@@ -19,6 +19,38 @@ import {
   VOICE_DENIED_SESSION_KEY,
 } from '../voice/voiceStateMachine.ts';
 import { createMarkdownComponents } from '../copilotApi.ts';
+import { uploadVoiceAudio, VoiceApiError } from '../voice/voiceApi.ts';
+
+test('STT HTTP 402 maps quota and package codes to their own messages', async (t) => {
+  const quotaMessage = 'Đã hết hạn mức nhận dạng giọng nói của tháng';
+  const responses = [
+    Response.json({ code: 'INSUFFICIENT_STT_QUOTA', message: 'server text' }, { status: 402 }),
+    Response.json({ code: 'PACKAGE_NOT_ENABLED', message: 'Gói chưa bật' }, { status: 402 }),
+  ];
+  t.mock.method(globalThis, 'fetch', async () => responses.shift());
+  const audio = new Blob(['test audio']);
+
+  await assert.rejects(uploadVoiceAudio(audio, '/api'), (error: unknown) => {
+    assert.ok(error instanceof VoiceApiError);
+    assert.strictEqual(error.status, 402);
+    assert.strictEqual(error.code, 'INSUFFICIENT_STT_QUOTA');
+    assert.strictEqual(error.message, quotaMessage);
+    const context = transitionVoiceState(
+      { ...INITIAL_VOICE_CONTEXT, state: 'uploading' },
+      { type: 'UPLOAD_ERROR', error: error.message, errorCode: error.code },
+    );
+    assert.strictEqual(context.state, 'error');
+    assert.strictEqual(context.error, quotaMessage);
+    return true;
+  });
+
+  await assert.rejects(uploadVoiceAudio(audio, '/api'), (error: unknown) => {
+    assert.ok(error instanceof VoiceApiError);
+    assert.strictEqual(error.code, 'PACKAGE_NOT_ENABLED');
+    assert.strictEqual(error.message, 'Gói tính năng AI chưa được kích hoạt trên hệ thống');
+    return true;
+  });
+});
 
 test('Voice STT Unit Tests (Task P9f1)', async (t) => {
   await t.test('1. Máy trạng thái thuần: các chuyển trạng thái cơ bản', () => {

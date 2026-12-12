@@ -18,13 +18,13 @@ export class GanttService {
     // --- Gantt Chart: Lấy các kế hoạch chưa hoàn thiện kèm công đoạn sản phẩm ---
     async getGanttData() {
         const plans = await this.planRepo.find({
-            where: { status: In([PfoStatus.DRAFT, PfoStatus.DRAFT, PfoStatus.IN_PRODUCTION]) },
+            where: { status: In([PfoStatus.DRAFT, PfoStatus.IN_PRODUCTION]) },
             relations: [
-                'sales_orders',
-                'sales_orders.items',
-                'sales_orders.items.product',
-                'sales_orders.items.product.routings',
-                'sales_orders.items.product.routings.process'
+                'sales_order',
+                'sales_order.items',
+                'sales_order.items.product',
+                'sales_order.items.product.routings',
+                'sales_order.items.product.routings.process'
             ],
             order: { id: 'DESC' }
         });

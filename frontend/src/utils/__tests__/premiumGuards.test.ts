@@ -68,6 +68,18 @@ describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP2)', () => {
       canFetchOrderZnsLog({
         open: true,
         orderId: 10,
+        isClone: false,
+        entitlementsLoading: false,
+        isMarketingEnabled: false,
+        canViewSales: false,
+      }),
+      false,
+    );
+
+    assert.equal(
+      canFetchOrderZnsLog({
+        open: true,
+        orderId: 10,
         isClone: true,
         entitlementsLoading: false,
         isMarketingEnabled: true,
@@ -99,6 +111,10 @@ describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP2)', () => {
     );
     assert.equal(
       canSendOrderZns({ entitlementsLoading: false, isMarketingEnabled: true, canUpdateSales: false }),
+      false,
+    );
+    assert.equal(
+      canSendOrderZns({ entitlementsLoading: false, isMarketingEnabled: false, canUpdateSales: false }),
       false,
     );
     assert.equal(
@@ -259,6 +275,15 @@ describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP3)', () => {
     assert.deepEqual(
       getAiActionState({
         entitlementsLoading: false,
+        isAiEnabled: false,
+        hasPermission: false,
+        permissionLabel: 'SALES:view',
+      }),
+      { allowed: false, reason: 'Tính năng yêu cầu kích hoạt gói AI.' },
+    );
+    assert.deepEqual(
+      getAiActionState({
+        entitlementsLoading: false,
         isAiEnabled: true,
         hasPermission: false,
         permissionLabel: 'SALES:view',
@@ -294,6 +319,14 @@ describe('Premium Package & RBAC Guard Helpers (ENFORCE-GAP3)', () => {
         entitlementsLoading: false,
         isMarketingEnabled: false,
         canUpdateSales: true,
+      }),
+      { allowed: false, reason: 'Tính năng yêu cầu kích hoạt gói Marketing (ZNS).' },
+    );
+    assert.deepEqual(
+      getDeliveryZnsActionState({
+        entitlementsLoading: false,
+        isMarketingEnabled: false,
+        canUpdateSales: false,
       }),
       { allowed: false, reason: 'Tính năng yêu cầu kích hoạt gói Marketing (ZNS).' },
     );

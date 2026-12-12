@@ -571,8 +571,10 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/pages/FinancePage.tsx:1508',
+            'frontend/src/pages/FinancePage.tsx:1527',
             'frontend/src/pages/FinancePage.tsx:1503',
             'frontend/src/components/finance/CashAccountsAndAllocationTab.tsx:439',
             'frontend/src/components/finance/CashAccountsAndAllocationTab.tsx:570',
@@ -589,11 +591,12 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         tags: ["Sổ quỹ"],
         summary: "Xem số dư đầu kỳ, phát sinh thu chi và số dư cuối kỳ của từng quỹ tiền mặt hoặc tài khoản ngân hàng.",
         estimatedReadTime: '4 phút',
-        updatedAt: '03/12/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: 'Tài chính (Thu/Chi)', path: '/finance' },
         steps: [
             {
                 title: "Kiểm tra danh mục quỹ",
+                tip: "Nếu thấy “—” cạnh “Trả hàng NCC” hoặc “Quỹ & Phân bổ”, số đếm tương ứng chưa tải được, không phải số 0. Rê chuột lên dấu “—” để xem lý do. Chú giải ở “Quỹ & Phân bổ” bắt đầu bằng “Giao dịch chưa phân loại:”. Nhờ quản trị viên tenant kiểm tra gói hoặc quyền xem của nhóm theo thông báo.",
                 description: "Vào “Tài chính (Thu/Chi)” → “Quỹ & Phân bổ” → “Danh mục Quỹ / Tài khoản”. Danh mục gồm quỹ tiền mặt, tài khoản ngân hàng và nhóm hệ thống “Chưa phân loại”. Với FINANCE:create, dùng “Thêm Quỹ / Tài khoản” để khai báo quỹ hoặc tài khoản mới và số dư ban đầu.",
             },
             {
