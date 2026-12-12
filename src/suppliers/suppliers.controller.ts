@@ -1,5 +1,6 @@
 import { AnyPerm, AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Body, Param, Put, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Put, Delete, Query, Req } from '@nestjs/common';
+import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
 import { SuppliersService } from './suppliers.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { CostVisible } from '../auth/cost-visibility';
@@ -23,8 +24,8 @@ export class SuppliersController {
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
   @Get()
-  async findAll() {
-    return await this.s.findAll(); // Dùng await
+  async findAll(@Query('include_inactive') includeInactive?: string) {
+    return await this.s.findAll({ includeInactive: parseIncludeInactive(includeInactive) });
   }
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
@@ -49,8 +50,20 @@ export class SuppliersController {
 
   @AnyPerm(['INVENTORY', 'delete'], ['PURCHASE', 'delete'])
   @Delete(':id')
-  async remove(@Param('id') id: number) {
-    return await this.s.remove(id); // Dùng await
+  async remove(@Param('id') id: number, @Req() req?: any, @Body() b?: any, @Query() q?: any) {
+    return await this.s.remove(id, catalogActorFromRequest(req), catalogReasonFrom(b, q));
+  }
+
+  @AnyPerm(['INVENTORY', 'update'], ['PURCHASE', 'update'])
+  @Post(':id/deactivate')
+  async deactivate(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    return await this.s.setActive(id, false, catalogActorFromRequest(req), catalogReasonFrom(b));
+  }
+
+  @AnyPerm(['INVENTORY', 'update'], ['PURCHASE', 'update'])
+  @Post(':id/reactivate')
+  async reactivate(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    return await this.s.setActive(id, true, catalogActorFromRequest(req), catalogReasonFrom(b));
   }
 
   // --- QUẢN LÝ BẢNG GIÁ NPL ---

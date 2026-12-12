@@ -6,6 +6,7 @@ import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { CatalogActor, removeCatalogRecord, setCatalogActive } from '../common/utils/catalog-delete.util';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 
 @Injectable()
@@ -22,16 +23,20 @@ export class SuppliersService {
     // --- HÀM CRUD CƠ BẢN (KHÔNG THỂ THIẾU) ---
 
     async create(data: any) { return this.supplierRepo.save(this.supplierRepo.create(data)); }
-    async findAll() {
+    async findAll(options?: { includeInactive?: boolean }) {
         const qb = this.supplierRepo.createQueryBuilder('s')
             .leftJoin('s.transactions', 't', 't.type = :type', { type: 'EXPENSE' })
-            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid'])
+            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active'])
             .addSelect('SUM(CASE WHEN t.reference_code LIKE :poPrefix OR t.reference_code LIKE :bulkPrefix THEN t.amount ELSE 0 END)', 'paid_po')
             .addSelect('SUM(CASE WHEN t.reference_code IS NULL OR (t.reference_code NOT LIKE :poPrefix AND t.reference_code NOT LIKE :bulkPrefix) THEN t.amount ELSE 0 END)', 'paid_other')
             .groupBy('s.id')
             .orderBy('s.created_at', 'DESC') // Note: Order by in group by might require s.created_at in select
             .setParameter('poPrefix', 'PO-%')
             .setParameter('bulkPrefix', 'BULK-PO-%');
+        // DEL-SOFT: mặc định ẩn nhà cung cấp đã ngừng sử dụng
+        if (!options?.includeInactive) {
+            qb.where('s.is_active = :active', { active: true });
+        }
 
         const { entities, raw } = await qb.getRawAndEntities();
 
@@ -65,7 +70,40 @@ export class SuppliersService {
         return supplier;
     }
     async update(id: number, data: any) { await this.supplierRepo.update(id, data); return this.findOne(id); }
-    async remove(id: number) { await this.supplierRepo.delete(id); return { deleted: true }; }
+    async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
+        return removeCatalogRecord<Supplier>({
+            repo: this.supplierRepo,
+            id: Number(id),
+            module: 'PURCHASE',
+            notFoundMessage: 'Nhà cung cấp không tồn tại',
+            subject: (s) => `Nhà cung cấp ${s.code || `#${s.id}`}`,
+            references: (s) => [
+                { entity: 'PurchaseOrder', where: { supplier_id: s.id }, label: 'đơn mua hàng' },
+                { entity: 'PurchaseReturn', where: { supplier_id: s.id }, label: 'phiếu trả hàng NCC' },
+                { entity: 'Transaction', where: { supplier_id: s.id }, label: 'phiếu thu/chi' },
+                { entity: 'SupplierTransaction', where: { supplier_id: s.id }, label: 'giao dịch công nợ NCC' },
+                { entity: 'GoodsIssue', where: { supplier_id: s.id }, label: 'phiếu xuất gia công' },
+                { entity: 'SupplierStock', where: { supplier_id: s.id }, label: 'tồn gửi NCC' },
+                { entity: 'OutsourcingAssignment', where: { supplier_id: s.id }, label: 'giao việc gia công' },
+            ],
+            snapshot: (s) => ({ code: s.code }),
+            actor,
+            reason,
+        });
+    }
+
+    async setActive(id: number, active: boolean, actor?: CatalogActor | null, reason?: string | null) {
+        return setCatalogActive<Supplier>({
+            repo: this.supplierRepo,
+            id: Number(id),
+            active,
+            module: 'PURCHASE',
+            notFoundMessage: 'Nhà cung cấp không tồn tại',
+            subject: (s) => `nhà cung cấp ${s.code || `#${s.id}`}`,
+            actor,
+            reason,
+        });
+    }
 
     async adjustDebt(supplierId: number, delta: number, manager?: EntityManager) {
         if (!supplierId || !Number.isFinite(Number(delta))) return null;

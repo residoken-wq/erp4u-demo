@@ -3,6 +3,8 @@ import { Table, Tag, Button, message, Card, Row, Col, Modal, Form, Input, InputN
 import { ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, SwapOutlined, SearchOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
+import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
+import { catalogListParams } from '../utils/catalogLifecycle';
 
 const MaterialsPage: React.FC = () => {
   const [data, setData] = useState<any[]>([]);
@@ -18,12 +20,13 @@ const MaterialsPage: React.FC = () => {
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
+  const [showInactive, setShowInactive] = useState(false);
   const [form] = Form.useForm();
 
   const fetchData = async () => {
     setLoading(true);
     try { 
-        const res = await api.get('/materials'); 
+        const res = await api.get('/materials', { params: catalogListParams(showInactive) }); 
         // Đảm bảo data luôn là mảng
         setData(Array.isArray(res.data) ? res.data : []); 
     } catch (e) { 
@@ -32,7 +35,7 @@ const MaterialsPage: React.FC = () => {
     setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [showInactive]);
 
   const handleSave = async (values: any) => {
     if (!(editingItem ? canUpdate : canCreate)) return;
@@ -57,7 +60,7 @@ const MaterialsPage: React.FC = () => {
   const handleDelete = async (id: number) => {
     if (!canDelete) return;
     try { await api.delete(`/materials/${id}`); message.success('Đã xóa'); fetchData(); } 
-    catch (e) { message.error('Xóa thất bại'); }
+    catch (e: any) { handleCatalogDeleteError(e, { resource: 'materials', id, canUpdate, onChanged: fetchData }); }
   };
 
   // --- MỚI: LOGIC TẠO BỘ LỌC ĐỘNG TỪ DỮ LIỆU ---
@@ -110,6 +113,7 @@ const MaterialsPage: React.FC = () => {
     { 
         title: 'Tên Nguyên Liệu', 
         dataIndex: 'name',
+        render: (t: any, r: any) => <>{t}<CatalogInactiveTag row={r} /></>,
         // Có thể sort theo tên
         sorter: (a: any, b: any) => (a.name || '').localeCompare(b.name || '')
     },
@@ -132,6 +136,7 @@ const MaterialsPage: React.FC = () => {
       render: (_: any, record: any) => (
         <Space>
           {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => { setEditingItem(record); form.setFieldsValue(record); setIsModalOpen(true); }} />}
+          <CatalogActiveButton resource="materials" row={record} canUpdate={canUpdate} onChanged={fetchData} />
           {canDelete && <Popconfirm title={`Xóa vật tư ${record.code} — ${record.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(record.id)}>
             <Button icon={<DeleteOutlined />} size="small" danger />
           </Popconfirm>}
@@ -204,6 +209,7 @@ const MaterialsPage: React.FC = () => {
                     style={{ width: 250 }}
                     allowClear
                 />
+                <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
                 {canCreate && <Button icon={<PlusOutlined />} type="primary" onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true); }}>Thêm Mới</Button>}
                 <Button icon={<ReloadOutlined />} onClick={fetchData}>Tải lại</Button>
             </Space>

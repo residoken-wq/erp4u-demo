@@ -1139,15 +1139,16 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             'src/inventory/warehouses.service.ts:173',
             'src/inventory/warehouses.service.ts:193',
             'src/inventory/warehouses.service.ts:237',
+            'src/inventory/warehouses.service.ts:322',
         ],
-        related: ['INV-004', 'INV-022', 'ROLE-004'],
+        related: ['INV-004', 'INV-022', 'ROLE-004', 'GLO-004'],
         title: 'Quản lý danh mục kho',
         category: 'INVENTORY',
         categoryName: 'Kho Vận & Nhà Cung Cấp',
         tags: ['Danh mục kho', 'Kho hệ thống', 'Ngừng sử dụng kho'],
         summary: 'Tạo kho, cập nhật thông tin và ngừng sử dụng kho tùy chỉnh khi cần.',
         estimatedReadTime: '2 phút',
-        updatedAt: '03/12/2026',
+        updatedAt: '12/12/2026',
         deepLink: { label: 'Danh mục kho', path: '/inventory/warehouses' },
         steps: [
             {
@@ -1161,6 +1162,10 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Ngừng sử dụng kho tùy chỉnh',
                 description: 'Chọn “Ngừng” trên dòng kho và xác nhận. Hệ thống giữ lịch sử của kho. Dùng bộ lọc “Ngừng sử dụng” để tìm lại kho và chọn “Mở lại” khi cần.',
+            },
+            {
+                title: '4. Xoá kho tạo nhầm',
+                description: 'Chỉ xoá được kho tùy chỉnh chưa có tồn, lịch sử, phiếu kho hay lệnh sản xuất. Kho đã phát sinh dữ liệu sẽ báo “không thể xoá” kèm gợi ý “Ngừng sử dụng”. Hệ thống ghi người xoá hoặc ngừng sử dụng kho vào nhật ký hoạt động.',
             },
         ],
     },

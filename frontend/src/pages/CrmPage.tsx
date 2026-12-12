@@ -3,6 +3,7 @@ import { Table, Button, message, Card, Modal, Form, Input, Select, Space, Timeli
 import { UserOutlined, ClockCircleOutlined, CheckOutlined, CloseOutlined, SendOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PrinterOutlined, LinkOutlined, CopyOutlined, UnorderedListOutlined, BellOutlined, SearchOutlined, FilterOutlined, RiseOutlined, TagOutlined, CalendarOutlined, RightOutlined, PhoneOutlined, MailOutlined, EnvironmentOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../utils/api';
+import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import dayjs from 'dayjs';
 import isBetween from 'dayjs/plugin/isBetween';
 import QuotationTemplate from '../components/QuotationTemplate';
@@ -304,7 +305,7 @@ const CrmPage: React.FC = () => {
         try {
             await api.delete(`/customers/${id}`);
             message.success('Đã xóa Lead'); fetchData();
-        } catch (e: any) { message.error('Không thể xóa'); }
+        } catch (e: any) { message.error(catalogDeleteErrorMessage(e, 'Không thể xóa')); }
     };
 
     const handleCreateTask = (record: any, type: 'CRM' | 'SALES') => {

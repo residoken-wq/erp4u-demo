@@ -6,6 +6,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm } from '../auth/permissions.decorator';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
+import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
 
 @Controller('customers')
 @CorePackage()
@@ -38,11 +39,13 @@ export class CustomersController {
     @Query('limit') limit?: string,
     @Query('compact') compact?: string,
     @Req() req?: any,
+    @Query('include_inactive') includeInactive?: string,
   ) {
     const rows = await this.s.findAll({
       type,
       limit: limit ? parseInt(limit, 10) : undefined,
       compact: compact === 'true',
+      includeInactive: parseIncludeInactive(includeInactive),
     });
     const allowFinance = await this.canViewFinance(req);
     return Array.isArray(rows) ? rows.map((row) => this.stripCreditBalance(row, allowFinance)) : rows;
@@ -64,7 +67,23 @@ export class CustomersController {
     const allowFinance = await this.canViewFinance(req);
     return this.stripCreditBalance(updated as any, allowFinance);
   }
-  @Perm('SALES', 'delete') @Delete(':id') @RequirePermission('SALES', 'can_delete') remove(@Param('id') id: number) { return this.s.remove(id); }
+  @Perm('SALES', 'delete') @Delete(':id') @RequirePermission('SALES', 'can_delete') remove(@Param('id') id: number, @Req() req?: any, @Body() b?: any, @Query() q?: any) {
+    return this.s.remove(id, catalogActorFromRequest(req), catalogReasonFrom(b, q));
+  }
+
+  @Perm('SALES', 'update')
+  @Post(':id/deactivate')
+  @RequirePermission('SALES', 'can_update')
+  deactivate(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    return this.s.setActive(id, false, catalogActorFromRequest(req), catalogReasonFrom(b));
+  }
+
+  @Perm('SALES', 'update')
+  @Post(':id/reactivate')
+  @RequirePermission('SALES', 'can_update')
+  reactivate(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    return this.s.setActive(id, true, catalogActorFromRequest(req), catalogReasonFrom(b));
+  }
 
   @Perm('SALES', 'update')
   @Post(':id/convert-to-customer')

@@ -1,74 +1,98 @@
 jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CustomersService } from '../customers.service';
 
-describe('CustomersService remove (TEST-COV10)', () => {
-  let service: CustomersService;
-  let mockCustomerRepo: any;
+/** Repo giả: manager.getRepository trả repo đếm tham chiếu theo tên entity + ActivityLog. */
+function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
+  const logRepo = { create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) };
+  const countRepos: Record<string, { count: jest.Mock }> = {};
+  const repo: any = {
+    target: 'CatalogTarget',
+    findOne: jest.fn().mockResolvedValue(row),
+    find: jest.fn().mockResolvedValue([]),
+    delete: jest.fn().mockResolvedValue({ affected: 1 }),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
+  };
+  const manager: any = {
+    getRepository: jest.fn((name: string) => {
+      if (name === 'ActivityLog') return logRepo;
+      if (name === 'CatalogTarget') return repo;
+      if (!countRepos[name]) countRepos[name] = { count: jest.fn().mockResolvedValue(counts[name] ?? 0) };
+      return countRepos[name];
+    }),
+  };
+  manager.transaction = jest.fn(async (cb: (m: any) => Promise<any>) => cb(manager));
+  repo.manager = manager;
+  return { repo, manager, logRepo, countRepos };
+}
 
-  beforeEach(() => {
-    mockCustomerRepo = {
-      findOne: jest.fn(),
-      remove: jest.fn(async (entity) => entity),
-    };
+const actor = { id: 7, username: 'user.test01', full_name: 'Người dùng Test 01' };
 
-    service = new CustomersService(
-      mockCustomerRepo,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
+describe('CustomersService remove / setActive (DEL-SOFT)', () => {
+  const customer = {
+    id: 1,
+    code: 'KH-TEST-01',
+    name: 'Khách hàng Test 01',
+    email: 'khach-test-01@example.com',
+    type: 'RETAIL',
+    is_active: true,
+  };
+
+  function build(row: any, counts: Record<string, number> = {}) {
+    const h = makeCatalogRepo(row, counts);
+    const service = new CustomersService(h.repo, {} as any, {} as any, {} as any, {} as any, {} as any);
+    return { ...h, service };
+  }
+
+  it('ném NotFoundException khi khách hàng không tồn tại', async () => {
+    const { service, repo } = build(null);
+    await expect(service.remove(999)).rejects.toThrow(NotFoundException);
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('cho phép xoá khách hàng chưa phát sinh chứng từ và ghi nhật ký người xoá', async () => {
+    const { service, repo, logRepo, countRepos } = build({ ...customer });
+
+    const res = await service.remove(1, actor, 'Nhập nhầm');
+
+    expect(countRepos.SalesOrder.count).toHaveBeenCalledWith({ where: { customer_id: 1 } });
+    expect(countRepos.Customer.count).toHaveBeenCalledWith({ where: { parent: { id: 1 } } });
+    expect(repo.delete).toHaveBeenCalledWith(1);
+    expect(res).toEqual({ deleted: true, id: 1 });
+    expect(logRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: 7, username: 'user.test01', action: 'DELETE', module: 'SALES', entity_id: '1' }),
     );
   });
 
-  it('ném NotFoundException khi khách hàng không tồn tại', async () => {
-    mockCustomerRepo.findOne.mockResolvedValue(null);
+  it.each([
+    ['SalesOrder', 'đơn bán/báo giá'],
+    ['CustomerCredit', 'công nợ/credit'],
+    ['SalesReturn', 'phiếu trả hàng'],
+    ['Customer', 'chi nhánh/khách hàng con'],
+  ])('trả 409 khi đã có %s', async (entity, label) => {
+    const { service, repo } = build({ ...customer }, { [entity]: 3 });
 
-    await expect(service.remove(999)).rejects.toThrow(NotFoundException);
-    expect(mockCustomerRepo.remove).not.toHaveBeenCalled();
+    const err: any = await service.remove(1).catch((e) => e);
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.message).toBe(
+      `Khách hàng KH-TEST-01 đã phát sinh ${label} nên không thể xoá. Hãy dùng "Ngừng sử dụng" để ẩn khỏi danh sách.`,
+    );
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 
-  it('cho phép xóa khách hàng khi chưa có đơn hàng hay ràng buộc chặn', async () => {
-    const customer = {
-      id: 1,
-      code: 'KH-TEST-01',
-      name: 'Khách hàng Test 01',
-      email: 'khach-test-01@example.com',
-      phone: '0900000001',
-      debt: 0,
-    };
-    mockCustomerRepo.findOne.mockResolvedValue(customer);
+  it('ngừng sử dụng khách hàng và ghi lý do', async () => {
+    const { service, repo, logRepo } = build({ ...customer });
 
-    const res = await service.remove(1);
+    await service.setActive(1, false, actor, 'Khách ngừng giao dịch');
 
-    expect(mockCustomerRepo.findOne).toHaveBeenCalledWith({
-      where: { id: 1 },
-      relations: ['parent', 'children', 'contacts'],
-    });
-    expect(mockCustomerRepo.remove).toHaveBeenCalledWith(customer);
-    expect(res).toEqual(customer);
+    expect(repo.update).toHaveBeenCalledWith(1, { is_active: false });
+    expect(logRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'DEACTIVATE',
+        description: 'Ngừng sử dụng khách hàng KH-TEST-01. Lý do: Khách ngừng giao dịch',
+      }),
+    );
   });
-
-  it('hiện tại vẫn gọi remove dù khách hàng có công nợ (không kiểm công nợ ở service)', async () => {
-    const customerWithDebt = {
-      id: 2,
-      code: 'KH-TEST-02',
-      name: 'Khách hàng Test 02',
-      email: 'khach-test-02@example.com',
-      phone: '0900000002',
-      debt: 500000,
-    };
-    mockCustomerRepo.findOne.mockResolvedValue(customerWithDebt);
-
-    const res = await service.remove(2);
-
-    expect(mockCustomerRepo.remove).toHaveBeenCalledWith(customerWithDebt);
-    expect(res).toEqual(customerWithDebt);
-  });
-
-  it.skip('BUG: phải chặn xóa khách hàng khi còn công nợ hoặc credit dư và hướng dẫn ngừng sử dụng', () => {});
-
-  it.skip('BUG: phải thực hiện kiểm tra phụ thuộc, xóa khách hàng và ghi audit log gắn actor trong cùng transaction', () => {});
 });

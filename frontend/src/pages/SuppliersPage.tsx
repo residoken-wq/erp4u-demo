@@ -1,11 +1,13 @@
 import usePendingActions from '../hooks/usePendingActions';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Drawer, List, DatePicker, InputNumber, Checkbox, Radio, Typography, Tooltip, Tabs, Statistic, Avatar, Segmented, Dropdown, Menu } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, BankOutlined, DollarOutlined, AppstoreOutlined, CalendarOutlined, StarFilled, StarOutlined, ShopOutlined, LinkOutlined, ReloadOutlined, HistoryOutlined, MoreOutlined, FilterOutlined, EnvironmentOutlined, PhoneOutlined, MailOutlined, FileTextOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { classifyListError } from '../utils/fetchFallback';
 import OrderReferenceLookup from '../components/common/OrderReferenceLookup';
 import usePermission from '../hooks/usePermission';
+import { CatalogActiveButton, CatalogInactiveTag, ShowInactiveSwitch, handleCatalogDeleteError } from '../components/common/catalogStatus';
+import { catalogListParams } from '../utils/catalogLifecycle';
 import dayjs from 'dayjs';
 import useMobile from '../hooks/useMobile';
 import RichTextEditor from '../components/common/RichTextEditor';
@@ -25,6 +27,8 @@ const SuppliersPage: React.FC = () => {
     const submittingPayment = pending.has('payment');
     const { canCreate, canUpdate, canDelete } = usePermission(supplierModules);
     const [data, setData] = useState<any[]>([]);
+    const [showInactive, setShowInactive] = useState(false);
+    const showInactiveMounted = useRef(false);
     const [loading, setLoading] = useState(false);
     const [searchText, setSearchText] = useState('');
     const [filterType, setFilterType] = useState<string>('ALL');
@@ -63,7 +67,7 @@ const SuppliersPage: React.FC = () => {
         setLoading(true);
         try {
             const [supRes, retRes, txRes] = await Promise.all([
-                api.get('/suppliers'),
+                api.get('/suppliers', { params: catalogListParams(showInactive) }),
                 (canViewPO || canViewInventory || canViewFinance)
                     ? api.get('/inventory/purchase-returns').catch(() => ({ data: [] }))
                     : Promise.resolve({ data: [] }),
@@ -92,6 +96,11 @@ const SuppliersPage: React.FC = () => {
     );
 
     useEffect(() => {
+        if (!showInactiveMounted.current) { showInactiveMounted.current = true; return; }
+        fetchData();
+    }, [showInactive]);
+
+    useEffect(() => {
         fetchData();
         api.get('/lookups/materials').then(({ data }) => {
             setMaterials(data.map((m: any) => ({ label: m.code + ' - ' + m.name + ' (' + m.unit + ')', value: m.id })));
@@ -115,7 +124,8 @@ const SuppliersPage: React.FC = () => {
 
     const handleDelete = async (id: number) => {
         if (!canDelete) return;
-        try { await api.delete(`/suppliers/${id}`); fetchData(); } catch (e) { message.error('Lỗi xóa'); }
+        try { await api.delete(`/suppliers/${id}`); message.success('Đã xóa'); fetchData(); }
+        catch (e: any) { handleCatalogDeleteError(e, { resource: 'suppliers', id, canUpdate, onChanged: fetchData }); }
     };
 
     // DRAWER PRICE STATE REMOVED - MERGED INTO MAIN DRAWER
@@ -206,7 +216,7 @@ const SuppliersPage: React.FC = () => {
                         {t?.charAt(0)?.toUpperCase()}
                     </Avatar>
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                        <Typography.Text strong style={{ fontSize: 15, color: '#262626' }}>{t}</Typography.Text>
+                        <Typography.Text strong style={{ fontSize: 15, color: '#262626' }}>{t}<CatalogInactiveTag row={r} /></Typography.Text>
                         <Space size={4} style={{ fontSize: 12, color: '#8c8c8c' }}>
                             <Tag style={{ margin: 0 }}>{r.code}</Tag>
                             {r.legal_name && <Tooltip title={r.legal_name}><BankOutlined /></Tooltip>}
@@ -341,6 +351,7 @@ const SuppliersPage: React.FC = () => {
                             loadPOs(r.id);
                         }} />
                     </Tooltip>}
+                    <CatalogActiveButton resource="suppliers" row={r} canUpdate={canUpdate} onChanged={fetchData} />
                     {canDelete && <Tooltip title="Xóa">
                         <Button type="text" danger icon={<DeleteOutlined />} onClick={() => Modal.confirm({
                             title: `Xóa nhà cung cấp ${r.code} — ${r.name}?`, content: 'Thao tác không thể hoàn tác.', onOk: () => handleDelete(r.id)
@@ -491,7 +502,10 @@ const SuppliersPage: React.FC = () => {
                         </Col>
                         <Col flex={isMobile ? '100px' : 1}>
                             <Card bordered={false} bodyStyle={{ padding: isMobile ? 10 : 16, display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-                                {canCreate && <Button type="primary" size={isMobile ? 'middle' : 'large'} icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true) }}>{isMobile ? '' : 'Thêm Mới'}</Button>}
+                                <Space direction="vertical" align="center">
+                                    {canCreate && <Button type="primary" size={isMobile ? 'middle' : 'large'} icon={<PlusOutlined />} onClick={() => { setEditingItem(null); form.resetFields(); setIsModalOpen(true) }}>{isMobile ? '' : 'Thêm Mới'}</Button>}
+                                    <ShowInactiveSwitch checked={showInactive} onChange={setShowInactive} />
+                                </Space>
                             </Card>
                         </Col>
                     </Row>

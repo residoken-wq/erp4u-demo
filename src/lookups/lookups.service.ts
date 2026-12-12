@@ -271,10 +271,12 @@ export class LookupsService {
     const take = resolveTake(q, limit);
     const qb = this.customerRepo
       .createQueryBuilder('c')
-      .select(['c.id', 'c.code', 'c.name']);
+      .select(['c.id', 'c.code', 'c.name'])
+      // DEL-SOFT: khách hàng ngừng sử dụng không hiện trong ô chọn
+      .where('c.is_active = :active', { active: true });
 
     if (q && q.trim()) {
-      qb.where('(c.name ILIKE :q OR c.code ILIKE :q)', {
+      qb.andWhere('(c.name ILIKE :q OR c.code ILIKE :q)', {
         q: `%${q.trim()}%`,
       });
     }
@@ -296,7 +298,9 @@ export class LookupsService {
     const take = resolveTake(q, limit);
     const qb = this.supplierRepo
       .createQueryBuilder('s')
-      .select(['s.id', 's.code', 's.name', 's.type']);
+      .select(['s.id', 's.code', 's.name', 's.type'])
+      // DEL-SOFT: NCC ngừng sử dụng không hiện trong ô chọn
+      .where('s.is_active = :active', { active: true });
 
     if (type && type.trim()) {
       qb.andWhere('s.type = :type', { type: type.trim() });
@@ -411,10 +415,12 @@ export class LookupsService {
     const take = resolveTake(q, limit);
     const qb = this.materialRepo
       .createQueryBuilder('m')
-      .select(['m.id', 'm.code', 'm.name', 'm.unit', 'm.category', 'm.material_type']);
+      .select(['m.id', 'm.code', 'm.name', 'm.unit', 'm.category', 'm.material_type'])
+      // DEL-SOFT: vật tư ngừng sử dụng không hiện trong ô chọn
+      .where('m.is_active = :active', { active: true });
 
     if (q && q.trim()) {
-      qb.where('(m.name ILIKE :q OR m.code ILIKE :q)', {
+      qb.andWhere('(m.name ILIKE :q OR m.code ILIKE :q)', {
         q: `%${q.trim()}%`,
       });
     }

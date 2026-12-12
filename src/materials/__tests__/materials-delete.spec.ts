@@ -1,40 +1,75 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { MaterialsService } from '../materials.service';
 
-describe('MaterialsService remove (TEST-COV10)', () => {
-  let service: MaterialsService;
-  let mockMaterialRepo: any;
+/** Repo giả: manager.getRepository trả repo đếm tham chiếu theo tên entity + ActivityLog. */
+function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
+  const logRepo = { create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) };
+  const countRepos: Record<string, { count: jest.Mock }> = {};
+  const repo: any = {
+    target: 'CatalogTarget',
+    findOne: jest.fn().mockResolvedValue(row),
+    find: jest.fn().mockResolvedValue([]),
+    delete: jest.fn().mockResolvedValue({ affected: 1 }),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
+  };
+  const manager: any = {
+    getRepository: jest.fn((name: string) => {
+      if (name === 'ActivityLog') return logRepo;
+      if (name === 'CatalogTarget') return repo;
+      if (!countRepos[name]) countRepos[name] = { count: jest.fn().mockResolvedValue(counts[name] ?? 0) };
+      return countRepos[name];
+    }),
+  };
+  manager.transaction = jest.fn(async (cb: (m: any) => Promise<any>) => cb(manager));
+  repo.manager = manager;
+  return { repo, manager, logRepo, countRepos };
+}
 
-  beforeEach(() => {
-    mockMaterialRepo = {
-      delete: jest.fn().mockResolvedValue({ affected: 1 }),
-    };
+const actor = { id: 7, username: 'user.test01', full_name: 'Người dùng Test 01' };
 
-    service = new MaterialsService(mockMaterialRepo);
+describe('MaterialsService remove / setActive / findAll (DEL-SOFT)', () => {
+  const material = { id: 5, code: 'NPL-TEST-01', name: 'Vải Test 01', is_active: true };
+
+  function build(row: any, counts: Record<string, number> = {}) {
+    const h = makeCatalogRepo(row, counts);
+    return { ...h, service: new MaterialsService(h.repo) };
+  }
+
+  it('ném NotFoundException khi vật tư không tồn tại', async () => {
+    const { service, repo } = build(null);
+    await expect(service.remove(999)).rejects.toThrow(NotFoundException);
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 
-  it('xóa cứng vật tư theo id trực tiếp qua materialRepo.delete', async () => {
-    const res = await service.remove(8);
+  it('xoá cứng khi chưa phát sinh chứng từ', async () => {
+    const { service, repo, countRepos, logRepo } = build({ ...material });
 
-    expect(mockMaterialRepo.delete).toHaveBeenCalledWith(8);
-    expect(res).toEqual({ affected: 1 });
+    await expect(service.remove(5, actor)).resolves.toEqual({ deleted: true, id: 5 });
+    expect(countRepos.InventoryStock.count).toHaveBeenCalledWith({ where: { item_type: 'MATERIAL', item_id: 5 } });
+    expect(countRepos.BOM.count).toHaveBeenCalledWith({ where: { material_id: 5 } });
+    expect(repo.delete).toHaveBeenCalledWith(5);
+    expect(logRepo.save).toHaveBeenCalledWith(expect.objectContaining({ action: 'DELETE', module: 'INVENTORY' }));
   });
 
-  it('hiện tại trả về { affected: 0 } khi vật tư không tồn tại mà không ném NotFoundException', async () => {
-    mockMaterialRepo.delete.mockResolvedValue({ affected: 0 });
-
-    const res = await service.remove(999);
-
-    expect(mockMaterialRepo.delete).toHaveBeenCalledWith(999);
-    expect(res).toEqual({ affected: 0 });
+  it.each([
+    ['StockHistory', 'lịch sử tồn kho'],
+    ['PurchaseOrderItem', 'đơn mua hàng'],
+    ['BOM', 'định mức (BOM)'],
+  ])('trả 409 khi đã có %s', async (entity, label) => {
+    const { service, repo } = build({ ...material }, { [entity]: 1 });
+    const err: any = await service.remove(5).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.message).toContain(label);
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 
-  it('truyền lỗi FK từ repository nếu vật tư đang được tham chiếu ở PO hoặc phiếu nhập/xuất', async () => {
-    mockMaterialRepo.delete.mockRejectedValue(new Error('FK purchase_order_items'));
+  it('liệt kê mặc định ẩn vật tư ngừng dùng, include_inactive thì hiện tất cả', async () => {
+    const { service, repo } = build(null);
 
-    await expect(service.remove(9)).rejects.toThrow('FK purchase_order_items');
+    await service.findAll();
+    expect(repo.find).toHaveBeenLastCalledWith({ where: { is_active: true }, order: { id: 'DESC' } });
+
+    await service.findAll({ includeInactive: true });
+    expect(repo.find).toHaveBeenLastCalledWith({ where: {}, order: { id: 'DESC' } });
   });
-
-  it.skip('BUG: phải chặn xóa vật tư còn tồn kho hoặc đã phát sinh giao dịch/chứng từ và chuyển sang ngừng sử dụng', () => {});
-
-  it.skip('BUG: phải kiểm tra tồn tại và ghi audit log gắn actor khi xóa vật tư', () => {});
 });

@@ -9,6 +9,7 @@ describe('SuppliersService.findAll', () => {
             addSelect: jest.fn().mockReturnThis(),
             groupBy: jest.fn().mockReturnThis(),
             orderBy: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
             setParameter: jest.fn().mockReturnThis(),
             getRawAndEntities: jest.fn().mockResolvedValue({
                 entities,
