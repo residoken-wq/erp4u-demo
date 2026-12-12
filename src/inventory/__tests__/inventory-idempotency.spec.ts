@@ -361,7 +361,7 @@ describe('Inventory Idempotency & Reset Lock (IDEM2)', () => {
         { headers: { 'x-client-request-id': 'HDR-1' }, user: { username: 'u1' } },
       );
       expect(inventoryService.adjustStock).toHaveBeenCalledWith(
-        'IMPORT', 'PRODUCT', 10, 2, undefined, undefined, 'KHO_TP', 'u1', undefined, 'HDR-1',
+        'IMPORT', 'PRODUCT', 10, 2, undefined, undefined, 'KHO_TP', 'u1', undefined, 'HDR-1', { rejectCombo: true },
       );
 
       await controller.transfer(

@@ -2,12 +2,6 @@
   "entries": [
     {
       "method": "POST",
-      "path": "/sales/delivery/:id/email",
-      "reason": "chờ Owner, DEAD-CALL1 Q1/Q2",
-      "source": "frontend/src/components/sales/SalesDeliveries.tsx:2640"
-    },
-    {
-      "method": "POST",
       "path": "/planning/gantt/:id/config",
       "reason": "tab không còn render, DEAD-CALL2 (GanttChartTab không được import/render)",
       "source": "frontend/src/components/planning/GanttChartTab.tsx:85"
