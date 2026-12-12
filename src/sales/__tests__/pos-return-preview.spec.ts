@@ -1,6 +1,14 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { todayVN } from '../../common/business-date';
-import { SalesOrderStatus } from '../sales-order.entity';
+import { SalesOrder, SalesOrderStatus } from '../sales-order.entity';
+import { Product } from '../../products/product.entity';
+import { SalesIssueAllocation } from '../sales-issue-allocation.entity';
+import { SalesOrderItem } from '../sales-order-item.entity';
+import { SalesReturnItem } from '../sales-return-item.entity';
+import { SalesReturnSettlement } from '../sales-return-settlement.entity';
+import { SalesReturnStockLine } from '../sales-return-stock-line.entity';
+import { SalesReturnVatLink } from '../sales-return-vat-link.entity';
+import { SalesReturn } from '../sales-return.entity';
 import { SalesReturnService } from '../sales-return.service';
 
 describe('POS return lookup and preview', () => {
@@ -27,7 +35,11 @@ describe('POS return lookup and preview', () => {
       vat_invoice_data: options.vat ? [{ ikey: receipt, invoiceStatus: 1 }] : null,
       customer_name: 'Khách hàng Demo 01',
     };
-    const group = { issue_group_key: 'demo', source_type: 'POS', returnable_sold_quantity: 2 };
+    const group = {
+      issue_group_key: 'demo', source_type: 'POS', returnable_sold_quantity: 2,
+      sales_order_item_id: 7, sold_product_id: 8, sold_sku: 'DEMO',
+      components: [{ warehouse_code: 'KHO_TP' }],
+    };
     const findOne = jest.fn().mockResolvedValue(order);
     const service: SalesReturnService = Object.assign(Object.create(SalesReturnService.prototype), {
       permCache: {
@@ -41,11 +53,12 @@ describe('POS return lookup and preview', () => {
       orderItemRepo: { find: jest.fn().mockResolvedValue([{ id: 7, sku: 'DEMO', unit_price: 100, quantity: 2 }]) },
       sourceService: {
         getReturnableSummary: jest.fn().mockResolvedValue({
+          issue_groups: [group],
           items: [{ sales_order_item_id: 7, returnable_quantity: 2, issue_groups: [group] }],
         }),
       },
-      loadCumulativeReturnedByOrderItem: jest.fn().mockResolvedValue(new Map()),
-      evaluatePolicyForGroups: jest.fn().mockResolvedValue({ is_overdue: false }),
+      loadCumulativeReturnedByOrderItem: jest.fn(async () => new Map()),
+      evaluatePolicyForGroups: jest.fn().mockResolvedValue({ is_overdue: false, window_days: 30 }),
       returnRepo: { find: jest.fn().mockResolvedValue([]) },
       settlementRepo: {
         find: jest.fn().mockResolvedValue(options.consumed
@@ -106,5 +119,170 @@ describe('POS return lookup and preview', () => {
     const result = await service.lookupPosReturn(receipt, actor);
     expect(result.eligible).toBe(false);
     expect(result.blocking_reasons).toContain(reason);
+  });
+
+  describe('confirm', () => {
+    const request = {
+      order_id: 1,
+      pos_shift_id: 10,
+      request_key: 'return-demo-1',
+      reason: 'Demo return',
+      items: [{ order_item_id: 7, quantity: 1 }],
+    };
+
+    function confirmationFixture(options: { cash?: number; vat?: boolean } = {}) {
+      const { service } = setup({ cash: options.cash ?? 200, vat: options.vat });
+      const dependencies = service as any;
+      const newState = () => ({
+        header: null as any,
+        items: [] as any[],
+        settlements: [] as any[],
+        journals: [] as any[],
+        stockQuantity: 0,
+      });
+      let committed = newState();
+      const shift = { id: 10, cash_account_id: 12, business_date: todayVN() };
+      const lockShift = jest.fn().mockResolvedValue({ shift, expectedCash: options.cash ?? 200 });
+      dependencies.posShiftsService.lockOpenShiftForReturn = lockShift;
+      let failRefund = false;
+      const audit = jest.fn();
+      dependencies.systemService = { logAction: audit };
+
+      dependencies.dataSource = {
+        transaction: async (work: (manager: any) => Promise<unknown>) => {
+          const staged = structuredClone(committed);
+          const repos = new Map<any, any>([
+            [SalesReturn, {
+              find: jest.fn().mockResolvedValue([]),
+              findOne: async () => staged.header,
+              create: (row: any) => row,
+              save: async (row: any) => (staged.header = { ...row, id: 20 }),
+            }],
+            [SalesReturnItem, {
+              create: (row: any) => row,
+              find: async () => staged.items,
+              save: async (rows: any[]) => (staged.items = rows.map((row) => ({ ...row, id: 21 }))),
+            }],
+            [SalesReturnSettlement, {
+              create: (row: any) => row,
+              find: async () => staged.settlements,
+              save: async (rows: any[]) => (staged.settlements = rows),
+            }],
+            [SalesOrder, dependencies.orderRepo],
+            [SalesOrderItem, dependencies.orderItemRepo],
+            [SalesIssueAllocation, { find: async () => [] }],
+            [SalesReturnStockLine, { find: async () => [] }],
+            [SalesReturnVatLink, { find: async () => [] }],
+            [Product, { find: async () => [] }],
+          ]);
+          const manager = {
+            query: jest.fn(),
+            getRepository: (entity: any) => repos.get(entity),
+            staged,
+          };
+          const result = await work(manager);
+          committed = staged;
+          return result;
+        },
+      };
+      dependencies.sourceService.calculateReturnCostReversal = jest.fn().mockResolvedValue({
+        reversed_cost_total: 60,
+        components: [{ component_product_id: 8, return_component_quantity: 1, allocation_id: 2 }],
+      });
+      dependencies.sourceService.recordReturnStockLines = jest.fn().mockResolvedValue([]);
+      dependencies.inventoryService = {
+        assertWarehouseInTx: jest.fn(),
+        lockMastersInOrder: jest.fn(),
+        lockStocksInOrder: jest.fn(),
+        adjustStock: jest.fn(async (_action, _type, _id, quantity, _code, _note, _wh, _actor, manager) => {
+          manager.staged.stockQuantity += quantity;
+          return { id: 3 };
+        }),
+      };
+      dependencies.financeService.lockTransactionPeriod = jest.fn();
+      dependencies.financeService.syncSOPaymentStatus = jest.fn();
+      dependencies.financeService.createTransaction = jest.fn(async (row, manager) => {
+        if (failRefund && row.reference_type === 'SALES_RETURN_REFUND') {
+          throw new Error('Demo refund write failed');
+        }
+        const journal = { ...row, id: 30 + manager.staged.journals.length };
+        manager.staged.journals.push(journal);
+        return journal;
+      });
+      return {
+        service, lockShift, audit,
+        state: () => committed,
+        failRefund: () => { failRefund = true; },
+        syncPayment: dependencies.financeService.syncSOPaymentStatus,
+      };
+    }
+
+    it('receives into stock, reverses original cost and settles via the current cash drawer', async () => {
+      const { service, state, syncPayment } = confirmationFixture();
+      await expect(service.confirmPosReturn(request, actor)).resolves.toMatchObject({
+        return_id: 20, pos_shift_id: 10, status: 'COMPLETED',
+        refund_amount: 100, refund_transaction_ids: [31],
+      });
+      expect(state().stockQuantity).toBe(1);
+      expect(state().journals).toMatchObject([
+        { reference_type: 'SALES_RETURN_COGS_REVERSAL', amount: 60 },
+        {
+          reference_type: 'SALES_RETURN_REFUND', type: 'EXPENSE', status: 'COMPLETED',
+          amount: 100, pos_shift_id: 10, cash_account_id: 12,
+        },
+      ]);
+      expect(state().journals[0].date).toBe(state().journals[1].date);
+      expect(state().settlements).toMatchObject([
+        { original_transaction_id: 9, refund_transaction_id: 31, payment_method: 'CASH' },
+      ]);
+      expect(syncPayment).toHaveBeenCalledWith(receipt, expect.objectContaining({ staged: state() }));
+    });
+
+    it('replays a committed request even after the shift closes', async () => {
+      const { service, state, lockShift, audit } = confirmationFixture();
+      const result = await service.confirmPosReturn(request, actor);
+      lockShift.mockRejectedValue(new Error('NO_OPEN_SHIFT'));
+      await expect(service.confirmPosReturn(request, actor)).resolves.toEqual(result);
+      expect(lockShift).toHaveBeenCalledTimes(1);
+      expect(audit).toHaveBeenCalledTimes(1);
+      expect(state().journals).toHaveLength(2);
+    });
+
+    it('returns HTTP 409 for a changed payload under an existing key', async () => {
+      const { service, state } = confirmationFixture();
+      await service.confirmPosReturn(request, actor);
+      await expect(service.confirmPosReturn({ ...request, reason: 'Different reason' }, actor))
+        .rejects.toMatchObject({ status: 409 });
+      expect(state().journals).toHaveLength(2);
+    });
+
+    it('rolls back stock and cost reversal when the expense write fails', async () => {
+      const { service, state, failRefund, audit } = confirmationFixture();
+      failRefund();
+      await expect(service.confirmPosReturn(request, actor)).rejects.toThrow('Demo refund write failed');
+      expect(state()).toEqual({ header: null, items: [], settlements: [], journals: [], stockQuantity: 0 });
+      expect(audit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ cash: 99 }, 'INSUFFICIENT_SHIFT_CASH'],
+      [{ vat: true }, 'VAT_INVOICE'],
+    ] as const)('rechecks eligibility before writing %j', async (options, blockingReason) => {
+      const { service, state } = confirmationFixture(options);
+      await expect(service.confirmPosReturn(request, actor)).rejects.toMatchObject({
+        response: { blocking_reasons: expect.arrayContaining([blockingReason]) },
+      });
+      expect(state().header).toBeNull();
+      expect(state().journals).toHaveLength(0);
+    });
+
+    it('stops before posting when closing the shift wins', async () => {
+      const { service, state, lockShift } = confirmationFixture();
+      lockShift.mockRejectedValue(new Error('NO_OPEN_SHIFT'));
+      await expect(service.confirmPosReturn(request, actor)).rejects.toThrow('NO_OPEN_SHIFT');
+      expect(state().header).toBeNull();
+      expect(state().stockQuantity).toBe(0);
+      expect(state().journals).toHaveLength(0);
+    });
   });
 });

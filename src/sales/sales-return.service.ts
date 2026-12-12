@@ -9,9 +9,11 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { createHash } from 'node:crypto';
 import { DataSource, EntityManager, In, Like, Repository } from 'typeorm';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
+import { POS_SHIFT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { todayVN, toBusinessDate } from '../common/business-date';
 import { CreditTransactionType } from '../customers/customer-credit.entity';
 import { CustomersService } from '../customers/customers.service';
@@ -42,7 +44,7 @@ import {
   UpdateSalesReturnDto,
 } from './dto/sales-return.dto';
 import { EasyInvoiceService } from './easyinvoice.service';
-import { PosReturnPreviewDto } from './dto/pos-return-preview.dto';
+import { ConfirmPosReturnDto, PosReturnPreviewDto } from './dto/pos-return-preview.dto';
 import { PosShift } from './pos-shifts/pos-shift.entity';
 import { PosShiftsService } from './pos-shifts/pos-shifts.service';
 import { SalesDelivery } from './sales-delivery.entity';
@@ -557,21 +559,161 @@ export class SalesReturnService {
     actor: any,
     selection?: PosReturnPreviewDto['items'],
   ) {
-    await assertPermission(actor, this.permCache, 'POS_RETURN', 'create');
-    await assertPermission(actor, this.permCache, 'SALES', 'view');
-    await assertPermission(actor, this.permCache, 'POS_SHIFT', 'view');
+    await this.assertPosReturnPermissions(actor);
     const code = typeof receipt === 'string'
       ? receipt.trim().toUpperCase().replace(/^ERP4U:POS:V1:/, '')
       : '';
     if (!/^[A-Z0-9][A-Z0-9_-]{0,99}$/.test(code)) {
       throw new BadRequestException('Mã đơn hoặc QR POS không hợp lệ');
     }
-    const actorId = Number(actor?.id ?? actor?.userId);
     const order = await this.orderRepo.findOne({
       where: { order_code: code, order_source: 'POS' },
     });
+    const sourceOrder = await this.assertPosReturnOrderAccess(order, actor);
+    return (await this.evaluatePosReturn(sourceOrder, actor, selection)).preview;
+  }
+
+  async confirmPosReturn(dto: ConfirmPosReturnDto, actor: any) {
+    await this.assertPosReturnPermissions(actor);
+    if (!this.posShiftsService || !this.financeService || !this.inventoryService) {
+      throw new BadRequestException('POS_RETURN_UNAVAILABLE');
+    }
+
+    const actorId = Number(actor?.id ?? actor?.userId);
+    const actorName = actor?.full_name || actor?.username || 'POS';
+    const requestKey = dto.request_key.trim();
+    const reason = dto.reason.trim();
+    const items = [...dto.items].sort((a, b) => a.order_item_id - b.order_item_id);
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify([
+        actorId, dto.order_id, dto.pos_shift_id, reason,
+        items.map((item) => [item.order_item_id, item.quantity]),
+      ]))
+      .digest('hex');
+
+    const result = await this.runInTransaction(async (manager) => {
+      await this.lockSalesReturnKey(manager, 'return-request:' + requestKey);
+      const returnRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
+      const settlementRepo = this.getRepo(SalesReturnSettlement, this.settlementRepo!, manager);
+      const existing = await returnRepo.findOne({ where: { request_key: requestKey } });
+      if (existing) {
+        if (existing.request_fingerprint !== fingerprint) {
+          throw new ConflictException('POS_RETURN_REQUEST_CONFLICT');
+        }
+        return {
+          result: this.posReturnResult(existing, await settlementRepo.find({
+            where: { sales_return_id: existing.id, status: 'SETTLED' },
+            order: { id: 'ASC' },
+          })),
+          created: false,
+        };
+      }
+
+      const businessDate = todayVN();
+      const { shift, expectedCash } = await this.posShiftsService!.lockOpenShiftForReturn(
+        dto.pos_shift_id, actor, businessDate, manager,
+      );
+      if (businessDate !== todayVN()) throw new ConflictException('NO_OPEN_SHIFT');
+      await this.financeService!.lockTransactionPeriod(businessDate, manager);
+      const order = await this.getRepo(SalesOrder, this.orderRepo, manager).findOne({
+        where: { id: dto.order_id, order_source: 'POS' },
+        // Serialize order edits while allowing drafts holding the return-code lock to insert their FK.
+        lock: { mode: 'for_no_key_update' },
+      });
+      const sourceOrder = await this.assertPosReturnOrderAccess(order, actor, manager);
+      const { preview, summary, orderItems, policy, receiptIds, inputs } = await this.evaluatePosReturn(
+        sourceOrder, actor, items, { manager, shift, expectedCash, businessDate },
+      );
+      if (!preview.eligible || !receiptIds || !policy) {
+        throw new BadRequestException({ message: 'POS_RETURN_INELIGIBLE', blocking_reasons: preview.blocking_reasons });
+      }
+
+      const targetWarehouse = inputs[0].target_warehouse_code!;
+      const { itemsData, totalRequestedAmount } = await this.validateAndBuildReturnItems(
+        sourceOrder, orderItems, summary, inputs, targetWarehouse, manager,
+      );
+      const ret = await returnRepo.save(returnRepo.create({
+        return_code: await this.generateReturnCode(manager),
+        sales_order_id: sourceOrder.id,
+        order_code: sourceOrder.order_code,
+        customer_id: sourceOrder.customer_id ?? null,
+        customer_name: sourceOrder.customer_name,
+        status: 'APPROVED',
+        reason,
+        target_warehouse_code: targetWarehouse,
+        request_key: requestKey,
+        request_fingerprint: fingerprint,
+        pos_shift_id: shift.id,
+        is_overdue: false,
+        return_window_days: policy.window_days,
+        total_requested_amount: totalRequestedAmount,
+        created_by_user_id: actorId,
+        created_by_name: actorName,
+        approved_by_user_id: actorId,
+        approved_by_name: actorName,
+        approved_at: new Date(),
+      }));
+      const itemRepo = this.getRepo(SalesReturnItem, this.returnItemRepo, manager);
+      await itemRepo.save(itemsData.map((item) => itemRepo.create({
+        ...item,
+        sales_return_id: ret.id,
+        approved_quantity: item.requested_quantity,
+      })));
+      const received = await this.receiveReturnInTransaction(ret.id, {}, actor, manager, null, businessDate);
+      if (Number(received.total_received_amount) !== preview.refund_amount) {
+        throw new ConflictException('POS_RETURN_AMOUNT_CHANGED');
+      }
+      const settled = await this.settleReturnInTransaction(
+        ret.id, { settlement_type: 'REFUND', amount: preview.refund_amount },
+        actor, manager, null, businessDate, { shift, receiptIds },
+      );
+      return {
+        result: this.posReturnResult({ ...received, status: settled.status }, settled.settlements),
+        created: true,
+      };
+    });
+
+    if (result.created) {
+      await this.logActivity(
+        'CONFIRM_POS_RETURN',
+        'POS return ' + result.result.return_code,
+        actor,
+        { id: result.result.return_id, ...result.result },
+      );
+    }
+    return result.result;
+  }
+
+  private posReturnResult(ret: SalesReturn, settlements: SalesReturnSettlement[]) {
+    return {
+      return_id: ret.id,
+      return_code: ret.return_code,
+      sales_order_id: ret.sales_order_id,
+      order_code: ret.order_code,
+      status: ret.status,
+      pos_shift_id: ret.pos_shift_id,
+      refund_amount: round2(settlements.reduce((sum, row) => sum + Number(row.amount), 0)),
+      refund_transaction_ids: settlements.flatMap((row) => row.refund_transaction_id == null ? [] : [row.refund_transaction_id]),
+    };
+  }
+
+  private async lockSalesReturnKey(manager: EntityManager, key: string) {
+    await manager.query(
+      "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+      [POS_SHIFT_LOCK_NAMESPACE, key],
+    );
+  }
+
+  private async assertPosReturnPermissions(actor: any) {
+    await assertPermission(actor, this.permCache, 'POS_RETURN', 'create');
+    await assertPermission(actor, this.permCache, 'SALES', 'view');
+    await assertPermission(actor, this.permCache, 'POS_SHIFT', 'view');
+  }
+
+  private async assertPosReturnOrderAccess(order: SalesOrder | null, actor: any, manager?: EntityManager) {
+    const actorId = Number(actor?.id ?? actor?.userId);
     const saleShift = order?.pos_shift_id
-      ? await this.orderRepo.manager.getRepository(PosShift).findOneBy({ id: order.pos_shift_id })
+      ? await (manager ?? this.orderRepo.manager).getRepository(PosShift).findOneBy({ id: order.pos_shift_id })
       : null;
     const sellerId = saleShift?.cashier_id ?? order?.assigned_to_id;
     if (!order || !Number.isSafeInteger(actorId) || actorId <= 0 ||
@@ -579,16 +721,28 @@ export class SalesReturnService {
         !(await hasPermission(actor, this.permCache, 'POS_RETURN_OTHER', 'create')))) {
       throw new NotFoundException('Không tìm thấy đơn POS');
     }
+    return order;
+  }
 
+  private async evaluatePosReturn(
+    order: SalesOrder,
+    actor: any,
+    selection?: PosReturnPreviewDto['items'],
+    transaction?: { manager: EntityManager; shift: PosShift; expectedCash: number; businessDate: string },
+  ) {
+    const manager = transaction?.manager;
+    const orderItemRepo = this.getRepo(SalesOrderItem, this.orderItemRepo, manager);
     const [summary, orderItems, cumulative, currentShift] = await Promise.all([
-      this.sourceService.getReturnableSummary(order.id),
-      this.orderItemRepo.find({ where: { order_id: order.id }, order: { position: 'ASC', id: 'ASC' } }),
-      this.loadCumulativeReturnedByOrderItem(order.id, null),
-      this.posShiftsService?.getCurrentShift(actor),
+      this.sourceService.getReturnableSummary(order.id, manager),
+      orderItemRepo.find({ where: { order_id: order.id }, order: { position: 'ASC', id: 'ASC' } }),
+      this.loadCumulativeReturnedByOrderItem(order.id, null, manager),
+      transaction ? undefined : this.posShiftsService?.getCurrentShift(actor),
     ]);
     const selected = new Map(selection?.map((line) => [line.order_item_id, line.quantity]));
     const targets = buildOrderItemPricingTargets(order, orderItems);
     const groups: ReturnableIssueGroupSummary[] = [];
+    const inputs: SalesReturnItemInput[] = [];
+    let stockReviewRequired = false;
     const items = orderItems.map((item) => {
       const returnable = summary.items.find((line) => line.sales_order_item_id === item.id);
       const available = returnable?.returnable_quantity ?? 0;
@@ -598,7 +752,31 @@ export class SalesReturnService {
       }
       selected.delete(item.id);
       if (quantity > 0) {
-        groups.push(...(returnable?.issue_groups ?? []).filter((group) => group.returnable_sold_quantity > 0));
+        let remaining = quantity;
+        const candidates = [...(returnable?.issue_groups ?? [])]
+          .sort((a, b) => a.issue_group_key.localeCompare(b.issue_group_key));
+        for (const group of candidates) {
+          const fromGroup = round2(Math.min(remaining, group.returnable_sold_quantity));
+          if (fromGroup <= 0) continue;
+          groups.push(group);
+          const warehouses = new Set(group.components.map((component) => component.warehouse_code));
+          const [warehouse] = warehouses;
+          if (
+            group.needs_reconciliation || group.source_type !== 'POS' ||
+            warehouses.size !== 1 || !VALID_RETURN_WAREHOUSES.includes(warehouse) ||
+            (group.is_combo && !Number.isInteger(fromGroup))
+          ) {
+            stockReviewRequired = true;
+          }
+          inputs.push({
+            issue_group_key: group.issue_group_key,
+            requested_quantity: fromGroup,
+            target_warehouse_code: warehouse,
+          });
+          remaining = round2(remaining - fromGroup);
+          if (remaining === 0) break;
+        }
+        if (remaining > 0) stockReviewRequired = true;
       }
       return {
         order_item_id: item.id,
@@ -615,40 +793,40 @@ export class SalesReturnService {
     }
 
     const returnAmount = round2(items.reduce((sum, item) => sum + item.amount, 0));
-    const today = todayVN();
-    const shift = currentShift?.shift;
+    const today = transaction?.businessDate ?? todayVN();
+    const shift = transaction?.shift ?? currentShift?.shift;
     const activeShift = shift && toBusinessDate(shift.business_date) === today;
     const reasons: string[] = [];
     if (order.status !== SalesOrderStatus.COMPLETED) reasons.push('ORDER_NOT_COMPLETED');
     if (!groups.length) reasons.push('NO_RETURNABLE_ITEMS');
-    if (groups.some((group) => group.needs_reconciliation || group.source_type !== 'POS')) {
-      reasons.push('STOCK_REVIEW_REQUIRED');
-    }
-    if (groups.length && (await this.evaluatePolicyForGroups(
-      order, groups.map((group) => group.issue_group_key), undefined, new Date(), true,
-    )).is_overdue) reasons.push('RETURN_WINDOW_EXPIRED');
+    if (stockReviewRequired) reasons.push('STOCK_REVIEW_REQUIRED');
+    const policy = groups.length ? await this.evaluatePolicyForGroups(
+      order, groups.map((group) => group.issue_group_key), manager, new Date(), true,
+    ) : null;
+    if (policy?.is_overdue) reasons.push('RETURN_WINDOW_EXPIRED');
     if (this.normalizeVatInvoices(order.vat_invoice_data)
       .some((invoice) => ![3, 5].includes(Number(invoice.invoiceStatus)))) {
       reasons.push('VAT_INVOICE');
     }
     if (!activeShift) reasons.push('NO_OPEN_SHIFT');
-    else if (Number(currentShift.summary?.expected_cash ?? 0) < returnAmount) {
+    else if (Number(transaction?.expectedCash ?? currentShift?.summary?.expected_cash ?? 0) < returnAmount) {
       reasons.push('INSUFFICIENT_SHIFT_CASH');
     }
-    if (returnAmount > 0 && !(await this.hasPosCashRefundCoverage(order, returnAmount))) {
+    const receiptIds = returnAmount > 0 ? await this.getPosCashRefundReceipts(order, returnAmount, manager) : null;
+    if (returnAmount > 0 && !receiptIds) {
       reasons.push('INELIGIBLE_CASH_RECEIPT');
     }
     if (groups.length && returnAmount <= 0) reasons.push('NO_REFUND_AMOUNT');
     if (activeShift && this.financeService) {
       try {
-        await this.financeService.assertPeriodOpenForDate(today);
+        await this.financeService.assertPeriodOpenForDate(today, manager);
       } catch (error) {
         if (!(error instanceof BadRequestException)) throw error;
         reasons.push('ACCOUNTING_PERIOD_CLOSED');
       }
     }
 
-    return {
+    const preview = {
       order_id: order.id,
       order_code: order.order_code,
       order_date: order.order_date,
@@ -658,16 +836,19 @@ export class SalesReturnService {
       blocking_reasons: reasons,
       guidance: reasons.length ? 'Sử dụng quy trình trả hàng hiện hành khi không thể hoàn nhanh tại quầy.' : null,
     };
+    return { preview, summary, orderItems, policy, receiptIds, inputs };
   }
 
-  private async hasPosCashRefundCoverage(order: SalesOrder, returnAmount: number) {
-    if (!this.financeService || !this.settlementRepo) return false;
+  private async getPosCashRefundReceipts(order: SalesOrder, returnAmount: number, manager?: EntityManager) {
+    const settlementRepo = this.getOptionalRepo(SalesReturnSettlement, this.settlementRepo, manager);
+    if (!this.financeService || !settlementRepo) return null;
+    const returnRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
     const [transactions, returns, settlements] = await Promise.all([
-      this.financeService.getTransactionsByRefCodes([order.order_code], undefined, { includeOrderAllocations: true }),
-      this.returnRepo.find({
+      this.financeService.getTransactionsByRefCodes([order.order_code], manager, { includeOrderAllocations: true }),
+      returnRepo.find({
         where: { sales_order_id: order.id, status: In(['RECEIVED', 'COMPLETED']) },
       }),
-      this.settlementRepo.find({ where: { sales_order_id: order.id, status: 'SETTLED' } }),
+      settlementRepo.find({ where: { sales_order_id: order.id, status: 'SETTLED' } }),
     ]);
     const used = new Map<number, number>();
     for (const settlement of settlements) {
@@ -678,6 +859,7 @@ export class SalesReturnService {
     }
     let grossPaid = 0;
     let cashAvailable = 0;
+    const receiptIds = new Set<number>();
     let directRefunds = 0;
     for (const tx of transactions ?? []) {
       if (tx.status !== 'COMPLETED') continue;
@@ -685,6 +867,7 @@ export class SalesReturnService {
       if (tx.type === 'INCOME' && tx.reference_type !== 'SALES_RETURN_COGS_REVERSAL') {
         grossPaid += amount;
         if (tx.reference_type === 'SALES' && extractTransactionPaymentMethod(tx) === 'CASH') {
+          receiptIds.add(tx.id);
           cashAvailable += Math.max(0, round2(amount - (used.get(tx.id) ?? 0)));
         }
       }
@@ -697,8 +880,9 @@ export class SalesReturnService {
       previousRefundedOrCredited: settlements.reduce((sum, row) => sum + Number(row.amount), directRefunds),
       thisReturnAmount: returnAmount,
     });
-    return balance.max_refundable_amount >= returnAmount &&
+    const hasCoverage = balance.max_refundable_amount >= returnAmount &&
       round2(cashAvailable - directRefunds) >= returnAmount;
+    return hasCoverage ? receiptIds : null;
   }
 
   private normalizePayloadFingerprint(
@@ -720,6 +904,9 @@ export class SalesReturnService {
     const dd = String(now.getDate()).padStart(2, '0');
     const prefix = `RT-${yy}${mm}${dd}-`;
 
+    if (manager?.connection?.options?.type === 'postgres') {
+      await this.lockSalesReturnKey(manager, 'return-code:' + prefix);
+    }
     const existing = await retRepo.find({
       where: { return_code: Like(`${prefix}%`) },
       select: ['return_code'],
@@ -893,12 +1080,16 @@ export class SalesReturnService {
   ): Promise<SalesReturn> {
     const requestKey = dto.request_key?.trim() || null;
 
-    if (requestKey) {
-      const existing = await this.returnRepo.findOne({
+    const findExistingDraft = async (repo: Repository<SalesReturn>) => {
+      if (!requestKey) return null;
+      const existing = await repo.findOne({
         where: { request_key: requestKey },
         relations: ['items'],
       });
       if (existing) {
+        if (existing.request_fingerprint) {
+          throw new ConflictException('POS_RETURN_REQUEST_CONFLICT');
+        }
         const existingFp = this.normalizePayloadFingerprint(
           existing.sales_order_id,
           (existing.items || []).map((i) => ({
@@ -917,14 +1108,23 @@ export class SalesReturnService {
           'Khóa yêu cầu (request_key) đã tồn tại với nội dung khác',
         );
       }
-    }
+      return null;
+    };
+    const existing = await findExistingDraft(this.returnRepo);
+    if (existing) return existing;
 
     const reason = (dto.reason || '').trim();
     if (!reason) {
       throw new BadRequestException('Vui lòng nhập lý do trả hàng');
     }
 
-    const created = await this.runInTransaction(async (manager) => {
+    const { created, replay } = await this.runInTransaction(async (manager) => {
+      const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
+      if (requestKey && manager?.connection?.options?.type === 'postgres') {
+        await this.lockSalesReturnKey(manager, 'return-request:' + requestKey);
+        const existing = await findExistingDraft(retRepo);
+        if (existing) return { created: existing, replay: true };
+      }
       const { order, orderItems, summary } = await this.ensureOrderAndSummary(
         salesOrderId,
         manager,
@@ -959,7 +1159,6 @@ export class SalesReturnService {
       );
 
       const returnCode = await this.generateReturnCode(manager);
-      const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
       const itemRepo = this.getRepo(
         SalesReturnItem,
         this.returnItemRepo,
@@ -998,8 +1197,10 @@ export class SalesReturnService {
       const savedItems = await itemRepo.save(itemEntities);
       savedHeader.items = savedItems;
 
-      return savedHeader;
+      return { created: savedHeader, replay: false };
     });
+
+    if (replay) return created;
 
     await this.logActivity(
       'CREATE_SALES_RETURN_DRAFT',
@@ -1694,416 +1895,9 @@ export class SalesReturnService {
       }
     }
 
-    const received = await this.runInTransaction(async (manager) => {
-      const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
-      const allocRepo = this.getRepo(
-        SalesIssueAllocation,
-        this.allocationRepo,
-        manager,
-      );
-      const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
-      const retItemRepo = this.getRepo(
-        SalesReturnItem,
-        this.returnItemRepo,
-        manager,
-      );
-      const orderItemRepo = this.getRepo(
-        SalesOrderItem,
-        this.orderItemRepo,
-        manager,
-      );
-      const lineRepo = this.getRepo(
-        SalesReturnStockLine,
-        this.stockLineRepo,
-        manager,
-      );
-
-      const initialHeader = await retRepo.findOne({ where: { id: returnId } });
-      if (!initialHeader) {
-        throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
-      }
-
-      // Khoá kỳ kế toán (ngày ghi đảo giá vốn) trước SO, cùng thứ tự với luồng ghi thu.
-      const cogsReversalDate = new Date().toISOString().split('T')[0];
-      await this.financeService?.lockTransactionPeriod(cogsReversalDate, manager);
-
-      // Consistent lock order: AccountingPeriod -> SalesOrder -> SalesIssueAllocation -> SalesReturn -> InventoryStock
-      const order = await orderRepo.findOne({
-        where: { id: initialHeader.sales_order_id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!order) {
-        throw new NotFoundException(
-          `Đơn hàng #${initialHeader.sales_order_id} không tồn tại`,
-        );
-      }
-
-      const orderAllocs = await allocRepo.find({
-        where: { sales_order_id: order.id },
-        order: { id: 'ASC' },
-        lock: { mode: 'pessimistic_write' },
-      });
-
-      const ret = await retRepo.findOne({
-        where: { id: returnId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!ret) {
-        throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
-      }
-
-      if (
-        receiveKey &&
-        ret.receive_request_key === receiveKey &&
-        ret.status === 'RECEIVED'
-      ) {
-        ret.items = await retItemRepo.find({
-          where: { sales_return_id: ret.id },
-          order: { id: 'ASC' },
-        });
-        return ret;
-      }
-
-      if (ret.status !== 'APPROVED') {
-        throw new ConflictException(
-          `Chỉ được xác nhận nhập kho cho phiếu đã duyệt (hiện tại: ${ret.status})`,
-        );
-      }
-
-      const items = await retItemRepo.find({
-        where: { sales_return_id: ret.id },
-        order: { id: 'ASC' },
-      });
-      const orderItems = await orderItemRepo.find({
-        where: { order_id: order.id },
-        order: { position: 'ASC', id: 'ASC' },
-      });
-
-      // Release this return's RESERVED lines first so availability check measures real remaining quota
-      const reservedLines = await lineRepo.find({
-        where: { sales_return_id: ret.id, ledger_status: 'RESERVED' },
-      });
-      for (const line of reservedLines) {
-        line.ledger_status = 'RELEASED';
-        line.note = `Giải phóng giữ chỗ khi Kho xác nhận nhập phiếu ${ret.return_code}`;
-      }
-      if (reservedLines.length > 0) {
-        await lineRepo.save(reservedLines);
-      }
-
-      const receiveOverrideByKey = new Map<
-        string,
-        NonNullable<ReceiveSalesReturnDto['items']>[number]
-      >();
-      if (Array.isArray(dto?.items)) {
-        for (const rItem of dto.items) {
-          if (rItem.id) receiveOverrideByKey.set(`ID:${rItem.id}`, rItem);
-          if (rItem.issue_group_key) {
-            receiveOverrideByKey.set(`KEY:${rItem.issue_group_key}`, rItem);
-          }
-        }
-      }
-
-      const allocsByGroup = new Map<string, SalesIssueAllocation[]>();
-      for (const a of orderAllocs) {
-        const gKey = a.issue_group_key || `ALLOC:${a.id}`;
-        const list = allocsByGroup.get(gKey) || [];
-        list.push(a);
-        allocsByGroup.set(gKey, list);
-      }
-
-      const soItemById = new Map(orderItems.map((oi) => [oi.id, oi]));
-      const pricingTargets = buildOrderItemPricingTargets(order, orderItems);
-      const cumulativeMap = await this.loadCumulativeReturnedByOrderItem(
-        order.id,
-        ret.id,
-        manager,
-      );
-      const actorName = actor?.full_name || actor?.username || 'Kho';
-
-      let totalReceivedQty = 0;
-      let totalReceivedAmount = 0;
-      let totalReversedCost = 0;
-
-      const receivableEntries: Array<{
-        item: SalesReturnItem;
-        recvQty: number;
-        qualityStatus: SalesReturnQualityStatus;
-        targetWh: string;
-        lotCode: string | null;
-        breakdown: Awaited<ReturnType<SalesReturnSourceService['calculateReturnCostReversal']>>;
-      }> = [];
-      const whCodesToLock: string[] = [];
-      const masterTargetsToLock: MasterLockTarget[] = [];
-      const stockTargetsToLock: StockLockTarget[] = [];
-
-      for (const item of items) {
-        const ov = receiveOverrideByKey.get(`ID:${item.id}`) ||
-          receiveOverrideByKey.get(`KEY:${item.issue_group_key}`);
-
-        const recvQty = round2(
-          ov !== undefined
-            ? Number(ov.received_quantity || 0)
-            : Number(item.approved_quantity || 0),
-        );
-
-        if (recvQty < 0) {
-          throw new BadRequestException(
-            `Số lượng thực nhận cho ${item.sku} không được âm`,
-          );
-        }
-        if (recvQty > Number(item.approved_quantity) + EPSILON) {
-          throw new BadRequestException(
-            `Số lượng thực nhận cho ${item.sku} (${recvQty}) không được vượt quá số đã duyệt (${item.approved_quantity})`,
-          );
-        }
-        if (
-          recvQty > 0 &&
-          item.is_combo &&
-          Math.abs(recvQty - Math.round(recvQty)) > EPSILON
-        ) {
-          throw new BadRequestException(
-            `Sản phẩm combo ${item.sku} phải nhập lại theo bộ nguyên`,
-          );
-        }
-
-        const qualityStatus = this.validateQualityStatus(
-          ov?.quality_status || item.quality_status,
-        );
-        const targetWh = this.resolveTargetWarehouse(
-          qualityStatus,
-          ov?.target_warehouse_code ||
-            (ov?.quality_status && ov.quality_status !== item.quality_status
-              ? undefined
-              : item.target_warehouse_code),
-        );
-
-        const groupAllocs = allocsByGroup.get(item.issue_group_key) || [];
-        const sourceLotCodes = Array.from(
-          new Set(
-            groupAllocs
-              .map((a) => a.lot_code)
-              .filter((l): l is string => Boolean(l && l.trim())),
-          ),
-        );
-        let lotCode =
-          ov?.lot_code !== undefined
-            ? ov.lot_code?.trim() || null
-            : item.lot_code;
-        if (recvQty > 0 && sourceLotCodes.length === 1) {
-          if (lotCode && lotCode !== sourceLotCodes[0]) {
-            throw new BadRequestException(
-              `Lô thực nhận (${lotCode}) không khớp lô xuất gốc (${sourceLotCodes[0]}) cho ${item.sku}`,
-            );
-          }
-          if (!lotCode) lotCode = sourceLotCodes[0];
-        }
-
-        item.quality_status = qualityStatus;
-        item.target_warehouse_code = targetWh;
-        item.lot_code = lotCode;
-        item.received_quantity = recvQty;
-
-        if (recvQty <= 0) {
-          item.discount_amount = 0;
-          item.pre_tax_amount = 0;
-          item.vat_amount = 0;
-          item.line_total = 0;
-          item.reversed_cost_amount = 0;
-          continue;
-        }
-
-        totalReceivedQty = round2(totalReceivedQty + recvQty);
-
-        // Compute exact reversal cost breakdown and validate quota before locking inventory
-        const breakdown = await this.sourceService.calculateReturnCostReversal(
-          {
-            salesOrderId: order.id,
-            issueGroupKey: item.issue_group_key,
-            returnSoldQuantity: recvQty,
-            includeReservedInAvailability: true,
-          },
-          manager,
-        );
-
-        for (const comp of breakdown.components) {
-          if (!comp.component_product_id) {
-            throw new BadRequestException(
-              `Nguồn xuất ${item.sku} (${comp.component_sku}) thiếu mã sản phẩm để nhập kho`,
-            );
-          }
-          whCodesToLock.push(targetWh);
-          masterTargetsToLock.push({
-            itemType: 'PRODUCT',
-            itemId: comp.component_product_id,
-          });
-          stockTargetsToLock.push({
-            warehouseCode: targetWh,
-            itemType: 'PRODUCT',
-            itemId: comp.component_product_id,
-          });
-        }
-
-        receivableEntries.push({
-          item,
-          recvQty,
-          qualityStatus,
-          targetWh,
-          lotCode,
-          breakdown,
-        });
-      }
-
-      if (totalReceivedQty <= EPSILON) {
-        throw new BadRequestException(
-          'Tổng số lượng thực nhận phải lớn hơn 0 (nếu không nhận hàng, vui lòng hủy phiếu)',
-        );
-      }
-
-      // Tiền-khoá theo thứ tự chuẩn: Warehouse (ASC) -> Master (MATERIAL -> PRODUCT, id ASC) -> InventoryStock (ASC)
-      const sortedWhCodes = Array.from(new Set(whCodesToLock)).sort((a, b) =>
-        a < b ? -1 : a > b ? 1 : 0,
-      );
-      for (const whCode of sortedWhCodes) {
-        if (this.inventoryService?.assertWarehouseInTx) {
-          await this.inventoryService.assertWarehouseInTx(whCode, 'PRODUCT', manager);
-        } else {
-          await lockWarehousesInOrder([whCode], manager);
-        }
-      }
-      if (masterTargetsToLock.length > 0) {
-        if (this.inventoryService?.lockMastersInOrder) {
-          await this.inventoryService.lockMastersInOrder(masterTargetsToLock, manager);
-        } else {
-          await lockMastersInOrder(masterTargetsToLock, manager);
-        }
-      }
-      if (stockTargetsToLock.length > 0) {
-        if (this.inventoryService?.lockStocksInOrder) {
-          await this.inventoryService.lockStocksInOrder(stockTargetsToLock, manager);
-        } else {
-          await lockStocksInOrder(stockTargetsToLock, manager);
-        }
-      }
-
-      for (const entry of receivableEntries) {
-        const { item, recvQty, qualityStatus, targetWh, lotCode, breakdown } = entry;
-        const stockHistoryIdsByAllocationId: Record<number, number | null> = {};
-        for (const comp of breakdown.components) {
-          const history = await this.inventoryService!.adjustStock(
-            'IMPORT',
-            'PRODUCT',
-            comp.component_product_id!,
-            comp.return_component_quantity,
-            ret.return_code,
-            `Nhập lại hàng khách trả ${ret.return_code} (Đơn ${order.order_code} - ${qualityStatus})`,
-            targetWh,
-            actorName,
-            manager,
-          );
-          stockHistoryIdsByAllocationId[comp.allocation_id] =
-            (history as any)?.id ?? null;
-        }
-
-        await this.sourceService.recordReturnStockLines(manager, {
-          salesOrderId: order.id,
-          issueGroupKey: item.issue_group_key,
-          returnSoldQuantity: recvQty,
-          ledgerStatus: 'RECEIVED',
-          salesReturnId: ret.id,
-          salesReturnItemId: item.id,
-          targetWarehouseCode: targetWh,
-          qualityStatus,
-          lotCode,
-          stockHistoryIdsByAllocationId,
-          note:
-            dto?.note?.trim() ||
-            `Kho xác nhận nhập lại phiếu trả ${ret.return_code}`,
-        });
-
-        const soItem = item.sales_order_item_id
-          ? soItemById.get(item.sales_order_item_id) || null
-          : orderItems.find((oi) => oi.sku === item.sku) || null;
-        const pricing = this.computeLinePricing(
-          order,
-          orderItems,
-          soItem,
-          recvQty,
-          pricingTargets,
-          cumulativeMap,
-        );
-
-        item.discount_amount = pricing.discount_amount;
-        item.pre_tax_amount = pricing.pre_tax_amount;
-        item.vat_amount = pricing.vat_amount;
-        item.line_total = pricing.line_total;
-        item.reversed_cost_amount = breakdown.reversed_cost_total;
-
-        totalReceivedAmount = round2(totalReceivedAmount + pricing.line_total);
-        totalReversedCost = round2(
-          totalReversedCost + breakdown.reversed_cost_total,
-        );
-      }
-
-      await retItemRepo.save(items);
-
-      ret.status = 'RECEIVED';
-      ret.receive_request_key = receiveKey;
-      ret.received_by_user_id = actor?.id ?? actor?.userId ?? null;
-      ret.received_by_name = actorName;
-      ret.received_at = new Date();
-      ret.receive_note = dto?.note?.trim() || null;
-      ret.total_received_amount = totalReceivedAmount;
-      ret.total_reversed_cost = totalReversedCost;
-
-      const saved = await retRepo.save(ret);
-      saved.items = items;
-
-      // Task 3 (2): Record non-cash COGS reversal transaction from snapshot
-      if (totalReversedCost > 0 && this.financeService) {
-        await this.financeService.createTransaction(
-          {
-            date: cogsReversalDate,
-            type: 'INCOME',
-            status: 'COMPLETED',
-            amount: totalReversedCost,
-            reference_code: saved.return_code,
-            reference_type: 'SALES_RETURN_COGS_REVERSAL',
-            description: `[ĐẢO GIÁ VỐN - PHI TIỀN MẶT] Nhập lại hàng trả ${saved.return_code} (Đơn ${order.order_code})`,
-            partner_name: order.customer_name || 'Khách lẻ',
-            allocations: [
-              {
-                refCode: order.order_code,
-                returnCode: saved.return_code,
-                returnId: saved.id,
-                amount: totalReversedCost,
-                nonCash: true,
-              },
-            ],
-            is_accounting: false,
-          },
-          manager,
-        );
-      }
-
-      // Task 3 (3): Detect VAT invoices on order & flag for accountant (never auto-publish)
-      const createdVatLinks = await this.detectAndCreateVatLinksForReturn(
-        order,
-        saved,
-        items,
-        manager,
-      );
-      (saved as any).vat_links = createdVatLinks;
-
-      if (
-        this.financeService &&
-        typeof this.financeService.syncSOPaymentStatus === 'function'
-      ) {
-        await this.financeService.syncSOPaymentStatus(order.order_code, manager);
-      }
-
-      return saved;
-    });
+    const received = await this.runInTransaction((manager) =>
+      this.receiveReturnInTransaction(returnId, dto, actor, manager, receiveKey),
+    );
 
     await this.logActivity(
       'RECEIVE_SALES_RETURN',
@@ -2149,6 +1943,423 @@ export class SalesReturnService {
     }
 
     return received;
+  }
+
+  private async receiveReturnInTransaction(
+    returnId: number,
+    dto: ReceiveSalesReturnDto,
+    actor: any,
+    manager: EntityManager,
+    receiveKey: string | null = null,
+    cogsReversalDate = new Date().toISOString().split('T')[0],
+  ): Promise<SalesReturn> {
+    const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
+    const allocRepo = this.getRepo(
+      SalesIssueAllocation,
+      this.allocationRepo,
+      manager,
+    );
+    const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
+    const retItemRepo = this.getRepo(
+      SalesReturnItem,
+      this.returnItemRepo,
+      manager,
+    );
+    const orderItemRepo = this.getRepo(
+      SalesOrderItem,
+      this.orderItemRepo,
+      manager,
+    );
+    const lineRepo = this.getRepo(
+      SalesReturnStockLine,
+      this.stockLineRepo,
+      manager,
+    );
+
+    const initialHeader = await retRepo.findOne({ where: { id: returnId } });
+    if (!initialHeader) {
+      throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
+    }
+
+    // Khoá kỳ kế toán (ngày ghi đảo giá vốn) trước SO, cùng thứ tự với luồng ghi thu.
+    await this.financeService?.lockTransactionPeriod(cogsReversalDate, manager);
+
+    // Consistent lock order: AccountingPeriod -> SalesOrder -> SalesIssueAllocation -> SalesReturn -> InventoryStock
+    const order = await orderRepo.findOne({
+      where: { id: initialHeader.sales_order_id },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!order) {
+      throw new NotFoundException(
+        `Đơn hàng #${initialHeader.sales_order_id} không tồn tại`,
+      );
+    }
+
+    const orderAllocs = await allocRepo.find({
+      where: { sales_order_id: order.id },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    const ret = await retRepo.findOne({
+      where: { id: returnId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!ret) {
+      throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
+    }
+
+    if (
+      receiveKey &&
+      ret.receive_request_key === receiveKey &&
+      ret.status === 'RECEIVED'
+    ) {
+      ret.items = await retItemRepo.find({
+        where: { sales_return_id: ret.id },
+        order: { id: 'ASC' },
+      });
+      return ret;
+    }
+
+    if (ret.status !== 'APPROVED') {
+      throw new ConflictException(
+        `Chỉ được xác nhận nhập kho cho phiếu đã duyệt (hiện tại: ${ret.status})`,
+      );
+    }
+
+    const items = await retItemRepo.find({
+      where: { sales_return_id: ret.id },
+      order: { id: 'ASC' },
+    });
+    const orderItems = await orderItemRepo.find({
+      where: { order_id: order.id },
+      order: { position: 'ASC', id: 'ASC' },
+    });
+
+    // Release this return's RESERVED lines first so availability check measures real remaining quota
+    const reservedLines = await lineRepo.find({
+      where: { sales_return_id: ret.id, ledger_status: 'RESERVED' },
+    });
+    for (const line of reservedLines) {
+      line.ledger_status = 'RELEASED';
+      line.note = `Giải phóng giữ chỗ khi Kho xác nhận nhập phiếu ${ret.return_code}`;
+    }
+    if (reservedLines.length > 0) {
+      await lineRepo.save(reservedLines);
+    }
+
+    const receiveOverrideByKey = new Map<
+      string,
+      NonNullable<ReceiveSalesReturnDto['items']>[number]
+    >();
+    if (Array.isArray(dto?.items)) {
+      for (const rItem of dto.items) {
+        if (rItem.id) receiveOverrideByKey.set(`ID:${rItem.id}`, rItem);
+        if (rItem.issue_group_key) {
+          receiveOverrideByKey.set(`KEY:${rItem.issue_group_key}`, rItem);
+        }
+      }
+    }
+
+    const allocsByGroup = new Map<string, SalesIssueAllocation[]>();
+    for (const a of orderAllocs) {
+      const gKey = a.issue_group_key || `ALLOC:${a.id}`;
+      const list = allocsByGroup.get(gKey) || [];
+      list.push(a);
+      allocsByGroup.set(gKey, list);
+    }
+
+    const soItemById = new Map(orderItems.map((oi) => [oi.id, oi]));
+    const pricingTargets = buildOrderItemPricingTargets(order, orderItems);
+    const cumulativeMap = await this.loadCumulativeReturnedByOrderItem(
+      order.id,
+      ret.id,
+      manager,
+    );
+    const actorName = actor?.full_name || actor?.username || 'Kho';
+
+    let totalReceivedQty = 0;
+    let totalReceivedAmount = 0;
+    let totalReversedCost = 0;
+
+    const receivableEntries: Array<{
+      item: SalesReturnItem;
+      recvQty: number;
+      qualityStatus: SalesReturnQualityStatus;
+      targetWh: string;
+      lotCode: string | null;
+      breakdown: Awaited<ReturnType<SalesReturnSourceService['calculateReturnCostReversal']>>;
+    }> = [];
+    const whCodesToLock: string[] = [];
+    const masterTargetsToLock: MasterLockTarget[] = [];
+    const stockTargetsToLock: StockLockTarget[] = [];
+
+    for (const item of items) {
+      const ov = receiveOverrideByKey.get(`ID:${item.id}`) ||
+        receiveOverrideByKey.get(`KEY:${item.issue_group_key}`);
+
+      const recvQty = round2(
+        ov !== undefined
+          ? Number(ov.received_quantity || 0)
+          : Number(item.approved_quantity || 0),
+      );
+
+      if (recvQty < 0) {
+        throw new BadRequestException(
+          `Số lượng thực nhận cho ${item.sku} không được âm`,
+        );
+      }
+      if (recvQty > Number(item.approved_quantity) + EPSILON) {
+        throw new BadRequestException(
+          `Số lượng thực nhận cho ${item.sku} (${recvQty}) không được vượt quá số đã duyệt (${item.approved_quantity})`,
+        );
+      }
+      if (
+        recvQty > 0 &&
+        item.is_combo &&
+        Math.abs(recvQty - Math.round(recvQty)) > EPSILON
+      ) {
+        throw new BadRequestException(
+          `Sản phẩm combo ${item.sku} phải nhập lại theo bộ nguyên`,
+        );
+      }
+
+      const qualityStatus = this.validateQualityStatus(
+        ov?.quality_status || item.quality_status,
+      );
+      const targetWh = this.resolveTargetWarehouse(
+        qualityStatus,
+        ov?.target_warehouse_code ||
+          (ov?.quality_status && ov.quality_status !== item.quality_status
+            ? undefined
+            : item.target_warehouse_code),
+      );
+
+      const groupAllocs = allocsByGroup.get(item.issue_group_key) || [];
+      const sourceLotCodes = Array.from(
+        new Set(
+          groupAllocs
+            .map((a) => a.lot_code)
+            .filter((l): l is string => Boolean(l && l.trim())),
+        ),
+      );
+      let lotCode =
+        ov?.lot_code !== undefined
+          ? ov.lot_code?.trim() || null
+          : item.lot_code;
+      if (recvQty > 0 && sourceLotCodes.length === 1) {
+        if (lotCode && lotCode !== sourceLotCodes[0]) {
+          throw new BadRequestException(
+            `Lô thực nhận (${lotCode}) không khớp lô xuất gốc (${sourceLotCodes[0]}) cho ${item.sku}`,
+          );
+        }
+        if (!lotCode) lotCode = sourceLotCodes[0];
+      }
+
+      item.quality_status = qualityStatus;
+      item.target_warehouse_code = targetWh;
+      item.lot_code = lotCode;
+      item.received_quantity = recvQty;
+
+      if (recvQty <= 0) {
+        item.discount_amount = 0;
+        item.pre_tax_amount = 0;
+        item.vat_amount = 0;
+        item.line_total = 0;
+        item.reversed_cost_amount = 0;
+        continue;
+      }
+
+      totalReceivedQty = round2(totalReceivedQty + recvQty);
+
+      // Compute exact reversal cost breakdown and validate quota before locking inventory
+      const breakdown = await this.sourceService.calculateReturnCostReversal(
+        {
+          salesOrderId: order.id,
+          issueGroupKey: item.issue_group_key,
+          returnSoldQuantity: recvQty,
+          includeReservedInAvailability: true,
+        },
+        manager,
+      );
+
+      for (const comp of breakdown.components) {
+        if (!comp.component_product_id) {
+          throw new BadRequestException(
+            `Nguồn xuất ${item.sku} (${comp.component_sku}) thiếu mã sản phẩm để nhập kho`,
+          );
+        }
+        whCodesToLock.push(targetWh);
+        masterTargetsToLock.push({
+          itemType: 'PRODUCT',
+          itemId: comp.component_product_id,
+        });
+        stockTargetsToLock.push({
+          warehouseCode: targetWh,
+          itemType: 'PRODUCT',
+          itemId: comp.component_product_id,
+        });
+      }
+
+      receivableEntries.push({
+        item,
+        recvQty,
+        qualityStatus,
+        targetWh,
+        lotCode,
+        breakdown,
+      });
+    }
+
+    if (totalReceivedQty <= EPSILON) {
+      throw new BadRequestException(
+        'Tổng số lượng thực nhận phải lớn hơn 0 (nếu không nhận hàng, vui lòng hủy phiếu)',
+      );
+    }
+
+    // Tiền-khoá theo thứ tự chuẩn: Warehouse (ASC) -> Master (MATERIAL -> PRODUCT, id ASC) -> InventoryStock (ASC)
+    const sortedWhCodes = Array.from(new Set(whCodesToLock)).sort((a, b) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+    for (const whCode of sortedWhCodes) {
+      if (this.inventoryService?.assertWarehouseInTx) {
+        await this.inventoryService.assertWarehouseInTx(whCode, 'PRODUCT', manager);
+      } else {
+        await lockWarehousesInOrder([whCode], manager);
+      }
+    }
+    if (masterTargetsToLock.length > 0) {
+      if (this.inventoryService?.lockMastersInOrder) {
+        await this.inventoryService.lockMastersInOrder(masterTargetsToLock, manager);
+      } else {
+        await lockMastersInOrder(masterTargetsToLock, manager);
+      }
+    }
+    if (stockTargetsToLock.length > 0) {
+      if (this.inventoryService?.lockStocksInOrder) {
+        await this.inventoryService.lockStocksInOrder(stockTargetsToLock, manager);
+      } else {
+        await lockStocksInOrder(stockTargetsToLock, manager);
+      }
+    }
+
+    for (const entry of receivableEntries) {
+      const { item, recvQty, qualityStatus, targetWh, lotCode, breakdown } = entry;
+      const stockHistoryIdsByAllocationId: Record<number, number | null> = {};
+      for (const comp of breakdown.components) {
+        const history = await this.inventoryService!.adjustStock(
+          'IMPORT',
+          'PRODUCT',
+          comp.component_product_id!,
+          comp.return_component_quantity,
+          ret.return_code,
+          `Nhập lại hàng khách trả ${ret.return_code} (Đơn ${order.order_code} - ${qualityStatus})`,
+          targetWh,
+          actorName,
+          manager,
+        );
+        stockHistoryIdsByAllocationId[comp.allocation_id] =
+          (history as any)?.id ?? null;
+      }
+
+      await this.sourceService.recordReturnStockLines(manager, {
+        salesOrderId: order.id,
+        issueGroupKey: item.issue_group_key,
+        returnSoldQuantity: recvQty,
+        ledgerStatus: 'RECEIVED',
+        salesReturnId: ret.id,
+        salesReturnItemId: item.id,
+        targetWarehouseCode: targetWh,
+        qualityStatus,
+        lotCode,
+        stockHistoryIdsByAllocationId,
+        note:
+          dto?.note?.trim() ||
+          `Kho xác nhận nhập lại phiếu trả ${ret.return_code}`,
+      });
+
+      const soItem = item.sales_order_item_id
+        ? soItemById.get(item.sales_order_item_id) || null
+        : orderItems.find((oi) => oi.sku === item.sku) || null;
+      const pricing = this.computeLinePricing(
+        order,
+        orderItems,
+        soItem,
+        recvQty,
+        pricingTargets,
+        cumulativeMap,
+      );
+
+      item.discount_amount = pricing.discount_amount;
+      item.pre_tax_amount = pricing.pre_tax_amount;
+      item.vat_amount = pricing.vat_amount;
+      item.line_total = pricing.line_total;
+      item.reversed_cost_amount = breakdown.reversed_cost_total;
+
+      totalReceivedAmount = round2(totalReceivedAmount + pricing.line_total);
+      totalReversedCost = round2(
+        totalReversedCost + breakdown.reversed_cost_total,
+      );
+    }
+
+    await retItemRepo.save(items);
+
+    ret.status = 'RECEIVED';
+    ret.receive_request_key = receiveKey;
+    ret.received_by_user_id = actor?.id ?? actor?.userId ?? null;
+    ret.received_by_name = actorName;
+    ret.received_at = new Date();
+    ret.receive_note = dto?.note?.trim() || null;
+    ret.total_received_amount = totalReceivedAmount;
+    ret.total_reversed_cost = totalReversedCost;
+
+    const saved = await retRepo.save(ret);
+    saved.items = items;
+
+    // Task 3 (2): Record non-cash COGS reversal transaction from snapshot
+    if (totalReversedCost > 0 && this.financeService) {
+      await this.financeService.createTransaction(
+        {
+          date: cogsReversalDate,
+          type: 'INCOME',
+          status: 'COMPLETED',
+          amount: totalReversedCost,
+          reference_code: saved.return_code,
+          reference_type: 'SALES_RETURN_COGS_REVERSAL',
+          description: `[ĐẢO GIÁ VỐN - PHI TIỀN MẶT] Nhập lại hàng trả ${saved.return_code} (Đơn ${order.order_code})`,
+          partner_name: order.customer_name || 'Khách lẻ',
+          allocations: [
+            {
+              refCode: order.order_code,
+              returnCode: saved.return_code,
+              returnId: saved.id,
+              amount: totalReversedCost,
+              nonCash: true,
+            },
+          ],
+          is_accounting: false,
+        },
+        manager,
+      );
+    }
+
+    // Task 3 (3): Detect VAT invoices on order & flag for accountant (never auto-publish)
+    const createdVatLinks = await this.detectAndCreateVatLinksForReturn(
+      order,
+      saved,
+      items,
+      manager,
+    );
+    (saved as any).vat_links = createdVatLinks;
+
+    if (
+      this.financeService &&
+      typeof this.financeService.syncSOPaymentStatus === 'function'
+    ) {
+      await this.financeService.syncSOPaymentStatus(order.order_code, manager);
+    }
+
+    return saved;
   }
 
   private normalizeVatInvoices(data: any): VatInvoiceRecord[] {
@@ -2709,285 +2920,9 @@ export class SalesReturnService {
       }
     }
 
-    const result = await this.runInTransaction(async (manager) => {
-      const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
-      const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
-      const settlementRepo = this.getRepo(
-        SalesReturnSettlement,
-        this.settlementRepo!,
-        manager,
-      );
-      const vatLinkRepo = this.getOptionalRepo(
-        SalesReturnVatLink,
-        this.vatLinkRepo,
-        manager,
-      );
-
-      const initialRet = await retRepo.findOne({ where: { id: returnId } });
-      if (!initialRet) {
-        throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
-      }
-
-      const refundDate = new Date().toISOString().split('T')[0];
-      if (dto?.settlement_type === 'REFUND') {
-        await this.financeService?.lockTransactionPeriod(refundDate, manager);
-      }
-
-      // Consistent lock order: AccountingPeriod -> SalesOrder -> SalesReturn
-      const order = await orderRepo.findOne({
-        where: { id: initialRet.sales_order_id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!order) {
-        throw new NotFoundException(
-          `Đơn hàng #${initialRet.sales_order_id} không tồn tại`,
-        );
-      }
-
-      const ret = await retRepo.findOne({
-        where: { id: returnId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!ret) {
-        throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
-      }
-
-      const existingSettlements = await settlementRepo.find({
-        where: { sales_return_id: ret.id, status: 'SETTLED' },
-      });
-      if (requestKey) {
-        const matchedReq = existingSettlements.find(
-          (s) => s.request_key === requestKey,
-        );
-        if (matchedReq) {
-          return this.computeAccountingSummaryWithManager(ret.id, manager);
-        }
-      }
-      if (existingSettlements.length > 0) {
-        throw new ConflictException(
-          `Phiếu trả ${ret.return_code} đã được kế toán xác nhận hoàn tiền / ghi có trước đó`,
-        );
-      }
-      if (ret.status !== 'RECEIVED') {
-        throw new ConflictException(
-          `Chỉ được quyết toán kế toán cho phiếu ở trạng thái Đã nhập kho (hiện tại: ${ret.status})`,
-        );
-      }
-
-      const summary = await this.computeAccountingSummaryWithManager(
-        ret.id,
-        manager,
-      );
-      const actorName = actor?.full_name || actor?.username || 'Kế toán';
-      const actorId = actor?.id ?? actor?.userId ?? null;
-      const now = new Date();
-      const note = dto?.note?.trim() || null;
-
-      const maxRefundable = summary.max_refundable_amount;
-      const receivableOffset = summary.receivable_offset_amount;
-      const requestedType = dto?.settlement_type as SalesReturnSettlementType;
-
-      if (maxRefundable <= EPSILON) {
-        const reqAmt = round2(Number(dto?.amount || 0));
-        if (reqAmt > EPSILON) {
-          throw new BadRequestException(
-            `Không thể hoàn tiền / ghi có ${reqAmt.toLocaleString()}đ vì đơn hàng còn công nợ chưa thu hoặc đã hoàn đủ (Tối đa được hoàn: 0đ)`,
-          );
-        }
-        const offsetRow = settlementRepo.create({
-          sales_return_id: ret.id,
-          sales_order_id: order.id,
-          settlement_type: 'RECEIVABLE_OFFSET',
-          payment_method: 'RECEIVABLE_OFFSET',
-          original_transaction_id: null,
-          refund_transaction_id: null,
-          customer_credit_id: null,
-          amount: 0,
-          receivable_offset_amount: receivableOffset,
-          status: 'SETTLED',
-          idempotency_key: `SETTLE:${ret.id}:OFFSET:${requestKey || 'DEFAULT'}`,
-          request_key: requestKey,
-          note:
-            note ||
-            `Cấn trừ công nợ phải thu cho phiếu trả ${ret.return_code} (Đơn ${order.order_code})`,
-          settled_by_user_id: actorId,
-          settled_by_name: actorName,
-          settled_at: now,
-        });
-        await settlementRepo.save(offsetRow);
-      } else {
-        if (requestedType !== 'REFUND' && requestedType !== 'CREDIT') {
-          throw new BadRequestException(
-            'Vui lòng chọn phương thức Hoàn tiền (REFUND) hoặc Ghi có (CREDIT)',
-          );
-        }
-
-        const settleAmount =
-          dto?.amount !== undefined && dto?.amount !== null
-            ? round2(Number(dto.amount))
-            : maxRefundable;
-        if (!Number.isFinite(settleAmount) || settleAmount <= EPSILON) {
-          throw new BadRequestException(
-            'Số tiền hoàn / ghi có phải lớn hơn 0',
-          );
-        }
-        if (settleAmount > maxRefundable + 0.01) {
-          throw new BadRequestException(
-            `Số tiền hoàn / ghi có (${settleAmount.toLocaleString()}đ) vượt quá số tiền đã thu đủ điều kiện hoàn (${maxRefundable.toLocaleString()}đ)`,
-          );
-        }
-
-        let slices;
-        try {
-          slices = allocateAmountAcrossReceipts(
-            settleAmount,
-            summary.original_receipts,
-            dto?.allocations,
-          );
-        } catch (err: any) {
-          throw new BadRequestException(err.message);
-        }
-
-        if (requestedType === 'CREDIT') {
-          if (!order.customer_id) {
-            throw new BadRequestException(
-              'Đơn hàng khách lẻ chưa định danh khách hàng — không thể ghi có, vui lòng hoàn tiền theo phương thức gốc',
-            );
-          }
-          if (dto?.customer_agreed !== true) {
-            throw new BadRequestException(
-              'Chỉ được ghi có vào số dư khách hàng khi khách hàng đồng ý',
-            );
-          }
-          if (!this.customersService) {
-            throw new BadRequestException(
-              'CustomersService chưa sẵn sàng để ghi có số dư khách hàng',
-            );
-          }
-
-          const creditRecord = await this.customersService.addCredit(
-            order.customer_id,
-            settleAmount,
-            CreditTransactionType.ADD,
-            note ||
-              `Ghi có từ phiếu trả hàng ${ret.return_code} (Đơn ${order.order_code})`,
-            ret.return_code,
-            manager,
-          );
-
-          const toSave = slices.map((slice, idx) =>
-            settlementRepo.create({
-              sales_return_id: ret.id,
-              sales_order_id: order.id,
-              settlement_type: 'CREDIT',
-              payment_method: 'CREDIT',
-              original_transaction_id: slice.original_transaction_id,
-              refund_transaction_id: null,
-              customer_credit_id: (creditRecord as any)?.id ?? null,
-              amount: slice.amount,
-              receivable_offset_amount: idx === 0 ? receivableOffset : 0,
-              status: 'SETTLED',
-              idempotency_key: `SETTLE:${ret.id}:CREDIT:${slice.original_transaction_id ?? 'NONE'}:${idx}`,
-              request_key: idx === 0 ? requestKey : null,
-              note:
-                note ||
-                `Ghi có số dư khách hàng từ phiếu trả ${ret.return_code}`,
-              settled_by_user_id: actorId,
-              settled_by_name: actorName,
-              settled_at: now,
-            }),
-          );
-          await settlementRepo.save(toSave);
-        } else {
-          // REFUND: create new EXPENSE transaction(s) matching original payment method(s), never mutate old receipts
-          if (!this.financeService) {
-            throw new BadRequestException(
-              'FinanceService chưa sẵn sàng để tạo phiếu chi hoàn tiền',
-            );
-          }
-
-          const toSave: SalesReturnSettlement[] = [];
-
-          for (let idx = 0; idx < slices.length; idx++) {
-            const slice = slices[idx];
-            const refundTx = await this.financeService.createTransaction(
-              {
-                date: refundDate,
-                type: 'EXPENSE',
-                status: 'COMPLETED',
-                amount: slice.amount,
-                reference_code: order.order_code,
-                reference_type: 'SALES_RETURN_REFUND',
-                description: `[HOÀN TIỀN TRẢ HÀNG] Phiếu ${ret.return_code} (${order.order_code}) - Phương thức: ${slice.method}${note ? ` | ${note}` : ''}`,
-                partner_name: summary.customer_name,
-                allocations: [
-                  {
-                    refCode: order.order_code,
-                    returnCode: ret.return_code,
-                    returnId: ret.id,
-                    originalTransactionId: slice.original_transaction_id,
-                    method: slice.method,
-                    amount: slice.amount,
-                  },
-                ],
-                is_accounting: false,
-              },
-              manager,
-            );
-
-            toSave.push(
-              settlementRepo.create({
-                sales_return_id: ret.id,
-                sales_order_id: order.id,
-                settlement_type: 'REFUND',
-                payment_method: slice.method,
-                original_transaction_id: slice.original_transaction_id,
-                refund_transaction_id: (refundTx as any)?.id ?? null,
-                customer_credit_id: null,
-                amount: slice.amount,
-                receivable_offset_amount: idx === 0 ? receivableOffset : 0,
-                status: 'SETTLED',
-                idempotency_key: `SETTLE:${ret.id}:REFUND:${slice.original_transaction_id ?? 'NONE'}:${idx}`,
-                request_key: idx === 0 ? requestKey : null,
-                note:
-                  note ||
-                  `Hoàn tiền theo phương thức gốc (${slice.method}) cho phiếu trả ${ret.return_code}`,
-                settled_by_user_id: actorId,
-                settled_by_name: actorName,
-                settled_at: now,
-              }),
-            );
-          }
-          await settlementRepo.save(toSave);
-        }
-      }
-
-      if (
-        this.financeService &&
-        typeof this.financeService.syncSOPaymentStatus === 'function'
-      ) {
-        await this.financeService.syncSOPaymentStatus(order.order_code, manager);
-      }
-
-      const vatLinks = vatLinkRepo
-        ? await vatLinkRepo.find({ where: { sales_return_id: ret.id } })
-        : [];
-      const hasPendingVat = vatLinks.some((v) =>
-        ['NEEDS_ACTION', 'DRAFT_NEEDS_UPDATE', 'WAITING_SYNC'].includes(
-          v.handling_status,
-        ),
-      );
-
-      if (!hasPendingVat) {
-        ret.status = 'COMPLETED';
-        ret.completed_by_user_id = actorId;
-        ret.completed_by_name = actorName;
-        ret.completed_at = now;
-        await retRepo.save(ret);
-      }
-
-      return this.computeAccountingSummaryWithManager(ret.id, manager);
-    });
+    const result = await this.runInTransaction((manager) =>
+      this.settleReturnInTransaction(returnId, dto, actor, manager, requestKey),
+    );
 
     await this.logActivity(
       'SETTLE_SALES_RETURN',
@@ -3003,6 +2938,307 @@ export class SalesReturnService {
     );
 
     return result;
+  }
+
+  private async settleReturnInTransaction(
+    returnId: number,
+    dto: SettleSalesReturnDto,
+    actor: any,
+    manager: EntityManager,
+    requestKey: string | null = null,
+    refundDate = new Date().toISOString().split('T')[0],
+    posRefund?: { shift: PosShift; receiptIds: Set<number> },
+  ) {
+    const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
+    const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
+    const settlementRepo = this.getRepo(
+      SalesReturnSettlement,
+      this.settlementRepo!,
+      manager,
+    );
+    const vatLinkRepo = this.getOptionalRepo(
+      SalesReturnVatLink,
+      this.vatLinkRepo,
+      manager,
+    );
+
+    const initialRet = await retRepo.findOne({ where: { id: returnId } });
+    if (!initialRet) {
+      throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
+    }
+
+    if (dto?.settlement_type === 'REFUND') {
+      await this.financeService?.lockTransactionPeriod(refundDate, manager);
+    }
+
+    // Consistent lock order: AccountingPeriod -> SalesOrder -> SalesReturn
+    const order = await orderRepo.findOne({
+      where: { id: initialRet.sales_order_id },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!order) {
+      throw new NotFoundException(
+        `Đơn hàng #${initialRet.sales_order_id} không tồn tại`,
+      );
+    }
+
+    const ret = await retRepo.findOne({
+      where: { id: returnId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!ret) {
+      throw new NotFoundException(`Phiếu trả hàng #${returnId} không tồn tại`);
+    }
+
+    const existingSettlements = await settlementRepo.find({
+      where: { sales_return_id: ret.id, status: 'SETTLED' },
+    });
+    if (requestKey) {
+      const matchedReq = existingSettlements.find(
+        (s) => s.request_key === requestKey,
+      );
+      if (matchedReq) {
+        return this.computeAccountingSummaryWithManager(ret.id, manager);
+      }
+    }
+    if (existingSettlements.length > 0) {
+      throw new ConflictException(
+        `Phiếu trả ${ret.return_code} đã được kế toán xác nhận hoàn tiền / ghi có trước đó`,
+      );
+    }
+    if (ret.status !== 'RECEIVED') {
+      throw new ConflictException(
+        `Chỉ được quyết toán kế toán cho phiếu ở trạng thái Đã nhập kho (hiện tại: ${ret.status})`,
+      );
+    }
+
+    const summary = await this.computeAccountingSummaryWithManager(
+      ret.id,
+      manager,
+    );
+    const actorName = actor?.full_name || actor?.username || 'Kế toán';
+    const actorId = actor?.id ?? actor?.userId ?? null;
+    const now = new Date();
+    const note = dto?.note?.trim() || null;
+
+    if (posRefund && (summary.has_pending_vat || summary.max_refundable_amount !== dto.amount)) {
+      throw new ConflictException('POS_RETURN_SETTLEMENT_CHANGED');
+    }
+
+    const maxRefundable = summary.max_refundable_amount;
+    const receivableOffset = summary.receivable_offset_amount;
+    const requestedType = dto?.settlement_type as SalesReturnSettlementType;
+
+    if (maxRefundable <= EPSILON) {
+      const reqAmt = round2(Number(dto?.amount || 0));
+      if (reqAmt > EPSILON) {
+        throw new BadRequestException(
+          `Không thể hoàn tiền / ghi có ${reqAmt.toLocaleString()}đ vì đơn hàng còn công nợ chưa thu hoặc đã hoàn đủ (Tối đa được hoàn: 0đ)`,
+        );
+      }
+      const offsetRow = settlementRepo.create({
+        sales_return_id: ret.id,
+        sales_order_id: order.id,
+        settlement_type: 'RECEIVABLE_OFFSET',
+        payment_method: 'RECEIVABLE_OFFSET',
+        original_transaction_id: null,
+        refund_transaction_id: null,
+        customer_credit_id: null,
+        amount: 0,
+        receivable_offset_amount: receivableOffset,
+        status: 'SETTLED',
+        idempotency_key: `SETTLE:${ret.id}:OFFSET:${requestKey || 'DEFAULT'}`,
+        request_key: requestKey,
+        note:
+          note ||
+          `Cấn trừ công nợ phải thu cho phiếu trả ${ret.return_code} (Đơn ${order.order_code})`,
+        settled_by_user_id: actorId,
+        settled_by_name: actorName,
+        settled_at: now,
+      });
+      await settlementRepo.save(offsetRow);
+    } else {
+      if (requestedType !== 'REFUND' && requestedType !== 'CREDIT') {
+        throw new BadRequestException(
+          'Vui lòng chọn phương thức Hoàn tiền (REFUND) hoặc Ghi có (CREDIT)',
+        );
+      }
+
+      const settleAmount =
+        dto?.amount !== undefined && dto?.amount !== null
+          ? round2(Number(dto.amount))
+          : maxRefundable;
+      if (!Number.isFinite(settleAmount) || settleAmount <= EPSILON) {
+        throw new BadRequestException(
+          'Số tiền hoàn / ghi có phải lớn hơn 0',
+        );
+      }
+      if (settleAmount > maxRefundable + 0.01) {
+        throw new BadRequestException(
+          `Số tiền hoàn / ghi có (${settleAmount.toLocaleString()}đ) vượt quá số tiền đã thu đủ điều kiện hoàn (${maxRefundable.toLocaleString()}đ)`,
+        );
+      }
+
+      let slices;
+      try {
+        slices = allocateAmountAcrossReceipts(
+          settleAmount,
+          posRefund
+            ? summary.original_receipts.filter((receipt) => posRefund.receiptIds.has(receipt.transaction_id))
+            : summary.original_receipts,
+          dto?.allocations,
+        );
+      } catch (err: any) {
+        throw new BadRequestException(err.message);
+      }
+
+      if (posRefund && slices.some((slice) => slice.method !== 'CASH')) {
+        throw new ConflictException('POS_RETURN_SETTLEMENT_CHANGED');
+      }
+
+      if (requestedType === 'CREDIT') {
+        if (!order.customer_id) {
+          throw new BadRequestException(
+            'Đơn hàng khách lẻ chưa định danh khách hàng — không thể ghi có, vui lòng hoàn tiền theo phương thức gốc',
+          );
+        }
+        if (dto?.customer_agreed !== true) {
+          throw new BadRequestException(
+            'Chỉ được ghi có vào số dư khách hàng khi khách hàng đồng ý',
+          );
+        }
+        if (!this.customersService) {
+          throw new BadRequestException(
+            'CustomersService chưa sẵn sàng để ghi có số dư khách hàng',
+          );
+        }
+
+        const creditRecord = await this.customersService.addCredit(
+          order.customer_id,
+          settleAmount,
+          CreditTransactionType.ADD,
+          note ||
+            `Ghi có từ phiếu trả hàng ${ret.return_code} (Đơn ${order.order_code})`,
+          ret.return_code,
+          manager,
+        );
+
+        const toSave = slices.map((slice, idx) =>
+          settlementRepo.create({
+            sales_return_id: ret.id,
+            sales_order_id: order.id,
+            settlement_type: 'CREDIT',
+            payment_method: 'CREDIT',
+            original_transaction_id: slice.original_transaction_id,
+            refund_transaction_id: null,
+            customer_credit_id: (creditRecord as any)?.id ?? null,
+            amount: slice.amount,
+            receivable_offset_amount: idx === 0 ? receivableOffset : 0,
+            status: 'SETTLED',
+            idempotency_key: `SETTLE:${ret.id}:CREDIT:${slice.original_transaction_id ?? 'NONE'}:${idx}`,
+            request_key: idx === 0 ? requestKey : null,
+            note:
+              note ||
+              `Ghi có số dư khách hàng từ phiếu trả ${ret.return_code}`,
+            settled_by_user_id: actorId,
+            settled_by_name: actorName,
+            settled_at: now,
+          }),
+        );
+        await settlementRepo.save(toSave);
+      } else {
+        // REFUND: create new EXPENSE transaction(s) matching original payment method(s), never mutate old receipts
+        if (!this.financeService) {
+          throw new BadRequestException(
+            'FinanceService chưa sẵn sàng để tạo phiếu chi hoàn tiền',
+          );
+        }
+
+        const toSave: SalesReturnSettlement[] = [];
+
+        for (let idx = 0; idx < slices.length; idx++) {
+          const slice = slices[idx];
+          const refundTx = await this.financeService.createTransaction(
+            {
+              date: refundDate,
+              type: 'EXPENSE',
+              status: 'COMPLETED',
+              amount: slice.amount,
+              reference_code: order.order_code,
+              reference_type: 'SALES_RETURN_REFUND',
+              ...(posRefund && {
+                pos_shift_id: posRefund.shift.id,
+                cash_account_id: posRefund.shift.cash_account_id,
+              }),
+              description: `[HOÀN TIỀN TRẢ HÀNG] Phiếu ${ret.return_code} (${order.order_code}) - Phương thức: ${slice.method}${note ? ` | ${note}` : ''}`,
+              partner_name: summary.customer_name,
+              allocations: [
+                {
+                  refCode: order.order_code,
+                  returnCode: ret.return_code,
+                  returnId: ret.id,
+                  originalTransactionId: slice.original_transaction_id,
+                  method: slice.method,
+                  amount: slice.amount,
+                },
+              ],
+              is_accounting: false,
+            },
+            manager,
+          );
+
+          toSave.push(
+            settlementRepo.create({
+              sales_return_id: ret.id,
+              sales_order_id: order.id,
+              settlement_type: 'REFUND',
+              payment_method: slice.method,
+              original_transaction_id: slice.original_transaction_id,
+              refund_transaction_id: (refundTx as any)?.id ?? null,
+              customer_credit_id: null,
+              amount: slice.amount,
+              receivable_offset_amount: idx === 0 ? receivableOffset : 0,
+              status: 'SETTLED',
+              idempotency_key: `SETTLE:${ret.id}:REFUND:${slice.original_transaction_id ?? 'NONE'}:${idx}`,
+              request_key: idx === 0 ? requestKey : null,
+              note:
+                note ||
+                `Hoàn tiền theo phương thức gốc (${slice.method}) cho phiếu trả ${ret.return_code}`,
+              settled_by_user_id: actorId,
+              settled_by_name: actorName,
+              settled_at: now,
+            }),
+          );
+        }
+        await settlementRepo.save(toSave);
+      }
+    }
+
+    if (
+      this.financeService &&
+      typeof this.financeService.syncSOPaymentStatus === 'function'
+    ) {
+      await this.financeService.syncSOPaymentStatus(order.order_code, manager);
+    }
+
+    const vatLinks = vatLinkRepo
+      ? await vatLinkRepo.find({ where: { sales_return_id: ret.id } })
+      : [];
+    const hasPendingVat = vatLinks.some((v) =>
+      ['NEEDS_ACTION', 'DRAFT_NEEDS_UPDATE', 'WAITING_SYNC'].includes(
+        v.handling_status,
+      ),
+    );
+
+    if (!hasPendingVat) {
+      ret.status = 'COMPLETED';
+      ret.completed_by_user_id = actorId;
+      ret.completed_by_name = actorName;
+      ret.completed_at = now;
+      await retRepo.save(ret);
+    }
+
+    return this.computeAccountingSummaryWithManager(ret.id, manager);
   }
 
   async handleReturnVat(

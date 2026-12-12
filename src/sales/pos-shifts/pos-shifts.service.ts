@@ -13,7 +13,7 @@ import { DataSource, EntityManager, In, Like, Repository } from 'typeorm';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
 import { hasPermission } from '../../auth/rbac-assert.helper';
 import { POS_SHIFT_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
-import { todayVN } from '../../common/business-date';
+import { todayVN, toBusinessDate } from '../../common/business-date';
 import { toSafeCashAccountDto } from '../../finance/cash-account.utils';
 import { CashAccountsService } from '../../finance/cash-accounts.service';
 import { FinanceService } from '../../finance/finance.service';
@@ -613,6 +613,29 @@ export class PosShiftsService {
       this.buildSummaryInTx(shift, manager),
     );
     return { shift: summary.shift, summary };
+  }
+
+  async lockOpenShiftForReturn(
+    shiftId: number,
+    actor: any,
+    businessDate: string,
+    manager: EntityManager,
+  ) {
+    await this.acquireAdvisoryLock(manager, 'close:' + shiftId);
+    const shiftRepo = this.getRepo(PosShift, this.shiftRepo, manager);
+    const locked = await shiftRepo.findOne({
+      where: { id: shiftId, cashier_id: this.getActorId(actor) },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (
+      !locked ||
+      locked.status !== 'OPEN' ||
+      toBusinessDate(locked.business_date) !== businessDate
+    ) {
+      throw new ConflictException('NO_OPEN_SHIFT');
+    }
+    const summary = await this.buildSummaryInTx(locked, manager);
+    return { shift: locked, expectedCash: summary.expected_cash };
   }
 
   async getSummary(shiftId: number, actor: any) {
