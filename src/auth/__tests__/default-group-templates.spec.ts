@@ -117,6 +117,12 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
     expect(sales?.can_create).toBe(false);
     expect(po?.can_view).toBe(true);
     expect(po?.can_create).toBe(false);
+
+    // Quyết định 12/12/2026: Kế toán xem/sửa công thức giá vốn
+    const cf = group.permissions.find((p) => p.module_code === 'COST_FORMULA');
+    expect(cf?.can_view).toBe(true);
+    expect(cf?.can_update).toBe(true);
+    expect(cf?.can_delete).toBe(false);
   });
 
   it('Nhân sự has HR', () => {
