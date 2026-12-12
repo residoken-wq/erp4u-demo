@@ -24,7 +24,7 @@ import { Material } from '../materials/material.entity';
 import { Category } from '../categories/category.entity';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
-import { lockMastersInOrder } from './inventory-lock.helper';
+import { assertNotComboProduct, lockMastersInOrder } from './inventory-lock.helper';
 import { FinanceService } from '../finance/finance.service';
 
 export type StocktakeScopeType = 'ALL' | 'PRODUCT' | 'MATERIAL' | 'CATEGORY' | 'CUSTOM';
@@ -742,6 +742,7 @@ export class InventoryVouchersService {
         if (!prod) {
           throw new BadRequestException(`Dòng ${i + 1}: sản phẩm #${itemId} không tồn tại`);
         }
+        assertNotComboProduct(prod);
         itemCode = prod.sku;
         itemName = prod.name;
         unit = prod.unit || '';
@@ -853,6 +854,7 @@ export class InventoryVouchersService {
       const products = await productRepo.find({ order: { sku: 'ASC' } });
       for (const p of products) {
         if (p.is_active === false) continue;
+        if (p.product_type === 'COMBO') continue;
         if (scopeType === 'CATEGORY' && normalizedCategory) {
           const catText = (p.category || '').trim().toLowerCase();
           const catIdText = p.category_id ? String(p.category_id) : '';
@@ -1971,6 +1973,7 @@ export class InventoryVouchersService {
           if (!prod) {
             throw new BadRequestException(`Sản phẩm #${item.item_id} không tồn tại`);
           }
+          assertNotComboProduct(prod);
           masterCodeByKey.set(buildMasterKey('PRODUCT', itemId), prod.sku);
         } else {
           const mat = lockedMaterials.get(itemId);
