@@ -3027,32 +3027,30 @@ export class SalesService {
     }
 
     // --- DELIVERY EMAIL ---
-    async sendDeliveryEmail(deliveryId: number) {
+    // Chính sách: chỉ gửi khi người dùng bấm Gửi sau khi đã xem trước nội dung; không có luồng gửi tự động.
+    private async buildDeliveryEmail(deliveryId: number) {
         const delivery = await this.deliveryRepo.findOne({ where: { id: deliveryId }, relations: ['items', 'sales_order', 'sales_order.customer'] });
         if (!delivery) throw new NotFoundException('Delivery not found');
 
         const order = delivery.sales_order;
         const customer = order.customer;
-        const smtpConfig = await this.systemService.getSmtpConfig();
-
-        if (!smtpConfig.SMTP_HOST || !smtpConfig.SMTP_USER) {
-            throw new Error('SMTP Config missing');
+        const customerEmail = customer?.email?.trim();
+        if (!customerEmail) {
+            throw new BadRequestException('Khách hàng chưa có email');
         }
-
-        const nodemailer = require('nodemailer');
-        const transporter = nodemailer.createTransport({
-            host: smtpConfig.SMTP_HOST,
-            port: Number(smtpConfig.SMTP_PORT) || 587,
-            secure: smtpConfig.SMTP_SECURE === 'true',
-            auth: { user: smtpConfig.SMTP_USER, pass: smtpConfig.SMTP_PASS }
-        });
+        const esc = (value: unknown) => String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
 
         // Template
-        const itemsHtml = delivery.items.map((i, idx) => `
+        const itemsHtml = (delivery.items || []).map((i, idx) => `
             <tr>
                 <td style="padding:8px;border:1px solid #ddd;text-align:center;">${idx + 1}</td>
-                <td style="padding:8px;border:1px solid #ddd;">${i.sku}</td>
-                <td style="padding:8px;border:1px solid #ddd;text-align:center;">${i.quantity}</td>
+                <td style="padding:8px;border:1px solid #ddd;">${esc(i.sku)}</td>
+                <td style="padding:8px;border:1px solid #ddd;text-align:center;">${esc(i.quantity)}</td>
                 <td style="padding:8px;border:1px solid #ddd;"></td> 
             </tr>
         `).join('');
@@ -3062,14 +3060,14 @@ export class SalesService {
         const html = `
             <div style="font-family: Arial, sans-serif; color: #333;">
                 <h2 style="color: #1890ff;">Thông Báo Giao Hàng</h2>
-                <p>Kính gửi <b>${customer ? customer.name : (order.customer_name || delivery.contact_name)}</b>,</p>
-                <p>Đơn hàng <b>${order.order_code}</b> của quý khách đang được giao.</p>
+                <p>Kính gửi <b>${esc(customer ? customer.name : (order.customer_name || delivery.contact_name))}</b>,</p>
+                <p>Đơn hàng <b>${esc(order.order_code)}</b> của quý khách đang được giao.</p>
                 
                 <div style="background: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0;">
-                    <p><b>Mã Phiếu Xuất:</b> ${delivery.code}</p>
-                    <p><b>Ngày Giao:</b> ${new Date(delivery.delivery_date).toLocaleDateString('vi-VN')}</p>
-                    <p><b>Người Nhận:</b> ${delivery.contact_name} (${delivery.contact_phone})</p>
-                    <p><b>Địa Chỉ:</b> ${delivery.delivery_address}</p>
+                    <p><b>Mã Phiếu Xuất:</b> ${esc(delivery.code)}</p>
+                    <p><b>Ngày Giao:</b> ${esc(new Date(delivery.delivery_date).toLocaleDateString('vi-VN'))}</p>
+                    <p><b>Người Nhận:</b> ${esc(delivery.contact_name)} (${esc(delivery.contact_phone)})</p>
+                    <p><b>Địa Chỉ:</b> ${esc(delivery.delivery_address)}</p>
                 </div>
 
                 <h3>Chi Tiết Giao Hàng:</h3>
@@ -3086,18 +3084,54 @@ export class SalesService {
                 </table>
 
                 <p>Quý khách có thể theo dõi tiến độ đơn hàng tại:</p>
-                <a href="${portalLink}" style="display:inline-block;padding:10px 20px;background:#1890ff;color:#fff;text-decoration:none;border-radius:4px;">Xem Đơn Hàng Online</a>
+                <a href="${esc(portalLink)}" style="display:inline-block;padding:10px 20px;background:#1890ff;color:#fff;text-decoration:none;border-radius:4px;">Xem Đơn Hàng Online</a>
                 
                 <p style="margin-top:20px; font-size:12px; color:#999;">Cảm ơn quý khách đã tin tưởng ERP4U.</p>
             </div>
         `;
 
-        await transporter.sendMail({
-            from: `"${smtpConfig.SMTP_FROM_NAME}" <${smtpConfig.SMTP_FROM_EMAIL}>`,
-            to: (customer && customer.email) || 'support@example.com', // Fallback for dev/demo or use contact email
+        return {
+            delivery,
+            to: customerEmail,
             subject: `[ERP4U] Thông Báo Giao Hàng - ${delivery.code}`,
-            html: html
+            html,
+        };
+    }
+
+    async previewDeliveryEmail(deliveryId: number) {
+        const { delivery, to, subject, html } = await this.buildDeliveryEmail(deliveryId);
+        return { delivery_id: delivery.id, delivery_code: delivery.code, to, subject, html, email_sent: Boolean(delivery.email_sent) };
+    }
+
+    async sendDeliveryEmail(deliveryId: number) {
+        const { delivery, to, subject, html } = await this.buildDeliveryEmail(deliveryId);
+        const smtpConfig = await this.systemService.getSmtpConfig();
+
+        if (!smtpConfig.SMTP_HOST || !smtpConfig.SMTP_USER) {
+            throw new BadRequestException('Chưa cấu hình SMTP gửi email');
+        }
+
+        const nodemailer = require('nodemailer');
+        const transporter = nodemailer.createTransport({
+            host: smtpConfig.SMTP_HOST,
+            port: Number(smtpConfig.SMTP_PORT) || 587,
+            secure: smtpConfig.SMTP_SECURE === 'true',
+            auth: { user: smtpConfig.SMTP_USER, pass: smtpConfig.SMTP_PASS }
         });
+
+        try {
+            await transporter.sendMail({
+                from: `"${smtpConfig.SMTP_FROM_NAME}" <${smtpConfig.SMTP_FROM_EMAIL}>`,
+                to,
+                subject,
+                html,
+            });
+        } catch (error) {
+            const code = (error as { code?: unknown } | null)?.code;
+            const safeCode = typeof code === 'string' && /^E[A-Z0-9]{1,31}$/.test(code) ? ` (${code})` : '';
+            this.logger.warn(`Gửi email giao hàng thất bại cho phiếu ${delivery.code}${safeCode}`);
+            throw new HttpException('Không thể gửi email thông báo giao hàng', HttpStatus.INTERNAL_SERVER_ERROR);
+        }
 
         await this.deliveryRepo.update(delivery.id, { email_sent: true });
         return { ...delivery, email_sent: true };

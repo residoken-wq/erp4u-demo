@@ -855,6 +855,54 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         }
     };
 
+    // Email thông báo giao hàng: chỉ gửi khi người dùng xem trước nội dung và bấm "Gửi"
+    const [deliveryEmailPreview, setDeliveryEmailPreview] = useState<{ delivery_id: number; delivery_code: string; to: string; subject: string; html: string; email_sent?: boolean } | null>(null);
+    const [deliveryEmailLoadingId, setDeliveryEmailLoadingId] = useState<number | null>(null);
+    const [deliveryEmailSending, setDeliveryEmailSending] = useState<boolean>(false);
+
+    const showDeliveryEmailError = (e: any) => {
+        switch (e?.response?.status) {
+            case 403:
+                message.error('Bạn không có quyền gửi email thông báo giao hàng');
+                break;
+            case 404:
+                message.error('Phiếu giao hàng không còn tồn tại');
+                break;
+            case 400:
+                message.error(e.response.data?.message || 'Không thể gửi email thông báo giao hàng');
+                break;
+            default:
+                message.error('Không thể gửi email thông báo giao hàng. Vui lòng kiểm tra cấu hình SMTP.');
+        }
+    };
+
+    const openDeliveryEmailPreview = async (delivery: any) => {
+        setDeliveryEmailLoadingId(delivery.id);
+        try {
+            const res = await api.get(`/sales/delivery/${delivery.id}/email/preview`);
+            setDeliveryEmailPreview(res.data);
+        } catch (e: any) {
+            showDeliveryEmailError(e);
+        } finally {
+            setDeliveryEmailLoadingId(null);
+        }
+    };
+
+    const confirmSendDeliveryEmail = async () => {
+        if (!deliveryEmailPreview || deliveryEmailSending) return;
+        setDeliveryEmailSending(true);
+        try {
+            await api.post(`/sales/delivery/${deliveryEmailPreview.delivery_id}/email`);
+            message.success('Đã gửi email thành công');
+            setDeliveryEmailPreview(null);
+            fetchHistory();
+        } catch (e: any) {
+            showDeliveryEmailError(e);
+        } finally {
+            setDeliveryEmailSending(false);
+        }
+    };
+
     const handleOpenLalamoveBooking = async (delivery: any) => {
         if (!canManageCarrier) return;
         const session = ++lalamoveBookingSession.current;
@@ -2655,25 +2703,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             onClick: () => openUploadModal(r)
                         });
 
-                        moreMenuItems.push({
+                        if (canUpdateSales) moreMenuItems.push({
                             key: 'send_email',
                             icon: <MailOutlined style={{ color: '#722ed1' }} />,
                             label: 'Gửi Email thông báo khách',
-                            onClick: async () => {
-                                Modal.confirm({
-                                    title: 'Gửi Email thông báo?',
-                                    content: 'Hệ thống sẽ gửi email thông báo giao hàng cho khách hàng theo mẫu.',
-                                    onOk: async () => {
-                                        try {
-                                            await api.post(`/sales/delivery/${r.id}/email`);
-                                            message.success('Đã gửi email thành công');
-                                            fetchHistory();
-                                        } catch (e) {
-                                            message.error('Lỗi gửi email: Cần cấu hình SMTP');
-                                        }
-                                    }
-                                });
-                            }
+                            disabled: deliveryEmailLoadingId === r.id,
+                            onClick: () => openDeliveryEmailPreview(r)
                         });
 
                         if (canCreateSales && canOrderCreateReturn(order?.status) && ['SHIPPED', 'COMPLETED', 'DELIVERING', 'DELIVERED'].includes(r.status)) {
@@ -4537,6 +4572,33 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 </div>
             </Modal>
 
+            <Modal
+                title="Xem trước email thông báo giao hàng"
+                open={Boolean(deliveryEmailPreview)}
+                onCancel={() => { if (!deliveryEmailSending) setDeliveryEmailPreview(null); }}
+                width={760}
+                destroyOnClose
+                footer={[
+                    <Button key="cancel" onClick={() => setDeliveryEmailPreview(null)} disabled={deliveryEmailSending}>Đóng</Button>,
+                    <Button key="send" type="primary" icon={<MailOutlined />} loading={deliveryEmailSending} onClick={confirmSendDeliveryEmail}>Gửi</Button>,
+                ]}
+            >
+                {deliveryEmailPreview && (
+                    <>
+                        {deliveryEmailPreview.email_sent && (
+                            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Phiếu này đã được gửi email trước đó. Bấm Gửi sẽ gửi lại cho khách." />
+                        )}
+                        <div style={{ marginBottom: 8 }}><b>Người nhận:</b> {deliveryEmailPreview.to}</div>
+                        <div style={{ marginBottom: 12 }}><b>Tiêu đề:</b> {deliveryEmailPreview.subject}</div>
+                        <iframe
+                            title="delivery-email-preview"
+                            sandbox=""
+                            srcDoc={deliveryEmailPreview.html}
+                            style={{ width: '100%', height: 420, border: '1px solid #f0f0f0', borderRadius: 4 }}
+                        />
+                    </>
+                )}
+            </Modal>
             <CreateSalesReturnModal
                 open={Boolean(returnModalDeliveryId)}
                 salesOrderId={order?.id || null}
