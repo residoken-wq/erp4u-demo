@@ -30,6 +30,7 @@ export class RbacGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     let mode: RbacMode = 'SHADOW';
+    let isAuthenticated = false;
     try {
       // 1. Check Public
       const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -78,6 +79,7 @@ export class RbacGuard implements CanActivate {
       // 4. Verify token
       const req = context.switchToHttp().getRequest();
       const user = await this.verifyBearer(req);
+      isAuthenticated = !!user;
       if (user && !req.user) {
         req.user = user;
       }
@@ -150,16 +152,11 @@ export class RbacGuard implements CanActivate {
           .catch(() => {});
       }
 
-      // 7. Enforce or shadow
-      if (mode === 'SHADOW') {
-        return true;
-      }
-
-      // ENFORCE
+      // 7. Require authentication in both modes. SHADOW logs missing permissions.
       if (decision === 'DENY_NO_AUTH') {
         throw new UnauthorizedException('Yêu cầu xác thực tài khoản');
       }
-      if (decision === 'DENY_NO_PERM') {
+      if (mode === 'ENFORCE' && decision === 'DENY_NO_PERM') {
         throw new ForbiddenException(
           `Bạn không có quyền "${failedAction}" trong module "${failedModule}".`,
         );
@@ -170,8 +167,11 @@ export class RbacGuard implements CanActivate {
       if (err instanceof UnauthorizedException || err instanceof ForbiddenException || err instanceof ServiceUnavailableException) {
         throw err;
       }
-      // Any internal error in SHADOW mode returns true gracefully
       if (mode === 'SHADOW') {
+        if (!isAuthenticated) {
+          console.error('[RbacGuard] Internal error in SHADOW mode (authentication required):', err);
+          throw new UnauthorizedException('Yêu cầu xác thực tài khoản');
+        }
         console.error('[RbacGuard] Internal error in SHADOW mode (allowing):', err);
         return true;
       }

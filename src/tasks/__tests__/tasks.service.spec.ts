@@ -202,7 +202,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       // 1 assignment notification to 25 + 1 status notification to creator 10 + 1 status notification to assignee 25
       expect(mockNotifications.create).toHaveBeenCalledTimes(3);
       expect(mockNotifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({ user_id: 25, title: '📋 Bạn được giao việc mới' }),
+        expect.objectContaining({ user_id: 25, title: 'Bạn được giao việc mới' }),
       );
       expect(mockNotifications.create).toHaveBeenCalledWith(
         expect.objectContaining({ user_id: 10, type: 'SUCCESS' }),

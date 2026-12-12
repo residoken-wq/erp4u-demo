@@ -87,10 +87,15 @@ describe('Warehouse delivery export', () => {
     expect(bookingUpdate.execute).not.toHaveBeenCalled();
   });
 
-  it('blocks export on a cancelled SO when the reversal guard is enabled', async () => {
+  it('blocks export on a cancelled SO when the reversal guard is enabled or unset', async () => {
     const { service, adjustStock } = setup(SalesOrderStatus.CANCELLED, true);
     await expect(service.confirmStockExport(1)).rejects.toThrow('Đơn bán đã hủy');
     expect(adjustStock).not.toHaveBeenCalled();
+
+    const unset = setup(SalesOrderStatus.CANCELLED, false);
+    (unset.service as any).systemService = { getValue: jest.fn().mockResolvedValue(null) };
+    await expect(unset.service.confirmStockExport(1)).rejects.toThrow('Đơn bán đã hủy');
+    expect(unset.adjustStock).not.toHaveBeenCalled();
   });
 
   it('releases temporary booking_stock immediately when exporting all units of a TEMPORARY line (N-01)', async () => {
