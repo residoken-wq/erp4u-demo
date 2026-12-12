@@ -1,4 +1,4 @@
-import { IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class PosCheckoutItemDto {
@@ -78,6 +78,12 @@ export class PosCheckoutDto {
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{1,64}$/, { message: 'client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])' })
   client_request_id?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'pos_shift_id phải là số nguyên dương' })
+  @Min(1, { message: 'pos_shift_id phải là số nguyên dương' })
+  pos_shift_id?: number;
 
   @IsOptional()
   @IsString()

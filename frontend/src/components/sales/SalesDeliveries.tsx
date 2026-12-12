@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Table, Button, Input, Modal, message, InputNumber, Tooltip, Select, DatePicker, Tag, Alert, Checkbox, Radio, Divider, Spin, Dropdown, Space, Badge } from 'antd';
 import { 
     CarOutlined, CheckCircleOutlined, PrinterOutlined, MailOutlined, EditOutlined, 
@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import usePendingActions from '../../hooks/usePendingActions';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
 import { getDeliveryZnsActionState } from '../../utils/premiumGuards';
@@ -31,6 +32,7 @@ import {
 } from '../../utils/stateGuards';
 import CreateSalesReturnModal from './CreateSalesReturnModal';
 import { canOrderCreateReturn } from '../../utils/salesReturnHelper';
+import { geocodeAndQuoteLalamove, initializeLalamoveDropoff } from './lalamoveBooking';
 
 const extractAddressString = (val: any, fallback = ''): string => {
     if (!val) return fallback;
@@ -86,6 +88,8 @@ const deliveryStatusLabels: Record<string, string> = {
 const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onSuccess }) => {
     const [history, setHistory] = useState<any[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const { pending, start, finish } = usePendingActions<number | 'save-delivery'>();
+    const savingDelivery = pending.has('save-delivery');
     const [shipNote, setShipNote] = useState('');
     const [shipItems, setShipItems] = useState<any[]>([]);
     const [editingDeliveryId, setEditingDeliveryId] = useState<number | null>(null);
@@ -192,6 +196,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [lalamoveLoadingQuotation, setLalamoveLoadingQuotation] = useState<boolean>(false);
     const [lalamovePushingOrder, setLalamovePushingOrder] = useState<boolean>(false);
     const [lalamoveGeocoding, setLalamoveGeocoding] = useState<boolean>(false);
+    const lalamoveBookingSession = useRef(0);
 
     // Lalamove POD & Tip Modals
     const [lalamovePodModalOpen, setLalamovePodModalOpen] = useState<boolean>(false);
@@ -608,8 +613,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const executePushGhtk = async (delivery: any) => {
+        const deliveryId = Number(delivery.id);
+        if (!start(deliveryId)) return;
+        const messageKey = `push_ghtk_${deliveryId}`;
         try {
-            message.loading({ content: 'Đang gửi thông tin sang GHTK để tạo vận đơn...', key: 'push_ghtk' });
+            message.loading({ content: 'Đang gửi thông tin sang GHTK để tạo vận đơn...', key: messageKey });
             // Chuẩn hóa địa chỉ trực tiếp từ phiếu xuất kho này để không bị nhầm dữ liệu form
             const parsed = smartParseVietnameseAddress(delivery.delivery_address || '');
 
@@ -677,17 +685,19 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 content: isMockPush
                     ? `Đã tạo mã vận đơn GHTK mô phỏng: ${res.data?.tracking_code} (Chưa có Token thật)`
                     : `Đã tạo mã vận đơn GHTK chính thức: ${res.data?.tracking_code}`, 
-                key: 'push_ghtk',
+                key: messageKey,
                 duration: 5
             });
-            fetchHistory();
+            await fetchHistory();
         } catch (e: any) {
-            message.error({ content: e.response?.data?.message || 'Lỗi khi đẩy đơn GHTK', key: 'push_ghtk' });
+            message.error({ content: e.response?.data?.message || 'Lỗi khi đẩy đơn GHTK', key: messageKey });
+        } finally {
+            finish(deliveryId);
         }
     };
 
     const handlePushSingleDeliveryGhtk = async (delivery: any) => {
-        if (!canManageCarrier) return;
+        if (!canManageCarrier || pending.has(Number(delivery.id))) return;
         const isDemo = delivery.tracking_code?.startsWith('GHTK-DEMO');
         const itemCount = (delivery.items && delivery.items.length > 0) ? delivery.items.length : (order?.items?.length || 0);
         const totalQty = (delivery.items && delivery.items.length > 0)
@@ -739,9 +749,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 okText: 'Cấu hình Token ngay',
                 cancelText: 'Vẫn tạo Demo',
                 onOk: () => handleOpenGhtkConfig(),
-                onCancel: async () => {
-                    executePushGhtk(delivery);
-                }
+                onCancel: () => executePushGhtk(delivery)
             });
             return;
         }
@@ -761,9 +769,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             ),
             okText: 'Đẩy đơn GHTK',
             cancelText: 'Hủy',
-            onOk: async () => {
-                executePushGhtk(delivery);
-            }
+            onOk: () => executePushGhtk(delivery)
         });
     };
 
@@ -810,6 +816,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         pkgCount?: number, weightGram?: number
     ) => {
         if (!pLat || !pLng || !dLat || !dLng) return;
+        const session = lalamoveBookingSession.current;
         setLalamoveLoadingQuotation(true);
         try {
             const res = await api.post('/shipping/lalamove/quotation', {
@@ -824,21 +831,25 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     categories: ['OFFICE_ITEM', 'OTHERS']
                 }
             });
-            setLalamoveQuotation(res.data?.data);
+            if (session === lalamoveBookingSession.current) setLalamoveQuotation(res.data?.data);
         } catch (e: any) {
-            message.error(e.response?.data?.message || 'Không thể lấy báo giá Lalamove');
+            if (session === lalamoveBookingSession.current) {
+                message.error(e.response?.data?.message || 'Không thể lấy báo giá Lalamove');
+            }
         } finally {
-            setLalamoveLoadingQuotation(false);
+            if (session === lalamoveBookingSession.current) setLalamoveLoadingQuotation(false);
         }
     };
 
     const handleOpenLalamoveBooking = async (delivery: any) => {
         if (!canManageCarrier) return;
-        setSelectedDeliveryForLalamove(delivery);
-        setLalamoveQuotation(null);
-        setLalamoveBookingModalOpen(true);
-
+        const session = ++lalamoveBookingSession.current;
         const cfg = await fetchLalamoveConfig();
+        if (session !== lalamoveBookingSession.current) return;
+
+        setSelectedDeliveryForLalamove(delivery);
+        setLalamoveGeocoding(false);
+        setLalamoveLoadingQuotation(false);
 
         // 1. Kho xuất hàng mặc định
         const defaultPLat = cfg?.defaultPickLat || 10.8230989;
@@ -851,8 +862,11 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         setLalamovePickupPhone(cfg?.defaultSenderPhone || '+84901234567');
 
         // 2. Điểm giao hàng
-        const dropAddr = delivery.delivery_address || order.shipping_address || '';
-        setLalamoveDropAddress(dropAddr);
+        const dropoff = initializeLalamoveDropoff(delivery.delivery_address || order.shipping_address || '');
+        setLalamoveDropAddress(dropoff.address);
+        setLalamoveDropLat(dropoff.lat);
+        setLalamoveDropLng(dropoff.lng);
+        setLalamoveQuotation(dropoff.quotation);
         setLalamoveDropName(delivery.contact_name || delivery.sales_order?.contact_person || order.contact_person || 'Người nhận hàng');
         setLalamoveDropPhone(delivery.contact_phone || delivery.sales_order?.phone || order.phone || '');
 
@@ -861,58 +875,51 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const note = `Giao ${count} kiện ${spec ? `(${spec})` : 'hàng sản phẩm mẫu'} - Đơn ${order.code}. ${delivery.note || ''}`.trim();
         setLalamoveRemarks(note);
 
-        const initialType = 'VAN_500KG';
-        setLalamoveServiceType(initialType);
-
-        // Tự động phân giải tọa độ điểm giao
-        if (dropAddr) {
-            setLalamoveGeocoding(true);
-            try {
-                const geoRes = await api.post('/shipping/lalamove/geocode', { address: dropAddr });
-                if (geoRes.data?.lat && geoRes.data?.lng) {
-                    setLalamoveDropLat(geoRes.data.lat);
-                    setLalamoveDropLng(geoRes.data.lng);
-                    // Lấy luôn báo giá ban đầu
-                    fetchLalamoveQuotation(
-                        initialType,
-                        defaultPLat, defaultPLng, defaultPAddr,
-                        geoRes.data.lat, geoRes.data.lng, dropAddr,
-                        count, delivery.weight_gram || 500
-                    );
-                }
-            } catch (e) { }
-            finally {
-                setLalamoveGeocoding(false);
-            }
-        }
+        setLalamoveServiceType('VAN_500KG');
+        setLalamoveBookingModalOpen(true);
     };
 
-    const handleReGeocodeAndQuote = async () => {
-        if (!lalamoveDropAddress) {
+    const handleCloseLalamoveBooking = () => {
+        ++lalamoveBookingSession.current;
+        setLalamoveBookingModalOpen(false);
+    };
+
+    const handleGeocodeAndQuote = async () => {
+        if (lalamoveGeocoding || lalamoveLoadingQuotation) return;
+        const address = lalamoveDropAddress.trim();
+        if (!address) {
             message.warning('Vui lòng nhập địa chỉ giao hàng trước khi định vị');
             return;
         }
+        const session = lalamoveBookingSession.current;
         setLalamoveGeocoding(true);
         try {
-            const geoRes = await api.post('/shipping/lalamove/geocode', { address: lalamoveDropAddress });
-            if (geoRes.data?.lat && geoRes.data?.lng) {
-                setLalamoveDropLat(geoRes.data.lat);
-                setLalamoveDropLng(geoRes.data.lng);
-                message.success(`Đã định vị thành công: ${geoRes.data.lat}, ${geoRes.data.lng}`);
-                fetchLalamoveQuotation(
-                    lalamoveServiceType,
-                    lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
-                    geoRes.data.lat, geoRes.data.lng, lalamoveDropAddress,
-                    selectedDeliveryForLalamove?.package_count || 1,
-                    selectedDeliveryForLalamove?.weight_gram || 500
-                );
-            } else {
+            const found = await geocodeAndQuoteLalamove(
+                address,
+                async address => (await api.post('/shipping/lalamove/geocode', { address })).data,
+                async ({ lat, lng }) => {
+                    if (session !== lalamoveBookingSession.current) return;
+                    setLalamoveDropLat(lat);
+                    setLalamoveDropLng(lng);
+                    message.success(`Đã định vị thành công: ${lat}, ${lng}`);
+                    await fetchLalamoveQuotation(
+                        lalamoveServiceType,
+                        lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
+                        lat, lng, address,
+                        selectedDeliveryForLalamove?.package_count || packageCount || 1,
+                        selectedDeliveryForLalamove?.weight_gram || 500
+                    );
+                },
+            );
+            if (!found && session === lalamoveBookingSession.current) {
                 message.warning('Không tìm thấy tọa độ chính xác, vui lòng nhập tọa độ thủ công');
             }
         } catch (e: any) {
-            message.error('Lỗi khi định vị địa chỉ: ' + (e.response?.data?.message || e.message));
+            if (session === lalamoveBookingSession.current) {
+                message.error('Lỗi khi định vị địa chỉ: ' + (e.response?.data?.message || e.message));
+            }
         } finally {
-            setLalamoveGeocoding(false);
+            if (session === lalamoveBookingSession.current) setLalamoveGeocoding(false);
         }
     };
 
@@ -1812,7 +1819,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleShip = async () => {
-        if (!(editingDeliveryId ? canUpdateSales : canCreateSales)) return;
+        if (!(editingDeliveryId ? canUpdateSales : canCreateSales) || !start('save-delivery')) return;
         try {
             const isGhtk = (shippingCarrier || '').toUpperCase().includes('GHTK');
             const payload = {
@@ -1849,7 +1856,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 const newDeliveryId = res.data?.id;
 
                 // Tự động đẩy vận đơn sang GHTK nếu được chọn
-                if (newDeliveryId && isGhtk && pushToGhtkDirectly && !isDraft) {
+                const deliveryId = Number(newDeliveryId);
+                if (newDeliveryId && isGhtk && pushToGhtkDirectly && !isDraft && start(deliveryId)) {
                     try {
                         const deliveryProducts = shipItems.filter(i => Number(i.quantity) > 0).map(i => {
                             const soItem = order?.items?.find((si: any) => si.sku === i.sku);
@@ -1910,6 +1918,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             key: 'ghtk_push',
                             duration: 6
                         });
+                    } finally {
+                        finish(deliveryId);
                     }
                 } else if (newDeliveryId && shippingCarrier === 'LALAMOVE' && pushToLalamoveDirectly && !isDraft) {
                     try {
@@ -1944,6 +1954,8 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             onSuccess();
         } catch (e: any) { 
             message.error(e.response?.data?.message || 'Lỗi lưu phiếu xuất kho'); 
+        } finally {
+            finish('save-delivery');
         }
     };
 
@@ -2545,8 +2557,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         if (r.shipping_carrier === 'GHTK' && (!r.tracking_code || r.tracking_code.startsWith('GHTK-DEMO'))) {
                             if (canManageCarrier) moreMenuItems.push({
                                 key: 'ghtk_push',
-                                icon: <SendOutlined style={{ color: '#fa8c16' }} />,
-                                disabled: order.status === 'CANCELLED',
+                                icon: pending.has(Number(r.id))
+                                    ? <SyncOutlined spin style={{ color: '#fa8c16' }} />
+                                    : <SendOutlined style={{ color: '#fa8c16' }} />,
+                                disabled: order.status === 'CANCELLED' || pending.has(Number(r.id)),
                                 label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}>
                                     <span>{r.tracking_code?.startsWith('GHTK-DEMO') ? 'Đẩy đơn sang GHTK thật' : 'Đẩy đơn sang GHTK'}</span>
                                 </Tooltip>,
@@ -2719,7 +2733,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 }
             ]} />
 
-            <Modal title={editingDeliveryId ? "Cập nhật Phiếu Xuất Kho" : "Tạo Phiếu Xuất Kho"} open={isModalOpen && (editingDeliveryId ? canUpdateSales : canCreateSales)} onCancel={() => setIsModalOpen(false)} onOk={handleShip} width={960}>
+            <Modal title={editingDeliveryId ? "Cập nhật Phiếu Xuất Kho" : "Tạo Phiếu Xuất Kho"} open={isModalOpen && (editingDeliveryId ? canUpdateSales : canCreateSales)} onCancel={() => { if (!savingDelivery) setIsModalOpen(false); }} onOk={handleShip} confirmLoading={savingDelivery} width={960}>
                 {/* WEBSITE ORDER BANNER */}
                 {websiteOrderParsed?.isWebsiteOrder && (
                     <Alert
@@ -4227,14 +4241,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     </div>
                 }
                 open={lalamoveBookingModalOpen}
-                onCancel={() => setLalamoveBookingModalOpen(false)}
+                onCancel={handleCloseLalamoveBooking}
                 width={760}
                 footer={[
-                    <Button key="cancel" onClick={() => setLalamoveBookingModalOpen(false)}>Đóng</Button>,
+                    <Button key="cancel" onClick={handleCloseLalamoveBooking}>Đóng</Button>,
                     <Button 
                         key="re-quote" 
                         icon={<ThunderboltOutlined />} 
                         loading={lalamoveLoadingQuotation} 
+                        disabled={lalamoveGeocoding || !lalamoveDropLat || !lalamoveDropLng}
                         onClick={() => fetchLalamoveQuotation(
                             lalamoveServiceType,
                             lalamovePickupLat, lalamovePickupLng, lalamovePickupAddress,
@@ -4251,6 +4266,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         style={{ background: '#eb6100', borderColor: '#eb6100' }} 
                         icon={<SendOutlined />} 
                         loading={lalamovePushingOrder} 
+                        disabled={lalamoveGeocoding}
                         onClick={handleConfirmPushLalamove}
                     >
                         Xác nhận Đặt Xe Lalamove
@@ -4277,6 +4293,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     <div 
                                         key={veh.key}
                                         onClick={() => {
+                                            if (lalamoveGeocoding || lalamoveLoadingQuotation) return;
                                             setLalamoveServiceType(veh.key);
                                             fetchLalamoveQuotation(
                                                 veh.key,
@@ -4343,11 +4360,15 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                     size="small" 
                                     icon={<ThunderboltOutlined />} 
                                     loading={lalamoveGeocoding}
-                                    onClick={handleReGeocodeAndQuote}
+                                    disabled={lalamoveLoadingQuotation || lalamovePushingOrder}
+                                    onClick={handleGeocodeAndQuote}
                                     style={{ fontSize: 11, height: 22 }}
                                 >
-                                    Định vị GPS tự động
+                                    Lấy tọa độ &amp; báo giá
                                 </Button>
+                            </div>
+                            <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6, textAlign: 'right' }}>
+                                Địa chỉ sẽ được gửi tới dịch vụ bản đồ để xác định vị trí
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: 8, marginBottom: 6 }}>
                                 <div>
@@ -4407,7 +4428,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 </div>
                             ) : (
                                 <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 4 }}>
-                                    Chưa có báo giá. Hãy nhấn <b>"Lấy lại báo giá"</b> hoặc kiểm tra lại tọa độ 2 đầu.
+                                    Chưa có báo giá. Hãy nhấn <b>Lấy tọa độ &amp; báo giá</b> hoặc nhập tọa độ rồi nhấn <b>Lấy lại báo giá</b>.
                                 </div>
                             )}
                         </div>

@@ -30,6 +30,7 @@ import { cleanComboDescription } from '../utils/productDescription';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { confirmDraft } from './copilot/draftApi';
 import { mapDraftValidationErrors } from './copilot/draftRoutes';
+import { calculateOrderTotals } from '../utils/salesCalculation';
 
 const { Option } = Select;
 
@@ -592,28 +593,32 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 rowIdx++;
             }
 
-            const totalRow = sheet.addRow(['', '', '', '', '', '', 'Tổng cộng:', totalAmount]);
+            // Tính lại từ dòng hàng: totalAmount trên màn hình đã gồm CK, VAT, phí ship.
+            const totals = calculateOrderTotals({
+                items: orderItems.map((it: any) => ({ quantity: 1, unit_price: Number(it.total_price) || 0 })),
+                discount_amount: Number(form.getFieldValue('discount_amount')) || 0,
+                vat_rate: Number(form.getFieldValue('vat_rate')) || 0,
+                shipping_fee: Number(form.getFieldValue('shipping_fee')) || 0,
+            });
+
+            const totalRow = sheet.addRow(['', '', '', '', '', '', 'Tổng tiền hàng:', totals.itemsSubtotal]);
             totalRow.getCell(7).font = { bold: true };
             totalRow.getCell(8).font = { bold: true };
             totalRow.getCell(8).numFmt = '#,##0';
 
-            const discount = form.getFieldValue('discount_amount') || 0;
-            if (discount > 0) {
-                const dr = sheet.addRow(['', '', '', '', '', '', 'Chiết khấu:', -discount]);
+            if (totals.discountAmount > 0) {
+                const dr = sheet.addRow(['', '', '', '', '', '', 'Chiết khấu:', -totals.discountAmount]);
                 dr.getCell(8).numFmt = '#,##0';
             }
 
-            const taxable = Math.max(0, totalAmount - discount);
             const vatRate = Number(form.getFieldValue('vat_rate')) || 0;
-            const vatAmount = Math.round(taxable * vatRate / 100);
-            if (vatAmount > 0) {
-                const vr = sheet.addRow(['', '', '', '', '', '', `Thuế GTGT (${vatRate}%):`, vatAmount]);
+            if (totals.vatAmount > 0) {
+                const vr = sheet.addRow(['', '', '', '', '', '', `Thuế GTGT (${vatRate}%):`, totals.vatAmount]);
                 vr.getCell(8).numFmt = '#,##0';
             }
-            
-            const shipping = form.getFieldValue('shipping_fee') || 0;
-            if (shipping > 0) {
-                const sr = sheet.addRow(['', '', '', '', '', '', 'Phí vận chuyển:', shipping]);
+
+            if (totals.shippingFee > 0) {
+                const sr = sheet.addRow(['', '', '', '', '', '', 'Phí vận chuyển:', totals.shippingFee]);
                 sr.getCell(8).numFmt = '#,##0';
             }
 
@@ -622,8 +627,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                 const dpr = sheet.addRow(['', '', '', '', '', '', 'Đã cọc:', deposit]);
                 dpr.getCell(8).numFmt = '#,##0';
             }
-            
-            const finalTotal = taxable + vatAmount + shipping;
+
+            const finalTotal = totals.totalAmount;
             const remaining = finalTotal - deposit;
 
             const finalRow = sheet.addRow(['', '', '', '', '', '', 'Thanh toán:', finalTotal]);
@@ -1169,8 +1174,8 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
             setCancelReason('');
             onSuccess();
             onClose();
-        } catch (error: any) {
-            message.error(error.response?.data?.message || 'Lỗi khi hủy đơn');
+        } catch {
+            message.error('Lỗi khi hủy đơn');
         }
     };
 

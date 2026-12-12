@@ -5,7 +5,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-005',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -66,7 +66,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -113,7 +113,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-007',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.PRODUCTION],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -180,7 +180,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-009',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -233,7 +233,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-010',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -313,7 +313,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-011',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -370,7 +370,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-012',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -444,7 +444,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-013',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -554,7 +554,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Xác nhận nhập kho và theo dõi phần còn lại',
-                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO đạt ngưỡng giao đủ khi lượng nhập ròng của mỗi dòng đạt ít nhất 95% số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 95 m và đã xuất trả 5 m thì còn 90 m nhập ròng, dưới ngưỡng 95%. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác.',
+                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO đạt ngưỡng giao đủ khi lượng nhập ròng của mỗi dòng đạt ít nhất 95% số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 95 m và đã xuất trả 5 m thì còn 90 m nhập ròng, dưới ngưỡng 95%. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác. Khi xác nhận, công nợ nhà cung cấp tăng theo giá trị lượng nhận cộng phí vận chuyển; có cộng VAT hay không theo lựa chọn “Tính tổng PO và công nợ NCC” trong Cài đặt (mặc định sau VAT).',
                 warning: 'Vì sao nút Nhập Kho bị khóa hoặc báo lỗi? Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Riêng phiếu nhập nháp (DRAFT) chưa cộng tồn kho nên vẫn xóa/hủy được kể cả khi PO đã đóng hoặc hủy để dọn phiếu treo.',
             },
         ],
@@ -563,7 +563,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-018',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'PURCHASE', action: 'view' },
@@ -625,7 +625,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-019',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -710,7 +710,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-020',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -761,7 +761,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-022',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -805,7 +805,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Ghi lượng chênh lệch và kiểm tra lại',
                 description: 'Chọn “Mã hàng”, nhập “Số lượng” chênh lệch và ghi “Mã tham chiếu” như DC-TEST-01 nếu có. Ví dụ tồn 20 và đếm thực tế 18 thì xuất 2. Chọn “Xác nhận” và đối chiếu “Tồn sau” trong “Nhật Ký GD”.',
-                warning: 'Kiểm tra số lượng trước khi xuất điều chỉnh. Backend hiện cho phép tồn âm.',
+                warning: 'Số lượng nhập vào phải lớn hơn 0. Mặc định hệ thống chặn xuất vượt tồn; chỉ khi bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống mới cho phép tồn âm.',
             },
         ],
     },
@@ -813,7 +813,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-025',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -859,7 +859,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.INVENTORY],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -910,7 +910,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-027',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.INVENTORY],
         permissions: [
             { module: 'SALES', action: 'view' },
@@ -949,7 +949,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Hàng (SO)'],
         summary: 'Mở biểu mẫu đặt xe. Xác nhận đặt xe.',
         estimatedReadTime: '3 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: 'Đơn Hàng (SO)', path: '/orders' },
         steps: [
             // TODO(KH-014 screenshot): INV-027-step-01-vi.png — /orders, Nhân viên bán hàng phụ trách giao nhận
@@ -959,7 +959,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Kiểm tra điểm lấy, điểm giao và giá',
-                description: 'Chọn loại xe, đối chiếu địa chỉ, tọa độ và thông tin người nhận. Nếu thay đổi thông tin, chọn “Lấy lại báo giá”. Kiểm tra chế độ tích hợp và cước trước khi tiếp tục.',
+                description: 'Chọn loại xe, đối chiếu địa chỉ và thông tin người nhận. Nhấn “Lấy tọa độ & báo giá” (hoặc nhập tọa độ thủ công rồi chọn “Lấy lại báo giá”) để xác định tọa độ và xem cước. Kiểm tra chế độ tích hợp và cước trước khi tiếp tục.',
             },
             {
                 title: '3. Xác nhận đặt xe',
@@ -972,7 +972,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-023',
         type: 'process',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [],
         audience: ['Mua hàng', 'Sản xuất', 'Kho', 'Kế toán'],
@@ -1032,7 +1032,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: "INV-029",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ["Nhân viên kho mẫu"],
@@ -1071,7 +1071,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-021',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -1120,7 +1120,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-001',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ['Nhân viên kho', 'Quản lý kho'],
@@ -1167,7 +1167,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-004',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ['Nhân viên kho', 'Quản lý kho'],
@@ -1241,7 +1241,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             "src/planning/planning.service.ts:882",
             "src/planning/planning.service.ts:889",
         ],
-        status: "review",
+        status: "approved",
         deepLink: { label: "Mở kế hoạch sản xuất", path: "/planning" },
         related: ["SAL-010","INV-022"],
         steps: [
@@ -1262,7 +1262,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
     {
         id: 'INV-024',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES, PackageKey.INVENTORY, PackageKey.FINANCE],
         permissions: [
             { module: 'SALES', action: 'view' },

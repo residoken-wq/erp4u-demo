@@ -57,6 +57,36 @@ describe('stocktakeHelpers (INV-021)', () => {
     assert.ok(rows[0].error);
   });
 
+  it('neutralizes formula prefixes before escaping text cells and preserves negative numbers', () => {
+    const csv = buildStocktakeCsvSheet([
+      {
+        item_type: '=type',
+        item_code: '+code',
+        item_name: '-name, "demo"',
+        unit: '@unit',
+        book_quantity: -12.5,
+        counted_quantity: -2,
+        note: '\tnote',
+      },
+      { item_type: 'PRODUCT', note: '\rnote' },
+    ]);
+
+    assert.equal(
+      csv,
+      [
+        'item_type,code,item_name,unit,book_quantity,counted_quantity,note',
+        `'=type,'+code,"'-name, ""demo""",'@unit,-12.5,-2,'\tnote`,
+        `PRODUCT,,,,0,,"'\rnote"`,
+      ].join('\n'),
+    );
+  });
+
+  it('limits a headerless CSV to 5,000 data rows', () => {
+    const csv = 'PRODUCT,SP-001,0\n'.repeat(5_000);
+    assert.equal(parseStocktakeCsv(csv).length, 5_000);
+    assert.throws(() => parseStocktakeCsv(csv + 'PRODUCT,SP-002,1'), /5\.000 dòng dữ liệu/);
+  });
+
   it('computes summary distinguishing uncounted vs zero count variance', () => {
     const summary = computeStocktakeClientSummary([
       { book_quantity: 10, counted_quantity: 0 },
