@@ -999,7 +999,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         tags: ['Nhập liệu (Excel)', 'Chuẩn bị file mẫu'],
         summary: 'Nhập sản phẩm từ Excel.',
         estimatedReadTime: '3 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '09/12/2026',
         deepLink: { label: 'Nhập liệu (Excel)', path: '/upload' },
         steps: [
             // TODO(KH-014 screenshot): COR-025-step-01-vi.png — /upload, Nhân viên nhập dữ liệu danh mục
@@ -1009,7 +1009,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Nhập và kiểm tra kết quả',
-                description: 'Bấm “Mở Công Cụ Import”, kéo thả hoặc chọn file đã điền. Chỉ dùng tệp .xlsx (Excel 2007+) tối đa 10 MB và mặc định không quá 5.000 dòng dữ liệu, không tính dòng tiêu đề. Với tệp .xls, mở trong Excel và lưu thành .xlsx. Đọc số dòng đã nhập và lỗi hiển thị nếu có. Khi phải sửa file, đối chiếu các dòng đã nhập trước khi gửi lại.',
+                description: 'Bấm “Mở Công Cụ Import”, kéo thả hoặc chọn file đã điền. Chỉ dùng tệp .xlsx (Excel 2007+) tối đa 10 MB và mặc định không quá 5.000 dòng dữ liệu, không tính dòng tiêu đề. Với tệp .xls, mở trong Excel và lưu thành .xlsx. SKU đã tồn tại chỉ cập nhật thông tin danh mục và giữ nguyên tồn kho (kèm cảnh báo nếu cột tồn khác tồn hiện tại); SKU mới có tồn > 0 sẽ ghi tồn đầu kỳ vào kho mặc định. Đọc số dòng đã nhập, cảnh báo và lỗi hiển thị nếu có. Khi phải sửa file, đối chiếu các dòng đã nhập trước khi gửi lại.',
             },
         ],
     },
@@ -1048,13 +1048,13 @@ export const CORE_ARTICLES: HelpTopic[] = [
         tags: ['Nhập liệu (Excel)', 'Chuẩn bị file mẫu'],
         summary: 'Nhập nguyên liệu và định mức BOM từ Excel.',
         estimatedReadTime: '3 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '09/12/2026',
         deepLink: { label: 'Nhập liệu (Excel)', path: '/upload' },
         steps: [
             // TODO(KH-014 screenshot): COR-026-step-01-vi.png — /upload, Nhân viên nhập dữ liệu danh mục
             {
                 title: '1. Chuẩn bị file mẫu',
-                description: 'Trong “Nhập liệu (Excel)”, chọn “1. Nguyên Liệu” và “3. Định Mức (BOM)” và bấm “Tải File Mẫu” cho từng loại cần nhập. Nhập nguyên liệu trước khi dùng mã đó trong BOM. Chuẩn bị sản phẩm đã có và khai báo mã sản phẩm, mã nguyên liệu cùng định mức tiêu hao theo file mẫu. API chấp nhận quyền tạo INVENTORY hoặc PRODUCT.',
+                description: 'Trong “Nhập liệu (Excel)”, chọn “1. Nguyên Liệu” và “3. Định Mức (BOM)” và bấm “Tải File Mẫu” cho từng loại cần nhập. Nhập nguyên liệu trước khi dùng mã đó trong BOM (mã nguyên liệu đã tồn tại sẽ không bị ghi đè tồn kho; mã mới có tồn > 0 sẽ ghi tồn đầu kỳ vào kho mặc định). Chuẩn bị sản phẩm đã có và khai báo mã sản phẩm, mã nguyên liệu cùng định mức tiêu hao theo file mẫu. API chấp nhận quyền tạo INVENTORY hoặc PRODUCT.',
             },
             {
                 title: '2. Nhập và kiểm tra kết quả',

@@ -480,7 +480,7 @@ export class HrService {
         const existing = await this.assertPayslipEditable(id);
         if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
         // Recalculate if salary data changed
-        if (data.base_salary || data.actual_work_days) {
+        if (data.base_salary !== undefined || data.actual_work_days !== undefined) {
             const merged = { ...existing, ...data };
             return this.createPayslip({ ...merged, id });
         }

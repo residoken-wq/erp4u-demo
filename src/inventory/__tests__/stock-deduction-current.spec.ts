@@ -26,6 +26,7 @@ describe('TEST-COV11: Hành vi trừ tồn hiện tại (adjustStock, confirmSto
     goodsIssueItems?: any[];
     pfos?: any[];
     pos?: any[];
+    allowNegativeStock?: string | null;
   }) {
     const state = {
       warehouses: seed?.warehouses ?? [
@@ -319,7 +320,7 @@ describe('TEST-COV11: Hành vi trừ tồn hiện tại (adjustStock, confirmSto
       planningService as any,
       undefined,
       undefined,
-      { getValue: jest.fn().mockResolvedValue('false') } as any,
+      { getValue: jest.fn().mockResolvedValue(seed?.allowNegativeStock ?? 'false') } as any,
       undefined,
     );
 
@@ -374,13 +375,24 @@ describe('TEST-COV11: Hành vi trừ tồn hiện tại (adjustStock, confirmSto
       expect(history.balance_after).toBe(0);
     });
 
-    it('cho phép xuất khi tồn thiếu và ghi nhận số dư âm (hiện trạng chưa chặn âm)', async () => {
-      const { service, state } = createInventoryHarness({
+    it('chặn xuất khi tồn thiếu theo mặc định và cho phép khi ALLOW_NEGATIVE_STOCK = true', async () => {
+      const blocked = createInventoryHarness({
         products: [{ id: 10, sku: 'SP-TEST-01', quantity_in_stock: 3 }],
         stocks: [{ item_type: 'PRODUCT', item_id: 10, warehouse_code: 'KHO_TP', quantity: 3 }],
       });
 
-      const history = await service.adjustStock(
+      await expect(
+        blocked.service.adjustStock('EXPORT', 'PRODUCT', 10, 5, 'DO-TEST-03', 'Xuất vượt tồn', 'KHO_TP', 'tester'),
+      ).rejects.toThrow(/SP-TEST-01.*KHO_TP/);
+      expect(blocked.state.stocks[0].quantity).toBe(3);
+
+      const allowed = createInventoryHarness({
+        products: [{ id: 10, sku: 'SP-TEST-01', quantity_in_stock: 3 }],
+        stocks: [{ item_type: 'PRODUCT', item_id: 10, warehouse_code: 'KHO_TP', quantity: 3 }],
+        allowNegativeStock: 'true',
+      });
+
+      const history = await allowed.service.adjustStock(
         'EXPORT',
         'PRODUCT',
         10,
@@ -391,18 +403,28 @@ describe('TEST-COV11: Hành vi trừ tồn hiện tại (adjustStock, confirmSto
         'tester',
       );
 
-      expect(state.stocks[0].quantity).toBe(-2);
-      expect(state.products[0].quantity_in_stock).toBe(-2);
+      expect(allowed.state.stocks[0].quantity).toBe(-2);
+      expect(allowed.state.products[0].quantity_in_stock).toBe(-2);
       expect(history.balance_after).toBe(-2);
     });
 
-    it('tạo dòng tồn mới bằng 0 rồi trừ thành số âm khi chưa có dòng tồn tại kho', async () => {
-      const { service, state } = createInventoryHarness({
+    it('chặn xuất khi chưa có dòng tồn tại kho theo mặc định và cho phép khi ALLOW_NEGATIVE_STOCK = true', async () => {
+      const blocked = createInventoryHarness({
         materials: [{ id: 20, code: 'NPL-TEST-01', quantity_in_stock: 0 }],
         stocks: [],
       });
 
-      const history = await service.adjustStock(
+      await expect(
+        blocked.service.adjustStock('EXPORT', 'MATERIAL', 20, 4, 'PXK-TEST-01', 'Xuất khi chưa có dòng tồn', 'KHO_NPL', 'tester'),
+      ).rejects.toThrow(/NPL-TEST-01.*KHO_NPL/);
+
+      const allowed = createInventoryHarness({
+        materials: [{ id: 20, code: 'NPL-TEST-01', quantity_in_stock: 0 }],
+        stocks: [],
+        allowNegativeStock: 'true',
+      });
+
+      const history = await allowed.service.adjustStock(
         'EXPORT',
         'MATERIAL',
         20,
@@ -413,32 +435,21 @@ describe('TEST-COV11: Hành vi trừ tồn hiện tại (adjustStock, confirmSto
         'tester',
       );
 
-      expect(state.stocks).toHaveLength(1);
-      expect(state.stocks[0]).toMatchObject({
+      expect(allowed.state.stocks).toHaveLength(1);
+      expect(allowed.state.stocks[0]).toMatchObject({
         item_type: 'MATERIAL',
         item_id: 20,
         warehouse_code: 'KHO_NPL',
         quantity: -4,
       });
-      expect(state.materials[0].quantity_in_stock).toBe(-4);
+      expect(allowed.state.materials[0].quantity_in_stock).toBe(-4);
       expect(history.balance_after).toBe(-4);
-    });
-
-    it.skip('BUG: adjustStock EXPORT phải từ chối khi tồn kho không đủ hoặc chưa có dòng tồn thay vì để số dư âm', async () => {
-      const { service } = createInventoryHarness({
-        products: [{ id: 10, sku: 'SP-TEST-01', quantity_in_stock: 2 }],
-        stocks: [{ item_type: 'PRODUCT', item_id: 10, warehouse_code: 'KHO_TP', quantity: 2 }],
-      });
-
-      await expect(
-        service.adjustStock('EXPORT', 'PRODUCT', 10, 5, 'DO-BUG-01', 'Chặn âm', 'KHO_TP', 'tester'),
-      ).rejects.toThrow();
     });
   });
 
   describe('confirmStockExport (xác nhận phiếu xuất SO)', () => {
-    it('cho phép 2 phiếu xuất SO lần lượt chốt mỗi phiếu 4 trên tồn 5 và để lại tồn âm -3', async () => {
-      const { service, state } = createInventoryHarness({
+    it('chặn phiếu xuất SO thứ 2 khi vượt tồn theo mặc định và cho phép khi ALLOW_NEGATIVE_STOCK = true', async () => {
+      const blocked = createInventoryHarness({
         products: [{ id: 11, sku: 'SP-SO-01', cost_price: 10000, quantity_in_stock: 5, booking_stock: 0, approved_booking_stock: 0 }],
         stocks: [{ item_type: 'PRODUCT', item_id: 11, warehouse_code: 'KHO_TP', quantity: 5 }],
         orders: [
@@ -455,12 +466,34 @@ describe('TEST-COV11: Hành vi trừ tồn hiện tại (adjustStock, confirmSto
         ],
       });
 
-      await service.confirmStockExport(1, 'KHO_TP', 'tester');
-      expect(state.stocks[0].quantity).toBe(1);
+      await blocked.service.confirmStockExport(1, 'KHO_TP', 'tester');
+      expect(blocked.state.stocks[0].quantity).toBe(1);
+      await expect(blocked.service.confirmStockExport(2, 'KHO_TP', 'tester')).rejects.toThrow(/SP-SO-01.*KHO_TP/);
+      expect(blocked.state.deliveries[1].status).toBe('PENDING_EXPORT');
 
-      await service.confirmStockExport(2, 'KHO_TP', 'tester');
-      expect(state.stocks[0].quantity).toBe(-3);
-      expect(state.deliveries[1].status).toBe('SHIPPED');
+      const allowed = createInventoryHarness({
+        products: [{ id: 11, sku: 'SP-SO-01', cost_price: 10000, quantity_in_stock: 5, booking_stock: 0, approved_booking_stock: 0 }],
+        stocks: [{ item_type: 'PRODUCT', item_id: 11, warehouse_code: 'KHO_TP', quantity: 5 }],
+        orders: [
+          { id: 1, order_code: 'SO-TEST-01', customer_name: 'Khách hàng Test 01', status: SalesOrderStatus.PLANNED },
+          { id: 2, order_code: 'SO-TEST-02', customer_name: 'Khách hàng Test 02', status: SalesOrderStatus.PLANNED },
+        ],
+        orderItems: [
+          { id: 101, order_id: 1, sku: 'SP-SO-01', quantity: 4, booking_status: BookingStatus.NONE, booked_quantity: 0 },
+          { id: 102, order_id: 2, sku: 'SP-SO-01', quantity: 4, booking_status: BookingStatus.NONE, booked_quantity: 0 },
+        ],
+        deliveries: [
+          { id: 1, code: 'DO-SO-01', order_id: 1, status: 'PENDING_EXPORT', items: [{ id: 1, sku: 'SP-SO-01', quantity: 4 }] },
+          { id: 2, code: 'DO-SO-02', order_id: 2, status: 'PENDING_EXPORT', items: [{ id: 2, sku: 'SP-SO-01', quantity: 4 }] },
+        ],
+        allowNegativeStock: 'true',
+      });
+
+      await allowed.service.confirmStockExport(1, 'KHO_TP', 'tester');
+      expect(allowed.state.stocks[0].quantity).toBe(1);
+      await allowed.service.confirmStockExport(2, 'KHO_TP', 'tester');
+      expect(allowed.state.stocks[0].quantity).toBe(-3);
+      expect(allowed.state.deliveries[1].status).toBe('SHIPPED');
     });
 
     it('cho phép xuất SO không có giữ chỗ tiêu luôn phần tồn đang được duyệt giữ chỗ cho SO khác', async () => {
@@ -514,19 +547,31 @@ describe('TEST-COV11: Hành vi trừ tồn hiện tại (adjustStock, confirmSto
       expect(state.materials[0].quantity_in_stock).toBe(4);
     });
 
-    it('cho phép xác nhận PXK NVL vượt tồn KHO_NPL và bỏ qua reserved_stock dẫn tới tồn âm', async () => {
-      const { service, state } = createInventoryHarness({
+    it('chặn xác nhận PXK NVL vượt tồn KHO_NPL theo mặc định và cho phép khi ALLOW_NEGATIVE_STOCK = true', async () => {
+      const blocked = createInventoryHarness({
         materials: [{ id: 31, code: 'NPL-31', cost_price: 5000, quantity_in_stock: 5, reserved_stock: 4 }],
         stocks: [{ item_type: 'MATERIAL', item_id: 31, warehouse_code: 'KHO_NPL', quantity: 5 }],
         goodsIssues: [{ id: 2, code: 'PXK-02', status: GoodsIssueStatus.DRAFT, type: GoodsIssueType.PRODUCTION }],
         goodsIssueItems: [{ id: 2, issue_id: 2, material_id: 31, quantity: 8 }],
       });
 
-      const res = await service.confirmGoodsIssue(2, 'tester');
+      await expect(blocked.service.confirmGoodsIssue(2, 'tester')).rejects.toThrow(/NPL-31.*KHO_NPL/);
+      expect(blocked.state.goodsIssues[0].status).toBe(GoodsIssueStatus.DRAFT);
+      expect(blocked.state.stocks[0].quantity).toBe(5);
+
+      const allowed = createInventoryHarness({
+        materials: [{ id: 31, code: 'NPL-31', cost_price: 5000, quantity_in_stock: 5, reserved_stock: 4 }],
+        stocks: [{ item_type: 'MATERIAL', item_id: 31, warehouse_code: 'KHO_NPL', quantity: 5 }],
+        goodsIssues: [{ id: 2, code: 'PXK-02', status: GoodsIssueStatus.DRAFT, type: GoodsIssueType.PRODUCTION }],
+        goodsIssueItems: [{ id: 2, issue_id: 2, material_id: 31, quantity: 8 }],
+        allowNegativeStock: 'true',
+      });
+
+      const res = await allowed.service.confirmGoodsIssue(2, 'tester');
 
       expect(res.status).toBe(GoodsIssueStatus.CONFIRMED);
-      expect(state.stocks[0].quantity).toBe(-3);
-      expect(state.materials[0].quantity_in_stock).toBe(-3);
+      expect(allowed.state.stocks[0].quantity).toBe(-3);
+      expect(allowed.state.materials[0].quantity_in_stock).toBe(-3);
     });
 
     it('tự đổi booking_status của SalesOrderItem từ TEMPORARY sang CONFIRMED khi PXK gắn PFO nhưng không cộng approved_booking_stock', async () => {

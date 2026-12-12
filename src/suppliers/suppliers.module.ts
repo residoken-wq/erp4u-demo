@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { InventoryModule } from '../inventory/inventory.module';
 import { Supplier } from './supplier.entity';
 import { SupplierContact } from './supplier-contact.entity';
 import { SupplierMaterial } from './supplier-material.entity';
@@ -16,7 +17,8 @@ import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
         Supplier, SupplierContact, SupplierMaterial, 
         ProductRouting, Material,
         Process, PurchaseOrder
-    ])
+    ]),
+    forwardRef(() => InventoryModule),
   ],
   controllers: [SuppliersController],
   providers: [SuppliersService],
