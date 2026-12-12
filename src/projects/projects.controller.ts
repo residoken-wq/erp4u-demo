@@ -19,7 +19,7 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { assertPermission } from '../auth/rbac-assert.helper';
-import { CostVisible } from '../auth/cost-visibility';
+import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 
 @Controller('projects')
 @RequiresPackage(PackageKey.PROJECTS)
@@ -79,6 +79,7 @@ export class ProjectsController {
   // --- COST SUMMARY ---
   @Perm('PROJECTS', 'view')
   @Get(':id/cost-summary')
+  @CostVisible({ modules: ['PROJECTS', 'FINANCE'], keys: [...DEFAULT_COST_KEYS, 'budget', 'unassigned_cost'] })
   async getCostSummary(@Param('id') id: number, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'view');
     return this.service.getCostSummary(id);

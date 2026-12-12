@@ -271,7 +271,7 @@ const DiscussionsPage: React.FC = () => {
                         label="Nội dung"
                         rules={[{ required: true, message: 'Vui lòng nhập nội dung thảo luận' }]}
                     >
-                        <RichTextEditor minHeight={250} placeholder="Nhập nội dung thảo luận..." />
+                        <RichTextEditor uploadModule="DASHBOARD" minHeight={250} placeholder="Nhập nội dung thảo luận..." />
                     </Form.Item>
 
                     <Form.Item name="group_id" label="Nhóm (Tùy chọn)" extra={!canViewGroups ? "Cần quyền USERS:view để chọn nhóm." : groupsUnavailable ? "Không tải được danh sách nhóm." : undefined}>

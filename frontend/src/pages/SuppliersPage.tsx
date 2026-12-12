@@ -745,7 +745,7 @@ const SuppliersPage: React.FC = () => {
                                         </Space>
                                     </div>
                                     <Form.Item name="po_template">
-                                        <RichTextEditor />
+                                        <RichTextEditor uploadModule="PURCHASE" />
                                     </Form.Item>
                                 </div>
                             )

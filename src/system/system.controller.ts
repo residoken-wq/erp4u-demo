@@ -1,5 +1,7 @@
+import { assertPermission } from '../auth/rbac-assert.helper';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 import { Public } from '../auth/public.decorator';
-import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException, Optional } from '@nestjs/common';
 import { SystemService } from './system.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -7,10 +9,15 @@ import { RequirePermission, Perm, AnyPerm, AuthOnly } from '../auth/permissions.
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { isSecretConfigKey } from '../common/tenancy/tenant-config.service';
 
+const PUBLIC_CONFIG_KEYS = new Set([
+    'ALLOW_NEGATIVE_STOCK_POS',
+    'POS_SHIFT_REQUIRED',
+]);
+
 @Controller('system')
 @CorePackage()
 export class SystemController {
-    constructor(private readonly s: SystemService) { }
+    constructor(private readonly s: SystemService, @Optional() private readonly permCache?: PermissionCacheService) { }
 
     @AnyPerm(['SYSTEM', 'view'], ['SYSTEM', 'update'])
     @Get('setup-checklist')
@@ -110,9 +117,12 @@ export class SystemController {
     @AuthOnly()
     @UseGuards(JwtAuthGuard)
     @Get('config/:key')
-    async getConfig(@Param('key') key: string) {
+    async getConfig(@Param('key') key: string, @Req() req?: any) {
         if (isSecretConfigKey(key)) {
             throw new NotFoundException('Configuration not found');
+        }
+        if (!PUBLIC_CONFIG_KEYS.has(key)) {
+            await assertPermission(req?.user, this.permCache, 'SYSTEM', 'view');
         }
         const val = await this.s.getValue(key);
         return { key, value: val };

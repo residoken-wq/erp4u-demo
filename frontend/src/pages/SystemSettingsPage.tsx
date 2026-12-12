@@ -613,6 +613,7 @@ const PrintBrandingTab: React.FC = () => {
         const formData = new FormData();
         formData.append('file', file);
         formData.append('source', 'erp');
+        formData.append('module', 'SYSTEM');
 
         const hide = message.loading('Đang tải file lên...', 0);
         try {
@@ -1067,7 +1068,7 @@ const ContractTemplatesTab: React.FC = () => {
                                 <Input placeholder="VD: Hợp đồng nguyên tắc 2026" size="large" />
                             </Form.Item>
                             <Form.Item name="content" label={<span style={{fontWeight: 600}}>Nội dung hợp đồng (Trình soạn thảo HTML trực quan)</span>} rules={[{ required: true }]}>
-                                <RichTextEditor minHeight={500} />
+                                <RichTextEditor uploadModule="SYSTEM" minHeight={500} />
                             </Form.Item>
                         </Form>
                     </Col>
@@ -2656,7 +2657,7 @@ const EmailTemplatesSubTab: React.FC = () => {
                         <Input placeholder="VD: Báo giá dịch vụ từ ERP4U - {{order_code}}" size="large" />
                     </Form.Item>
                     <Form.Item name="content" label={<span style={{fontWeight: 600}}>Nội dung Email (HTML trực quan)</span>} rules={[{ required: true }]}>
-                        <RichTextEditor minHeight={350} />
+                        <RichTextEditor uploadModule="SYSTEM" minHeight={350} />
                     </Form.Item>
                 </Form>
             </Modal>

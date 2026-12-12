@@ -435,7 +435,7 @@ const RecruitmentTab: React.FC = () => {
 
                     <Alert message="Mô tả công việc sẽ hiển thị nguyên bản trên màn hình ứng viên. Vui lòng trình bày rõ ràng, sạch sẽ." type="info" showIcon style={{ marginBottom: 16 }} />
                     <Form.Item name="description" label={<span style={{fontWeight: 600}}>Chi tiết Mô Tả Công Việc (JD)</span>} getValueProps={(v: any) => ({ value: v })}>
-                        <RichTextEditor minHeight={450} placeholder="Nhập mục tiêu công việc, yêu cầu kỹ năng, quyền lợi..." />
+                        <RichTextEditor uploadModule="HR" minHeight={450} placeholder="Nhập mục tiêu công việc, yêu cầu kỹ năng, quyền lợi..." />
                     </Form.Item>
 
                     <Divider />

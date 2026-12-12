@@ -48,7 +48,7 @@ export class RbacController {
     return this.logService.getReadiness(daysNum);
   }
 
-  @Perm('SYSTEM', 'view')
+  @Perm('SYSTEM', 'update')
   @Get('report')
   async getReport(
     @Req() req: any,

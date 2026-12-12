@@ -849,7 +849,7 @@ export default function BodFollowUpPage() {
                             currentColumn === 'npl' ? 'npl_note' :
                                 `${currentColumn}_note`}
                         label={<b>Ghi chú chi tiết</b>}>
-                        <RichTextEditor />
+                        <RichTextEditor uploadModule="DASHBOARD" />
                     </Form.Item>
                 </Form>
 

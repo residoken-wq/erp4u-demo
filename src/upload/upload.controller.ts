@@ -10,7 +10,19 @@ import { Product } from '../products/product.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { WEBSITE_SERVICE, WebsiteMediaUsageBridge } from '../common/extension-points';
+import { assertAnyPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
+
+const UPLOAD_MODULES = new Set(['CMS', 'SALES', 'PRODUCT', 'PRODUCTION', 'PURCHASE', 'INVENTORY', 'FINANCE', 'HR', 'SYSTEM', 'DASHBOARD']);
+const TEMPLATE_MODULES = new Map<string, string[]>([
+  ['materials', ['INVENTORY', 'PRODUCT']],
+  ['products', ['PRODUCT']],
+  ['boms', ['INVENTORY', 'PRODUCT']],
+  ['combos', ['PRODUCT']],
+  ['customers', ['SALES']],
+  ['suppliers', ['INVENTORY']],
+  ['sales', ['SALES']],
+]);
 
 const EXCEL_FILE_UPLOAD_OPTIONS = {
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit for Excel imports
@@ -137,10 +149,19 @@ export class UploadController {
     return this.uploadService.importMaterials(file.buffer, canViewPurchaseCost);
   }
 
+  private async assertUploadPermission(user: unknown, module: string) {
+    if (!UPLOAD_MODULES.has(module)) throw new BadRequestException('Invalid upload module');
+    await assertAnyPermission(user, this.permCacheService, [
+      { module, action: 'create' },
+      { module, action: 'update' },
+    ]);
+  }
+
   @AuthOnly()
   @Post('image')
   @UseInterceptors(FileInterceptor('file'))
-  async uploadImage(@UploadedFile() file: Express.Multer.File, @Body('source') source?: string) {
+  async uploadImage(@UploadedFile() file: Express.Multer.File, @Req() req: any, @Body('module') module = 'CMS', @Body('source') source?: string) {
+    await this.assertUploadPermission(req.user, module);
     if (!file) throw new BadRequestException('Chua chon file!');
     return this.uploadService.uploadImage(file, source);
   }
@@ -210,7 +231,8 @@ export class UploadController {
   @AuthOnly()
   @Post('file')
   @UseInterceptors(FileInterceptor('file'))
-  async uploadFile(@UploadedFile() file: Express.Multer.File, @Body('source') source?: string) {
+  async uploadFile(@UploadedFile() file: Express.Multer.File, @Req() req: any, @Body('module') module = 'CMS', @Body('source') source?: string) {
+    await this.assertUploadPermission(req.user, module);
     if (!file) throw new BadRequestException('Chưa chọn file!');
     return this.uploadService.uploadFile(file, source);
   }
@@ -278,6 +300,9 @@ export class UploadController {
   @AuthOnly()
   @Get('template/:type')
   async downloadTemplate(@Param('type') type: string, @Res() res: Response, @Req() req: any) {
+    const modules = TEMPLATE_MODULES.get(type);
+    if (!modules) throw new BadRequestException('Unknown template');
+    await assertAnyPermission(req.user, this.permCacheService, modules.map(module => ({ module, action: 'create' })));
     const canViewCost = this.permCacheService
       ? await this.permCacheService.canViewCostPrice(req?.user, [
           'PRODUCT',
