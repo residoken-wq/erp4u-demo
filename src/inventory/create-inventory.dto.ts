@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsEnum, IsNumber, IsString, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsEnum, IsNumber, IsPositive, IsString, IsOptional } from 'class-validator';
 
 export class CreateInventoryDto {
   @IsNotEmpty()
@@ -21,6 +21,7 @@ export class CreateInventoryDto {
 
   @IsNotEmpty()
   @IsNumber()
+  @IsPositive({ message: 'Số lượng phải lớn hơn 0' })
   quantity: number;
 
   @IsOptional()

@@ -37,6 +37,7 @@ import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
+import { INVENTORY_CSV_MAX_BYTES, INVENTORY_CSV_SIZE_ERROR } from '../../utils/inventoryCsvLimits';
 import {
   computeClientVoucherTotals,
   parseOpeningStockCsv,
@@ -223,11 +224,21 @@ const OpeningStockPage: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > INVENTORY_CSV_MAX_BYTES) {
+      message.error(INVENTORY_CSV_SIZE_ERROR);
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result || '');
-      const parsed = parseOpeningStockCsv(text);
+      let parsed: ReturnType<typeof parseOpeningStockCsv>;
+      try {
+        parsed = parseOpeningStockCsv(text);
+      } catch (error) {
+        message.error(error instanceof Error ? error.message : 'Không thể phân tích tệp CSV.');
+        return;
+      }
       if (parsed.length === 0) {
         message.warning('File CSV trống hoặc không có dòng dữ liệu');
         return;

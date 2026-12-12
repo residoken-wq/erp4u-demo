@@ -1,3 +1,5 @@
+import type { Request } from 'express';
+import { AnalyticsController } from '../analytics.controller';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AnalyticsService } from '../analytics.service';
@@ -81,7 +83,7 @@ describe('AnalyticsService (Unit Tests / TEST-COV5)', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('updates existing visitor without overwriting existing country/city/ua and resolves public IP', async () => {
+    it('updates an existing visitor without looking up a public IP', async () => {
       const existing = {
         id: 7,
         session_id: 'sess-user-1',
@@ -92,29 +94,35 @@ describe('AnalyticsService (Unit Tests / TEST-COV5)', () => {
         is_bot: false,
       };
       mockVisitorRepo.findOne.mockResolvedValueOnce(existing);
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ status: 'success', country: 'Vietnam', city: 'Hanoi' }),
-      });
-
       const res = await service.ping({
         session_id: 'sess-user-1',
-        ip_address: '203.113.152.1',
+        ip_address: '203.0.113.1',
         user_agent: 'DifferentAgent',
       });
 
       expect(res).toEqual({ success: true });
       expect(existing.user_agent).toBe('Mozilla/5.0 Safari');
-      expect(existing.ip_address).toBe('203.113.152.1');
-      // Wait microtasks for fire-and-forget resolveIpCountry to finish cleanly
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(global.fetch).toHaveBeenCalledWith(
-        'http://ip-api.com/json/203.113.152.1',
-        expect.objectContaining({ signal: expect.any(Object) }),
-      );
-      expect(mockVisitorRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ country: 'Vietnam', city: 'Hanoi' }),
-      );
+      expect(existing.ip_address).toBe('203.0.113.1');
+      expect(mockVisitorRepo.save).toHaveBeenCalledTimes(1);
+      expect(existing.country).toBeUndefined();
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [undefined, undefined],
+      ['XX', undefined],
+      ['VN', 'VN'],
+    ])('uses Cloudflare country %s when known without an external lookup', async (header, country) => {
+      const controller = new AnalyticsController(service);
+      const req = {
+        headers: { 'cf-ipcountry': header, 'cf-connecting-ip': '203.0.113.2' },
+      } as unknown as Request;
+
+      await expect(controller.ping({ session_id: 'sess-cloudflare' }, req))
+        .resolves.toEqual({ success: true });
+
+      expect(mockVisitorRepo.save).toHaveBeenCalledWith(expect.objectContaining({ country }));
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it('fills missing country/city from payload on existing visitor and catches repository errors', async () => {

@@ -120,6 +120,8 @@ const InventoryPage: React.FC = () => {
     // --- CONFIRM GOODS ISSUE MODAL STATE ---
     const [isConfirmGiModalOpen, setIsConfirmGiModalOpen] = useState(false);
     const [selectedGiForConfirm, setSelectedGiForConfirm] = useState<any>(null);
+    const { pending: pendingGi, start: startGi, finish: finishGi } = usePendingActions<number>();
+    const confirmingGi = pendingGi.has(selectedGiForConfirm?.id);
     const [confirmGiItems, setConfirmGiItems] = useState<any[]>([]);
     const [bulkSupplierId, setBulkSupplierId] = useState<number | null>(null);
 
@@ -662,16 +664,20 @@ const InventoryPage: React.FC = () => {
 
     const handleConfirmGiSubmit = async () => {
         if (!canCreate || !selectedGiForConfirm) return;
+        const id = selectedGiForConfirm.id;
+        if (!startGi(id)) return;
         try {
-            await api.post(`/inventory/goods-issue/${selectedGiForConfirm.id}/confirm`, {
+            await api.post(`/inventory/goods-issue/${id}/confirm`, {
                 supplier_id: bulkSupplierId,
                 items: confirmGiItems
             });
             message.success('Đã xác nhận xuất kho!');
             setIsConfirmGiModalOpen(false);
-            fetchData();
+            await fetchData();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi xác nhận xuất kho');
+        } finally {
+            finishGi(id);
         }
     };
 
@@ -1197,7 +1203,8 @@ const InventoryPage: React.FC = () => {
                                                             type="primary"
                                                             size="small"
                                                             icon={<CheckCircleOutlined />}
-                                                            disabled={Boolean(parentBlockReason)}
+                                                            loading={pendingGi.has(r.id)}
+                                                            disabled={Boolean(parentBlockReason) || pendingGi.has(r.id)}
                                                             onClick={() => openConfirmGiModal(r)}
                                                         >
                                                             Xác nhận xuất
@@ -1634,8 +1641,8 @@ const InventoryPage: React.FC = () => {
                                                         </Button>
                                                     </Tooltip>
                                                 )}
-                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn hủy phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
-                                                    <Button danger size="small" icon={<DeleteOutlined />}>Hủy</Button>
+                                                {canDelete && <Popconfirm title="Bạn có chắc chắn muốn xóa phiếu nhập này?" onConfirm={() => handleDeleteReceipt(r.id)}>
+                                                    <Button danger size="small" icon={<DeleteOutlined />}>Xóa</Button>
                                                 </Popconfirm>}
                                                 <OriginalDocumentLink resultType="goods_receipt" resultId={r.id} />
                                             </Space>
@@ -2001,8 +2008,9 @@ const InventoryPage: React.FC = () => {
                     </div>
                 }
                 open={isConfirmGiModalOpen && canCreate}
-                onCancel={() => setIsConfirmGiModalOpen(false)}
+                onCancel={() => { if (!confirmingGi) setIsConfirmGiModalOpen(false); }}
                 onOk={handleConfirmGiSubmit}
+                confirmLoading={confirmingGi}
                 width={900}
                 okText="Xác nhận"
                 cancelText="Hủy"

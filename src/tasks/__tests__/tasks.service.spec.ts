@@ -65,8 +65,10 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
         return found ? { ...found } : null;
       }),
       find: jest.fn(async () => [...tasks]),
-      update: jest.fn(async (id: number, partial: any) => {
-        const idx = tasks.findIndex((t) => t.id === id);
+      update: jest.fn(async (criteria: number | { id: number; is_reminded: boolean }, partial: any) => {
+        const idx = tasks.findIndex((t) => typeof criteria === 'number'
+          ? t.id === criteria
+          : t.id === criteria.id && t.is_reminded === criteria.is_reminded);
         if (idx >= 0) tasks[idx] = { ...tasks[idx], ...partial };
         return { affected: idx >= 0 ? 1 : 0 };
       }),
@@ -200,7 +202,7 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
       // 1 assignment notification to 25 + 1 status notification to creator 10 + 1 status notification to assignee 25
       expect(mockNotifications.create).toHaveBeenCalledTimes(3);
       expect(mockNotifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({ user_id: 25, title: '📋 Bạn được giao việc mới' }),
+        expect.objectContaining({ user_id: 25, title: 'Bạn được giao việc mới' }),
       );
       expect(mockNotifications.create).toHaveBeenCalledWith(
         expect.objectContaining({ user_id: 10, type: 'SUCCESS' }),
@@ -293,8 +295,47 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
           type: 'WARNING',
         }),
       );
-      expect(mockTaskRepo.update).toHaveBeenCalledWith(1, { is_reminded: true });
-      expect(mockTaskRepo.update).not.toHaveBeenCalledWith(2, expect.anything());
+      expect(mockTaskRepo.update).toHaveBeenCalledTimes(1);
+      expect(mockTaskRepo.update).toHaveBeenCalledWith({ id: 1, is_reminded: false }, { is_reminded: true });
+    });
+
+    it('creates one notification when concurrent runs find the same task', async () => {
+      const service = await createService();
+      tasks.push({ id: 1, title: 'Deadline Task', assignee: { id: 20 }, is_reminded: false });
+      mockTaskRepo.update.mockResolvedValueOnce({ affected: 1 }).mockResolvedValueOnce({ affected: 0 });
+
+      await Promise.all([service.checkDeadlines(), service.checkDeadlines()]);
+
+      expect(mockTaskRepo.update).toHaveBeenCalledTimes(2);
+      expect(mockNotifications.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('resets the failed task and continues reminding other tasks', async () => {
+      const service = await createService();
+      tasks.push(
+        { id: 1, title: 'Deadline Task', assignee: { id: 20 }, is_reminded: false },
+        { id: 2, title: 'Next Task', assignee: { id: 20 }, is_reminded: false },
+      );
+      mockNotifications.create.mockRejectedValueOnce(new Error('Notification failed'));
+
+      await service.checkDeadlines();
+
+      expect(mockTaskRepo.update).toHaveBeenNthCalledWith(2, 1, { is_reminded: false });
+      expect(tasks[0].is_reminded).toBe(false);
+      expect(tasks[1].is_reminded).toBe(true);
+      expect(mockNotifications.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('skips a previously reminded task even if a stale query returns it', async () => {
+      const service = await createService();
+      const task = { id: 1, title: 'Deadline Task', assignee: { id: 20 }, is_reminded: true };
+      tasks.push(task);
+      mockTaskRepo.find.mockResolvedValueOnce([{ ...task, is_reminded: false }]);
+
+      await service.checkDeadlines();
+
+      expect(mockTaskRepo.update).toHaveBeenCalledWith({ id: 1, is_reminded: false }, { is_reminded: true });
+      expect(mockNotifications.create).not.toHaveBeenCalled();
     });
 
     it('iterates tenants from TenantRegistry and isolates errors per tenant', async () => {
@@ -314,13 +355,14 @@ describe('TasksService (Unit Tests / TEST-COV5)', () => {
           seenTenants.push(TenantContext.current().tenantId);
           return [{ id: 5, title: 'Task Tenant B', assignee: { id: 50 }, is_reminded: false }];
         });
+      mockTaskRepo.update.mockResolvedValueOnce({ affected: 1 });
 
       const service = await createService({ withTenantRegistry: mockRegistry });
       await expect(service.checkDeadlines()).resolves.toBeUndefined();
 
       expect(seenTenants).toEqual(['tenant_a', 'tenant_b']);
       expect(mockNotifications.create).toHaveBeenCalledTimes(1);
-      expect(mockTaskRepo.update).toHaveBeenCalledWith(5, { is_reminded: true });
+      expect(mockTaskRepo.update).toHaveBeenCalledWith({ id: 5, is_reminded: false }, { is_reminded: true });
     });
   });
 });
