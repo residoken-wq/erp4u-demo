@@ -905,6 +905,7 @@ export class PlanningService {
             .leftJoin('item.order', 'order')
             .leftJoin('item.product', 'product')
             .where('item.booking_status IN (:...statuses)', { statuses: [BookingStatus.TEMPORARY, BookingStatus.CONFIRMED] })
+            .andWhere('(order.status IS NULL OR order.status != :cancelledStatus)', { cancelledStatus: SalesOrderStatus.CANCELLED })
             .select([
                 'product.sku AS sku',
                 'item.booking_status AS status',
@@ -959,20 +960,20 @@ export class PlanningService {
                         const childQty = qty * Number(comp.quantity);
                         
                         const current = statsMap.get(childSku) || { booked: 0, approved: 0 };
+                        // Invariant: booking_stock = TEMPORARY + CONFIRMED, approved_booking_stock = CONFIRMED
+                        current.booked += childQty;
                         if (isApproved) {
                             current.approved += childQty;
-                        } else {
-                            current.booked += childQty;
                         }
                         statsMap.set(childSku, current);
                     }
                 }
             } else {
                 const current = statsMap.get(sku) || { booked: 0, approved: 0 };
+                // Invariant: booking_stock = TEMPORARY + CONFIRMED, approved_booking_stock = CONFIRMED
+                current.booked += qty;
                 if (isApproved) {
                     current.approved += qty;
-                } else {
-                    current.booked += qty;
                 }
                 statsMap.set(sku, current);
             }
@@ -1001,7 +1002,7 @@ export class PlanningService {
             const bs = Number(stat.booking_stock) || 0;
             const abs = Number(stat.approved_booking_stock) || 0;
             
-            if (p.booking_stock !== bs || p.approved_booking_stock !== abs) {
+            if (Number(p.booking_stock ?? 0) !== bs || Number(p.approved_booking_stock ?? 0) !== abs) {
                 p.booking_stock = bs;
                 p.approved_booking_stock = abs;
                 await productRepo.save(p);

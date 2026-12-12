@@ -75,6 +75,10 @@ describe('Sales Delivery State Guards (STATE-FIX-A S1)', () => {
       undefined,
       undefined,
       { hasAny: jest.fn().mockResolvedValue(true) } as any,
+      undefined,
+      undefined,
+      undefined,
+      { getSalesReversalBalance: jest.fn().mockResolvedValue({ can_cancel_after_reversal: true, blocking_reasons: [] }) } as any,
     );
   });
 

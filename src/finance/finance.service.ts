@@ -3,7 +3,7 @@ import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, summarizeOrderPayments, paymentStatus } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
@@ -20,6 +20,7 @@ import { Customer } from '../customers/customer.entity';
 import { CustomerCredit, CreditTransactionType } from '../customers/customer-credit.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import {
+    getActiveCashAccountsInitialBalance,
     isCashFlowReferenceType,
     isCashFlowTransaction,
     normalizeReferenceType,
@@ -95,11 +96,22 @@ export class FinanceService {
         return rows.map(row => this.sanitizeTransaction(row));
     }
 
-    async getTransactionsByRefCodes(refCodes: string[], manager?: EntityManager) {
+    async getTransactionsByRefCodes(
+        refCodes: string[],
+        manager?: EntityManager,
+        options?: { includeOrderAllocations?: boolean },
+    ) {
         if (!refCodes || refCodes.length === 0) return [];
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        // includeOrderAllocations: cũng lấy phiếu gộp có allocations[].refCode trùng mã đơn
+        // (chỉ dùng cho luồng theo đơn bán; người gọi phải tính theo phần phân bổ).
         return repo.find({
-            where: { reference_code: In(refCodes) },
+            where: options?.includeOrderAllocations
+                ? [
+                    { reference_code: In(refCodes) },
+                    { allocations: matchOrderAllocation(refCodes) },
+                ]
+                : { reference_code: In(refCodes) },
             order: { date: 'DESC', created_at: 'DESC' },
         });
     }
@@ -322,6 +334,7 @@ export class FinanceService {
             'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL',
         ].includes(String(refTypeNorm));
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
+            this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
         } else if (manager && ['PURCHASE', 'BULK_PURCHASE'].includes(refTypeNorm)) {
             const refs = [
@@ -402,6 +415,7 @@ export class FinanceService {
                 status: data.status || 'COMPLETED',
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
             });
+            this.assertReceiptAllocationTotal(trans);
             await this.assertSalesReceiptParent(trans, manager);
             const savedTrans = await repo.save(trans);
 
@@ -412,6 +426,16 @@ export class FinanceService {
 
             return savedTrans;
         });
+    }
+
+    private assertReceiptAllocationTotal({ type, amount, allocations }: Partial<Transaction>) {
+        if (type !== 'INCOME' || !Array.isArray(allocations) || allocations.length < 2) return;
+
+        const total = allocations.reduce((sum, allocation) => sum + Number(allocation?.amount), 0);
+        const receiptAmount = Number(amount);
+        if (!Number.isFinite(total) || !Number.isFinite(receiptAmount) || Math.round(total) !== Math.round(receiptAmount)) {
+            throw new BadRequestException('Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).');
+        }
     }
 
     private referenceCodes(trans: Partial<Transaction>) {
@@ -720,13 +744,13 @@ export class FinanceService {
         const locked = await this.lockWritableTransaction(id, manager);
         if (locked) {
             const trans = locked.row;
-            if (trans.type === 'EXPENSE') {
+            if (trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
                 const rawSplits = Array.isArray(trans.allocations) ? trans.allocations : [];
                 const splits = rawSplits.length
                     ? rawSplits
                     : (this.isPurchasePayment(trans) && trans.reference_code ? [{ poCode: trans.reference_code, amount: trans.amount }] : []);
                 await this.updatePurchasePayments(splits, -1, manager, locked.purchase);
-                if (this.isPurchasePayment(trans) && trans.supplier_id && trans.status !== 'DRAFT' && typeof this.suppliersService?.adjustDebt === 'function') {
+                if (this.isPurchasePayment(trans) && trans.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(trans.supplier_id, Number(trans.amount || 0), manager);
                 }
             }
@@ -796,6 +820,83 @@ export class FinanceService {
         return { paid_amount, netOrderTotal, basePaidAmount };
     }
 
+    async getOrderRemainingReceivable(order: SalesOrder, manager?: EntityManager): Promise<number> {
+        const { paid_amount, netOrderTotal } = await this.computeNetOrderPayment(order, order.order_code, manager);
+        return Math.max(0, Number((netOrderTotal - paid_amount).toFixed(2)));
+    }
+
+    async createCodReconciliationDraftReceipt(
+        params: {
+            orderId: number;
+            trackingCode: string;
+            pickMoney: number;
+            date?: string;
+        },
+        manager?: EntityManager,
+    ): Promise<Transaction | null> {
+        if (!manager && typeof this.transRepo?.manager?.transaction === 'function') {
+            return this.transRepo.manager.transaction(txManager =>
+                this.createCodReconciliationDraftReceipt(params, txManager),
+            );
+        }
+
+        const trackingCode = String(params.trackingCode || '').trim();
+        const pickMoney = Number(params.pickMoney || 0);
+        if (!params.orderId || !trackingCode || !(pickMoney > 0)) {
+            return null;
+        }
+
+        const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        const order = await lockFinanceRow(orderRepo, { id: params.orderId }, Boolean(manager));
+        if (!order || !order.order_code || order.status === SalesOrderStatus.CANCELLED) {
+            return null;
+        }
+
+        const txRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        const codNote = `Đối soát COD GHTK ${trackingCode}`;
+        const existingReceipts = await txRepo.find({
+            where: { reference_code: order.order_code, type: 'INCOME' },
+        });
+        const alreadyExists = existingReceipts.some(tx => {
+            if (tx.type !== 'INCOME' || tx.status === 'CANCELLED' || tx.reference_code !== order.order_code) {
+                return false;
+            }
+            const desc = String(tx.description || '').trim();
+            return (
+                desc === codNote ||
+                desc.startsWith(`${codNote} `) ||
+                desc.startsWith(`${codNote} [`) ||
+                desc.startsWith(`${codNote} |`)
+            );
+        });
+        if (alreadyExists) {
+            return null;
+        }
+
+        const remainingReceivable = await this.getOrderRemainingReceivable(order, manager);
+        const receiptAmount = Math.max(0, Number(Math.min(pickMoney, remainingReceivable).toFixed(2)));
+        if (!(receiptAmount > 0)) {
+            return null;
+        }
+
+        return this.createTransaction(
+            {
+                date: params.date || normalizeDateOnly(),
+                type: 'INCOME',
+                status: 'DRAFT',
+                amount: receiptAmount,
+                reference_code: order.order_code,
+                reference_type: 'SALES',
+                partner_name: order.customer_name || order.customer?.name || null,
+                description: codNote,
+                is_accounting: false,
+                _autoAccount: true,
+                _autoAdjustClosedPeriod: true,
+            },
+            manager,
+        );
+    }
+
     async updateTransaction(id: number, data: any) {
         return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager));
     }
@@ -833,6 +934,9 @@ export class FinanceService {
 
         const nextReferenceType = data.reference_type !== undefined ? data.reference_type : trans.reference_type;
         const isCashFlow = isCashFlowReferenceType(nextReferenceType);
+        if (!metadataOnly && isCashFlow) {
+            this.assertReceiptAllocationTotal({ ...trans, ...data });
+        }
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
         delete updatePayload.account_id;
@@ -886,11 +990,14 @@ export class FinanceService {
     }
 
     async getSummary() {
-        const all = await this.transRepo.find({ where: { status: 'COMPLETED' } });
+        const [all, initialBalance] = await Promise.all([
+            this.transRepo.find({ where: { status: 'COMPLETED' } }),
+            getActiveCashAccountsInitialBalance(this.cashAccountsService),
+        ]);
         const cashFlowTxs = all.filter(t => isCashFlowTransaction(t));
         const income = cashFlowTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
         const expense = cashFlowTxs.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
-        return { income, expense, balance: income - expense };
+        return { income, expense, balance: initialBalance + income - expense };
     }
 
     // --- PHÂN TÍCH LỢI NHUẬN SO (NÂNG CẤP: trả thêm chi tiết transactions) ---

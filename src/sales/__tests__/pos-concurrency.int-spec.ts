@@ -88,9 +88,10 @@ describe('POS Concurrency & Idempotency (Postgres Integration)', () => {
         `INSERT INTO "tenant_pos_conc"."users" ("id", "username", "password", "full_name", "group_id", "is_active") VALUES (1, 'cashier_test', '${passwordHash}', 'Cashier Test', 1, true) ON CONFLICT DO NOTHING`,
       );
 
-      // Seed system config
+      // Seed system config. Test này kiểm tra tranh chấp/idempotency nên tắt yêu cầu ca thu ngân;
+      // luồng ca được kiểm tra riêng trong pos-shift-checkout-guard.spec.ts.
       await adminDs.query(
-        `INSERT INTO "tenant_pos_conc"."system_configs" ("key", "value") VALUES ('ALLOW_NEGATIVE_STOCK_POS', 'false'), ('POS_MAX_DISCOUNT_RATE', '10') ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"`,
+        `INSERT INTO "tenant_pos_conc"."system_configs" ("key", "value") VALUES ('ALLOW_NEGATIVE_STOCK_POS', 'false'), ('POS_MAX_DISCOUNT_RATE', '10'), ('POS_SHIFT_REQUIRED', 'false') ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"`,
       );
 
       // Seed products: product 1001 with 1 stock, product 1002 with 100 stock

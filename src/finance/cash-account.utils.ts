@@ -23,6 +23,10 @@ export const CASH_FLOW_REFERENCE_TYPES = [
   'BULK_PURCHASE',
   'PAYSLIP',
   'SHIPPING',
+  // Ca thu ngân POS: nộp/rút tiền giữa ca và chênh lệch khi đóng ca đều là tiền mặt thật tại quầy.
+  'POS_SHIFT_CASH_IN',
+  'POS_SHIFT_CASH_OUT',
+  'POS_SHIFT_ADJUSTMENT',
 ] as const;
 
 export const NON_CASH_REFERENCE_TYPES = [
@@ -284,4 +288,20 @@ export function sanitizeCsvCell(value: unknown): string {
     return `"${safe.replace(/"/g, '""')}"`;
   }
   return safe;
+}
+
+/**
+ * Tính tổng số dư ban đầu (`initial_balance`) của các tài khoản quỹ đang hoạt động,
+ * dùng chung cho `FinanceService.getSummary()` và `CashFlowService` để khớp Sổ quỹ.
+ */
+export async function getActiveCashAccountsInitialBalance(
+  cashAccountsService?: {
+    findAll?: () => Promise<Array<{ initial_balance?: number | string | null }>>;
+  } | null,
+): Promise<number> {
+  if (!cashAccountsService || typeof cashAccountsService.findAll !== 'function') {
+    return 0;
+  }
+  const accounts = await cashAccountsService.findAll();
+  return accounts.reduce((sum, acc) => sum + Number(acc?.initial_balance || 0), 0);
 }

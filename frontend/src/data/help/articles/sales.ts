@@ -5,7 +5,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-001",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
@@ -62,7 +62,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-002",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"},{"module":"SALES","action":"update"}],
         audience: ["Nhân viên bán hàng"],
@@ -116,7 +116,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-003",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"}],
         audience: ["Nhân viên bán hàng"],
@@ -164,7 +164,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-004",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [],
         audience: ["Khách hàng có liên kết Portal"],
@@ -234,7 +234,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-009",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
@@ -294,7 +294,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-010",
         type: "reference",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"}],
         audience: ["Nhân viên bán hàng"],
@@ -366,7 +366,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-011",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"}],
         audience: ["Nhân viên bán hàng"],
@@ -418,7 +418,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-012",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"}],
         audience: ["Nhân viên bán hàng"],
@@ -460,7 +460,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-013",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"},{"module":"USERS","action":"view"}],
         audience: ["Nhân viên bán hàng"],
@@ -524,7 +524,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-015",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
@@ -580,7 +580,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-018",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.CORE],
         permissions: [{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
@@ -639,7 +639,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-019",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"update"}],
         audience: ["Nhân viên bán hàng"],
@@ -701,7 +701,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-020",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{"module":"SALES","action":"view"},{"module":"FINANCE","action":"view"},{"module":"FINANCE","action":"create"}],
         audience: ["Kế toán", "Người có FINANCE:view và FINANCE:create"],
@@ -760,7 +760,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-021",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
@@ -812,7 +812,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-022",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
@@ -896,7 +896,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-025",
         type: "howto",
-        status: "review",
+        status: "approved",
         packages: [PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"}],
         audience: ["Quản lý bán hàng"],
@@ -941,7 +941,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-026",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ["Người theo dõi kết quả bán hàng"],
@@ -981,7 +981,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
     {
         id: "SAL-027",
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.SALES],
         permissions: [{ module: 'SALES', action: 'view' }],
         audience: ["Nhân viên bán hàng theo dõi tiến độ"],
@@ -1104,7 +1104,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             "src/sales/sales.service.ts:3832",
             "src/sales/sales.service.ts:3845",
         ],
-        status: "review",
+        status: "approved",
         deepLink: { label: "Chiến lược Sales", path: "/sales/strategy" },
         related: ["SAL-010"],
         steps: [
