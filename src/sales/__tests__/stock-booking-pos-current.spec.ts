@@ -253,6 +253,7 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
 
       const systemService: any = {
         getValue: jest.fn(async (key: string) => {
+          if (key === 'POS_SHIFT_REQUIRED') return 'false';
           if (key === 'ALLOW_NEGATIVE_STOCK_POS') return opts.allowNegativeFlag;
           if (key === 'POS_MAX_DISCOUNT_RATE') return '10';
           return null;
