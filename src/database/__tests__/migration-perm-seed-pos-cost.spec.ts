@@ -23,14 +23,14 @@ describe('Migration 1795318800000 (SeedPosShiftCostFormulaPermissions)', () => {
 
     expect(posInsert.params).toEqual(['POS_SHIFT', ['Thu ngân', 'Quản lý bán hàng']]);
     expect(posInsert.sql).toContain('INSERT INTO "group_permissions"');
-    expect(posInsert.sql).toContain('SELECT $1, true, true, true, false, false, ug.id');
-    expect(posInsert.sql).toContain('ug.name = ANY($2)');
+    expect(posInsert.sql).toContain('SELECT $1::varchar, true, true, true, false, false, ug.id');
+    expect(posInsert.sql).toContain('ug.name = ANY($2::varchar[])');
     expect(posInsert.sql).toContain('NOT EXISTS');
     expect(posUpdate.sql).toContain('"can_view" = true, "can_create" = true, "can_update" = true');
     expect(posUpdate.sql).not.toContain('can_delete');
 
     expect(cfInsert.params).toEqual(['COST_FORMULA', ['Quản trị', 'Kế toán']]);
-    expect(cfInsert.sql).toContain('SELECT $1, true, false, true, false, false, ug.id');
+    expect(cfInsert.sql).toContain('SELECT $1::varchar, true, false, true, false, false, ug.id');
     expect(cfUpdate.sql).toContain('SET "can_view" = true, "can_update" = true FROM');
     expect(cfUpdate.sql).not.toContain('can_create');
   });

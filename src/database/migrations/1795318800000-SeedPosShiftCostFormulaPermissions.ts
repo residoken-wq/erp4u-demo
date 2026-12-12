@@ -42,12 +42,12 @@ export class SeedPosShiftCostFormulaPermissions1795318800000 implements Migratio
       // 1. Nhóm chưa có dòng quyền cho module -> thêm dòng mới
       await queryRunner.query(
         `INSERT INTO "group_permissions" ("module_code", "can_view", "can_create", "can_update", "can_delete", "view_cost_price", "group_id")
-         SELECT $1, ${has('can_view')}, ${has('can_create')}, ${has('can_update')}, false, false, ug.id
+         SELECT $1::varchar, ${has('can_view')}, ${has('can_create')}, ${has('can_update')}, false, false, ug.id
          FROM "user_groups" ug
-         WHERE ug.name = ANY($2)
+         WHERE ug.name = ANY($2::varchar[])
            AND NOT EXISTS (
              SELECT 1 FROM "group_permissions" p
-             WHERE p.group_id = ug.id AND p.module_code = $1
+             WHERE p.group_id = ug.id AND p.module_code = $1::varchar
            )`,
         [grant.module, grant.groups],
       );
@@ -57,7 +57,7 @@ export class SeedPosShiftCostFormulaPermissions1795318800000 implements Migratio
       await queryRunner.query(
         `UPDATE "group_permissions" p SET ${sets}
          FROM "user_groups" ug
-         WHERE p.group_id = ug.id AND p.module_code = $1 AND ug.name = ANY($2)`,
+         WHERE p.group_id = ug.id AND p.module_code = $1::varchar AND ug.name = ANY($2::varchar[])`,
         [grant.module, grant.groups],
       );
     }
@@ -74,7 +74,7 @@ export class SeedPosShiftCostFormulaPermissions1795318800000 implements Migratio
       await queryRunner.query(
         `UPDATE "group_permissions" p SET ${sets}
          FROM "user_groups" ug
-         WHERE p.group_id = ug.id AND p.module_code = $1 AND ug.name = ANY($2)`,
+         WHERE p.group_id = ug.id AND p.module_code = $1::varchar AND ug.name = ANY($2::varchar[])`,
         [grant.module, groups],
       );
     }
