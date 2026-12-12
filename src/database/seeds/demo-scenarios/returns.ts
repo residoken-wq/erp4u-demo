@@ -97,7 +97,7 @@ async function runPurchaseReturn(ctx: ReturnScenarioContext) {
   const request_key = `${marker}-RETURN`;
   const unitPrice = 15_000;
   const poRepo = manager.getRepository(PurchaseOrder);
-  let po = await poRepo.findOne({ where: { po_code }, relations: ['items'] });
+  let po = await poRepo.findOneBy({ po_code });
   let returned = await manager.getRepository(PurchaseReturn).findOneBy({ request_key });
   if ((po && po.note !== marker) || (returned && (returned.po_id !== po?.id || returned.note !== marker))) {
     throw new Error(`Chứng từ ${marker} đã được sử dụng.`);
@@ -118,7 +118,7 @@ async function runPurchaseReturn(ctx: ReturnScenarioContext) {
   }
   if (po.status === POStatus.CONFIRMED) await purchasing.transitionPO(po.id, POStatus.ORDERED);
 
-  const receiptId = await receivePurchase(ctx, po, `${marker}-PNK`, { material_id: material.id },
+  const receiptId = await receivePurchase(ctx, po.id, `${marker}-PNK`, { material_id: material.id },
     10, date, MATERIAL_WAREHOUSE);
   const receipt = await manager.getRepository(GoodsReceipt).findOneOrFail({
     where: { id: receiptId }, relations: ['items'],

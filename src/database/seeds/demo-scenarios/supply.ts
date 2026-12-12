@@ -45,9 +45,12 @@ async function ensureQc(ctx: SupplyScenarioContext, pfoId: number, stage: QcStag
   }, inspectorId);
 }
 
-export async function receivePurchase(ctx: SupplyScenarioContext, po: PurchaseOrder, note: string,
+export async function receivePurchase(ctx: SupplyScenarioContext, poId: number, note: string,
   productOrMaterial: { product_id: number } | { material_id: number }, quantity: number,
   date: string, warehouse: string) {
+  const po = await ctx.manager.getRepository(PurchaseOrder).findOneOrFail({
+    where: { id: poId }, relations: ['items'],
+  });
   const items = po.items.filter(item => 'product_id' in productOrMaterial
     ? item.product_id === productOrMaterial.product_id
     : item.material_id === productOrMaterial.material_id);
@@ -142,7 +145,7 @@ async function runManufacturing(ctx: SupplyScenarioContext, code: 'S03' | 'S04')
   } else {
     const poRepo = manager.getRepository(PurchaseOrder);
     const poKey = { pfo_id: pfo.id, supplier_id: supplier!.id, type: POType.OUTSOURCING };
-    const findPo = () => poRepo.findOne({ where: poKey, relations: ['items'] });
+    const findPo = () => poRepo.findOneBy(poKey);
     let po = await findPo();
     if (!po) {
       await sourcing.generatePos(pfo.id);
@@ -165,7 +168,7 @@ async function runManufacturing(ctx: SupplyScenarioContext, code: 'S03' | 'S04')
     }
     if (issue.status === GoodsIssueStatus.DRAFT) await inventory.confirmGoodsIssue(issue.id, WAREHOUSE_ACTOR);
     if (issue.status !== GoodsIssueStatus.DELIVERED) await inventory.markGoodsIssueDelivered(issue.id);
-    await receivePurchase(ctx, po, `${marker}-PNK`, { product_id: product!.id }, quantity, date, SEMI_FINISHED_WAREHOUSE);
+    await receivePurchase(ctx, po.id, `${marker}-PNK`, { product_id: product!.id }, quantity, date, SEMI_FINISHED_WAREHOUSE);
     await ensureQc(ctx, pfo.id, QcStage.FINAL_INCOMING, marker, salesActor.id, quantity);
   }
 
@@ -184,7 +187,7 @@ async function runMaterialPurchase(ctx: SupplyScenarioContext) {
   const poCode = `${marker}-PO`;
   const poRepo = manager.getRepository(PurchaseOrder);
   const paymentKey = { reference_type: 'PURCHASE', reference_code: poCode, description: `${marker} Phiếu chi Test` };
-  let po = await poRepo.findOne({ where: { po_code: poCode }, relations: ['items'] });
+  let po = await poRepo.findOneBy({ po_code: poCode });
   const payment = await manager.getRepository(Transaction).findOneBy(paymentKey);
   if ((po && po.note !== marker) || (payment && (!po || payment.status !== 'COMPLETED'))) {
     throw new Error(`Chứng từ ${marker} cần được kiểm tra trước khi chạy lại.`);
@@ -204,7 +207,7 @@ async function runMaterialPurchase(ctx: SupplyScenarioContext) {
   if (po.status === POStatus.CONFIRMED) await purchasing.transitionPO(po.id, POStatus.ORDERED);
 
   for (const [index, quantity] of [4, 6].entries()) {
-    await receivePurchase(ctx, po, `${marker}-PNK-${index + 1}`, { material_id: material.id },
+    await receivePurchase(ctx, po.id, `${marker}-PNK-${index + 1}`, { material_id: material.id },
       quantity, date, MATERIAL_WAREHOUSE);
   }
   const received = await poRepo.findOneByOrFail({ id: po.id });
