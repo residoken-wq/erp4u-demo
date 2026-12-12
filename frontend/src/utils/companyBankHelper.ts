@@ -1,3 +1,5 @@
+import { NAPAS_BANK_BIN, buildVietQRPayload } from './qr/vietqr.ts';
+import { qrSvgDataUrl } from './qr/qrEncoder.ts';
 const BANK_MAP = [
   { code: 'ACB', keywords: ['acb', 'á châu', 'a chau'] },
   { code: 'VCB', keywords: ['vietcombank', 'vcb', 'ngoại thương', 'ngoai thuong'] },
@@ -136,19 +138,33 @@ export function generateVietQRUrl(
   const bankCode = getVietQRBankCode(rawBankName);
   if (!bankCode) return null;
 
-  const template = options?.template || 'compact2';
-  const amount = roundVietQRAmount(options?.amount);
-  const addInfo = options?.orderCode ? encodeURIComponent(options.orderCode.trim()) : '';
-  const accountName = rawBankHolder ? encodeURIComponent(rawBankHolder.trim()) : '';
+  return buildVietQRImageSrc(bankCode, rawAccount, {
+    amount: options?.amount,
+    addInfo: options?.orderCode,
+  });
+}
 
-  let url = `https://img.vietqr.io/image/${bankCode}-${rawAccount}-${template}.jpg`;
-  const params: string[] = [];
-  if (amount > 0) params.push(`amount=${amount}`);
-  if (addInfo) params.push(`addInfo=${addInfo}`);
-  if (accountName) params.push(`accountName=${accountName}`);
-
-  if (params.length > 0) {
-    url += `?${params.join('&')}`;
+/**
+ * Ảnh QR VietQR sinh tại chỗ (data URL SVG) theo chuẩn NAPAS/EMVCo — không gọi dịch vụ ngoài.
+ * Trả null nếu không có BIN cho mã ngân hàng hoặc số tài khoản không hợp lệ.
+ */
+export function buildVietQRImageSrc(
+  bankCode: string | null | undefined,
+  accountNumber: string | null | undefined,
+  options?: { amount?: unknown; addInfo?: string | null },
+): string | null {
+  const bin = bankCode ? NAPAS_BANK_BIN[String(bankCode).toUpperCase()] : undefined;
+  const account = String(accountNumber || '').replace(/\s+/g, '');
+  if (!bin || !account) return null;
+  try {
+    const payload = buildVietQRPayload({
+      bankBin: bin,
+      accountNumber: account,
+      amount: roundVietQRAmount(options?.amount),
+      purpose: options?.addInfo ?? '',
+    });
+    return qrSvgDataUrl(payload);
+  } catch {
+    return null;
   }
-  return url;
 }

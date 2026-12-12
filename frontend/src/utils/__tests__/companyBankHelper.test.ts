@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../companyBankHelper.ts';
+import { buildVietQRImageSrc, getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../companyBankHelper.ts';
 
 describe('companyBankHelper - getCompanyBankInfo', () => {
   it('returns full bank info when config is properly set', () => {
@@ -64,10 +64,11 @@ describe('companyBankHelper - generateVietQRUrl', () => {
     });
 
     assert.ok(url);
-    assert.ok(url.startsWith('https://img.vietqr.io/image/ACB-987654321-compact2.jpg'));
-    assert.ok(url.includes('amount=1500000'));
-    assert.ok(url.includes('addInfo=SO-2611-0001'));
-    assert.ok(url.includes('accountName=' + encodeURIComponent('CONIX ERP4U J.S.C')));
+    // QR sinh tại chỗ (SVG data URL), không gọi img.vietqr.io
+    assert.ok(url.startsWith('data:image/svg+xml;charset=utf-8,'));
+    assert.ok(!url.includes('vietqr.io'));
+    const expected = buildVietQRImageSrc('ACB', '987654321', { amount: 1500000, addInfo: 'SO-2611-0001' });
+    assert.equal(url, expected);
   });
 
   it('returns null when bankAccount is missing or invalid', () => {
@@ -89,7 +90,14 @@ describe('companyBankHelper - generateVietQRUrl', () => {
       { amount: 100000.6, orderCode: 'SO-2612-0001' },
     );
     assert.ok(url);
-    assert.ok(url.includes('amount=100001'));
+    assert.equal(url, buildVietQRImageSrc('ACB', '987654321', { amount: 100001, addInfo: 'SO-2612-0001' }));
   });
 });
 
+describe('companyBankHelper - buildVietQRImageSrc', () => {
+  it('returns null for an unknown bank code or empty account', () => {
+    assert.equal(buildVietQRImageSrc('XYZ', '987654321'), null);
+    assert.equal(buildVietQRImageSrc('ACB', ''), null);
+    assert.equal(buildVietQRImageSrc(null, '987654321'), null);
+  });
+});
