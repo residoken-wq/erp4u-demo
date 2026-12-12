@@ -446,8 +446,10 @@ export const AI_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
+        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
         evidence: [
+            'frontend/src/components/copilot/CopilotPanel.tsx:263',
+            'frontend/src/components/copilot/voice/voiceStateMachine.ts:425',
             'frontend/src/utils/premiumGuards.ts:124',
             'frontend/src/App.tsx:700',
             'frontend/src/components/help/HelpAiAssistant.tsx:509',
@@ -464,7 +466,7 @@ export const AI_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): AI-013-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
                 title: "1. Bật micro trong Copilot",
-                description: "Mic của Trợ lý AI trong Trung tâm trợ giúp chỉ hiện khi gói AI đã bật và cấu hình giọng nói cho phép. Copilot cũng cần gói AI. Sau khi quản trị viên bật giọng nói, bấm “Nhập bằng giọng nói (Micro)”, đọc thông báo, đồng ý và cấp quyền micro. Ở chế độ Gemini, âm thanh được gửi để nhận dạng. Ở chế độ trình duyệt, trình duyệt xử lý yêu cầu nhận dạng.",
+                description: "Mic của Trợ lý AI trong Trung tâm trợ giúp chỉ hiện khi gói AI đã bật và cấu hình giọng nói cho phép. Copilot chỉ hiện khi gói AI được bật. Khi quản trị viên tắt giọng nói, nút micro trong Copilot bị ẩn. Khi đã bật giọng nói và nút hiển thị, bấm “Nhập bằng giọng nói (Micro)”, đọc thông báo, đồng ý và cấp quyền micro. Ở chế độ Gemini, âm thanh được gửi để nhận dạng. Ở chế độ trình duyệt, trình duyệt xử lý yêu cầu nhận dạng.",
             },
             // TODO(KH-014 screenshot): AI-013-step-02-vi.png — /, Người dùng ERP đã đăng nhập
             {
@@ -514,20 +516,25 @@ export const AI_ARTICLES: HelpTopic[] = [
     },
     {
         id: "AI-015",
-        title: "Nhận biết khi hết hạn mức AI",
+        title: "Nhận biết lỗi gói, cấu hình và hạn mức AI",
         category: 'ALL',
         categoryName: "AI",
         tags: ["AI"],
-        summary: "Nhận biết khi hết hạn mức AI. Cần gói AI trên Cloud. Quyền nghiệp vụ đến từ nhóm (SEC3). AI chỉ gợi ý, người dùng kiểm tra và xác nhận trước khi dùng kết quả hoặc lưu bản nháp. Copilot che thông tin liên hệ nhận diện được trong câu hỏi và ngữ cảnh trước khi gửi tới mô hình. Xem AI-018.",
+        summary: "Phân biệt lỗi gói, cấu hình và hạn mức khi dùng Copilot, bản nháp AI, quét chứng từ hoặc Gợi ý AI trong CRM. Cần gói AI trên Cloud. Quyền nghiệp vụ đến từ nhóm (SEC3). AI chỉ gợi ý, người dùng kiểm tra và xác nhận trước khi dùng kết quả hoặc lưu bản nháp. Copilot che thông tin liên hệ nhận diện được trong câu hỏi và ngữ cảnh trước khi gửi tới mô hình. Xem AI-018.",
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '08/12/2026',
         type: 'troubleshooting',
         status: 'approved',
         packages: [PackageKey.AI],
         permissions: [],
         audience: ["Người dùng ERP đã đăng nhập"],
-        verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
+        verifiedAt: { sha: '9cbee1c', date: '2026-12-08' },
         evidence: [
+            "frontend/src/utils/aiErrorMessages.ts:3",
+            "frontend/src/utils/aiErrorMessages.ts:17",
+            "frontend/src/components/copilot/draftApi.ts:52",
+            "frontend/src/components/documents/documentScanTransformers.ts:581",
+            "frontend/src/components/crm/LeadCarePanel.tsx:97",
             "frontend/src/components/copilot/CopilotPanel.tsx:548",
             "frontend/src/components/copilot/CopilotPanel.tsx:843",
             "frontend/src/components/copilot/copilotApi.ts:431",
@@ -539,12 +546,16 @@ export const AI_ARTICLES: HelpTopic[] = [
         steps: [
             // TODO(KH-014 screenshot): AI-015-step-01-vi.png — /, Người dùng ERP đã đăng nhập
             {
-                title: "1. Đọc lỗi hiển thị",
-                description: "Lỗi “Đã hết hạn mức AI của tháng” báo yêu cầu Copilot đã chạm hạn mức. Giọng nói có thông báo riêng “Đã hết hạn mức nhận dạng giọng nói của tháng”.",
+                title: "1. Kiểm tra gói",
+                description: "Thông báo “Tính năng yêu cầu gói <Tên gói>. Liên hệ quản trị viên để nâng cấp.” hiển thị tên gói cần dùng nếu hệ thống có tên gói. Khi thiếu tên gói, thông báo là “Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.” Nếu thấy “Gói tính năng AI chưa được kích hoạt trên hệ thống”, nhờ quản trị viên tenant kiểm tra kích hoạt gói AI.",
             },
             {
-                title: "2. Tiếp tục công việc trong ERP",
-                description: "Nếu chỉ hết hạn mức nhận dạng giọng nói, chuyển sang nhập chữ. Nếu Copilot hết hạn mức AI, thao tác trực tiếp ở phân hệ và ghi nhận lỗi để quản trị viên kiểm tra hạn mức.",
+                title: "2. Kiểm tra cấu hình",
+                description: "Gửi quản trị viên tenant thông báo “AI chưa được cấu hình, liên hệ quản trị viên” hoặc “Chưa cấu hình API key AI, liên hệ quản trị viên” để kiểm tra cấu hình AI hoặc bổ sung API key.",
+            },
+            {
+                title: "3. Kiểm tra hạn mức tháng",
+                description: "Nhờ quản trị viên tenant kiểm tra hạn mức tương ứng khi thấy “Đã hết hạn mức AI của tháng”, “Đã hết hạn mức đọc chứng từ (OCR) của gói AI trong tháng” hoặc “Đã hết hạn mức nhận dạng giọng nói của tháng”. Nếu chỉ hết hạn mức giọng nói, chuyển sang nhập chữ. Khi hết hạn mức AI hoặc OCR, có thể làm việc trực tiếp tại phân hệ hoặc nhập chứng từ thủ công.",
             },
         ],
     },

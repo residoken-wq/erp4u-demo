@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request } from 'express';
 import * as request from 'supertest';
@@ -23,7 +24,7 @@ import { installTenantConnectionHook } from '../../common/tenancy/tenant-connect
 import { DEFAULT_GROUP_TEMPLATES } from '../default-group-templates';
 import { SalesService } from '../../sales/sales.service';
 
-const TENANT_SCHEMA = 'tenant_enforce_flows';
+const TENANT_SCHEMA = 'tenant_enforce_flows_' + randomUUID().replace(/-/g, '').slice(0, 12);
 const TENANT_FLOWS: TenantContext = {
   tenantId: TENANT_SCHEMA,
   schema: TENANT_SCHEMA,
@@ -105,21 +106,74 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
       .set('Authorization', `Bearer ${signToken(user)}`);
   }
 
+  async function adminGet(path: string) {
+    const res = await authedRequest(USERS.ADMIN, 'get', path).expect(200);
+    return res.body;
+  }
+
+  function requireRows(rows: unknown): any[] {
+    expect(Array.isArray(rows)).toBe(true);
+    return rows as any[];
+  }
+
+  function requireId(value: unknown): number {
+    const id = Number(value);
+    expect(Number.isInteger(id) && id > 0).toBe(true);
+    return id;
+  }
+
+  async function paymentSnapshot(refCode: string, cashAccountId: number, date: string) {
+    const transactions = requireRows(await adminGet(`/api/finance/history/${refCode}`));
+    const ledger = await adminGet(
+      `/api/finance/cash-accounts/ledger?accountId=${cashAccountId}&month=${date.slice(0, 7)}`,
+    );
+    const account = requireRows(ledger.accounts).find(
+      (row) => Number(row.account_id) === cashAccountId,
+    );
+    expect(account).toBeDefined();
+    const balance = Number(account.closing_balance ?? NaN);
+    expect(Number.isFinite(balance)).toBe(true);
+    return { transactionCount: transactions.length, balance };
+  }
+
+  async function completionSnapshot(id: number) {
+    const preview = await adminGet(`/api/production/orders/${id}/completion-preview`);
+    expect(Number(preview.order?.id)).toBe(id);
+    return {
+      order: preview.order,
+      draftReceipts: requireRows(preview.draft_goods_receipts),
+      completedReceipts: requireRows(preview.existing_completed_receipts),
+      stockImports: requireRows(preview.existing_order_stock_imports),
+    };
+  }
+
+  async function expectConfirmedSalesOrder(id: number, confirmation: any) {
+    expect(confirmation.confirmed_at).toBeTruthy();
+    expect(Number(confirmation.confirmed_by_id)).toBe(USERS.SALES.id);
+    const order = await adminGet(`/api/sales/${id}`);
+    expect(order.status).toBe('SO_PENDING');
+    expect(order.confirmed_at).toBe(confirmation.confirmed_at);
+    expect(Number(order.confirmed_by_id)).toBe(USERS.SALES.id);
+  }
+
   async function getStockQuantity(
     warehouseCode: string,
     itemType: 'PRODUCT' | 'MATERIAL',
     itemId: number,
   ): Promise<number> {
-    const res = await authedRequest(USERS.WAREHOUSE, 'get', '/api/inventory/stocks');
-    expect(res.status).toBe(200);
-    const stocks = Array.isArray(res.body) ? res.body : [];
+    const stocks = requireRows(await adminGet('/api/inventory/stocks'));
     const match = stocks.find(
       (s: any) =>
         s.warehouse_code === warehouseCode &&
         s.item_type === itemType &&
         Number(s.item_id) === Number(itemId),
     );
-    return match ? Number(match.quantity) : 0;
+    if (!match) {
+      throw new Error(`Missing inventory stock row for ${warehouseCode}/${itemType}/${itemId}`);
+    }
+    const quantity = Number(match.quantity ?? NaN);
+    expect(Number.isFinite(quantity)).toBe(true);
+    return quantity;
   }
 
   async function getDefaultCashAccountId(): Promise<number> {
@@ -128,7 +182,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
     const list = Array.isArray(res.body) ? res.body : [];
     const preferred = list.find((a: any) => a.is_default) || list[0];
     expect(preferred).toBeDefined();
-    return Number(preferred.id);
+    return requireId(preferred.id);
   }
 
   beforeAll(async () => {
@@ -254,10 +308,13 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
     // Initial stock:
     // - KHO_TP has 50 units of Product 101 (so Sales Delivery can export 5 units)
     // - KHO_NPL has 30 units of Material 902 (so Production Goods Issue can export 10 units)
+    // - Material 901 and Product 102 start with stock rows for the receipt and completion checks.
     await adminDs.query(
       `INSERT INTO "${TENANT_SCHEMA}"."inventory_stocks" ("id", "item_type", "item_id", "warehouse_code", "quantity") VALUES
        (1, 'PRODUCT', 101, 'KHO_TP', 50),
-       (2, 'MATERIAL', 902, 'KHO_NPL', 30)
+       (2, 'MATERIAL', 902, 'KHO_NPL', 30),
+       (3, 'MATERIAL', 901, 'KHO_NPL', 10),
+       (4, 'PRODUCT', 102, 'KHO_TP', 10)
        ON CONFLICT DO NOTHING`,
     );
 
@@ -336,9 +393,8 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         email: 'khach01@example.com',
         address: '123 Đường Demo, Hà Nội',
       });
-      expect([200, 201]).toContain(custRes.status);
-      expect(custRes.body?.id).toBeDefined();
-      const customerId = Number(custRes.body.id);
+      expect(custRes.status).toBe(201);
+      const customerId = requireId(custRes.body.id);
 
       // 2. Kinh doanh tạo đơn bán
       const soRes = await authedRequest(USERS.SALES, 'post', '/api/sales').send({
@@ -355,10 +411,9 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
           },
         ],
       });
-      expect([200, 201]).toContain(soRes.status);
-      expect(soRes.body?.id).toBeDefined();
+      expect(soRes.status).toBe(201);
       expect(soRes.body?.status).toBe('SO_PENDING');
-      const orderId = Number(soRes.body.id);
+      const orderId = requireId(soRes.body.id);
       const orderCode = String(soRes.body.order_code);
       const totalAmount = Number(soRes.body.total_amount);
       expect(totalAmount).toBe(500000);
@@ -369,8 +424,8 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         'post',
         `/api/sales/${orderId}/confirm`,
       ).send({});
-      expect([200, 201]).toContain(confirmSoRes.status);
-      expect(confirmSoRes.body?.confirmed_at).toBeTruthy();
+      expect(confirmSoRes.status).toBe(201);
+      await expectConfirmedSalesOrder(orderId, confirmSoRes.body);
 
       // Vượt vai trò 1a: Kho sửa giá bán đơn hàng -> 403 & tổng tiền không đổi
       const khoEditPriceRes = await authedRequest(
@@ -382,16 +437,17 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
       });
       expect(khoEditPriceRes.status).toBe(403);
 
-      const orderAfterDeniedEdit = await authedRequest(
-        USERS.SALES,
-        'get',
-        `/api/sales/${orderId}`,
+      const orderAfterDeniedEdit = await adminGet(`/api/sales/${orderId}`);
+      expect(Number(orderAfterDeniedEdit.total_amount)).toBe(500000);
+      const editedLine = requireRows(orderAfterDeniedEdit.items).find(
+        (item) => item.sku === 'SKU-FLOW1-01',
       );
-      expect(orderAfterDeniedEdit.status).toBe(200);
-      expect(Number(orderAfterDeniedEdit.body.total_amount)).toBe(500000);
+      expect(Number(editedLine?.unit_price)).toBe(100000);
 
       // 4. Lập phiếu giao (tạm do Kinh doanh tạo vì route POST /api/sales/:id/delivery yêu cầu SALES:create; xem GAP Q1)
       // Đồng thời xác minh Kho gọi route này bị 403 và không tạo phiếu giao nào.
+      const deliveriesPath = `/api/sales/${orderId}/deliveries`;
+      const deliveryCount = requireRows(await adminGet(deliveriesPath)).length;
       const khoCreateDeliveryRes = await authedRequest(
         USERS.WAREHOUSE,
         'post',
@@ -403,6 +459,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         items: [{ sku: 'SKU-FLOW1-01', quantity: 5 }],
       });
       expect(khoCreateDeliveryRes.status).toBe(403);
+      expect(requireRows(await adminGet(deliveriesPath))).toHaveLength(deliveryCount);
 
       const createDeliveryRes = await authedRequest(
         USERS.SALES,
@@ -417,18 +474,22 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         contact_phone: '0900000001',
         items: [{ sku: 'SKU-FLOW1-01', quantity: 5 }],
       });
-      expect([200, 201]).toContain(createDeliveryRes.status);
-      expect(createDeliveryRes.body?.id).toBeDefined();
+      expect(createDeliveryRes.status).toBe(201);
       expect(createDeliveryRes.body?.status).toBe('PENDING_EXPORT');
-      const deliveryId = Number(createDeliveryRes.body.id);
+      const deliveryId = requireId(createDeliveryRes.body.id);
 
       // Vượt vai trò 1b: Kinh doanh tự xác nhận xuất kho phiếu giao -> 403 & tồn kho không đổi
+      const getDelivery = async () =>
+        requireRows(await adminGet(deliveriesPath)).find((row) => Number(row.id) === deliveryId);
+      const deliveryBeforeDeniedConfirm = await getDelivery();
+      expect(deliveryBeforeDeniedConfirm?.status).toBe('PENDING_EXPORT');
       const salesConfirmExportRes = await authedRequest(
         USERS.SALES,
         'post',
         `/api/inventory/deliveries/${deliveryId}/confirm`,
       ).send({ warehouse: 'KHO_TP' });
       expect(salesConfirmExportRes.status).toBe(403);
+      expect(await getDelivery()).toEqual(deliveryBeforeDeniedConfirm);
       expect(await getStockQuantity('KHO_TP', 'PRODUCT', 101)).toBe(stockBefore);
 
       // 5. Kho kiểm tra hàng chờ giao & xác nhận phiếu giao
@@ -448,11 +509,12 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         'post',
         `/api/inventory/deliveries/${deliveryId}/confirm`,
       ).send({ warehouse: 'KHO_TP' });
-      expect([200, 201]).toContain(confirmDeliveryRes.status);
+      expect(confirmDeliveryRes.status).toBe(201);
       expect(confirmDeliveryRes.body?.delivery?.status).toBe('SHIPPED');
       expect(await getStockQuantity('KHO_TP', 'PRODUCT', 101)).toBe(stockBefore - 5);
 
       // Vượt vai trò 1c: Kinh doanh tự ghi nhận thanh toán -> 403 & công nợ chưa giảm
+      const paymentBeforeDeniedSales = await paymentSnapshot(orderCode, cashAccountId, today);
       const salesPayRes = await authedRequest(USERS.SALES, 'post', '/api/finance/payment').send({
         refCode: orderCode,
         amount: 500000,
@@ -464,6 +526,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         note: 'Kinh doanh thu tiền trái quyền',
       });
       expect(salesPayRes.status).toBe(403);
+      expect(await paymentSnapshot(orderCode, cashAccountId, today)).toEqual(paymentBeforeDeniedSales);
 
       const summaryBeforePay = await authedRequest(
         USERS.ACCOUNTING,
@@ -489,7 +552,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         status: 'COMPLETED',
         note: 'Thu tiền đơn bán Flow 1',
       });
-      expect([200, 201]).toContain(payRes.status);
+      expect(payRes.status).toBe(201);
 
       // 7. Kiểm trạng thái cuối và công nợ
       const finalSummaryRes = await authedRequest(
@@ -539,16 +602,25 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
       const stockBefore = await getStockQuantity('KHO_NPL', 'MATERIAL', 901);
 
       // Vượt vai trò 2a: Kho tự tạo PO -> 403 & không tạo PO mới
+      const deniedPoCode = 'PO-FLOW2-DENIED';
+      const getSupplierPos = async () =>
+        requireRows(await adminGet('/api/purchasing')).filter(
+          (row) => Number(row.supplier_id) === 301 || row.po_code === deniedPoCode,
+        );
+      const supplierPoCount = (await getSupplierPos()).length;
       const khoCreatePoRes = await authedRequest(
         USERS.WAREHOUSE,
         'post',
         '/api/purchasing',
       ).send({
-        po_code: 'PO-FLOW2-DENIED',
+        po_code: deniedPoCode,
         supplier_id: 301,
         items: [{ material_id: 901, quantity: 10, unit_price: 50000 }],
       });
       expect(khoCreatePoRes.status).toBe(403);
+      const supplierPosAfterDenial = await getSupplierPos();
+      expect(supplierPosAfterDenial).toHaveLength(supplierPoCount);
+      expect(supplierPosAfterDenial.some((row) => row.po_code === deniedPoCode)).toBe(false);
 
       // 1. Mua hàng tạo PO & xác nhận PO
       const createPoRes = await authedRequest(
@@ -567,11 +639,10 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
           },
         ],
       });
-      expect([200, 201]).toContain(createPoRes.status);
-      expect(createPoRes.body?.id).toBeDefined();
+      expect(createPoRes.status).toBe(201);
       expect(Number(createPoRes.body?.total_amount)).toBe(1000000);
-      const poId = Number(createPoRes.body.id);
-      const poItemId = Number(createPoRes.body.items[0].id);
+      const poId = requireId(createPoRes.body.id);
+      const poItemId = requireId(createPoRes.body.items[0].id);
 
       const confirmPoRes = await authedRequest(
         USERS.PURCHASING,
@@ -598,17 +669,26 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
           },
         ],
       });
-      expect([200, 201]).toContain(draftReceiptRes.status);
-      expect(draftReceiptRes.body?.id).toBeDefined();
-      const receiptId = Number(draftReceiptRes.body.id);
+      expect(draftReceiptRes.status).toBe(201);
+      const receiptId = requireId(draftReceiptRes.body.id);
 
       // Vượt vai trò 2b: Mua hàng tự xác nhận nhập kho -> 403 & tồn kho chưa tăng
+      const getReceipt = async () =>
+        requireRows(await adminGet(`/api/inventory/goods-receipt/po/${poId}`)).find(
+          (row) => Number(row.id) === receiptId,
+        );
+      const receiptBeforeDeniedConfirm = await getReceipt();
+      const poBeforeDeniedConfirm = await adminGet(`/api/purchasing/${poId}`);
+      expect(receiptBeforeDeniedConfirm?.status).toBe('DRAFT');
+      expect(poBeforeDeniedConfirm.status).toBe('CONFIRMED');
       const purchasingConfirmReceiptRes = await authedRequest(
         USERS.PURCHASING,
         'post',
         `/api/inventory/goods-receipt/${receiptId}/confirm`,
       ).send({ actual_receive_date: today });
       expect(purchasingConfirmReceiptRes.status).toBe(403);
+      expect(await getReceipt()).toEqual(receiptBeforeDeniedConfirm);
+      expect((await adminGet(`/api/purchasing/${poId}`)).status).toBe(poBeforeDeniedConfirm.status);
       expect(await getStockQuantity('KHO_NPL', 'MATERIAL', 901)).toBe(stockBefore);
 
       // 3. Kho xác nhận nhập kho & kiểm tồn tăng
@@ -617,11 +697,12 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         'post',
         `/api/inventory/goods-receipt/${receiptId}/confirm`,
       ).send({ actual_receive_date: today });
-      expect([200, 201]).toContain(confirmReceiptRes.status);
+      expect(confirmReceiptRes.status).toBe(201);
       expect(confirmReceiptRes.body?.receipt?.status).toBe('COMPLETED');
       expect(await getStockQuantity('KHO_NPL', 'MATERIAL', 901)).toBe(stockBefore + 20);
 
       // Vượt vai trò 2c: Mua hàng tự ghi nhận thanh toán NCC -> 403 & paid_amount không đổi
+      const paymentBeforeDeniedPurchase = await paymentSnapshot('PO-FLOW2-01', cashAccountId, today);
       const purchasingPayPoRes = await authedRequest(
         USERS.PURCHASING,
         'post',
@@ -635,6 +716,9 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         note: 'Mua hàng trả tiền trái quyền',
       });
       expect(purchasingPayPoRes.status).toBe(403);
+      expect(await paymentSnapshot('PO-FLOW2-01', cashAccountId, today)).toEqual(
+        paymentBeforeDeniedPurchase,
+      );
 
       const poSummaryBeforePay = await authedRequest(
         USERS.ACCOUNTING,
@@ -658,7 +742,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         cash_account_id: cashAccountId,
         note: 'Thanh toán NCC Flow 2',
       });
-      expect([200, 201]).toContain(payPoRes.status);
+      expect(payPoRes.status).toBe(201);
 
       // 5. Kiểm tra công nợ & trạng thái PO cuối
       const poSummaryAfterPay = await authedRequest(
@@ -700,27 +784,36 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         phone: '0900000003',
         email: 'khach03@example.com',
       });
-      expect([200, 201]).toContain(custRes.status);
+      expect(custRes.status).toBe(201);
 
       const soRes = await authedRequest(USERS.SALES, 'post', '/api/sales').send({
         order_code: 'SO-FLOW3-01',
-        customer_id: Number(custRes.body.id),
+        customer_id: requireId(custRes.body.id),
         order_date: today,
         delivery_date: today,
         require_invoice: false,
         items: [{ sku: 'SKU-FLOW3-01', quantity: 5, unit_price: 200000 }],
       });
-      expect([200, 201]).toContain(soRes.status);
+      expect(soRes.status).toBe(201);
       const soCode = String(soRes.body.order_code);
+      const sourceOrderId = requireId(soRes.body.id);
 
       const confirmSoRes = await authedRequest(
         USERS.SALES,
         'post',
-        `/api/sales/${Number(soRes.body.id)}/confirm`,
+        `/api/sales/${sourceOrderId}/confirm`,
       ).send({});
-      expect([200, 201]).toContain(confirmSoRes.status);
+      expect(confirmSoRes.status).toBe(201);
+      await expectConfirmedSalesOrder(sourceOrderId, confirmSoRes.body);
 
       // Vượt vai trò 3a: Kho tạo kế hoạch SX (PFO) -> 403
+      const getSourcePfos = async () =>
+        requireRows(await adminGet('/api/planning')).filter(
+          (row) => Number(row.sales_order_id) === sourceOrderId || row.code === 'PFO-FLOW3-DENIED',
+        );
+      const sourcePfoCount = (await getSourcePfos()).length;
+      const sourceOrderPath = `/api/sales/${sourceOrderId}`;
+      const sourceStatus = (await adminGet(sourceOrderPath)).status;
       const khoGenPfoRes = await authedRequest(
         USERS.WAREHOUSE,
         'post',
@@ -730,6 +823,8 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         code: 'PFO-FLOW3-DENIED',
       });
       expect(khoGenPfoRes.status).toBe(403);
+      expect(await getSourcePfos()).toHaveLength(sourcePfoCount);
+      expect((await adminGet(sourceOrderPath)).status).toBe(sourceStatus);
 
       // 1. Sản xuất tạo PFO và Lệnh sản xuất từ đơn bán
       const genPfoRes = await authedRequest(
@@ -742,9 +837,8 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         start_date: today,
         end_date: today,
       });
-      expect([200, 201]).toContain(genPfoRes.status);
-      expect(genPfoRes.body?.id).toBeDefined();
-      const pfoId = Number(genPfoRes.body.id);
+      expect(genPfoRes.status).toBe(201);
+      const pfoId = requireId(genPfoRes.body.id);
 
       const createOrderRes = await authedRequest(
         USERS.PRODUCTION,
@@ -759,12 +853,16 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         start_date: today,
         due_date: today,
       });
-      expect([200, 201]).toContain(createOrderRes.status);
-      expect(createOrderRes.body?.id).toBeDefined();
+      expect(createOrderRes.status).toBe(201);
       expect(createOrderRes.body?.status).toBe('PLANNED');
-      const prodOrderId = Number(createOrderRes.body.id);
+      const prodOrderId = requireId(createOrderRes.body.id);
 
       // Vượt vai trò 3b: Sản xuất tự tạo phiếu xuất kho NPL -> 403 (chỉ có INVENTORY:view) & tồn NPL không đổi
+      const getPfoIssues = async () => {
+        const issues = await adminGet(`/api/planning/pfo/${pfoId}/pxks`);
+        return [...requireRows(issues.pxk_npl), ...requireRows(issues.pxk_gc)];
+      };
+      const issuesBeforeDenial = await getPfoIssues();
       const prodCreateGiRes = await authedRequest(
         USERS.PRODUCTION,
         'post',
@@ -777,6 +875,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         items: [{ material_id: 902, quantity: 10 }],
       });
       expect(prodCreateGiRes.status).toBe(403);
+      expect(await getPfoIssues()).toEqual(issuesBeforeDenial);
       expect(await getStockQuantity('KHO_NPL', 'MATERIAL', 902)).toBe(nplBefore);
 
       // 2. Kho tạo và xác nhận phiếu xuất NPL cho lệnh SX (2 * 5 = 10 đơn vị NVL 902)
@@ -793,16 +892,15 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         note: 'Xuất NPL cho LSX-FLOW3-01',
         items: [{ material_id: 902, quantity: 10 }],
       });
-      expect([200, 201]).toContain(createGiRes.status);
-      expect(createGiRes.body?.id).toBeDefined();
-      const giId = Number(createGiRes.body.id);
+      expect(createGiRes.status).toBe(201);
+      const giId = requireId(createGiRes.body.id);
 
       const confirmGiRes = await authedRequest(
         USERS.WAREHOUSE,
         'post',
         `/api/inventory/goods-issue/${giId}/confirm`,
       ).send({});
-      expect([200, 201]).toContain(confirmGiRes.status);
+      expect(confirmGiRes.status).toBe(201);
       expect(confirmGiRes.body?.status).toBe('CONFIRMED');
       expect(await getStockQuantity('KHO_NPL', 'MATERIAL', 902)).toBe(nplBefore - 10);
 
@@ -812,17 +910,20 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         'post',
         `/api/production/orders/${prodOrderId}/start`,
       ).send({});
-      expect([200, 201]).toContain(startRes.status);
+      expect(startRes.status).toBe(201);
       expect(startRes.body?.status).toBe('IN_PROGRESS');
       expect(await getStockQuantity('KHO_NPL', 'MATERIAL', 902)).toBe(nplBefore - 10);
 
       // Vượt vai trò 3c: Kho tự hoàn tất lệnh sản xuất -> 403 & tồn thành phẩm chưa tăng
+      const beforeDeniedCompletion = await completionSnapshot(prodOrderId);
+      expect(beforeDeniedCompletion.order.status).toBe('IN_PROGRESS');
       const khoCompleteRes = await authedRequest(
         USERS.WAREHOUSE,
         'post',
         `/api/production/orders/${prodOrderId}/complete`,
       ).send({ warehouse_code: 'KHO_TP', quantity: 5 });
       expect(khoCompleteRes.status).toBe(403);
+      expect(await completionSnapshot(prodOrderId)).toEqual(beforeDeniedCompletion);
       expect(await getStockQuantity('KHO_TP', 'PRODUCT', 102)).toBe(tpBefore);
 
       // 4. Sản xuất hoàn tất lệnh -> tồn thành phẩm tại KHO_TP tăng đúng 1 lần (+5)
@@ -835,11 +936,13 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         quantity: 5,
         note: 'Hoàn tất lệnh sản xuất Flow 3',
       });
-      expect([200, 201]).toContain(completeRes.status);
+      expect(completeRes.status).toBe(201);
       expect(completeRes.body?.status).toBe('COMPLETED');
       expect(await getStockQuantity('KHO_TP', 'PRODUCT', 102)).toBe(tpBefore + 5);
 
       // Gọi hoàn tất lần 2 -> phải bị từ chối (409) và tồn thành phẩm KHÔNG tăng thêm
+      const beforeDuplicateCompletion = await completionSnapshot(prodOrderId);
+      expect(beforeDuplicateCompletion.order.status).toBe('COMPLETED');
       const duplicateCompleteRes = await authedRequest(
         USERS.PRODUCTION,
         'post',
@@ -849,6 +952,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         quantity: 5,
       });
       expect(duplicateCompleteRes.status).toBe(409);
+      expect(await completionSnapshot(prodOrderId)).toEqual(beforeDuplicateCompletion);
       expect(await getStockQuantity('KHO_TP', 'PRODUCT', 102)).toBe(tpBefore + 5);
     });
   });

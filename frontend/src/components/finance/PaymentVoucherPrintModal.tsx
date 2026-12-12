@@ -3,6 +3,7 @@ import { Modal, Button, Space, Typography, Tag } from 'antd';
 import { PrinterOutlined, CloseOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { numberToWords } from '../../utils/numberToWords';
+import { paymentVoucherNumber } from '../../utils/paymentVoucherNumber';
 
 const { Text } = Typography;
 
@@ -23,8 +24,7 @@ export const PaymentVoucherPrintModal: React.FC<PaymentVoucherPrintModalProps> =
 
     const isExpense = transaction.type === 'EXPENSE';
     const title = isExpense ? 'PHIẾU CHI' : 'PHIẾU THU';
-    const codePrefix = isExpense ? 'PC' : 'PT';
-    const voucherNumber = `${codePrefix}-${String(transaction.id).padStart(6, '0')}`;
+    const voucherNumber = paymentVoucherNumber(transaction.id, transaction.type);
     const dateObj = dayjs(transaction.date || transaction.created_at);
 
     const amount = Number(transaction.amount) || 0;

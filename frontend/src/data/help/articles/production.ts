@@ -652,8 +652,10 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCTION', action: 'view' },
         ],
         audience: ["Nhân viên theo dõi sản xuất"],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/pages/ProductionDashboardPage.tsx:158',
+            'frontend/src/pages/ProductionDashboardPage.tsx:257',
             'frontend/src/App.tsx:638',
             'frontend/src/pages/ProductionDashboardPage.tsx:25',
             'frontend/src/pages/ProductionDashboardPage.tsx:88',
@@ -671,7 +673,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         tags: ["Sản xuất","Dashboard Sản xuất"],
         summary: "Xem số kế hoạch đang chạy, hoàn thành, quá hạn và kết quả QC tổng hợp.",
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: "Mở Dashboard Sản xuất", path: '/production-dashboard' },
         steps: [
             // TODO(KH-014 screenshot): PRD-030-step-01-vi.png — /production-dashboard, Nhân viên theo dõi sản xuất
@@ -681,6 +683,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Đối chiếu chất lượng và gia công",
+                warning: "Nếu tab “Gia công” hiện thông báo yêu cầu nâng cấp gói, danh sách phân bổ chưa tải được. Nếu chỉ số đơn mua hiện “—” kèm cảnh báo “Dữ liệu PO không khả dụng.”, dữ liệu PO chưa tải được do thiếu gói hoặc quyền, không phải số 0. Đọc lý do trong cảnh báo và nhờ quản trị viên tenant kiểm tra gói hoặc quyền xem của nhóm.",
                 description: "Mở “Chất lượng (QC)” để xem số phiếu và tỷ lệ đạt khi có dữ liệu. Mở “Gia công” để xem “SL giao” và “SL xong” theo phân bổ đang có. Tab “Đơn mua hàng / GC” cần thêm gói INVENTORY và quyền PURCHASE:view để tải đơn.",
             },
         ],
@@ -831,8 +834,11 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCTION', action: 'create' },
         ],
         audience: ['Nhân viên kế hoạch', 'Nhân viên sản xuất'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/pages/PlanningPage.tsx:378',
+            'frontend/src/utils/productionOrderHelpers.ts:11',
+            'frontend/src/utils/aiErrorMessages.ts:21',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:756',
             'src/production/production.service.ts:205',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:416',
@@ -859,7 +865,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         tags: ['Tạo lệnh sản xuất', 'ProductionOrder', 'WorkOrder', 'PFO'],
         summary: 'Tạo lệnh sản xuất trên màn hình kế hoạch, kiểm tra danh sách lệnh và xem tiến độ công đoạn của PFO.',
         estimatedReadTime: '3 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: 'Mở Lập Kế Hoạch SX', path: '/planning' },
         steps: [
             {
@@ -872,6 +878,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kiểm tra lệnh và công đoạn',
+                warning: 'Nếu tab “Lệnh sản xuất” hiện “Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.” hoặc thông báo có tên gói, danh sách lệnh chưa tải được. Nhờ quản trị viên tenant kiểm tra gói đang bật.',
                 description: 'Mở tab “Lệnh sản xuất” và xem chi tiết lệnh vừa tạo. ProductionOrder ID xác định lệnh sản xuất, WorkOrder ID xác định phiếu công việc. Các bước công đoạn lấy từ định tuyến của SKU. Nếu thấy “Không có routing”, kiểm tra định tuyến của SKU. Với lệnh ở trạng thái PLANNED, dùng “Bắt đầu” để chuyển sang thực hiện. Với quyền PRODUCTION:update, dùng “Bắt đầu công đoạn” hoặc “Hoàn thành” để cập nhật trạng thái công đoạn. Hai nút này chỉ cập nhật trạng thái, còn đối tác gia công được chọn ở biểu mẫu tạo lệnh.',
             },
             {

@@ -573,4 +573,49 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
             },
         ],
     },
+
+    {
+        id: 'ADM-027',
+        type: 'howto',
+        status: 'review',
+        title: 'Thiết lập công thức tính giá vốn kéo–thả',
+        category: 'ALL',
+        categoryName: 'Quản trị & Tích hợp',
+        tags: ['Công thức giá vốn', 'Giá vốn', 'Bình quân gia quyền', 'Cài đặt'],
+        summary: 'Lắp ghép công thức tính giá vốn theo ngữ cảnh nhập kho hoặc nhóm hàng, xem trước với dữ liệu mẫu và kích hoạt từ ngày hiệu lực.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '09/12/2026',
+        packages: [PackageKey.CORE, PackageKey.INVENTORY],
+        permissions: [
+            { module: 'SYSTEM', action: 'view' },
+            { module: 'COST_FORMULA', action: 'view' },
+            { module: 'COST_FORMULA', action: 'update' },
+        ],
+        audience: ['Quản trị viên', 'Kế toán kho'],
+        verifiedAt: { sha: 'b0e9c3a', date: '2026-12-09' },
+        evidence: [
+            'frontend/src/App.tsx:684',
+            'frontend/src/pages/SystemSettingsPage.tsx:275',
+            'frontend/src/components/settings/cost-formula/CostFormulaSettingsTab.tsx:1',
+            'src/inventory/cost-formula/cost-formulas.controller.ts:70',
+        ],
+        related: ['INV-001', 'INV-013'],
+        deepLink: { label: 'Mở Cài đặt hệ thống', path: '/system/settings' },
+        steps: [
+            {
+                title: 'Chọn ngữ cảnh và nhóm hàng',
+                description: 'Vào “Cài đặt hệ thống” → tab “Công thức giá vốn”. Chọn ngữ cảnh (Nhập kho NPL / Hàng hóa, Nhập kho gia công hoặc Nhập thành phẩm SX) và nhóm hàng áp dụng (hoặc để trống để áp dụng mặc định toàn hệ thống).',
+            },
+            {
+                title: 'Lắp ghép công thức và xem trước',
+                description: 'Chọn một mẫu dựng sẵn hoặc kéo–thả các chip biến, toán tử (+, -, ×, ÷), hàm (min, max, round, abs), hằng số và dấu ngoặc vào vùng lắp ghép. Nhập dữ liệu mẫu (mặc định NVL Demo 01) và bấm “Chạy xem trước” để kiểm tra kết quả và từng bước tính.',
+                tip: 'Hỗ trợ thao tác bàn phím: nhấn Space/Enter trên biểu tượng kéo để nhấc chip và phím mũi tên để di chuyển vị trí.',
+            },
+            {
+                title: 'Lưu nháp và kích hoạt áp dụng',
+                description: 'Bấm “Lưu công thức nháp” (hoặc “Lưu nháp” / “Tạo bản nháp mới”), sau đó bấm “Kích hoạt” và chọn thời điểm bắt đầu hiệu lực. Xem lại các phiên bản trước bằng nút “Lịch sử”.',
+                warning: 'Phiên bản công thức chỉ áp dụng cho chứng từ phát sinh từ ngày hiệu lực, không tính lại giá vốn các chứng từ quá khứ.',
+            },
+        ],
+    },
 ];

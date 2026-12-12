@@ -292,7 +292,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Ghi phần chênh lệch có căn cứ',
                 description: 'Chọn “Điều Chỉnh Kho”, điền kho, mã hàng và lượng điều chỉnh, rồi chọn “Xác nhận”. Làm mới và đối chiếu tồn sau điều chỉnh với dòng mới trong “Nhật Ký GD”.',
-                warning: 'Nếu hệ thống báo “Lỗi điều chỉnh kho”, kiểm tra lại mã hàng và kho trước khi gửi lại theo FAQ-016.',
+                warning: 'Số lượng điều chỉnh phải lớn hơn 0 và mặc định không được xuất âm kho (trừ khi bật tùy chọn tồn âm trong Cài đặt). Nếu hệ thống báo lỗi, kiểm tra lại mã hàng, kho và tồn hiện có trước khi gửi lại theo FAQ-016.',
             },
         ],
     },
@@ -657,8 +657,14 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             { module: 'MARKETING', action: 'view' },
         ],
         audience: ['Nhân viên kinh doanh', 'Nhân viên marketing', 'Quản lý bán hàng'],
-        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
+        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
         evidence: [
+            'frontend/src/App.tsx:326',
+            'frontend/src/pages/CustomersPage.tsx:415',
+            'frontend/src/pages/CrmPage.tsx:1029',
+            'frontend/src/pages/DashboardPage.tsx:388',
+            'frontend/src/components/crm/LeadCareModal.tsx:91',
+            'frontend/src/components/crm/LeadCarePanel.tsx:121',
             'frontend/src/utils/premiumGuards.ts:141',
             'frontend/src/pages/DashboardPage.tsx:471',
             'frontend/src/components/crm/LeadCarePanel.tsx:111',
@@ -688,7 +694,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): BP-010-step-02-vi.png — /customers, Nhân viên kinh doanh
             {
                 title: '2. Chăm sóc và cập nhật nhu cầu',
-                description: 'Mở chi tiết khách hàng trên /customers hoặc CRM (/sales), ghi nhận lịch sử trao đổi, nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001. Khi mở chăm sóc lead từ Tổng quan, nút “Gợi ý AI” cần gói AI. Rê chuột lên nút mờ để xem lý do.',
+                description: 'Mở hồ sơ trong “Danh sách Khách hàng” (/customers) để cập nhật nhu cầu sản phẩm và địa chỉ giao hàng theo COR-004 và SAL-001. Để ghi chú lead trong “Leads & Báo giá” (/sales), mở “Chăm sóc” rồi chọn “Lưu Ghi Chú”. Để dùng “Gợi ý AI”, mở tab “Chăm sóc Lead” trong hồ sơ khách hàng hoặc mở lead từ “Leads cần chăm sóc” ở Tổng quan. Nút cần gói AI. Rê chuột lên nút mờ để xem lý do.',
             },
             // TODO(KH-014 screenshot): BP-010-step-03-vi.png — /sales, Nhân viên kinh doanh
             {

@@ -132,7 +132,7 @@ const MaterialsPage: React.FC = () => {
       render: (_: any, record: any) => (
         <Space>
           {canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => { setEditingItem(record); form.setFieldsValue(record); setIsModalOpen(true); }} />}
-          {canDelete && <Popconfirm title="Xóa?" onConfirm={() => handleDelete(record.id)}>
+          {canDelete && <Popconfirm title={`Xóa vật tư ${record.code} — ${record.name}? Thao tác không thể hoàn tác.`} onConfirm={() => handleDelete(record.id)}>
             <Button icon={<DeleteOutlined />} size="small" danger />
           </Popconfirm>}
         </Space>

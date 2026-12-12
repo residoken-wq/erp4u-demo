@@ -557,8 +557,9 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }, { module: 'INVENTORY', action: 'create' }],
         audience: ['Nhân viên phụ trách nhà cung cấp'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/pages/SuppliersPage.tsx:265',
             'frontend/src/App.tsx:587',
             'frontend/src/pages/SuppliersPage.tsx:60',
             'frontend/src/pages/SuppliersPage.tsx:101',
@@ -575,7 +576,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         tags: ['Nhà cung cấp (NPL)', 'Mở biểu mẫu'],
         summary: 'Tạo nhà cung cấp nguyên phụ liệu.',
         estimatedReadTime: '3 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '08/12/2026',
         deepLink: { label: 'Nhà cung cấp (NPL)', path: '/suppliers' },
         steps: [
             // TODO(KH-014 screenshot): COR-015-step-01-vi.png — /suppliers, Nhân viên phụ trách nhà cung cấp
@@ -585,6 +586,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '2. Nhập thông tin và lưu',
+                warning: 'Ở cột “Đối trừ trả hàng”, “Chưa xác định trạng thái hoàn tiền” nghĩa là dữ liệu hoàn tiền chưa tải được do thiếu gói hoặc quyền. Rê chuột lên thông báo để xem lý do và nhờ quản trị viên tenant kiểm tra gói hoặc quyền xem của nhóm.',
                 description: 'Nhập “Mã NCC” NCC-TEST-01 và “Tên Nhà Cung Cấp” Công ty Test 01. Có thể điền “SĐT Liên hệ” 0900000001, “Email” test01@example.com và thông tin pháp nhân nếu cần. Bấm “Lưu Thông Tin” và kiểm tra dòng mới trong danh sách.',
                 tip: 'Trong “Lịch sử Giao Dịch”, người thiếu quyền xem Mua hàng có thể dùng “Tra cứu PO” theo mã đơn hoặc tên nhà cung cấp để xem mã và trạng thái. Lịch sử đơn mua kèm số tiền cần quyền xem Mua hàng.',
             },

@@ -390,14 +390,14 @@ const CrmPage: React.FC = () => {
         } catch (e: any) { Modal.error({ title: 'Lỗi', content: e.response?.data?.message }); }
     };
 
-    const handleDeleteQuote = (id: number) => {
+    const handleDeleteQuote = (id: number, orderCode: string) => {
         if (!canDelete) return;
         let cascade = false;
         Modal.confirm({
             title: 'Xác nhận Xóa Báo Giá',
             content: (
                 <div>
-                    <p style={{ marginBottom: 10 }}>Bạn có chắc chắn muốn xóa báo giá này không?</p>
+                    <p style={{ marginBottom: 10 }}>Xóa báo giá {orderCode}? Thao tác không thể hoàn tác.</p>
                     <Checkbox onChange={(e) => { cascade = e.target.checked; }}>
                         Xóa luôn các dữ liệu liên quan (Dự án, Task, Lịch sử...) nếu có
                     </Checkbox>
@@ -572,7 +572,7 @@ const CrmPage: React.FC = () => {
                     <Tooltip title="Sửa">{canUpdate && <Button icon={<EditOutlined />} size="small" onClick={() => openDetailModal(r, true)} />}</Tooltip>
                     <Tooltip title="Task"><Button size="small" icon={<BellOutlined />} onClick={() => handleCreateTask(r, 'SALES')} /></Tooltip>
                     {canCreate && <Popconfirm title="Xác nhận chốt đơn?" onConfirm={() => handleConvertQuote(r.id, true)}><Button type="primary" size="small" icon={<CheckOutlined />} /></Popconfirm>}
-                    {canDelete && <Tooltip title="Xóa"><Button icon={<DeleteOutlined />} size="small" danger onClick={() => handleDeleteQuote(r.id)} /></Tooltip>}
+                    {canDelete && <Tooltip title="Xóa"><Button icon={<DeleteOutlined />} size="small" danger onClick={() => handleDeleteQuote(r.id, r.order_code)} /></Tooltip>}
                 </Space>
             ) : <Tag color={r.status === 'CANCELLED' ? 'error' : 'default'}>{r.status === 'CANCELLED' ? 'Đã hủy' : 'Đã chốt'}</Tag>
         }
@@ -883,7 +883,7 @@ const CrmPage: React.FC = () => {
                                                             )}
                                                             {canDelete && (
                                                                 <Tooltip title="Xóa">
-                                                                    <Button icon={<DeleteOutlined />} size="small" danger onClick={() => handleDeleteQuote(r.id)} />
+                                                                    <Button icon={<DeleteOutlined />} size="small" danger onClick={() => handleDeleteQuote(r.id, r.order_code)} />
                                                                 </Tooltip>
                                                             )}
                                                         </div>

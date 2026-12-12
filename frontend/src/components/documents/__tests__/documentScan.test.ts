@@ -323,7 +323,7 @@ test('Document Scan Pure Transformers, Validation & Security Tests (Task P9e1 & 
     assert.strictEqual(mapScanErrorCode('INSUFFICIENT_OCR_QUOTA'), 'Đã hết hạn mức đọc chứng từ (OCR) của gói AI trong tháng');
     assert.strictEqual(mapScanErrorCode('RATE_LIMITED'), 'Vượt quá giới hạn 30 lần đọc/giờ. Vui lòng thử lại sau');
     assert.strictEqual(mapScanErrorCode('EXTRACTION_FAILED'), 'Không thể trích xuất dữ liệu từ chứng từ. Vui lòng kiểm tra lại chất lượng file');
-    assert.strictEqual(mapScanErrorCode('PACKAGE_NOT_ENABLED'), 'Gói tính năng AI chưa được kích hoạt');
+    assert.strictEqual(mapScanErrorCode('PACKAGE_NOT_ENABLED'), 'Gói tính năng AI chưa được kích hoạt trên hệ thống');
     assert.strictEqual(mapScanErrorCode('FORBIDDEN'), 'Bạn không có quyền thực hiện hành động này');
     assert.strictEqual(mapScanErrorCode('UNKNOWN_CODE', 'Lỗi mặc định'), 'Lỗi mặc định');
   });
