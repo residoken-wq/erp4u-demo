@@ -5,7 +5,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-001",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "ERP4U và gói tính năng",
         category: "ALL",
         categoryName: "Thuật ngữ",
@@ -38,7 +38,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-002",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Môi trường triển khai và gói thuê bao",
         category: "ALL",
         categoryName: "Thuật ngữ",
@@ -72,7 +72,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-003",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "RBAC và nhóm quyền",
         category: "ALL",
         categoryName: "Thuật ngữ",
@@ -104,7 +104,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-004",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Dữ liệu danh mục",
         category: "ALL",
         categoryName: "Thuật ngữ",
@@ -138,7 +138,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-005",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Lead và khách hàng",
         category: "SALES",
         categoryName: "Thuật ngữ",
@@ -171,7 +171,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-006",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Báo giá và đơn hàng bán (SO)",
         category: "SALES",
         categoryName: "Thuật ngữ",
@@ -182,14 +182,14 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES],
         permissions: [{ module: "SALES", action: "view" }],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '8e1f516', date: '2026-12-09' },
         evidence: [
             "frontend/src/App.tsx:605",
             "frontend/src/App.tsx:324",
             "frontend/src/App.tsx:325",
             "src/sales/sales.controller.ts:275",
             "src/sales/sales.controller.ts:292",
-            "src/sales/sales.service.ts:1324",
+            "src/sales/sales.service.ts:1460",
         ],
         related: ["SAL-002","SAL-006","FAQ-009","BP-001"],
         deepLink: { label: "Mở màn hình", path: "/orders" },
@@ -205,7 +205,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-007",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Đơn mua hàng (PO) và phiếu nhập kho (GRN)",
         category: "INVENTORY",
         categoryName: "Thuật ngữ",
@@ -239,7 +239,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-008",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Nguyên phụ liệu (NPL) và bán thành phẩm (BTP)",
         category: "INVENTORY",
         categoryName: "Thuật ngữ",
@@ -278,7 +278,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-009",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Định mức nguyên phụ liệu (BOM)",
         category: "ALL",
         categoryName: "Thuật ngữ",
@@ -311,7 +311,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-010",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Quy trình công đoạn và hoạch định nhu cầu vật tư (MRP)",
         category: "PRODUCTION",
         categoryName: "Thuật ngữ",
@@ -346,7 +346,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-011",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Giữ hàng (booking) và tồn khả dụng",
         category: "PRODUCTION",
         categoryName: "Thuật ngữ",
@@ -379,7 +379,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-012",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Phiếu kiểm tra chất lượng (QC)",
         category: "PRODUCTION",
         categoryName: "Thuật ngữ",
@@ -416,7 +416,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-013",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Công nợ phải thu (AR) và phải trả (AP)",
         category: "FINANCE",
         categoryName: "Thuật ngữ",
@@ -448,7 +448,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-014",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Lợi nhuận đơn bán và dòng tiền",
         category: "FINANCE",
         categoryName: "Thuật ngữ",
@@ -481,7 +481,7 @@ export const GLOSSARY_ARTICLES: HelpTopic[] = [
     {
         id: "GLO-015",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Lệnh sản xuất (PFO) và trạng thái chứng từ",
         category: "PRODUCTION",
         categoryName: "Thuật ngữ",
