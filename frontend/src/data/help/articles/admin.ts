@@ -5,7 +5,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-002",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Cấu hình banner, con dấu và màu mẫu in",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -48,7 +48,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-003",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Tạo mẫu hợp đồng dùng lại trên đơn bán",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -92,7 +92,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-004",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Tạo mẫu email gửi khách hàng",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -138,7 +138,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-005",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Cấu hình máy chủ SMTP",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -183,7 +183,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-012",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Kiểm tra quyền xem báo cáo thu chi",
         category: "FINANCE",
         categoryName: "Tài chính",
@@ -221,7 +221,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-014",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Đặt lại mật khẩu cho người dùng nội bộ",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -261,7 +261,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-020",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Lấy URL webhook Lalamove",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -301,7 +301,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-021",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Lưu cấu hình hóa đơn điện tử EasyInvoice",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -348,7 +348,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-022",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Cấu hình GHTK và Lalamove",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -405,7 +405,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-024",
         type: "howto",
-        status: "review",
+        status: "approved",
         title: "Kiểm tra kết nối đối tác vận chuyển",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -450,7 +450,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-018",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Tra cứu bộ lọc của API tích hợp",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -495,7 +495,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: "ADM-019",
         type: "reference",
-        status: "review",
+        status: "approved",
         title: "Phân biệt phân trang màn hình và lỗi truy cập API",
         category: "SALES",
         categoryName: "Bán hàng & CRM",
@@ -535,7 +535,7 @@ export const ADMIN_ARTICLES: HelpTopic[] = [
     {
         id: 'ADM-026',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         title: 'Khôi phục mẫu thông báo giao hàng',
         category: 'ALL',
         categoryName: 'Quản trị & Tích hợp',
