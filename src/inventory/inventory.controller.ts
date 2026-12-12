@@ -2,6 +2,7 @@ import { Controller, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, U
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
 import { CreateInventoryDto } from './create-inventory.dto';
+import { ConvertBtpDto, TransferInventoryDto } from './dto/transfer-inventory.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
@@ -47,11 +48,27 @@ export class InventoryController {
   @RequirePermission('INVENTORY', 'can_view')
   async getStocks() { return this.inventoryService.getAllStocks(); }
 
+  private parsePositiveQuantity(raw: unknown): number {
+    const qty = typeof raw === 'number' ? raw : Number(raw);
+    if (
+      raw === null ||
+      raw === undefined ||
+      typeof raw === 'boolean' ||
+      (typeof raw === 'string' && raw.trim() === '') ||
+      !Number.isFinite(qty) ||
+      qty <= 0
+    ) {
+      throw new BadRequestException('Số lượng phải lớn hơn 0');
+    }
+    return qty;
+  }
+
   @Perm('INVENTORY', 'create')
   @Post('adjust')
   @RequirePermission('INVENTORY', 'can_create')
   @UsePipes(new ValidationPipe())
   async adjust(@Body() dto: CreateInventoryDto, @Req() req: any) {
+    const qty = this.parsePositiveQuantity(dto?.quantity);
     if (this.warehousesService) {
       const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse);
       this.warehousesService.assertWarehouseAllowsItemType(wh, dto.itemType);
@@ -60,7 +77,7 @@ export class InventoryController {
       dto.type,
       dto.itemType,
       dto.itemId,
-      dto.quantity,
+      qty,
       dto.ref,
       dto.note,
       dto.warehouse,
@@ -81,22 +98,28 @@ export class InventoryController {
   // API Chuyển kho
   @Perm('INVENTORY', 'create')
   @Post('transfer')
-  async transfer(@Body() body: any, @Req() req: any) {
+  @UsePipes(new ValidationPipe())
+  async transfer(@Body() body: TransferInventoryDto, @Req() req: any) {
     if (body?.itemType !== 'PRODUCT' && body?.itemType !== 'MATERIAL') {
       throw new BadRequestException('itemType phải là PRODUCT hoặc MATERIAL');
     }
-    const quantity = Number(body?.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      throw new BadRequestException('Số lượng chuyển kho phải lớn hơn 0');
+    const qty = this.parsePositiveQuantity(body?.quantity);
+    const fromWh = typeof body?.fromWh === 'string' ? body.fromWh.trim() : '';
+    const toWh = typeof body?.toWh === 'string' ? body.toWh.trim() : '';
+    if (!fromWh || !toWh) {
+      throw new BadRequestException('Vui lòng chọn đủ 2 kho');
+    }
+    if (fromWh === toWh) {
+      throw new BadRequestException('Kho đi và kho đến phải khác nhau');
     }
     if (this.warehousesService) {
-      await this.warehousesService.assertActiveWarehouse(body.fromWh);
-      const toWh = await this.warehousesService.assertActiveWarehouse(body.toWh);
-      this.warehousesService.assertWarehouseAllowsItemType(toWh, body.itemType);
+      await this.warehousesService.assertActiveWarehouse(fromWh);
+      const toWhRecord = await this.warehousesService.assertActiveWarehouse(toWh);
+      this.warehousesService.assertWarehouseAllowsItemType(toWhRecord, body.itemType);
     }
     return this.inventoryService.transferStock(
-      body.itemType, body.itemId, quantity,
-      body.fromWh, body.toWh, body.note,
+      body.itemType, body.itemId, qty,
+      fromWh, toWh, body.note ?? '',
       req.user?.full_name || req.user?.username || 'System'
     );
   }
@@ -104,7 +127,8 @@ export class InventoryController {
   // API Chuyển đổi BTP
   @Perm('INVENTORY', 'create')
   @Post('convert-btp')
-  async convertBtp(@Body() body: { sourceSku: string, targetSku: string, quantity: number }, @Req() req: any) {
+  @UsePipes(new ValidationPipe())
+  async convertBtp(@Body() body: ConvertBtpDto, @Req() req: any) {
     return this.inventoryService.convertBtp(
       body.sourceSku, body.targetSku, body.quantity,
       req.user?.full_name || req.user?.username || 'System'

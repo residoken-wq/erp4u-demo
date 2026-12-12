@@ -80,6 +80,7 @@ const StocktakePage = React.lazy(() => import('./pages/inventory/StocktakePage')
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
 const DeliveriesManagementPage = React.lazy(() => import('./pages/DeliveriesManagementPage'));
 const FinancePage = React.lazy(() => import('./pages/FinancePage'));
+const PayrollPaymentsTab = React.lazy(() => import('./components/finance/PayrollPaymentsTab'));
 const TasksPage = React.lazy(() => import('./pages/TasksPage'));
 const PurchasingPage = React.lazy(() => import('./pages/PurchasingPage'));
 const SalesPage = React.lazy(() => import('./pages/SalesPage'));
@@ -116,6 +117,9 @@ const ChatbotInboxPage = React.lazy(() => import('./pages/chatbot/ChatbotInboxPa
 const ChatbotRequestsPage = React.lazy(() => import('./pages/chatbot/ChatbotRequestsPage'));
 const SubscriptionPage = React.lazy(() => import('./pages/SubscriptionPage'));
 const AlertsPage = React.lazy(() => import('./pages/AlertsPage'));
+
+// Chờ API: GET /reports/print-production chưa tồn tại ở core lẫn cloud
+export const PRINT_REPORT_ENABLED = false;
 
 
 function getItem(label: React.ReactNode, key: React.Key, icon?: React.ReactNode, children?: MenuItem[]): MenuItem {
@@ -220,6 +224,7 @@ const AppShell: React.FC<AppShellProps> = ({
         return hasPermission(currentUser, moduleCode, 'view');
     };
 
+    const canPayPayroll = hasPermission(currentUser, 'FINANCE', 'create') && isEnabled(PackageKey.HR);
     const canImport = allowedImportTypes(module => hasPermission(currentUser, module, 'create')).length > 0;
     const menuItems = useMemo(() => {
         const items: MenuItem[] = [];
@@ -353,13 +358,15 @@ const AppShell: React.FC<AppShellProps> = ({
             prodChildren.push(getItem(<Link to="/purchasing">Đơn Mua Hàng & GC</Link>, 'po_page'));
         }
         if (hasPerm('PRODUCT') || hasPerm('PRODUCTION')) {
-            prodChildren.push(
-                getItem(
-                    <Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>,
-                    'print-production',
-                    <PrinterOutlined />
-                )
-            );
+            if (PRINT_REPORT_ENABLED) {
+                prodChildren.push(
+                    getItem(
+                        <Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>,
+                        'print-production',
+                        <PrinterOutlined />
+                    )
+                );
+            }
             prodChildren.push(
                 getItem(
                     <Link to="/designs">Thiết kế In ấn & Thêu {!isDesignInstalled && cloudBadge}</Link>,
@@ -378,7 +385,7 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 7. Tài chính
-        if (hasPerm('FINANCE') && isRouteEnabled('/finance')) {
+        if ((hasPerm('FINANCE') || canPayPayroll) && isRouteEnabled('/finance')) {
             items.push(getItem(<Link to="/finance">Tài chính (Thu/Chi)</Link>, 'finance', <BankOutlined />));
         }
 
@@ -632,7 +639,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                                 {(hasPerm('PRODUCT') || hasPerm('PRODUCTION')) && (
                                                     <>
                                                         <Route path="/designs" element={renderRoute('/designs', <DesignManagementPage />)} />
-                                                        <Route path="/print-production" element={renderRoute('/print-production', <PrintReportDashboard />)} />
+                                                        {PRINT_REPORT_ENABLED && (
+                                                            <Route path="/print-production" element={renderRoute('/print-production', <PrintReportDashboard />)} />
+                                                        )}
                                                     </>
                                                 )}
 
@@ -646,8 +655,10 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     </>
                                                 )}
 
-                                                {hasPerm('FINANCE') && (
-                                                    <Route path="/finance" element={renderRoute('/finance', <FinancePage />)} />
+                                                {(hasPerm('FINANCE') || canPayPayroll) && (
+                                                    <Route path="/finance" element={renderRoute('/finance',
+                                                        hasPerm('FINANCE') ? <FinancePage /> : <PayrollPaymentsTab />,
+                                                    )} />
                                                 )}
 
                                                 <Route path="/workspace" element={renderRoute('/workspace', <WorkSpacePage />)} />

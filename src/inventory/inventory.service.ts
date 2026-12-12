@@ -379,6 +379,38 @@ export class InventoryService {
     return Math.round((Number(val || 0) + Number.EPSILON) * 100) / 100;
   }
 
+  private parsePositiveQuantity(value: unknown, fieldLabel = 'Số lượng'): number {
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === 'boolean' ||
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      throw new BadRequestException(`${fieldLabel} phải lớn hơn 0`);
+    }
+    const qty = Number(value);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new BadRequestException(`${fieldLabel} phải lớn hơn 0`);
+    }
+    return qty;
+  }
+
+  private parseNonNegativeQuantity(value: unknown): number {
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === 'boolean' ||
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      throw new BadRequestException('Số lượng không hợp lệ');
+    }
+    const qty = Number(value);
+    if (!Number.isFinite(qty) || qty < 0) {
+      throw new BadRequestException('Số lượng không được âm');
+    }
+    return qty;
+  }
+
   private exactOrderCodePattern(code: string | null | undefined): string | null {
     const trimmedCode = code?.trim();
     if (!trimmedCode) return null;
@@ -468,17 +500,13 @@ export class InventoryService {
   ) {
     warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
-    const numericQty = Number(quantity);
-    // Số âm làm EXPORT thành tăng tồn (và ngược lại) nên luôn chặn. Số 0 vẫn cho qua như cũ vì nhiều luồng
-    // nội bộ (nhập theo PO, xuất NVL, phiếu đầu kỳ) có thể có dòng 0; chỗ người dùng nhập đã chặn <= 0 riêng.
-    if (!Number.isFinite(numericQty) || numericQty < 0) {
-      throw new BadRequestException('Số lượng không được âm');
-    }
+    // Luồng nội bộ như nhập theo PO và tồn đầu kỳ có thể có dòng số lượng 0.
+    const numericQty = this.parseNonNegativeQuantity(quantity);
 
     // C5: Mọi ghi tồn đều đi trong transaction và khoá theo thứ tự chuẩn (Warehouse -> Master -> InventoryStock)
     if (!manager && typeof this.stockRepo?.manager?.transaction === 'function') {
       return this.stockRepo.manager.transaction((txManager) =>
-        this.adjustStock(type, itemType, itemId, quantity, refCode, note, warehouse, updated_by, txManager, options),
+        this.adjustStock(type, itemType, itemId, numericQty, refCode, note, warehouse, updated_by, txManager, options),
       );
     }
 
@@ -608,7 +636,7 @@ export class InventoryService {
 
   // --- CHUYỂN ĐỔI BTP (BTP REPURPOSING) ---
   async convertBtp(sourceSku: string, targetSku: string, quantity: number, updatedBy: string = 'System') {
-    if (quantity <= 0) throw new BadRequestException('Số lượng chuyển đổi phải lớn hơn 0');
+    const qty = this.parsePositiveQuantity(quantity, 'Số lượng chuyển đổi');
     if (sourceSku === targetSku) throw new BadRequestException('Mã nguồn và đích không được giống nhau');
 
     const runConvert = async (manager?: EntityManager) => {
@@ -648,7 +676,7 @@ export class InventoryService {
       const sourceStock = await stockRepo.findOne({
         where: { item_type: 'PRODUCT', item_id: sourceProduct.id, warehouse_code: warehouse },
       });
-      if (!sourceStock || Number(sourceStock.quantity) < quantity) {
+      if (!sourceStock || Number(sourceStock.quantity) < qty) {
         throw new BadRequestException(`Tồn kho BTP của ${sourceSku} không đủ (Hiện có: ${sourceStock?.quantity || 0})`);
       }
 
@@ -656,17 +684,17 @@ export class InventoryService {
 
       // 1. Xuất kho BTP nguồn
       await this.adjustStock(
-        'EXPORT', 'PRODUCT', sourceProduct.id, quantity, refCode,
-        `Chuyển đổi ${quantity} BTP sang mã ${targetSku}`, warehouse, updatedBy, manager
+        'EXPORT', 'PRODUCT', sourceProduct.id, qty, refCode,
+        `Chuyển đổi ${qty} BTP sang mã ${targetSku}`, warehouse, updatedBy, manager
       );
 
       // 2. Nhập kho BTP đích
       await this.adjustStock(
-        'IMPORT', 'PRODUCT', targetProduct.id, quantity, refCode,
-        `Nhận ${quantity} BTP chuyển đổi từ mã ${sourceSku}`, warehouse, updatedBy, manager
+        'IMPORT', 'PRODUCT', targetProduct.id, qty, refCode,
+        `Nhận ${qty} BTP chuyển đổi từ mã ${sourceSku}`, warehouse, updatedBy, manager
       );
 
-      return { success: true, message: `Đã chuyển đổi thành công ${quantity} BTP từ ${sourceSku} sang ${targetSku}` };
+      return { success: true, message: `Đã chuyển đổi thành công ${qty} BTP từ ${sourceSku} sang ${targetSku}` };
     };
 
     if (typeof this.stockRepo?.manager?.transaction === 'function') {
@@ -700,34 +728,33 @@ export class InventoryService {
     note: string,
     updated_by: string = 'System'
   ) {
-    if (!fromWh || !toWh) throw new BadRequestException('Vui lòng chọn đủ 2 kho');
-    if (fromWh === toWh) throw new BadRequestException('Kho đi và kho đến phải khác nhau');
-    const numericQty = Number(quantity);
-    if (!Number.isFinite(numericQty) || numericQty <= 0) {
-      throw new BadRequestException('Số lượng chuyển kho phải lớn hơn 0');
-    }
+    const normalizedFrom = typeof fromWh === 'string' ? fromWh.trim() : '';
+    const normalizedTo = typeof toWh === 'string' ? toWh.trim() : '';
+    if (!normalizedFrom || !normalizedTo) throw new BadRequestException('Vui lòng chọn đủ 2 kho');
+    if (normalizedFrom === normalizedTo) throw new BadRequestException('Kho đi và kho đến phải khác nhau');
+    const qty = this.parsePositiveQuantity(quantity, 'Số lượng chuyển kho');
 
     const runTransfer = async (manager?: EntityManager) => {
       if (manager) {
-        const sortedWhs = [fromWh.trim(), toWh.trim()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        const sortedWhs = [normalizedFrom, normalizedTo].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
         for (const whCode of sortedWhs) {
-          await this.assertWarehouseInTx(whCode, whCode === toWh.trim() ? itemType : undefined, manager);
+          await this.assertWarehouseInTx(whCode, whCode === normalizedTo ? itemType : undefined, manager);
         }
         await this.lockMastersInOrder([{ itemType, itemId }], manager);
         await lockStocksInOrder(
           [
-            { warehouseCode: fromWh, itemType, itemId },
-            { warehouseCode: toWh, itemType, itemId },
+            { warehouseCode: normalizedFrom, itemType, itemId },
+            { warehouseCode: normalizedTo, itemType, itemId },
           ],
           manager,
         );
       }
 
       // Xuất kho nguồn
-      await this.adjustStock('EXPORT', itemType, itemId, numericQty, `TRANSFER_OUT`, `Chuyển tới ${toWh}: ${note}`, fromWh, updated_by, manager);
+      await this.adjustStock('EXPORT', itemType, itemId, qty, `TRANSFER_OUT`, `Chuyển tới ${normalizedTo}: ${note || ''}`, normalizedFrom, updated_by, manager);
 
       // Nhập kho đích
-      await this.adjustStock('IMPORT', itemType, itemId, numericQty, `TRANSFER_IN`, `Nhận từ ${fromWh}: ${note}`, toWh, updated_by, manager);
+      await this.adjustStock('IMPORT', itemType, itemId, qty, `TRANSFER_IN`, `Nhận từ ${normalizedFrom}: ${note || ''}`, normalizedTo, updated_by, manager);
 
       return { message: 'Chuyển kho thành công' };
     };
@@ -901,6 +928,12 @@ export class InventoryService {
           })
         : [];
       itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items);
+    }
+
+    if (data.items && data.items.length > 0) {
+      for (const item of data.items) {
+        this.parsePositiveQuantity(item?.quantity, 'Số lượng nhập');
+      }
     }
 
     const headerOrderId = data.production_order_id ? Number(data.production_order_id) : null;
@@ -1166,7 +1199,7 @@ export class InventoryService {
         for (const inputItem of data.items) {
           const matchedItem = (receipt.items || []).find(i => i.id === inputItem.id);
           if (matchedItem) {
-            matchedItem.quantity = inputItem.quantity;
+            matchedItem.quantity = this.parsePositiveQuantity(inputItem.quantity, 'Số lượng nhập');
             await receiptItemRepo.save(matchedItem);
           }
         }
@@ -1864,6 +1897,12 @@ export class InventoryService {
   // ==========================================
 
   async createGoodsIssue(data: any) {
+    if (data.items && data.items.length > 0) {
+      for (const item of data.items) {
+        this.parsePositiveQuantity(item?.quantity, 'Số lượng xuất');
+      }
+    }
+
     const gi = this.goodsIssueRepo.create({
       code: data.code || `PXK-${dayjs().format('YYMMDD')}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`,
       type: data.type || 'OUTSOURCING',
@@ -2063,6 +2102,9 @@ export class InventoryService {
 
     // CHỈ CHO PHÉP sửa danh sách NPL nếu phiếu còn nháp
     if (data.items && gi.status === GoodsIssueStatus.DRAFT) {
+      for (const item of data.items) {
+        this.parsePositiveQuantity(item?.quantity, 'Số lượng xuất');
+      }
       // Xóa hết item cũ
       if (gi.items && gi.items.length > 0) {
         await giItemRepo.remove(gi.items);
