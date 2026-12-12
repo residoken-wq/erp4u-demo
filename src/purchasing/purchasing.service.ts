@@ -8,7 +8,7 @@ import { PurchaseOrderItem } from './entities/purchase-order-item.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
 import { GoodsIssue, GoodsIssueStatus } from '../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../inventory/entities/goods-issue-item.entity';
-import { InventoryService } from '../inventory/inventory.service';
+import { InventoryService, validatePoReceiptItems } from '../inventory/inventory.service';
 import type { PurchaseReceiptDraftInput } from '../inventory/inventory.service';
 import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { ProductsService } from '../products/products.service';
@@ -1078,53 +1078,72 @@ export class PurchasingService {
     }
 
     async createGoodsReceipt(poId: number, data: any) {
-        const po = await this.poRepo.findOne({ where: { id: poId }, relations: ['items'] });
-        if (!po) throw new NotFoundException('PO not found');
+        return this.poRepo.manager.transaction(async (manager) => {
+            const poRepo = manager.getRepository(PurchaseOrder);
+            const poItemRepo = manager.getRepository(PurchaseOrderItem);
+            const grRepo = manager.getRepository(GoodsReceipt);
 
-        if (!PurchasingService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
-            throw new BadRequestException(
-                `Không thể xác nhận nhập kho: PO đang ở trạng thái ${po.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`,
+            const po = await poRepo.findOne({
+                where: { id: poId },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!po) throw new NotFoundException('PO not found');
+
+            if (!PurchasingService.ALLOWED_RECEIPT_PO_STATUSES.includes(po.status)) {
+                throw new BadRequestException(
+                    `Không thể xác nhận nhập kho: PO đang ở trạng thái ${po.status} (chỉ cho phép khi PO ở trạng thái CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED)`,
+                );
+            }
+
+            const rawItems = Array.isArray(data?.items) ? data.items : [];
+            if (rawItems.length === 0) {
+                throw new BadRequestException('Danh sách hàng nhập kho không hợp lệ');
+            }
+
+            const poItems = po.items?.length
+                ? po.items
+                : typeof poItemRepo?.find === 'function'
+                    ? await poItemRepo.find({ where: { purchase_order: { id: poId } }, relations: ['material', 'product'] })
+                    : typeof poItemRepo?.findBy === 'function'
+                        ? await poItemRepo.findBy({ purchase_order: { id: poId } })
+                        : [];
+
+            const existingReceipts = typeof grRepo?.find === 'function'
+                ? await grRepo.find({
+                    where: { po_id: poId, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
+                    relations: ['items'],
+                })
+                : [];
+
+            const validatedItems = validatePoReceiptItems(po, poItems, existingReceipts, rawItems);
+            const receiptItems = validatedItems.map((item) => ({
+                ...(item.po_item_id !== undefined ? { po_item_id: item.po_item_id } : {}),
+                material_id: item.material_id ?? null,
+                product_id: item.product_id ?? null,
+                quantity: item.quantity,
+            }));
+
+            const draft = await this.inventoryService.createDraftReceipt({
+                po_id: po.id,
+                code: data.code,
+                items: receiptItems,
+                note: data.note || `Nhập từ PO ${po.po_code}`,
+            }, manager);
+
+            await this.inventoryService.confirmReceipt(
+                draft.id,
+                {
+                    actual_receive_date: data.date,
+                    shipping_fee: data.shipping_fee,
+                    delivery_note_url: data.delivery_note_url,
+                },
+                'KHO_NPL',
+                undefined,
+                manager,
             );
-        }
 
-        const rawItems = Array.isArray(data?.items) ? data.items : [];
-        const receiptItems = rawItems
-            .map((item: any) => {
-                const poItem = po.items?.find(pi => pi.id === item.po_item_id);
-                if (!poItem) return null;
-                const qty = Number(item.quantity);
-                if (!Number.isFinite(qty) || qty <= 0) return null;
-                return {
-                    po_item_id: poItem.id,
-                    material_id: poItem.material_id,
-                    product_id: poItem.product_id,
-                    quantity: qty,
-                };
-            })
-            .filter(Boolean);
-
-        if (receiptItems.length === 0) {
-            throw new BadRequestException('Danh sách hàng nhập kho không hợp lệ');
-        }
-
-        const draft = await this.inventoryService.createDraftReceipt({
-            po_id: po.id,
-            code: data.code,
-            items: receiptItems,
-            note: data.note || `Nhập từ PO ${po.po_code}`,
+            return poRepo.findOne({ where: { id: poId }, relations: ['items'] });
         });
-
-        await this.inventoryService.confirmReceipt(
-            draft.id,
-            {
-                actual_receive_date: data.date,
-                shipping_fee: data.shipping_fee,
-                delivery_note_url: data.delivery_note_url,
-            },
-            'KHO_NPL',
-        );
-
-        return this.poRepo.findOne({ where: { id: poId }, relations: ['items'] });
     }
 
     async getByUuid(uuid: string) {

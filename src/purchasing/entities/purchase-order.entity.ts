@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { PurchaseOrderItem } from './purchase-order-item.entity';
 import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
 import { Supplier } from '../../suppliers/supplier.entity';
@@ -21,6 +21,7 @@ export enum POType {
 }
 
 @Entity('purchase_orders')
+@Index('IDX_purchase_orders_pfo_id', ['pfo_id'])
 export class PurchaseOrder {
   @PrimaryGeneratedColumn()
   id: number;

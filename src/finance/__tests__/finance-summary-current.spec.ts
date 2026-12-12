@@ -1,6 +1,7 @@
 import { Between, In, Not } from 'typeorm';
 import { POStatus } from '../../purchasing/entities/purchase-order.entity';
 import { PaymentStatus, SalesOrderStatus } from '../../sales/sales-order.entity';
+import { monthBoundsVN } from '../../common/business-date';
 import { DashboardController } from '../../system/dashboard.controller';
 import { buildCashFlowSqlCondition, isCashFlowReferenceType } from '../cash-account.utils';
 import { CashFlowService } from '../cash-flow.service';
@@ -17,7 +18,7 @@ function aggregateQuery(raw: Record<string, string> = {}) {
 }
 
 describe('Dashboard monthly revenue', () => {
-  it('sums gross order amounts from the start of the month and excludes only cancelled orders', async () => {
+  it('sums gross order amounts from the start of the month and excludes quotations and cancelled orders', async () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 5, 15, 12));
     try {
       const revenueQuery = aggregateQuery({ total: '1200' });
@@ -30,10 +31,13 @@ describe('Dashboard monthly revenue', () => {
       expect((await controller.getStats()).sales.revenueMonth).toBe(1200);
       expect(revenueQuery.select.mock.calls).toEqual([['SUM(order.total_amount)', 'total']]);
       expect(revenueQuery.where.mock.calls).toEqual([
-        ['order.order_date >= :start', { start: new Date(2026, 5, 1) }],
+        ['order.order_date >= :start', { start: monthBoundsVN('2026-06').start }],
       ]);
       expect(revenueQuery.andWhere.mock.calls).toEqual([
-        ['order.status != :cancelled', { cancelled: SalesOrderStatus.CANCELLED }],
+        [
+          'order.status NOT IN (:...excludedStatuses)',
+          { excludedStatuses: [SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED] },
+        ],
       ]);
     } finally {
       jest.useRealTimers();
@@ -69,14 +73,14 @@ describe('Financial report profit', () => {
     ];
     const transRepo = { find: jest.fn().mockResolvedValue(rows) };
     const service = new FinanceService(transRepo as any, null, null, null, null, null, null);
-    const dateString = (date: Date) => date.toISOString().split('T')[0];
+    const { startDate, endDate } = monthBoundsVN('2026-06');
 
     const report = await service.getFinancialReport('2026-06');
 
     expect(transRepo.find.mock.calls).toEqual([[{
       where: {
         is_accounting: true,
-        date: Between(dateString(new Date(2026, 5, 1)), dateString(new Date(2026, 5, 30))),
+        date: Between(startDate, endDate),
       },
       order: { date: 'ASC' },
     }]]);
@@ -135,12 +139,15 @@ describe('Cash flow debt totals', () => {
 
   it.skip('BUG: payable total and supplier rows use the same PO eligibility and balances after returns', () => {});
 
-  it('sums stored gross SO balances, keeps negative results and filters payment and order statuses', async () => {
+  it('sums net SO balances after received/completed returns, clamps non-negative and filters payment and order statuses', async () => {
     const { service, receivablesQuery } = setup();
 
     expect((await service.getCashFlowSummary()).receivablesTotal).toBe(-100);
     expect(receivablesQuery.select.mock.calls).toEqual([
-      ['SUM(so.total_amount - COALESCE(so.paid_amount, 0))', 'receivablesTotal'],
+      [
+        "SUM(GREATEST(0, GREATEST(0, so.total_amount - COALESCE((SELECT SUM(sr.total_received_amount) FROM sales_returns sr WHERE sr.sales_order_id = so.id AND sr.status IN ('RECEIVED', 'COMPLETED')), 0)) - COALESCE(so.paid_amount, 0)))",
+        'receivablesTotal',
+      ],
     ]);
     expect(receivablesQuery.where.mock.calls).toEqual([
       ['so.payment_status IN (:...statuses)', { statuses: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID] }],
@@ -149,6 +156,4 @@ describe('Cash flow debt totals', () => {
       ['so.status NOT IN (:...cancelled)', { cancelled: [SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION] }],
     ]);
   });
-
-  it.skip('BUG: receivables use net SO amounts after returns and allocated payments', () => {});
 });

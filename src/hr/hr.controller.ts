@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Request, ParseIntPipe } from '@nestjs/common';
 import { HrService } from './hr.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { LeaveStatus } from './entities/leave-request.entity';
@@ -266,6 +266,27 @@ export class HrController {
     @Put('payslips/:id')
     updatePayslip(@Param('id') id: string, @Body() data: any) {
         return this.hrService.updatePayslip(+id, data);
+    }
+
+    @RequirePermission('HR', 'can_update')
+    @Perm('HR', 'update')
+    @Post('payslips/:id/approve')
+    approvePayslip(@Param('id', ParseIntPipe) id: number) {
+        return this.hrService.approvePayslip(id);
+    }
+
+    @RequirePermission('FINANCE', 'can_create')
+    @Perm('FINANCE', 'create')
+    @Get('payslips/approved')
+    findApprovedPayslips() {
+        return this.hrService.findApprovedPayslips();
+    }
+
+    @RequirePermission('FINANCE', 'can_create')
+    @Perm('FINANCE', 'create')
+    @Post('payslips/:id/pay')
+    payPayslip(@Param('id', ParseIntPipe) id: number, @Body() data: any) {
+        return this.hrService.payPayslip(id, data);
     }
 
     @RequirePermission('HR', 'can_delete')

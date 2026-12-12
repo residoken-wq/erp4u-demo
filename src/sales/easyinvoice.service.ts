@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { SystemService } from '../system/system.service';
 import { SalesOrder } from './sales-order.entity';
 import * as crypto from 'crypto';
 import { firstValueFrom } from 'rxjs';
-import { DemoModeService } from '../common/services/demo-mode.service';
+import { DemoModeService, isProductionWithoutDemo } from '../common/services/demo-mode.service';
 
 function readNumberInVietnamese(number: number): string {
     const digits = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
@@ -75,13 +75,21 @@ export class EasyInvoiceService {
 
     private async getConfig() {
         const config = await this.systemService.getEasyInvoiceConfig();
-        const url = config.EASYINVOICE_URL || 'http://api.softdreams.vn/'; // Default to test
-        const username = config.EASYINVOICE_USERNAME;
+        const rawUrl = (config.EASYINVOICE_URL || '').trim();
+        const username = (config.EASYINVOICE_USERNAME || '').trim();
         const password = config.EASYINVOICE_PASSWORD;
-        const taxCode = config.EASYINVOICE_TAX_CODE;
+        const taxCode = (config.EASYINVOICE_TAX_CODE || '').trim();
         const pattern = config.EASYINVOICE_PATTERN;
         const serial = config.EASYINVOICE_SERIAL;
 
+        if (isProductionWithoutDemo(this.demoModeService)) {
+            if (!rawUrl || !username || !password || !taxCode) {
+                throw new BadRequestException('Chưa cấu hình hoá đơn điện tử — liên hệ quản trị');
+            }
+            return { url: rawUrl, username, password, taxCode, pattern, serial };
+        }
+
+        const url = rawUrl || 'http://api.softdreams.vn/'; // Default to test (non-production only)
         if (!username || !password || !taxCode) {
             throw new Error('EasyInvoice configuration is missing. Please configure in settings.');
         }
@@ -100,7 +108,7 @@ export class EasyInvoiceService {
         return `${signature}:${nonce}:${timestamp}:${username}:${password}:${taxCode}`;
     }
 
-    private async requestApi(endpoint: string, data: any, method: 'post' | 'get' = 'post', responseType: any = 'json') {
+    private async requestApi(endpoint: string, data: any, method: 'post' | 'get' = 'post', responseType: any = 'json', timeout?: number) {
         const config = await this.getConfig();
         const baseUrl = config.url.endsWith('/') ? config.url : `${config.url}/`;
         const fullUrl = `${baseUrl}${endpoint}`;
@@ -117,7 +125,8 @@ export class EasyInvoiceService {
                         'Authentication': token,
                         'Content-Type': 'application/json'
                     },
-                    responseType: responseType
+                    responseType: responseType,
+                    timeout,
                 })
             );
             return { data: response.data, headers: response.headers };
@@ -303,8 +312,16 @@ export class EasyInvoiceService {
         };
     }
 
+    private demoInvoiceInfo(ikey: string) {
+        return { Ikey: ikey, InvoiceStatus: 0, demo: true };
+    }
+
     // 2. Tra cứu thông tin hóa đơn (Lấy LinkView, Status) (API V.25)
     async getInvoiceInfo(ikey: string) {
+        if (this.demoModeService.guard('EasyInvoice (lookup)', ikey)) {
+            return this.demoInvoiceInfo(ikey);
+        }
+
         const payload = {
             Ikeys: [ikey]
         };
@@ -325,6 +342,10 @@ export class EasyInvoiceService {
     // Tra cứu nhiều hóa đơn cùng lúc (API V.25)
     async getInvoicesInfo(ikeys: string[]): Promise<any[]> {
         if (!ikeys || ikeys.length === 0) return [];
+        if (this.demoModeService.guard('EasyInvoice (batch lookup)')) {
+            return ikeys.map(ikey => this.demoInvoiceInfo(ikey));
+        }
+
         const payload = {
             Ikeys: ikeys
         };
@@ -351,7 +372,7 @@ export class EasyInvoiceService {
             Serial: serial || config.serial || undefined,
         };
 
-        const result = await this.requestApi('api/business/removeUnsignedInvoice', payload);
+        const result = await this.requestApi('api/business/removeUnsignedInvoice', payload, 'post', 'json', 15_000);
         if (result.data.Status !== 2 && result.data.Status !== '2') {
             throw new Error(`Lỗi xóa HĐ nháp: ${result.data.Message}`);
         }
@@ -361,6 +382,10 @@ export class EasyInvoiceService {
 
     // 3. Tải Hóa đơn PDF / XML (API V.24)
     async downloadInvoicePdf(ikey: string): Promise<Buffer> {
+        if (this.demoModeService.guard('EasyInvoice (PDF)', ikey)) {
+            return this.buildDemoInvoicePdf();
+        }
+
         const payload = {
             Ikey: ikey,
             Option: 0
@@ -390,6 +415,29 @@ export class EasyInvoiceService {
         return Buffer.from(result.data); 
     }
     
+    private buildDemoInvoicePdf(): Buffer {
+        const content = 'BT /F1 18 Tf 72 760 Td (EasyInvoice DEMO) Tj ET';
+        const objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`,
+        ];
+
+        let pdf = '%PDF-1.4\n';
+        const offsets = objects.map((object, index) => {
+            const offset = Buffer.byteLength(pdf);
+            pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+            return offset;
+        });
+        const xrefOffset = Buffer.byteLength(pdf);
+        pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+        pdf += offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+        pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+        return Buffer.from(pdf);
+    }
+
     // 4. Gửi email (API V.28)
     async sendEmailNotice(ikey: string, email: string) {
         if (this.demoModeService.guard('EasyInvoice (email)', email)) {

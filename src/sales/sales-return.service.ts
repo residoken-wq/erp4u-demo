@@ -15,6 +15,7 @@ import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CreditTransactionType } from '../customers/customer-credit.entity';
 import { CustomersService } from '../customers/customers.service';
 import { FinanceService } from '../finance/finance.service';
+import { getOrderAllocatedAmount } from '../finance/order-payment';
 import {
   MasterLockTarget,
   StockLockTarget,
@@ -2274,6 +2275,7 @@ export class SalesReturnService {
     const txs = await this.financeService.getTransactionsByRefCodes(
       [orderCode],
       manager,
+      { includeOrderAllocations: true },
     );
     return (txs || []).filter(
       (t: any) =>
@@ -2375,6 +2377,7 @@ export class SalesReturnService {
         ? this.financeService.getTransactionsByRefCodes(
             [order.order_code],
             manager,
+            { includeOrderAllocations: true },
           )
         : Promise.resolve([]),
     ]);
@@ -2403,7 +2406,7 @@ export class SalesReturnService {
       .slice()
       .sort((a: any, b: any) => Number(a.id || 0) - Number(b.id || 0))
       .map((tx: any) => {
-        const txAmt = round2(Number(tx.amount || 0));
+        const txAmt = round2(getOrderAllocatedAmount(tx, order.order_code));
         const used = round2(settledByOriginalTx.get(tx.id) || 0);
         const rem = round2(Math.max(0, txAmt - used));
         return {
@@ -2415,7 +2418,8 @@ export class SalesReturnService {
           detected_method: extractTransactionPaymentMethod(tx),
           description: tx.description || '',
         };
-      });
+      })
+      .filter((r) => r.amount > 0);
 
     const grossPaid = round2(
       originalReceipts.reduce((sum, r) => sum + r.amount, 0),
@@ -2436,7 +2440,11 @@ export class SalesReturnService {
             t.status === 'COMPLETED' &&
             t.reference_type === 'SALES_REFUND',
         )
-        .reduce((sum: number, t: any) => sum + Number(t.amount || 0), 0),
+        .reduce(
+          (sum: number, t: any) =>
+            sum + getOrderAllocatedAmount(t, order.order_code),
+          0,
+        ),
     );
     const prevRefundedOrCredited = round2(
       prevReturnSettled + directRefundTxAmount,
@@ -3374,6 +3382,7 @@ export class SalesReturnService {
         ? this.financeService.getTransactionsByRefCodes(
             [order.order_code],
             manager,
+            { includeOrderAllocations: true },
           )
         : Promise.resolve([]),
     ]);
@@ -3399,7 +3408,11 @@ export class SalesReturnService {
     );
 
     const grossCollected = round2(
-      incomeTxs.reduce((sum: number, t: any) => sum + Number(t.amount || 0), 0),
+      incomeTxs.reduce(
+        (sum: number, t: any) =>
+          sum + getOrderAllocatedAmount(t, order.order_code),
+        0,
+      ),
     );
     const settledList = settlements.filter((s) => s.status === 'SETTLED');
     const refundedAmount = round2(
@@ -3420,7 +3433,11 @@ export class SalesReturnService {
             t.status === 'COMPLETED' &&
             t.reference_type === 'SALES_REFUND',
         )
-        .reduce((sum: number, t: any) => sum + Number(t.amount || 0), 0),
+        .reduce(
+          (sum: number, t: any) =>
+            sum + getOrderAllocatedAmount(t, order.order_code),
+          0,
+        ),
     );
     const totalReversedPayment = round2(
       refundedAmount + creditedAmount + directRefundTxAmount,

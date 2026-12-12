@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GroupPermission } from '../users/entities/group-permission.entity';
@@ -12,6 +12,7 @@ interface CacheEntry {
 
 @Injectable()
 export class PermissionCacheService {
+  private readonly logger = new Logger(PermissionCacheService.name);
   private cache = new Map<string, CacheEntry>();
   private readonly CACHE_TTL_MS = 60 * 1000;
 
@@ -42,9 +43,12 @@ export class PermissionCacheService {
         expiresAt: now + this.CACHE_TTL_MS,
       });
       return permissions;
-    } catch (e) {
-      console.error('[PermissionCacheService] Error fetching permissions:', e);
-      return cached?.permissions || [];
+    } catch {
+      this.logger.warn(`Could not fetch permissions for group ${groupId}`);
+      if (cached) {
+        throw new ServiceUnavailableException('Không thể xác minh quyền truy cập');
+      }
+      return [];
     }
   }
 

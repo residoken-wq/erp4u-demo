@@ -26,11 +26,16 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSuccess, setIsSuccess] = useState(false);
+    const [serverQuote, setServerQuote] = useState<{
+        order_code?: string;
+        unit_price?: number;
+        total_amount?: number;
+    } | null>(null);
 
-    // Tính toán giá chính xác dựa trên cấu hình và số lượng
+    // Tính toán giá tạm tính dựa trên cấu hình và số lượng
     const { exactPrice, totalModifier, selectedOptions } = useMemo(() => {
         let modifier = 0;
-        const options: Array<{ step_label: string; option_name: string; modifier: number }> = [];
+        const options: Array<{ step_id: string; option_id: string; step_label: string; option_name: string; modifier: number }> = [];
 
         for (const step of steps) {
             const optId = selections[step.id];
@@ -38,6 +43,8 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
             if (opt) {
                 modifier += opt.price_modifier;
                 options.push({
+                    step_id: step.id,
+                    option_id: opt.id,
                     step_label: step.label,
                     option_name: opt.name,
                     modifier: opt.price_modifier
@@ -71,6 +78,7 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
         e.preventDefault();
 
         setIsSubmitting(true);
+        setServerQuote(null);
         try {
             const res = await fetch(`${API_URL}/public/portal/custom-order/${slug}`, {
                 method: 'POST',
@@ -79,6 +87,8 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
                     'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
+                    category_id: category.id,
+                    subcategory_id: subcategory.id,
                     category: category.name,
                     subcategory: subcategory.name,
                     quantity,
@@ -89,6 +99,14 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
             });
 
             if (res.ok) {
+                const data = await res.json().catch(() => null);
+                if (data && typeof data === 'object') {
+                    setServerQuote({
+                        order_code: typeof data.order_code === 'string' ? data.order_code : undefined,
+                        unit_price: typeof data.unit_price === 'number' ? data.unit_price : undefined,
+                        total_amount: typeof data.total_amount === 'number' ? data.total_amount : undefined,
+                    });
+                }
                 setIsSuccess(true);
             } else {
                 const data = await res.json();
@@ -176,11 +194,35 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
                                 ✓
                             </div>
                             <h2 className="text-2xl font-bold text-gray-800 mb-2">Gửi Yêu Cầu Thành Công!</h2>
-                            <p className="text-gray-600 mb-8">
+                            <p className="text-gray-600 mb-6">
                                 Cảm ơn bạn đã quan tâm. Đội ngũ ERP4U sẽ liên hệ lại trong thời gian sớm nhất để tư vấn và gửi mẫu.
                             </p>
+                            {serverQuote && (serverQuote.order_code || serverQuote.unit_price !== undefined || serverQuote.total_amount !== undefined) && (
+                                <div className="w-full bg-gray-50 border border-gray-200 rounded-xl p-4 mb-6 text-left text-sm space-y-1.5">
+                                    {serverQuote.order_code && (
+                                        <div className="flex justify-between">
+                                            <span className="text-gray-500">Mã báo giá:</span>
+                                            <span className="font-semibold text-gray-800">{serverQuote.order_code}</span>
+                                        </div>
+                                    )}
+                                    {serverQuote.unit_price !== undefined && (
+                                        <div className="flex justify-between">
+                                            <span className="text-gray-500">Đơn giá xác nhận:</span>
+                                            <span className="font-semibold text-gray-800">{serverQuote.unit_price.toLocaleString('vi-VN')}đ/bộ</span>
+                                        </div>
+                                    )}
+                                    {serverQuote.total_amount !== undefined && (
+                                        <div className="flex justify-between pt-1.5 border-t border-gray-200">
+                                            <span className="font-bold text-gray-700">Tổng giá trị báo giá:</span>
+                                            <span className="font-bold text-primary">{serverQuote.total_amount.toLocaleString('vi-VN')}đ</span>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                             <button
                                 onClick={() => {
+                                    setIsSuccess(false);
+                                    setServerQuote(null);
                                     onClose();
                                     if (onSuccess) onSuccess();
                                 }}

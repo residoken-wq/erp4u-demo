@@ -307,26 +307,35 @@ describe('PlanningService unit tests (TEST-COV15)', () => {
     ]);
 
     const decStats = await service.getBookingStats('12', '2026');
+    expect(orderItemQb.andWhere).toHaveBeenCalledWith(
+      '(order.status IS NULL OR order.status != :cancelledStatus)',
+      { cancelledStatus: SalesOrderStatus.CANCELLED },
+    );
     expect(orderItemQb.andWhere).toHaveBeenCalledWith('order.delivery_date < :nextMonthDate', { nextMonthDate: '2027-01-01' });
-    expect(decStats['SP-1']).toEqual({ booking_stock: 4, approved_booking_stock: 6 });
+    expect(decStats['SP-1']).toEqual({ booking_stock: 10, approved_booking_stock: 6 });
 
     orderItemQb.getRawMany.mockResolvedValueOnce([]);
     await service.getBookingStats(undefined, '2026');
     expect(orderItemQb.andWhere).toHaveBeenCalledWith('order.delivery_date < :nextYearDate', { nextYearDate: '2027-01-01' });
 
-    // syncBookingStock
+    // syncBookingStock preserves invariant: booking_stock = TEMPORARY + CONFIRMED, approved_booking_stock = CONFIRMED
     orderItemQb.getRawMany.mockResolvedValueOnce([
       { sku: 'SP-1', status: BookingStatus.TEMPORARY, total_quantity: '5' },
+      { sku: 'SP-1', status: BookingStatus.CONFIRMED, total_quantity: '6' },
     ]);
-    productsService.findOneBySku.mockResolvedValueOnce({ sku: 'SP-1', product_type: 'STANDARD' });
-    productRepo.find.mockResolvedValueOnce([
-      { id: 1, sku: 'SP-1', booking_stock: 0, approved_booking_stock: 0 },
-      { id: 2, sku: 'SP-2', booking_stock: 0, approved_booking_stock: 0 },
-    ]);
+    productsService.findOneBySku
+      .mockResolvedValueOnce({ sku: 'SP-1', product_type: 'STANDARD' })
+      .mockResolvedValueOnce({ sku: 'SP-1', product_type: 'STANDARD' });
+    const sp1 = { id: 1, sku: 'SP-1', booking_stock: 5, approved_booking_stock: 6 };
+    const sp2 = { id: 2, sku: 'SP-2', booking_stock: 0, approved_booking_stock: 0 };
+    productRepo.find.mockResolvedValueOnce([sp1, sp2]);
     const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     planRepo.manager.query.mockRejectedValueOnce(new Error('raw query skip'));
     const syncRes = await service.syncBookingStock();
     expect(syncRes.updated).toBe(1);
+    expect(sp1.booking_stock).toBe(11);
+    expect(sp1.approved_booking_stock).toBe(6);
+    expect(productRepo.save).toHaveBeenCalledWith(expect.objectContaining({ sku: 'SP-1', booking_stock: 11, approved_booking_stock: 6 }));
     errSpy.mockRestore();
 
     // getAllBookings & getBookingsBySku

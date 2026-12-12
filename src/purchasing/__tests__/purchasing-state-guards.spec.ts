@@ -130,16 +130,25 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         items: [{ po_item_id: 20, quantity: 10 }],
       });
 
-      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith({
-        po_id: 2,
-        code: 'PNK-STD-2',
-        items: [{ po_item_id: 20, material_id: 7, product_id: null, quantity: 10 }],
-        note: 'Nhập chuẩn',
+      expect(mockPoRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 2 },
+        lock: { mode: 'pessimistic_write' },
       });
+      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith(
+        {
+          po_id: 2,
+          code: 'PNK-STD-2',
+          items: [{ po_item_id: 20, material_id: 7, product_id: null, quantity: 10 }],
+          note: 'Nhập chuẩn',
+        },
+        expect.anything(),
+      );
       expect(mockInventoryService.confirmReceipt).toHaveBeenCalledWith(
         900,
         { actual_receive_date: '2026-12-02', shipping_fee: undefined, delivery_note_url: undefined },
         'KHO_NPL',
+        undefined,
+        expect.anything(),
       );
       expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
       expect(result?.status).toBe(POStatus.DELIVERED);

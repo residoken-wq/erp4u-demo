@@ -280,12 +280,30 @@ export function summarizeCashFlowTotals<
 }
 
 export function sanitizeCsvCell(value: unknown): string {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
   const str = value == null ? '' : String(value);
-  // Prevent CSV formula injection (=, +, -, @, tab, CR)
   const needsPrefix = /^[=+\-@\t\r]/.test(str);
   const safe = needsPrefix ? `'${str}` : str;
   if (/[",\r\n]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
   }
   return safe;
+}
+
+/**
+ * Tính tổng số dư ban đầu (`initial_balance`) của các tài khoản quỹ đang hoạt động,
+ * dùng chung cho `FinanceService.getSummary()` và `CashFlowService` để khớp Sổ quỹ.
+ */
+export async function getActiveCashAccountsInitialBalance(
+  cashAccountsService?: {
+    findAll?: () => Promise<Array<{ initial_balance?: number | string | null }>>;
+  } | null,
+): Promise<number> {
+  if (!cashAccountsService || typeof cashAccountsService.findAll !== 'function') {
+    return 0;
+  }
+  const accounts = await cashAccountsService.findAll();
+  return accounts.reduce((sum, acc) => sum + Number(acc?.initial_balance || 0), 0);
 }

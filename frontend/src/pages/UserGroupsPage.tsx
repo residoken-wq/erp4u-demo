@@ -2,6 +2,8 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Checkbox, Row, Col, Divider, Tag, Space, Alert, Spin } from 'antd';
 import { PlusOutlined, EditOutlined, SafetyCertificateOutlined, ReloadOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import usePendingActions from '../hooks/usePendingActions';
+import { diffGroupPermissions, GroupPermissionDiffResult } from '../utils/groupPermissionDiff';
 
 interface CatalogModule {
     code: string;
@@ -18,7 +20,17 @@ const UserGroupsPage: React.FC = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingGroup, setEditingGroup] = useState<any>(null);
     const [permissions, setPermissions] = useState<any[]>([]);
+    const [pendingConfirm, setPendingConfirm] = useState<{
+        groupName: string;
+        isEdit: boolean;
+        payload: any;
+        diff: GroupPermissionDiffResult;
+        actionKey: string;
+    } | null>(null);
     const [form] = Form.useForm();
+    const { pending, start, finish } = usePendingActions<string>();
+    const saveActionKey = editingGroup ? `group-${editingGroup.id}` : 'group-create';
+    const isSaving = pending.has(saveActionKey) || Boolean(pendingConfirm && pending.has(pendingConfirm.actionKey));
 
     const fetchGroups = async () => {
         setLoading(true);
@@ -80,6 +92,7 @@ const UserGroupsPage: React.FC = () => {
 
     const openModal = (group?: any) => {
         setEditingGroup(group);
+        setPendingConfirm(null);
         form.resetFields();
 
         // Init Permissions Matrix dynamically from loaded catalog
@@ -100,33 +113,53 @@ const UserGroupsPage: React.FC = () => {
             message.error('Không thể tải catalog quyền, vui lòng thử lại');
             return;
         }
+        if (isSaving) return;
+
+        // Retain any existing group permissions whose module_code is not in the catalog (A2-d)
+        const existingGroupPerms = editingGroup?.permissions || [];
+        const uncataloguedPerms = existingGroupPerms.filter(
+            (p: any) => !catalogModules.some(mod => mod.code === p.module_code)
+        ).map(({ module_name, group, ...rest }: any) => rest);
+
+        const activePerms = permissions.map(({ module_name, group, ...rest }: any) => rest);
+        const mergedPermissions = [...activePerms, ...uncataloguedPerms];
+
+        const moduleLabels = Object.fromEntries(catalogModules.map(m => [m.code, m.name]));
+        const diff = diffGroupPermissions(existingGroupPerms, mergedPermissions, moduleLabels);
+        const groupName = editingGroup ? editingGroup.name : (values.name || '').trim();
+
+        setPendingConfirm({
+            groupName,
+            isEdit: Boolean(editingGroup),
+            payload: {
+                ...values,
+                permissions: mergedPermissions,
+            },
+            diff,
+            actionKey: saveActionKey,
+        });
+    };
+
+    const handleConfirmSave = async () => {
+        if (!pendingConfirm) return;
+        const { actionKey, isEdit, payload } = pendingConfirm;
+        if (!start(actionKey, 'save')) return;
 
         try {
-            // Retain any existing group permissions whose module_code is not in the catalog (A2-d)
-            const existingGroupPerms = editingGroup?.permissions || [];
-            const uncataloguedPerms = existingGroupPerms.filter(
-                (p: any) => !catalogModules.some(mod => mod.code === p.module_code)
-            ).map(({ module_name, group, ...rest }: any) => rest);
-
-            const activePerms = permissions.map(({ module_name, group, ...rest }: any) => rest);
-            const mergedPermissions = [...activePerms, ...uncataloguedPerms];
-
-            const payload = {
-                ...values,
-                permissions: mergedPermissions
-            };
-
-            if (editingGroup) {
+            if (isEdit && editingGroup) {
                 await api.post(`/users/groups/${editingGroup.id}/permissions`, { permissions: payload.permissions });
                 message.success('Cập nhật quyền thành công');
             } else {
                 await api.post('/users/groups', payload);
                 message.success('Tạo nhóm mới thành công');
             }
+            setPendingConfirm(null);
             setIsModalOpen(false);
             fetchGroups();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi lưu dữ liệu');
+        } finally {
+            finish(actionKey);
         }
     };
 
@@ -185,10 +218,14 @@ const UserGroupsPage: React.FC = () => {
             <Modal
                 title={editingGroup ? `Phân quyền: ${editingGroup.name}` : "Tạo Nhóm Mới"}
                 open={isModalOpen}
-                onCancel={() => setIsModalOpen(false)}
+                onCancel={() => { if (!isSaving) setIsModalOpen(false); }}
                 onOk={() => form.submit()}
                 width={850}
-                okButtonProps={{ disabled: isActionDisabled }}
+                confirmLoading={isSaving}
+                okButtonProps={{ disabled: isActionDisabled || isSaving }}
+                cancelButtonProps={{ disabled: isSaving }}
+                closable={!isSaving}
+                maskClosable={!isSaving}
             >
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     {!editingGroup && (
@@ -264,6 +301,66 @@ const UserGroupsPage: React.FC = () => {
                         </div>
                     )}
                 </Form>
+            </Modal>
+
+            <Modal
+                title={pendingConfirm?.isEdit ? 'Xác nhận thay đổi phân quyền' : 'Xác nhận tạo nhóm quyền mới'}
+                open={Boolean(pendingConfirm)}
+                onOk={handleConfirmSave}
+                onCancel={() => { if (!isSaving) setPendingConfirm(null); }}
+                okText="Xác nhận lưu"
+                cancelText="Quay lại"
+                confirmLoading={isSaving}
+                okButtonProps={{ disabled: isSaving }}
+                cancelButtonProps={{ disabled: isSaving }}
+                closable={!isSaving}
+                maskClosable={!isSaving}
+                width={640}
+            >
+                {pendingConfirm && (
+                    <div>
+                        <div style={{ marginBottom: 12 }}>
+                            Nhóm quyền: <b>{pendingConfirm.groupName}</b>
+                        </div>
+                        {!pendingConfirm.diff.hasChanges ? (
+                            <Alert
+                                type="info"
+                                showIcon
+                                message="Không có thay đổi quyền nào so với hiện tại."
+                            />
+                        ) : (
+                            <div>
+                                <div style={{ marginBottom: 10, color: '#555' }}>
+                                    Tóm tắt thay đổi:{' '}
+                                    <Tag color="green">+{pendingConfirm.diff.added.length} thêm</Tag>
+                                    <Tag color="red">-{pendingConfirm.diff.removed.length} bỏ</Tag>
+                                </div>
+                                <div style={{ maxHeight: 340, overflowY: 'auto', background: '#fafafa', padding: 10, borderRadius: 6, border: '1px solid #f0f0f0' }}>
+                                    {pendingConfirm.diff.byModule.map((mod) => (
+                                        <div key={mod.module_code} style={{ padding: '6px 0', borderBottom: '1px dashed #e8e8e8' }}>
+                                            <div style={{ marginBottom: 4 }}>
+                                                <b>{mod.module_name}</b>{' '}
+                                                <span style={{ color: '#888', fontSize: 12 }}>({mod.module_code})</span>
+                                            </div>
+                                            <Space size={[4, 4]} wrap>
+                                                {mod.added.map((a) => (
+                                                    <Tag key={`add-${mod.module_code}-${a.action}`} color="green">
+                                                        + {a.label}
+                                                    </Tag>
+                                                ))}
+                                                {mod.removed.map((r) => (
+                                                    <Tag key={`rem-${mod.module_code}-${r.action}`} color="red">
+                                                        - {r.label}
+                                                    </Tag>
+                                                ))}
+                                            </Space>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
             </Modal>
         </Card>
     );

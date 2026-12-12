@@ -1,5 +1,5 @@
 import { resolveContainedFile } from '../common/storage/resolve-contained-file';
-import { Injectable, BadRequestException, Inject } from '@nestjs/common';
+import { Injectable, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Readable } from 'stream';
@@ -8,7 +8,7 @@ import { MaterialsService } from '../materials/materials.service';
 import { ProductsService } from '../products/products.service';
 import { SalesService } from '../sales/sales.service';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { BOM } from '../bom/bom.entity';
@@ -20,6 +20,8 @@ import { SystemConfig } from '../system/system-config.entity';
 import { FILE_STORAGE, FileStorage } from '../common/storage/file-storage.interface';
 import { DEFAULT_TENANT_CONTEXT, TenantContext } from '../common/tenancy/tenant-context';
 import { resolveCoreAsset } from '../common/utils/asset-path.util';
+import { InventoryService } from '../inventory/inventory.service';
+import { WarehousesService } from '../inventory/warehouses.service';
 
 async function streamToBuffer(stream: Readable): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -53,6 +55,8 @@ export class UploadService {
     @InjectRepository(Supplier) private supplierRepo: Repository<Supplier>,
     @InjectRepository(SystemConfig) private configRepo: Repository<SystemConfig>,
     @Inject(FILE_STORAGE) private readonly fileStorage: FileStorage,
+    @Optional() @Inject(forwardRef(() => InventoryService)) private readonly inventoryService?: InventoryService,
+    @Optional() @Inject(forwardRef(() => WarehousesService)) private readonly warehousesService?: WarehousesService,
   ) { }
 
   private removeDiacritics(str: string): string {
@@ -611,11 +615,129 @@ export class UploadService {
     return rows;
   }
 
+  private round2(value: number): number {
+    return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+  }
+
+  private extractOptionalStockQty(row: Record<string, any>): number | null {
+    const rawQty = row['quantityinstock'] ?? row['qty'] ?? row['ton'] ?? row['tonkho'] ?? row['soluong'];
+    if (rawQty === undefined || rawQty === null || String(rawQty).trim() === '') {
+      return null;
+    }
+    return this.parseNumber(rawQty, 0);
+  }
+
+  private async runRowTransaction<T>(
+    repo: Repository<any>,
+    work: (manager?: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    if (typeof repo?.manager?.transaction === 'function') {
+      return repo.manager.transaction((manager) => work(manager));
+    }
+    return work(undefined);
+  }
+
+  private async resolveDefaultWarehouseCode(
+    itemType: 'PRODUCT' | 'MATERIAL',
+    productType?: string,
+    manager?: EntityManager,
+  ): Promise<string | null> {
+    if (!this.inventoryService || !this.warehousesService) return null;
+
+    if (typeof this.warehousesService.resolveDefaultWarehouseCode === 'function') {
+      return this.warehousesService.resolveDefaultWarehouseCode(itemType, productType, manager);
+    }
+
+    const isSemiFinished =
+      itemType === 'PRODUCT' && String(productType || '').trim().toUpperCase() === 'SEMI_FINISHED';
+    const preferredCode =
+      itemType === 'MATERIAL' ? 'KHO_NPL' : isSemiFinished ? 'KHO_BTP' : 'KHO_TP';
+    const preferredType =
+      itemType === 'MATERIAL' ? 'RAW_MATERIAL' : isSemiFinished ? 'SEMI_FINISHED' : 'FINISHED_GOODS';
+
+    const isUsable = (wh: { code?: string; type?: string; is_active?: boolean; allowed_types?: string[] } | null | undefined) => {
+      if (!wh || !wh.is_active || !wh.code) return false;
+      const allowed =
+        Array.isArray(wh.allowed_types) && wh.allowed_types.length > 0
+          ? wh.allowed_types
+          : ['PRODUCT', 'MATERIAL'];
+      return allowed.includes(itemType);
+    };
+
+    if (typeof this.warehousesService.findByCode === 'function') {
+      const preferred = await this.warehousesService.findByCode(preferredCode, manager, Boolean(manager));
+      if (isUsable(preferred)) return preferred!.code;
+
+      if (typeof this.warehousesService.list === 'function') {
+        const activeList = await this.warehousesService.list({ activeOnly: true, includeSample: false });
+        const byType = activeList.find((w) => w.type === preferredType && isUsable(w));
+        if (byType) return byType.code;
+      }
+    }
+
+    return null;
+  }
+
+  private warnIfExistingStockDiffers(params: {
+    rowIdx: number;
+    code: string;
+    parsedQtyInStock: number | null;
+    existingQtyInStock: unknown;
+    warnings: Array<{ row: number; code: string; warning: string }>;
+  }): void {
+    const { rowIdx, code, parsedQtyInStock, existingQtyInStock, warnings } = params;
+    if (parsedQtyInStock === null) return;
+    if (this.round2(parsedQtyInStock) !== this.round2(Number(existingQtyInStock ?? 0))) {
+      warnings.push({
+        row: rowIdx,
+        code,
+        warning: `Bỏ qua tồn kho của mã ${code} — dùng phiếu kiểm kê/điều chỉnh để đổi tồn`,
+      });
+    }
+  }
+
+  private async applyNewItemOpeningStock(params: {
+    itemType: 'PRODUCT' | 'MATERIAL';
+    itemId: number;
+    itemCode: string;
+    qtyInStock: number | null;
+    defaultWarehouse: string | null;
+    rowIdx: number;
+    warnings: Array<{ row: number; code: string; warning: string }>;
+    manager?: EntityManager;
+  }): Promise<void> {
+    const { itemType, itemId, itemCode, qtyInStock, defaultWarehouse, rowIdx, warnings, manager } = params;
+    if (qtyInStock === null || qtyInStock <= 0) return;
+
+    if (!defaultWarehouse || !this.inventoryService) {
+      warnings.push({
+        row: rowIdx,
+        code: itemCode,
+        warning: `Không xác định được kho mặc định cho mã ${itemCode} — đã tạo với tồn 0, vui lòng nhập tồn đầu kỳ qua phiếu kho`,
+      });
+      return;
+    }
+
+    const itemLabel = itemType === 'MATERIAL' ? 'nguyên liệu' : 'sản phẩm';
+    await this.inventoryService.adjustStock(
+      'OPENING',
+      itemType,
+      itemId,
+      qtyInStock,
+      `IMPORT-EXCEL-${itemCode}`,
+      `Tồn đầu kỳ khi import Excel ${itemLabel}`,
+      defaultWarehouse,
+      'Import Excel',
+      manager,
+    );
+  }
+
   // 1. IMPORT NGUYEN LIEU
   async importMaterials(buffer: Buffer, canWriteCost = true) {
     const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
+    const warnings: { row: number; code: string; warning: string }[] = [];
     let rowIdx = 1;
 
     for (const rawRow of data) {
@@ -630,18 +752,18 @@ export class UploadService {
         const conversionFactor = this.parseNumber(row['conversionfactor'] || row['conversion_factor'] || row['heso'] || row['hesoquydoi'] || row['quydoi'], 1);
         const costPerUnit = this.parseNumber(row['costperunit'] || row['cost_per_unit'] || row['price'] || row['gia'] || row['dongia'] || row['giamua'], 0);
         const costPrice = this.parseNumber(row['costprice'] || row['cost_price'] || row['giavon'] || row['gia_von'], costPerUnit);
-        const qtyInStock = this.parseNumber(row['quantityinstock'] || row['qty'] || row['ton'] || row['tonkho'] || row['soluong'], 0);
+        const parsedQtyInStock = this.extractOptionalStockQty(row);
         const supplierName = (row['supplier'] || row['suppliername'] || row['supplier_name'] || row['ncc'] || row['nhacungcap'] || '').toString().trim() || null;
 
+        const matCode = code.toString().trim();
         const matData: Partial<Material> = {
-          code: code.toString().trim(),
+          code: matCode,
           name: (row['name'] || row['ten'] || row['tennguyenlieu'] || 'No Name').toString().trim(),
           category: (row['category'] || row['nhom'] || row['nhomnguyenlieu'] || 'General').toString().trim(),
           material_type: (row['materialtype'] || row['material_type'] || row['type'] || row['loai'] || row['loainguyenlieu'] || 'General').toString().trim(),
           unit: unit,
           purchase_unit: purchaseUnit,
           conversion_factor: conversionFactor,
-          quantity_in_stock: qtyInStock,
           supplier_name: supplierName
         };
 
@@ -650,18 +772,45 @@ export class UploadService {
           matData.cost_price = costPrice;
         }
 
-        const existing = await this.materialsService.findOneByCode(matData.code);
+        const existing = await this.materialsService.findOneByCode(matCode);
         if (existing) {
+          this.warnIfExistingStockDiffers({
+            rowIdx,
+            code: matCode,
+            parsedQtyInStock,
+            existingQtyInStock: existing.quantity_in_stock,
+            warnings,
+          });
           await this.materialsService.materialRepo.update(existing.id, matData);
         } else {
-          await this.materialsService.materialRepo.save(matData);
+          if (parsedQtyInStock !== null && parsedQtyInStock < 0) {
+            throw new BadRequestException('Số lượng tồn ban đầu không được âm');
+          }
+          await this.runRowTransaction(this.materialsService.materialRepo, async (manager) => {
+            const defaultWarehouse =
+              parsedQtyInStock !== null && parsedQtyInStock > 0
+                ? await this.resolveDefaultWarehouseCode('MATERIAL', undefined, manager)
+                : null;
+            const matRepo = manager ? manager.getRepository(Material) : this.materialsService.materialRepo;
+            const saved = await matRepo.save({ ...matData, quantity_in_stock: 0 });
+            await this.applyNewItemOpeningStock({
+              itemType: 'MATERIAL',
+              itemId: saved.id,
+              itemCode: matCode,
+              qtyInStock: parsedQtyInStock,
+              defaultWarehouse,
+              rowIdx,
+              warnings,
+              manager,
+            });
+          });
         }
         count++;
       } catch (e: any) {
         errors.push({ row: rowIdx, code: rawRow['Code'] || rawRow['Mã'] || rawRow['code'], error: e.message });
       }
     }
-    return { message: `Imported ${count} nguyên liệu`, count, errors };
+    return { message: `Imported ${count} nguyên liệu`, count, errors, warnings };
   }
 
   // 2. IMPORT SAN PHAM
@@ -669,6 +818,7 @@ export class UploadService {
     const data = await this.parseExcelSheet(buffer);
     let count = 0;
     const errors: any[] = [];
+    const warnings: { row: number; code: string; warning: string }[] = [];
     let rowIdx = 1;
 
     for (const rawRow of data) {
@@ -695,7 +845,7 @@ export class UploadService {
         const basePrice = this.parseNumber(row['baseprice'] || row['base_price'] || row['price'] || row['gia'] || row['giaban'] || row['dongia'], 0);
         const costPrice = this.parseNumber(row['costprice'] || row['cost_price'] || row['giavon'] || row['gia_von'], 0);
         const profitMargin = this.parseNumber(row['profitmargin'] || row['profit_margin'] || row['loinhuan'] || row['margin'], 0);
-        const qtyInStock = this.parseNumber(row['quantityinstock'] || row['qty'] || row['ton'] || row['tonkho'] || row['soluong'], 0);
+        const parsedQtyInStock = this.extractOptionalStockQty(row);
 
         const customerDesc = (row['customerdescription'] || row['customer_description'] || row['motakhachhang'] || row['motabaogia'] || row['mota'] || '').toString().trim() || null;
         const processingDesc = (row['processingdescription'] || row['processing_description'] || row['motagiacong'] || row['quycachgiacong'] || '').toString().trim() || null;
@@ -703,14 +853,14 @@ export class UploadService {
         const imageUrl = (row['imageurl'] || row['image_url'] || row['image'] || row['hinhanh'] || row['anh'] || '').toString().trim() || null;
         const websiteDisplayName = (row['websitedisplayname'] || row['website_display_name'] || row['tenwebsite'] || '').toString().trim() || null;
 
+        const productSku = sku.toString().trim();
         const productData: any = {
-          sku: sku.toString().trim(),
+          sku: productSku,
           name: (row['name'] || row['ten'] || row['tensp'] || row['tensanpham'] || 'No Name').toString().trim(),
           category: (row['category'] || row['nhom'] || row['nhomsp'] || 'General').toString().trim(),
           product_type: (row['producttype'] || row['product_type'] || row['type'] || row['loai'] || row['loaisp'] || 'Finished').toString().trim(),
           unit: (row['unit'] || row['dvt'] || row['donvitinh'] || 'cai').toString().trim(),
           base_price: basePrice,
-          quantity_in_stock: qtyInStock,
           customer_description: customerDesc,
           processing_description: processingDesc,
           vat_description: vatDesc,
@@ -727,18 +877,45 @@ export class UploadService {
 
         if (websiteDisplayName) productData.website_display_name = websiteDisplayName;
 
-        const existing = await this.productsService.findOneBySku(productData.sku);
+        const existing = await this.productsService.findOneBySku(productSku);
         if (existing) {
+          this.warnIfExistingStockDiffers({
+            rowIdx,
+            code: productSku,
+            parsedQtyInStock,
+            existingQtyInStock: existing.quantity_in_stock,
+            warnings,
+          });
           await this.productRepo.update(existing.id, productData);
         } else {
-          await this.productRepo.save(productData);
+          if (parsedQtyInStock !== null && parsedQtyInStock < 0) {
+            throw new BadRequestException('Số lượng tồn ban đầu không được âm');
+          }
+          await this.runRowTransaction(this.productRepo, async (manager) => {
+            const defaultWarehouse =
+              parsedQtyInStock !== null && parsedQtyInStock > 0
+                ? await this.resolveDefaultWarehouseCode('PRODUCT', productData.product_type, manager)
+                : null;
+            const prodRepo = manager ? manager.getRepository(Product) : this.productRepo;
+            const saved = await prodRepo.save({ ...productData, quantity_in_stock: 0 });
+            await this.applyNewItemOpeningStock({
+              itemType: 'PRODUCT',
+              itemId: saved.id,
+              itemCode: productSku,
+              qtyInStock: parsedQtyInStock,
+              defaultWarehouse,
+              rowIdx,
+              warnings,
+              manager,
+            });
+          });
         }
         count++;
       } catch (e: any) {
         errors.push({ row: rowIdx, sku: rawRow['SKU'] || rawRow['Mã'] || rawRow['sku'], error: e.message });
       }
     }
-    return { message: `Imported ${count} sản phẩm`, count, errors };
+    return { message: `Imported ${count} sản phẩm`, count, errors, warnings };
   }
 
   // 3. IMPORT BOM

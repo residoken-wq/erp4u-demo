@@ -305,4 +305,44 @@ export class WarehousesService {
       return { success: true, message: `Đã xóa kho ${existing.code}` };
     });
   }
+
+  async resolveDefaultWarehouseCode(
+    itemType: WarehouseItemType,
+    productType?: string,
+    manager?: EntityManager,
+  ): Promise<string | null> {
+    const isSemiFinished =
+      itemType === 'PRODUCT' && String(productType || '').trim().toUpperCase() === 'SEMI_FINISHED';
+    const preferredCode =
+      itemType === 'MATERIAL' ? 'KHO_NPL' : isSemiFinished ? 'KHO_BTP' : 'KHO_TP';
+    const preferredType =
+      itemType === 'MATERIAL'
+        ? WarehouseType.RAW_MATERIAL
+        : isSemiFinished
+          ? WarehouseType.SEMI_FINISHED
+          : WarehouseType.FINISHED_GOODS;
+
+    const isUsable = (wh: Warehouse | null | undefined): wh is Warehouse => {
+      if (!wh || !wh.is_active) return false;
+      const allowed =
+        Array.isArray(wh.allowed_types) && wh.allowed_types.length > 0
+          ? wh.allowed_types
+          : (['PRODUCT', 'MATERIAL'] as WarehouseItemType[]);
+      return allowed.includes(itemType);
+    };
+
+    const preferred = await this.findByCode(preferredCode, manager, Boolean(manager));
+    if (isUsable(preferred)) {
+      return preferred.code;
+    }
+
+    const whRepo = manager ? manager.getRepository(Warehouse) : this.warehouseRepo;
+    const candidates = await whRepo.find({
+      where: { is_active: true, type: preferredType },
+      order: { is_system: 'DESC', sort_order: 'ASC', id: 'ASC' },
+      ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
+    });
+    const byType = candidates.find((w) => isUsable(w));
+    return byType ? byType.code : null;
+  }
 }

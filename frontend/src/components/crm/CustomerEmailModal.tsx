@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Modal, Form, Input, Select, Alert, message, Button, Typography, Space } from 'antd';
 import { MailOutlined, RobotOutlined, SendOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import usePermission from '../../hooks/usePermission';
 import { confirmDraft } from '../copilot/draftApi';
 import { mapDraftValidationErrors } from '../copilot/draftRoutes';
 import { buildEmailDraftPayload } from '../copilot/draftPayloads';
@@ -33,6 +34,7 @@ export const CustomerEmailModal: React.FC<CustomerEmailModalProps> = ({
   initialPayload,
   onSuccess,
 }) => {
+  const canCreateSales = usePermission('SALES', 'create');
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [customer, setCustomer] = useState<any>(propCustomer || null);
@@ -105,6 +107,7 @@ export const CustomerEmailModal: React.FC<CustomerEmailModalProps> = ({
   }, [open, initialPayload, form]);
 
   const handleSubmit = async (values: any) => {
+    if (!canCreateSales) return;
     if (!aiDraftId) {
       message.error('Chỉ hỗ trợ gửi email qua duyệt bản nháp AI trong phiên bản này');
       return;
@@ -152,6 +155,7 @@ export const CustomerEmailModal: React.FC<CustomerEmailModalProps> = ({
         </Button>,
         <Button
           key="submit"
+          disabled={!canCreateSales}
           type="primary"
           icon={<SendOutlined />}
           loading={loading}

@@ -80,7 +80,8 @@ export function parseWebsiteOrderNote(note?: string, order?: any): ParsedShippin
     }
     const paidAmount = Number(order?.paid_amount) || 0;
     const remainingUnpaid = Math.max(0, totalAmount - paidAmount);
-    const suggestedCodAmount = isCod ? (remainingUnpaid > 0 ? remainingUnpaid : totalAmount) : 0;
+    // Đã thanh toán đủ thì không thu hộ thêm.
+    const suggestedCodAmount = isCod ? remainingUnpaid : 0;
 
     // 6. Ghi chú giao hàng của khách
     const noteMatch = text.match(/(?:📝\s*)?(?:Ghi chú|Lời nhắn|Ghi chú giao hàng)\s*:\s*([\s\S]+?)(?=\n[^\n:]+:|$)/i);

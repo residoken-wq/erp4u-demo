@@ -1,5 +1,6 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { getPermissionFlags, checkPermission } from '../usePermission.ts';
 
 describe('usePermission Pure Helpers Unit Tests', () => {
@@ -94,3 +95,48 @@ describe('usePermission Pure Helpers Unit Tests', () => {
         assert.strictEqual(checkPermission('HR', 'view'), false);
     });
 });
+
+
+function readComponent(path: string) {
+    return readFileSync(new URL('../../components/' + path, import.meta.url), 'utf8');
+}
+
+test('alert settings gate both write actions and configuration inputs on SYSTEM:update', () => {
+    const source = readComponent('settings/AlertAdminSettingsTab.tsx');
+    assert.match(source, /canUpdateSystem = usePermission\('SYSTEM', 'update'\)/);
+    assert.match(source, /<Button\s+disabled=\{!canUpdateSystem\}(?:(?!<\/Button>)[\s\S])*?onClick=\{handleTriggerRun\}/);
+    assert.match(source, /<Button\s+disabled=\{!canUpdateSystem\}(?:(?!<\/Button>)[\s\S])*?onClick=\{\(\) => handleSaveSetting\(type\)\}/);
+    assert.match(source, /<Switch\s+disabled=\{!canUpdateSystem\}/);
+    assert.match(source, /<InputNumber\s+disabled=\{!canUpdateSystem\}/);
+    assert.match(source, /handleTriggerRun = async \(\) => \{\s+if \(!canUpdateSystem\) return;/);
+    assert.match(source, /handleSaveSetting = async \(type: string\) => \{\s+if \(!canUpdateSystem\) return;/);
+});
+
+test('scan kind selector exposes permitted targets and hides when no change is available', () => {
+    const source = readComponent('copilot/ScanCard.tsx');
+    for (const [module, name, kind] of [
+        ['PURCHASE', 'Purchase', 'supplier_quote'],
+        ['INVENTORY', 'Inventory', 'delivery_note'],
+        ['FINANCE', 'Finance', 'expense_invoice'],
+    ]) {
+        assert.ok(source.includes("canCreate" + name + " = usePermission('" + module + "', 'create')"));
+        assert.ok(source.includes("{ value: '" + kind + "', allowed: canCreate" + name + " }"));
+    }
+    assert.match(source, /\.filter\(\(\{ allowed \}\) => allowed\)/);
+    assert.match(source, /canChangeKind = kindOptions\.some\(\(\{ value \}\) => value !== currentKind\)/);
+    assert.match(source, /\{canChangeKind && \([\s\S]*?<Select[\s\S]*?options=\{kindOptions\}/);
+    assert.match(source, /!kindOptions\.some\(\(\{ value \}\) => value === newKind\)\) return;\s+setChanging/);
+});
+
+for (const [path, module, flag, button] of [
+    ['purchasing/DraftPurchaseOrderModal.tsx', 'PURCHASE', 'canCreatePurchase', 'save'],
+    ['planning/DraftProductionOrderModal.tsx', 'PRODUCTION', 'canCreateProduction', 'save'],
+    ['crm/CustomerEmailModal.tsx', 'SALES', 'canCreateSales', 'submit'],
+]) {
+    test(path + ' guards the confirmation button and form submission', () => {
+        const source = readComponent(path);
+        assert.ok(source.includes(flag + " = usePermission('" + module + "', 'create')"));
+        assert.match(source, new RegExp('<Button\\s+key="' + button + '"\\s+disabled=\\{!' + flag + '\\}'));
+        assert.match(source, new RegExp('handleSubmit = async \\(values: any\\) => \\{\\s+if \\(!' + flag + '\\) return;'));
+    });
+}

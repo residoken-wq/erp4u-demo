@@ -15,6 +15,7 @@ import {
   Row,
   Col,
   Alert,
+  Tooltip,
 } from 'antd';
 import {
   SaveOutlined,
@@ -24,6 +25,7 @@ import {
   SettingOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import usePermission from '../../hooks/usePermission';
 import api from '../../utils/api';
 import {
   ALERT_SETTING_SPECS,
@@ -51,6 +53,8 @@ export interface AlertRunItem {
 }
 
 export const AlertAdminSettingsTab: React.FC = () => {
+  const canUpdateSystem = usePermission('SYSTEM', 'update');
+  const readOnlyTooltip = canUpdateSystem ? undefined : 'Chỉ có quyền xem';
   const [settings, setSettings] = useState<Record<string, AlertSettingItem>>({});
   const [loadingSettings, setLoadingSettings] = useState<boolean>(true);
   const [savingType, setSavingType] = useState<string | null>(null);
@@ -152,6 +156,7 @@ export const AlertAdminSettingsTab: React.FC = () => {
   };
 
   const handleSaveSetting = async (type: string) => {
+    if (!canUpdateSystem) return;
     const item = settings[type];
     if (!item) return;
 
@@ -186,6 +191,7 @@ export const AlertAdminSettingsTab: React.FC = () => {
 
   // Quét lại ngay (Trigger Manual Scan with 429 handling)
   const handleTriggerRun = async () => {
+    if (!canUpdateSystem) return;
     setTriggeringRun(true);
     try {
       const res = await api.post('/alerts/run');
@@ -280,21 +286,26 @@ export const AlertAdminSettingsTab: React.FC = () => {
             Hệ thống chạy tự động mỗi ngày lúc 07:00 VN. Bạn có thể kích hoạt quét lại ngay bất cứ lúc nào (tối đa 1 lần / 15 phút).
           </Text>
         </div>
-        <Button
-          type="primary"
-          icon={<ThunderboltOutlined />}
-          loading={triggeringRun}
-          onClick={handleTriggerRun}
-          style={{
-            borderRadius: 8,
-            background: brandColors.navy,
-            borderColor: brandColors.navy,
-            height: 40,
-            fontWeight: 600,
-          }}
-        >
-          Quét lại ngay
-        </Button>
+        <Tooltip title={readOnlyTooltip}>
+          <span style={{ display: 'inline-block' }}>
+            <Button
+              disabled={!canUpdateSystem}
+              type="primary"
+              icon={<ThunderboltOutlined />}
+              loading={triggeringRun}
+              onClick={handleTriggerRun}
+              style={{
+                borderRadius: 8,
+                background: brandColors.navy,
+                borderColor: brandColors.navy,
+                height: 40,
+                fontWeight: 600,
+              }}
+            >
+              Quét lại ngay
+            </Button>
+          </span>
+        </Tooltip>
       </div>
 
       {/* Thresholds Config by Type */}
@@ -323,6 +334,7 @@ export const AlertAdminSettingsTab: React.FC = () => {
                     <Space>
                       <Text style={{ fontSize: 12, color: '#64748b' }}>Bật cảnh báo:</Text>
                       <Switch
+                        disabled={!canUpdateSystem}
                         checked={item.enabled}
                         onChange={(val) => handleEnabledChange(type, val)}
                       />
@@ -345,6 +357,7 @@ export const AlertAdminSettingsTab: React.FC = () => {
                       style={{ marginBottom: 12 }}
                     >
                       <InputNumber
+                        disabled={!canUpdateSystem}
                         value={item.params?.[spec.name] ?? spec.default}
                         min={spec.min}
                         max={spec.max}
@@ -359,20 +372,25 @@ export const AlertAdminSettingsTab: React.FC = () => {
                   ))}
 
                   <div style={{ textAlign: 'right', marginTop: 16 }}>
-                    <Button
-                      type="primary"
-                      size="small"
-                      icon={<SaveOutlined />}
-                      loading={isSaving}
-                      onClick={() => handleSaveSetting(type)}
-                      style={{
-                        borderRadius: 6,
-                        background: brandColors.navy,
-                        borderColor: brandColors.navy,
-                      }}
-                    >
-                      Lưu ngưỡng
-                    </Button>
+                    <Tooltip title={readOnlyTooltip}>
+                      <span style={{ display: 'inline-block' }}>
+                        <Button
+                          disabled={!canUpdateSystem}
+                          type="primary"
+                          size="small"
+                          icon={<SaveOutlined />}
+                          loading={isSaving}
+                          onClick={() => handleSaveSetting(type)}
+                          style={{
+                            borderRadius: 6,
+                            background: brandColors.navy,
+                            borderColor: brandColors.navy,
+                          }}
+                        >
+                          Lưu ngưỡng
+                        </Button>
+                      </span>
+                    </Tooltip>
                   </div>
                 </Form>
               </Card>

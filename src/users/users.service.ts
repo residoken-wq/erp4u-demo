@@ -346,18 +346,29 @@ export class UsersService {
       }
     }
 
-    const group = this.groupRepo.create({ name: data.name, description: data.description });
-    const saved = await this.groupRepo.save(group);
+    const execute = async (manager?: EntityManager) => {
+      const groupRepo = manager?.getRepository(UserGroup) ?? this.groupRepo;
+      const permRepo = manager?.getRepository(GroupPermission) ?? this.permRepo;
 
-    if (data.permissions && data.permissions.length > 0) {
-      const permObjects = data.permissions.map((p: any) => ({
-        ...p,
-        group_id: saved.id
-      }));
+      const group = groupRepo.create({ name: data.name, description: data.description });
+      const saved = await groupRepo.save(group);
 
-      const perms = this.permRepo.create(permObjects);
-      await this.permRepo.save(perms);
-    }
+      if (data.permissions && data.permissions.length > 0) {
+        const permObjects = data.permissions.map((p: any) => ({
+          ...p,
+          group_id: saved.id
+        }));
+
+        const perms = permRepo.create(permObjects);
+        await permRepo.save(perms);
+      }
+      return saved;
+    };
+
+    const saved = this.dataSource?.transaction
+      ? await this.dataSource.transaction(execute)
+      : await execute();
+
     this.permCacheService?.invalidateGroup(saved.id);
     return saved;
   }
@@ -377,24 +388,38 @@ export class UsersService {
       }
     }
 
-    if (data.name) await this.groupRepo.update(groupId, { name: data.name, description: data.description });
-
-    // Xóa quyền cũ và thêm quyền mới
-    if (data.permissions) {
-      if (Array.isArray(data.permissions) && data.permissions.length === 0 && !data.confirmEmpty) {
-        throw new BadRequestException('Danh sách quyền trống');
-      }
-
-      await this.permRepo.delete({ group_id: groupId });
-
-      const permObjects = data.permissions.map((p: any) => ({
-        ...p,
-        group_id: groupId
-      }));
-
-      const perms = this.permRepo.create(permObjects);
-      await this.permRepo.save(perms);
+    if (data.permissions && Array.isArray(data.permissions) && data.permissions.length === 0 && !data.confirmEmpty) {
+      throw new BadRequestException('Danh sách quyền trống');
     }
+
+    const execute = async (manager?: EntityManager) => {
+      const groupRepo = manager?.getRepository(UserGroup) ?? this.groupRepo;
+      const permRepo = manager?.getRepository(GroupPermission) ?? this.permRepo;
+
+      if (data.name) await groupRepo.update(groupId, { name: data.name, description: data.description });
+
+      // Xóa quyền cũ và thêm quyền mới
+      if (data.permissions) {
+        await permRepo.delete({ group_id: groupId });
+
+        const permObjects = data.permissions.map((p: any) => ({
+          ...p,
+          group_id: groupId
+        }));
+
+        if (permObjects.length > 0) {
+          const perms = permRepo.create(permObjects);
+          await permRepo.save(perms);
+        }
+      }
+    };
+
+    if (this.dataSource?.transaction) {
+      await this.dataSource.transaction(execute);
+    } else {
+      await execute();
+    }
+
     this.permCacheService?.invalidateGroup(groupId);
     return { success: true };
   }

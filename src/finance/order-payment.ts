@@ -88,7 +88,7 @@ export function paymentStatus(paid: number, total: number) {
     return paid > 0 ? PaymentStatus.PARTIAL_PAID : PaymentStatus.UNPAID;
 }
 
-function matchOrderAllocation(codes: string[]) {
+export function matchOrderAllocation(codes: string[]) {
     return Raw(
         column => "jsonb_path_query_array(" + column + ", '$[*].refCode') ?| CAST(:orderCodes AS text[])",
         { orderCodes: codes },

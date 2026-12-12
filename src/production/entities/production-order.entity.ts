@@ -4,6 +4,7 @@ import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
 import { WorkOrder } from '../work-order.entity';
 
 @Entity('production_orders')
+@Index('IDX_production_orders_pfo_id', ['pfo_id'])
 export class ProductionOrder {
   @PrimaryGeneratedColumn()
   id: number;

@@ -544,5 +544,70 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
 
       expect([200, 201]).toContain(res.status);
     });
+
+    it('atomic group permission save: mid-way insert failure rolls back delete and group update without losing old permissions', async () => {
+      if (!dbAvailable) return;
+
+      const adminRows = await adminDs.query(
+        `SELECT session_version FROM "tenant_users_h1"."users" WHERE id = 1`,
+      );
+      const tokenAdmin = jwtService.sign({
+        sub: 1,
+        username: 'admin',
+        group_id: 1,
+        tid: 'tenant_users_h1',
+        sv: Number(adminRows[0]?.session_version ?? 0),
+      });
+
+      // Establish known baseline permissions on Group 2 ('Staff No Perm')
+      const setupRes = await request(app.getHttpServer())
+        .post('/api/users/groups/2/permissions')
+        .set('X-Test-Tenant', 'tenant_users_h1')
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ permissions: [{ module_code: 'SALES', can_view: true, can_create: false }] });
+      expect([200, 201]).toContain(setupRes.status);
+
+      // Warm up permission cache for Group 2 before failing request
+      await TenantContext.run(TENANT_H1, async () => {
+        await permCacheService.getGroupPermissions(2);
+      });
+
+      // Second item misses required module_code -> NOT NULL constraint error after delete + group update
+      const failRes = await request(app.getHttpServer())
+        .post('/api/users/groups/2/permissions')
+        .set('X-Test-Tenant', 'tenant_users_h1')
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({
+          name: 'Should Rollback Name',
+          description: 'Should Rollback Desc',
+          permissions: [
+            { module_code: 'SALES', can_view: true, can_create: true },
+            { module_code: null },
+          ],
+        });
+      expect(failRes.status).toBeGreaterThanOrEqual(400);
+
+      // Verify group name and previous permissions are preserved (rolled back)
+      const groupRows = await adminDs.query(
+        `SELECT name FROM "tenant_users_h1"."user_groups" WHERE id = 2`,
+      );
+      expect(groupRows[0]?.name).toBe('Staff No Perm');
+
+      const permRows = await adminDs.query(
+        `SELECT module_code, can_view, can_create FROM "tenant_users_h1"."group_permissions" WHERE group_id = 2`,
+      );
+      expect(permRows).toHaveLength(1);
+      expect(permRows[0]).toMatchObject({
+        module_code: 'SALES',
+        can_view: true,
+        can_create: false,
+      });
+
+      // Verify cached permissions were not wiped on rollback
+      const cachedHasSalesView = await TenantContext.run(TENANT_H1, async () =>
+        permCacheService.hasAny(2, [{ module: 'SALES', action: 'view' }]),
+      );
+      expect(cachedHasSalesView).toBe(true);
+    });
   });
 });

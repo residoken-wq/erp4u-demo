@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany, Index } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Project } from '../projects/entities/project.entity';
 import { Milestone } from '../projects/entities/milestone.entity';
@@ -19,6 +19,7 @@ export enum TaskPriority {
 }
 
 @Entity('tasks')
+@Index('IDX_tasks_is_reminded_due_date_status', ['is_reminded', 'due_date', 'status'])
 export class Task {
   @PrimaryGeneratedColumn()
   id: number;

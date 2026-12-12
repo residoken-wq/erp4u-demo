@@ -5,7 +5,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-001',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'create' }],
         audience: ["Thành viên dùng gói PROJECTS"],
@@ -52,7 +52,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-002',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'update' }],
         audience: ["Người quản lý dự án"],
@@ -97,7 +97,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-003',
         type: 'reference',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
@@ -140,7 +140,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-004',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'create' }],
         audience: ["Thành viên dùng gói PROJECTS"],
@@ -184,7 +184,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-006',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
@@ -232,7 +232,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-007',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ["Người dùng tạo công việc"],
@@ -275,7 +275,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-008',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
@@ -322,7 +322,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-011',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }],
         audience: ["Thành viên dùng gói PROJECTS"],
@@ -366,7 +366,7 @@ export const PROJECTS_ARTICLES: HelpTopic[] = [
     {
         id: 'PJT-012',
         type: 'howto',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PROJECTS],
         permissions: [{ module: 'PROJECTS', action: 'view' }, { module: 'PROJECTS', action: 'update' }],
         audience: ["Người quản lý dự án"],

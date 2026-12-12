@@ -13,6 +13,7 @@ import SalesReturnListPanel from '../components/sales/SalesReturnListPanel';
 import useMobile from '../hooks/useMobile';
 import usePermission from '../hooks/usePermission';
 import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
+import { calculateSalesKpiMetrics } from '../utils/salesKpi';
 
 dayjs.extend(isBetween);
 
@@ -238,19 +239,7 @@ const SalesPage: React.FC = () => {
     }, [data, activeTab, searchText, dateRange]);
 
     // --- METRICS ---
-    const metrics = useMemo(() => {
-        // FIX: Include QUOTATION in metrics so the user sees the value of what is listed
-        const validOrders = filteredData.filter(x => x.status !== 'CANCELLED');
-        const totalRevenue = validOrders.reduce((acc, curr) => acc + Number(curr.total_amount || 0), 0);
-
-        // FIX: Lấy paid_amount từ API (đã được fix ở Backend để tính tổng Transaction)
-        const totalPaid = validOrders.reduce((acc, curr) => acc + Number(curr.paid_amount || 0), 0);
-
-        const totalRemaining = totalRevenue - totalPaid;
-        const processingCount = validOrders.filter(x => ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'QUOTATION'].includes(x.status)).length; // Include QUOTATION in processing? Or just count?
-
-        return { totalRevenue, totalPaid, totalRemaining, count: validOrders.length, processingCount };
-    }, [filteredData]);
+    const metrics = useMemo(() => calculateSalesKpiMetrics(filteredData), [filteredData]);
 
     // --- COLUMNS ---
     const columns = [

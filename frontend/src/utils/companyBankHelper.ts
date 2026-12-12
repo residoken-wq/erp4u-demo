@@ -108,6 +108,11 @@ export function getCompanyBankInfo(config?: CompanyBankConfig | null): CompanyBa
   };
 }
 
+export function roundVietQRAmount(amount: unknown): number {
+  const n = Number(amount);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
 export function generateVietQRUrl(
   bankConfig: { bankName?: string | null; bankAccount?: string | null; bankHolder?: string | null } | null | undefined,
   options?: VietQrOptions
@@ -132,7 +137,7 @@ export function generateVietQRUrl(
   if (!bankCode) return null;
 
   const template = options?.template || 'compact2';
-  const amount = options?.amount ? Math.floor(Math.max(0, options.amount)) : 0;
+  const amount = roundVietQRAmount(options?.amount);
   const addInfo = options?.orderCode ? encodeURIComponent(options.orderCode.trim()) : '';
   const accountName = rawBankHolder ? encodeURIComponent(rawBankHolder.trim()) : '';
 

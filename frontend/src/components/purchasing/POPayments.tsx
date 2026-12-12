@@ -9,6 +9,8 @@ import AttachmentUpload from '../common/AttachmentUpload';
 import PurchaseReturnSettleModal from './PurchaseReturnSettleModal';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
+import { summarizePoPayments } from '../../utils/poPayment';
+import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId.ts';
 
 interface Props {
     po: any; // Current PO
@@ -35,6 +37,7 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
     const [attachments, setAttachments] = useState<string[]>([]);
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
+    const [paymentRequestId, setPaymentRequestId] = useState('');
 
     const fetchHistory = async () => {
         if (!po?.id) return;
@@ -125,56 +128,22 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
         return historyData?.history || [];
     }, [historyData]);
 
-    const realTimePaidAmount = useMemo(() => {
-        if (historyList.length > 0) {
-            return historyList.reduce((sum: number, item: any) => {
-                const itemAmt = Number(item.allocated_amount ?? item.amount ?? 0);
-                return sum + itemAmt;
-            }, 0);
-        }
-        return Number(po?.paid_amount || 0);
-    }, [historyList, po]);
-
-    const remainingAmount = Math.max(0, totalAmount - realTimePaidAmount);
-
     const stockConfirmedReturns = useMemo(() => {
         return poReturns.filter((r: any) => r.status === 'STOCK_CONFIRMED');
     }, [poReturns]);
 
-    const returnSummaryStats = useMemo(() => {
-        const completedVendorReturns = poReturns.filter(
-            (r: any) => r.status === 'COMPLETED' && r.return_type === 'VENDOR_RETURN',
-        );
-        const totalReturnedGoods = completedVendorReturns.reduce(
-            (sum: number, r: any) => sum + Number(r.total_amount || 0),
-            0,
-        );
-        const debtOffsetAmt =
-            reversalBalance?.debt_offset_amount !== undefined
-                ? Number(reversalBalance.debt_offset_amount || 0)
-                : completedVendorReturns.reduce(
-                      (sum: number, r: any) => sum + Number(r.debt_reduced_amount || 0),
-                      0,
-                  );
-        const pendingRefundAmt =
-            reversalBalance?.pending_refund_amount !== undefined
-                ? Number(reversalBalance.pending_refund_amount || 0)
-                : historyList.reduce(
-                      (sum: number, item: any) => sum + Number(item.pending_refund_amount || 0),
-                      0,
-                  );
-        const refundedAmt = Number(reversalBalance?.refunded_amount || 0);
-        const netPoTotal = Math.max(0, totalAmount - totalReturnedGoods);
-        const isOverpaid = realTimePaidAmount > netPoTotal + 1e-2 || pendingRefundAmt > 0;
-        return {
-            totalReturnedGoods,
-            debtOffsetAmt,
-            pendingRefundAmt,
-            refundedAmt,
-            netPoTotal,
-            isOverpaid,
-        };
-    }, [poReturns, reversalBalance, historyList, totalAmount, realTimePaidAmount]);
+    const poPaymentSummary = useMemo(() => {
+        return summarizePoPayments({
+            totalAmount,
+            historyList,
+            fallbackPaidAmount: Number(po?.paid_amount || 0),
+            poReturns,
+            apiReturnedAmount: historyData?.returned_amount ?? po?.returned_amount ?? null,
+            reversalBalance,
+        });
+    }, [totalAmount, historyList, po?.paid_amount, po?.returned_amount, historyData?.returned_amount, poReturns, reversalBalance]);
+
+    const { realTimePaidAmount, remainingAmount, ...returnSummaryStats } = poPaymentSummary;
 
     const handleApproveRefundTx = async (transId: number) => {
         if (!canUpdate) return;
@@ -197,15 +166,20 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
         setDate(dayjs());
         setAttachments([]);
         setCashAccountId(pickDefaultCashAccountId(cashAccounts));
+        setPaymentRequestId(createPaymentRequestId(`po-pay-${po?.id ?? 'new'}`));
         setIsModalOpen(true);
     };
 
     const handlePayment = async () => {
-        if (!canCreate) return;
+        if (!canCreate || submitting) return;
         if (amount <= 0) return message.warning('Vui lòng nhập số tiền hợp lệ (> 0)');
         if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
 
         if (!start('payment')) return;
+        const requestId = resolveStableRequestId(paymentRequestId, `po-pay-${po?.id ?? 'new'}`);
+        if (requestId !== paymentRequestId) {
+            setPaymentRequestId(requestId);
+        }
         try {
             const prefix = type === 'DEPOSIT' ? '[ĐẶT CỌC]' : type === 'FINAL' ? '[TẤT TOÁN]' : '[THANH TOÁN]';
             const finalNote = `${prefix} ${note}`.trim();
@@ -220,9 +194,11 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 supplier_id: po.supplier?.id,
                 partnerName: po.supplier?.name,
                 cash_account_id: cashAccountId,
+                client_request_id: requestId,
             });
 
             message.success('Ghi nhận thanh toán thành công!');
+            setPaymentRequestId(createPaymentRequestId(`po-pay-${po?.id ?? 'new'}`));
             setIsModalOpen(false);
             fetchHistory();
             if (onSuccess) onSuccess();
