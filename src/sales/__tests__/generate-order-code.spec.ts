@@ -111,7 +111,7 @@ describe('SalesService.generateOrderCode concurrency lock & formatting (FIX-POS2
       mockChecklistItemRepo as any,
       {
         getValue: jest.fn(async (k: string) =>
-          k === 'POS_MAX_DISCOUNT_RATE' ? '10' : k === 'ALLOW_NEGATIVE_STOCK_POS' ? 'false' : null,
+          k === 'POS_MAX_DISCOUNT_RATE' ? '10' : k === 'ALLOW_NEGATIVE_STOCK_POS' ? 'false' : k === 'POS_SHIFT_REQUIRED' ? 'false' : null,
         ),
         logAction: jest.fn().mockResolvedValue({}),
       } as any,
