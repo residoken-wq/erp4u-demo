@@ -26,6 +26,9 @@ describe('HR state guards', () => {
         attendance = repository();
         leave = repository();
         payslip = repository();
+        Object.assign(payslip, {
+            manager: { transaction: (callback: any) => callback({ getRepository: () => payslip }) },
+        });
         review = repository();
         service = Object.assign(Object.create(HrService.prototype), {
             attendanceRepo: attendance, leaveRepo: leave, payslipRepo: payslip, employeeReviewRepo: review,
@@ -41,11 +44,11 @@ describe('HR state guards', () => {
         expect(payslip.delete).not.toHaveBeenCalled();
     });
 
-    it('allows editing, paying, and deleting an unpaid payslip', async () => {
+    it('allows editing and deleting a draft and ignores direct state changes', async () => {
         payslip.findOne.mockResolvedValue({ is_paid: false });
-        await service.updatePayslip(1, { is_paid: true });
+        await service.updatePayslip(1, { is_paid: true, is_approved: true, note: 'Demo' });
         await service.deletePayslip(1);
-        expect(payslip.update).toHaveBeenCalled();
+        expect(payslip.update).toHaveBeenCalledWith(1, { note: 'Demo' });
         expect(payslip.delete).toHaveBeenCalled();
     });
 
