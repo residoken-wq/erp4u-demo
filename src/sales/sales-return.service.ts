@@ -1080,7 +1080,7 @@ export class SalesReturnService {
       'SALES_RETURN_APPROVE',
       'update',
       {
-        title: '📩 Phiếu trả hàng chờ duyệt',
+        title: 'Phiếu trả hàng chờ duyệt',
         message: `Phiếu trả ${submitted.return_code} (Đơn ${submitted.order_code}) đang chờ quản lý duyệt${submitted.is_overdue ? ' [QUÁ HẠN]' : ''}.`,
         link: `/orders?order=${submitted.sales_order_id}`,
       },
@@ -1287,7 +1287,7 @@ export class SalesReturnService {
       'INVENTORY',
       'update',
       {
-        title: '📦 Phiếu trả hàng cần nhập kho',
+        title: 'Phiếu trả hàng cần nhập kho',
         message: `Phiếu trả ${approved.return_code} (Đơn ${approved.order_code}) đã được duyệt — chờ Kho xác nhận nhập lại.`,
         link: `/inventory?tab=SALES_RETURNS`,
       },
@@ -1372,7 +1372,7 @@ export class SalesReturnService {
 
     if (rejected.created_by_user_id) {
       await this.notifyUser(rejected.created_by_user_id, {
-        title: '↩️ Phiếu trả hàng bị từ chối',
+        title: 'Phiếu trả hàng bị từ chối',
         message: `Phiếu trả ${rejected.return_code} bị từ chối: ${rejectReason}`,
         link: `/orders?order=${rejected.sales_order_id}`,
       });
@@ -1967,7 +1967,7 @@ export class SalesReturnService {
       'FINANCE',
       'update',
       {
-        title: '💰 Hàng trả đã nhập kho — chờ xử lý tài chính',
+        title: 'Hàng trả đã nhập kho — chờ xử lý tài chính',
         message: `Kho đã nhập lại hàng cho phiếu trả ${received.return_code} (Đơn ${received.order_code}).${vatSuffix}`,
         link: `/finance?tab=SALES_RETURNS`,
       },
@@ -1979,7 +1979,7 @@ export class SalesReturnService {
       received.created_by_user_id !== (actor?.id ?? actor?.userId)
     ) {
       await this.notifyUser(received.created_by_user_id, {
-        title: '✅ Kho đã nhập lại hàng trả',
+        title: 'Kho đã nhập lại hàng trả',
         message: `Phiếu trả ${received.return_code} (Đơn ${received.order_code}) đã được Kho xác nhận nhập lại.`,
         link: `/orders?order=${received.sales_order_id}`,
       });
@@ -3327,7 +3327,7 @@ export class SalesReturnService {
     );
   }
 
-  // Task 3 (4): Foundation for R1 (guarded behind SALES_CANCEL_REQUIRE_REVERSAL=false by default)
+  // Task 3 (4): Foundation for R1 (enabled by default; tenant can disable via SALES_CANCEL_REQUIRE_REVERSAL=false)
   async getSalesReversalBalance(
     orderId: number,
     manager?: EntityManager,
