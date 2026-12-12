@@ -16,17 +16,13 @@ describe('SuppliersService.findAll', () => {
             }),
         };
         const orders = {
-            leftJoin: jest.fn().mockReturnThis(),
-            andWhere: jest.fn().mockReturnThis(),
-            select: jest.fn().mockReturnThis(),
-            addSelect: jest.fn().mockReturnThis(),
-            where: jest.fn().mockReturnThis(),
-            groupBy: jest.fn().mockReturnThis(),
-            getRawMany: jest.fn().mockResolvedValue([{ supplier_id: '2', debt: '9' }, { supplier_id: 3, debt: '0' }]),
+            getSupplierPurchaseBalances: jest.fn().mockResolvedValue([
+                { supplier_id: '2', remaining: 9 }, { supplier_id: 3, remaining: 0 },
+            ]),
         };
         const service = new SuppliersService(
             { createQueryBuilder: () => suppliers } as any,
-            null, null, null, { createQueryBuilder: () => orders } as any,
+            null, null, null, orders,
         );
 
         expect(await service.findAll()).toEqual([

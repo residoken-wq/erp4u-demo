@@ -303,7 +303,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
         ]),
       };
       const salesRepo: any = { createQueryBuilder: jest.fn(() => qb) };
-      const poRepo: any = { createQueryBuilder: jest.fn(() => qb) };
+      const poRepo = { getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]) };
       const cashFlow = new CashFlowService(transRepo, salesRepo, poRepo, { getValue: jest.fn() } as any);
 
       await cashFlow.getCashFlowSummary();

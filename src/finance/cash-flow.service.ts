@@ -3,8 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, LessThan, MoreThan, Not, In } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { SalesOrder, PaymentStatus, SalesOrderStatus } from '../sales/sales-order.entity';
-import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
-import { purchasePaidSql, purchasePayableSql, withPurchasePayable } from '../purchasing/purchase-payable.query';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { SystemService } from '../system/system.service';
 import { CashAccountsService } from './cash-accounts.service';
 import { SalesReturnService } from '../sales/sales-return.service';
@@ -64,7 +63,7 @@ export class CashFlowService {
     constructor(
         @InjectRepository(Transaction) private transRepo: Repository<Transaction>,
         @InjectRepository(SalesOrder) private salesRepo: Repository<SalesOrder>,
-        @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Inject(forwardRef(() => SystemService)) private systemService: SystemService,
         @Optional() private readonly cashAccountsService?: CashAccountsService,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturnService?: SalesReturnService,
@@ -127,12 +126,8 @@ export class CashFlowService {
             .getRawOne();
         const expectedIncome = Number(expectedIncomeRaw?.expectedIncome || 0);
 
-        const expectedExpenseRaw = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
-            .select(`SUM(${purchasePayableSql})`, 'expectedExpense')
-            .where('po.status IN (:...statuses)', { statuses: [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.DELIVERED] })
-            .andWhere('po.expected_delivery_date BETWEEN :start AND :end', { start: today, end: next7Str }))
-            .getRawOne();
-        const expectedExpense = Number(expectedExpenseRaw?.expectedExpense || 0);
+        const committedOrders = await this.purchaseReturns.getSupplierPurchaseBalances({ start: today, end: next7Str });
+        const expectedExpense = committedOrders.reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
 
         const forecast7Days = expectedIncome - expectedExpense;
 
@@ -144,11 +139,8 @@ export class CashFlowService {
             .getRawOne();
         const receivablesTotal = Number(receivablesRaw?.receivablesTotal || 0);
 
-        const payablesRaw = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
-            .select(`SUM(${purchasePayableSql})`, 'payablesTotal')
-            .where('po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] }))
-            .getRawOne();
-        const payablesTotal = Number(payablesRaw?.payablesTotal || 0);
+        const payableOrders = await this.purchaseReturns.getSupplierPurchaseBalances();
+        const payablesTotal = payableOrders.reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
 
         return {
             currentBalance,
@@ -281,18 +273,8 @@ export class CashFlowService {
     // --- PAYABLES: Công nợ phải trả ---
     async getPayables(): Promise<Payable[]> {
         const today = new Date();
-        const pos = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
-            .leftJoin('po.supplier', 'supplier')
-            .select('po.supplier_id', 'supplier_id')
-            .addSelect('supplier.name', 'supplier_name')
-            .addSelect('po.po_code', 'po_code')
-            .addSelect('po.total_amount', 'total_amount')
-            .addSelect(purchasePaidSql, 'paid_amount')
-            .addSelect('po.created_at', 'created_at')
-            .addSelect(purchasePayableSql, 'remaining')
-            .where('po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] }))
-            .andWhere(`${purchasePayableSql} > 0`)
-            .getRawMany();
+        const pos = (await this.purchaseReturns.getSupplierPurchaseBalances())
+            .filter(order => order.remaining > 0);
 
         // Group by supplier
         const supplierMap = new Map<number, Payable>();
@@ -317,7 +299,7 @@ export class CashFlowService {
             const supp = supplierMap.get(suppId)!;
             supp.total_amount += Number(p.total_amount);
             supp.paid_amount += Number(p.paid_amount);
-            supp.remaining += remaining;
+            supp.remaining = (Math.round(supp.remaining * 100) + Math.round(remaining * 100)) / 100;
             // Check if created recently (within 7 days - as proxy for due date)
             if (p.created_at && new Date(p.created_at) >= new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)) {
                 supp.upcoming_count++;

@@ -10,6 +10,7 @@ import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
+import { calculatePurchasePayable, isPayablePurchaseOrder } from '../purchasing/purchase-payable.query';
 import { PurchasingService } from '../purchasing/purchasing.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
@@ -228,14 +229,14 @@ export class FinanceService {
             const debtAfter = Number((debtBefore + delta).toFixed(2));
             if (debtAfter < 0 || debtAfter >= 1e13) throw new BadRequestException('Số dư công nợ không hợp lệ');
             if (applyCredit) {
-                if (!order || order.supplier_id !== supplierId || order.type === 'POOLED' ||
-                    ['CANCELLED', 'DRAFT'].includes(order.status) || amount > creditBefore) {
+                if (!order || order.supplier_id !== supplierId || !isPayablePurchaseOrder(order) || amount > creditBefore) {
                     throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
                 }
                 const balance = await this.purchasingService.getPurchaseReversalBalance(order.id, manager);
-                const payable = Math.min(Number(order.total_amount || 0), balance.received_payable_amount ?? 0) -
-                    Number(order.paid_amount || 0) - balance.returned_payable_amount;
-                if (amount > Number(payable.toFixed(2))) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
+                const payable = calculatePurchasePayable(
+                    order.total_amount, order.paid_amount, balance.received_payable_amount, balance.returned_payable_amount,
+                );
+                if (amount > payable) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
                 await this.purchasingService.updatePaymentById(order.id, amount, manager);
                 supplier.credit_balance = Number((creditBefore - amount).toFixed(2));
             }

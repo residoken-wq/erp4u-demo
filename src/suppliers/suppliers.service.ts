@@ -5,8 +5,7 @@ import { Supplier } from './supplier.entity';
 import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
-import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
-import { purchasePayableSql, withPurchasePayable } from '../purchasing/purchase-payable.query';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 
 @Injectable()
@@ -16,7 +15,7 @@ export class SuppliersService {
         @InjectRepository(SupplierMaterial) private supplierMaterialRepo: Repository<SupplierMaterial>,
         @InjectRepository(ProductRouting) private routingRepo: Repository<ProductRouting>,
         @InjectRepository(Material) private materialRepo: Repository<Material>,
-        @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Optional() @Inject(forwardRef(() => CostFormulasService)) private costFormulasService?: CostFormulasService,
     ) { }
 
@@ -36,21 +35,19 @@ export class SuppliersService {
 
         const { entities, raw } = await qb.getRawAndEntities();
 
-        // Calculate Debt separately to avoid cartesian product
-        const debtData = await withPurchasePayable(this.poRepo.createQueryBuilder('po')
-            .select('po.supplier_id', 'supplier_id')
-            .addSelect(`SUM(${purchasePayableSql})`, 'debt')
-            .where('po.status != :cancelled', { cancelled: 'CANCELLED' }))
-            .groupBy('po.supplier_id')
-            .getRawMany();
-
+        const balances = await this.purchaseReturns.getSupplierPurchaseBalances();
+        const debtBySupplier = new Map<number, number>();
+        for (const order of balances) {
+            if (order.supplier_id == null) continue;
+            const id = Number(order.supplier_id);
+            debtBySupplier.set(id, (debtBySupplier.get(id) ?? 0) + Math.round(order.remaining * 100));
+        }
         const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
-        const debtBySupplier = new Map(debtData.map(row => [Number(row.supplier_id), Number(row.debt)]));
         return entities.map(e => {
             const r = paymentsBySupplier.get(e.id);
             return {
                 ...e,
-                debt: debtBySupplier.get(e.id) ?? 0,
+                debt: (debtBySupplier.get(e.id) ?? 0) / 100,
                 paid_po: r ? Math.abs(Number(r.paid_po)) : 0,
                 paid_other: r ? Math.abs(Number(r.paid_other)) : 0
             };

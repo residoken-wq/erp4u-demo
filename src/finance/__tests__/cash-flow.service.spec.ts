@@ -42,7 +42,9 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
       find: jest.fn().mockResolvedValue(opts?.salesOrders ?? []),
     };
     const poRepo: any = {
-      createQueryBuilder: jest.fn(() => makeQb()),
+      getSupplierPurchaseBalances: jest.fn(async (forecast?: object) => forecast
+        ? [{ remaining: raw.expectedExpense ?? 0 }]
+        : opts?.purchaseOrders ?? []),
     };
     const systemService: any = {
       getValue: jest.fn(async () => {

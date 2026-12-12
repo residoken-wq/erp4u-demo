@@ -91,44 +91,17 @@ describe('Financial report profit', () => {
 });
 
 describe('Cash flow debt totals', () => {
-  function setup(purchaseOrders: object[] = []) {
+  function setup() {
     const receivablesQuery = aggregateQuery({ receivablesTotal: '-100' });
-    const payablesQuery = aggregateQuery({ payablesTotal: '600' });
     const transRepo = { createQueryBuilder: jest.fn(() => aggregateQuery()) };
     const salesRepo = {
       createQueryBuilder: jest.fn(() => aggregateQuery()).mockReturnValueOnce(aggregateQuery())
         .mockReturnValueOnce(receivablesQuery),
     };
-    const detailQuery = { ...aggregateQuery(), getRawMany: jest.fn().mockResolvedValue(purchaseOrders) };
-    const poRepo = {
-      createQueryBuilder: jest.fn(() => aggregateQuery()).mockReturnValueOnce(aggregateQuery())
-        .mockReturnValueOnce(payablesQuery).mockReturnValueOnce(detailQuery),
-    };
-    const service = new CashFlowService(transRepo as any, salesRepo as any, poRepo as any, null);
-    return { service, receivablesQuery, payablesQuery, detailQuery };
+    const purchaseReturns = { getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]) };
+    const service = new CashFlowService(transRepo as any, salesRepo as any, purchaseReturns, null);
+    return { service, receivablesQuery };
   }
-
-  it('uses the same non-negative payable expression and PO statuses for the total and details', async () => {
-    const { service, payablesQuery, detailQuery } = setup([
-      { po_code: 'PO-TEST-01', supplier_id: 1, supplier_name: 'NCC Test 01',
-        total_amount: '1100000', paid_amount: '0', remaining: '880000' },
-    ]);
-
-    expect((await service.getCashFlowSummary()).payablesTotal).toBe(600);
-    const suppliers = await service.getPayables();
-    const [remainingSql] = detailQuery.addSelect.mock.calls.find(([, alias]) => alias === 'remaining');
-    expect(remainingSql).toContain('GREATEST(0,');
-    expect(remainingSql).toContain('settled_returns.debt_reduced_amount');
-    expect(payablesQuery.select).toHaveBeenCalledWith('SUM(' + remainingSql + ')', 'payablesTotal');
-    expect(payablesQuery.where.mock.calls).toEqual(detailQuery.where.mock.calls);
-    expect(detailQuery.andWhere).toHaveBeenCalledWith(remainingSql + ' > 0');
-    expect(suppliers).toHaveLength(1);
-    expect(suppliers[0]).toMatchObject({
-      supplier_name: 'NCC Test 01',
-      remaining: 880000,
-      orders: [{ po_code: 'PO-TEST-01', remaining: 880000 }],
-    });
-  });
 
   it('sums net SO balances after received/completed returns, clamps non-negative and filters payment and order statuses', async () => {
     const { service, receivablesQuery } = setup();
