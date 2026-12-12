@@ -46,6 +46,7 @@ const SystemSettingsPage: React.FC = () => {
         if (requestedTab === 'email' || requestedTab === 'company') setActiveTab(requestedTab);
     }, [requestedTab]);
     const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const canViewUsers = usePermission('USERS', 'view');
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
     const isAiPackageEnabled = isEnabled(PackageKey.AI);
     const showZnsConfigTab = canRenderSystemSettingsPackageTab({
@@ -107,7 +108,10 @@ const SystemSettingsPage: React.FC = () => {
         if (!showAiSettingsTab && activeTab === 'ai_voice') {
             setActiveTab('company');
         }
-    }, [showAiSettingsTab, activeTab]);
+        if (!canViewUsers && activeTab === 'api_keys') {
+            setActiveTab('company');
+        }
+    }, [showAiSettingsTab, canViewUsers, activeTab]);
 
     useEffect(() => {
         if (requestedTab === 'cost_formula' && showCostFormulaTab) {
@@ -326,16 +330,20 @@ const SystemSettingsPage: React.FC = () => {
                                 },
                             ]
                             : []),
-                        {
-                            key: 'api_keys',
-                            label: (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                                    <KeyOutlined style={{ fontSize: 16 }} />
-                                    <span>Tích Hợp API Keys</span>
-                                </div>
-                            ),
-                            children: <div style={{ padding: '24px 32px' }}><ApiKeysTab /></div>
-                        }
+                        ...(canViewUsers
+                            ? [
+                                {
+                                    key: 'api_keys',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <KeyOutlined style={{ fontSize: 16 }} />
+                                            <span>Tích Hợp API Keys</span>
+                                        </div>
+                                    ),
+                                    children: <div style={{ padding: '24px 32px' }}><ApiKeysTab /></div>
+                                },
+                            ]
+                            : []),
                     ]}
                 />
             </Card>
@@ -2894,6 +2902,8 @@ const SOProjectTemplateConfig: React.FC = () => {
 // TAB 7: TÍCH HỢP API KEYS (BOT / AGENTS)
 // =========================================================================
 const ApiKeysTab: React.FC = () => {
+    const canCreateApiToken = usePermission('USERS', 'create');
+    const canDeleteApiToken = usePermission('USERS', 'delete');
     const [tokens, setTokens] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
@@ -2912,6 +2922,7 @@ const ApiKeysTab: React.FC = () => {
     useEffect(() => { fetchTokens(); }, []);
 
     const handleCreate = async (values: any) => {
+        if (!canCreateApiToken) return;
         try {
             const res = await api.post(`/system/api-tokens`, values);
             setGeneratedKey(res.data.api_key);
@@ -2921,6 +2932,7 @@ const ApiKeysTab: React.FC = () => {
     };
 
     const handleRevoke = async (id: number) => {
+        if (!canDeleteApiToken) return;
         try {
             await api.delete(`/system/api-tokens/${id}`);
             message.success('Đã thu hồi API Key');
@@ -2943,7 +2955,7 @@ const ApiKeysTab: React.FC = () => {
         { title: 'Ngày Tạo', dataIndex: 'created_at', key: 'created_at', render: (t: string) => dayjs(t).format('DD/MM/YYYY') },
         {
             title: 'Hành động', key: 'action', width: 100, render: (_: any, r: any) => (
-                r.is_active && (
+                canDeleteApiToken && r.is_active && (
                     <Popconfirm title="Bạn có chắc chắn muốn thu hồi (revoke) key này? Bot sử dụng key này sẽ mất quyền truy cập ngay lập tức." onConfirm={() => handleRevoke(r.id)}>
                         <Button danger size="small">Thu hồi</Button>
                     </Popconfirm>
@@ -2959,7 +2971,7 @@ const ApiKeysTab: React.FC = () => {
                     <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Quản Lý API Keys Cho Bot & Tích Hợp</h3>
                     <p style={{ color: '#888', margin: 0, fontSize: 13 }}>Cấp phát và thu hồi API Token cho các trợ lý ảo (AI Agent), Bot báo cáo tự động và dịch vụ bên thứ 3.</p>
                 </div>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { setGeneratedKey(null); form.resetFields(); setModalOpen(true); }}>Tạo API Key</Button>
+                {canCreateApiToken && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setGeneratedKey(null); form.resetFields(); setModalOpen(true); }}>Tạo API Key</Button>}
             </div>
 
             <Table dataSource={tokens} columns={columns} rowKey="id" loading={loading} pagination={false} size="small" />
