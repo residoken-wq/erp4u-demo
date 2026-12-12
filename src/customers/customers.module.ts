@@ -1,3 +1,4 @@
+import { FinanceModule } from '../finance/finance.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Customer } from './customer.entity';
@@ -19,6 +20,7 @@ import { SystemModule } from '../system/system.module';
   imports: [
     TypeOrmModule.forFeature([Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance, Transaction, PortalSession]),
     AuthModule,
+    forwardRef(() => FinanceModule),
     forwardRef(() => SystemModule),
   ],
   controllers: [CustomersController, CustomerOpeningBalancesController],

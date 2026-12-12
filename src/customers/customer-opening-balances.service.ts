@@ -1,6 +1,14 @@
+import { randomUUID } from 'node:crypto';
+import { clientRequestFingerprint } from '../common/utils/client-request-id.util';
+import { todayVN } from '../common/business-date';
+import { AccountingPeriodService, normalizeDateOnly } from '../finance/accounting-periods.service';
+import { lockFinanceRow } from '../finance/finance-locks';
+import { GroupPermission } from '../users/entities/group-permission.entity';
+import { CustomerOpeningRequest } from './customer-opening-request.entity';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,13 +20,23 @@ import {
   buildCustomerOpeningCode,
   loadCustomerOpeningOutstanding,
 } from './customer-opening-balance.util';
-import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction } from '../finance/order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation } from '../finance/order-payment';
 
 export interface CustomerOpeningBalanceInput {
   amount: number | string;
   as_of_date: string;
   document?: string | null;
   note?: string | null;
+}
+
+export type OpeningAction = 'can_create' | 'can_update';
+export type OpeningOperation = 'create' | 'update';
+
+export interface OpeningWriteOptions {
+  actor?: string | null;
+  groupId: number | null;
+  requestKey?: string | null;
+  operation?: OpeningOperation;
 }
 
 export interface CustomerLedgerRow {
@@ -58,6 +76,7 @@ export class CustomerOpeningBalancesService {
   constructor(
     @InjectRepository(CustomerOpeningBalance)
     private readonly repo: Repository<CustomerOpeningBalance>,
+    private readonly periods: AccountingPeriodService,
   ) {}
 
   private get manager(): EntityManager {
@@ -79,14 +98,15 @@ export class CustomerOpeningBalancesService {
     if (!Number.isFinite(amount) || amount <= 0 || amount >= MAX_AMOUNT) {
       throw new BadRequestException('Số dư đầu kỳ phải là số dương hợp lệ');
     }
-    if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) {
+    if (amount !== round2(amount)) {
       throw new BadRequestException('Số dư đầu kỳ chỉ được tối đa 2 chữ số thập phân');
     }
-    const asOf = String(input?.as_of_date || '').trim().slice(0, 10);
+    const asOf = String(input?.as_of_date || '').trim();
     if (!DATE_RE.test(asOf) || Number.isNaN(new Date(`${asOf}T00:00:00Z`).getTime())) {
       throw new BadRequestException('Ngày chuyển đổi không hợp lệ (định dạng YYYY-MM-DD)');
     }
-    const today = toDateOnly(new Date());
+    normalizeDateOnly(asOf);
+    const today = todayVN();
     if (asOf > today) {
       throw new BadRequestException('Ngày chuyển đổi không được ở tương lai');
     }
@@ -98,127 +118,108 @@ export class CustomerOpeningBalancesService {
     return { amount: round2(amount), as_of_date: asOf, document, note };
   }
 
-  private async assertPeriodOpen(manager: EntityManager, date: string) {
-    let periodRepo: any = null;
-    try {
-      periodRepo = manager.getRepository('AccountingPeriod');
-    } catch {
-      return;
-    }
-    if (!periodRepo || typeof periodRepo.findOne !== 'function') return;
-    const period = await periodRepo.findOne({ where: { period_key: date.slice(0, 7) } });
-    if (period && period.status === 'LOCKED') {
-      throw new BadRequestException(
-        `Kỳ kế toán ${date.slice(0, 7)} đã khoá, không thể ghi công nợ đầu kỳ vào ngày ${date}`,
-      );
-    }
+
+  private async assertNoDocuments(manager: EntityManager, opening: CustomerOpeningBalance) {
+    const related = await manager.getRepository<any>('Transaction').findOne({
+      where: [
+        { customer_opening_balance_id: opening.id },
+        { reference_code: opening.code },
+        { allocations: matchOrderAllocation([opening.code]) },
+      ],
+    });
+    if (related) throw new BadRequestException('Khoản đầu kỳ đã có phiếu thu liên quan');
   }
 
-  private async getPaidAmount(manager: EntityManager, code: string): Promise<number> {
-    const payments = await findOrderPayments(manager.getRepository('Transaction') as any, [code]);
-    let paid = 0;
-    for (const p of payments) {
-      const amt = getOrderAllocatedAmount(p, code);
-      paid += isOrderRefundTransaction(p) ? -amt : amt;
-    }
-    return round2(paid);
+  private async assertWritePermission(manager: EntityManager, groupId: number | null, action: OpeningAction) {
+    const permission = groupId == null ? null : await manager.getRepository(GroupPermission).findOne({
+      where: { group_id: groupId, module_code: 'FINANCE' },
+    });
+    if (!permission?.[action]) throw new ForbiddenException('Cần quyền FINANCE:' + action);
   }
 
-  /** Tạo hoặc sửa khoản đầu kỳ của một khách (idempotent theo request_key). */
-  async upsert(
-    customerId: number,
-    input: CustomerOpeningBalanceInput,
-    options: { actor?: string | null; requestKey?: string | null } = {},
-  ) {
+  async upsert(customerId: number, input: CustomerOpeningBalanceInput, options: OpeningWriteOptions) {
     const data = this.validateInput(input);
-    const requestKey = options.requestKey ? String(options.requestKey).trim() : null;
+    const requestKey = String(options.requestKey ?? '').trim() || null;
     if (requestKey && requestKey.length > 100) {
       throw new BadRequestException('Mã yêu cầu tối đa 100 ký tự');
     }
+    const fingerprint = clientRequestFingerprint(data);
 
     return this.manager.transaction(async (manager) => {
-      const customer = await manager.getRepository(Customer).findOne({
-        where: { id: Number(customerId) },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!customer) {
-        throw new NotFoundException(`Không tìm thấy khách hàng #${customerId}`);
-      }
-
       const repo = manager.getRepository(CustomerOpeningBalance);
-      const existing = await repo.findOne({ where: { customer_id: customer.id } });
-
-      if (existing && requestKey && existing.request_key === requestKey) {
-        const same =
-          round2(Number(existing.amount)) === data.amount &&
-          toDateOnly(existing.as_of_date) === data.as_of_date &&
-          (existing.document ?? null) === data.document &&
-          (existing.note ?? null) === data.note;
-        if (!same) {
+      const requests = manager.getRepository(CustomerOpeningRequest);
+      const where = { customer_id: customerId };
+      const requestIdentity = requestKey ? { ...where, request_key: requestKey } : null;
+      const readReplay = async () => {
+        const previous = requestIdentity && await requests.findOne({ where: requestIdentity });
+        if (!previous) return null;
+        if ((previous.fingerprint ?? clientRequestFingerprint({
+          amount: Number(previous.result.amount), as_of_date: previous.result.as_of_date,
+          document: previous.result.document, note: previous.result.note,
+        })) !== fingerprint ||
+            (previous.fingerprint !== null && previous.operation !== (options.operation ?? null))) {
           throw new ConflictException('Mã yêu cầu đã được dùng cho nội dung khác');
         }
-        return existing;
+        await this.assertWritePermission(manager, options.groupId, previous.action);
+        return previous.result;
+      };
+      const earlyReplay = await readReplay();
+      if (earlyReplay) return earlyReplay;
+
+      const before = await repo.findOne({ where });
+      const assertOpen = await this.periods.lockPeriodsForDates([before?.as_of_date, data.as_of_date], manager);
+      const customer = await lockFinanceRow(manager.getRepository(Customer), { id: customerId });
+      if (!customer) throw new NotFoundException('Không tìm thấy khách hàng #' + customerId);
+      const existing = await lockFinanceRow(repo, where);
+
+      const replay = await readReplay();
+      if (replay) return replay;
+
+      const action: OpeningAction = existing ? 'can_update' : 'can_create';
+      await this.assertWritePermission(manager, options.groupId, action);
+      if ((options.operation === 'create' && existing) || (options.operation === 'update' && !existing)) {
+        throw new ConflictException('Thao tác không phù hợp với trạng thái khoản đầu kỳ hiện tại');
       }
-
-      await this.assertPeriodOpen(manager, data.as_of_date);
-
-      if (existing) {
-        const unchanged =
-          round2(Number(existing.amount)) === data.amount &&
-          toDateOnly(existing.as_of_date) === data.as_of_date &&
-          (existing.document ?? null) === data.document &&
-          (existing.note ?? null) === data.note;
-        if (unchanged) {
-          return existing;
-        }
-        await this.assertPeriodOpen(manager, toDateOnly(existing.as_of_date));
-        const paid = await this.getPaidAmount(manager, existing.code);
-        if (paid > 0) {
-          throw new BadRequestException(
-            `Khoản đầu kỳ ${existing.code} đã có phiếu thu ${paid.toLocaleString('vi-VN')} đ, không thể sửa. Huỷ phiếu thu trước nếu cần điều chỉnh.`,
-          );
-        }
-        existing.amount = data.amount;
-        existing.as_of_date = data.as_of_date;
-        existing.document = data.document;
-        existing.note = data.note;
-        existing.request_key = requestKey;
-        existing.updated_by = options.actor ?? null;
-        return repo.save(existing);
+      if (existing && (before?.id !== existing.id || before.as_of_date !== existing.as_of_date)) {
+        throw new ConflictException('Khoản đầu kỳ vừa thay đổi. Vui lòng thử lại.');
       }
+      assertOpen();
 
-      const created = repo.create({
-        customer_id: customer.id,
-        code: buildCustomerOpeningCode(customer.id),
-        amount: data.amount,
-        as_of_date: data.as_of_date,
-        document: data.document,
-        note: data.note,
-        request_key: requestKey,
-        created_by: options.actor ?? null,
-        updated_by: options.actor ?? null,
-      });
-      return repo.save(created);
+      const unchanged = existing && Number(existing.amount) === data.amount &&
+        existing.as_of_date === data.as_of_date && existing.document === data.document && existing.note === data.note;
+      let result = existing;
+      if (!unchanged) {
+        if (existing) await this.assertNoDocuments(manager, existing);
+        const row = existing ?? repo.create({
+          ...where,
+          code: 'DKKH-' + randomUUID(),
+          created_by: options.actor ?? null,
+        });
+        result = await repo.save(Object.assign(row, data, {
+          request_key: requestKey,
+          updated_by: options.actor ?? null,
+        }));
+      }
+      if (requestIdentity) {
+        await requests.insert({ ...requestIdentity, fingerprint, action, operation: options.operation ?? null, result });
+      }
+      return result;
     });
   }
 
   async remove(customerId: number) {
     return this.manager.transaction(async (manager) => {
       const repo = manager.getRepository(CustomerOpeningBalance);
-      const existing = await repo.findOne({
-        where: { customer_id: Number(customerId) },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!existing) {
-        throw new NotFoundException('Khách hàng chưa có công nợ đầu kỳ');
+      const where = { customer_id: customerId };
+      const before = await repo.findOne({ where });
+      if (!before) throw new NotFoundException('Khách hàng chưa có công nợ đầu kỳ');
+      await this.periods.assertPeriodsOpen([before.as_of_date], manager);
+      await lockFinanceRow(manager.getRepository(Customer), { id: customerId });
+      const existing = await lockFinanceRow(repo, where);
+      if (!existing || existing.id !== before.id || existing.as_of_date !== before.as_of_date) {
+        throw new ConflictException('Khoản đầu kỳ vừa thay đổi. Vui lòng thử lại.');
       }
-      await this.assertPeriodOpen(manager, toDateOnly(existing.as_of_date));
-      const paid = await this.getPaidAmount(manager, existing.code);
-      if (paid > 0) {
-        throw new BadRequestException(
-          `Khoản đầu kỳ ${existing.code} đã có phiếu thu, không thể xoá`,
-        );
-      }
+      await this.assertNoDocuments(manager, existing);
       await repo.delete({ id: existing.id });
       return { success: true };
     });
@@ -229,8 +230,8 @@ export class CustomerOpeningBalancesService {
    * trong cùng file bị báo lỗi thay vì ghi đè âm thầm.
    */
   async importRows(
-    rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any }>,
-    actor?: string | null,
+    rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any; operation?: string }>,
+    options: { actor?: string | null; groupId: number | null; batchKey: string },
   ) {
     const errors: Array<{ row: number; code: string; error: string }> = [];
     let count = 0;
@@ -251,10 +252,14 @@ export class CustomerOpeningBalancesService {
         seen.set(code, r.row);
         const customer = byCode.get(code);
         if (!customer) throw new BadRequestException(`Không tìm thấy khách hàng mã ${code}`);
+        const operation = r.operation || 'create';
+        if (operation !== 'create' && operation !== 'update') {
+          throw new BadRequestException('Operation phải là CREATE hoặc UPDATE');
+        }
         await this.upsert(
           customer.id,
           { amount: r.amount, as_of_date: r.as_of_date, document: r.document, note: r.note },
-          { actor },
+          { ...options, operation, requestKey: 'excel:' + options.batchKey + ':' + r.row },
         );
         count++;
       } catch (e: any) {

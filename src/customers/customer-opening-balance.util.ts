@@ -5,7 +5,7 @@ import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
 export const CUSTOMER_OPENING_BALANCE_ENTITY = 'CustomerOpeningBalance';
 /**
  * Phiếu thu khoản đầu kỳ: phiếu thu tiền khách thông thường (reference_type SALES,
- * tính vào sổ quỹ) với reference_code = mã khoản đầu kỳ.
+ * tính vào sổ quỹ) với mã khoản đầu kỳ dùng khi đối chiếu sổ chi tiết.
  */
 
 export interface CustomerOpeningOutstanding {

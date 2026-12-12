@@ -1600,6 +1600,7 @@ const FinancePage: React.FC = () => {
                                     customers={customers}
                                     cashAccounts={cashAccounts}
                                     canCreate={canCreate}
+                                    canUpdate={canUpdate}
                                     canDelete={canDelete}
                                     onChanged={fetchData}
                                 />

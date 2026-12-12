@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { resolveContainedFile } from '../common/storage/resolve-contained-file';
 import { CustomerOpeningBalancesService } from '../customers/customer-opening-balances.service';
 import { Injectable, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
@@ -1057,12 +1058,12 @@ export class UploadService {
   }
 
   // --- IMPORT CÔNG NỢ ĐẦU KỲ KHÁCH HÀNG ---
-  async importCustomerOpeningBalances(buffer: Buffer, actor?: string | null) {
+  async importCustomerOpeningBalances(buffer: Buffer, options: { actor?: string | null; groupId: number | null }) {
     if (!this.customerOpeningBalancesService) {
       throw new BadRequestException('Chức năng công nợ đầu kỳ chưa sẵn sàng');
     }
     const data = await this.parseExcelSheet(buffer);
-    const rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any }> = [];
+    const rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any; operation?: string }> = [];
     let rowIdx = 1;
     for (const rawRow of data) {
       rowIdx++;
@@ -1077,9 +1078,13 @@ export class UploadService {
         as_of_date: this.parseDateOnly(row['asofdate'] ?? row['ngaychuyendoi'] ?? row['ngay']),
         document: row['document'] ?? row['chungtu'] ?? null,
         note: row['note'] ?? row['ghichu'] ?? null,
+        operation: String(row['operation'] ?? '').trim().toLowerCase(),
       });
     }
-    return this.customerOpeningBalancesService.importRows(rows, actor);
+    return this.customerOpeningBalancesService.importRows(rows, {
+      ...options,
+      batchKey: createHash('sha256').update(buffer).digest('hex'),
+    });
   }
 
   async importCustomers(buffer: Buffer) {
@@ -1574,13 +1579,14 @@ export class UploadService {
         }
       ];
     } else if (type === 'customer-opening-balances') {
-      headers = ['CustomerCode', 'Amount', 'AsOfDate', 'Document', 'Note'];
+      headers = ['CustomerCode', 'Amount', 'AsOfDate', 'Document', 'Note', 'Operation'];
       sampleData = [
         {
           CustomerCode: 'KH001',
           Amount: 15000000,
           AsOfDate: '31/12/2026',
           Document: 'BB-DOICHIEU-TEST-01',
+          Operation: 'CREATE',
           Note: 'Số dư chuyển từ hệ thống cũ (dữ liệu mẫu)',
         },
       ];

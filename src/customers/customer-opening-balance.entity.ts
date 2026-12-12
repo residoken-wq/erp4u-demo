@@ -13,7 +13,7 @@ import { Customer } from './customer.entity';
 /**
  * Công nợ phải thu đầu kỳ của khách hàng (khách chuyển từ hệ thống cũ sang).
  * Mỗi khách chỉ có tối đa 1 dòng (unique customer_id): nhập lại = sửa, không cộng dồn.
- * Thu tiền cho khoản đầu kỳ = phiếu thu INCOME có reference_code = code.
+ * Phiếu thu liên kết với khoản đầu kỳ qua customer_opening_balance_id.
  */
 @Entity('customer_opening_balances')
 @Unique('UQ_customer_opening_balances_customer_id', ['customer_id'])
@@ -47,7 +47,7 @@ export class CustomerOpeningBalance {
   @Column({ type: 'text', nullable: true })
   note: string | null;
 
-  /** Khoá chống lặp của lần ghi gần nhất */
+  /** Khoá của lần ghi gần nhất, dùng để tương thích dữ liệu cũ */
   @Column({ type: 'varchar', length: 100, nullable: true })
   request_key: string | null;
 

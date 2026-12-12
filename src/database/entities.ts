@@ -1,3 +1,4 @@
+import { CustomerOpeningRequest } from '../customers/customer-opening-request.entity';
 import { CHATBOT_ENTITIES } from '../chatbot/entities';
 import { TenantEntitlement } from '../common/packages/tenant-entitlement.entity';
 import { UsageCounter } from '../common/packages/usage-counter.entity';
@@ -188,7 +189,7 @@ export const CORE_ENTITIES = [
   Task, TaskTimeLog, Notification,
   Project, Milestone, Discussion, DiscussionComment, DiscussionRead,
   Supplier, SupplierMaterial, SupplierContact,
-  Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance,
+  Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance, CustomerOpeningRequest,
   ProductionFulfillmentOrder, PfoMaterialRequirement, PfoMilestone, PfoQcRecord, Process, Category,
   User, UserGroup, GroupPermission, RbacAccessLog,
   SystemConfig, ActivityLog, ApiToken,

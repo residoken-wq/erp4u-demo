@@ -49,6 +49,7 @@ interface Props {
     customers: Array<{ id: number; name: string; code?: string }>;
     cashAccounts: any[];
     canCreate: boolean;
+    canUpdate: boolean;
     canDelete: boolean;
     onChanged?: () => void;
 }
@@ -63,7 +64,7 @@ const KIND_LABEL: Record<LedgerRow['kind'], { text: string; color: string }> = {
     REFUND: { text: 'Hoàn tiền', color: 'orange' },
 };
 
-const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, canCreate, canDelete, onChanged }) => {
+const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, canCreate, canUpdate, canDelete, onChanged }) => {
     const [rows, setRows] = useState<CustomerOpeningBalanceRow[]>([]);
     const [loading, setLoading] = useState(false);
     const [editOpen, setEditOpen] = useState(false);
@@ -71,6 +72,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
     const [saving, setSaving] = useState(false);
     const [requestKey, setRequestKey] = useState(newRequestKey());
     const [importOpen, setImportOpen] = useState(false);
+    const [receiptKey, setReceiptKey] = useState(newRequestKey);
     const [receiptFor, setReceiptFor] = useState<CustomerOpeningBalanceRow | null>(null);
     const [ledger, setLedger] = useState<LedgerData | null>(null);
     const [ledgerLoading, setLedgerLoading] = useState(false);
@@ -119,6 +121,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                 document: values.document || null,
                 note: values.note || null,
                 request_key: requestKey,
+                operation: editing ? 'update' : 'create',
             });
             message.success('Đã lưu công nợ đầu kỳ');
             setEditOpen(false);
@@ -144,6 +147,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
 
     const openReceipt = (row: CustomerOpeningBalanceRow) => {
         setReceiptFor(row);
+        setReceiptKey(newRequestKey());
         receiptForm.resetFields();
         receiptForm.setFieldsValue({
             amount: Number(row.remaining_amount),
@@ -156,15 +160,11 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
         if (!receiptFor) return;
         setSaving(true);
         try {
-            await api.post('/finance/transactions', {
-                type: 'INCOME',
-                status: 'COMPLETED',
+            await api.post('/finance/opening-balances/' + receiptFor.id + '/receipts', {
+                client_request_id: receiptKey,
                 amount: values.amount,
                 date: values.date.format('YYYY-MM-DD'),
                 cash_account_id: values.cash_account_id,
-                reference_code: receiptFor.code,
-                reference_type: 'SALES', // phiếu thu tiền khách (dòng tiền thật), mã tham chiếu = mã khoản đầu kỳ
-                partner_name: receiptFor.customer_name,
                 description: values.description || `Thu công nợ đầu kỳ ${receiptFor.code}`,
             });
             message.success('Đã lập phiếu thu công nợ đầu kỳ');
@@ -213,7 +213,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                         {canCreate && row.remaining_amount > 0 && (
                             <Button size="small" icon={<DollarOutlined />} title="Lập phiếu thu" onClick={() => openReceipt(row)} />
                         )}
-                        {canCreate && (
+                        {canUpdate && (
                             <Button size="small" icon={<EditOutlined />} disabled={locked}
                                 title={locked ? 'Đã có phiếu thu, không sửa được' : 'Sửa'} onClick={() => openEdit(row)} />
                         )}
@@ -235,12 +235,12 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                 type="info"
                 showIcon
                 style={{ marginBottom: 12 }}
-                message="Mỗi khách hàng chỉ có một khoản công nợ đầu kỳ. Nhập lại (tay hoặc Excel) cùng khách là sửa số cũ, không cộng dồn."
+                message="Mỗi khách hàng chỉ có một khoản công nợ đầu kỳ. Để điều chỉnh qua Excel, điền UPDATE vào cột Operation."
                 description="Khoản đầu kỳ được cộng vào công nợ phải thu, sổ chi tiết công nợ khách và báo cáo tuổi nợ. Khi đã có phiếu thu cho khoản đầu kỳ thì không sửa/xoá được."
             />
             <Space style={{ marginBottom: 12 }} wrap>
                 {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => openEdit()}>Nhập công nợ đầu kỳ</Button>}
-                {canCreate && <Button icon={<FileExcelOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
+                {(canCreate || canUpdate) && <Button icon={<FileExcelOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
                 <Button icon={<ReloadOutlined />} onClick={load}>Tải lại</Button>
                 <Text type="secondary">
                     Tổng đầu kỳ: <Text strong>{money(totals.amount)}</Text> — Còn phải thu: <Text strong type="danger">{money(totals.remaining)}</Text>

@@ -1,5 +1,6 @@
 import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { TransactionCategory } from './transaction-category.entity';
+import { CustomerOpeningBalance } from '../customers/customer-opening-balance.entity';
 import { CashAccount } from './entities/cash-account.entity';
 
 @Entity('transactions')
@@ -115,4 +116,12 @@ export class Transaction {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   client_request_fingerprint: string | null;
+
+  @ManyToOne(() => CustomerOpeningBalance, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'customer_opening_balance_id', foreignKeyConstraintName: 'FK_transactions_customer_opening_balance' })
+  customer_opening_balance: CustomerOpeningBalance | null;
+
+  @Index('IDX_transactions_customer_opening_balance_id')
+  @Column({ type: 'int', nullable: true })
+  customer_opening_balance_id: number | null;
 }

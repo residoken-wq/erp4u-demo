@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { Perm, RequirePermission } from '../auth/permissions.decorator';
+import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { CustomerOpeningBalancesService } from './customer-opening-balances.service';
 
@@ -19,16 +19,20 @@ export class CustomerOpeningBalancesController {
     return this.s.list();
   }
 
-  @Perm('FINANCE', 'create')
-  @RequirePermission('FINANCE', 'can_create')
+  @AnyPerm(['FINANCE', 'create'], ['FINANCE', 'update'])
+  @RequireAnyPermission(['FINANCE', 'can_create'], ['FINANCE', 'can_update'])
   @Put('opening-balances/:customerId')
   upsert(@Param('customerId', ParseIntPipe) customerId: number, @Body() body: any, @Req() req: any) {
     const requestKey =
       body?.request_key || body?.requestKey || (req?.headers?.['x-client-request-id'] as string) || null;
+    const operation = body?.operation;
+    if (operation !== undefined && operation !== 'create' && operation !== 'update') {
+      throw new BadRequestException('Thao tác khoản đầu kỳ không hợp lệ');
+    }
     return this.s.upsert(
       customerId,
       { amount: body?.amount, as_of_date: body?.as_of_date, document: body?.document, note: body?.note },
-      { actor: req?.user?.username || null, requestKey },
+      { actor: req?.user?.username || null, groupId: req?.user?.groupId ?? null, requestKey, operation },
     );
   }
 

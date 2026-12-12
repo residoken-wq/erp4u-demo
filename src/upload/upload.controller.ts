@@ -194,12 +194,15 @@ export class UploadController {
   }
 
   // --- API IMPORT CÔNG NỢ ĐẦU KỲ KHÁCH HÀNG ---
-  @Perm('FINANCE', 'create')
+  @AnyPerm(['FINANCE', 'create'], ['FINANCE', 'update'])
   @Post('customer-opening-balances')
   @UseInterceptors(FileInterceptor('file', EXCEL_FILE_UPLOAD_OPTIONS))
   async uploadCustomerOpeningBalances(@UploadedFile() file: Express.Multer.File, @Req() req: any) {
     if (!file) throw new BadRequestException('Chưa chọn file!');
-    return this.uploadService.importCustomerOpeningBalances(file.buffer, req?.user?.username || null);
+    return this.uploadService.importCustomerOpeningBalances(file.buffer, {
+      actor: req?.user?.username || null,
+      groupId: req?.user?.groupId ?? null,
+    });
   }
 
   // --- API IMPORT SUPPLIERS (MOI) ---
