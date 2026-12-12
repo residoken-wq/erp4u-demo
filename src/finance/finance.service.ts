@@ -331,7 +331,7 @@ export class FinanceService {
         // Bút toán thu do trả hàng (công nợ NCC, đảo giá vốn) không phải phiếu thu tiền của đơn bán
         const isNonSalesIncomeReturnEntry = [
             'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET',
-            'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL',
+            'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL', 'STOCKTAKE_SURPLUS',
         ].includes(String(refTypeNorm));
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
@@ -702,6 +702,9 @@ export class FinanceService {
         }
         if (!metadataOnly && (trans.reference_type === 'SALES_RETURN_REFUND' || trans.reference_type === 'SALES_RETURN_COGS_REVERSAL')) {
             throw new BadRequestException('Chứng từ hoàn tiền / đảo giá vốn trả hàng bất biến — lập bút toán điều chỉnh');
+        }
+        if (!metadataOnly && (trans.reference_type === 'STOCKTAKE_SHORTAGE' || trans.reference_type === 'STOCKTAKE_SURPLUS')) {
+            throw new BadRequestException('Bút toán chênh lệch kiểm kê bất biến — lập bút toán điều chỉnh');
         }
         const isImmutablePurchaseReturnTx =
             trans.reference_type === 'GOODS_RETURN_NPL' ||
@@ -1475,7 +1478,7 @@ export class FinanceService {
                     }
                 }
             }
-            if ((saved.type === 'INCOME' && !['PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET', 'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'SALES_RETURN_COGS_REVERSAL'].includes(normalizeReferenceType(saved.reference_type) ?? '')) || isOrderRefundTransaction(saved)) {
+            if ((saved.type === 'INCOME' && !['PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET', 'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'SALES_RETURN_COGS_REVERSAL', 'STOCKTAKE_SURPLUS'].includes(normalizeReferenceType(saved.reference_type) ?? '')) || isOrderRefundTransaction(saved)) {
                 await this.syncReceiptOrders(saved, manager);
             }
             const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });

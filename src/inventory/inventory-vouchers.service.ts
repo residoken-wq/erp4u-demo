@@ -1,8 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
@@ -22,6 +25,7 @@ import { Category } from '../categories/category.entity';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
 import { lockMastersInOrder } from './inventory-lock.helper';
+import { FinanceService } from '../finance/finance.service';
 
 export type StocktakeScopeType = 'ALL' | 'PRODUCT' | 'MATERIAL' | 'CATEGORY' | 'CUSTOM';
 
@@ -528,6 +532,41 @@ export function computeStocktakeReconciliation(params: {
   };
 }
 
+export const STOCKTAKE_SHORTAGE_REFERENCE_TYPE = 'STOCKTAKE_SHORTAGE';
+export const STOCKTAKE_SURPLUS_REFERENCE_TYPE = 'STOCKTAKE_SURPLUS';
+
+export interface StocktakeVarianceValueLine {
+  item_type: 'PRODUCT' | 'MATERIAL';
+  item_id: number;
+  item_code: string;
+  warehouse_code: string;
+  variance: number;
+  unit_cost: number;
+  value: number;
+}
+
+/** Giá vốn hiện hành của mặt hàng (SP: cost_price; NPL: cost_price, dự phòng cost_per_unit). */
+export function resolveCurrentUnitCost(master: any): number | null {
+  if (!master) return null;
+  const raw = master.cost_price ?? master.cost_per_unit;
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+}
+
+/** Tổng giá trị thiếu/thừa của phiếu kiểm kê, kèm chi tiết từng dòng để lưu vào bút toán. */
+export function summarizeStocktakeVarianceValue(lines: StocktakeVarianceValueLine[]) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const shortage_lines = lines.filter((l) => l.variance < 0).map((l) => ({ ...l, value: r2(Math.abs(l.value)) }));
+  const surplus_lines = lines.filter((l) => l.variance > 0).map((l) => ({ ...l, value: r2(Math.abs(l.value)) }));
+  return {
+    shortage_value: r2(shortage_lines.reduce((sum, l) => sum + l.value, 0)),
+    surplus_value: r2(surplus_lines.reduce((sum, l) => sum + l.value, 0)),
+    shortage_lines,
+    surplus_lines,
+  };
+}
+
 @Injectable()
 export class InventoryVouchersService {
   constructor(
@@ -547,6 +586,8 @@ export class InventoryVouchersService {
     private readonly materialRepo: Repository<Material>,
     private readonly inventoryService: InventoryService,
     private readonly warehousesService: WarehousesService,
+    @Optional() @Inject(forwardRef(() => FinanceService))
+    private readonly financeService?: FinanceService,
   ) {}
 
   private normalizeDate(input?: string): string {
@@ -1848,6 +1889,13 @@ export class InventoryVouchersService {
         );
       }
 
+      // Chốt kiểm kê sinh bút toán giá trị chênh lệch theo ngày hiệu lực: chặn khi kỳ kế toán đã khoá
+      if (voucher.voucher_type === InventoryVoucherType.COUNT && this.financeService) {
+        await this.financeService.assertPeriodOpenForDate(voucher.effective_date, manager, {
+          contextLabel: 'chốt kiểm kê',
+        });
+      }
+
       // 2. Load items & sort deterministically (lineWh ASC, item_type ASC, item_id ASC)
       const rawItems = await itemRepo.find({
         where: { voucher_id: voucher.id },
@@ -2018,10 +2066,34 @@ export class InventoryVouchersService {
           );
         }
 
+        const valueLines: StocktakeVarianceValueLine[] = [];
         for (const adj of adjustments) {
           const { item, lineWh, variance, bookQty, countedQty } = adj;
           item.quantity = variance;
+          // Giá trị chênh lệch theo giá vốn hiện hành của mặt hàng tại lúc chốt
+          const currentCost = resolveCurrentUnitCost(
+            item.item_type === 'PRODUCT'
+              ? lockedProducts.get(Number(item.item_id))
+              : lockedMaterials.get(Number(item.item_id)),
+          );
+          if (currentCost !== null) {
+            item.unit_cost = currentCost;
+          }
           item.total_value = round2(variance * Number(item.unit_cost || 0));
+          if (variance !== 0) {
+            valueLines.push({
+              item_type: item.item_type as 'PRODUCT' | 'MATERIAL',
+              item_id: Number(item.item_id),
+              item_code:
+                masterCodeByKey.get(buildMasterKey(item.item_type, Number(item.item_id))) ||
+                item.item_code ||
+                `#${item.item_id}`,
+              warehouse_code: lineWh,
+              variance,
+              unit_cost: Number(item.unit_cost || 0),
+              value: item.total_value,
+            });
+          }
 
           if (variance !== 0) {
             const adjustType = variance > 0 ? 'IMPORT' : 'EXPORT';
@@ -2045,6 +2117,43 @@ export class InventoryVouchersService {
         }
 
         await itemRepo.save(items);
+
+        // Phiếu giá trị chênh lệch kiểm kê (bút toán không dùng tiền): thiếu -> chi, thừa -> thu
+        if (this.financeService) {
+          const summary = summarizeStocktakeVarianceValue(valueLines);
+          const common = {
+            date: voucher.effective_date,
+            status: 'COMPLETED',
+            reference_code: voucher.code,
+            is_accounting: false,
+          };
+          if (summary.shortage_value > 0) {
+            await this.financeService.createTransaction(
+              {
+                ...common,
+                type: 'EXPENSE',
+                amount: summary.shortage_value,
+                reference_type: STOCKTAKE_SHORTAGE_REFERENCE_TYPE,
+                description: `Giá trị hàng thiếu khi kiểm kê ${voucher.code} (${voucher.effective_date})`,
+                allocations: summary.shortage_lines,
+              },
+              manager,
+            );
+          }
+          if (summary.surplus_value > 0) {
+            await this.financeService.createTransaction(
+              {
+                ...common,
+                type: 'INCOME',
+                amount: summary.surplus_value,
+                reference_type: STOCKTAKE_SURPLUS_REFERENCE_TYPE,
+                description: `Giá trị hàng thừa khi kiểm kê ${voucher.code} (${voucher.effective_date})`,
+                allocations: summary.surplus_lines,
+              },
+              manager,
+            );
+          }
+        }
 
         voucher.status = InventoryVoucherStatus.POSTED;
         voucher.posted_by = actorName;

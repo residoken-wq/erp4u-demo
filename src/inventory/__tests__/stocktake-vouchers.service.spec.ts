@@ -4,6 +4,8 @@ import {
   buildMasterKey,
   buildStockKey,
   computeStocktakeReconciliation,
+  resolveCurrentUnitCost,
+  summarizeStocktakeVarianceValue,
 } from '../inventory-vouchers.service';
 import {
   InventoryVoucherStatus,
@@ -198,7 +200,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
   });
 
   describe('Stocktake lifecycle: snapshot, count, Q5 reject, resnapshot & atomic post', () => {
-    function setupStocktakeHarness() {
+    function setupStocktakeHarness(financeService?: any) {
       const t0 = new Date(Date.now() - 60_000);
       const state = {
         vouchers: [] as any[],
@@ -412,6 +414,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         txMaterialRepo as any,
         inventoryService,
         warehousesService,
+        financeService,
       );
 
       return { service, state, manager, inventoryService };
@@ -580,6 +583,86 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       ).rejects.toThrow(ConflictException);
     });
 
+    async function prepareCountedVoucher(service: any) {
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CATEGORY',
+          scope_category: 'Ao',
+        },
+        { id: 5, name: 'Thủ kho Test 01' },
+      );
+      // SP-01: sổ 10, đếm 12 (+2); SP-03: sổ 5, đếm 3 (-2)
+      await service.updateCounts(
+        created.id,
+        {
+          items: [
+            { item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+            { item_type: 'PRODUCT', item_id: 3, counted_quantity: 3 },
+          ],
+        },
+        { id: 6, name: 'Nhân viên Test 02' },
+      );
+      return created;
+    }
+
+    it('STOCKTAKE-ACCT: chốt kiểm kê sinh bút toán giá trị thiếu/thừa theo giá vốn hiện hành', async () => {
+      const financeService = {
+        assertPeriodOpenForDate: jest.fn(async () => undefined),
+        createTransaction: jest.fn(async (data: any, _m?: any) => ({ id: 1, ...data })),
+      };
+      const { service, state, manager } = setupStocktakeHarness(financeService);
+      const created = await prepareCountedVoucher(service);
+      // Giá vốn thay đổi sau khi chụp sổ: dùng giá tại thời điểm chốt
+      state.products[0].cost_price = 55000;
+      state.products[2].cost_price = 210000;
+
+      const posted = await service.post(created.id, { id: 7, name: 'Trưởng kho Test 03' });
+      expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      expect(financeService.assertPeriodOpenForDate).toHaveBeenCalledWith(
+        posted.voucher.effective_date,
+        manager,
+        { contextLabel: 'chốt kiểm kê' },
+      );
+      expect(financeService.createTransaction).toHaveBeenCalledTimes(2);
+      const calls = financeService.createTransaction.mock.calls.map((c: any[]) => c[0]);
+      const shortage = calls.find((c: any) => c.reference_type === 'STOCKTAKE_SHORTAGE');
+      const surplus = calls.find((c: any) => c.reference_type === 'STOCKTAKE_SURPLUS');
+      expect(shortage).toMatchObject({
+        type: 'EXPENSE',
+        amount: 420000,
+        status: 'COMPLETED',
+        reference_code: created.code,
+        is_accounting: false,
+      });
+      expect(shortage.allocations).toEqual([
+        expect.objectContaining({ item_id: 3, variance: -2, unit_cost: 210000, value: 420000 }),
+      ]);
+      expect(surplus).toMatchObject({ type: 'INCOME', amount: 110000, reference_code: created.code });
+      expect(financeService.createTransaction.mock.calls[0][1]).toBe(manager);
+      const sp03 = state.items.find((i) => i.item_id === 3);
+      expect(sp03.unit_cost).toBe(210000);
+      expect(sp03.total_value).toBe(-420000);
+    });
+
+    it('STOCKTAKE-ACCT: chặn chốt khi kỳ kế toán của ngày hiệu lực đã khoá, không ghi kho', async () => {
+      const financeService = {
+        assertPeriodOpenForDate: jest.fn(async () => {
+          throw new BadRequestException('Kỳ kế toán đã khóa');
+        }),
+        createTransaction: jest.fn(),
+      };
+      const { service, state, inventoryService } = setupStocktakeHarness(financeService);
+      const created = await prepareCountedVoucher(service);
+      await expect(
+        service.post(created.id, { id: 7, name: 'Trưởng kho Test 03' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+      expect(financeService.createTransaction).not.toHaveBeenCalled();
+      expect(state.vouchers[0].status).toBe(InventoryVoucherStatus.DRAFT);
+    });
+
     it('preserves prev.unit_cost on COUNT update when omitted and refreshes unit_cost from master on resnapshot', async () => {
       const { service, state } = setupStocktakeHarness();
       const created = await service.create(
@@ -616,5 +699,25 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       expect(resnapped.refreshed_count).toBe(1);
       expect(resnapped.voucher.items[0].unit_cost).toBe(75000);
     });
+  });
+});
+
+describe('STOCKTAKE-ACCT helpers', () => {
+  it('resolveCurrentUnitCost ưu tiên cost_price, dự phòng cost_per_unit, bỏ qua giá trị không hợp lệ', () => {
+    expect(resolveCurrentUnitCost({ cost_price: '12500.456' })).toBe(12500.46);
+    expect(resolveCurrentUnitCost({ cost_price: null, cost_per_unit: 3000 })).toBe(3000);
+    expect(resolveCurrentUnitCost({ cost_price: -1 })).toBeNull();
+    expect(resolveCurrentUnitCost(undefined)).toBeNull();
+  });
+
+  it('summarizeStocktakeVarianceValue tách tổng thiếu/thừa, giá trị dương', () => {
+    const summary = summarizeStocktakeVarianceValue([
+      { item_type: 'PRODUCT', item_id: 1, item_code: 'SP-01', warehouse_code: 'KHO_TP', variance: 2, unit_cost: 100.1, value: 200.2 },
+      { item_type: 'MATERIAL', item_id: 10, item_code: 'NPL-01', warehouse_code: 'KHO_NPL', variance: -1.5, unit_cost: 30, value: -45 },
+      { item_type: 'PRODUCT', item_id: 2, item_code: 'SP-02', warehouse_code: 'KHO_TP', variance: -1, unit_cost: 0, value: 0 },
+    ]);
+    expect(summary.surplus_value).toBe(200.2);
+    expect(summary.shortage_value).toBe(45);
+    expect(summary.shortage_lines.map((l) => l.value)).toEqual([45, 0]);
   });
 });
