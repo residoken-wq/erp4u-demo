@@ -1,4 +1,5 @@
 import { resolveContainedFile } from '../common/storage/resolve-contained-file';
+import { CustomerOpeningBalancesService } from '../customers/customer-opening-balances.service';
 import { Injectable, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -57,6 +58,7 @@ export class UploadService {
     @Inject(FILE_STORAGE) private readonly fileStorage: FileStorage,
     @Optional() @Inject(forwardRef(() => InventoryService)) private readonly inventoryService?: InventoryService,
     @Optional() @Inject(forwardRef(() => WarehousesService)) private readonly warehousesService?: WarehousesService,
+    @Optional() private readonly customerOpeningBalancesService?: CustomerOpeningBalancesService,
   ) { }
 
   private removeDiacritics(str: string): string {
@@ -1035,6 +1037,51 @@ export class UploadService {
   }
 
   // 5. IMPORT CUSTOMERS (CRM)
+  /** Ngày dạng YYYY-MM-DD từ ô Excel (serial, Date, d/m/yyyy, yyyy-mm-dd); không hợp lệ trả về ''. */
+  private parseDateOnly(val: any): string {
+    if (val === undefined || val === null || val === '') return '';
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (val instanceof Date) return isNaN(val.getTime()) ? '' : fmt(val);
+    if (typeof val === 'number') {
+      const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+      return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+    }
+    const str = String(val).trim();
+    const dmy = str.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+    if (dmy) {
+      const d = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+      return d.getMonth() === Number(dmy[2]) - 1 ? fmt(d) : '';
+    }
+    return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : '';
+  }
+
+  // --- IMPORT CÔNG NỢ ĐẦU KỲ KHÁCH HÀNG ---
+  async importCustomerOpeningBalances(buffer: Buffer, actor?: string | null) {
+    if (!this.customerOpeningBalancesService) {
+      throw new BadRequestException('Chức năng công nợ đầu kỳ chưa sẵn sàng');
+    }
+    const data = await this.parseExcelSheet(buffer);
+    const rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any }> = [];
+    let rowIdx = 1;
+    for (const rawRow of data) {
+      rowIdx++;
+      const row = this.normalizeRow(rawRow);
+      const code = String(row['customercode'] || row['code'] || row['makh'] || row['makhachhang'] || '').trim();
+      const amountRaw = row['amount'] ?? row['openingbalance'] ?? row['sodudauky'] ?? row['congnodauky'] ?? row['sotien'];
+      if (!code && (amountRaw === undefined || amountRaw === '')) continue; // dòng trống
+      rows.push({
+        row: rowIdx,
+        customer_code: code,
+        amount: amountRaw === undefined || amountRaw === '' ? NaN : this.parseNumber(amountRaw, NaN),
+        as_of_date: this.parseDateOnly(row['asofdate'] ?? row['ngaychuyendoi'] ?? row['ngay']),
+        document: row['document'] ?? row['chungtu'] ?? null,
+        note: row['note'] ?? row['ghichu'] ?? null,
+      });
+    }
+    return this.customerOpeningBalancesService.importRows(rows, actor);
+  }
+
   async importCustomers(buffer: Buffer) {
     const data = await this.parseExcelSheet(buffer);
     let count = 0;
@@ -1525,6 +1572,17 @@ export class UploadService {
           ItemNote: 'Đóng gói theo quy cách tiêu chuẩn',
           OrderNote: 'Giao trong giờ hành chính'
         }
+      ];
+    } else if (type === 'customer-opening-balances') {
+      headers = ['CustomerCode', 'Amount', 'AsOfDate', 'Document', 'Note'];
+      sampleData = [
+        {
+          CustomerCode: 'KH001',
+          Amount: 15000000,
+          AsOfDate: '31/12/2026',
+          Document: 'BB-DOICHIEU-TEST-01',
+          Note: 'Số dư chuyển từ hệ thống cũ (dữ liệu mẫu)',
+        },
       ];
     } else {
       throw new BadRequestException('Loại template không hợp lệ: ' + type);

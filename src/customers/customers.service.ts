@@ -14,6 +14,7 @@ import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
 import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
+import { loadCustomerOpeningOutstanding } from './customer-opening-balance.util';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import * as crypto from 'crypto';
 
@@ -195,6 +196,8 @@ export class CustomersService {
         }
 
         const paymentsMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+        // Công nợ đầu kỳ chuyển đổi (còn phải thu) cộng vào công nợ hiện tại
+        const openingMap = await loadCustomerOpeningOutstanding(this.customerRepo.manager, customers.map(c => c.id));
 
         // Fast in-memory calculation
         return customers.map((c) => {
@@ -210,10 +213,12 @@ export class CustomersService {
                 }
             }
 
+            const openingRemaining = openingMap.get(c.id)?.remaining_amount || 0;
             return {
                 ...c,
                 total_revenue: revenue,
-                current_debt: revenue - paid
+                opening_debt: openingRemaining,
+                current_debt: revenue - paid + openingRemaining
             };
         });
     }
@@ -743,7 +748,9 @@ export class CustomersService {
         const totalOrdersCount = salesOrders.filter(s => s.status !== 'CANCELLED').length;
         const totalRevenue = salesOrders.filter(s => s.status !== 'CANCELLED').reduce((sum, s) => sum + s.total_amount, 0);
         const totalPaid = salesOrders.filter(s => s.status !== 'CANCELLED').reduce((sum, s) => sum + s.paid_amount, 0);
-        const totalDebt = Math.max(0, totalRevenue - totalPaid);
+        const openingBalance = (await loadCustomerOpeningOutstanding(this.customerRepo.manager, [customer.id])).get(customer.id) ?? null;
+        const openingRemaining = openingBalance?.remaining_amount || 0;
+        const totalDebt = Math.max(0, totalRevenue - totalPaid) + openingRemaining;
 
         const winRate = (totalQuotationCount + totalOrdersCount) > 0 
             ? Math.round((totalOrdersCount / (totalQuotationCount + totalOrdersCount)) * 100) 
@@ -792,6 +799,14 @@ export class CustomersService {
                 total_revenue: totalRevenue,
                 total_paid: totalPaid,
                 total_debt: totalDebt,
+                opening_debt: openingRemaining,
+                opening_balance: openingBalance ? {
+                    code: openingBalance.code,
+                    amount: openingBalance.amount,
+                    paid_amount: openingBalance.paid_amount,
+                    remaining_amount: openingBalance.remaining_amount,
+                    as_of_date: openingBalance.as_of_date,
+                } : null,
                 win_rate: winRate,
                 avg_order_value: avgOrderValue,
                 pfo_summary: pfoSummary,

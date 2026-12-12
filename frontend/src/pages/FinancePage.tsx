@@ -14,7 +14,7 @@ import {
     PlusOutlined, DeleteOutlined, BankOutlined,
     FileTextOutlined, PieChartOutlined, ReloadOutlined, EditOutlined, CloseOutlined, SearchOutlined,
     LineChartOutlined, EyeOutlined, DollarOutlined, SwapOutlined,
-    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, RollbackOutlined, LockOutlined
+    CheckCircleOutlined, InfoCircleOutlined, TruckOutlined, ClockCircleOutlined, PrinterOutlined, RollbackOutlined, LockOutlined, AccountBookOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../utils/api';
@@ -25,6 +25,7 @@ import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintM
 import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import CashLedgerTab from '../components/finance/CashLedgerTab';
+import CustomerOpeningBalancesTab from '../components/finance/CustomerOpeningBalancesTab';
 import CashAccountsAndAllocationTab from '../components/finance/CashAccountsAndAllocationTab';
 import AccountingPeriodsTab from '../components/finance/AccountingPeriodsTab';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
@@ -1578,6 +1579,19 @@ const FinancePage: React.FC = () => {
                             key: 'CASHFLOW',
                             label: <span><LineChartOutlined /> Dòng tiền</span>,
                             children: <CashFlowDashboard />
+                        },
+                        {
+                            key: 'CUSTOMER_OPENING',
+                            label: <span><AccountBookOutlined /> Công nợ đầu kỳ KH</span>,
+                            children: (
+                                <CustomerOpeningBalancesTab
+                                    customers={customers}
+                                    cashAccounts={cashAccounts}
+                                    canCreate={canCreate}
+                                    canDelete={canDelete}
+                                    onChanged={fetchData}
+                                />
+                            )
                         }
                     ] : [])
                 ]} />

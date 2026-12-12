@@ -4,6 +4,9 @@ import { Customer } from './customer.entity';
 import { CustomerContact } from './customer-contact.entity';
 import { CustomerComment } from './customer-comment.entity';
 import { CustomerCredit } from './customer-credit.entity';
+import { CustomerOpeningBalance } from './customer-opening-balance.entity';
+import { CustomerOpeningBalancesService } from './customer-opening-balances.service';
+import { CustomerOpeningBalancesController } from './customer-opening-balances.controller';
 import { CustomersController } from './customers.controller';
 import { CustomersService } from './customers.service';
 
@@ -14,12 +17,12 @@ import { SystemModule } from '../system/system.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Customer, CustomerContact, CustomerComment, CustomerCredit, Transaction, PortalSession]),
+    TypeOrmModule.forFeature([Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance, Transaction, PortalSession]),
     AuthModule,
     forwardRef(() => SystemModule),
   ],
-  controllers: [CustomersController],
-  providers: [CustomersService],
-  exports: [CustomersService],
+  controllers: [CustomersController, CustomerOpeningBalancesController],
+  providers: [CustomersService, CustomerOpeningBalancesService],
+  exports: [CustomersService, CustomerOpeningBalancesService],
 })
 export class CustomersModule { }

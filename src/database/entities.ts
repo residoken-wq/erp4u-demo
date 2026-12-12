@@ -89,6 +89,7 @@ import { Customer } from '../customers/customer.entity';
 import { CustomerContact } from '../customers/customer-contact.entity';
 import { CustomerComment } from '../customers/customer-comment.entity';
 import { CustomerCredit } from '../customers/customer-credit.entity';
+import { CustomerOpeningBalance } from '../customers/customer-opening-balance.entity';
 import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PfoMaterialRequirement } from '../planning/pfo-material-requirement.entity';
 import { PfoMilestone } from '../planning/pfo-milestone.entity';
@@ -187,7 +188,7 @@ export const CORE_ENTITIES = [
   Task, TaskTimeLog, Notification,
   Project, Milestone, Discussion, DiscussionComment, DiscussionRead,
   Supplier, SupplierMaterial, SupplierContact,
-  Customer, CustomerContact, CustomerComment, CustomerCredit,
+  Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance,
   ProductionFulfillmentOrder, PfoMaterialRequirement, PfoMilestone, PfoQcRecord, Process, Category,
   User, UserGroup, GroupPermission, RbacAccessLog,
   SystemConfig, ActivityLog, ApiToken,
