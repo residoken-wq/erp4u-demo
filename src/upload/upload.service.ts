@@ -1608,7 +1608,7 @@ export class UploadService {
         {
           CustomerCode: 'KH001',
           Amount: 15000000,
-          AsOfDate: '31/12/2026',
+          AsOfDate: '30/11/2026',
           Document: 'BB-DOICHIEU-TEST-01',
           Operation: 'CREATE',
           Note: 'Số dư chuyển từ hệ thống cũ (dữ liệu mẫu)',

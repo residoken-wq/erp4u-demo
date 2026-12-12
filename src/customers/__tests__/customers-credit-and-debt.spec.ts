@@ -70,7 +70,11 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                         },
                     }),
                 ),
-                getRepository: jest.fn(() => mockPfoRepo),
+                getRepository: jest.fn((entity: any) =>
+                    entity === 'CustomerOpeningBalance'
+                        ? { findOne: jest.fn().mockResolvedValue(null) }
+                        : mockPfoRepo,
+                ),
             },
         };
 

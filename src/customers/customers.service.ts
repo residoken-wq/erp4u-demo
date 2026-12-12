@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In } from 'typeorm';
 import { Customer, CustomerType } from './customer.entity';
@@ -387,6 +387,15 @@ export class CustomersService {
     async remove(id: number) {
         const customer = await this.findOne(id);
         if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
+        // Khoản công nợ đầu kỳ giữ khách (FK RESTRICT): báo rõ mã khoản thay cho lỗi FK.
+        const opening = await this.customerRepo.manager
+            .getRepository<any>('CustomerOpeningBalance')
+            .findOne({ where: { customer_id: id }, select: ['id', 'code'] });
+        if (opening) {
+            throw new ConflictException(
+                `Không thể xoá khách hàng vì đã có công nợ đầu kỳ ${opening.code}. Hãy ngừng sử dụng hồ sơ khách thay vì xoá.`,
+            );
+        }
         return this.customerRepo.remove(customer);
     }
 
