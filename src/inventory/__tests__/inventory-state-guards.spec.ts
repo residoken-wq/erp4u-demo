@@ -283,6 +283,101 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
         expect(mockReceiptRepo.save).not.toHaveBeenCalled();
       },
     );
+
+    it.each([0, -2])(
+      'blocks createDraftReceipt when linked PO item quantity is %s',
+      async (qty) => {
+        mockPoRepo.findOne.mockResolvedValue({
+          id: 55,
+          status: POStatus.ORDERED,
+          items: [{ id: 1, material_id: 1, quantity: 10 }],
+        });
+        await expect(
+          service.createDraftReceipt({ po_id: 55, items: [{ po_item_id: 1, quantity: qty }] }),
+        ).rejects.toThrow(BadRequestException);
+        expect(mockReceiptRepo.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('blocks createDraftReceipt when PO receipt exceeds remaining PO quantity and allows exact remaining', async () => {
+      const po = {
+        id: 55,
+        status: POStatus.PARTIAL_DELIVERED,
+        items: [{ id: 1, material_id: 1, quantity: 10 }],
+      };
+      mockPoRepo.findOne.mockResolvedValue(po);
+      mockReceiptRepo.find.mockResolvedValue([
+        { id: 11, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 1, quantity: 7 }] },
+      ]);
+      mockReceiptRepo.create = jest.fn((d) => ({ id: 99, ...d }));
+      mockReceiptItemRepo.create = jest.fn((d) => d);
+
+      await expect(
+        service.createDraftReceipt({ po_id: 55, items: [{ po_item_id: 1, quantity: 4 }] }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockReceiptRepo.save).not.toHaveBeenCalled();
+
+      const created = await service.createDraftReceipt({
+        po_id: 55,
+        items: [{ po_item_id: 1, quantity: 3 }],
+      });
+      expect(created.status).toBe(GoodsReceiptStatus.DRAFT);
+      expect(mockReceiptRepo.save).toHaveBeenCalled();
+    });
+
+    it.each([0, -3])(
+      'blocks confirmReceipt with data.items when quantity is %s',
+      async (qty) => {
+        const po = { id: 10, status: POStatus.ORDERED, supplier_id: 1, items: [{ id: 1, material_id: 1, quantity: 10 }] };
+        mockReceiptRepo.findOne.mockResolvedValue({
+          id: 12,
+          code: 'PNK-012',
+          po_id: 10,
+          status: GoodsReceiptStatus.DRAFT,
+          items: [{ id: 100, material_id: 1, po_item_id: 1, quantity: 5 }],
+          purchase_order: po,
+        });
+
+        await expect(
+          service.confirmReceipt(12, { items: [{ id: 100, quantity: qty }] }),
+        ).rejects.toThrow(BadRequestException);
+        expect(mockStockRepo.save).not.toHaveBeenCalled();
+        expect(mockReceiptRepo.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('blocks confirmReceipt with data.items exceeding remaining PO quantity and allows exact remaining', async () => {
+      const po = {
+        id: 10,
+        status: POStatus.PARTIAL_DELIVERED,
+        supplier_id: 1,
+        total_amount: 0,
+        items: [{ id: 1, material_id: 1, quantity: 10 }],
+      };
+      const receipt = {
+        id: 13,
+        code: 'PNK-013',
+        po_id: 10,
+        status: GoodsReceiptStatus.DRAFT,
+        shipping_fee: 0,
+        items: [{ id: 100, material_id: 1, po_item_id: 1, quantity: 2 }],
+        purchase_order: po,
+      };
+      mockReceiptRepo.findOne.mockResolvedValue(receipt);
+      mockPoRepo.findOne.mockResolvedValue(po);
+      mockReceiptRepo.find.mockResolvedValue([
+        { id: 9, po_id: 10, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 1, quantity: 7 }] },
+      ]);
+
+      await expect(
+        service.confirmReceipt(13, { items: [{ id: 100, quantity: 4 }] }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockStockRepo.save).not.toHaveBeenCalled();
+
+      const res = await service.confirmReceipt(13, { items: [{ id: 100, quantity: 3 }] });
+      expect(res.receipt.status).toBe(GoodsReceiptStatus.COMPLETED);
+      expect(mockStockRepo.save).toHaveBeenCalled();
+    });
   });
 
   describe('S5: GoodsIssue update, link-po, confirm, delivered, delete', () => {

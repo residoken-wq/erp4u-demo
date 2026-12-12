@@ -4,22 +4,6 @@ import { AnalyticsVisitor } from './analytics-visitor.entity';
 import { Repository, Between } from 'typeorm';
 import * as dayjs from 'dayjs';
 
-function isPrivateOrLocalIp(ip?: string): boolean {
-    if (!ip) return true;
-    const clean = ip.trim().replace(/^::ffff:/, '');
-    if (
-        clean === '127.0.0.1' ||
-        clean === '::1' ||
-        clean === 'localhost' ||
-        clean.startsWith('192.168.') ||
-        clean.startsWith('10.') ||
-        /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(clean)
-    ) {
-        return true;
-    }
-    return false;
-}
-
 @Injectable()
 export class AnalyticsService {
     private readonly logger = new Logger(AnalyticsService.name);
@@ -41,32 +25,6 @@ export class AnalyticsService {
         return botKeywords.some(keyword => lower.includes(keyword));
     }
 
-    private async resolveIpCountry(ip: string, visitor: AnalyticsVisitor) {
-        if (isPrivateOrLocalIp(ip)) return;
-        try {
-            const cleanIp = ip.split(',')[0].trim().replace(/^::ffff:/, '');
-            if (isPrivateOrLocalIp(cleanIp)) return;
-
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 2000);
-            try {
-                const res = await fetch(`http://ip-api.com/json/${cleanIp}`, { signal: controller.signal });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data.status === 'success') {
-                        if (data.country) visitor.country = data.country;
-                        if (data.city) visitor.city = data.city;
-                        await this.visitorRepo.save(visitor);
-                    }
-                }
-            } finally {
-                clearTimeout(timeoutId);
-            }
-        } catch (error) {
-            // Silently fail on timeout or error
-        }
-    }
-
     async ping(data: {
         session_id: string;
         ip_address?: string;
@@ -81,17 +39,12 @@ export class AnalyticsService {
                 where: { session_id: data.session_id }
             });
 
-            let ipNeedsResolve = false;
-
             if (visitor) {
                 visitor.last_active = new Date();
                 visitor.is_bot = isBot;
 
                 if (data.ip_address && visitor.ip_address !== data.ip_address) {
                     visitor.ip_address = data.ip_address;
-                    ipNeedsResolve = !visitor.country;
-                } else if (data.ip_address && !visitor.country) {
-                    ipNeedsResolve = true;
                 }
 
                 if (data.country && !visitor.country) visitor.country = data.country;
@@ -107,16 +60,9 @@ export class AnalyticsService {
                     is_bot: isBot,
                     last_active: new Date(),
                 });
-                if (data.ip_address && !data.country) {
-                    ipNeedsResolve = true;
-                }
             }
 
-            const savedVisitor = await this.visitorRepo.save(visitor);
-
-            if (ipNeedsResolve && savedVisitor.ip_address && !isPrivateOrLocalIp(savedVisitor.ip_address)) {
-                this.resolveIpCountry(savedVisitor.ip_address, savedVisitor);
-            }
+            await this.visitorRepo.save(visitor);
 
             return { success: true };
         } catch (error) {

@@ -292,7 +292,7 @@ export const PROCESS_ARTICLES: HelpTopic[] = [
             {
                 title: '2. Ghi phần chênh lệch có căn cứ',
                 description: 'Chọn “Điều Chỉnh Kho”, điền kho, mã hàng và lượng điều chỉnh, rồi chọn “Xác nhận”. Làm mới và đối chiếu tồn sau điều chỉnh với dòng mới trong “Nhật Ký GD”.',
-                warning: 'Nếu hệ thống báo “Lỗi điều chỉnh kho”, kiểm tra lại mã hàng và kho trước khi gửi lại theo FAQ-016.',
+                warning: 'Số lượng điều chỉnh phải lớn hơn 0 và mặc định không được xuất âm kho (trừ khi bật tùy chọn tồn âm trong Cài đặt). Nếu hệ thống báo lỗi, kiểm tra lại mã hàng, kho và tồn hiện có trước khi gửi lại theo FAQ-016.',
             },
         ],
     },

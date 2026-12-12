@@ -611,6 +611,8 @@ export const HELP_TOPICS: HelpTopic[] = [
             "frontend/src/pages/PosPage.tsx:604",
             "src/sales/sales.controller.ts:25",
             "src/sales/sales.controller.ts:26",
+            "src/sales/sales.service.ts:415",
+            "src/sales/sales.service.ts:490",
         ],
         related: ["SAL-006","SAL-010"],
         title: "Thanh toán bán lẻ tại POS",
@@ -619,7 +621,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ["Thanh toán bán lẻ tại POS","Bán Lẻ (POS)"],
         summary: "Chuẩn bị một sản phẩm còn tồn kho và chọn đúng phương thức thanh toán tại quầy.",
         estimatedReadTime: "3 phút",
-        updatedAt: "30/11/2026",
+        updatedAt: "09/12/2026",
         deepLink: {"label":"Mở Bán Lẻ (POS)","path":"/sales/pos"},
         steps: [
             // TODO(KH-014 screenshot): SAL-016-step-01-vi.png — /sales/pos, Nhân viên bán hàng (SALES:view, SALES:create)
@@ -635,6 +637,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             {
                 title: "3. Thanh toán",
                 description: "Kiểm tra tổng tiền và phương thức thanh toán rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
+                warning: "Cần mở ca thu ngân trong ngày trước khi thanh toán. Nếu ca của hôm trước chưa đóng, đóng ca đó rồi mở ca mới. Quản trị có thể tắt yêu cầu này trong Cài đặt.",
             },
         ],
     },

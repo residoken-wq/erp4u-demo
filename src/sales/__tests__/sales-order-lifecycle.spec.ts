@@ -1,3 +1,4 @@
+import { TenantContext } from '../../common/tenancy/tenant-context';
 import { SalesService } from '../sales.service';
 import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
 import { BookingStatus, SalesOrderItem } from '../sales-order-item.entity';
@@ -132,11 +133,16 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       undefined,
       undefined,
       { hasAny: jest.fn().mockResolvedValue(true) } as any,
+      undefined,
+      undefined,
+      undefined,
+      { getSalesReversalBalance: jest.fn().mockResolvedValue({ can_cancel_after_reversal: true, blocking_reasons: [] }) } as any,
     );
   });
 
   describe('cancelOrder', () => {
     it('blocks cancelling an order with an exported delivery when SALES_CANCEL_REQUIRE_REVERSAL is off', async () => {
+      mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       const invoice = { ikey: 'issued', invoiceStatus: 1 };
       mockOrderRepo.findOne.mockResolvedValue({
         id: 20, status: SalesOrderStatus.PARTIAL_DELIVERY, order_code: 'SO-DEMO',
@@ -166,7 +172,8 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
     });
 
-    it('removes VAT drafts on cancellation via generic update', async () => {
+    it('removes VAT drafts on cancellation via generic update when reversal guard is disabled', async () => {
+      mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       mockOrderRepo.findOne.mockResolvedValue({
         id: 20, status: SalesOrderStatus.SO_PENDING, order_code: 'SO-DEMO',
         vat_invoice_data: [{ ikey: 'draft', invoiceStatus: 0, pattern: 'demo', serial: 'demo' }],
@@ -410,6 +417,16 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       };
       const txItemRepo = {
         find: jest.fn(async () => orderState.items.filter(i => i.booking_status === BookingStatus.TEMPORARY)),
+        findOne: jest.fn(async ({ where }) => {
+          const item = orderState.items.find(i => i.id === where.id && i.booking_status === where.booking_status);
+          return item ? { ...item } : null;
+        }),
+        update: jest.fn(async (where, changes) => {
+          const item = orderState.items.find(i => i.id === where.id && i.booking_status === where.booking_status);
+          if (!item) return { affected: 0 };
+          Object.assign(item, changes);
+          return { affected: 1 };
+        }),
         save: jest.fn(async (i: any) => i),
       };
       const txProductRepo = {
@@ -476,8 +493,11 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         {} as any, mockInvoiceService, {} as any,
         undefined, undefined, undefined, { hasAny: jest.fn().mockResolvedValue(true) } as any,
         dataSource,
+        undefined,
+        undefined,
+        { getSalesReversalBalance: jest.fn().mockResolvedValue({ can_cancel_after_reversal: true, blocking_reasons: [] }) } as any,
       );
-      return { svc, events, products, orderState, txItemRepo, prodSvc };
+      return { svc, events, products, orderState, txItemRepo, prodSvc, dataSource };
     }
 
     it('rejecting a quote locks the order and releases freshly confirmed bookings', async () => {
@@ -543,34 +563,106 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       expect(products.get(20).booking_stock).toBe(6);
     });
 
-    it('checkExpiredBookings locks SalesOrder then Products ascending, re-checks TEMPORARY status, and decrements atomically', async () => {
-      const { svc, events, products, orderState, txItemRepo, prodSvc } = createTxSalesService();
-      // Only item 702 is TEMPORARY and expired; add item 703 (id 20) to verify ascending lock/decrement and concurrent-confirm re-check
-      orderState.items[0].booking_status = BookingStatus.CONFIRMED;
-      const expired20 = {
-        id: 703, order_id: 77, sku: 'SKU-20', quantity: 5,
-        booked_quantity: 2, booking_status: BookingStatus.TEMPORARY,
-        booking_expires_at: new Date(Date.now() - 60_000), product: products.get(20),
+    it('expires a combo and releases its components in ascending product order', async () => {
+      const { svc, events, products, orderState, prodSvc } = createTxSalesService();
+      const item = orderState.items[1];
+      item.booked_quantity = 1;
+      item.product = {
+        product_type: 'COMBO',
+        components: [
+          { child_product: products.get(20), quantity: 2 },
+          { child_product: products.get(10), quantity: 3 },
+        ],
       };
-      orderState.items.push(expired20 as any);
-      // Initial find returns [expired20, item702] (reverse ID order), tx re-query skips 703 if confirmed concurrently? Test normal both expired first:
-      txItemRepo.find
-        .mockResolvedValueOnce([expired20, orderState.items[1]])
-        .mockResolvedValueOnce([expired20, orderState.items[1]]);
 
       await svc.checkExpiredBookings();
 
-      expect(events).toEqual([
-        'lockOrder:77',
-        'lockProduct:10',
-        'lockProduct:20',
-        'dec:10:3',
-        'dec:20:2',
-      ]);
+      expect(events).toEqual(['lockOrder:77', 'lockProduct:10', 'lockProduct:20', 'dec:10:3', 'dec:20:2']);
       expect(prodSvc.update).not.toHaveBeenCalled();
       expect(products.get(10).booking_stock).toBe(0);
       expect(products.get(20).booking_stock).toBe(3);
-      expect(expired20.booking_status).toBe(BookingStatus.EXPIRED);
+      expect(item).toMatchObject({
+        booking_status: BookingStatus.EXPIRED,
+        booked_quantity: 0,
+        booking_expires_at: null,
+      });
+    });
+
+    it('releases stock only once when both runs read the same expired item', async () => {
+      const { svc, events, products, txItemRepo } = createTxSalesService();
+      products.get(10).booking_stock = 9;
+
+      await Promise.all([svc.checkExpiredBookings(), svc.checkExpiredBookings()]);
+
+      expect(txItemRepo.update).toHaveBeenCalledTimes(2);
+      expect(txItemRepo.update).toHaveBeenCalledWith(
+        { id: 702, booking_status: BookingStatus.TEMPORARY, booking_expires_at: expect.anything() },
+        { booking_status: BookingStatus.EXPIRED, booked_quantity: 0, booking_expires_at: null },
+      );
+      expect(events.filter(event => event === 'dec:10:3')).toHaveLength(1);
+      expect(products.get(10).booking_stock).toBe(6);
+    });
+
+    it('rolls back the expiry update and stock release when the transaction fails', async () => {
+      const { svc, products, orderState, dataSource } = createTxSalesService();
+      const item = orderState.items[1];
+      const originalItem = { ...item };
+      const product = products.get(10);
+      const originalProduct = { ...product };
+      const transaction = dataSource.transaction.getMockImplementation();
+      const rollback = jest.fn(() => {
+        Object.assign(item, originalItem);
+        Object.assign(product, originalProduct);
+      });
+      dataSource.transaction.mockImplementationOnce(async callback => {
+        try {
+          return await transaction(callback);
+        } catch (error) {
+          rollback();
+          throw error;
+        }
+      });
+      const writesBeforeRollback = jest.fn();
+      const decrement = (svc as any).decrementBooking.bind(svc);
+      jest.spyOn(svc as any, 'decrementBooking').mockImplementationOnce(async (...args) => {
+        await decrement(...args);
+        writesBeforeRollback(item.booking_status, product.booking_stock);
+        throw new Error('Simulated failure after the stock write');
+      });
+      const errorLog = jest.spyOn((svc as any).logger, 'error').mockImplementation(() => {});
+
+      await svc.checkExpiredBookings();
+
+      expect(writesBeforeRollback).toHaveBeenCalledWith(BookingStatus.EXPIRED, 0);
+      expect(rollback).toHaveBeenCalledTimes(1);
+      expect(errorLog).toHaveBeenCalledWith('[tenant=default] checkExpiredBookings failed');
+      expect(item).toEqual(originalItem);
+      expect(product).toEqual(originalProduct);
+    });
+
+    it('continues to the next tenant when an entitlement check fails', async () => {
+      const { svc, txItemRepo, orderState } = createTxSalesService();
+      const tenants = [
+        { tenantId: 'demo-a', schema: 'demo_a' },
+        { tenantId: 'demo-b', schema: 'demo_b' },
+      ];
+      (svc as any).tenantRegistry = { list: jest.fn().mockResolvedValue(tenants) };
+      const checkedTenants: string[] = [];
+      (svc as any).entitlementProvider = {
+        isEnabled: jest.fn(async () => {
+          const { tenantId } = TenantContext.current();
+          checkedTenants.push(tenantId);
+          if (tenantId === 'demo-a') throw new Error('Simulated entitlement failure');
+          return true;
+        }),
+      };
+      const errorLog = jest.spyOn((svc as any).logger, 'error').mockImplementation(() => {});
+
+      await svc.checkExpiredBookings();
+
+      expect(checkedTenants).toEqual(['demo-a', 'demo-b']);
+      expect(errorLog).toHaveBeenCalledWith('[tenant=demo-a] checkExpiredBookings failed');
+      expect(txItemRepo.update).toHaveBeenCalledTimes(1);
       expect(orderState.items[1].booking_status).toBe(BookingStatus.EXPIRED);
     });
   });
