@@ -44,6 +44,7 @@ import {
   buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
   computeStocktakeClientSummary,
+  computeStocktakeLineVariance,
   formatStocktakeScopeCategory,
   matchStocktakeCsvRows,
   parseStocktakeCsv,
@@ -677,12 +678,11 @@ const StocktakePage: React.FC = () => {
       width: 110,
       align: 'right' as const,
       render: (_: any, r: CountSheetLine) => {
-        if (r.counted_quantity === null || r.counted_quantity === undefined) {
+        const res = computeStocktakeLineVariance(r.counted_quantity, r.book_quantity, r.unit_cost);
+        if (!res) {
           return <Text type="secondary">Chưa đếm</Text>;
         }
-        const diff =
-          Math.round((Number(r.counted_quantity) - Number(r.book_quantity) + Number.EPSILON) * 100) /
-          100;
+        const { diff } = res;
         if (diff === 0) return <Tag color="default">0 (Khớp)</Tag>;
         return (
           <Tag color={diff > 0 ? 'green' : 'red'}>
@@ -699,9 +699,9 @@ const StocktakePage: React.FC = () => {
             width: 125,
             align: 'right' as const,
             render: (_: any, r: CountSheetLine) => {
-              if (r.counted_quantity === null || r.counted_quantity === undefined) return '—';
-              const diff = Number(r.counted_quantity) - Number(r.book_quantity);
-              const val = Math.round(diff * Number(r.unit_cost || 0));
+              const res = computeStocktakeLineVariance(r.counted_quantity, r.book_quantity, r.unit_cost);
+              if (!res) return '—';
+              const { varianceValue: val } = res;
               return (
                 <Text type={val > 0 ? 'success' : val < 0 ? 'danger' : 'secondary'}>
                   {val > 0 ? '+' : ''}
