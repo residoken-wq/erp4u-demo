@@ -1,3 +1,4 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
@@ -295,15 +296,17 @@ export class InventoryController {
   async listSalesReturns(
     @Query('status') status?: string,
     @Query('search') search?: string,
+    @Req() req?: any,
   ) {
     if (!this.salesReturnService) return [];
-    return this.salesReturnService.listAll({ status, search });
+    return this.salesReturnService.listAll({ status, search }, req?.user ?? null);
   }
 
   @Perm('INVENTORY', 'update')
   @RequirePermission('INVENTORY', 'can_update')
   @CostVisible({ modules: ['INVENTORY', 'FINANCE'], keys: INVENTORY_RETURN_COST_KEYS })
   @Post('sales-returns/:id/receive')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   async receiveSalesReturn(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: ReceiveSalesReturnDto,

@@ -1,3 +1,4 @@
+import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import {
   BadRequestException,
   ConflictException,
@@ -9,7 +10,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Like, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindManyOptions, In, Like, Repository } from 'typeorm';
 import { assertPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CreditTransactionType } from '../customers/customer-credit.entity';
@@ -163,6 +164,7 @@ export class SalesReturnService {
     private readonly customersService?: CustomersService,
     @Optional()
     private readonly easyInvoiceService?: EasyInvoiceService,
+    @Optional() private readonly ownerScope?: SalesOwnerScopeService,
   ) {}
 
   private getOptionalRepo<T>(
@@ -2184,7 +2186,7 @@ export class SalesReturnService {
     status?: string;
     sales_order_id?: number;
     search?: string;
-  }): Promise<SalesReturn[]> {
+  }, actor?: ScopeActor | null): Promise<SalesReturn[]> {
     const qb = this.returnRepo
       .createQueryBuilder('sr')
       .leftJoinAndSelect('sr.items', 'items')
@@ -2205,6 +2207,11 @@ export class SalesReturnService {
       );
     }
 
+    const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
+    if (scope) {
+      qb.innerJoin('sales_orders', 'owner', 'owner.id = sr.sales_order_id')
+        .andWhere(scope.sql, scope.parameters);
+    }
     const list = await qb.getMany();
     return this.enrichReturnsWithAccountingData(list);
   }
@@ -2212,17 +2219,23 @@ export class SalesReturnService {
   async listForFinance(filters?: {
     status?: string;
     search?: string;
-  }): Promise<SalesReturn[]> {
+  }, actor?: ScopeActor | null): Promise<SalesReturn[]> {
     const allowedStatuses: SalesReturnStatus[] =
       filters?.status && filters.status !== 'ALL'
         ? [filters.status as SalesReturnStatus]
         : ['RECEIVED', 'COMPLETED'];
 
-    const list = await this.returnRepo.find({
+    const options: FindManyOptions<SalesReturn> = {
       where: { status: In(allowedStatuses) },
       relations: ['items'],
       order: { created_at: 'DESC' },
-    });
+    };
+    const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
+    const list = scope
+      ? await this.returnRepo.createQueryBuilder('sr').setFindOptions(options)
+        .innerJoin('sales_orders', 'owner', 'owner.id = sr.sales_order_id')
+        .andWhere(scope.sql, scope.parameters).getMany()
+      : await this.returnRepo.find(options);
 
     const filtered =
       filters?.search && filters.search.trim()

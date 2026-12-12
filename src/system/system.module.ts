@@ -27,6 +27,7 @@ import { AgentApiController } from './agent-api.controller';
 import { AgentApiService } from './agent-api.service';
 import { SystemSubscriptionController } from './system-subscription.controller';
 import { UsersModule } from '../users/users.module';
+import { SalesOwnerScopeGuard } from './sales-owner-scope.guard';
 import { SalesOwnerScopeService } from './sales-owner-scope.service';
 
 @Module({
@@ -51,7 +52,7 @@ import { SalesOwnerScopeService } from './sales-owner-scope.service';
         MaterialsModule,
     ],
     controllers: [SystemController, SystemSubscriptionController, DashboardController, AgentApiController],
-    providers: [SystemService, ActivitySubscriber, UserContextService, EmailService, AgentApiService, SalesOwnerScopeService],
-    exports: [SystemService, UserContextService, AgentApiService, EmailService, SalesOwnerScopeService]
+    providers: [SystemService, ActivitySubscriber, UserContextService, EmailService, AgentApiService, SalesOwnerScopeService, SalesOwnerScopeGuard],
+    exports: [SystemService, UserContextService, AgentApiService, EmailService, SalesOwnerScopeService, SalesOwnerScopeGuard]
 })
 export class SystemModule { }
