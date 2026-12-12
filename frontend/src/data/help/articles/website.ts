@@ -463,7 +463,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             "frontend/src/pages/SalesPage.tsx:498",
             "src/sales/sales.controller.ts:13",
             "frontend/src/App.tsx:612",
-            "src/sales/sales.controller.ts:299",
+            "src/sales/sales.controller.ts:306",
             "frontend/src/pages/SalesPage.tsx:128",
         ],
         related: ["SAL-006","WEB-008","GLO-006"],

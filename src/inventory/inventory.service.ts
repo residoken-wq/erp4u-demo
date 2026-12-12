@@ -40,6 +40,7 @@ import { WarehousesService } from './warehouses.service';
 import { ProductionOrderReceiptAllocation } from './entities/production-order-receipt-allocation.entity';
 import { ProductionOrderIssueAllocation } from './entities/production-order-issue-allocation.entity';
 import {
+  assertNotComboProduct,
   lockMastersInOrder as lockMastersInOrderHelper,
   lockRowsByIdInOrder,
   lockStocksInOrder,
@@ -543,6 +544,7 @@ export class InventoryService {
     updated_by: string = 'System', // <--- MỚI
     manager?: EntityManager,
     clientRequestIdHeader?: string,
+    options?: { rejectCombo?: boolean },
   ) {
     warehouse = typeof warehouse === 'string' ? warehouse.trim() : '';
     if (!warehouse) throw new BadRequestException('Chưa chọn kho');
@@ -593,6 +595,7 @@ export class InventoryService {
           updated_by,
           txManager,
           idempotency,
+          options,
         ),
       );
     }
@@ -608,6 +611,7 @@ export class InventoryService {
       updated_by,
       manager,
       idempotency,
+      options,
     );
   }
 
@@ -627,6 +631,7 @@ export class InventoryService {
       checkIdempotency: boolean;
       isFallbackMatch?: (existing: StockHistory) => boolean;
     },
+    options?: { rejectCombo?: boolean },
   ) {
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
@@ -671,6 +676,10 @@ export class InventoryService {
       masterItem = await materialRepo.findOne({ where: { id: itemId } });
       if (!masterItem) throw new BadRequestException('NPL không tồn tại');
       itemCode = masterItem.code;
+    }
+
+    if (itemType === 'PRODUCT' && options?.rejectCombo) {
+      assertNotComboProduct(masterItem);
     }
 
     // 2. Lấy hoặc Tạo record tồn kho cho KHO CỤ THỂ (có pessimistic_write lock khi trong transaction)

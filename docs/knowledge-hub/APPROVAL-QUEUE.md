@@ -115,7 +115,7 @@ Mỗi lượt khoảng 15–30 bài, mất khoảng 1–1,5 giờ. Thứ tự l�
 | [x ] | SAL-019 | Soạn hợp đồng từ mẫu trên đơn hàng | `/orders` | 1 | 730bc11 2026-12-07 | |
 | [x ] | SAL-020 | Ghi nhận khoản đặt cọc đã thu | `/orders` | 1 | 730bc11 2026-12-07 | |
 | [ x] | SAL-021 | Giữ kho cho đơn hàng bán | `/orders` | 1 | 730bc11 2026-12-07 | |
-| [ x] | SAL-022 | Tạo phiếu giao hàng từ đơn bán | `/orders` | 1 | 730bc11 2026-12-07 | |
+| [ x] | SAL-022 | Tạo phiếu giao hàng từ đơn bán | `/orders` | 1 | bf85a0e 2026-12-07 | Sửa theo #229 (draft) — xem lại khi duyệt PR |
 | [ x] | SAL-025 | Xem báo cáo bán hàng | `/sales/strategy` | 1 | 730bc11 2026-12-07 | |
 | [x ] | SAL-026 | Lọc báo cáo bán hàng trên BOD Dashboard | `/sales/bod` | 1 | 730bc11 2026-12-07 | |
 | [x ] | SAL-027 | Tra cứu tiến độ đơn hàng và lead trên BOD Follow Up | `/sales/bod-follow-up` | 1 | 730bc11 2026-12-07 | |

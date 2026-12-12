@@ -18,7 +18,7 @@ function aggregateQuery(raw: Record<string, string> = {}) {
 }
 
 describe('Dashboard monthly revenue', () => {
-  it('sums gross order amounts from the start of the month and excludes only cancelled orders', async () => {
+  it('sums gross order amounts from the start of the month and excludes quotations and cancelled orders', async () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 5, 15, 12));
     try {
       const revenueQuery = aggregateQuery({ total: '1200' });
@@ -34,7 +34,10 @@ describe('Dashboard monthly revenue', () => {
         ['order.order_date >= :start', { start: monthBoundsVN('2026-06').start }],
       ]);
       expect(revenueQuery.andWhere.mock.calls).toEqual([
-        ['order.status != :cancelled', { cancelled: SalesOrderStatus.CANCELLED }],
+        [
+          'order.status NOT IN (:...excludedStatuses)',
+          { excludedStatuses: [SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED] },
+        ],
       ]);
     } finally {
       jest.useRealTimers();

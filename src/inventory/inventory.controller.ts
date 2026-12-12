@@ -85,6 +85,7 @@ export class InventoryController {
       req.user?.full_name || req.user?.username || 'System',
       undefined,
       extractClientRequestId(dto, req),
+      { rejectCombo: true },
     );
   }
 

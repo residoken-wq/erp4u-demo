@@ -81,4 +81,17 @@ describe('Frontend Sales Calculation Utility', () => {
     assert.equal(res.vatAmount, 8000);
     assert.equal(res.totalAmount, 107999);
   });
+
+  it('rounds discount_rate amounts with Math.round instead of Math.floor', () => {
+    const res = calculateOrderTotals({
+      items: [{ quantity: 1, unit_price: 999 }],
+      discount_rate: 10,
+      vat_rate: 8,
+      shipping_fee: 1000,
+    });
+    assert.equal(res.discountAmount, 100);
+    assert.equal(res.taxableAmount, 899);
+    assert.equal(res.vatAmount, 72);
+    assert.equal(res.totalAmount, 1971);
+  });
 });
