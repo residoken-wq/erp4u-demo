@@ -5,7 +5,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-001',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đăng nhập bị từ chối',
         category: 'ALL',
         categoryName: 'Tài khoản',
@@ -44,7 +44,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-002',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đặt lại mật khẩu quá ngắn',
         category: 'ALL',
         categoryName: 'Tài khoản',
@@ -81,7 +81,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-003',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Menu biến mất khi thiếu gói hoặc quyền',
         category: 'ALL',
         categoryName: 'Tài khoản',
@@ -115,19 +115,22 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-004',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Vì sao tôi không thấy menu/nút hoặc gặp thông báo không đủ quyền?',
         category: 'ALL',
         categoryName: 'Tài khoản',
         tags: ['Tài khoản', 'Phân quyền', '403', '402', 'Gói tính năng'],
         summary: 'Kiểm tra quyền của tài khoản và gói của doanh nghiệp, rồi gửi yêu cầu cho quản trị viên.',
         estimatedReadTime: '2 phút',
-        updatedAt: '07/12/2026',
+        updatedAt: '08/12/2026',
         packages: [PackageKey.CORE],
         permissions: [],
         audience: ['Người dùng'],
-        verifiedAt: { sha: 'f11e412', date: '2026-12-07' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/utils/fetchFallback.ts:25',
+            'frontend/src/pages/FinancePage.tsx:1527',
+            'frontend/src/pages/ProductionDashboardPage.tsx:158',
             'frontend/src/App.tsx:212',
             'frontend/src/App.tsx:339',
             'frontend/src/App.tsx:430',
@@ -147,24 +150,26 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/auth/permissions.guard.ts:41',
             'src/auth/rbac.controller.ts:51',
             'src/auth/rbac.controller.ts:52',
+            'frontend/src/utils/aiErrorMessages.ts:3',
         ],
-        related: ['FAQ-003', 'COR-004', 'COR-005', 'GLO-003'],
+        related: ['FAQ-003', 'COR-004', 'COR-005', 'GLO-003', 'AI-015'],
         steps: [
             {
                 title: '1. Kiểm tra dấu hiệu',
-                description: 'Khi thực thi quyền (ENFORCE), menu có thể bị ẩn và nút thao tác có thể bị ẩn hoặc khóa. Thông báo không đủ quyền (403) thường nghĩa là nhóm của bạn thiếu quyền xem hoặc quyền thực hiện thao tác. Mã 402 cho biết doanh nghiệp chưa có gói cần thiết đang hoạt động. Menu vắng có thể do quyền hoặc gói. Trong một số biểu mẫu, bạn vẫn có thể chọn tham chiếu theo mã, tên hoặc trạng thái.',
+                description: 'Khi thực thi quyền (ENFORCE), menu có thể bị ẩn và nút thao tác có thể bị ẩn hoặc khóa. Thông báo không đủ quyền (403) thường nghĩa là nhóm của bạn thiếu quyền xem hoặc quyền thực hiện thao tác. Với lỗi 402, đọc nội dung thông báo để biết cần kiểm tra gói, cấu hình AI hoặc hạn mức AI, đọc chứng từ hay nhận dạng giọng nói. Xem AI-015 để đối chiếu thông báo. Menu vắng có thể do quyền hoặc gói. Trong một số biểu mẫu, bạn vẫn có thể chọn tham chiếu theo mã, tên hoặc trạng thái.',
             },
             {
                 title: '2. Gửi yêu cầu cho quản trị viên',
-                description: 'Gửi tên màn hình hoặc đường dẫn, thao tác cần làm, mã lỗi hoặc nội dung thông báo và lý do nghiệp vụ. Nếu gặp 403 hoặc thiếu nút, nhờ kiểm tra nhóm đang gán và quyền của thao tác. Nếu gặp 402, nhờ kiểm tra gói của doanh nghiệp.',
+                description: 'Gửi quản trị viên tenant tên màn hình hoặc đường dẫn, thao tác cần làm, mã lỗi hoặc nội dung thông báo và lý do nghiệp vụ. Nếu gặp 403 hoặc thiếu nút, nhờ kiểm tra nhóm đang gán và quyền của thao tác. Nếu gặp 402, nhờ kiểm tra gói, cấu hình AI hoặc hạn mức theo nội dung thông báo.',
             },
             {
                 title: '3. Quản trị viên kiểm tra và cấp quyền',
                 description: 'Vào “Hệ thống & Phân quyền” → “Nhóm & Phân quyền”, mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết trong “Ma trận phân quyền” và lưu. Thay đổi áp dụng cho cả nhóm. Nếu tài khoản cần chuyển nhóm, quản trị viên thực hiện tại màn “Danh sách User”. Thử mở lại màn hình và thao tác sau khi quyền hoặc gói được điều chỉnh.',
             },
             {
-                title: '2. Khi thấy nút bị mờ',
-                description: 'Rê chuột lên nút mờ để xem gợi ý. Nếu thiếu gói (402 hoặc PACKAGE_REQUIRED), quản trị viên tenant cần mua hoặc kích hoạt gói. Nếu thiếu quyền (403), quản trị viên tenant cần cấp quyền qua nhóm phù hợp.',
+                title: '4. Khi thấy nút bị mờ',
+                tip: 'Dấu “—” cạnh huy hiệu ở Tài chính hoặc tại chỉ số đơn mua trên Dashboard Sản xuất cho biết dữ liệu chưa tải được do thiếu gói hoặc quyền, không phải số 0. Rê chuột lên dấu có chú giải hoặc đọc cảnh báo. Nếu thấy “Bạn không có quyền xem dữ liệu này”, nhờ quản trị viên tenant kiểm tra quyền xem của nhóm. Nếu thông báo yêu cầu nâng cấp gói, nhờ kiểm tra gói đang bật.',
+                description: 'Rê chuột lên nút mờ để xem gợi ý. Nếu thông báo cho biết thiếu gói (PACKAGE_REQUIRED), quản trị viên tenant cần mua hoặc kích hoạt gói. Nếu thiếu quyền (403), quản trị viên tenant cần cấp quyền qua nhóm phù hợp.',
             },
         ],
     },
@@ -172,7 +177,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-005',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Mẫu Excel không đúng loại dữ liệu',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
@@ -190,7 +195,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/pages/UploadPage.tsx:202',
             'frontend/src/pages/UploadPage.tsx:216',
             'src/upload/upload.controller.ts:279',
-            'src/upload/upload.service.ts:1353',
+            'src/upload/upload.service.ts:1530',
             'frontend/src/components/ExcelUploadModal.tsx:94',
             'src/upload/upload.service.ts:547',
         ],
@@ -209,7 +214,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-006',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Thiếu mã sản phẩm hoặc mã nguyên liệu trong Excel BOM',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
@@ -229,9 +234,9 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/components/ExcelUploadModal.tsx:113',
             'frontend/src/components/ExcelUploadModal.tsx:119',
             'src/upload/upload.controller.ts:167',
-            'src/upload/upload.service.ts:762',
-            'src/upload/upload.service.ts:768',
-            'src/upload/upload.service.ts:774',
+            'src/upload/upload.service.ts:939',
+            'src/upload/upload.service.ts:945',
+            'src/upload/upload.service.ts:951',
             'src/upload/upload.controller.ts:166',
         ],
         related: ['PRD-001', 'FAQ-008', 'GLO-009'],
@@ -248,7 +253,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-007',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Trùng số điện thoại khi nhập khách hàng',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
@@ -268,8 +273,8 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/components/ExcelUploadModal.tsx:119',
             'src/upload/upload.controller.ts:183',
             'src/upload/upload.controller.ts:184',
-            'src/upload/upload.service.ts:897',
-            'src/upload/upload.service.ts:900',
+            'src/upload/upload.service.ts:1077',
+            'src/upload/upload.service.ts:1080',
         ],
         related: ['COR-024', 'FAQ-008', 'GLO-004'],
         deepLink: { label: 'Mở màn hình', path: '/upload' },
@@ -285,14 +290,14 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-008',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Excel chỉ nhập được một phần',
         category: 'ALL',
         categoryName: 'Nhập dữ liệu',
         tags: ['Nhập dữ liệu', 'Xử lý lỗi'],
         summary: 'Hướng dẫn xử lý: excel chỉ nhập được một phần.',
         estimatedReadTime: '2 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '09/12/2026',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'PRODUCT', action: 'create' }],
         audience: ['Nhân viên nhập dữ liệu'],
@@ -308,7 +313,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'frontend/src/components/ExcelUploadModal.tsx:119',
             'src/upload/upload.controller.ts:148',
             'src/upload/upload.controller.ts:149',
-            'src/upload/upload.service.ts:738',
+            'src/upload/upload.service.ts:915',
             'frontend/src/components/ExcelUploadModal.tsx:84',
             'frontend/src/components/ExcelUploadModal.tsx:94',
             'src/upload/upload.controller.ts:16',
@@ -322,7 +327,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-008-step-01-vi.png — /upload, Nhân viên nhập dữ liệu
             {
                 title: '1. Khi gặp “Import Hoàn Tất”',
-                description: 'Khi thấy thông báo này nhưng mục “Lỗi” có số dòng lớn hơn 0, xem danh sách lỗi, đối chiếu các SKU đã nhập và sửa riêng các dòng còn lỗi. Kiểm tra lại số dòng nhập thành công trước khi kết thúc.',
+                description: 'Khi thấy thông báo này nhưng mục “Lỗi” có số dòng lớn hơn 0, xem danh sách lỗi, đối chiếu các SKU đã nhập và sửa riêng các dòng còn lỗi. Nếu có mục “Chi tiết cảnh báo” (ví dụ bỏ qua tồn kho của mã đã tồn tại), kiểm tra lại và dùng phiếu kiểm kê/điều chỉnh nếu cần đổi tồn. Kiểm tra lại số dòng nhập thành công trước khi kết thúc.',
                 warning: 'Nếu tệp vượt 10 MB hoặc có lỗi “Số dòng vượt quá giới hạn cho phép (… dòng).”, hãy chia dữ liệu thành nhiều tệp .xlsx và nhập lần lượt. Giữ dòng tiêu đề trong mỗi tệp. Mỗi tệp tối đa 10 MB và mặc định tối đa 5.000 dòng dữ liệu, không tính dòng tiêu đề. Nếu tệp gốc là .xls, mở trong Excel và lưu thành .xlsx trước khi nhập.',
             },
         ],
@@ -331,7 +336,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-009',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không chốt được đơn từ báo giá',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -372,7 +377,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-011',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Portal không xác thực được người duyệt báo giá',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -406,7 +411,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-012',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không hủy được đơn đã hoàn thành hoặc đã giao',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -466,7 +471,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-013',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Tạo phiếu xuất kho bị chặn vì thiếu hàng',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -501,7 +506,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-014',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Booking và tồn khả dụng chưa đủ để xuất hàng',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -547,7 +552,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-015',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Phiếu nhập báo lỗi khi xác nhận',
         category: 'INVENTORY',
         categoryName: 'Kho',
@@ -586,7 +591,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-016',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Điều chỉnh kho không lưu được',
         category: 'INVENTORY',
         categoryName: 'Kho',
@@ -619,13 +624,17 @@ export const FAQ_ARTICLES: HelpTopic[] = [
                 title: '1. Khi gặp “Lỗi điều chỉnh kho”',
                 description: 'Trong “Điều Chỉnh Kho”, đối chiếu kho, mã SP/NPL và số lượng chênh lệch với kiểm đếm. Sau khi sửa dữ liệu, bấm “Xác nhận” và kiểm tra phát sinh tại “Nhật Ký GD”.',
             },
+            {
+                title: '2. Khi xuất điều chỉnh vượt tồn hiện có',
+                description: 'Mặc định hệ thống chặn điều chỉnh giảm làm tồn xuống dưới 0. Kiểm kê lại số tồn thực tế rồi nhập số giảm không vượt tồn. Nếu doanh nghiệp chấp nhận tồn âm tạm thời, quản trị bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống.',
+            },
         ],
     },
 
     {
         id: 'FAQ-017',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Nháp đơn mua hàng thiếu mặt hàng',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -659,7 +668,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-018',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Chưa nhập số lượng thực nhận cho đợt giao',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -696,7 +705,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-019',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tải được chi tiết đơn mua',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -733,7 +742,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-020',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Số tiền thanh toán PO không hợp lệ',
         category: 'INVENTORY',
         categoryName: 'Mua hàng',
@@ -776,7 +785,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-021',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Lệnh sản xuất chưa tính BOM',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -811,7 +820,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-022',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'MRP có nguyên phụ liệu còn thiếu',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -844,7 +853,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-024',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Phiếu QC cho kết quả không đạt',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -883,7 +892,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-025',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không lưu được đợt thu tiền trên đơn bán',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -932,7 +941,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đơn bán không còn trong bảng phải thu',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -973,7 +982,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-027',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Khoản hoàn thu dư báo lỗi khi lưu',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -1029,7 +1038,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-028',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tải được báo cáo tài chính',
         category: 'FINANCE',
         categoryName: 'Tài chính',
@@ -1062,7 +1071,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-037',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tìm thấy bài hướng dẫn',
         category: 'ALL',
         categoryName: 'Nền tảng',
@@ -1092,7 +1101,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-039',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tải lên được tệp chứng từ của SO',
         category: 'SALES',
         categoryName: 'Bán hàng',
@@ -1129,19 +1138,21 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-040',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Yêu cầu bị chặn với mã PACKAGE_REQUIRED',
         category: 'ALL',
         categoryName: 'Nền tảng',
         tags: ['Nền tảng', 'Xử lý lỗi'],
         summary: 'Hướng dẫn xử lý: yêu cầu bị chặn với mã PACKAGE_REQUIRED.',
         estimatedReadTime: '2 phút',
-        updatedAt: '30/11/2026',
+        updatedAt: '08/12/2026',
         packages: [PackageKey.CORE],
         permissions: [{ module: 'USERS', action: 'create' }],
         audience: ['Người dùng', 'Người quản lý người dùng'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: '45a35f7', date: '2026-12-08' },
         evidence: [
+            'frontend/src/utils/fetchFallback.ts:15',
+            'frontend/src/utils/aiErrorMessages.ts:17',
             'frontend/src/App.tsx:653',
             'frontend/src/App.tsx:172',
             'src/common/packages/me-entitlements.controller.ts:10',
@@ -1152,13 +1163,14 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/users/users.controller.ts:69',
             'src/users/user-quota.service.ts:56',
         ],
-        related: ['FAQ-003', 'GS-001', 'GLO-001'],
+        related: ['FAQ-003', 'GS-001', 'GLO-001', 'AI-015'],
         deepLink: { label: 'Mở màn hình', path: '/subscription' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-040-step-01-vi.png — /help/:articleId?, Người dùng
             {
                 title: '1. Khi gặp “PACKAGE_REQUIRED”',
-                description: 'Gửi quản trị viên tên màn hình và mã gói trong thông báo. Nhờ kiểm tra gói đang bật cho môi trường sử dụng. Khi gói đã được cấp, mở lại màn hình và thử bằng tài khoản có quyền phù hợp.',
+                tip: 'Thông báo thiếu gói cũng xuất hiện trong cảnh báo tải danh sách hoặc chú giải của dấu “—”. Dữ liệu ở mục đó chưa tải được. Gửi quản trị viên tenant tên màn hình và nguyên văn thông báo để kiểm tra gói đang bật.',
+                description: 'Thông báo là “Tính năng yêu cầu gói <Tên gói>. Liên hệ quản trị viên để nâng cấp.” hoặc “Tính năng yêu cầu nâng cấp gói dịch vụ. Liên hệ quản trị viên để nâng cấp.” nếu thiếu tên gói. Gửi quản trị viên tenant tên màn hình và nội dung thông báo để kiểm tra gói đang bật. Khi gói đã được cấp, mở lại màn hình và thử bằng tài khoản có quyền phù hợp. Nếu thông báo nói về cấu hình AI, API key hoặc hạn mức, xem AI-015.',
             },
             // TODO(KH-014 screenshot): FAQ-040-step-02-vi.png — /users, Người quản lý người dùng
             {
@@ -1170,7 +1182,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-029",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Thiếu bản ghi chấm công",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1204,7 +1216,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-030",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Số dư phép năm khác số dự kiến",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1241,7 +1253,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-031",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Số công trên phiếu lương khác dự kiến",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1277,7 +1289,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-032",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Không mở được màn hình nhân sự",
         category: "HR",
         categoryName: "Nhân sự",
@@ -1312,7 +1324,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-033",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Gửi thử SMTP thất bại",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -1347,7 +1359,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-034",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Kiểm tra lỗi kết nối GHTK hoặc Lalamove",
         category: "ALL",
         categoryName: "Quản trị & Tích hợp",
@@ -1384,7 +1396,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: "FAQ-035",
         type: "troubleshooting",
-        status: "review",
+        status: "approved",
         title: "Thiếu nút hóa đơn VAT hoặc EasyInvoice từ chối tạo nháp",
         category: "SALES",
         categoryName: "Bán hàng & CRM",
@@ -1436,7 +1448,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-010',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Đơn giá trên báo giá khác bảng giá',
         category: 'SALES',
         categoryName: 'Bán hàng & CRM',
@@ -1479,7 +1491,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-023',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         title: 'Không tìm thấy lệnh kế hoạch sản xuất',
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
@@ -1535,7 +1547,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '02/12/2026',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.HR],
         permissions: [{ module: 'HR', action: 'view' }, { module: 'HR', action: 'update' }],
         audience: ['Nhân viên phụ trách nhân sự'],
@@ -1557,7 +1569,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '02/12/2026',
         type: 'explanation',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.AI],
         permissions: [],
         audience: ['Người dùng Cloud có gói AI'],
@@ -1572,7 +1584,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-049',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
@@ -1613,7 +1625,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '03/12/2026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }],
         audience: ['Điều độ sản xuất', 'Nhân viên kho phối hợp đối chiếu'],
@@ -1644,7 +1656,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '03/12/2026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }],
         audience: ['Điều độ sản xuất', 'Nhân viên kho phối hợp đối chiếu'],
@@ -1665,7 +1677,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-045',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [
             { module: 'INVENTORY', action: 'view' },
@@ -1704,7 +1716,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-050',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'view' }],
         audience: ['Kế toán'],
@@ -1746,7 +1758,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         estimatedReadTime: '1 phút',
         updatedAt: '03/12/2026',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.INVENTORY],
         permissions: [{ module: 'INVENTORY', action: 'view' }],
         audience: ['Nhân viên kho'],
@@ -1774,7 +1786,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
     {
         id: 'FAQ-044',
         type: 'troubleshooting',
-        status: 'review',
+        status: 'approved',
         packages: [PackageKey.CORE, PackageKey.PRODUCTION],
         permissions: [
             { module: 'PRODUCTION', action: 'view' },
@@ -1829,9 +1841,13 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             { module: 'PRODUCT', orModule: 'PRODUCTION', action: 'delete' },
         ],
         audience: ['Nhân viên sản xuất', 'Nhân viên thiết kế'],
-        verifiedAt: { sha: '9e00086', date: '2026-12-07' },
+        verifiedAt: { sha: '0b88fcb1fe1667280015596c870641fc71d9a9d4', date: '2026-12-08' },
         evidence: [
-            'frontend/src/App.tsx:617',
+            'frontend/src/App.tsx:169',
+            'frontend/src/App.tsx:355',
+            'frontend/src/App.tsx:618',
+            'frontend/src/config/packages.ts:90',
+            'frontend/src/config/packages.ts:163',
             'src/auth/default-group-templates.ts:74',
             'frontend/src/components/designs/DesignDashboard.tsx:19',
             'frontend/src/components/designs/DesignOrderForm.tsx:19',
@@ -1843,7 +1859,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: 'Kiểm tra gói Thiết kế',
-                description: 'Nếu không thấy mục “Thiết kế In ấn & Thêu”, nhờ quản trị viên kiểm tra gói Thiết kế và quyền xem PRODUCT:view hoặc PRODUCTION:view.',
+                description: 'Mở “Thiết kế In ấn & Thêu” (/designs). Khi đã cài add-on Thiết kế nhưng gói DESIGN chưa bật, cả màn hình bị khóa. Nếu không thấy mục này trong menu, nhờ quản trị viên kiểm tra quyền xem PRODUCT:view hoặc PRODUCTION:view.',
             },
             {
                 title: 'Kiểm tra quyền theo thao tác',

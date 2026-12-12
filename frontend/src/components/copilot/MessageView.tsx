@@ -162,7 +162,7 @@ export const MessageView: React.FC<MessageViewProps> = ({
                     type="error"
                     showIcon
                     icon={<WarningOutlined />}
-                    message={getErrorMessageByCode(msg.error_code, msg.content)}
+                    message={getErrorMessageByCode(msg.error_code, msg.content, msg.error_package)}
                     style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6 }}
                   />
                 ) : isUser ? (

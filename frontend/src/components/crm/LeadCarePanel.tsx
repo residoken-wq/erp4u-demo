@@ -4,6 +4,8 @@ import SafeHtml from '../common/SafeHtml';
 import { List, Avatar, Button, Input, message, Tag, Spin, Empty, Divider, Tooltip } from 'antd';
 import { UserOutlined, RobotOutlined, SendOutlined, MessageOutlined, ShopOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { isAxiosError } from 'axios';
+import { getAiErrorMessage } from '../../utils/aiErrorMessages';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { PackageKey } from '../../config/packages';
 import { getAiActionState } from '../../utils/premiumGuards';
@@ -91,7 +93,8 @@ const LeadCarePanel: React.FC<LeadCarePanelProps> = ({ customerId, customerName 
                 message.success('AI đã gợi ý nội dung!');
             }
         } catch (e) {
-            message.error('Không thể gợi ý từ AI');
+            const data = isAxiosError(e) ? e.response?.data : undefined;
+            message.error(getAiErrorMessage(data?.code, data?.message || 'Không thể gợi ý từ AI', data?.package));
         }
         setAiLoading(false);
     };

@@ -1,6 +1,7 @@
 import React from 'react';
 import { PackageKey } from '../../config/packages.ts';
 import { handleUnauthorized } from '../../utils/authSession.ts';
+import { getAiErrorMessage } from '../../utils/aiErrorMessages.ts';
 
 export function getApiBaseUrl(overrideUrl?: string): string {
   if (overrideUrl) {
@@ -64,6 +65,7 @@ export interface ConversationMessage {
   drafts?: CopilotDraftItem[] | null;
   scans?: any[] | null;
   error_code?: string | null;
+  error_package?: string;
   created_at: string;
 }
 
@@ -77,14 +79,10 @@ export type CopilotSseEvent =
   | { type: 'conversation'; data: { id: string; title: string } }
   | { type: 'step'; data: { tool: string; label: string } }
   | { type: 'answer'; data: { message_id: string; content: string; sources?: CopilotSourceItem[]; drafts?: CopilotDraftItem[] } }
-  | { type: 'error'; data: { code: string; message: string } }
+  | { type: 'error'; data: { code: string; message: string; package?: string } }
   | { type: 'done'; data: Record<string, never> };
 
-export const ERROR_MESSAGES: Record<string, string> = {
-  AI_QUOTA_EXCEEDED: 'Đã hết hạn mức AI của tháng',
-  AI_NOT_CONFIGURED: 'AI chưa được cấu hình, liên hệ quản trị viên',
-  AI_KEY_MISSING: 'Chưa cấu hình API key AI, liên hệ quản trị viên',
-  PACKAGE_NOT_ENABLED: 'Gói tính năng AI chưa được kích hoạt trên hệ thống',
+const ERROR_MESSAGES: Record<string, string> = {
   OCR_DISABLED: 'Tính năng đọc ảnh/PDF bằng AI (OCR) đã bị tắt bởi quản trị viên',
   VOICE_DISABLED: 'Tính năng nhập giọng nói đã bị tắt bởi quản trị viên',
   FORBIDDEN: 'Bạn không có quyền thực hiện yêu cầu này',
@@ -94,11 +92,11 @@ export const ERROR_MESSAGES: Record<string, string> = {
 /**
  * Trả về thông điệp lỗi tiếng Việt thân thiện theo mã lỗi hợp đồng
  */
-export function getErrorMessageByCode(code?: string | null, fallbackMessage?: string): string {
-  if (code && ERROR_MESSAGES[code]) {
+export function getErrorMessageByCode(code?: string | null, fallbackMessage?: string, packageName?: string): string {
+  if (code && Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code)) {
     return ERROR_MESSAGES[code];
   }
-  return fallbackMessage || 'Có lỗi xảy ra khi xử lý yêu cầu';
+  return getAiErrorMessage(code, fallbackMessage, packageName);
 }
 
 /**
@@ -374,12 +372,17 @@ export function getSuggestedQuestions(isPackageEnabled: (pkg: PackageKey) => boo
   return suggestions.slice(0, 4);
 }
 
+async function readConversationError(res: Response, fallbackMessage: string): Promise<Error> {
+  const data = await res.json().catch(() => null);
+  return new Error(getAiErrorMessage(data?.code, data?.message || fallbackMessage, data?.package));
+}
+
 /**
  * Lấy danh sách hội thoại
  */
 export async function getConversations(baseUrl: string = getApiBaseUrl()): Promise<ConversationItem[]> {
   const res = await fetchWithAuth(`${baseUrl}/ai/v2/conversations`);
-  if (!res.ok) throw new Error(`Lỗi tải danh sách (${res.status})`);
+  if (!res.ok) throw await readConversationError(res, `Lỗi tải danh sách (${res.status})`);
   return res.json();
 }
 
@@ -388,7 +391,7 @@ export async function getConversations(baseUrl: string = getApiBaseUrl()): Promi
  */
 export async function getConversationDetail(id: string, baseUrl: string = getApiBaseUrl()): Promise<ConversationDetail> {
   const res = await fetchWithAuth(`${baseUrl}/ai/v2/conversations/${id}`);
-  if (!res.ok) throw new Error(`Lỗi tải chi tiết (${res.status})`);
+  if (!res.ok) throw await readConversationError(res, `Không thể tải lịch sử cuộc trò chuyện (${res.status})`);
   return res.json();
 }
 
@@ -454,18 +457,14 @@ export async function sendChatMessageStream(params: {
   }
 
   if (!response.ok) {
-    let errorCode = 'INTERNAL';
-    let errorMessage = `Lỗi kết nối máy chủ (${response.status})`;
-    try {
-      const errData = await response.json();
-      if (errData.code) errorCode = errData.code;
-      if (errData.message) errorMessage = errData.message;
-    } catch {
-      // response body không phải json
-    }
+    const data = await response.json().catch(() => null);
     params.onEvent({
       type: 'error',
-      data: { code: errorCode, message: errorMessage },
+      data: {
+        code: data?.code || 'HTTP_ERROR',
+        message: data?.message || `Lỗi kết nối máy chủ (${response.status})`,
+        package: data?.package,
+      },
     });
     params.onEvent({ type: 'done', data: {} });
     return;
