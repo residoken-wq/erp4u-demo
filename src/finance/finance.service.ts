@@ -3,7 +3,7 @@ import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, summarizeOrderPayments, paymentStatus } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
@@ -20,6 +20,7 @@ import { Customer } from '../customers/customer.entity';
 import { CustomerCredit, CreditTransactionType } from '../customers/customer-credit.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import {
+    getActiveCashAccountsInitialBalance,
     isCashFlowReferenceType,
     isCashFlowTransaction,
     normalizeReferenceType,
@@ -95,11 +96,22 @@ export class FinanceService {
         return rows.map(row => this.sanitizeTransaction(row));
     }
 
-    async getTransactionsByRefCodes(refCodes: string[], manager?: EntityManager) {
+    async getTransactionsByRefCodes(
+        refCodes: string[],
+        manager?: EntityManager,
+        options?: { includeOrderAllocations?: boolean },
+    ) {
         if (!refCodes || refCodes.length === 0) return [];
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
+        // includeOrderAllocations: cũng lấy phiếu gộp có allocations[].refCode trùng mã đơn
+        // (chỉ dùng cho luồng theo đơn bán; người gọi phải tính theo phần phân bổ).
         return repo.find({
-            where: { reference_code: In(refCodes) },
+            where: options?.includeOrderAllocations
+                ? [
+                    { reference_code: In(refCodes) },
+                    { allocations: matchOrderAllocation(refCodes) },
+                ]
+                : { reference_code: In(refCodes) },
             order: { date: 'DESC', created_at: 'DESC' },
         });
     }
@@ -720,13 +732,13 @@ export class FinanceService {
         const locked = await this.lockWritableTransaction(id, manager);
         if (locked) {
             const trans = locked.row;
-            if (trans.type === 'EXPENSE') {
+            if (trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
                 const rawSplits = Array.isArray(trans.allocations) ? trans.allocations : [];
                 const splits = rawSplits.length
                     ? rawSplits
                     : (this.isPurchasePayment(trans) && trans.reference_code ? [{ poCode: trans.reference_code, amount: trans.amount }] : []);
                 await this.updatePurchasePayments(splits, -1, manager, locked.purchase);
-                if (this.isPurchasePayment(trans) && trans.supplier_id && trans.status !== 'DRAFT' && typeof this.suppliersService?.adjustDebt === 'function') {
+                if (this.isPurchasePayment(trans) && trans.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(trans.supplier_id, Number(trans.amount || 0), manager);
                 }
             }
@@ -963,11 +975,14 @@ export class FinanceService {
     }
 
     async getSummary() {
-        const all = await this.transRepo.find({ where: { status: 'COMPLETED' } });
+        const [all, initialBalance] = await Promise.all([
+            this.transRepo.find({ where: { status: 'COMPLETED' } }),
+            getActiveCashAccountsInitialBalance(this.cashAccountsService),
+        ]);
         const cashFlowTxs = all.filter(t => isCashFlowTransaction(t));
         const income = cashFlowTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
         const expense = cashFlowTxs.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
-        return { income, expense, balance: income - expense };
+        return { income, expense, balance: initialBalance + income - expense };
     }
 
     // --- PHÂN TÍCH LỢI NHUẬN SO (NÂNG CẤP: trả thêm chi tiết transactions) ---
