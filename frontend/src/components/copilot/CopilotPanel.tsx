@@ -50,6 +50,7 @@ import {
 } from '../documents/documentScanTransformers';
 import OcrConsentModal from '../documents/OcrConsentModal';
 import { API_URL } from '../../config';
+import usePermission from '../../hooks/usePermission';
 import useMobile from '../../hooks/useMobile';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { brandColors } from '../../theme/brand';
@@ -70,6 +71,7 @@ import {
 } from './copilotApi';
 
 const { Text } = Typography;
+const SCAN_CREATE_MODULES = ['PURCHASE', 'INVENTORY', 'FINANCE'];
 
 export function openCopilotWithPrompt(prompt?: string) {
   window.dispatchEvent(
@@ -270,10 +272,13 @@ export const CopilotPanel: React.FC = () => {
   });
   const canUseVoice = voiceButtonState.visible && !voiceButtonState.disabled;
 
+  const canUploadScan = usePermission(SCAN_CREATE_MODULES, 'create');
   const scanState = resolveDocumentScanState(ocrConfig, {
     loading: ocrConfigLoading,
     isMobile,
   });
+
+  const showScanAttachment = canUploadScan && scanState.visible;
 
   // Load active conversation details with fast-switching race condition prevention
   const selectConversation = async (id: string) => {
@@ -369,6 +374,7 @@ export const CopilotPanel: React.FC = () => {
   };
 
   const uploadValidatedScanFile = async (file: File) => {
+    if (!canUploadScan) return;
     setUploadingScan(true);
     try {
       const scanResult = await uploadScanDocument(file, 'auto');
@@ -389,6 +395,7 @@ export const CopilotPanel: React.FC = () => {
   };
 
   const handleFileUpload = async (file: File) => {
+    if (!canUploadScan) return;
     const validation = validateScanFile(file);
     if (!validation.valid) {
       antdMessage.error(validation.error);
@@ -651,7 +658,7 @@ export const CopilotPanel: React.FC = () => {
             position: 'relative',
           }}
           onDragOver={(e) => {
-            if (!scanState.visible || scanState.disabled) return;
+            if (!showScanAttachment || scanState.disabled) return;
             e.preventDefault();
             setIsDragging(true);
           }}
@@ -663,7 +670,7 @@ export const CopilotPanel: React.FC = () => {
           onDrop={(e) => {
             e.preventDefault();
             setIsDragging(false);
-            if (!scanState.visible || scanState.disabled) return;
+            if (!showScanAttachment || scanState.disabled) return;
             const file = e.dataTransfer.files?.[0];
             if (file) {
               handleFileUpload(file);
@@ -787,7 +794,7 @@ export const CopilotPanel: React.FC = () => {
                 )}
 
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                  {scanState.visible && (
+                  {showScanAttachment && (
                     <>
                       <input
                         type="file"
