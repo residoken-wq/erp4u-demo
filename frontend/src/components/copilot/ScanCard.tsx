@@ -8,6 +8,7 @@ import {
   SwapOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import usePermission from '../../hooks/usePermission';
 import { DocumentScanResponse, patchScanDocumentKind } from '../documents/documentScanApi';
 
 const { Text } = Typography;
@@ -38,6 +39,9 @@ const KIND_INFO: Record<string, { label: string; route: string; color: string }>
 export const ScanCard: React.FC<ScanCardProps> = ({ scan, onKindChanged }) => {
   const { token } = theme.useToken();
   const navigate = useNavigate();
+  const canCreatePurchase = usePermission('PURCHASE', 'create');
+  const canCreateInventory = usePermission('INVENTORY', 'create');
+  const canCreateFinance = usePermission('FINANCE', 'create');
   const [currentKind, setCurrentKind] = useState<string>(scan.kind || 'supplier_quote');
   const [changing, setChanging] = useState<boolean>(false);
 
@@ -47,7 +51,17 @@ export const ScanCard: React.FC<ScanCardProps> = ({ scan, onKindChanged }) => {
     color: 'default',
   };
 
+  const kindOptions = [
+    { value: 'supplier_quote', allowed: canCreatePurchase },
+    { value: 'delivery_note', allowed: canCreateInventory },
+    { value: 'expense_invoice', allowed: canCreateFinance },
+  ]
+    .filter(({ allowed }) => allowed)
+    .map(({ value }) => ({ value, label: KIND_INFO[value].label }));
+  const canChangeKind = kindOptions.some(({ value }) => value !== currentKind);
+
   const handleKindChange = async (newKind: string) => {
+    if (changing || newKind === currentKind || !kindOptions.some(({ value }) => value === newKind)) return;
     setChanging(true);
     try {
       await patchScanDocumentKind(scan.id, newKind);
@@ -97,23 +111,22 @@ export const ScanCard: React.FC<ScanCardProps> = ({ scan, onKindChanged }) => {
         {scan.page_count > 1 ? ` • ${scan.page_count} trang` : ''}
       </div>
 
-      <div style={{ background: token.colorBgLayout, padding: 8, borderRadius: 6, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 12, color: token.colorTextSecondary, flexShrink: 0 }}>
-          <SwapOutlined /> Đổi loại chứng từ:
-        </Text>
-        <Select
-          size="small"
-          value={currentKind}
-          loading={changing}
-          onChange={handleKindChange}
-          style={{ width: '100%' }}
-          options={[
-            { label: 'Báo giá / PO nhà cung cấp', value: 'supplier_quote' },
-            { label: 'Phiếu giao hàng (Nhập kho)', value: 'delivery_note' },
-            { label: 'Hoá đơn chi phí (Tài chính)', value: 'expense_invoice' },
-          ]}
-        />
-      </div>
+      {canChangeKind && (
+        <div style={{ background: token.colorBgLayout, padding: 8, borderRadius: 6, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Text style={{ fontSize: 12, color: token.colorTextSecondary, flexShrink: 0 }}>
+            <SwapOutlined /> Đổi loại chứng từ:
+          </Text>
+          <Select
+            size="small"
+            value={kindOptions.some(({ value }) => value === currentKind) ? currentKind : undefined}
+            placeholder="Chọn loại chứng từ"
+            loading={changing}
+            onChange={handleKindChange}
+            style={{ width: '100%' }}
+            options={kindOptions}
+          />
+        </div>
+      )}
 
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button

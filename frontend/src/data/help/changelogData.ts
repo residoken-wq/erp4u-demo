@@ -81,11 +81,7 @@ export const CHANGELOG_DATA: ChangelogItem[] = [
                     'Theo dõi sản lượng in ấn theo từng bàn in, máy in và thợ in.',
                     'Thống kê số lượng hoàn thành, tỉ lệ lỗi/hỏng vải trong quá trình in.',
                     'Báo cáo hiệu suất theo ngày, ca làm việc và nhà gia công in.'
-                ],
-                deepLink: {
-                    label: 'Mở Báo Cáo In',
-                    path: '/print-production'
-                }
+                ]
             },
             {
                 name: 'Kiểm Tra Chất Lượng (Quality Control - QC)',

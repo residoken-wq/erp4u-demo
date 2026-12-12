@@ -1,8 +1,9 @@
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, OneToMany, CreateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, OneToMany, CreateDateColumn, Index } from 'typeorm';
 import { SalesOrder } from './sales-order.entity';
 import { SalesDeliveryItem } from './sales-delivery-item.entity';
 
 @Entity('sales_deliveries')
+@Index('IDX_sales_deliveries_order_id_created_at', ['order_id', 'created_at'])
 export class SalesDelivery {
   @PrimaryGeneratedColumn()
   id: number;

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HrController } from './hr.controller';
 import { HrMeController } from './hr-me.controller';
@@ -21,6 +21,7 @@ import { EmployeeReview } from './entities/employee-review.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { EmailService } from '../common/services/email.service';
 import { AuthModule } from '../auth/auth.module';
+import { FinanceModule } from '../finance/finance.module';
 import { HrReviewQuestionsSeedService } from './hr-review-questions-seed.service';
 
 @Module({
@@ -44,6 +45,7 @@ import { HrReviewQuestionsSeedService } from './hr-review-questions-seed.service
             ActivityLog,
         ]),
         AuthModule,
+        forwardRef(() => FinanceModule),
     ],
     controllers: [HrController, HrMeController],
     providers: [HrService, EmailService, HrReviewQuestionsSeedService],

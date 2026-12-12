@@ -29,7 +29,14 @@ import LoadingDisplay from './components/LoadingDisplay';
 import CopilotPanel from './components/copilot/CopilotPanel';
 import AnnouncementBanner from './components/common/AnnouncementBanner'; // <--- Import Announcement Banner
 import { LanguageSwitcher } from './components/common/LanguageSwitcher';
-import { canAccessRbacLog, hasPermission } from './utils/permissions';
+import {
+    canAccessDeliveries,
+    canAccessMaterials,
+    canAccessRbacLog,
+    canAccessSuppliers,
+    getInventoryMenuAccess,
+    hasPermission,
+} from './utils/permissions';
 import { allowedImportTypes } from './utils/importPermissions';
 
 ConfigProvider.config({
@@ -73,6 +80,7 @@ const StocktakePage = React.lazy(() => import('./pages/inventory/StocktakePage')
 const SampleInventoryPage = React.lazy(() => import('./pages/inventory/SampleInventoryPage'));
 const DeliveriesManagementPage = React.lazy(() => import('./pages/DeliveriesManagementPage'));
 const FinancePage = React.lazy(() => import('./pages/FinancePage'));
+const PayrollPaymentsTab = React.lazy(() => import('./components/finance/PayrollPaymentsTab'));
 const TasksPage = React.lazy(() => import('./pages/TasksPage'));
 const PurchasingPage = React.lazy(() => import('./pages/PurchasingPage'));
 const SalesPage = React.lazy(() => import('./pages/SalesPage'));
@@ -109,6 +117,9 @@ const ChatbotInboxPage = React.lazy(() => import('./pages/chatbot/ChatbotInboxPa
 const ChatbotRequestsPage = React.lazy(() => import('./pages/chatbot/ChatbotRequestsPage'));
 const SubscriptionPage = React.lazy(() => import('./pages/SubscriptionPage'));
 const AlertsPage = React.lazy(() => import('./pages/AlertsPage'));
+
+// Chờ API: GET /reports/print-production chưa tồn tại ở core lẫn cloud
+export const PRINT_REPORT_ENABLED = false;
 
 
 function getItem(label: React.ReactNode, key: React.Key, icon?: React.ReactNode, children?: MenuItem[]): MenuItem {
@@ -213,6 +224,7 @@ const AppShell: React.FC<AppShellProps> = ({
         return hasPermission(currentUser, moduleCode, 'view');
     };
 
+    const canPayPayroll = hasPermission(currentUser, 'FINANCE', 'create') && isEnabled(PackageKey.HR);
     const canImport = allowedImportTypes(module => hasPermission(currentUser, module, 'create')).length > 0;
     const menuItems = useMemo(() => {
         const items: MenuItem[] = [];
@@ -302,17 +314,20 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 4. Kho hàng & NCC
-        if (hasPerm('INVENTORY')) {
+        const invAccess = getInventoryMenuAccess(currentUser, isRouteEnabled);
+        if (invAccess.showSection) {
             const invChildren: MenuItem[] = [];
-            if (isRouteEnabled('/materials')) invChildren.push(getItem(<Link to="/materials">Nguyên liệu</Link>, '3'));
-            if (isRouteEnabled('/suppliers')) invChildren.push(getItem(<Link to="/suppliers">Nhà cung cấp (NPL)</Link>, 'supp'));
-            if (isRouteEnabled('/manufacturers')) invChildren.push(getItem(<Link to="/manufacturers">Nhà gia công</Link>, 'manu'));
-            if (isRouteEnabled('/inventory')) invChildren.push(getItem(<Link to="/inventory">Nhập xuất kho</Link>, '4'));
-            if (isRouteEnabled('/inventory/warehouses')) invChildren.push(getItem(<Link to="/inventory/warehouses">Danh mục kho</Link>, 'inv_warehouses'));
-            if (isRouteEnabled('/inventory/opening-stock')) invChildren.push(getItem(<Link to="/inventory/opening-stock">Tồn đầu kỳ</Link>, 'inv_opening_stock'));
-            if (isRouteEnabled('/inventory/stocktake')) invChildren.push(getItem(<Link to="/inventory/stocktake">Kiểm kê kho</Link>, 'inv_stocktake'));
-            if (isRouteEnabled('/inventory/samples')) invChildren.push(getItem(<Link to="/inventory/samples">Kho hàng mẫu</Link>, 'inv_samples'));
-            if (isRouteEnabled('/inventory/deliveries')) invChildren.push(getItem(<Link to="/inventory/deliveries">Giao nhận</Link>, 'inv_deliveries'));
+            if (invAccess.materials) invChildren.push(getItem(<Link to="/materials">Nguyên liệu</Link>, '3'));
+            if (invAccess.suppliers) invChildren.push(getItem(<Link to="/suppliers">Nhà cung cấp (NPL)</Link>, 'supp'));
+            if (hasPerm('INVENTORY')) {
+                if (isRouteEnabled('/manufacturers')) invChildren.push(getItem(<Link to="/manufacturers">Nhà gia công</Link>, 'manu'));
+                if (isRouteEnabled('/inventory')) invChildren.push(getItem(<Link to="/inventory">Nhập xuất kho</Link>, '4'));
+                if (isRouteEnabled('/inventory/warehouses')) invChildren.push(getItem(<Link to="/inventory/warehouses">Danh mục kho</Link>, 'inv_warehouses'));
+                if (isRouteEnabled('/inventory/opening-stock')) invChildren.push(getItem(<Link to="/inventory/opening-stock">Tồn đầu kỳ</Link>, 'inv_opening_stock'));
+                if (isRouteEnabled('/inventory/stocktake')) invChildren.push(getItem(<Link to="/inventory/stocktake">Kiểm kê kho</Link>, 'inv_stocktake'));
+                if (isRouteEnabled('/inventory/samples')) invChildren.push(getItem(<Link to="/inventory/samples">Kho hàng mẫu</Link>, 'inv_samples'));
+            }
+            if (invAccess.deliveries) invChildren.push(getItem(<Link to="/inventory/deliveries">Giao nhận</Link>, 'inv_deliveries'));
             if (invChildren.length > 0) {
                 items.push(getItem('Kho hàng & NCC', 'sub1', <DropboxOutlined />, invChildren));
             }
@@ -343,13 +358,15 @@ const AppShell: React.FC<AppShellProps> = ({
             prodChildren.push(getItem(<Link to="/purchasing">Đơn Mua Hàng & GC</Link>, 'po_page'));
         }
         if (hasPerm('PRODUCT') || hasPerm('PRODUCTION')) {
-            prodChildren.push(
-                getItem(
-                    <Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>,
-                    'print-production',
-                    <PrinterOutlined />
-                )
-            );
+            if (PRINT_REPORT_ENABLED) {
+                prodChildren.push(
+                    getItem(
+                        <Link to="/print-production">Báo cáo Gia công In {!isDesignInstalled && cloudBadge}</Link>,
+                        'print-production',
+                        <PrinterOutlined />
+                    )
+                );
+            }
             prodChildren.push(
                 getItem(
                     <Link to="/designs">Thiết kế In ấn & Thêu {!isDesignInstalled && cloudBadge}</Link>,
@@ -368,7 +385,7 @@ const AppShell: React.FC<AppShellProps> = ({
         }
 
         // 7. Tài chính
-        if (hasPerm('FINANCE') && isRouteEnabled('/finance')) {
+        if ((hasPerm('FINANCE') || canPayPayroll) && isRouteEnabled('/finance')) {
             items.push(getItem(<Link to="/finance">Tài chính (Thu/Chi)</Link>, 'finance', <BankOutlined />));
         }
 
@@ -581,18 +598,24 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     </>
                                                 )}
 
+                                                {canAccessMaterials(currentUser) && (
+                                                    <Route path="/materials" element={renderRoute('/materials', <MaterialsPage />)} />
+                                                )}
+                                                {canAccessSuppliers(currentUser) && (
+                                                    <Route path="/suppliers" element={renderRoute('/suppliers', <SuppliersPage />)} />
+                                                )}
                                                 {hasPerm('INVENTORY') && (
                                                     <>
-                                                        <Route path="/materials" element={renderRoute('/materials', <MaterialsPage />)} />
-                                                        <Route path="/suppliers" element={renderRoute('/suppliers', <SuppliersPage />)} />
                                                         <Route path="/manufacturers" element={renderRoute('/manufacturers', <ManufacturersPage />)} />
                                                         <Route path="/inventory" element={renderRoute('/inventory', <InventoryPage />)} />
                                                         <Route path="/inventory/warehouses" element={renderRoute('/inventory/warehouses', <WarehousesPage />)} />
                                                         <Route path="/inventory/opening-stock" element={renderRoute('/inventory/opening-stock', <OpeningStockPage />)} />
                                                         <Route path="/inventory/stocktake" element={renderRoute('/inventory/stocktake', <StocktakePage />)} />
                                                         <Route path="/inventory/samples" element={renderRoute('/inventory/samples', <SampleInventoryPage />)} />
-                                                        <Route path="/inventory/deliveries" element={renderRoute('/inventory/deliveries', <DeliveriesManagementPage />)} />
                                                     </>
+                                                )}
+                                                {canAccessDeliveries(currentUser) && (
+                                                    <Route path="/inventory/deliveries" element={renderRoute('/inventory/deliveries', <DeliveriesManagementPage />)} />
                                                 )}
 
                                                 {hasPerm('SALES') && (
@@ -616,7 +639,9 @@ const AppShell: React.FC<AppShellProps> = ({
                                                 {(hasPerm('PRODUCT') || hasPerm('PRODUCTION')) && (
                                                     <>
                                                         <Route path="/designs" element={renderRoute('/designs', <DesignManagementPage />)} />
-                                                        <Route path="/print-production" element={renderRoute('/print-production', <PrintReportDashboard />)} />
+                                                        {PRINT_REPORT_ENABLED && (
+                                                            <Route path="/print-production" element={renderRoute('/print-production', <PrintReportDashboard />)} />
+                                                        )}
                                                     </>
                                                 )}
 
@@ -630,8 +655,10 @@ const AppShell: React.FC<AppShellProps> = ({
                                                     </>
                                                 )}
 
-                                                {hasPerm('FINANCE') && (
-                                                    <Route path="/finance" element={renderRoute('/finance', <FinancePage />)} />
+                                                {(hasPerm('FINANCE') || canPayPayroll) && (
+                                                    <Route path="/finance" element={renderRoute('/finance',
+                                                        hasPerm('FINANCE') ? <FinancePage /> : <PayrollPaymentsTab />,
+                                                    )} />
                                                 )}
 
                                                 <Route path="/workspace" element={renderRoute('/workspace', <WorkSpacePage />)} />
