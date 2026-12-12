@@ -910,7 +910,11 @@ const InventoryPage: React.FC = () => {
 
     // List item cho Select trong Modal (Chỉ hiện item đúng loại đã chọn)
     const itemList = useMemo(() => {
-        if (itemType === 'PRODUCT') return products.map(p => ({ label: `${p.sku} - ${p.name}`, value: p.id }));
+        if (itemType === 'PRODUCT') {
+            return products
+                .filter(p => p.product_type !== 'COMBO')
+                .map(p => ({ label: `${p.sku} - ${p.name}`, value: p.id }));
+        }
         if (itemType === 'MATERIAL') return materials.map(m => ({ label: `${m.code} - ${m.name}`, value: m.id }));
         return [];
     }, [itemType, products, materials]);
