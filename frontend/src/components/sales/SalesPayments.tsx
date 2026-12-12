@@ -188,15 +188,18 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
         }
         try {
             if (editingPayment) {
-                // 1. Cập nhật thanh toán nháp hiện có
-                await api.put(`/finance/transactions/${editingPayment.id}`, {
+                const draftChanges = {
                     amount,
                     date: date ? date.format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD'),
                     description: finalNote,
-                    attachments: attachments,
-                    status: targetStatus,
+                    attachments,
                     cash_account_id: cashAccountId,
-                });
+                };
+                if (targetStatus === 'COMPLETED') {
+                    await api.put(`/finance/transactions/${editingPayment.id}/approve`, { draftChanges });
+                } else {
+                    await api.put(`/finance/transactions/${editingPayment.id}`, draftChanges);
+                }
                 message.success(targetStatus === 'DRAFT' ? 'Đã cập nhật thanh toán nháp!' : 'Đã xác nhận thu tiền thành công!');
             } else {
                 // 1. Tạo thanh toán mới

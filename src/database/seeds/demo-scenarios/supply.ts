@@ -150,7 +150,8 @@ async function runManufacturing(ctx: SupplyScenarioContext, code: 'S03' | 'S04')
     }
     if (!po) throw new Error(`Thiếu PO gia công cho ${pfoCode}.`);
     if (po.status === POStatus.DRAFT) {
-      await purchasing.updatePO(po.id, { status: POStatus.CONFIRMED, note: marker });
+      await purchasing.updatePO(po.id, { note: marker });
+      await purchasing.transitionPO(po.id, POStatus.CONFIRMED);
     }
     const issueCode = `${marker}-PXK`;
     const issue = await manager.getRepository(GoodsIssue).findOneBy({ code: issueCode })
@@ -198,9 +199,9 @@ async function runMaterialPurchase(ctx: SupplyScenarioContext) {
     items: [{ material_id: material.id, description: material.name, quantity: 10, unit_price: 15_000 }],
   });
   if (po.status === POStatus.DRAFT) {
-    po = await purchasing.updatePO(po.id, { status: POStatus.CONFIRMED });
+    po = await purchasing.transitionPO(po.id, POStatus.CONFIRMED);
   }
-  if (po.status === POStatus.CONFIRMED) await purchasing.updatePO(po.id, { status: POStatus.ORDERED });
+  if (po.status === POStatus.CONFIRMED) await purchasing.transitionPO(po.id, POStatus.ORDERED);
 
   for (const [index, quantity] of [4, 6].entries()) {
     await receivePurchase(ctx, po, `${marker}-PNK-${index + 1}`, { material_id: material.id },
@@ -217,7 +218,7 @@ async function runMaterialPurchase(ctx: SupplyScenarioContext) {
     });
   }
   if (received.status !== POStatus.COMPLETED) {
-    await purchasing.updatePO(po.id, { status: POStatus.COMPLETED });
+    await purchasing.transitionPO(po.id, POStatus.COMPLETED);
   }
   return 'created' as const;
 }

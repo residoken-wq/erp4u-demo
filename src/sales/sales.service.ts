@@ -1397,14 +1397,10 @@ export class SalesService {
 
     // --- UPDATE ---
     async update(id: number, data: any) {
-        if (data.status === SalesOrderStatus.CANCELLED) {
-            const existing = await this.orderRepo.findOne({ where: { id } });
-            if (!existing) throw new NotFoundException('Order Not Found');
-            if (existing.status !== SalesOrderStatus.CANCELLED) {
-                return this.cancelOrder(id, data.cancel_reason ?? data.reason);
-            }
-        }
+        return this.updateOrderFields(id, data);
+    }
 
+    private async updateOrderFields(id: number, data: any, transition?: SalesOrderStatus, sampleApproval?: boolean) {
         const runInTransaction = async <T>(fn: (manager?: EntityManager) => Promise<T>): Promise<T> => {
             if (typeof this.dataSource?.transaction === 'function') {
                 return this.dataSource.transaction(fn);
@@ -1427,6 +1423,18 @@ export class SalesService {
             const order = await orders.findOne({ where: { id }, relations: ['items', 'items.product'] });
             if (!order) throw new NotFoundException('Order Not Found');
 
+            if (data.status !== undefined && data.status !== order.status) {
+                throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái đơn hàng.');
+            }
+            if (data.is_production_sample_approved !== undefined &&
+                data.is_production_sample_approved !== (order.is_production_sample_approved ?? false)) {
+                throw new BadRequestException('Vui lòng dùng thao tác duyệt mẫu sản xuất riêng.');
+            }
+            if (sampleApproval !== undefined &&
+                ![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status)) {
+                throw new BadRequestException('Trạng thái hiện tại không cho phép thay đổi duyệt mẫu sản xuất.');
+            }
+
             if (data.items) {
                 const hasExportedDelivery = await this.findExportedDeliveryForOrder(order.id, manager);
                 if (
@@ -1444,12 +1452,20 @@ export class SalesService {
             }
 
             const oldOrder = { ...order, items: order.items?.map(i => ({ sku: i.sku, qty: i.quantity })) };
-            if (data.status && data.status !== order.status) {
-                if (data.status === SalesOrderStatus.PARTIAL_DELIVERY || data.status === SalesOrderStatus.DELIVERED) {
-                    throw new BadRequestException('Trạng thái giao hàng được cập nhật khi kho xác nhận xuất hàng.');
-                }
-                order.status = data.status;
+            if (transition === SalesOrderStatus.COMPLETED && order.status !== SalesOrderStatus.DELIVERED) {
+                throw new BadRequestException('Chỉ được hoàn tất đơn hàng đã giao đủ.');
             }
+            if (transition === SalesOrderStatus.DEPOSITED &&
+                (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED].includes(order.status) ||
+                    ![PaymentStatus.PARTIAL_PAID, PaymentStatus.PAID].includes(order.payment_status))) {
+                throw new BadRequestException('Chỉ được ghi nhận đặt cọc cho đơn đã có thanh toán và đang chờ hoặc đã duyệt mẫu.');
+            }
+            if (transition === SalesOrderStatus.IN_PRODUCTION &&
+                (![SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status) ||
+                    !order.is_production_sample_approved)) {
+                throw new BadRequestException('Chỉ được bắt đầu sản xuất đơn đã duyệt mẫu và ở trạng thái phù hợp.');
+            }
+            if (transition) order.status = transition;
 
             if (data.customer_id) {
                 if (data.customer_id === -1) {
@@ -1469,7 +1485,7 @@ export class SalesService {
             if (data.delivery_date) order.delivery_date = data.delivery_date;
             if (data.note !== undefined) order.note = data.note;
             if (data.terms_content !== undefined) order.terms_content = data.terms_content;
-            if (data.is_production_sample_approved !== undefined) order.is_production_sample_approved = data.is_production_sample_approved;
+            if (sampleApproval !== undefined) order.is_production_sample_approved = sampleApproval;
 
             // --- SAMPLE IMAGES ---
             if (data.approved_sample_images !== undefined) {
@@ -1666,7 +1682,7 @@ export class SalesService {
         });
 
         // SYNC CHECKLIST IF STATUS CHANGED
-        if (data.status) {
+        if (transition) {
             await this.applyChecklistStage(saved.id, saved.status);
         }
 
@@ -1810,7 +1826,20 @@ export class SalesService {
 
     // ... (Các hàm phụ khác giữ nguyên) ...
     async completeOrder(id: number) {
-        return this.update(id, { status: SalesOrderStatus.COMPLETED });
+        return this.updateOrderFields(id, {}, SalesOrderStatus.COMPLETED);
+    }
+
+    async markOrderDeposited(id: number) {
+        return this.updateOrderFields(id, {}, SalesOrderStatus.DEPOSITED);
+    }
+
+    async setProductionSampleApproval(id: number, approved: boolean) {
+        if (typeof approved !== 'boolean') throw new BadRequestException('Giá trị duyệt mẫu phải là boolean.');
+        return this.updateOrderFields(id, {}, undefined, approved);
+    }
+
+    async startOrderProduction(id: number) {
+        return this.updateOrderFields(id, {}, SalesOrderStatus.IN_PRODUCTION);
     }
     // --- CUSTOMER PORTAL COMMENTS (SECURED BY UUID & RATE LIMITED) ---
     async portalAddComment(uuid: string, body: any) {
@@ -2528,6 +2557,14 @@ export class SalesService {
     }
 
     async updateDelivery(deliveryId: number, data: any) {
+        return this.updateDeliveryFields(deliveryId, data);
+    }
+
+    async approveDelivery(deliveryId: number) {
+        return this.updateDeliveryFields(deliveryId, {}, true);
+    }
+
+    private async updateDeliveryFields(deliveryId: number, data: any, approveDraft = false) {
         return this.deliveryRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(SalesDelivery);
             const locked = await repo.findOne({
@@ -2556,8 +2593,10 @@ export class SalesService {
             }
 
             const isExportedDelivery = isExportedDeliveryStatus(delivery.status);
-            const approveDraft = delivery.status === 'DRAFT' && data.status === 'PENDING_EXPORT';
-            if (data.status !== undefined && data.status !== delivery.status && !approveDraft) {
+            if (data.status !== undefined && data.status !== delivery.status) {
+                throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái phiếu giao hàng.');
+            }
+            if (approveDraft && delivery.status !== 'DRAFT') {
                 throw new BadRequestException('Chỉ được duyệt phiếu nháp sang trạng thái chờ xuất kho');
             }
             if (isExportedDelivery) {

@@ -179,6 +179,10 @@ export class SalesController {
     updateDelivery(@Param('deliveryId') deliveryId: number, @Body() b: any) { return this.s.updateDelivery(deliveryId, b); }
 
     @Perm('SALES', 'update')
+    @Post('delivery/:deliveryId/approve')
+    approveDelivery(@Param('deliveryId', ParseIntPipe) id: number) { return this.s.approveDelivery(id); }
+
+    @Perm('SALES', 'update')
     @RequirePermission('SALES', 'can_update')
     @Get('delivery/:deliveryId/email/preview')
     previewDeliveryEmail(@Param('deliveryId', ParseIntPipe) deliveryId: number) {
@@ -358,7 +362,25 @@ export class SalesController {
     @Post(':id/approve-samples')
     approveSamples(@Param('id') id: number) { return this.s.approveAllSamples(id); }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/mark-deposited')
+    markOrderDeposited(@Param('id', ParseIntPipe) id: number) { return this.s.markOrderDeposited(id); }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/production-sample-approval')
+    setProductionSampleApproval(@Param('id', ParseIntPipe) id: number, @Body('approved') approved: boolean) {
+        return this.s.setProductionSampleApproval(id, approved);
+    }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/start-production')
+    startOrderProduction(@Param('id', ParseIntPipe) id: number) { return this.s.startOrderProduction(id); }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/complete')
     complete(@Param('id') id: number) { return this.s.completeOrder(id); }
 

@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { SalesService } from '../sales.service';
 import { SalesOrderStatus } from '../sales-order.entity';
 
-describe('SalesService — Hành vi chuyển trạng thái hiện tại qua PUT / update (TEST-COV14)', () => {
+describe('SalesService order status', () => {
   let service: SalesService;
   let mockOrderRepo: any;
   let mockChecklistRepo: any;
@@ -105,78 +105,37 @@ describe('SalesService — Hành vi chuyển trạng thái hiện tại qua PUT 
     );
   });
 
-  it('PUT đơn bán nhận status từ payload và chuyển SO_PENDING sang COMPLETED dù chưa giao hàng', async () => {
-    const order = makeOrder({ status: SalesOrderStatus.SO_PENDING });
-    mockOrderRepo.findOne.mockResolvedValue(order);
-
-    const res = await service.update(1, { status: SalesOrderStatus.COMPLETED, user_id: 2, username: 'tester01' });
-
-    expect(res.status).toBe(SalesOrderStatus.COMPLETED);
-    expect(mockOrderRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: SalesOrderStatus.COMPLETED }));
-  });
-
-  it('POST completeOrder gọi update chuyển thẳng đơn từ QUOTATION sang COMPLETED', async () => {
-    const order = makeOrder({ status: SalesOrderStatus.QUOTATION });
-    mockOrderRepo.findOne.mockResolvedValue(order);
-
-    const res = await service.completeOrder(1);
-
-    expect(res.status).toBe(SalesOrderStatus.COMPLETED);
-    expect(mockOrderRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: SalesOrderStatus.COMPLETED }));
-  });
-
-  it('PUT đơn bán cho phép lùi trạng thái từ COMPLETED về SO_PENDING', async () => {
-    const order = makeOrder({ status: SalesOrderStatus.COMPLETED });
-    mockOrderRepo.findOne.mockResolvedValue(order);
-
-    const res = await service.update(1, { status: SalesOrderStatus.SO_PENDING });
-
-    expect(res.status).toBe(SalesOrderStatus.SO_PENDING);
-    expect(mockOrderRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: SalesOrderStatus.SO_PENDING }));
-  });
-
-  it('PUT đơn bán cho phép lùi trạng thái từ DELIVERED về QUOTATION', async () => {
-    const order = makeOrder({ status: SalesOrderStatus.DELIVERED });
-    mockOrderRepo.findOne.mockResolvedValue(order);
-
-    const res = await service.update(1, { status: SalesOrderStatus.QUOTATION });
-
-    expect(res.status).toBe(SalesOrderStatus.QUOTATION);
-    expect(mockOrderRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: SalesOrderStatus.QUOTATION }));
-  });
-
-  it('PUT báo giá (updateQuote) cho phép mở lại đơn đã CANCELLED về QUOTATION', async () => {
-    const order = makeOrder({ status: SalesOrderStatus.CANCELLED });
-    mockOrderRepo.findOne.mockResolvedValue(order);
-
-    const res = await service.updateQuote(1, { status: SalesOrderStatus.QUOTATION });
-
-    expect(res.status).toBe(SalesOrderStatus.QUOTATION);
-    expect(mockOrderRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: SalesOrderStatus.QUOTATION }));
-  });
-
-  it.each([SalesOrderStatus.PARTIAL_DELIVERY, SalesOrderStatus.DELIVERED])(
-    'PUT đơn bán chặn đặt trực tiếp trạng thái giao hàng %s qua payload',
-    async (blockedStatus) => {
-      const order = makeOrder({ status: SalesOrderStatus.SO_PENDING });
-      mockOrderRepo.findOne.mockResolvedValue(order);
-
-      await expect(service.update(1, { status: blockedStatus })).rejects.toThrow(BadRequestException);
+  it.each([SalesOrderStatus.COMPLETED, SalesOrderStatus.CANCELLED, SalesOrderStatus.DELIVERED])(
+    'rejects changing order status to %s in a general update',
+    async status => {
+      mockOrderRepo.findOne.mockResolvedValue(makeOrder());
+      await expect(service.update(1, { status, note: 'Demo' })).rejects.toThrow(BadRequestException);
       expect(mockOrderRepo.save).not.toHaveBeenCalled();
     },
   );
 
-  it.skip('BUG: Không cho phép chuyển SO sang COMPLETED qua PUT/completeOrder khi đơn chưa ở DELIVERED', async () => {
-    const order = makeOrder({ status: SalesOrderStatus.SO_PENDING });
-    mockOrderRepo.findOne.mockResolvedValue(order);
-
-    await expect(service.completeOrder(1)).rejects.toThrow(BadRequestException);
+  it('rejects changing quotation status in a general update', async () => {
+    mockOrderRepo.findOne.mockResolvedValue(makeOrder({ status: SalesOrderStatus.QUOTATION }));
+    await expect(service.updateQuote(1, { status: SalesOrderStatus.SO_PENDING })).rejects.toThrow(BadRequestException);
+    expect(mockOrderRepo.save).not.toHaveBeenCalled();
   });
 
-  it.skip('BUG: Không cho phép lùi trạng thái SO từ COMPLETED, DELIVERED hoặc CANCELLED về trạng thái trước đó qua PUT', async () => {
-    const order = makeOrder({ status: SalesOrderStatus.COMPLETED });
-    mockOrderRepo.findOne.mockResolvedValue(order);
+  it('requires the production sample approval action', async () => {
+    mockOrderRepo.findOne.mockResolvedValue(makeOrder({ is_production_sample_approved: false }));
+    await expect(service.update(1, { is_production_sample_approved: true })).rejects.toThrow(BadRequestException);
+    expect(mockOrderRepo.save).not.toHaveBeenCalled();
+    await expect(service.setProductionSampleApproval(1, true))
+      .resolves.toMatchObject({ is_production_sample_approved: true });
+  });
 
-    await expect(service.update(1, { status: SalesOrderStatus.SO_PENDING })).rejects.toThrow(BadRequestException);
+  it('rejects completing an order before it is delivered', async () => {
+    mockOrderRepo.findOne.mockResolvedValue(makeOrder());
+    await expect(service.completeOrder(1)).rejects.toThrow(BadRequestException);
+    expect(mockOrderRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('completes a delivered order through the completion action', async () => {
+    mockOrderRepo.findOne.mockResolvedValue(makeOrder({ status: SalesOrderStatus.DELIVERED }));
+    await expect(service.completeOrder(1)).resolves.toMatchObject({ status: SalesOrderStatus.COMPLETED });
   });
 });

@@ -519,82 +519,87 @@ export class PurchasingService {
     }
 
     async updatePO(id: number, data: any) {
-        const isCancelling = data.status === POStatus.CANCELLED;
         const updatesSupplier = Boolean(data.supplier_id);
-        const savedPO = isCancelling || updatesSupplier
-            ? await this.poRepo.manager.transaction(async manager => {
-                const poRepo = manager.getRepository(PurchaseOrder);
-                const poItemRepo = manager.getRepository(PurchaseOrderItem);
-                if (updatesSupplier) {
-                    const ref = await poRepo.findOne({ where: { id }, select: ['id', 'pfo_id'] });
-                    if (ref?.pfo_id) {
-                        await manager.getRepository('ProductionFulfillmentOrder').findOne({
-                            where: { id: ref.pfo_id },
-                            lock: { mode: 'pessimistic_write' },
-                        });
-                    }
-                }
-                const locked = await poRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
-                if (!locked) throw new NotFoundException();
-                const po = await poRepo.findOne({ where: { id }, relations: ['items'] });
-                if (!po) throw new NotFoundException();
-
-                if (updatesSupplier && po.type === POType.OUTSOURCING && Number(data.supplier_id) !== Number(po.supplier_id)) {
-                    const status = In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]);
-                    const issues = await manager.getRepository(GoodsIssue).find({
-                        where: [
-                            { po_id: po.id, status },
-                            ...(po.pfo_id != null && po.supplier_id != null ? [{
-                                pfo_id: po.pfo_id,
-                                po_id: IsNull(),
-                                supplier_id: po.supplier_id,
-                                status,
-                            }] : []),
-                        ],
-                        relations: ['items'],
+        return this.poRepo.manager.transaction(async manager => {
+            const poRepo = manager.getRepository(PurchaseOrder);
+            const poItemRepo = manager.getRepository(PurchaseOrderItem);
+            if (updatesSupplier) {
+                const ref = await poRepo.findOne({ where: { id }, select: ['id', 'pfo_id'] });
+                if (ref?.pfo_id) {
+                    await manager.getRepository('ProductionFulfillmentOrder').findOne({
+                        where: { id: ref.pfo_id },
+                        lock: { mode: 'pessimistic_write' },
                     });
-                    if (issues.some(issue => issue.items?.some(item => item.material_id != null && Number(item.quantity) > 0))) {
-                        throw new BadRequestException('Không thể đổi nhà cung cấp gia công khi NPL đã được xuất. Vui lòng xử lý lượng NPL đã xuất trước khi đổi.');
-                    }
                 }
+            }
+            const locked = await poRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!locked) throw new NotFoundException();
+            const po = await poRepo.findOne({ where: { id }, relations: ['items'] });
+            if (!po) throw new NotFoundException();
 
-                if (isCancelling && po.status !== POStatus.CANCELLED) {
-                    await this.assertCanCancelOrRemovePo(po.id, po.po_code, manager);
-                    await this.cleanupCancelledPODrafts(po, manager);
+            if (data.status !== undefined && data.status !== po.status) {
+                throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái đơn mua.');
+            }
+
+            if (updatesSupplier && po.type === POType.OUTSOURCING && Number(data.supplier_id) !== Number(po.supplier_id)) {
+                const status = In([GoodsIssueStatus.CONFIRMED, GoodsIssueStatus.DELIVERED]);
+                const issues = await manager.getRepository(GoodsIssue).find({
+                    where: [
+                        { po_id: po.id, status },
+                        ...(po.pfo_id != null && po.supplier_id != null ? [{
+                            pfo_id: po.pfo_id,
+                            po_id: IsNull(),
+                            supplier_id: po.supplier_id,
+                            status,
+                        }] : []),
+                    ],
+                    relations: ['items'],
+                });
+                if (issues.some(issue => issue.items?.some(item => item.material_id != null && Number(item.quantity) > 0))) {
+                    throw new BadRequestException('Không thể đổi nhà cung cấp gia công khi NPL đã được xuất. Vui lòng xử lý lượng NPL đã xuất trước khi đổi.');
                 }
+            }
 
-                return this.applyAndSavePoUpdate(
-                    po,
-                    data,
-                    poRepo,
-                    poItemRepo,
-                    manager.getRepository(GoodsReceipt),
-                );
-            })
-            : await (async () => {
-                const po = await this.poRepo.findOne({ where: { id }, relations: ['items'] });
-                if (!po) throw new NotFoundException();
+            return this.applyAndSavePoUpdate(po, data, poRepo, poItemRepo, manager.getRepository(GoodsReceipt));
+        });
+    }
 
-                return this.applyAndSavePoUpdate(
-                    po,
-                    data,
-                    this.poRepo,
-                    this.poItemRepo,
-                    this.grRepo,
-                );
-            })();
+    async transitionPO(id: number, status: POStatus) {
+        const saved = await this.poRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(PurchaseOrder);
+            const po = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!po) throw new NotFoundException();
 
-        // --- Sync Price to Planning if Ordered ---
-        if (data.status === 'ORDERED' && savedPO.pfo_id) {
-            await this.planningService.syncPoPrices(savedPO.pfo_id);
+            const sources: Partial<Record<POStatus, POStatus[]>> = {
+                [POStatus.SENT]: [POStatus.DRAFT],
+                [POStatus.CONFIRMED]: [POStatus.DRAFT, POStatus.SENT],
+                [POStatus.ORDERED]: [POStatus.CONFIRMED],
+                [POStatus.DELIVERED]: [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED],
+                [POStatus.COMPLETED]: [POStatus.DELIVERED],
+                [POStatus.CANCELLED]: [POStatus.DRAFT, POStatus.SENT, POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED],
+            };
+            if (typeof status !== 'string' || !Object.prototype.hasOwnProperty.call(sources, status) || !sources[status]?.includes(po.status)) {
+                throw new BadRequestException('Trạng thái hiện tại không cho phép chuyển đơn mua sang trạng thái yêu cầu.');
+            }
+            if (status === POStatus.DELIVERED && po.type !== POType.OUTSOURCING) {
+                throw new BadRequestException('Đơn mua được cập nhật trạng thái giao hàng khi xác nhận phiếu nhập kho.');
+            }
+            if (status === POStatus.COMPLETED && Number(po.paid_amount || 0) < Number(po.total_amount || 0)) {
+                throw new BadRequestException('Chỉ được hoàn tất đơn mua đã thanh toán đủ.');
+            }
+            if (status === POStatus.CANCELLED) {
+                await this.assertCanCancelOrRemovePo(po.id, po.po_code, manager);
+                await this.cleanupCancelledPODrafts(po, manager);
+            }
+            po.status = status;
+            return orders.save(po);
+        });
+
+        if (saved.pfo_id) {
+            if (status === POStatus.ORDERED) await this.planningService.syncPoPrices(saved.pfo_id);
+            await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
         }
-
-        // --- MỚI: Auto-check Plan Status khi PO status thay đổi ---
-        if (data.status && savedPO.pfo_id) {
-            await this.planningService.checkAndUpdatePfoStatus(savedPO.pfo_id);
-        }
-
-        return savedPO;
+        return saved;
     }
 
     private async applyAndSavePoUpdate(
@@ -659,7 +664,6 @@ export class PurchasingService {
         if (data.packing_list_details) po.packing_list_details = data.packing_list_details;
         if (data.semi_finished_products !== undefined) po.semi_finished_products = data.semi_finished_products;
         if (data.excluded_outsourcing_materials !== undefined) po.excluded_outsourcing_materials = data.excluded_outsourcing_materials;
-        if (data.status) po.status = data.status;
         if (data.note !== undefined) po.note = data.note;
         if (data.supplier_id) po.supplier = { id: data.supplier_id } as any;
         if (data.vat_rate !== undefined) po.vat_rate = data.vat_rate;

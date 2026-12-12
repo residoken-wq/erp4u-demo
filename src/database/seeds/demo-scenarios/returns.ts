@@ -114,9 +114,9 @@ async function runPurchaseReturn(ctx: ReturnScenarioContext) {
     items: [{ material_id: material.id, description: material.name, quantity: 10, unit_price: unitPrice }],
   });
   if (po.status === POStatus.DRAFT) {
-    po = await purchasing.updatePO(po.id, { status: POStatus.CONFIRMED });
+    po = await purchasing.transitionPO(po.id, POStatus.CONFIRMED);
   }
-  if (po.status === POStatus.CONFIRMED) await purchasing.updatePO(po.id, { status: POStatus.ORDERED });
+  if (po.status === POStatus.CONFIRMED) await purchasing.transitionPO(po.id, POStatus.ORDERED);
 
   const receiptId = await receivePurchase(ctx, po, `${marker}-PNK`, { material_id: material.id },
     10, date, MATERIAL_WAREHOUSE);

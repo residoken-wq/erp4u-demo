@@ -30,7 +30,15 @@ import {
     toSafeCashAccountDto,
 } from './cash-account.utils';
 
-type TransactionApproval = { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number; account_id?: number };
+type TransactionApproval = {
+    paymentMethod?: string;
+    date?: string;
+    note?: string;
+    accountingInvoiceCode?: string;
+    cash_account_id?: number;
+    account_id?: number;
+    draftChanges?: Partial<Pick<Transaction, 'amount' | 'date' | 'description' | 'attachments' | 'cash_account_id'>>;
+};
 
 @Injectable()
 export class FinanceService {
@@ -1030,10 +1038,31 @@ export class FinanceService {
         return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager));
     }
 
-    private async updateTransactionFields(id: number, data: any, manager: EntityManager) {
+    async accountTransaction(id: number, data: Pick<Transaction, 'accounting_invoice_code' | 'accounting_note'>) {
+        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, {
+            is_accounting: true,
+            accounting_invoice_code: data.accounting_invoice_code,
+            accounting_note: data.accounting_note,
+        }, manager, 'account'));
+    }
+
+    private async updateTransactionFields(id: number, data: any, manager: EntityManager, action?: 'account' | 'approve') {
+        const account = action === 'account';
         const transactions = manager.getRepository(Transaction);
         const trans = (await this.lockWritableTransaction(id, manager, data))?.row;
         if (!trans) return trans;
+        if (action === 'approve' && trans.status !== 'DRAFT') {
+            throw new BadRequestException('Chỉ được sửa và duyệt phiếu giao dịch nháp.');
+        }
+        if (data.status !== undefined && data.status !== trans.status) {
+            throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái phiếu thu chi.');
+        }
+        if (!account && data.is_accounting !== undefined && data.is_accounting !== trans.is_accounting) {
+            throw new BadRequestException('Vui lòng dùng thao tác hạch toán riêng.');
+        }
+        if (account && (trans.status !== 'COMPLETED' || trans.is_accounting)) {
+            throw new BadRequestException('Chỉ được hạch toán phiếu đã duyệt và chưa hạch toán.');
+        }
         const metadataOnly = this.isMetadataOnly(data);
 
         const isPurchaseExpense =
@@ -1053,8 +1082,7 @@ export class FinanceService {
             const refCodeChanged =
                 data.reference_code !== undefined &&
                 String(data.reference_code ?? '') !== String(trans.reference_code ?? '');
-            const statusChanged = data.status !== undefined && data.status !== trans.status;
-            if (amountChanged || allocationsChanged || typeChanged || refTypeChanged || refCodeChanged || statusChanged) {
+            if (amountChanged || allocationsChanged || typeChanged || refTypeChanged || refCodeChanged) {
                 throw new BadRequestException(
                     'Phiếu chi đơn mua đã ghi nhận công nợ PO — không thể sửa số tiền, trạng thái hoặc phân bổ; hãy xóa và lập phiếu chi mới',
                 );
@@ -1068,6 +1096,8 @@ export class FinanceService {
         }
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
+        delete updatePayload.status;
+        if (!account) delete updatePayload.is_accounting;
         delete updatePayload.account_id;
         if (updatePayload.date !== undefined && updatePayload.date !== null) {
             updatePayload.date = normalizeDateOnly(updatePayload.date);
@@ -1081,7 +1111,9 @@ export class FinanceService {
             });
         }
 
-        await transactions.update(id, updatePayload);
+        if (Object.values(updatePayload).some(value => value !== undefined)) {
+            await transactions.update(id, updatePayload);
+        }
         const updated = await transactions.findOne({ where: { id }, relations: ['cash_account'] });
         // Sync SO Payment Status if status was updated
         if (!metadataOnly && (trans.type === 'INCOME' || updated?.type === 'INCOME' || isOrderRefundTransaction(trans) || (updated && isOrderRefundTransaction(updated)))) {
@@ -1534,6 +1566,16 @@ export class FinanceService {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
             const precheck = await repo.findOne({ where: { id } });
+            if (data.draftChanges) {
+                if (precheck?.status !== 'DRAFT') {
+                    throw new BadRequestException('Chỉ được sửa và duyệt phiếu giao dịch nháp.');
+                }
+                const { amount, date, description, attachments, cash_account_id } = data.draftChanges;
+                await this.updateTransactionFields(id, Object.fromEntries(
+                    Object.entries({ amount, date, description, attachments, cash_account_id })
+                        .filter(([, value]) => value !== undefined),
+                ), manager, 'approve');
+            }
             if (
                 precheck &&
                 precheck.status === 'COMPLETED' &&

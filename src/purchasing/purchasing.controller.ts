@@ -3,6 +3,7 @@ import { Public } from '../auth/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards } from '@nestjs/common';
+import { POStatus } from './entities/purchase-order.entity';
 import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
@@ -67,6 +68,12 @@ export class PurchasingController {
   @Perm('PURCHASE', 'update')
   @Put(':id')
   update(@Param('id') id: number, @Body() b: any) { return this.s.updatePO(id, b); }
+
+  @Perm('PURCHASE', 'update')
+  @Post(':id/status')
+  transition(@Param('id', ParseIntPipe) id: number, @Body('status') status: POStatus) {
+    return this.s.transitionPO(id, status);
+  }
 
   // --- FIX: THÊM DELETE ---
   @Perm('PURCHASE', 'create')
