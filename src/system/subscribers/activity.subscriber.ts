@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ActivityLog } from '../entities/activity-log.entity';
 import { UserContextService } from '../../common/services/user-context.service';
+import { redactSensitive } from './redact-sensitive';
 
 const sensitiveAuditKeys = new Set([
     'password',
@@ -117,6 +118,9 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
                 desc = `Deleted ${module} #${entityId}`;
             }
 
+            const rawDetails = action === 'UPDATE' ? details : (fullNewEntity ? { new: JSON.parse(serializeAuditValue(fullNewEntity)!) } : null);
+            const safeDetails = rawDetails ? redactSensitive(rawDetails) : null;
+
             await repo.save({
                 action,
                 module: module.toUpperCase(),
@@ -125,7 +129,7 @@ export class ActivitySubscriber implements EntitySubscriberInterface {
                 username: user?.username || 'System',
                 full_name: user?.full_name || user?.username || 'System',
                 description: desc,
-                details: action === 'UPDATE' ? details : (fullNewEntity ? { new: JSON.parse(serializeAuditValue(fullNewEntity)!) } : null)
+                details: safeDetails
             }, { listeners: false });
         } catch (e) {
             console.error('Logging Failed', e);
