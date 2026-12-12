@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Card, Table, Typography, DatePicker, Select, Space, Row, Col, Statistic, Button, message } from 'antd';
 import { PrinterOutlined, DollarOutlined, AreaChartOutlined, FallOutlined } from '@ant-design/icons';
-import api from '../utils/api';
 import dayjs from 'dayjs';
 
 const { Title, Text } = Typography;
@@ -17,20 +16,8 @@ const PrintReportDashboard: React.FC = () => {
     }, [dateRange]);
 
     const fetchData = async () => {
-        setLoading(true);
-        try {
-            const startDate = dateRange?.[0]?.format('YYYY-MM-DD');
-            const endDate = dateRange?.[1]?.format('YYYY-MM-DD');
-            const res = await api.get('/reports/print-production', {
-                params: { startDate, endDate }
-            });
-            // Giả sử API trả về mảng các record in ấn. 
-            // Nếu API chưa sẵn sàng, res.data có thể rỗng, giao diện vẫn render đúng cấu trúc.
-            setData(Array.isArray(res.data) ? res.data : []);
-        } catch (e) {
-            // Không log lỗi nếu API 404 vì user đã báo API chưa có
-            setData([]); 
-        }
+        // Chờ API: GET /reports/print-production chưa tồn tại ở core lẫn cloud (DEAD-CALL1 Q2)
+        setData([]);
         setLoading(false);
     };
 
