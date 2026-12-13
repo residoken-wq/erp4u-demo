@@ -336,7 +336,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
         category: "SALES",
         categoryName: "Bán Hàng & CRM",
         tags: ["Đọc trạng thái đơn hàng bán","Đơn Hàng (SO)"],
-        summary: "Theo dõi trạng thái của chứng từ và đối chiếu riêng số tiền thu và quá trình giao hàng.",
+        summary: "Theo dõi trạng thái đơn bán, đối chiếu khoản thu và chuyển đơn đã đặt cọc về chờ xử lý.",
         estimatedReadTime: "3 phút",
         updatedAt: "04/12/2026",
         deepLink: {"label":"Mở Đơn Hàng (SO)","path":"/orders"},
@@ -361,6 +361,11 @@ export const SALES_ARTICLES: HelpTopic[] = [
             {
                 title: "Đối chiếu dấu xác nhận của SO đang chờ",
                 description: "Trên SO_PENDING đã lưu, thao tác “Xác nhận đơn” ghi người và thời điểm xác nhận, đồng thời giữ nguyên trạng thái SO_PENDING. Xem SAL-008 để thực hiện.",
+            },
+            {
+                title: "4. Chuyển đơn đã đặt cọc về chờ xử lý",
+                description: "Với quyền SALES:delete, mở “Xem/Sửa” trên đơn đang “Đã đặt cọc” (DEPOSITED) và chọn “Chuyển về chờ xử lý”. Nhập lý do bắt buộc, ví dụ “Công ty Test 01 yêu cầu xem lại quy cách trước khi xử lý tiếp”, rồi chọn “Xác nhận”. Kiểm tra đơn đã về “Chờ xử lý” (SO_PENDING) và đối chiếu khoản thu trong “3. Thanh toán”. Các khoản thu đã ghi nhận được giữ nguyên.",
+                warning: "Nếu nút không hiện, kiểm tra quyền nhóm và trạng thái hiện tại của đơn. Nếu nút “Xác nhận” trong hộp thoại bị khóa, nhập lý do. Nếu trạng thái đã đổi trong lúc đang mở chi tiết, tải lại đơn để kiểm tra.",
             },
         ],
     },
