@@ -204,11 +204,38 @@ describe('RbacModeService', () => {
 
   it('fails closed on a cold read error and uses SHADOW after confirming the config is missing', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
     configRepo.findOne.mockRejectedValueOnce(new Error('DB connection refused')).mockResolvedValueOnce(null);
 
     await expect(service.getTenantMode('tenant_uncached_error')).resolves.toBe('ENFORCE');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('tenant_uncached_error'));
+    clock.mockReturnValue(4_999);
+    await expect(service.getTenantMode('tenant_uncached_error')).resolves.toBe('ENFORCE');
+    expect(configRepo.findOne).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(5_000);
     await expect(service.getTenantMode('tenant_uncached_error')).resolves.toBe('SHADOW');
+    expect(configRepo.findOne).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one read across five concurrent requests for the same tenant', async () => {
+    configRepo.findOne.mockResolvedValue({ value: 'ENFORCE' } as SystemConfig);
+
+    const requests = Array.from({ length: 5 }, () => service.getTenantMode('tenant_a'));
+
+    await expect(Promise.all(requests)).resolves.toEqual(Array(5).fill('ENFORCE'));
+    expect(configRepo.findOne).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps concurrent reads and cold read failures isolated by tenant', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    configRepo.findOne.mockRejectedValueOnce(new Error('DB connection refused')).mockResolvedValueOnce(null);
+
+    await expect(Promise.all([
+      service.getTenantMode('tenant_a'),
+      service.getTenantMode('tenant_b'),
+      service.getTenantMode('tenant_a'),
+      service.getTenantMode('tenant_b'),
+    ])).resolves.toEqual(['ENFORCE', 'SHADOW', 'ENFORCE', 'SHADOW']);
     expect(configRepo.findOne).toHaveBeenCalledTimes(2);
   });
 

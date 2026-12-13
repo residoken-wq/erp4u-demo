@@ -26,7 +26,8 @@ let hasWarnedInvalidForceMode = false;
 
 @Injectable()
 export class RbacModeService {
-  private cache = new Map<string, { mode: RbacMode; expiresAt: number }>();
+  private cache = new Map<string, { mode?: RbacMode; expiresAt: number }>();
+  private pendingReads = new Map<string, Promise<RbacMode>>();
   // Each instance refreshes on its own TTL. A mode change updates the local cache immediately.
   private readonly CACHE_TTL_MS = 30 * 1000;
   private readonly RETRY_TTL_MS = 5 * 1000;
@@ -75,9 +76,19 @@ export class RbacModeService {
     const now = Date.now();
     const cached = this.cache.get(tId);
     if (cached && now < cached.expiresAt) {
-      return cached.mode;
+      return cached.mode ?? this.getForcedMode() ?? 'ENFORCE';
     }
 
+    const pending = this.pendingReads.get(tId);
+    if (pending) return pending;
+
+    const read: Promise<RbacMode> = Promise.resolve().then(() => this.refreshMode(tId, read));
+    this.pendingReads.set(tId, read);
+    return read;
+  }
+
+  private async refreshMode(tId: string, read: Promise<RbacMode>): Promise<RbacMode> {
+    const cached = this.cache.get(tId);
     let mode: RbacMode = 'SHADOW';
     try {
       const record = await this.configRepo.findOne({ where: { key: 'RBAC_MODE' } });
@@ -93,17 +104,21 @@ export class RbacModeService {
         mode = 'SHADOW';
       }
       const latest = this.cache.get(tId);
-      if (latest && latest !== cached) return latest.mode;
-      this.cache.set(tId, { mode, expiresAt: Date.now() + this.CACHE_TTL_MS });
+      if (latest && latest !== cached) return latest.mode ?? this.getForcedMode() ?? 'ENFORCE';
+      if (this.pendingReads.get(tId) === read) {
+        this.cache.set(tId, { mode, expiresAt: Date.now() + this.CACHE_TTL_MS });
+      }
       return mode;
     } catch {
       const latest = this.cache.get(tId);
       const fallback = latest?.mode ?? this.getForcedMode() ?? 'ENFORCE';
       console.warn(`[RBAC] Lỗi đọc cấu hình RBAC của tenant "${tId}". Dùng ${fallback}.`);
-      if (latest && latest === cached) {
-        latest.expiresAt = Date.now() + this.RETRY_TTL_MS;
+      if (latest === cached && this.pendingReads.get(tId) === read) {
+        this.cache.set(tId, { mode: latest?.mode, expiresAt: Date.now() + this.RETRY_TTL_MS });
       }
       return fallback;
+    } finally {
+      if (this.pendingReads.get(tId) === read) this.pendingReads.delete(tId);
     }
   }
 
@@ -190,9 +205,11 @@ export class RbacModeService {
   clearCache(tenantId?: string): void {
     const tId = tenantId || TenantContext.current().tenantId;
     this.cache.delete(tId);
+    this.pendingReads.delete(tId);
   }
 
   clearAllCache(): void {
     this.cache.clear();
+    this.pendingReads.clear();
   }
 }
