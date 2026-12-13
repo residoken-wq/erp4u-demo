@@ -65,7 +65,7 @@ const FinancePage: React.FC = () => {
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>(0);
     const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
     const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
-    const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
+    const [summary, setSummary] = useState<{ income: number; expense: number; balance: number | null }>({ income: 0, expense: 0, balance: 0 });
 
     const [isAiScanModalOpen, setIsAiScanModalOpen] = useState(false);
     const [aiScanData, setAiScanData] = useState<any>(null);
@@ -914,7 +914,7 @@ const FinancePage: React.FC = () => {
                             />
                         </Card>
                     </Col>
-                    <Col flex={isMobile ? '160px' : 1}>
+                    {summary.balance !== null && <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #08979c 0%, #13c2c2 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(8,151,156,0.15)' }}>
                             <Statistic 
                                 title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Số Dư Quỹ TM</span>} 
@@ -924,7 +924,7 @@ const FinancePage: React.FC = () => {
                                 prefix={<BankOutlined />} 
                             />
                         </Card>
-                    </Col>
+                    </Col>}
                 </Row>
             </div>
 
@@ -1315,7 +1315,9 @@ const FinancePage: React.FC = () => {
                                     <Col span={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #fff1f0 0%, #ffa39e 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#cf1322', fontWeight: 600, fontSize: 12 }}>Tổng Thực Chi</span>}
-                                                value={filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0)}
+                                                value={filteredSOProfitData.some(r => r.real_expense != null)
+                                                    ? filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0)
+                                                    : '—'}
                                                 precision={0} valueStyle={{ color: '#cf1322', fontWeight: 'bold', fontSize: 20 }}
                                                 prefix={<ArrowDownOutlined />} />
                                         </Card>
@@ -1392,7 +1394,7 @@ const FinancePage: React.FC = () => {
                                                             <span style={{ fontWeight: 700, color: '#cf1322', fontSize: 14 }}>PHÂN TÍCH CHI PHÍ</span>
                                                             <Tag color="red">{expenses.length} phiếu</Tag>
                                                             <span style={{ marginLeft: 'auto', fontWeight: 700, color: '#cf1322', fontSize: 15 }}>
-                                                                Thực chi: {Number(record.real_expense).toLocaleString()} ₫
+                                                                Thực chi: {record.real_expense != null ? Number(record.real_expense).toLocaleString() + ' ₫' : '—'}
                                                             </span>
                                                         </div>
 
@@ -1474,6 +1476,8 @@ const FinancePage: React.FC = () => {
                                             totalProfit,
                                             totalMargin,
                                         } = summarizeSoProfitRows(filteredSOProfitData);
+                                        const hasExpense = filteredSOProfitData.some(r => r.real_expense != null);
+                                        const hasProfit = filteredSOProfitData.some(r => r.profit != null);
                                         return (
                                             <Table.Summary fixed>
                                                 <Table.Summary.Row style={{ background: '#fafafa', fontWeight: 'bold' }}>
@@ -1496,16 +1500,16 @@ const FinancePage: React.FC = () => {
                                                         </Tooltip>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={3} align="right">
-                                                        <b style={{ color: '#cf1322', fontSize: 14 }}>{totalExpense.toLocaleString()}</b>
+                                                        <b style={{ color: '#cf1322', fontSize: 14 }}>{hasExpense ? totalExpense.toLocaleString() : '—'}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={4} align="right">
                                                         <b style={{ color: totalExpectedProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 14 }}>{totalExpectedProfit.toLocaleString()}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={5} align="right">
-                                                        <b style={{ color: totalProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 15 }}>{totalProfit.toLocaleString()}</b>
+                                                        <b style={{ color: totalProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 15 }}>{hasProfit ? totalProfit.toLocaleString() : '—'}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={6} align="right">
-                                                        <b style={{ color: totalMargin >= 20 ? '#389e0d' : totalMargin >= 0 ? '#d48806' : '#cf1322' }}>{totalMargin.toFixed(1)}%</b>
+                                                        <b style={{ color: totalMargin >= 20 ? '#389e0d' : totalMargin >= 0 ? '#d48806' : '#cf1322' }}>{hasProfit ? totalMargin.toFixed(1) + '%' : '—'}</b>
                                                     </Table.Summary.Cell>
                                                 </Table.Summary.Row>
                                             </Table.Summary>
@@ -1545,7 +1549,7 @@ const FinancePage: React.FC = () => {
                         children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
-                    ...(hasPerm('FINANCE') ? [
+                    ...(hasPerm('FINANCE') && summary.balance !== null ? [
                         {
                             key: 'LEDGER',
                             label: <span><BankOutlined /> Sổ quỹ</span>,
@@ -1585,7 +1589,9 @@ const FinancePage: React.FC = () => {
                                     onChanged={fetchData}
                                 />
                             )
-                        },
+                        }
+                    ] : []),
+                    ...(hasPerm('FINANCE') ? [
                         {
                             key: 'CASHFLOW',
                             label: <span><LineChartOutlined /> Dòng tiền</span>,
