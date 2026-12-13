@@ -1,5 +1,7 @@
-import { AnyPerm, AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Body, Param, Put, Delete, Query, Req } from '@nestjs/common';
+import { AnyPerm, AuthOnly, RequireAnyPermission } from '../auth/permissions.decorator';
+import { Controller, Get, Post, Body, Param, Put, Delete, Query, Req, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
 import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
 import { SuppliersService } from './suppliers.service';
 import { CorePackage } from '../common/packages/requires-package.decorator';
@@ -88,6 +90,8 @@ export class SuppliersController {
   }
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
+  @RequireAnyPermission(['INVENTORY', 'can_view'], ['PURCHASE', 'can_view'])
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
   @Post('check-price')
   async checkPrice(@Body() b: any) {
     return await this.s.checkPrice(b.supplierId, b.processId); // Dùng await

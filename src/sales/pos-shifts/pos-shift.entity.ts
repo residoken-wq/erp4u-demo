@@ -143,4 +143,12 @@ export class PosShift {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ type: 'jsonb', nullable: true })
+  return_summary_snapshot: {
+    cash_refunds_total: number;
+    refunds_total: number;
+    returns_count: number;
+    returns_total: number;
+  } | null;
 }

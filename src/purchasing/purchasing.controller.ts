@@ -69,7 +69,8 @@ export class PurchasingController {
   update(@Param('id') id: number, @Body() b: any) { return this.s.updatePO(id, b); }
 
   // --- FIX: THÊM DELETE ---
-  @Perm('PURCHASE', 'create')
+  @Perm('PURCHASE', 'delete')
+  @RequirePermission('PURCHASE', 'can_delete')
   @Post('batch-delete')
   batchDelete(@Body('ids') ids: number[]) {
     return this.s.batchDelete(ids);

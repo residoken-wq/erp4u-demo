@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Row, Col, Card, Statistic, Tag, Table, Button, Badge, Tooltip, Empty, Spin, Space, Segmented } from 'antd';
+import { Row, Col, Card, Statistic, Tag, Table, Button, Badge, Tooltip, Empty, Spin, Space, Segmented, message } from 'antd';
 import {
     WalletOutlined, ArrowUpOutlined, ArrowDownOutlined,
     AlertOutlined, ReloadOutlined, UserOutlined, ShopOutlined,
@@ -10,10 +10,10 @@ import api from '../../utils/api';
 import dayjs from 'dayjs';
 
 interface CashFlowSummary {
-    currentBalance: number;
-    todayIncome: number;
-    todayExpense: number;
-    forecast7Days: number;
+    currentBalance: number | null;
+    todayIncome: number | null;
+    todayExpense: number | null;
+    forecast7Days: number | null;
     receivablesTotal: number;
     payablesTotal: number;
 }
@@ -251,6 +251,65 @@ const CashFlowDashboard: React.FC = () => {
         </Card>
     );
 
+    const debtHeaders = ['Khách hàng', 'Mã đơn', 'Giá trị sau trả hàng', 'Còn nợ'];
+    const debtRows = receivables.flatMap(customer => customer.orders.map(order => [
+        customer.customer_name, order.order_code, order.amount, order.remaining,
+    ]));
+
+    async function exportReceivablesExcel() {
+        try {
+            const [{ default: ExcelJS }, { saveAs }] = await Promise.all([
+                import('exceljs'), import('file-saver'),
+            ]);
+            const workbook = new ExcelJS.Workbook();
+            const sheet = workbook.addWorksheet('Công nợ phải thu');
+            sheet.addRow(debtHeaders).font = { bold: true };
+            sheet.addRows(debtRows);
+            [36, 22, 24, 18].forEach((width, index) => { sheet.getColumn(index + 1).width = width; });
+            const file = await workbook.xlsx.writeBuffer();
+            saveAs(new Blob([file], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            }), 'so-cong-no-phai-thu.xlsx');
+        } catch {
+            message.error('Không xuất được sổ công nợ.');
+        }
+    }
+
+    function printReceivables() {
+        const frame = document.createElement('iframe');
+        frame.title = 'Sổ công nợ phải thu';
+        frame.style.cssText = 'position:fixed;width:0;height:0;border:0';
+        document.body.appendChild(frame);
+        const printable = frame.contentDocument;
+        const printWindow = frame.contentWindow;
+        if (!printable || !printWindow) {
+            frame.remove();
+            message.error('Không mở được bản in sổ công nợ.');
+            return;
+        }
+        printable.title = frame.title;
+        const style = printable.createElement('style');
+        style.textContent = 'body{font:12pt system-ui} table{border-collapse:collapse;width:100%} th,td{border:1px solid #777;padding:5px;text-align:left} tr{break-inside:avoid}';
+        printable.head.append(style);
+        const heading = printable.createElement('h1');
+        heading.textContent = frame.title;
+        const table = printable.createElement('table');
+        const header = table.createTHead().insertRow();
+        debtHeaders.forEach(label => {
+            const cell = printable.createElement('th');
+            cell.textContent = label;
+            header.append(cell);
+        });
+        const body = table.createTBody();
+        debtRows.forEach(values => {
+            const row = body.insertRow();
+            values.forEach(value => { row.insertCell().textContent = value.toLocaleString('vi-VN'); });
+        });
+        printable.body.append(heading, table);
+        printWindow.addEventListener('afterprint', () => frame.remove(), { once: true });
+        printWindow.print();
+    }
+
     // --- RECEIVABLES TABLE ---
     const ReceivablesTable = () => (
         <Card
@@ -260,14 +319,20 @@ const CashFlowDashboard: React.FC = () => {
                     <Tag color="blue" style={{ marginLeft: 8 }}>{(summary?.receivablesTotal || 0).toLocaleString()}đ</Tag>
                 </span>
             }
+            extra={
+                <Space>
+                    <Button disabled={!debtRows.length} onClick={exportReceivablesExcel}>Xuất Excel</Button>
+                    <Button disabled={!debtRows.length} onClick={printReceivables}>In / lưu PDF</Button>
+                </Space>
+            }
             bordered={false}
             style={{ borderRadius: 12 }}
         >
             <Table
-                dataSource={receivables.slice(0, 5)}
+                dataSource={receivables}
                 rowKey="customer_id"
                 size="small"
-                pagination={false}
+                pagination={{ pageSize: 5, hideOnSinglePage: true }}
                 columns={[
                     {
                         title: 'Khách hàng',
@@ -291,11 +356,6 @@ const CashFlowDashboard: React.FC = () => {
                     },
                 ]}
             />
-            {receivables.length > 5 && (
-                <div style={{ textAlign: 'center', marginTop: 12 }}>
-                    <Button type="link">Xem tất cả ({receivables.length})</Button>
-                </div>
-            )}
         </Card>
     );
 
@@ -364,14 +424,14 @@ const CashFlowDashboard: React.FC = () => {
 
             <Spin spinning={loading}>
                 {/* QUICK STATS */}
-                <StatCards />
+                {summary?.currentBalance !== null && <StatCards />}
 
                 {/* CHART + ALERTS */}
                 <Row gutter={[24, 24]} style={{ marginBottom: 24 }}>
-                    <Col xs={24} lg={16}>
-                        <CashFlowChart />
-                    </Col>
-                    <Col xs={24} lg={8}>
+                    {summary?.currentBalance !== null && (
+                        <Col xs={24} lg={16}><CashFlowChart /></Col>
+                    )}
+                    <Col xs={24} lg={summary?.currentBalance === null ? 24 : 8}>
                         <AlertsPanel />
                     </Col>
                 </Row>

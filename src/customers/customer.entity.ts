@@ -12,6 +12,7 @@ export enum CustomerType {
 
 @Entity('customers')
 @Index('IDX_customers_type_created_at', ['type', 'created_at'])
+@Index('IDX_customers_assigned_to_id', ['assigned_to_id'])
 export class Customer {
   @PrimaryGeneratedColumn()
   id: number;
