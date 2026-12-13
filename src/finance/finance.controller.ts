@@ -1,3 +1,4 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Get, Post, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, forwardRef, BadRequestException } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -32,7 +33,7 @@ export class FinanceController {
     private readonly salesReturnService?: SalesReturnService,
   ) { }
 
-  @Perm('FINANCE', 'view') @Get('summary') @RequirePermission('FINANCE', 'can_view') getSummary() { return this.s.getSummary(); }
+  @Perm('FINANCE', 'view') @Get('summary') @RequirePermission('FINANCE', 'can_view') getSummary(@Req() req?: any) { return this.s.getSummary(req?.user ?? null); }
   @Perm('FINANCE', 'view') @Get('categories') @RequirePermission('FINANCE', 'can_view') getCategories() { return this.s.getCategories(); }
   @Perm('FINANCE', 'create') @Post('categories') @RequirePermission('FINANCE', 'can_create') createCategory(@Body() b: any) { return this.s.createCategory(b); }
   @Perm('FINANCE', 'update') @Put('categories/:id') @RequirePermission('FINANCE', 'can_update') updateCategory(@Param('id') id: number, @Body() b: any) { return this.s.updateCategory(id, b); }
@@ -46,21 +47,27 @@ export class FinanceController {
     @Query('type') type?: string,
     @Query('status') status?: string,
     @Query('accountId') accountId?: string,
+    @Req() req?: any,
   ) {
-    return this.s.getAllTransactions(month, type, status, accountId);
+    return this.s.getAllTransactions(month, type, status, accountId, req?.user ?? null);
   }
-  @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create') createTransaction(@Body() b: any) { return this.s.createTransaction(stripSystemOnlyTransactionFields(b)); }
-  @Perm('FINANCE', 'update') @Put('transactions/:id') @RequirePermission('FINANCE', 'can_update') updateTransaction(@Param('id') id: number, @Body() b: any) { return this.s.updateTransaction(id, stripSystemOnlyTransactionFields(b)); }
-  @Perm('FINANCE', 'delete') @Delete('transactions/:id') @RequirePermission('FINANCE', 'can_delete') deleteTransaction(@Param('id') id: number) { return this.s.deleteTransaction(id); }
+  @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create') createTransaction(@Body() b: any, @Req() req?: any) { return this.s.createTransaction(stripSystemOnlyTransactionFields(b), undefined, req?.user ?? null); }
+  @Perm('FINANCE', 'update') @Put('transactions/:id') @RequirePermission('FINANCE', 'can_update') async updateTransaction(@Param('id', ParseIntPipe) id: number, @Body() b: any, @Req() req?: any) {
+    return this.s.updateTransaction(id, stripSystemOnlyTransactionFields(b), req?.user ?? null);
+  }
+  @Perm('FINANCE', 'delete') @Delete('transactions/:id') @RequirePermission('FINANCE', 'can_delete') async deleteTransaction(@Param('id', ParseIntPipe) id: number, @Req() req?: any) {
+    return this.s.deleteTransaction(id, req?.user ?? null);
+  }
 
   @Perm('FINANCE', 'update')
   @Put('transactions/:id/approve')
   @RequirePermission('FINANCE', 'can_update')
-  approveTransaction(
+  async approveTransaction(
     @Param('id') id: string,
     @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number },
+    @Req() req?: any,
   ) {
-    return this.s.approveTransaction(Number(id), body);
+    return this.s.approveTransaction(Number(id), body, req?.user ?? null);
   }
 
   @Perm('FINANCE', 'create')
@@ -68,8 +75,9 @@ export class FinanceController {
   @RequirePermission('FINANCE', 'can_create')
   createBatchDeliveryExpense(
     @Body() body: { deliveryIds: number[]; note?: string; partnerName?: string; date?: string; cash_account_id?: number },
+    @Req() req?: any,
   ) {
-    return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body);
+    return this.s.createBatchDeliveryExpense(body?.deliveryIds || [], body, req?.user ?? null);
   }
 
   @Perm('FINANCE', 'create')
@@ -78,23 +86,28 @@ export class FinanceController {
   createDeliveryExpense(
     @Param('deliveryId') deliveryId: string,
     @Body() body?: any,
+    @Req() req?: any,
   ) {
-    return this.s.createOrUpdateDeliveryShippingExpense(Number(deliveryId), body);
+    return this.s.createOrUpdateDeliveryShippingExpense(Number(deliveryId), body, req?.user ?? null);
   }
 
   // --- MỚI: BÁO CÁO TÀI CHÍNH ---
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('report')
-  getReport(@Query('month') month: string, @Query('year') year: string) {
-    return this.s.getFinancialReport(month, year);
+  getReport(@Query('month') month: string, @Query('year') year: string, @Req() req?: any) {
+    return this.s.getFinancialReport(month, year, req?.user ?? null);
   }
   
   @Perm('FINANCE', 'view')
   @Get('so-profit')
+  @CostVisible({
+    modules: ['FINANCE'],
+    keys: [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs', 'real_expense'],
+  })
   @RequirePermission('FINANCE', 'can_view')
-  getSOProfit(@Query('month') month: string) {
-    return this.s.getSOProfitList(month);
+  getSOProfit(@Query('month') month: string, @Req() req?: any) {
+    return this.s.getSOProfitList(month, req?.user ?? null);
   }
   // -----------------------------
 
@@ -102,8 +115,8 @@ export class FinanceController {
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('history/:refCode')
-  getHistory(@Param('refCode') refCode: string) {
-    return this.s.getTransactionsByRef(refCode);
+  getHistory(@Param('refCode') refCode: string, @Req() req?: any) {
+    return this.s.getTransactionsByRef(refCode, req?.user ?? null);
   }
   // --------------------------------------------------
 
@@ -111,7 +124,7 @@ export class FinanceController {
   @RequirePermission('FINANCE', 'can_create')
   @Post('payment')
   createPayment(@Body() b: any, @Req() req?: any) {
-    return this.s.createPayment(b, extractClientRequestId(b, req));
+    return this.s.createPayment(b, extractClientRequestId(b, req), req?.user ?? null);
   }
 
   @Perm('FINANCE', 'create')
@@ -158,16 +171,18 @@ export class FinanceController {
   listSalesReturnsForFinance(
     @Query('status') status?: string,
     @Query('search') search?: string,
+    @Req() req?: any,
   ) {
     if (!this.salesReturnService) {
       throw new BadRequestException('SalesReturnService chưa sẵn sàng');
     }
-    return this.salesReturnService.listForFinance({ status, search });
+    return this.salesReturnService.listForFinance({ status, search }, req?.user ?? null);
   }
 
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('sales-returns/:id/settlement-summary')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   getSalesReturnSettlementSummary(@Param('id', ParseIntPipe) id: number) {
     if (!this.salesReturnService) {
       throw new BadRequestException('SalesReturnService chưa sẵn sàng');
@@ -178,6 +193,7 @@ export class FinanceController {
   @Perm('FINANCE', 'update')
   @RequirePermission('FINANCE', 'can_update')
   @Post('sales-returns/:id/settle')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   settleSalesReturn(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SettleSalesReturnDto,
@@ -198,6 +214,7 @@ export class FinanceController {
   @Perm('FINANCE', 'update')
   @RequirePermission('FINANCE', 'can_update')
   @Post('sales-returns/:id/vat')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   handleSalesReturnVat(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: HandleSalesReturnVatDto,
@@ -212,12 +229,14 @@ export class FinanceController {
   // --- FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BÚT TOÁN BÙ ---
   @Perm('FINANCE', 'view')
   @Get('credit-offsets/customer/:customerId')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'customerId' })
   @RequirePermission('FINANCE', 'can_view')
   getCustomerCreditSummary(
     @Param('customerId') customerId: string,
     @Query('orderCode') orderCode?: string,
+    @Req() req?: any,
   ) {
-    return this.s.getCustomerCreditSummary(Number(customerId), orderCode);
+    return this.s.getCustomerCreditSummary(Number(customerId), orderCode, req?.user ?? null);
   }
 
   @Perm('FINANCE', 'create')

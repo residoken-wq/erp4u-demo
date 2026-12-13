@@ -113,6 +113,7 @@ const ProductsPage: React.FC = () => {
 
     // Permission State
     const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('PRODUCT');
+    const canViewBulkCost = usePermission(['PRODUCT', 'PRODUCTION', 'FINANCE'], 'view_cost_price');
     const { canView: canViewProduction, canCreate: canSyncBooking } = usePermission('PRODUCTION');
     const [processError, setProcessError] = useState('');
 
@@ -807,7 +808,7 @@ const ProductsPage: React.FC = () => {
     };
 
     const handleCalculateAllCosts = () => {
-        if (!canUpdate || !canViewCost) return;
+        if (!canUpdate || !canViewBulkCost) return;
         Modal.confirm({
             title: 'Cập nhật giá toàn bộ sản phẩm?',
             content: 'Hệ thống sẽ tính toán lại giá vốn cho TẤT CẢ sản phẩm (bao gồm cả Combo). Quá trình này có thể mất vài phút.',
@@ -1026,12 +1027,8 @@ const ProductsPage: React.FC = () => {
                             style={{ width: 220 }}
                         />
                         <Input placeholder="Tìm kiếm SKU/Tên..." prefix={<SearchOutlined />} value={searchText} onChange={e => setSearchText(e.target.value)} style={{ width: 250 }} allowClear />
-                        {canViewCost && (
-                            <>
-                                {canUpdate && <Button icon={<SyncOutlined />} onClick={handleCalculateAllCosts}>Cập nhật tất cả giá</Button>}
-                                {canSyncBooking && <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>}
-                            </>
-                        )}
+                        {canUpdate && canViewBulkCost && <Button icon={<SyncOutlined />} onClick={handleCalculateAllCosts}>Cập nhật tất cả giá</Button>}
+                        {canViewCost && canSyncBooking && <Button icon={<SyncOutlined />} onClick={handleSyncBookingStocks}>Đồng bộ Booking Stock</Button>}
                         <Dropdown menu={printMenuProps} placement="bottomRight">
                             <Button icon={<PrinterOutlined />}>In DS</Button>
                         </Dropdown>

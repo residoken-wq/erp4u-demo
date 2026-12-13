@@ -8,15 +8,16 @@ import { RbacGuard } from '../rbac.guard';
 
 describe('Sales VAT route permissions', () => {
   const groupId = 6;
-  const vatHandlers = ['issueVatInvoice', 'sendVatInvoiceEmail', 'deleteDraftVatInvoice', 'syncVatInvoiceStatus'] as const;
+  const vatHandlers = ['issueVatInvoice', 'sendVatInvoiceEmail', 'syncVatInvoiceStatus'] as const;
 
-  function createGuards(updateModule?: string) {
+  function createGuards(module?: string, action: 'view' | 'update' | 'delete' = 'update') {
     const reflector = new Reflector();
     const user = { id: 6, groupId };
     const permissions = ['SALES', 'FINANCE'].map((module_code) => ({
       module_code,
-      can_view: module_code === 'SALES',
-      can_update: module_code === updateModule,
+      can_view: module_code === module && action === 'view',
+      can_update: module_code === module && action === 'update',
+      can_delete: module_code === module && action === 'delete',
     }));
     const repository = {
       find: async () => permissions,
@@ -63,6 +64,27 @@ describe('Sales VAT route permissions', () => {
     const ctx = context(SalesController, SalesController.prototype[handler]);
     await expect(global.canActivate(ctx)).rejects.toMatchObject({ status: 403 });
     await expect(legacy.canActivate(ctx)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.each(['SALES', 'FINANCE'])('allows %s:delete to remove a VAT draft in both guards', async module => {
+    const { global, legacy } = createGuards(module, 'delete');
+    const ctx = context(SalesController, SalesController.prototype.deleteDraftVatInvoice);
+    await expect(global.canActivate(ctx)).resolves.toBe(true);
+    await expect(legacy.canActivate(ctx)).resolves.toBe(true);
+  });
+
+  it.each(['SALES', 'FINANCE'])('denies VAT draft deletion with %s:update in both guards', async module => {
+    const { global, legacy } = createGuards(module);
+    const ctx = context(SalesController, SalesController.prototype.deleteDraftVatInvoice);
+    await expect(global.canActivate(ctx)).rejects.toMatchObject({ status: 403 });
+    await expect(legacy.canActivate(ctx)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.each(['SALES', 'FINANCE'])('allows %s:view to download the PDF in both guards', async module => {
+    const { global, legacy } = createGuards(module, 'view');
+    const ctx = context(SalesController, SalesController.prototype.downloadEasyInvoicePdf);
+    await expect(global.canActivate(ctx)).resolves.toBe(true);
+    await expect(legacy.canActivate(ctx)).resolves.toBe(true);
   });
 
   it.each([

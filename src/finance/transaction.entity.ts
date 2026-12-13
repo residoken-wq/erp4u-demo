@@ -116,6 +116,10 @@ export class Transaction {
   @Column({ type: 'varchar', length: 64, nullable: true })
   client_request_fingerprint: string | null;
 
+  // Phương thức thanh toán của phiếu thu (CASH/BANK…); NULL với dữ liệu cũ.
+  @Column({ type: 'varchar', nullable: true })
+  payment_method: string | null;
+
   // Mã vận đơn của phiếu thu nháp đối soát COD (chống trùng webhook). NULL với phiếu thường/dữ liệu cũ.
   @Index('IDX_transactions_cod_tracking_code', { unique: true, where: 'cod_tracking_code IS NOT NULL' })
   @Column({ type: 'varchar', nullable: true })

@@ -4,6 +4,7 @@ import {
     UserOutlined, ClockCircleOutlined, CalendarOutlined, GiftOutlined,
     DollarOutlined, ReadOutlined, TeamOutlined, ScheduleOutlined
 } from '@ant-design/icons';
+import usePermission from '../hooks/usePermission';
 import api from '../utils/api';
 
 // Import HR Components
@@ -20,6 +21,7 @@ import Review360Tab from '../components/hr/Review360Tab';
 const { TabPane } = Tabs;
 
 const HRPage: React.FC = () => {
+    const canViewPayroll = usePermission('HR_SENSITIVE', 'view');
     const [activeTab, setActiveTab] = useState('employees');
 
     // Shared data states
@@ -44,9 +46,10 @@ const HRPage: React.FC = () => {
         if (activeTab === 'attendance') loadAttendances();
         if (activeTab === 'leave') loadLeaves();
         if (activeTab === 'assets') loadAssets();
-        if (['attendance', 'leave', 'payslip'].includes(activeTab)) loadPayslips();
+        if (canViewPayroll && ['attendance', 'leave', 'payslip'].includes(activeTab)) loadPayslips();
+        if (!canViewPayroll) setPayslips([]);
         if (activeTab === 'training') loadTrainings();
-    }, [activeTab]);
+    }, [activeTab, canViewPayroll]);
 
     const loadEmployees = async () => {
         try {
@@ -135,9 +138,9 @@ const HRPage: React.FC = () => {
                         <AssetsTab employees={employees} assets={assets} onRefresh={loadAssets} />
                     </TabPane>
 
-                    <TabPane tab={<><DollarOutlined /> <span className="hide-mobile">Lương</span></>} key="payslip">
+                    {canViewPayroll && <TabPane tab={<><DollarOutlined /> <span className="hide-mobile">Lương</span></>} key="payslip">
                         <PayslipTab employees={employees} payslips={payslips} onRefresh={loadPayslips} />
-                    </TabPane>
+                    </TabPane>}
 
                     <TabPane tab={<><ReadOutlined /> <span className="hide-mobile">Đào tạo</span></>} key="training">
                         <TrainingTab employees={employees} trainings={trainings} onRefresh={loadTrainings} />
