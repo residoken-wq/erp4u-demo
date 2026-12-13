@@ -5,7 +5,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * chủ dự án ngày 12/12/2026.
  *
  * - POS_SHIFT (xem, mở ca/nộp/rút tiền = can_create, đóng ca = can_update):
- *   nhóm "Thu ngân", "Quản lý bán hàng".
+ *   nhóm "Thu ngân", "Quản lý bán hàng"; bổ sung nhóm "Kinh doanh" theo quyết định
+ *   ngày 13/12/2026 (mẫu nhóm mặc định không có hai nhóm trên).
  * - COST_FORMULA (xem/sửa = can_view + can_update): nhóm "Quản trị", "Kế toán".
  *
  * Nhóm được tìm theo tên chính xác; nhóm nào không tồn tại trong tenant thì
@@ -20,7 +21,7 @@ const GRANTS: Array<{
 }> = [
   {
     module: 'POS_SHIFT',
-    groups: ['Thu ngân', 'Quản lý bán hàng'],
+    groups: ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh'],
     flags: ['can_view', 'can_create', 'can_update'],
   },
   {

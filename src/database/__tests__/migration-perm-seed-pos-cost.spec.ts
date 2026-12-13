@@ -14,14 +14,14 @@ const capture = () => {
 };
 
 describe('Migration 1795318800000 (SeedPosShiftCostFormulaPermissions)', () => {
-  it('up: cấp POS_SHIFT cho Thu ngân/Quản lý bán hàng và COST_FORMULA xem/sửa cho Quản trị/Kế toán', async () => {
+  it('up: cấp POS_SHIFT cho Thu ngân/Quản lý bán hàng/Kinh doanh và COST_FORMULA xem/sửa cho Quản trị/Kế toán', async () => {
     const { calls, qr } = capture();
     await new SeedPosShiftCostFormulaPermissions1795318800000().up(qr);
 
     expect(calls).toHaveLength(4);
     const [posInsert, posUpdate, cfInsert, cfUpdate] = calls;
 
-    expect(posInsert.params).toEqual(['POS_SHIFT', ['Thu ngân', 'Quản lý bán hàng']]);
+    expect(posInsert.params).toEqual(['POS_SHIFT', ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh']]);
     expect(posInsert.sql).toContain('INSERT INTO "group_permissions"');
     expect(posInsert.sql).toContain('SELECT $1::varchar, true, true, true, false, false, ug.id');
     expect(posInsert.sql).toContain('ug.name = ANY($2::varchar[])');
@@ -41,7 +41,7 @@ describe('Migration 1795318800000 (SeedPosShiftCostFormulaPermissions)', () => {
 
     expect(calls).toHaveLength(2);
     expect(calls.every((c) => c.sql.startsWith('UPDATE "group_permissions"'))).toBe(true);
-    expect(calls[0].params).toEqual(['POS_SHIFT', ['Thu ngân', 'Quản lý bán hàng']]);
+    expect(calls[0].params).toEqual(['POS_SHIFT', ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh']]);
     expect(calls[1].params).toEqual(['COST_FORMULA', ['Kế toán']]);
   });
 });
