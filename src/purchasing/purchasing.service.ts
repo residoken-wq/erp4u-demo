@@ -584,8 +584,8 @@ export class PurchasingService {
             if (status === POStatus.DELIVERED && po.type !== POType.OUTSOURCING) {
                 throw new BadRequestException('Đơn mua được cập nhật trạng thái giao hàng khi xác nhận phiếu nhập kho.');
             }
-            if (status === POStatus.COMPLETED && Number(po.paid_amount || 0) < Number(po.total_amount || 0)) {
-                throw new BadRequestException('Chỉ được hoàn tất đơn mua đã thanh toán đủ.');
+            if (status === POStatus.COMPLETED && (await this.getPoNetPayable(po, manager)) > 0) {
+                throw new BadRequestException('Chỉ được hoàn tất đơn mua khi đã thanh toán đủ giá trị hàng thực nhận.');
             }
             if (status === POStatus.CANCELLED) {
                 await this.assertCanCancelOrRemovePo(po.id, po.po_code, manager);
@@ -599,6 +599,128 @@ export class PurchasingService {
             if (status === POStatus.ORDERED) await this.planningService.syncPoPrices(saved.pfo_id);
             await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
         }
+        return saved;
+    }
+
+    /**
+     * Net payable of a PO: value actually received (capped at the PO total)
+     * minus completed purchase returns/debt offsets minus amount paid.
+     * Mirrors the payable formula used when applying supplier credit.
+     */
+    async getPoNetPayable(po: PurchaseOrder, manager?: EntityManager): Promise<number> {
+        const balance = await this.getPurchaseReversalBalance(po.id, manager);
+        const total = Number(po.total_amount || 0);
+        const received = balance.received_payable_amount ?? total;
+        const payable = Math.min(total, Number(received || 0)) -
+            Number(po.paid_amount || 0) - Number(balance.returned_payable_amount || 0);
+        return Math.round(payable * 100) / 100;
+    }
+
+    private actorOf(actor?: any) {
+        return {
+            id: actor?.id ?? actor?.userId ?? null,
+            username: actor?.username ?? null,
+            full_name: actor?.full_name ?? actor?.fullName ?? null,
+        };
+    }
+
+    private async logPoStatusAction(
+        manager: EntityManager,
+        po: PurchaseOrder,
+        action: string,
+        description: string,
+        actor: any,
+        details: any,
+    ) {
+        if (!this.systemService || typeof this.systemService.logAction !== 'function') return;
+        const who = this.actorOf(actor);
+        await this.systemService.logAction(
+            'PURCHASE', action, description,
+            who.id ?? undefined, who.username ?? undefined, String(po.id),
+            details, undefined, who.full_name ?? undefined, manager,
+        );
+    }
+
+    /** Close a partially received PO: no more receipts expected, payable = value received. */
+    async closeShortPO(id: number, reason: string, actor?: any) {
+        const text = typeof reason === 'string' ? reason.trim() : '';
+        if (!text) throw new BadRequestException('Vui lòng nhập lý do đóng đơn mua giao thiếu.');
+        const saved = await this.poRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(PurchaseOrder);
+            const po = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!po) throw new NotFoundException();
+            if (po.type === POType.POOLED) {
+                throw new BadRequestException('Không áp dụng đóng giao thiếu cho đơn mua gộp.');
+            }
+            if (![POStatus.CONFIRMED, POStatus.ORDERED, POStatus.PARTIAL_DELIVERED].includes(po.status)) {
+                throw new BadRequestException('Chỉ được đóng giao thiếu đơn mua đang chờ nhận hàng và chưa giao đủ.');
+            }
+            const confirmedReceipts = await manager.getRepository<any>('GoodsReceipt').count({
+                where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED },
+            });
+            if (!confirmedReceipts) {
+                throw new BadRequestException('Đơn mua chưa có phiếu nhập kho đã xác nhận; hãy huỷ đơn thay vì đóng giao thiếu.');
+            }
+            const draftReceipts = await manager.getRepository<any>('GoodsReceipt').count({
+                where: { po_id: po.id, status: GoodsReceiptStatus.DRAFT },
+            });
+            if (draftReceipts) {
+                throw new BadRequestException('Còn phiếu nhập kho nháp của đơn mua; vui lòng xác nhận hoặc xoá trước khi đóng.');
+            }
+            const balance = await this.getPurchaseReversalBalance(po.id, manager);
+            const total = Number(po.total_amount || 0);
+            const receivedValue = Math.min(total, Number(balance.received_payable_amount ?? total));
+            const closedAt = new Date().toISOString();
+            const who = this.actorOf(actor);
+            po.delivery_info = {
+                ...(po.delivery_info && typeof po.delivery_info === 'object' ? po.delivery_info : {}),
+                short_close: {
+                    reason: text,
+                    closed_at: closedAt,
+                    closed_by: who,
+                    previous_status: po.status,
+                    received_payable_amount: Math.round(receivedValue * 100) / 100,
+                },
+            };
+            const previous = po.status;
+            po.status = POStatus.COMPLETED;
+            const result = await orders.save(po);
+            await this.logPoStatusAction(manager, po, 'CLOSE_SHORT',
+                `Đóng đơn mua giao thiếu ${po.po_code}: ${text}`, actor,
+                { from: previous, to: POStatus.COMPLETED, reason: text, received_payable_amount: receivedValue });
+            return result;
+        });
+        if (saved.pfo_id) await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
+        return saved;
+    }
+
+    /** Move a PO back to DRAFT; only when it has no receipts, issues or payments. */
+    async revertPOToDraft(id: number, reason: string, actor?: any) {
+        const text = typeof reason === 'string' ? reason.trim() : '';
+        if (!text) throw new BadRequestException('Vui lòng nhập lý do chuyển đơn mua về nháp.');
+        const saved = await this.poRepo.manager.transaction(async manager => {
+            const orders = manager.getRepository(PurchaseOrder);
+            const po = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!po) throw new NotFoundException();
+            if (![POStatus.SENT, POStatus.CONFIRMED, POStatus.ORDERED].includes(po.status)) {
+                throw new BadRequestException('Chỉ được chuyển về nháp đơn mua đã gửi, đã xác nhận hoặc đã đặt hàng.');
+            }
+            const receipts = await manager.getRepository<any>('GoodsReceipt').count({
+                where: { po_id: po.id, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
+            });
+            const issues = await manager.getRepository<any>('GoodsIssue').count({ where: { po_id: po.id } });
+            if (receipts || issues || Number(po.paid_amount || 0) !== 0) {
+                throw new BadRequestException('Không thể chuyển về nháp khi đơn mua đã có phiếu nhập/xuất kho hoặc thanh toán.');
+            }
+            const previous = po.status;
+            po.status = POStatus.DRAFT;
+            const result = await orders.save(po);
+            await this.logPoStatusAction(manager, po, 'REVERT_STATUS',
+                `Chuyển đơn mua ${po.po_code} từ ${previous} về DRAFT: ${text}`, actor,
+                { from: previous, to: POStatus.DRAFT, reason: text });
+            return result;
+        });
+        if (saved.pfo_id) await this.planningService.checkAndUpdatePfoStatus(saved.pfo_id);
         return saved;
     }
 
@@ -660,7 +782,10 @@ export class PurchasingService {
 
     private applyPoUpdateFields(po: PurchaseOrder, data: any) {
         if (data.outsourcing_delivery_info) po.outsourcing_delivery_info = data.outsourcing_delivery_info;
-        if (data.delivery_info) po.delivery_info = data.delivery_info;
+        if (data.delivery_info) {
+            const shortClose = po.delivery_info?.short_close;
+            po.delivery_info = shortClose ? { ...data.delivery_info, short_close: shortClose } : data.delivery_info;
+        }
         if (data.packing_list_details) po.packing_list_details = data.packing_list_details;
         if (data.semi_finished_products !== undefined) po.semi_finished_products = data.semi_finished_products;
         if (data.excluded_outsourcing_materials !== undefined) po.excluded_outsourcing_materials = data.excluded_outsourcing_materials;

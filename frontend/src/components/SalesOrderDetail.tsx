@@ -1182,6 +1182,31 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         }
     });
 
+    const [revertDepositOpen, setRevertDepositOpen] = useState(false);
+    const [revertReason, setRevertReason] = useState('');
+    const [revertSubmitting, setRevertSubmitting] = useState(false);
+
+    const submitRevertDeposit = async () => {
+        if (!initialData?.id || !canDeleteSales) return;
+        const reason = revertReason.trim();
+        if (!reason) {
+            message.warning('Vui lòng nhập lý do');
+            return;
+        }
+        setRevertSubmitting(true);
+        try {
+            await api.post(`/sales/${initialData.id}/revert-deposit`, { reason });
+            message.success('Đã chuyển đơn hàng về chờ xử lý');
+            setRevertDepositOpen(false);
+            onSuccess();
+            onClose();
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
+        } finally {
+            setRevertSubmitting(false);
+        }
+    };
+
     const handleApproveSamples = () => confirmUnsavedChanges(async () => {
         if (!canCreateSales) return;
         if (!initialData?.id) return;
@@ -1521,6 +1546,23 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     initialData?.is_production_sample_approved && (
                                     <Button onClick={() => handleOrderTransition('start-production')}>Bắt đầu sản xuất</Button>
                                 )}
+                                {canDeleteSales && initialData?.status === 'DEPOSITED' && (
+                                    <Button onClick={() => confirmUnsavedChanges(async () => { setRevertReason(''); setRevertDepositOpen(true); })}>Chuyển về chờ xử lý</Button>
+                                )}
+                                <Modal
+                                    open={revertDepositOpen}
+                                    title="Chuyển đơn hàng về chờ xử lý"
+                                    okText="Xác nhận"
+                                    cancelText="Hủy"
+                                    confirmLoading={revertSubmitting}
+                                    okButtonProps={{ disabled: !revertReason.trim() }}
+                                    onOk={submitRevertDeposit}
+                                    onCancel={() => setRevertDepositOpen(false)}
+                                    destroyOnClose
+                                >
+                                    <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Thanh toán đã ghi nhận được giữ nguyên; chỉ trạng thái đơn quay về Chờ xử lý." />
+                                    <Input.TextArea rows={3} maxLength={500} placeholder="Lý do (bắt buộc)" value={revertReason} onChange={(e) => setRevertReason(e.target.value)} />
+                                </Modal>
                             </Col>
                             <Col xs={24} sm={8}><Form.Item name="delivery_date" label={isMobile ? 'Ngày giao' : 'Ngày giao dự kiến'}><DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item></Col>
                             <Col xs={24} sm={8}>

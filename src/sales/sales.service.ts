@@ -1841,6 +1841,37 @@ export class SalesService {
     async startOrderProduction(id: number) {
         return this.updateOrderFields(id, {}, SalesOrderStatus.IN_PRODUCTION);
     }
+
+    /** Move a DEPOSITED order back to SO_PENDING; payments are kept as recorded. */
+    async revertOrderDeposit(id: number, reason: string, actor?: any) {
+        const text = typeof reason === 'string' ? reason.trim() : '';
+        if (!text) throw new BadRequestException('Vui lòng nhập lý do chuyển trạng thái đơn hàng.');
+        const run = async (manager?: EntityManager) => {
+            const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+            const order = await orders.findOne({ where: { id }, ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+            if (!order) throw new NotFoundException('Order Not Found');
+            if (order.status !== SalesOrderStatus.DEPOSITED) {
+                throw new BadRequestException('Chỉ được chuyển về chờ xử lý đơn hàng đang ở trạng thái đã đặt cọc.');
+            }
+            order.status = SalesOrderStatus.SO_PENDING;
+            const saved = await orders.save(order);
+            if (this.systemService && typeof this.systemService.logAction === 'function') {
+                await this.systemService.logAction(
+                    'SALES', 'REVERT_STATUS',
+                    `Chuyển đơn ${order.order_code} từ DEPOSITED về SO_PENDING: ${text}`,
+                    actor?.id ?? actor?.userId, actor?.username, order.order_code,
+                    { from: SalesOrderStatus.DEPOSITED, to: SalesOrderStatus.SO_PENDING, reason: text },
+                    undefined, actor?.full_name, manager,
+                );
+            }
+            return saved;
+        };
+        const saved = typeof this.dataSource?.transaction === 'function'
+            ? await this.dataSource.transaction(run)
+            : await run();
+        await this.applyChecklistStage(saved.id, saved.status);
+        return saved;
+    }
     // --- CUSTOMER PORTAL COMMENTS (SECURED BY UUID & RATE LIMITED) ---
     async portalAddComment(uuid: string, body: any) {
         let order: SalesOrder | null = null;

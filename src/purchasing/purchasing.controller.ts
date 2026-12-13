@@ -2,7 +2,7 @@ import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/
 import { Public } from '../auth/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards, Req } from '@nestjs/common';
 import { POStatus } from './entities/purchase-order.entity';
 import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
@@ -73,6 +73,19 @@ export class PurchasingController {
   @Post(':id/status')
   transition(@Param('id', ParseIntPipe) id: number, @Body('status') status: POStatus) {
     return this.s.transitionPO(id, status);
+  }
+
+  @Perm('PURCHASE', 'update')
+  @Post(':id/close-short')
+  closeShort(@Param('id', ParseIntPipe) id: number, @Body('reason') reason: string, @Req() req: any) {
+    return this.s.closeShortPO(id, reason, req.user);
+  }
+
+  // Reverting a status is a manager action: gated by the module's delete permission.
+  @Perm('PURCHASE', 'delete')
+  @Post(':id/revert-to-draft')
+  revertToDraft(@Param('id', ParseIntPipe) id: number, @Body('reason') reason: string, @Req() req: any) {
+    return this.s.revertPOToDraft(id, reason, req.user);
   }
 
   // --- FIX: THÊM DELETE ---

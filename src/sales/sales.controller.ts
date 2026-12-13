@@ -379,6 +379,14 @@ export class SalesController {
     @Post(':id/start-production')
     startOrderProduction(@Param('id', ParseIntPipe) id: number) { return this.s.startOrderProduction(id); }
 
+    // Reverting a status is a manager action: gated by the module's delete permission.
+    @Perm('SALES', 'delete')
+    @RequirePermission('SALES', 'can_delete')
+    @Post(':id/revert-deposit')
+    revertOrderDeposit(@Param('id', ParseIntPipe) id: number, @Body('reason') reason: string, @Req() req: any) {
+        return this.s.revertOrderDeposit(id, reason, req.user);
+    }
+
     @Perm('SALES', 'update')
     @RequirePermission('SALES', 'can_update')
     @Post(':id/complete')
