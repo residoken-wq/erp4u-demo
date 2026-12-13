@@ -277,14 +277,16 @@ export class ShippingController {
         };
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('config')
+    @RequirePermission('SYSTEM', 'can_update')
     async saveConfig(@Body() body: Parameters<GhtkService['saveConfig']>[0]) {
         return this.ghtkService.saveConfig(body);
     }
 
-    @Perm('SYSTEM', 'view')
+    @Perm('SYSTEM', 'update')
     @Post('test-connection')
+    @RequirePermission('SYSTEM', 'can_update')
     async testConnection(@Body() body: any) {
         return this.ghtkService.testConnection(body);
     }
@@ -317,7 +319,8 @@ export class ShippingController {
         return this.ghtkService.pushDeliveryToGhtk(Number(deliveryId), options);
     }
 
-    @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
+    @AnyPerm(['SALES', 'update'], ['INVENTORY', 'update'])
+    @RequireAnyPermission(['SALES', 'can_update'], ['INVENTORY', 'can_update'])
     @Post('delivery/:deliveryId/cancel-ghtk')
     @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async cancelGhtkOrder(@Param('deliveryId') deliveryId: string) {
@@ -435,14 +438,16 @@ export class ShippingController {
         };
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('lalamove/config')
+    @RequirePermission('SYSTEM', 'can_update')
     async saveLalamoveConfig(@Body() body: Parameters<LalamoveService['saveConfig']>[0]) {
         return this.lalamoveService.saveConfig(body);
     }
 
-    @Perm('SYSTEM', 'view')
+    @Perm('SYSTEM', 'update')
     @Post('lalamove/test-connection')
+    @RequirePermission('SYSTEM', 'can_update')
     async testLalamoveConnection(@Body() body: any) {
         return this.lalamoveService.testConnection(body);
     }
@@ -589,7 +594,8 @@ export class ShippingController {
         return this.lalamoveService.addPriorityFee(Number(deliveryId), Number(priorityFee));
     }
 
-    @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
+    @AnyPerm(['SALES', 'update'], ['INVENTORY', 'update'])
+    @RequireAnyPermission(['SALES', 'can_update'], ['INVENTORY', 'can_update'])
     @Post('delivery/:deliveryId/cancel-lalamove')
     @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     async cancelLalamoveOrder(@Param('deliveryId') deliveryId: string) {

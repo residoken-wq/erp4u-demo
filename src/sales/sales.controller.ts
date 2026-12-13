@@ -153,7 +153,8 @@ export class SalesController {
         return this.s.updateStaffComment(Number(id), body?.content, req.user);
     }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post('comment/:id/toggle')
     @RequireSalesOwnerScope({ resource: 'comment', param: 'id' })
     toggleComment(@Param('id') id: number, @Req() req: any) {
@@ -264,18 +265,18 @@ export class SalesController {
         return this.s.sendVatInvoiceEmail(Number(id), body.email, body.ikey);
     }
 
-    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
+    @AnyPerm(['SALES', 'delete'], ['FINANCE', 'delete'])
     @Delete(':id/vat-invoice/:ikey')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
-    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
+    @RequireAnyPermission(['SALES', 'can_delete'], ['FINANCE', 'can_delete'])
     deleteDraftVatInvoice(@Param('id') id: number, @Param('ikey') ikey: string) {
         return this.s.deleteDraftVatInvoice(Number(id), ikey);
     }
 
-    @Perm('SALES', 'view')
+    @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
     @Get(':id/easyinvoice-pdf')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
-    @RequirePermission('SALES', 'can_view')
+    @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
     async downloadEasyInvoicePdf(@Param('id') id: number, @Query('ikey') ikey: string, @Res() res: Response) {
         try {
             const order = await this.s.findOne(Number(id));
@@ -384,17 +385,20 @@ export class SalesController {
         return this.s.deleteQuote(id, String(cascade) === 'true'); 
     }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/approve-samples')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     approveSamples(@Param('id') id: number) { return this.s.approveAllSamples(id); }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/complete')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     complete(@Param('id') id: number) { return this.s.completeOrder(id); }
 
-    @Perm('SALES', 'create')
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/cancel')
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     cancel(@Param('id') id: number, @Body('reason') reason: string) { return this.s.cancelOrder(id, reason); }
