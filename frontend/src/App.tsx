@@ -16,7 +16,7 @@ import useMobile from './hooks/useMobile'; // <--- Import Hook
 import useDemoMode from './hooks/useDemoMode';
 import api from './utils/api';
 import { PackageKey, getRoutePackage, AddonKey, getRouteAddon } from './config/packages';
-import { isPublicAppRoute, readAppSession } from './utils/authSession';
+import { clearStoredSession, isPublicAppRoute, readAppSession } from './utils/authSession';
 import { EntitlementsProvider, useEntitlements, resetEntitlementsCache } from './hooks/useEntitlements';
 import { SubscriptionProvider, useSubscription, resetSubscriptionCache } from './hooks/useSubscription';
 import PackageLockedPage from './pages/PackageLockedPage';
@@ -212,8 +212,7 @@ const AppShell: React.FC<AppShellProps> = ({
     const mobileMenuTrigger = useRef<HTMLButtonElement>(null);
 
     const handleLogout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        clearStoredSession();
         resetEntitlementsCache();
         resetSubscriptionCache();
         setIsAuthenticated(false);

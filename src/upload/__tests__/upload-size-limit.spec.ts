@@ -34,11 +34,13 @@ describe('Multipart upload limits', () => {
         },
         { provide: getRepositoryToken(Product), useValue: {} },
         { provide: getRepositoryToken(SystemConfig), useValue: {} },
-        { provide: PermissionCacheService, useValue: {} },
+        { provide: PermissionCacheService, useValue: { hasAny: jest.fn().mockResolvedValue(true) } },
       ],
     }).compile();
 
     app = moduleRef.createNestApplication();
+    // Bài test giới hạn dung lượng: người dùng đã đăng nhập có quyền tải lên của module.
+    app.use((req: any, _res: any, next: () => void) => { req.user = { groupId: 1 }; next(); });
     await app.init();
   });
 

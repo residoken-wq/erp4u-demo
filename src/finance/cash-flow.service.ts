@@ -1,3 +1,4 @@
+import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
 import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -15,10 +16,10 @@ import {
 } from './cash-account.utils';
 
 export interface CashFlowSummary {
-    currentBalance: number;
-    todayIncome: number;
-    todayExpense: number;
-    forecast7Days: number;
+    currentBalance: number | null;
+    todayIncome: number | null;
+    todayExpense: number | null;
+    forecast7Days: number | null;
     receivablesTotal: number;
     payablesTotal: number;
 }
@@ -68,6 +69,7 @@ export class CashFlowService {
         @Inject(forwardRef(() => SystemService)) private systemService: SystemService,
         @Optional() private readonly cashAccountsService?: CashAccountsService,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturnService?: SalesReturnService,
+        @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
     private buildSoReceivableRemainingSql(alias = 'so'): string {
@@ -87,7 +89,18 @@ export class CashFlowService {
     }
 
     // --- SUMMARY: Quick Stats ---
-    async getCashFlowSummary(): Promise<CashFlowSummary> {
+    async getCashFlowSummary(actor?: ScopeActor | null): Promise<CashFlowSummary> {
+        if (await this.ownerScope?.predicate(actor, 'so')) {
+            const [receivables, payables] = await Promise.all([this.getReceivables(actor), this.getPayables()]);
+            return {
+                currentBalance: null,
+                todayIncome: null,
+                todayExpense: null,
+                forecast7Days: null,
+                receivablesTotal: receivables.reduce((sum, row) => sum + row.remaining, 0),
+                payablesTotal: payables.reduce((sum, row) => sum + row.remaining, 0),
+            };
+        }
         const today = new Date().toISOString().split('T')[0];
 
         // 1. Tổng Thu/Chi tất cả thời gian (chỉ giao dịch dòng tiền COMPLETED)
@@ -165,7 +178,8 @@ export class CashFlowService {
     }
 
     // --- CHART: Dữ liệu 30 ngày gần nhất ---
-    async getCashFlowChart(days: number = 30): Promise<CashFlowChartPoint[]> {
+    async getCashFlowChart(days: number = 30, actor?: ScopeActor | null): Promise<CashFlowChartPoint[]> {
+        if (await this.ownerScope?.predicate(actor, 'so')) return [];
         const endDate = new Date();
         const startDate = new Date();
         startDate.setDate(startDate.getDate() - days);
@@ -226,11 +240,15 @@ export class CashFlowService {
     }
 
     // --- RECEIVABLES: Công nợ phải thu ---
-    async getReceivables(): Promise<Receivable[]> {
+    async getReceivables(actor?: ScopeActor | null): Promise<Receivable[]> {
+        const scope = await this.ownerScope?.predicate(actor, 'so');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !actorId) return [];
         const today = new Date().toISOString().split('T')[0];
 
         const orders = await this.salesRepo.find({
             where: {
+                ...(actorId ? { assigned_to_id: actorId } : {}),
                 payment_status: In([PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID]),
                 status: Not(In([SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION]))
             },
@@ -361,14 +379,14 @@ export class CashFlowService {
     }
 
     // --- ALERTS: Cảnh báo thông minh ---
-    async getAlerts(): Promise<CashFlowAlert[]> {
+    async getAlerts(actor?: ScopeActor | null): Promise<CashFlowAlert[]> {
         const alerts: CashFlowAlert[] = [];
         const threshold = await this.getThreshold();
-        const summary = await this.getCashFlowSummary();
+        const summary = await this.getCashFlowSummary(actor);
         const today = new Date().toISOString().split('T')[0];
 
         // 1. Quỹ dưới ngưỡng
-        if (summary.currentBalance < threshold) {
+        if (summary.currentBalance !== null && summary.currentBalance < threshold) {
             alerts.push({
                 id: 'low-balance',
                 type: 'LOW_BALANCE',
@@ -380,7 +398,7 @@ export class CashFlowService {
         }
 
         // 2. Dự báo âm trong 7 ngày
-        if (summary.currentBalance + summary.forecast7Days < 0) {
+        if (summary.currentBalance !== null && summary.forecast7Days !== null && summary.currentBalance + summary.forecast7Days < 0) {
             alerts.push({
                 id: 'negative-forecast',
                 type: 'NEGATIVE_FORECAST',
@@ -392,7 +410,7 @@ export class CashFlowService {
         }
 
         // 3. Công nợ khách hàng quá hạn
-        const receivables = await this.getReceivables();
+        const receivables = await this.getReceivables(actor);
         const overdueCustomers = receivables.filter(r => r.overdue_count > 0);
         if (overdueCustomers.length > 0) {
             const totalOverdue = overdueCustomers.reduce((s, r) => s + r.remaining, 0);

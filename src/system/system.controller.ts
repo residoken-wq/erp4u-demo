@@ -1,5 +1,8 @@
+import { assertAnyPermission } from '../auth/rbac-assert.helper';
+import { PermAction } from '../auth/permission-catalog';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 import { Public } from '../auth/public.decorator';
-import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { SystemService } from './system.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -10,10 +13,42 @@ import { isSecretConfigKey } from '../common/tenancy/tenant-config.service';
 /** Khoá cấu hình có API riêng (kiểm tra khoá/quy tắc nghiệp vụ), không ghi qua POST /system/config. */
 const PROTECTED_CONFIG_KEYS = ['OPENING_BALANCE_CONVERSION_DATE', 'OPENING_BALANCE_CONVERSION_LOCKED'];
 
+const PUBLIC_CONFIG_KEYS = new Set([
+    'ALLOW_NEGATIVE_STOCK_POS',
+    'POS_SHIFT_REQUIRED',
+]);
+
+type ConfigReadPerm = { module: string; action: PermAction };
+const SALES_VIEW: ConfigReadPerm = { module: 'SALES', action: 'view' };
+const PRODUCT_VIEW: ConfigReadPerm = { module: 'PRODUCT', action: 'view' };
+const SYSTEM_VIEW: ConfigReadPerm = { module: 'SYSTEM', action: 'view' };
+
+/**
+ * Quyền đọc theo từng key cho GET /system/config/:key.
+ * Key nằm trong PUBLIC_CONFIG_KEYS chỉ cần đăng nhập; key không có ở đây cần SYSTEM:view.
+ * SYSTEM:view luôn được chấp nhận thêm cho các key bên dưới.
+ */
+export const CONFIG_KEY_READ_PERMS: Record<string, ConfigReadPerm[]> = {
+    QUOTE_TERMS_LIST: [SALES_VIEW],
+    QUOTE_DEFAULT_TERMS: [SALES_VIEW],
+    QUOTE_DEFAULT_NOTE: [SALES_VIEW],
+    ORDER_TERMS_LIST: [SALES_VIEW],
+    ORDER_DEFAULT_TERMS: [SALES_VIEW],
+    ORDER_DEFAULT_NOTE: [SALES_VIEW],
+    DELIVERY_NOTICE_TEMPLATES: [SALES_VIEW],
+    SALES_SHARED_DRIVE_LINK: [SALES_VIEW, PRODUCT_VIEW],
+};
+
+export function getConfigReadPerms(key: string): ConfigReadPerm[] | null {
+    if (PUBLIC_CONFIG_KEYS.has(key)) return null;
+    const perms = Object.prototype.hasOwnProperty.call(CONFIG_KEY_READ_PERMS, key) ? CONFIG_KEY_READ_PERMS[key] : [];
+    return [...perms, SYSTEM_VIEW];
+}
+
 @Controller('system')
 @CorePackage()
 export class SystemController {
-    constructor(private readonly s: SystemService) { }
+    constructor(private readonly s: SystemService, @Optional() private readonly permCache?: PermissionCacheService) { }
 
     @AnyPerm(['SYSTEM', 'view'], ['SYSTEM', 'update'])
     @Get('setup-checklist')
@@ -33,7 +68,7 @@ export class SystemController {
         return this.s.getSmtpConfig();
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('smtp')
     saveSmtpConfig(@Body() body: any) {
         return this.s.saveSmtpConfig(body);
@@ -51,7 +86,7 @@ export class SystemController {
         return this.s.getCompanyConfig();
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('company')
     saveCompanyConfig(@Body() body: any) {
         return this.s.saveCompanyConfig(body);
@@ -70,7 +105,7 @@ export class SystemController {
         return this.s.getEasyInvoiceConfig();
     }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('easyinvoice')
     saveEasyInvoiceConfig(@Body() body: any) {
         return this.s.saveEasyInvoiceConfig(body);
@@ -113,12 +148,27 @@ export class SystemController {
     @AuthOnly()
     @UseGuards(JwtAuthGuard)
     @Get('config/:key')
-    async getConfig(@Param('key') key: string) {
+    async getConfig(@Param('key') key: string, @Req() req?: any) {
         if (isSecretConfigKey(key)) {
             throw new NotFoundException('Configuration not found');
         }
+        const perms = getConfigReadPerms(key);
+        if (perms) {
+            await assertAnyPermission(
+                req?.user,
+                this.permCache,
+                perms,
+                `Cần một trong các quyền: ${perms.map((p) => `${p.module}:${p.action}`).join(', ')}`,
+            );
+        }
         const val = await this.s.getValue(key);
         return { key, value: val };
+    }
+
+    @Perm('SYSTEM', 'update')
+    @Get('sales-owner-scope/audit')
+    getSalesOwnerAssignmentAudit() {
+        return this.s.getSalesOwnerAssignmentAudit();
     }
 
     @Perm('SYSTEM', 'update')
@@ -135,7 +185,7 @@ export class SystemController {
     @Get('templates')
     getTemplates() { return this.s.getTemplates(); }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('templates')
     saveTemplate(@Body() body: any) { return this.s.saveTemplate(body); }
 
@@ -148,7 +198,7 @@ export class SystemController {
     @Get('email-templates')
     getEmailTemplates() { return this.s.getEmailTemplates(); }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('email-templates')
     saveEmailTemplate(@Body() body: any) { return this.s.saveEmailTemplate(body); }
 
@@ -161,7 +211,7 @@ export class SystemController {
     @Get('home-config')
     getHomeConfig() { return this.s.getHomeConfig(); }
 
-    @Perm('CMS', 'create')
+    @Perm('CMS', 'update')
     @Post('home-config')
     saveHomeConfig(@Body() body: any) { return this.s.saveHomeConfig(body); }
 
@@ -170,7 +220,7 @@ export class SystemController {
     @Get('about-config')
     getAboutConfig() { return this.s.getAboutConfig(); }
 
-    @Perm('CMS', 'create')
+    @Perm('CMS', 'update')
     @Post('about-config')
     saveAboutConfig(@Body() body: any) { return this.s.saveAboutConfig(body); }
 
@@ -179,7 +229,7 @@ export class SystemController {
     @Get('so-project-template')
     getSOProjectTemplate() { return this.s.getSOProjectTemplate(); }
 
-    @Perm('SYSTEM', 'create')
+    @Perm('SYSTEM', 'update')
     @Post('so-project-template')
     saveSOProjectTemplate(@Body() body: any) { return this.s.saveSOProjectTemplate(body); }
 }
