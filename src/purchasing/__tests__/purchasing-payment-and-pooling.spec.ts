@@ -119,6 +119,11 @@ describe('Purchasing Payment & Pooling Logic', () => {
         {} as any,
         {} as any,
         {} as any,
+        undefined,
+        { getPurchaseReversalBalance: async (id: number) => ({
+          received_payable_amount: ordersMap.get(id).received ?? ordersMap.get(id).total_amount,
+          returned_payable_amount: ordersMap.get(id).returned ?? 0,
+        }) } as any,
       );
     });
 
@@ -162,6 +167,8 @@ describe('Purchasing Payment & Pooling Logic', () => {
           parent_po_id: 10,
           total_amount: 100000,
           paid_amount: 0,
+          received: 40000,
+          returned: 10000,
         };
         const child2 = {
           id: 12,
@@ -186,11 +193,11 @@ describe('Purchasing Payment & Pooling Logic', () => {
         const res = await service.updatePayments([{ id: 10, amount: 150000 }]);
 
         expect(pooled.paid_amount).toBe(150000);
-        expect(child1.paid_amount).toBe(50000);
-        expect(child2.paid_amount).toBe(100000);
+        expect(child1.paid_amount).toBe(19565.22);
+        expect(child2.paid_amount).toBe(130434.78);
         expect(res.childAllocationsByRef.get('id:10')).toEqual([
-          { po_id: 11, poCode: 'PO-C1', amount: 50000 },
-          { po_id: 12, poCode: 'PO-C2', amount: 100000 },
+          { po_id: 11, poCode: 'PO-C1', amount: 19565.22 },
+          { po_id: 12, poCode: 'PO-C2', amount: 130434.78 },
         ]);
       });
 

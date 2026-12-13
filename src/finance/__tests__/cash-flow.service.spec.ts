@@ -50,7 +50,11 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
       }),
     };
 
-    return new CashFlowService(transRepo, salesRepo, poRepo, systemService);
+    return new CashFlowService(transRepo, salesRepo, poRepo, systemService, undefined, undefined, undefined, {
+      getOutstandingPurchasePayables: async () => (opts?.purchaseOrders ?? [])
+        .map(order => ({ order, remaining: Number(order.total_amount) - Number(order.paid_amount) }))
+        .filter(row => row.remaining > 0),
+    } as any);
   }
 
   describe('getReceivables', () => {

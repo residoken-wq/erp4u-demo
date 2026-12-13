@@ -80,6 +80,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
       cashFlowPoRepo,
       { getValue: jest.fn().mockResolvedValue(null) } as any,
       cashAccountsService,
+      undefined, undefined, { getOutstandingPurchasePayables: async () => [] } as any,
     );
 
     const cfSummary = await cashFlowService.getCashFlowSummary();
@@ -254,6 +255,11 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
       salesRepo,
       poRepo,
       { getValue: jest.fn().mockResolvedValue(null) } as any,
+      undefined, undefined, undefined, {
+        getOutstandingPurchasePayables: async () => pos.map(order => ({
+          order, remaining: Number(order.total_amount) - Number(order.paid_amount),
+        })),
+      } as any,
     );
 
     const summary = await service.getCashFlowSummary();

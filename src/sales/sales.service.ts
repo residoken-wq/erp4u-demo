@@ -1,7 +1,7 @@
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
-import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, matchOrderAllocation, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -23,6 +23,7 @@ import { SalesComment } from './sales-comment.entity';
 import { SalesChecklist } from './sales-checklist.entity';
 import { SalesChecklistItem } from './sales-checklist-item.entity';
 import { Transaction } from '../finance/transaction.entity';
+import { AccountingPeriodService } from '../finance/accounting-periods.service';
 import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
 import { InventoryService } from '../inventory/inventory.service';
@@ -154,6 +155,7 @@ export class SalesService {
         @InjectRepository(PosShift)
         private readonly posShiftRepo?: Repository<PosShift>,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
+        @Optional() private readonly accountingPeriodService?: AccountingPeriodService,
     ) { }
 
 
@@ -1505,6 +1507,7 @@ export class SalesService {
             }
 
             const oldOrder = { ...order, items: order.items?.map(i => ({ sku: i.sku, qty: i.quantity })) };
+            if (transition && order.status === transition) return { saved: order, oldOrder };
             if (transition === SalesOrderStatus.COMPLETED && order.status !== SalesOrderStatus.DELIVERED) {
                 throw new BadRequestException('Chỉ được hoàn tất đơn hàng đã giao đủ.');
             }
@@ -1736,7 +1739,8 @@ export class SalesService {
 
         // SYNC CHECKLIST IF STATUS CHANGED
         if (transition) {
-            await this.applyChecklistStage(saved.id, saved.status);
+            await this.syncStatusChecklist(saved);
+            if (oldOrder.status === saved.status) return this.findOne(saved.id, actor);
         }
 
         // --- CALCULATE DIFF ---
@@ -1898,13 +1902,35 @@ export class SalesService {
     /** Move a DEPOSITED order back to SO_PENDING; payments are kept as recorded. */
     async revertOrderDeposit(id: number, reason: string, actor?: any) {
         const text = typeof reason === 'string' ? reason.trim() : '';
-        if (!text) throw new BadRequestException('Vui lòng nhập lý do chuyển trạng thái đơn hàng.');
         const run = async (manager?: EntityManager) => {
+            const checkReceiptPeriods = await this.accountingPeriodService?.preparePeriodReadCheck(manager);
             const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
             const order = await orders.findOne({ where: { id }, ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
             if (!order) throw new NotFoundException('Order Not Found');
+            if (order.status === SalesOrderStatus.SO_PENDING) return order;
+            if (!text) throw new BadRequestException('Vui lòng nhập lý do chuyển trạng thái đơn hàng.');
             if (order.status !== SalesOrderStatus.DEPOSITED) {
                 throw new BadRequestException('Chỉ được chuyển về chờ xử lý đơn hàng đang ở trạng thái đã đặt cọc.');
+            }
+            const deliveries = manager?.getRepository(SalesDelivery) ?? this.deliveryRepo;
+            if (await deliveries.count({ where: { order_id: id } })) {
+                throw new BadRequestException('Không thể lùi trạng thái khi đơn bán đã có phiếu xuất kho.');
+            }
+            if (this.normalizeVatInvoices(order.vat_invoice_data).length) {
+                throw new BadRequestException('Không thể lùi trạng thái khi đơn bán đã có hóa đơn điện tử.');
+            }
+            const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
+            const receipts = await transactions.find({
+                where: [
+                    { type: 'INCOME', status: In(['DRAFT', 'COMPLETED']), reference_code: order.order_code },
+                    { type: 'INCOME', status: In(['DRAFT', 'COMPLETED']), allocations: matchOrderAllocation([order.order_code]) },
+                ],
+                select: ['date'],
+                order: { date: 'ASC' },
+            });
+            if (receipts.length) {
+                if (!checkReceiptPeriods) throw new BadRequestException('Không thể kiểm tra kỳ kế toán của phiếu thu.');
+                await checkReceiptPeriods(receipts.map(receipt => receipt.date), 'lùi trạng thái đơn bán có phiếu thu');
             }
             order.status = SalesOrderStatus.SO_PENDING;
             const saved = await orders.save(order);
@@ -1922,8 +1948,26 @@ export class SalesService {
         const saved = typeof this.dataSource?.transaction === 'function'
             ? await this.dataSource.transaction(run)
             : await run();
-        await this.applyChecklistStage(saved.id, saved.status);
+        await this.syncStatusChecklist(saved);
         return saved;
+    }
+
+    private async syncStatusChecklist(order: SalesOrder) {
+        try {
+            if (typeof this.dataSource?.transaction !== 'function') {
+                await this.applyChecklistStage(order.id, order.status);
+                return;
+            }
+            await this.dataSource.transaction(async manager => {
+                const current = await manager.getRepository(SalesOrder).findOne({
+                    where: { id: order.id },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (current) await this.applyChecklistStage(current.id, current.status, manager);
+            });
+        } catch (error) {
+            this.logger.error(`Lỗi đồng bộ checklist đơn bán #${order.id}`, error);
+        }
     }
     // --- CUSTOMER PORTAL COMMENTS (SECURED BY UUID & RATE LIMITED) ---
     async portalAddComment(uuid: string, body: any) {
@@ -3276,17 +3320,19 @@ export class SalesService {
     /**
      * Get checklist with all items for an order
      */
-    async getChecklist(orderId: number): Promise<any> {
-        const checklist = await this.checklistRepo.findOne({
+    async getChecklist(orderId: number, manager?: EntityManager): Promise<any> {
+        const checklists = manager?.getRepository(SalesChecklist) ?? this.checklistRepo;
+        const checklist = await checklists.findOne({
             where: { order_id: orderId },
             relations: ['items'],
         });
 
         if (!checklist) {
             // Auto-create if not exists, respecting current Order Status
-            const order = await this.orderRepo.findOne({ where: { id: orderId } });
+            const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+            const order = await orders.findOne({ where: { id: orderId } });
             if (!order) throw new NotFoundException('Sales order not found');
-            return this.applyChecklistStage(order.id, order.status);
+            return this.applyChecklistStage(order.id, order.status, manager);
         }
 
         // Sort items by sort_order
@@ -3368,17 +3414,17 @@ export class SalesService {
     /**
      * Add checklist items for a specific stage (internal helper)
      */
-    private async addChecklistItemsForStage(checklistId: number, stage: string): Promise<void> {
+    private async addChecklistItemsForStage(checklistId: number, stage: string, items = this.checklistItemRepo): Promise<void> {
         const templates = CHECKLIST_TEMPLATES[stage];
         if (!templates || templates.length === 0) return;
 
         // Check which items already exist
-        const existing = await this.checklistItemRepo.find({ where: { checklist_id: checklistId } });
+        const existing = await items.find({ where: { checklist_id: checklistId } });
         const existingCodes = existing.map(e => e.task_code);
 
         const newItems = templates
             .filter(t => !existingCodes.includes(t.code))
-            .map(t => this.checklistItemRepo.create({
+            .map(t => items.create({
                 checklist_id: checklistId,
                 task_code: t.code,
                 task_name: t.name,
@@ -3388,7 +3434,7 @@ export class SalesService {
             }));
 
         if (newItems.length > 0) {
-            await this.checklistItemRepo.save(newItems);
+            await items.save(newItems);
         }
     }
 
@@ -3404,16 +3450,17 @@ export class SalesService {
         return this.applyChecklistStage(orderId, stage);
     }
 
-    private async applyChecklistStage(orderId: number, stage: SalesOrderStatus): Promise<SalesChecklist> {
-        let checklist = await this.checklistRepo.findOne({ where: { order_id: orderId } });
+    private async applyChecklistStage(orderId: number, stage: SalesOrderStatus, manager?: EntityManager): Promise<SalesChecklist> {
+        const checklists = manager?.getRepository(SalesChecklist) ?? this.checklistRepo;
+        let checklist = await checklists.findOne({ where: { order_id: orderId } });
         if (!checklist) {
-            checklist = await this.checklistRepo.save(this.checklistRepo.create({ order_id: orderId, items: [] }));
+            checklist = await checklists.save(checklists.create({ order_id: orderId, items: [] }));
         }
 
         // Add items for new stage
-        await this.addChecklistItemsForStage(checklist.id, stage);
+        await this.addChecklistItemsForStage(checklist.id, stage, manager?.getRepository(SalesChecklistItem));
 
-        return this.getChecklist(orderId);
+        return this.getChecklist(orderId, manager);
     }
 
     /**

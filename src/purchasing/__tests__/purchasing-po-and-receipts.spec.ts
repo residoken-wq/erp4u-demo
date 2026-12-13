@@ -54,7 +54,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         if (entity === GoodsIssue) return mockGiRepo;
         if (entity === GoodsIssueItem) return mockGiItemRepo;
         if (entity === 'QualityInspection') return mockQcRepo;
-        if (entity === 'ProductionFulfillmentOrder') return mockPlanRepo;
+        if (entity === 'ProductionFulfillmentOrder' || entity?.name === 'ProductionFulfillmentOrder') return mockPlanRepo;
         return {};
       }),
     };
@@ -329,6 +329,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       };
       mockPoRepo.findOne
         .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce(po)
         .mockResolvedValueOnce({ ...po, status: POStatus.PARTIAL_DELIVERED });
 
       const result = await service.createGoodsReceipt(50, {
@@ -366,7 +367,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         status: POStatus.CONFIRMED,
         items: [{ id: 511, material_id: 10, product_id: null, quantity: 50 }],
       };
-      mockPoRepo.findOne.mockResolvedValueOnce(po);
+      mockPoRepo.findOne.mockResolvedValue(po);
       mockGrRepo.find.mockResolvedValueOnce([
         { status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 511, quantity: 30 }] },
       ]);
@@ -392,6 +393,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         items: [{ id: 531, material_id: 12, product_id: null, quantity: 50 }],
       };
       mockPoRepo.findOne
+        .mockResolvedValueOnce(po)
         .mockResolvedValueOnce(po)
         .mockResolvedValueOnce({ ...po, status: POStatus.DELIVERED });
       mockGrRepo.find.mockResolvedValueOnce([

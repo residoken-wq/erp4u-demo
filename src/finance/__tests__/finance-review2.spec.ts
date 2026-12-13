@@ -303,7 +303,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
       };
       const salesRepo: any = { createQueryBuilder: jest.fn(() => qb) };
       const poRepo: any = { createQueryBuilder: jest.fn(() => qb) };
-      const cashFlow = new CashFlowService(transRepo, salesRepo, poRepo, { getValue: jest.fn() } as any);
+      const cashFlow = new CashFlowService(transRepo, salesRepo, poRepo, { getValue: jest.fn() } as any, undefined, undefined, undefined, { getOutstandingPurchasePayables: async () => [] } as any);
 
       await cashFlow.getCashFlowSummary();
       const chart = await cashFlow.getCashFlowChart(1);
@@ -448,7 +448,12 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
         }),
         save: jest.fn(async (row: any) => row),
       };
-      const purchasing = Object.assign(Object.create(PurchasingService.prototype), { poRepo });
+      const purchasing = Object.assign(Object.create(PurchasingService.prototype), {
+        poRepo,
+        purchaseReturnsService: { getPurchaseReversalBalance: async (id: number) => ({
+          received_payable_amount: byId.get(id).total_amount, returned_payable_amount: 0,
+        }) },
+      });
 
       await purchasing.updatePayments([{ id: 1, amount: 101 }], { getRepository: () => poRepo } as any);
       expect(parentPo.paid_amount).toBe(101);

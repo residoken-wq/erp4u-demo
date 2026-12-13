@@ -331,6 +331,9 @@ export class FinanceService {
             const order = applyCredit
                 ? await this.purchasingService.lockPaymentOrder({ id: data.po_id! }, manager)
                 : null;
+            if (applyCredit && order && order.supplier_id !== supplierId) {
+                throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
+            }
             const suppliers = manager.getRepository(Supplier);
             const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
             if (!supplier) throw new BadRequestException('Nhà cung cấp không tồn tại');
@@ -353,14 +356,12 @@ export class FinanceService {
             const debtAfter = Number((debtBefore + delta).toFixed(2));
             if (debtAfter < 0 || debtAfter >= 1e13) throw new BadRequestException('Số dư công nợ không hợp lệ');
             if (applyCredit) {
-                if (!order || order.supplier_id !== supplierId || order.type === 'POOLED' ||
+                if (!order || order.type === 'POOLED' ||
                     ['CANCELLED', 'DRAFT'].includes(order.status) || amount > creditBefore) {
                     throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
                 }
-                const balance = await this.purchasingService.getPurchaseReversalBalance(order.id, manager);
-                const payable = Math.min(Number(order.total_amount || 0), balance.received_payable_amount ?? 0) -
-                    Number(order.paid_amount || 0) - balance.returned_payable_amount;
-                if (amount > Number(payable.toFixed(2))) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
+                const payable = await this.purchasingService.getPoNetPayable(order, manager);
+                if (amount > payable) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
                 await this.purchasingService.updatePaymentById(order.id, amount, manager);
                 supplier.credit_balance = Number((creditBefore - amount).toFixed(2));
             }
@@ -475,6 +476,7 @@ export class FinanceService {
             'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET',
             'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL',
         ].includes(String(refTypeNorm));
+        let lockedPurchase: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>> | undefined;
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
             this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
@@ -483,7 +485,7 @@ export class FinanceService {
                 ...this.referenceCodes(data).map(code => ({ code })),
                 ...(Array.isArray(data.allocations) ? data.allocations.filter(split => split?.po_id).map(split => ({ id: Number(split.po_id) })) : []),
             ];
-            await this.purchasingService.lockPaymentOrders(refs, manager);
+            lockedPurchase = await this.purchasingService.lockPaymentOrders(refs, manager);
         }
 
         await this.assertTransactionVisible(data, actor, manager);
@@ -510,13 +512,17 @@ export class FinanceService {
                 : restData;
         }
 
-        const saved = await repo.save(repo.create(payload as Partial<Transaction>));
+        let saved = await repo.save(repo.create(payload as Partial<Transaction>));
         if (manager && saved.status === 'COMPLETED') {
             if (this.isPurchasePayment(saved)) {
                 const splits = Array.isArray(saved.allocations) && saved.allocations.length
                     ? saved.allocations
                     : (saved.reference_code ? [{ poCode: saved.reference_code, amount: saved.amount }] : []);
-                await this.updatePurchasePayments(splits, 1, manager);
+                const applied = await this.applyPurchasePaymentSplits(splits, manager, lockedPurchase);
+                if (applied.some(split => split.child_allocations?.length)) {
+                    saved.allocations = applied;
+                    saved = await repo.save(saved);
+                }
                 if (saved.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(saved.supplier_id, -Number(saved.amount || 0), manager);
                 }
@@ -861,7 +867,10 @@ export class FinanceService {
         manager: EntityManager,
         locked?: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
     ) {
-        const paymentResult = await this.updatePurchasePayments(splits, 1, manager, locked);
+        const paymentResult = await this.updatePurchasePayments(
+            splits.map(split => ({ po_id: split.po_id, poCode: split.poCode, amount: split.amount })),
+            1, manager, locked,
+        );
         return splits.map((split: any) => {
             const refKey = split?.po_id ? `id:${Number(split.po_id)}` : `code:${split?.poCode}`;
             const childAllocations = paymentResult?.childAllocationsByRef?.get(refKey);

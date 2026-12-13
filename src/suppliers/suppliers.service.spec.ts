@@ -15,20 +15,19 @@ describe('SuppliersService.findAll', () => {
                 raw: [{ s_id: 1, paid_po: '-25', paid_other: null }, { s_id: 3, paid_po: '0', paid_other: '-12' }],
             }),
         };
-        const orders = {
-            select: jest.fn().mockReturnThis(),
-            addSelect: jest.fn().mockReturnThis(),
-            where: jest.fn().mockReturnThis(),
-            groupBy: jest.fn().mockReturnThis(),
-            getRawMany: jest.fn().mockResolvedValue([{ supplier_id: '2', debt: '9' }, { supplier_id: 3, debt: '-5.50' }]),
+        const purchasing = {
+            getOutstandingPurchasePayables: async () => [
+                { order: { supplier_id: 3 }, remaining: 300 },
+                { order: { supplier_id: 3 }, remaining: 5.5 },
+            ],
         };
         const service = new SuppliersService(
             { createQueryBuilder: () => suppliers } as any,
-            null, null, null, { createQueryBuilder: () => orders } as any,
+            null, null, null, null, undefined, purchasing as any,
         );
 
         expect(await service.findAll()).toEqual([
-            { ...entities[0], debt: -5.5, paid_po: 0, paid_other: 12 },
+            { ...entities[0], debt: 305.5, paid_po: 0, paid_other: 12 },
             { ...entities[1], debt: 0, paid_po: 0, paid_other: 0 },
             { ...entities[2], debt: 0, paid_po: 25, paid_other: 0 },
         ]);

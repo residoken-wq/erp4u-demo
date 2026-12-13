@@ -2932,6 +2932,10 @@ export class PurchaseReturnsService {
         }
       }
 
+      const supplier = await supplierRepo.findOne({
+        where: { id: snapshot.supplier_id },
+        lock: { mode: 'pessimistic_write' },
+      });
       await this.lockSourceParents(
         {
           poId: snapshot.po_id,
@@ -2950,6 +2954,9 @@ export class PurchaseReturnsService {
       });
       if (!ret) {
         throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (ret.supplier_id !== snapshot.supplier_id) {
+        throw new BadRequestException('Nhà cung cấp của phiếu trả hàng vừa thay đổi. Vui lòng thử lại.');
       }
       if (ret.status === 'COMPLETED') {
         throw new BadRequestException('Phiếu trả hàng đã được tất toán (COMPLETED)');
@@ -2998,11 +3005,6 @@ export class PurchaseReturnsService {
       if (dto?.supplier_vat_adjust_code !== undefined) {
         ret.supplier_vat_adjust_code = dto.supplier_vat_adjust_code;
       }
-
-      const supplier = await supplierRepo.findOne({
-        where: { id: ret.supplier_id },
-        lock: { mode: 'pessimistic_write' },
-      });
 
       const plan = await this.computeSettlementPlan(
         ret,
@@ -3265,7 +3267,7 @@ export class PurchaseReturnsService {
   }
 
   // Nền R2 (tắt theo cờ PO_CANCEL_REQUIRE_REVERSAL=false mặc định)
-  async getPurchaseReversalBalance(poId: number, manager?: EntityManager) {
+  async getPurchaseReversalBalance(poId: number, manager?: EntityManager, includePooledReceipts = false) {
     const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
     const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
     const issueRepo = this.getRepo(GoodsIssue, this.issueRepo, manager);
@@ -3293,10 +3295,13 @@ export class PurchaseReturnsService {
       new Set([po.po_code, ...targetPos.map((p) => p.po_code)].filter(Boolean)),
     );
 
+    const receiptPoIds = includePooledReceipts && po.parent_po_id
+      ? [...targetPoIds, po.parent_po_id]
+      : targetPoIds;
     const [receipts, issues, directReturns, childReturnItems, txs] =
       await Promise.all([
         receiptRepo.find({
-          where: { po_id: In(targetPoIds) },
+          where: { po_id: In(receiptPoIds) },
           relations: ['items'],
         }),
         issueRepo.find({
@@ -3304,7 +3309,7 @@ export class PurchaseReturnsService {
           relations: ['items'],
         }),
         retRepo.find({
-          where: { po_id: In(targetPoIds) },
+          where: { po_id: In(receiptPoIds) },
           relations: ['items'],
         }),
         retItemRepo.find({
@@ -3357,10 +3362,15 @@ export class PurchaseReturnsService {
         }, 0),
     );
     const vatBasis = await this.getPurchaseVatBasis();
+    const childItemIds = new Set((po.items || []).map(item => item.id));
     const receivedPayable = completedReceipts.reduce((sum, receipt) => {
+      const fromParent = includePooledReceipts && receipt.po_id === po.parent_po_id;
+      const items = receipt.items || [];
+      const ownItems = fromParent ? items.filter(item => childItemIds.has(item.po_item_id)) : items;
+      if (!ownItems.length && fromParent) return sum;
       let goodsPreVat = 0;
       let vatRate = 0;
-      for (const item of receipt.items || []) {
+      for (const item of ownItems) {
         if (item.po_item_id && item.return_snapshot?.unit_price == null) return NaN;
         const lineSub = Number(item.quantity) * Number(item.return_snapshot?.unit_price ?? 0);
         goodsPreVat += lineSub;
@@ -3372,12 +3382,28 @@ export class PurchaseReturnsService {
         vatBasis === 'POST_VAT'
           ? Math.round(goodsPreVat) + Math.round((Math.round(goodsPreVat) * vatRate) / 100)
           : Math.round(goodsPreVat);
-      return sum + goodsTotal + Math.round(Number(receipt.shipping_fee || 0));
+      const shippingFee = Math.round(Number(receipt.shipping_fee || 0));
+      if (!fromParent) return sum + goodsTotal + shippingFee;
+
+      const goodsByPoItem = new Map<number, number>();
+      for (const item of items) {
+        const key = item.po_item_id ?? 0;
+        const lineSub = Number(item.quantity) * Number(item.return_snapshot?.unit_price ?? 0);
+        goodsByPoItem.set(key, (goodsByPoItem.get(key) ?? 0) + lineSub);
+      }
+      const shippingByItem = this.distributeAmountProportionally(
+        shippingFee,
+        [...goodsByPoItem].map(([key, weight]) => ({ key, weight })),
+      );
+      return sum + goodsTotal + [...childItemIds].reduce((fee, id) => fee + (shippingByItem.get(id) ?? 0), 0);
     }, 0);
     const returnedPayable = returns
       .filter(ret => ret.return_type === 'VENDOR_RETURN' && ret.status === 'COMPLETED')
       .reduce((sum, ret) => {
-        const valuation = this.computeGoodsValuationWithVat(ret.items || [], ret.po_id, vatBasis);
+        const items = (ret.items || []).map(item => includePooledReceipts && childItemIds.has(item.po_item_id)
+          ? { ...item, child_po_id: po.id }
+          : item);
+        const valuation = this.computeGoodsValuationWithVat(items, ret.po_id, vatBasis);
         const weights = Array.from(valuation.by_po, ([key, value]) => ({ key, weight: value.pre_vat }));
         const shipping = this.distributeAmountProportionally(Number(ret.shipping_fee_refund || 0), weights);
         return sum + targetPoIds.reduce((total, id) =>

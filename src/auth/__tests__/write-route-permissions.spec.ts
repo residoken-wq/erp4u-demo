@@ -17,6 +17,10 @@ describe('Write route permissions', () => {
   const carrierModules = ['SALES', 'INVENTORY'];
 
   const routes: [Function, string[], PermAction, boolean][] = [
+    [PurchasingController.prototype.transition, ['PURCHASE'], 'update', true],
+    [PurchasingController.prototype.closeShort, ['PURCHASE'], 'update', true],
+    [PurchasingController.prototype.revertToDraft, ['PURCHASE'], 'delete', true],
+    [SalesController.prototype.approveDelivery, ['SALES'], 'update', true],
     [PurchasingController.prototype.batchDelete, ['PURCHASE'], 'delete', true],
     [SalesController.prototype.cancel, ['SALES'], 'update', true],
     [SalesController.prototype.approveSamples, ['SALES'], 'update', true],

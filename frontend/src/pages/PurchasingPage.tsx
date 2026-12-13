@@ -184,7 +184,7 @@ const PurchasingPage: React.FC = () => {
                 ? await api.post(`/purchasing/${id}/close-short`, { reason })
                 : await api.post(`/purchasing/${id}/revert-to-draft`, { reason });
             message.success(reasonAction === 'close-short' ? 'Đã đóng đơn mua giao thiếu' : 'Đã chuyển đơn mua về nháp');
-            setCurrentPO({ ...currentPO, status: res.data?.status ?? currentPO.status, delivery_info: res.data?.delivery_info ?? currentPO.delivery_info });
+            setCurrentPO({ ...currentPO, status: res.data?.status ?? currentPO.status, delivery_info: res.data?.delivery_info ?? currentPO.delivery_info, remaining_amount: reasonAction === 'close-short' ? res.data?.remaining_amount ?? currentPO.remaining_amount : 0 });
             setReasonAction(null);
             setReasonText('');
             fetchData();
@@ -1399,7 +1399,7 @@ const PurchasingPage: React.FC = () => {
                         </div>
                     </Descriptions.Item>
                     <Descriptions.Item label="Đã trả" contentStyle={{ color: 'green', fontWeight: 'bold' }}>{Number(currentPO?.paid_amount).toLocaleString()} ₫</Descriptions.Item>
-                    <Descriptions.Item label="Còn lại" contentStyle={{ color: 'red' }}>{Number((currentPO?.total_amount || 0) - (currentPO?.paid_amount || 0)).toLocaleString()} ₫</Descriptions.Item>
+                    <Descriptions.Item label="Còn lại" contentStyle={{ color: 'red' }}>{Number(currentPO?.remaining_amount ?? 0).toLocaleString()} ₫</Descriptions.Item>
                     <Descriptions.Item label="Ngày giao hàng">
                         <DatePicker
                             style={{ width: '100%' }}

@@ -121,6 +121,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       };
       mockPoRepo.findOne
         .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce(po)
         .mockResolvedValueOnce({ ...po, status: POStatus.DELIVERED });
 
       const result = await service.createGoodsReceipt(2, {

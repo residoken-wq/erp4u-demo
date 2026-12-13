@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, LessThan, MoreThan, Not, In } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { SalesOrder, PaymentStatus, SalesOrderStatus } from '../sales/sales-order.entity';
+import { PurchasingService } from '../purchasing/purchasing.service';
 import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
 import { SystemService } from '../system/system.service';
 import { CashAccountsService } from './cash-accounts.service';
@@ -69,6 +70,7 @@ export class CashFlowService {
         @Optional() private readonly cashAccountsService?: CashAccountsService,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturnService?: SalesReturnService,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
+        @Inject(forwardRef(() => PurchasingService)) private readonly purchasingService?: PurchasingService,
     ) { }
 
     private buildSoReceivableRemainingSql(alias = 'so'): string {
@@ -156,11 +158,8 @@ export class CashFlowService {
             .getRawOne();
         const receivablesTotal = Number(receivablesRaw?.receivablesTotal || 0);
 
-        const payablesRaw = await this.poRepo.createQueryBuilder('po')
-            .select('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'payablesTotal')
-            .where('po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] })
-            .getRawOne();
-        const payablesTotal = Number(payablesRaw?.payablesTotal || 0);
+        const outstanding = await this.purchasingService!.getOutstandingPurchasePayables();
+        const payablesTotal = Math.round(outstanding.reduce((sum, row) => sum + row.remaining, 0) * 100) / 100;
 
         return {
             currentBalance,
@@ -298,23 +297,16 @@ export class CashFlowService {
     // --- PAYABLES: Công nợ phải trả ---
     async getPayables(): Promise<Payable[]> {
         const today = new Date();
-        const next7Days = new Date();
-        next7Days.setDate(next7Days.getDate() + 7);
-
-        const pos = await this.poRepo.find({
-            where: { status: Not(In([POStatus.CANCELLED, POStatus.DRAFT, POStatus.COMPLETED])) },
-            relations: ['supplier']
-        });
+        const payables = await this.purchasingService!.getOutstandingPurchasePayables(true);
 
         // Group by supplier
         const supplierMap = new Map<number, Payable>();
 
-        pos.forEach(p => {
+        payables.forEach(({ order: p, remaining }) => {
             const suppId = p.supplier_id || 0;
             const suppName = p.supplier?.name || 'NCC không xác định';
-            const remaining = Number(p.total_amount) - Number(p.paid_amount);
-
-            if (remaining <= 0) return; // Skip fully paid
+            const paid = Number(p.paid_amount || 0);
+            const netAmount = Math.round((paid + remaining) * 100) / 100;
 
             if (!supplierMap.has(suppId)) {
                 supplierMap.set(suppId, {
@@ -329,8 +321,8 @@ export class CashFlowService {
             }
 
             const supp = supplierMap.get(suppId)!;
-            supp.total_amount += Number(p.total_amount);
-            supp.paid_amount += Number(p.paid_amount);
+            supp.total_amount += netAmount;
+            supp.paid_amount += paid;
             supp.remaining += remaining;
             // Check if created recently (within 7 days - as proxy for due date)
             if (p.created_at && new Date(p.created_at) >= new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)) {
@@ -338,7 +330,7 @@ export class CashFlowService {
             }
             supp.orders.push({
                 po_code: p.po_code,
-                amount: Number(p.total_amount),
+                amount: netAmount,
                 remaining
             });
         });
