@@ -208,6 +208,7 @@ function createAntdMocks(messageCalls: { type: string; text: string }[] = []) {
     Space: Box,
     Alert,
     Tooltip: ({ title, children }: any) => createElement('div', { title }, children),
+    QRCode: ({ value }: any) => createElement('div', { 'data-receipt-qr': value }),
     Form,
     Descriptions,
     Spin: ({ tip }: any) => createElement('div', null, tip),
@@ -308,6 +309,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
       permissions: [
         { module_code: 'SALES', can_view: true, can_create: true },
         { module_code: 'POS_SHIFT', can_view: true, can_create: true, can_update: true },
+        { module_code: 'POS_RETURN', can_create: true },
       ],
     }),
   );
@@ -357,6 +359,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
   const alertsHelperModule = await import('../../../utils/alertsHelper.ts');
   const permModule = await import('../../../hooks/usePermission.ts');
   const salesCalcModule = await import('../../../utils/salesCalculation.ts');
+  const posReturnModule = await import('../../../utils/posReturn.ts');
 
   const PosPage = await compileTsxModule(new URL('../../../pages/PosPage.tsx', import.meta.url), {
     react: React,
@@ -377,7 +380,9 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
       getCompanyBankInfo: () => ({ hasBankInfo: false, reminderMessage: '' }),
       generateVietQRUrl: () => '',
     },
-    '../components/sales/PosReturnModal': DummyComp,
+    '../components/sales/PosReturnModal': ({ draftKey }: { draftKey?: string }) =>
+      createElement('div', { 'data-return-draft': draftKey }),
+    '../utils/posReturn': posReturnModule,
     '../components/finance/CashAccountSelect': DummyComp,
     '../utils/cashAccountHelpers': cashHelpersModule,
     '../components/sales/OpenPosShiftModal': DummyComp,
@@ -432,6 +437,10 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
       summary: null,
     };
 
+    const draftKey = posReturnModule.posReturnDraftKey(7, 42)!;
+    posReturnModule.writePosReturnDraft(localStorage, draftKey, {
+      receipt: 'SO-POS-99', quantities: { 1: 1 }, reason: 'Demo',
+    });
     await act(async () => {
       root.render(createElement(PosPage, { key: 'with-shift' }));
     });
@@ -439,6 +448,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     await act(async () => {
       await new Promise((r) => setTimeout(r, 10));
     });
+    assert.equal(container.querySelector('[data-return-draft]')?.getAttribute('data-return-draft'), draftKey);
 
     const addBtn2 = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Thêm'),
@@ -460,6 +470,13 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     assert.equal(postCalls[0].url, '/sales/pos/checkout');
     assert.equal(postCalls[0].payload.pos_shift_id, 42);
     assert.ok(currentShiftCalls > callsBefore, '400 shift error must reload current shift');
+
+    checkoutReturnError = false;
+    await act(async () => payBtnWhenOpen.click());
+    assert.equal(
+      container.querySelector('[data-receipt-qr]')?.getAttribute('data-receipt-qr'),
+      'ERP4U:POS:V1:SO-POS-99',
+    );
   } finally {
     await cleanup();
   }

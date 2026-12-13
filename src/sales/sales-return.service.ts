@@ -729,7 +729,7 @@ export class SalesReturnService {
       : null;
     const sellerId = saleShift?.cashier_id ?? order?.assigned_to_id;
     if (!order || !Number.isSafeInteger(actorId) || actorId <= 0 ||
-      (sellerId !== actorId &&
+      ((sellerId !== actorId || (this.ownerScope && !(await this.ownerScope.canView(actor, order)))) &&
         !(await hasPermission(actor, this.permCache, 'POS_RETURN_OTHER', 'create')))) {
       throw new NotFoundException('Không tìm thấy đơn POS');
     }
@@ -841,8 +841,9 @@ export class SalesReturnService {
     const preview = {
       order_id: order.id,
       order_code: order.order_code,
-      order_date: order.order_date,
-      items,
+      items: items.map(({ order_item_id, sku, returnable_quantity }) => ({
+        order_item_id, sku, returnable_quantity,
+      })),
       refund_amount: returnAmount,
       eligible: reasons.length === 0,
       blocking_reasons: reasons,

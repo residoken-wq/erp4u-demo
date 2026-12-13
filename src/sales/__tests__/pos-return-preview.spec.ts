@@ -11,6 +11,7 @@ import { SalesReturnStockLine } from '../sales-return-stock-line.entity';
 import { SalesReturnVatLink } from '../sales-return-vat-link.entity';
 import { SalesReturn } from '../sales-return.entity';
 import { SalesReturnService } from '../sales-return.service';
+import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 
 describe('POS return lookup and preview', () => {
   const actor = { id: 1, groupId: 2 };
@@ -26,6 +27,9 @@ describe('POS return lookup and preview', () => {
     cash?: number;
     vat?: boolean;
     consumed?: number;
+    scopeEnabled?: boolean;
+    allOwners?: boolean;
+    shiftCashier?: number;
   } = {}) {
     const order = {
       id: 1,
@@ -34,6 +38,7 @@ describe('POS return lookup and preview', () => {
       order_source: 'POS',
       status: SalesOrderStatus.COMPLETED,
       assigned_to_id: options.seller ?? actor.id,
+      pos_shift_id: options.shiftCashier === undefined ? undefined : 10,
       total_amount: 200,
       vat_invoice_data: options.vat ? [{ ikey: receipt, invoiceStatus: 1 }] : null,
       customer_name: 'Khách hàng Demo 01',
@@ -44,15 +49,23 @@ describe('POS return lookup and preview', () => {
       components: [{ warehouse_code: 'KHO_TP' }],
     };
     const findOne = jest.fn().mockResolvedValue(order);
+    const permCache = {
+      hasAny: jest.fn((_group, [rule]) => {
+        if (rule.module === 'POS_RETURN_OTHER') return options.other ?? false;
+        if (rule.module === 'POS_RETURN') return options.create ?? true;
+        if (rule.module === 'SALES_SCOPE_ALL') return options.allOwners ?? false;
+        return true;
+      }),
+    };
     const service: SalesReturnService = Object.assign(Object.create(SalesReturnService.prototype), {
-      permCache: {
-        hasAny: jest.fn((_group, [rule]) => {
-          if (rule.module === 'POS_RETURN_OTHER') return options.other ?? false;
-          if (rule.module === 'POS_RETURN') return options.create ?? true;
-          return true;
-        }),
+      permCache,
+      ownerScope: new SalesOwnerScopeService(
+        { getValue: async () => String(options.scopeEnabled ?? false) } as any, permCache as any,
+      ),
+      orderRepo: {
+        findOne,
+        manager: { getRepository: () => ({ findOneBy: async () => ({ cashier_id: options.shiftCashier }) }) },
       },
-      orderRepo: { findOne },
       orderItemRepo: { find: jest.fn().mockResolvedValue([{ id: 7, sku: 'DEMO', unit_price: 100, quantity: 2 }]) },
       sourceService: {
         getReturnableSummary: jest.fn().mockResolvedValue({
@@ -103,6 +116,22 @@ describe('POS return lookup and preview', () => {
     await expect(setup({ seller: 3 }).service.lookupPosReturn(receipt, actor)).rejects.toThrow(NotFoundException);
     await expect(setup({ seller: 3, other: true }).service.lookupPosReturn(receipt, actor)).resolves.toMatchObject({ order_id: 1 });
     await expect(setup({ create: false }).service.lookupPosReturn(receipt, actor)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('honors reassignment even for the original cashier, with a minimal POS exception', async () => {
+    const options = { seller: 3, shiftCashier: actor.id, scopeEnabled: true, cash: 200 };
+    const body = { receipt, items: [{ order_item_id: 7, quantity: 1 }] };
+    const { service } = setup(options);
+    await expect(service.lookupPosReturn(receipt, actor)).rejects.toThrow(NotFoundException);
+    await expect(service.previewPosReturn(body, actor)).rejects.toThrow(NotFoundException);
+    const exception = setup({ ...options, other: true }).service;
+    for (const result of [await exception.lookupPosReturn(receipt, actor), await exception.previewPosReturn(body, actor)]) {
+      expect(result).not.toHaveProperty('customer_name');
+      expect(result).not.toHaveProperty('order_date');
+      expect(result.items).toEqual([{ order_item_id: 7, sku: 'DEMO', returnable_quantity: 2 }]);
+    }
+    await expect(setup({ ...options, allOwners: true }).service.previewPosReturn(body, actor))
+      .resolves.toMatchObject({ refund_amount: 100 });
   });
 
   it('prices the selected quantity and rejects over-returns or unrelated lines', async () => {

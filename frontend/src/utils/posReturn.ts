@@ -34,6 +34,62 @@ export interface PosReturnRequest {
   items: PosReturnSelection[];
 }
 
+export const posReceiptQr = (orderCode: string) => `ERP4U:POS:V1:${orderCode}`;
+
+interface PosReturnDraft {
+  receipt: string;
+  quantities: Record<number, number>;
+  reason: string;
+  retry?: PosReturnRequest & { request_key: string };
+}
+
+type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+const draftPrefix = 'erp4u:pos-return-draft:v1:';
+const draftLifetimeMs = 8 * 60 * 60 * 1000;
+
+export function posReturnDraftKey(userId: number | null, shiftId?: number) {
+  return userId && shiftId ? `${draftPrefix}${userId}:${shiftId}` : undefined;
+}
+
+export function readPosReturnDraft(storage: DraftStorage, key: string, now = Date.now()): PosReturnDraft | undefined {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return;
+    const { expiresAt, draft } = JSON.parse(raw);
+    if (Number.isFinite(expiresAt) && expiresAt > now && typeof draft?.receipt === 'string' &&
+        typeof draft.reason === 'string' && draft.quantities && typeof draft.quantities === 'object') {
+      return draft;
+    }
+    storage.removeItem(key);
+  } catch {
+    // Storage can be unavailable in restricted browser sessions.
+  }
+}
+
+export function writePosReturnDraft(storage: DraftStorage, key: string, draft?: PosReturnDraft, now = Date.now()) {
+  try {
+    if (draft?.receipt.trim()) {
+      storage.setItem(key, JSON.stringify({ expiresAt: now + draftLifetimeMs, draft }));
+    } else {
+      storage.removeItem(key);
+    }
+  } catch {
+    // Storage can be unavailable in restricted browser sessions.
+  }
+}
+
+export function prunePosReturnDrafts(storage: Storage) {
+  try {
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(draftPrefix)) readPosReturnDraft(storage, key);
+    }
+  } catch {
+    // Storage can be unavailable in restricted browser sessions.
+  }
+}
+
 export function reconcilePosReturnSelection(
   lines: PosReturnLine[],
   selection: Record<number, number>,
