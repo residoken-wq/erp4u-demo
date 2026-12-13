@@ -323,6 +323,29 @@ describe('GHTK COD Reconciliation Webhook (DEC-SALES1)', () => {
         expect(transactions).toHaveLength(1);
     });
 
+    it('does not recreate a cancelled legacy receipt without cod_tracking_code', async () => {
+        const { ghtkService, transactions } = createHarness({
+            order: { total_amount: 500000 },
+            delivery: { tracking_code: 'S-GHTK-OLDX', pick_money: 200000 },
+            transactions: [
+                {
+                    id: 1,
+                    type: 'INCOME',
+                    status: 'CANCELLED',
+                    amount: 200000,
+                    reference_code: 'SO-COD-001',
+                    reference_type: 'SALES',
+                    description: 'Đối soát COD GHTK S-GHTK-OLDX',
+                    cod_tracking_code: null,
+                },
+            ],
+        });
+
+        await ghtkService.handleWebhook({ label_id: 'S-GHTK-OLDX', status_id: 6 });
+        expect(transactions).toHaveLength(1);
+        expect(transactions[0].status).toBe('CANCELLED');
+    });
+
     it('returns the existing receipt when a concurrent insert hits the unique index', async () => {
         const { financeService, transactions, transRepo, manager } = createHarness({
             order: { total_amount: 500000 },

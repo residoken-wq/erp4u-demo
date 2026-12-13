@@ -1130,7 +1130,7 @@ export class FinanceService {
             where: { reference_code: order.order_code, type: 'INCOME' },
         });
         const legacyReceipt = existingReceipts.find(tx => {
-            if (tx.type !== 'INCOME' || tx.status === 'CANCELLED' || tx.reference_code !== order.order_code) {
+            if (tx.type !== 'INCOME' || tx.reference_code !== order.order_code) {
                 return false;
             }
             const desc = String(tx.description || '').trim();
@@ -1142,7 +1142,8 @@ export class FinanceService {
             );
         });
         if (legacyReceipt) {
-            return legacyReceipt;
+            // Phiếu cũ đã huỷ: không tạo lại (quyết định chủ — giống nhánh cod_tracking_code)
+            return legacyReceipt.status === 'CANCELLED' ? null : legacyReceipt;
         }
 
         const remainingReceivable = await this.getOrderRemainingReceivable(order, manager);
