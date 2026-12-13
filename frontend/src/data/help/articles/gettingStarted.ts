@@ -43,7 +43,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
                 title: "1. Mở “Doanh Nghiệp & Ngân Hàng”",
                 description: "Trong “Hệ thống & Phân quyền”, chọn “Cấu hình Email (SMTP)” rồi chọn thẻ “Doanh Nghiệp & Ngân Hàng”.",
             },
-            // TODO(KH-014 screenshot): GS-003-step-02-vi.png — /system/settings, người quản trị cấu hình doanh nghiệp (SYSTEM:create)
+            // TODO(KH-014 screenshot): GS-003-step-02-vi.png — /system/settings, người quản trị cấu hình doanh nghiệp (SYSTEM:update)
             {
                 title: "2. Nhập hồ sơ doanh nghiệp",
                 description: "Điền “Tên Doanh Nghiệp (In trên hóa đơn & báo giá)”, ví dụ Công ty Test 01. Tên là bắt buộc. Mã số thuế, địa chỉ, thông tin liên hệ và thông tin ngân hàng có thể để trống khi thử.",
@@ -52,7 +52,7 @@ export const GETTING_STARTED_ARTICLES: HelpTopic[] = [
             {
                 title: "3. Chọn “Lưu Thông Tin”",
                 description: "Khi thấy “Đã lưu thông tin doanh nghiệp thành công!”, mở lại thẻ và kiểm tra tên đã lưu.",
-                tip: "Nếu thấy “Lỗi khi lưu thông tin”, kiểm tra quyền SYSTEM:create và thử lại sau khi xác nhận dữ liệu.",
+                tip: "Nếu thấy “Lỗi khi lưu thông tin”, kiểm tra quyền SYSTEM:update và thử lại sau khi xác nhận dữ liệu.",
             },
         ],
     },

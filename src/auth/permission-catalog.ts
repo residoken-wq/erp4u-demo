@@ -20,6 +20,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'DASHBOARD', name: 'Tổng quan', group: 'Chung' },
   { code: 'PRODUCT', name: 'Quản lý Sản phẩm', group: 'Nghiệp vụ' },
   { code: 'SALES', name: 'Bán hàng (Sales/CRM)', group: 'Nghiệp vụ' },
+  { code: 'SALES_SCOPE_ALL', name: 'Xem toàn phạm vi khách hàng và bán hàng', group: 'Nghiệp vụ' },
   { code: 'SALES_RETURN_APPROVE', name: 'Duyệt phiếu trả hàng (Quản lý bán hàng)', group: 'Nghiệp vụ' },
   { code: 'POS_RETURN', name: 'Trả hàng nhanh tại POS', group: 'Nghiệp vụ' },
   { code: 'POS_RETURN_OTHER', name: 'Tra cứu và trả đơn POS của người khác', group: 'Nghiệp vụ' },
