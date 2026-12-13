@@ -89,7 +89,8 @@ export class PurchasingController {
   }
 
   // --- FIX: THÊM DELETE ---
-  @Perm('PURCHASE', 'create')
+  @Perm('PURCHASE', 'delete')
+  @RequirePermission('PURCHASE', 'can_delete')
   @Post('batch-delete')
   batchDelete(@Body('ids') ids: number[]) {
     return this.s.batchDelete(ids);

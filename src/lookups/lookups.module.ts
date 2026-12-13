@@ -1,3 +1,4 @@
+import { SystemModule } from '../system/system.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LookupsController } from './lookups.controller';
@@ -21,6 +22,7 @@ import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 
 @Module({
   imports: [
+    SystemModule,
     TypeOrmModule.forFeature([
       User,
       Product,
