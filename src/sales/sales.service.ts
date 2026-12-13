@@ -41,6 +41,7 @@ import { ProjectsService } from '../projects/projects.service';
 import { Promotion } from './promotion.entity';
 import { HrService } from '../hr/hr.service';
 import { EasyInvoiceService } from './easyinvoice.service';
+import { EInvoiceValidationException } from './einvoice-lines.util';
 import { EmailService } from '../common/services/email.service';
 import { buildPortalQuoteUrl } from '../common/utils/url.util';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
@@ -4529,23 +4530,55 @@ export class SalesService {
                 newIkey = `${baseCode}-${maxSuffix + 1}`;
             }
 
-            const rawItems = (dto?.items && dto.items.length > 0) ? dto.items : order.items;
-            const itemsToInvoice = (rawItems || []).map((item: any) => {
-                const matchedOrderItem = order.items?.find(oi =>
-                    (item.id && oi.id === item.id) ||
-                    (item.sku && (oi.sku === item.sku || oi.product?.sku === item.sku))
-                );
-                const unit = (item.unit && String(item.unit).trim()) || matchedOrderItem?.product?.unit || item.product?.unit || 'Cái';
+            // Dòng hoá đơn luôn lấy từ dòng đơn đã lưu (giá, thuế suất, tên hàng). Từ client chỉ nhận
+            // dòng nào (id hoặc sku), số lượng và đơn vị tính; mọi trường tiền/thuế/chiết khấu client gửi bị bỏ qua.
+            const orderItems = order.items || [];
+            const requested = (dto?.items && dto.items.length > 0)
+                ? dto.items
+                : orderItems.map(oi => ({ id: oi.id, sku: oi.sku, quantity: oi.quantity }));
+            const invoicedQtyByLine = new Map<SalesOrderItem, number>();
+            const itemsToInvoice = requested.map((item: any) => {
+                const matchedOrderItem = orderItems.find(oi => item?.id !== undefined && item?.id !== null && String(oi.id) === String(item.id))
+                    || orderItems.find(oi => item?.sku && (oi.sku === item.sku || oi.product?.sku === item.sku));
+                if (!matchedOrderItem) {
+                    throw new EInvoiceValidationException(`Dòng hàng "${item?.sku ?? item?.id ?? ''}" không thuộc đơn ${order.order_code}`);
+                }
+                const quantity = Number(item?.quantity);
+                if (!Number.isFinite(quantity) || quantity <= 0) {
+                    throw new EInvoiceValidationException(`Số lượng xuất hoá đơn của ${matchedOrderItem.sku} phải lớn hơn 0`);
+                }
+                const orderQty = Number(matchedOrderItem.quantity) || 0;
+                const totalQty = (invoicedQtyByLine.get(matchedOrderItem) || 0) + quantity;
+                if (totalQty > orderQty + 1e-9) {
+                    throw new EInvoiceValidationException(`Số lượng xuất hoá đơn của ${matchedOrderItem.sku} (${totalQty}) vượt số lượng trên đơn (${orderQty})`);
+                }
+                invoicedQtyByLine.set(matchedOrderItem, totalQty);
+                const unit = (item?.unit && String(item.unit).trim()) || matchedOrderItem.product?.unit || 'Cái';
                 return {
-                    ...item,
+                    sku: matchedOrderItem.sku,
+                    vat_content: matchedOrderItem.vat_content,
+                    quantity,
+                    unit_price: Number(matchedOrderItem.unit_price) || 0,
                     unit,
-                    product: item.product || matchedOrderItem?.product,
+                    product: matchedOrderItem.product,
                 };
             });
+
+            // Xuất cả đơn khi chưa có hoá đơn còn hiệu lực (khác "đã huỷ") và các dòng chọn phủ đủ mọi dòng đơn
+            // với đúng số lượng trên đơn: hoá đơn gồm chiết khấu tổng đơn và phí vận chuyển để khớp tổng đơn.
+            // Hoá đơn từng phần (chọn bớt dòng/SL, hoặc đơn đã có hoá đơn) giữ cách cũ: chỉ có dòng hàng,
+            // không có chiết khấu tổng đơn và phí vận chuyển.
+            const cancelledInvoiceStatus = 5; // EasyInvoice
+            const hasLiveInvoice = existingInvoices.some(inv => Number(inv.invoiceStatus ?? 0) !== cancelledInvoiceStatus);
+            const coversWholeOrder = orderItems.length > 0 && orderItems.every(oi =>
+                Math.abs((invoicedQtyByLine.get(oi) || 0) - (Number(oi.quantity) || 0)) < 1e-9);
+            const includeOrderAdjustments = !hasLiveInvoice && coversWholeOrder;
             this.logger.log(`[EasyInvoice] Issuing draft for SO #${order.order_code}, ikey: ${newIkey}, items: ${itemsToInvoice?.length || 0}`);
 
             // Tạo hóa đơn nháp (Draft) trên EasyInvoice
-            const draftResult = await this.easyInvoiceService.createDraftInvoice(order, itemsToInvoice, newIkey);
+            const draftResult = await this.easyInvoiceService.createDraftInvoice(order, itemsToInvoice, newIkey, {
+                includeOrderAdjustments,
+            });
             
             this.logger.log(`[EasyInvoice] Draft result: ${JSON.stringify(draftResult)}`);
 
@@ -4582,6 +4615,7 @@ export class SalesService {
                 newInvoice: newInvoiceRecord 
             };
         } catch (error: any) {
+            if (error instanceof EInvoiceValidationException) throw error;
             this.logger.error(`[EasyInvoice] issueVatInvoice error for orderId=${orderId}: ${error.message}`, error.stack);
             return { success: false, message: error.message || 'Lỗi không xác định khi tạo hóa đơn nháp' };
         }

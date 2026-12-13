@@ -1,9 +1,12 @@
 import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InventoryController } from '../../inventory/inventory.controller';
+import { MarketingController } from '../../marketing/marketing.controller';
+import { ProductsController } from '../../products/products.controller';
 import { PurchasingController } from '../../purchasing/purchasing.controller';
 import { SalesController } from '../../sales/sales.controller';
 import { ShippingController } from '../../shipping/shipping.controller';
+import { SystemController } from '../../system/system.controller';
 import { UsersController } from '../../users/users.controller';
 import { PermissionCacheService } from '../permission-cache.service';
 import { PermAction } from '../permission-catalog';
@@ -24,6 +27,22 @@ describe('Write route permissions', () => {
     [InventoryController.prototype.updateGoodsIssue, ['INVENTORY'], 'update', true],
     [UsersController.prototype.updatePerms, ['USERS'], 'update', false],
     [UsersController.prototype.updateGroup, ['USERS'], 'update', false],
+    [MarketingController.prototype.calculateSegment, ['MARKETING'], 'update', false],
+    [ShippingController.prototype.saveConfig, ['SYSTEM'], 'update', true],
+    [ShippingController.prototype.testConnection, ['SYSTEM'], 'update', true],
+    [ShippingController.prototype.saveLalamoveConfig, ['SYSTEM'], 'update', true],
+    [ShippingController.prototype.testLalamoveConnection, ['SYSTEM'], 'update', true],
+    [ProductsController.prototype.calculateAllCosts, ['PRODUCT'], 'update', true],
+    [SalesController.prototype.deleteDraftVatInvoice, ['SALES', 'FINANCE'], 'delete', true],
+    [SalesController.prototype.downloadEasyInvoicePdf, ['SALES', 'FINANCE'], 'view', true],
+    [SystemController.prototype.saveSmtpConfig, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveCompanyConfig, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveEasyInvoiceConfig, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveTemplate, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveEmailTemplate, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveHomeConfig, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveAboutConfig, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveSOProjectTemplate, ['SYSTEM'], 'update', false],
   ];
 
   it.each(routes)('%p requires %j:%s', (handler, modules, action, usesPermissionsGuard) => {
@@ -38,6 +57,24 @@ describe('Write route permissions', () => {
         legacy.length === 1 ? legacy[0] : { any: legacy },
       );
     }
+  });
+
+  it('checks cost visibility before calculating all costs', async () => {
+    const calculateAllCosts = jest.fn().mockResolvedValue({ updated: 2 });
+    const canViewCostPrice = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const controller = new ProductsController(
+      { calculateAllCosts } as unknown as ConstructorParameters<typeof ProductsController>[0],
+      { canViewCostPrice } as unknown as PermissionCacheService,
+    );
+    const req = { user: { groupId: 2 } };
+
+    await expect(controller.calculateAllCosts(req)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(calculateAllCosts).not.toHaveBeenCalled();
+
+    await expect(controller.calculateAllCosts(req)).resolves.toEqual({ updated: 2 });
+    expect(canViewCostPrice).toHaveBeenCalledTimes(2);
+    expect(canViewCostPrice).toHaveBeenCalledWith(req.user, ['PRODUCT', 'PRODUCTION', 'FINANCE']);
+    expect(calculateAllCosts).toHaveBeenCalledTimes(1);
   });
 
   const groupHandlers = ['updatePerms', 'updateGroup'] as const;
