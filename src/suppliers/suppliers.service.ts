@@ -64,6 +64,19 @@ export class SuppliersService {
     async update(id: number, data: any) { await this.supplierRepo.update(id, data); return this.findOne(id); }
     async remove(id: number) { await this.supplierRepo.delete(id); return { deleted: true }; }
 
+    /**
+     * Khóa các dòng NCC theo id tăng dần. Thứ tự khóa chung khi giao dịch chạm cả NCC và PO:
+     * NCC trước, sau đó PO theo id tăng dần — gọi hàm này trước khi khóa PO.
+     */
+    async lockSuppliers(supplierIds: Array<number | null | undefined>, manager: EntityManager) {
+        const ids = [...new Set(supplierIds.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+            .sort((a, b) => a - b);
+        const repo = manager.getRepository(Supplier);
+        for (const id of ids) {
+            await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        }
+    }
+
     async adjustDebt(supplierId: number, delta: number, manager?: EntityManager) {
         if (!supplierId || !Number.isFinite(Number(delta))) return null;
         const repo = manager ? manager.getRepository(Supplier) : this.supplierRepo;

@@ -381,6 +381,50 @@ export class PurchaseReturnsService {
     }
   }
 
+  /**
+   * Thứ tự khóa chung khi một giao dịch khóa cả NCC và PO:
+   * NCC trước, sau đó các PO theo id tăng dần trong một truy vấn
+   * (WHERE id IN (...) ORDER BY id FOR UPDATE). Các luồng khác chạm cả hai bảng
+   * (ghi nhận tín dụng NCC, thanh toán PO) giữ cùng thứ tự để tránh deadlock.
+   */
+  private async lockSupplierThenPurchaseOrders(
+    params: {
+      supplierId?: number | null;
+      poIds?: Array<number | null | undefined>;
+      includeSupplierOrders?: boolean;
+    },
+    manager: EntityManager,
+  ): Promise<void> {
+    const supplierId = Number(params.supplierId);
+    const hasSupplier = Number.isInteger(supplierId) && supplierId > 0;
+    if (hasSupplier) {
+      await this.getRepo(Supplier, this.supplierRepo, manager).findOne({
+        where: { id: supplierId },
+        lock: { mode: 'pessimistic_write' },
+      });
+    }
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const sourceIds = (params.poIds || []).filter(
+      (pid): pid is number => Number.isInteger(pid) && (pid as number) > 0,
+    );
+    const where: any[] = [];
+    if (sourceIds.length) where.push({ id: In(sourceIds) });
+    if (params.includeSupplierOrders && hasSupplier) where.push({ supplier_id: supplierId });
+    if (!where.length) return;
+    const related = await poRepo.find({ select: ['id', 'parent_po_id'] as any, where });
+    const ids = new Set<number>(sourceIds);
+    for (const row of related || []) {
+      if (row?.id) ids.add(Number(row.id));
+      if (row?.parent_po_id) ids.add(Number(row.parent_po_id));
+    }
+    if (!ids.size) return;
+    await poRepo.find({
+      where: { id: In([...ids].sort((a, b) => a - b)) },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
   private async loadCommittedQuantities(
     params: {
       poItemIds?: number[];
@@ -2941,12 +2985,22 @@ export class PurchaseReturnsService {
         }
       }
 
+      const settleChildPoIds = (snapshot.items || [])
+        .map((i) => i.child_po_id)
+        .filter((cid): cid is number => Boolean(cid));
+      await this.lockSupplierThenPurchaseOrders(
+        {
+          supplierId: snapshot.supplier_id,
+          poIds: [snapshot.po_id, ...settleChildPoIds],
+          includeSupplierOrders:
+            (dto?.settlement_method || snapshot.settlement_method) === 'DEBT_OFFSET',
+        },
+        manager,
+      );
       await this.lockSourceParents(
         {
           poId: snapshot.po_id,
-          childPoIds: (snapshot.items || [])
-            .map((i) => i.child_po_id)
-            .filter((cid): cid is number => Boolean(cid)),
+          childPoIds: settleChildPoIds,
           goodsReceiptId: snapshot.goods_receipt_id,
           goodsIssueId: snapshot.goods_issue_id,
         },
