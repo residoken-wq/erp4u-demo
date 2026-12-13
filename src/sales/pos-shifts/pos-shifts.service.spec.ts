@@ -492,9 +492,12 @@ describe('PosShiftsService', () => {
           { id: 1, order_code: 'SO-1', pos_shift_id: 101, status: SalesOrderStatus.COMPLETED, total_amount: 300000, paid_amount: 300000 },
           { id: 2, order_code: 'SO-2', pos_shift_id: 101, status: SalesOrderStatus.COMPLETED, total_amount: 150000, paid_amount: 150000 },
           { id: 3, order_code: 'SO-3', pos_shift_id: 101, status: SalesOrderStatus.CANCELLED, total_amount: 999999, paid_amount: 0 },
+          { id: 4, order_code: 'SO-4', pos_shift_id: 100, status: SalesOrderStatus.COMPLETED, total_amount: 40000, paid_amount: 40000 },
         ],
         returns: [
-          { id: 10, sales_order_id: 1, status: 'COMPLETED', total_received_amount: 40000, total_requested_amount: 40000 },
+          { id: 10, sales_order_id: 4, pos_shift_id: 101, status: 'COMPLETED', total_received_amount: 40000, total_requested_amount: 40000 },
+          { id: 11, sales_order_id: 1, pos_shift_id: 102, status: 'COMPLETED', total_received_amount: 15000 },
+          { id: 12, sales_order_id: 2, pos_shift_id: null, status: 'COMPLETED', total_received_amount: 20000 },
         ],
         transactions: [
           { id: 1, pos_shift_id: 101, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', amount: 300000, cash_account_id: 1 },
@@ -561,6 +564,17 @@ describe('PosShiftsService', () => {
       });
       expect(closed.shift.difference_transaction_id).toBe(closed.difference_transaction?.id);
       expect(state.pessimisticLocks).toContain(shiftId);
+
+      state.returns[0].total_received_amount = 50000;
+      state.transactions.find((tx) => tx.id === 3)!.amount = 50000;
+      const history = await service.getSummary(shiftId, cashierA);
+      expect(history).toMatchObject({
+        returns_count: 1,
+        returns_total: 40000,
+        cash_refunds_total: 40000,
+        refunds_total: 40000,
+        expected_cash: 800000,
+      });
 
       // Idempotent retry returns same result without extra DRAFT transaction
       const txCountBeforeRetry = state.transactions.length;

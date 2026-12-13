@@ -18,8 +18,8 @@ describe('Migration 1795318800000 (SeedPosShiftCostFormulaPermissions)', () => {
     const { calls, qr } = capture();
     await new SeedPosShiftCostFormulaPermissions1795318800000().up(qr);
 
-    expect(calls).toHaveLength(4);
-    const [posInsert, posUpdate, cfInsert, cfUpdate] = calls;
+    expect(calls).toHaveLength(6);
+    const [posInsert, posUpdate, retInsert, retUpdate, cfInsert, cfUpdate] = calls;
 
     expect(posInsert.params).toEqual(['POS_SHIFT', ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh']]);
     expect(posInsert.sql).toContain('INSERT INTO "group_permissions"');
@@ -28,6 +28,10 @@ describe('Migration 1795318800000 (SeedPosShiftCostFormulaPermissions)', () => {
     expect(posInsert.sql).toContain('NOT EXISTS');
     expect(posUpdate.sql).toContain('"can_view" = true, "can_create" = true, "can_update" = true');
     expect(posUpdate.sql).not.toContain('can_delete');
+
+    expect(retInsert.params).toEqual(['POS_RETURN', ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh']]);
+    expect(retInsert.sql).toContain('SELECT $1::varchar, true, true, false, false, false, ug.id');
+    expect(retUpdate.sql).toContain('SET "can_view" = true, "can_create" = true FROM');
 
     expect(cfInsert.params).toEqual(['COST_FORMULA', ['Quản trị', 'Kế toán']]);
     expect(cfInsert.sql).toContain('SELECT $1::varchar, true, false, true, false, false, ug.id');
@@ -39,9 +43,10 @@ describe('Migration 1795318800000 (SeedPosShiftCostFormulaPermissions)', () => {
     const { calls, qr } = capture();
     await new SeedPosShiftCostFormulaPermissions1795318800000().down(qr);
 
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     expect(calls.every((c) => c.sql.startsWith('UPDATE "group_permissions"'))).toBe(true);
     expect(calls[0].params).toEqual(['POS_SHIFT', ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh']]);
-    expect(calls[1].params).toEqual(['COST_FORMULA', ['Kế toán']]);
+    expect(calls[1].params).toEqual(['POS_RETURN', ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh']]);
+    expect(calls[2].params).toEqual(['COST_FORMULA', ['Kế toán']]);
   });
 });

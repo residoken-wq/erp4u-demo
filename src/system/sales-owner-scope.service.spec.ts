@@ -56,6 +56,18 @@ describe('SalesOwnerScopeService', () => {
 
     expect(await service.predicate(undefined, 'customer')).toEqual({ sql: '1 = 0', parameters: {} });
     expect(await service.canView({ id: 0, groupId: 7 }, unassigned)).toBe(false);
+    expect(await service.canView({ id: actor.id }, own)).toBe(false);
     expect(hasAny).not.toHaveBeenCalled();
+  });
+
+  it('defaults the initial owner and requires both permissions to assign someone else', async () => {
+    getValue.mockResolvedValue('true');
+    expect(await service.initialOwner(actor, null)).toBe(actor.id);
+
+    hasAny.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await expect(service.initialOwner(actor, 23)).rejects.toMatchObject({ status: 403 });
+
+    hasAny.mockResolvedValue(true);
+    expect(await service.initialOwner(actor, 23)).toBe(23);
   });
 });

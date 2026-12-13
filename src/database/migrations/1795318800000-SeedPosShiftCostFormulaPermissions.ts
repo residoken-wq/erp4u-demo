@@ -25,6 +25,12 @@ const GRANTS: Array<{
     flags: ['can_view', 'can_create', 'can_update'],
   },
   {
+    // Trả hàng tại quầy cho đơn mình phụ trách (không gồm POS_RETURN_OTHER)
+    module: 'POS_RETURN',
+    groups: ['Thu ngân', 'Quản lý bán hàng', 'Kinh doanh'],
+    flags: ['can_view', 'can_create'],
+  },
+  {
     module: 'COST_FORMULA',
     groups: ['Quản trị', 'Kế toán'],
     flags: ['can_view', 'can_update'],

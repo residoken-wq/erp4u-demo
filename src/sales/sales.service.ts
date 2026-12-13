@@ -1,10 +1,11 @@
+import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
 import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull, FindManyOptions } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -40,6 +41,7 @@ import { ProjectsService } from '../projects/projects.service';
 import { Promotion } from './promotion.entity';
 import { HrService } from '../hr/hr.service';
 import { EasyInvoiceService } from './easyinvoice.service';
+import { EInvoiceValidationException } from './einvoice-lines.util';
 import { EmailService } from '../common/services/email.service';
 import { buildPortalQuoteUrl } from '../common/utils/url.util';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
@@ -151,6 +153,7 @@ export class SalesService {
         @Optional()
         @InjectRepository(PosShift)
         private readonly posShiftRepo?: Repository<PosShift>,
+        @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
 
@@ -210,13 +213,27 @@ export class SalesService {
         return `${codePrefix}${String(sequence).padStart(4, '0')}`;
     }
 
-    async createOrder(data: any) {
+    async createOrder(data: any, actor?: ScopeActor | null) {
+        if (actor !== undefined && this.ownerScope) {
+            await this.assertCustomerScope(actor, data.customer_id);
+            data = { ...data, assigned_to_id: await this.ownerScope.initialOwner(actor, data.assigned_to_id) };
+        }
         // Sinh mã + lưu đơn trong cùng transaction để khoá theo tiền tố mã có hiệu lực
         const saved = this.dataSource
             ? await this.dataSource.transaction((manager) => this.createOrderCore(data, manager))
             : await this.createOrderCore(data);
         await this.runPostCreateOrderEffects(saved, data);
         return saved;
+    }
+
+    private async assertCustomerScope(actor: ScopeActor | null | undefined, customerId: number) {
+        if (actor === undefined || !customerId || Number(customerId) === -1) return;
+        const scope = await this.ownerScope?.predicate(actor, 'customer');
+        if (!scope) return;
+        const visible = await this.customerRepo.createQueryBuilder('customer')
+            .where('customer.id = :id', { id: customerId })
+            .andWhere(scope.sql, scope.parameters).getExists();
+        if (!visible) throw new NotFoundException();
     }
 
     async createOrderFromPromotion(promotionId: number, orderData: any) {
@@ -1185,6 +1202,24 @@ export class SalesService {
         return this.summarizePaymentsWithReturns(orderCode, payments, returns);
     }
 
+    private async loadPaymentsByOrderCode(codes: string[]) {
+        const orderCodes = [...new Set(codes)];
+        const paymentsByCode = new Map<string, Transaction[]>();
+        for (let offset = 0; offset < orderCodes.length; offset += 1000) {
+            const codes = orderCodes.slice(offset, offset + 1000);
+            const batch = new Set(codes);
+            for (const payment of await findOrderPayments(this.transRepo, codes)) {
+                for (const code of receiptCodes(payment)) {
+                    if (!batch.has(code)) continue;
+                    const payments = paymentsByCode.get(code) ?? [];
+                    payments.push(payment);
+                    paymentsByCode.set(code, payments);
+                }
+            }
+        }
+        return paymentsByCode;
+    }
+
     private summarizePaymentsWithReturns(
         orderCode: string,
         payments: Transaction[],
@@ -1214,26 +1249,35 @@ export class SalesService {
     }
 
     // --- FIND ALL (FIX: Tính tổng tiền đã trả) ---
-    async findAll() {
-        const orders = await this.orderRepo.find({
+    private scopedCustomerFields(order: SalesOrder, scope: OwnerPredicate) {
+        if (order.customer === undefined) return {};
+        if (order.customer && !matchesOwner(scope, order.customer)) {
+            return { customer_id: undefined, customer: { name: order.customer.name } };
+        }
+        return { customer: toSafeSalesCustomerDto(order.customer) };
+    }
+
+    async getAllSamples(actor: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'customer');
+        if (!scope) return this.sampleRepo.find({ order: { created_at: 'DESC' } });
+        return this.sampleRepo.createQueryBuilder('sample')
+            .innerJoin('sample.customer', 'customer')
+            .andWhere(scope.sql, scope.parameters)
+            .orderBy('sample.created_at', 'DESC').getMany();
+    }
+
+    async findAll(actor?: ScopeActor | null) {
+        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'owner') : null;
+        const options: FindManyOptions<SalesOrder> = {
             order: { order_date: 'DESC' }, // Sắp xếp theo ngày tạo mới nhất
             relations: ['customer', 'assigned_to']
-        });
+        };
+        const orders = scope
+            ? await this.orderRepo.createQueryBuilder('owner').setFindOptions(options)
+                .andWhere(scope.sql, scope.parameters).getMany()
+            : await this.orderRepo.find(options);
 
-        const orderCodes = [...new Set(orders.map(order => order.order_code))];
-        const paymentsByCode = new Map<string, Transaction[]>();
-        for (let offset = 0; offset < orderCodes.length; offset += 1000) {
-            const codes = orderCodes.slice(offset, offset + 1000);
-            const batch = new Set(codes);
-            for (const payment of await findOrderPayments(this.transRepo, codes)) {
-                for (const code of receiptCodes(payment)) {
-                    if (!batch.has(code)) continue;
-                    const payments = paymentsByCode.get(code) ?? [];
-                    payments.push(payment);
-                    paymentsByCode.set(code, payments);
-                }
-            }
-        }
+        const paymentsByCode = await this.loadPaymentsByOrderCode(orders.map(order => order.order_code));
 
         let returnProgressMap = new Map<number, OrderReturnProgress>();
         const hasReturnService = Boolean(
@@ -1265,7 +1309,7 @@ export class SalesService {
 
             return {
                 ...order,
-                ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
+                ...this.scopedCustomerFields(order, scope ?? null),
                 customer_name: order.customer?.name || order.customer_name || null,
                 ...payInfo,
                 payment_status: paymentStatus(payInfo.paid_amount, netOrderAmount),
@@ -1325,7 +1369,8 @@ export class SalesService {
 
 
     // --- FIND ONE (FIX: Tính tổng tiền đã trả) ---
-    async findOne(idOrCode: string | number) {
+    async findOne(idOrCode: string | number, actor?: ScopeActor | null) {
+        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'order') : null;
         const query = this.orderRepo.createQueryBuilder('order')
             .leftJoinAndSelect('order.customer', 'customer')
             .leftJoinAndSelect('order.assigned_to', 'assigned_to')
@@ -1338,6 +1383,7 @@ export class SalesService {
             query.where('order.order_code = :code', { code: String(idOrCode) });
         }
 
+        if (scope) query.andWhere(scope.sql, scope.parameters);
         query.orderBy('items.position', 'ASC'); // SORT BY POSITION
 
         const order = await query.getOne();
@@ -1373,7 +1419,7 @@ export class SalesService {
 
         return {
             ...order,
-            ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
+            ...this.scopedCustomerFields(order, scope ?? null),
             customer_name: order.customer?.name || order.customer_name || null,
             paid_amount: info.paid_amount,
             payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
@@ -1396,10 +1442,11 @@ export class SalesService {
     }
 
     // --- UPDATE ---
-    async update(id: number, data: any) {
+    async update(id: number, data: any, actor?: ScopeActor | null) {
+        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'order') : null;
         if (data.status === SalesOrderStatus.CANCELLED) {
             const existing = await this.orderRepo.findOne({ where: { id } });
-            if (!existing) throw new NotFoundException('Order Not Found');
+            if (!existing || !matchesOwner(scope ?? null, existing)) throw new NotFoundException('Order Not Found');
             if (existing.status !== SalesOrderStatus.CANCELLED) {
                 return this.cancelOrder(id, data.cancel_reason ?? data.reason);
             }
@@ -1425,7 +1472,10 @@ export class SalesService {
                 if (!lockedOrder) throw new NotFoundException('Order Not Found');
             }
             const order = await orders.findOne({ where: { id }, relations: ['items', 'items.product'] });
-            if (!order) throw new NotFoundException('Order Not Found');
+            if (!order || !matchesOwner(scope ?? null, order)) throw new NotFoundException('Order Not Found');
+            if (data.customer_id && Number(data.customer_id) !== order.customer_id) {
+                await this.assertCustomerScope(actor, data.customer_id);
+            }
 
             if (data.items) {
                 const hasExportedDelivery = await this.findExportedDeliveryForOrder(order.id, manager);
@@ -1738,7 +1788,7 @@ export class SalesService {
             }
         }
         // Return fresh data with payment info
-        return this.findOne(saved.id);
+        return this.findOne(saved.id, actor);
     }
 
     async confirmOrder(id: number, actor: { id: number; username: string; full_name?: string }) {
@@ -1805,7 +1855,7 @@ export class SalesService {
         return this.versionRepo.find({ where: { order: { id: orderId } }, order: { version_number: 'DESC' } });
     }
 
-    async updateQuote(id: number, b: any) { return this.update(id, b); }
+    async updateQuote(id: number, b: any, actor?: ScopeActor | null) { return this.update(id, b, actor); }
     async getOrder(code: string) { return this.findOne(code); }
 
     // ... (Các hàm phụ khác giữ nguyên) ...
@@ -2324,7 +2374,8 @@ export class SalesService {
         await this.orderRepo.update(id, { portal_view_logs: logs });
     }
     async getDeliveryHistory(orderId: number) { return this.deliveryRepo.find({ where: { order_id: orderId }, relations: ['items'], order: { created_at: 'DESC' } }); }
-    async getPaymentHistory(orderCode: string) {
+    async getPaymentHistory(orderCode: string, actor?: ScopeActor | null) {
+        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'order') : null;
         const rows = await this.transRepo.find({
             where: [
                 { reference_code: orderCode },
@@ -2339,14 +2390,15 @@ export class SalesService {
             relations: ['cash_account'],
             order: { created_at: 'DESC' },
         });
-        return rows.map((row) => {
-            const allocatedAmount = getOrderAllocatedAmount(row, orderCode);
-            return {
-                ...row,
-                allocated_amount: allocatedAmount,
-                ...(row.cash_account ? { cash_account: toSafeCashAccountDto(row.cash_account) as any } : {}),
-            };
-        });
+        if (scope) {
+            const actorId = scope.parameters.salesOwnerScopeActorId;
+            return actorId ? this.financeService?.projectOrderTransactions(rows, orderCode, actorId) ?? [] : [];
+        }
+        return rows.map(row => ({
+            ...row,
+            allocated_amount: getOrderAllocatedAmount(row, orderCode),
+            ...(row.cash_account ? { cash_account: toSafeCashAccountDto(row.cash_account) as any } : {}),
+        }));
     }
 
     async getPaymentSummary(orderCode: string) {
@@ -3329,7 +3381,16 @@ export class SalesService {
     async getAnalyticsDashboard(filters: {
         startDate?: string; endDate?: string;
         assignedToId?: number; productType?: string;
-    }) {
+    }, actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'o');
+        const ownerId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !ownerId) throw new ForbiddenException();
+        const requestedOwner = filters.assignedToId;
+        const assignedToId = ownerId && requestedOwner && ownerId !== requestedOwner
+            ? -1 : ownerId ?? requestedOwner;
+        const ownerScopeEnabled = Boolean(scope || await this.ownerScope?.isEnabled());
+        const scopedFilter = ownerScopeEnabled ? assignedToId : undefined;
+        const canViewFinance = await this.ownerScope?.canViewFinancialAnalytics(actor) ?? true;
         const todayStr = todayVN();
         const startBizDate = filters.startDate ? toBusinessDate(filters.startDate) : `${todayStr.slice(0, 7)}-01`;
         const endBizDate = filters.endDate ? toBusinessDate(filters.endDate) : todayStr;
@@ -3342,45 +3403,47 @@ export class SalesService {
         const prevEnd = new Date(start.getTime() - 1);
 
         // === 1. KPI CARDS ===
-        const kpi = await this.calculateKPIs(start, end, prevStart, prevEnd, filters.assignedToId);
+        const kpi = await this.calculateKPIs(start, end, prevStart, prevEnd, assignedToId);
 
         // === 2. FUNNEL DATA (Lead Source) ===
-        const funnelData = await this.calculateFunnelData(start, end, filters.assignedToId);
+        const funnelData = await this.calculateFunnelData(start, end, assignedToId);
 
         // === 3. VELOCITY DATA ===
-        const velocityData = await this.calculateVelocityData(filters.assignedToId);
+        const velocityData = await this.calculateVelocityData(assignedToId);
 
         // === 4. SCORECARD DATA ===
-        const scorecardData = await this.calculateScorecardData(start, end);
+        const scorecardData = await this.calculateScorecardData(start, end, scopedFilter);
 
         // === 5. FORECAST DATA ===
-        const forecastData = await this.calculateForecastData();
+        const forecastData = await this.calculateForecastData(scopedFilter);
 
         // === 6. TOP PRODUCTS ===
-        const topProducts = await this.calculateTopProductsData(start, end, filters.assignedToId);
+        const topProducts = await this.calculateTopProductsData(start, end, assignedToId);
 
         // === 7. LOST DEAL ANALYSIS (grouped by lead_source) ===
-        const lostReasons = await this.calculateLostReasonData(start, end);
+        const lostReasons = await this.calculateLostReasonData(start, end, scopedFilter);
 
         // === 8. ACCOUNTS RECEIVABLE AGING ===
-        const accountsReceivable = await this.calculateAccountsReceivableData();
+        const accountsReceivable = canViewFinance
+            ? await this.calculateAccountsReceivableData(scopedFilter, ownerScopeEnabled)
+            : undefined;
 
         // === 9. MONTHLY TREND (12 months) ===
-        const monthlyTrend = await this.calculateMonthlyTrendData();
+        const monthlyTrend = await this.calculateMonthlyTrendData(scopedFilter);
 
         // === 10. TOP CUSTOMERS ===
-        const topCustomers = await this.calculateTopCustomersData(start, end, filters.assignedToId);
+        const topCustomers = await this.calculateTopCustomersData(start, end, assignedToId, ownerId);
 
         // === 11. HIGH-VALUE LEADS TO WIN ===
-        const highValueLeads = await this.calculateHighValueLeadsData(filters.assignedToId);
+        const highValueLeads = await this.calculateHighValueLeadsData(assignedToId);
 
         // === 12. TOP CATEGORIES ===
-        const topCategories = await this.calculateTopCategoriesData(start, end, filters.assignedToId);
+        const topCategories = await this.calculateTopCategoriesData(start, end, assignedToId);
 
         // === 13. REGION STATS (District & Province) ===
-        const regionData = await this.calculateRegionData(start, end, filters.assignedToId);
+        const regionData = await this.calculateRegionData(start, end, assignedToId);
 
-        return { kpi, funnelData, velocityData, scorecardData, forecastData, topProducts, lostReasons, accountsReceivable, monthlyTrend, topCustomers, highValueLeads, topCategories, regionData };
+        return { kpi, funnelData, velocityData, scorecardData, forecastData, topProducts, lostReasons, ...(canViewFinance ? { accountsReceivable } : {}), monthlyTrend, topCustomers, highValueLeads, topCategories, regionData };
     }
 
     private async calculateKPIs(
@@ -3641,45 +3704,48 @@ export class SalesService {
         }).sort((a, b) => b.daysSinceLastAction - a.daysSinceLastAction);
     }
 
-    private async calculateScorecardData(start: Date, end: Date) {
+    private async calculateScorecardData(start: Date, end: Date, assignedToId?: number) {
         // Get all sales users
-        const users = await this.userRepo.find();
+        const users = await this.userRepo.find(assignedToId ? { where: { id: assignedToId } } : undefined);
         const salesUsers = [];
 
         // Pre-fetch all targets for the first month of the range
         const year = start.getFullYear();
         const month = start.getMonth() + 1;
-        const targets = await this.targetRepo.find({ where: { year, month }, order: { id: 'ASC' } });
+        const targets = await this.targetRepo.find({ where: { year, month, ...(assignedToId ? { user_id: assignedToId } : {}) }, order: { id: 'ASC' } });
         const targetMap = new Map(targets.map(t => [t.user_id, t]));
 
         // Aggregate actual revenue by user
-        const revResult = await this.orderRepo.createQueryBuilder('o')
+        const revResultQuery = this.orderRepo.createQueryBuilder('o')
             .select('o.assigned_to_id', 'uid')
             .addSelect('COALESCE(SUM(o.total_amount), 0)', 'total')
             .where('o.status NOT IN (:...s)', { s: ['QUOTATION', 'CANCELLED'] })
             .andWhere('o.order_date BETWEEN :start AND :end', { start, end })
             .andWhere('o.assigned_to_id IS NOT NULL')
-            .groupBy('o.assigned_to_id')
-            .getRawMany();
+            .groupBy('o.assigned_to_id');
+        if (assignedToId) revResultQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
+        const revResult = await revResultQuery.getRawMany();
         const revMap = new Map(revResult.map(r => [r.uid, Number(r.total)]));
 
         // Aggregate new leads by user
-        const newLeadsResult = await this.customerRepo.createQueryBuilder('c')
+        const newLeadsResultQuery = this.customerRepo.createQueryBuilder('c')
             .select('c.assigned_to_id', 'uid')
             .addSelect('COUNT(*)', 'count')
             .where('c.type = :type', { type: 'LEAD' })
             .andWhere('c.created_at BETWEEN :start AND :end', { start, end })
             .andWhere('c.assigned_to_id IS NOT NULL')
-            .groupBy('c.assigned_to_id')
-            .getRawMany();
+            .groupBy('c.assigned_to_id');
+        if (assignedToId) newLeadsResultQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
+        const newLeadsResult = await newLeadsResultQuery.getRawMany();
         const newLeadsMap = new Map(newLeadsResult.map(r => [r.uid, Number(r.count)]));
 
         // Aggregate average days to close by user
-        const closedOrders = await this.orderRepo.createQueryBuilder('o')
+        const closedOrdersQuery = this.orderRepo.createQueryBuilder('o')
             .where('o.status = :s', { s: 'COMPLETED' })
             .andWhere('o.order_date BETWEEN :start AND :end', { start, end })
-            .andWhere('o.assigned_to_id IS NOT NULL')
-            .getMany();
+            .andWhere('o.assigned_to_id IS NOT NULL');
+        if (assignedToId) closedOrdersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
+        const closedOrders = await closedOrdersQuery.getMany();
         const closedDaysMap = new Map<number, { totalDays: number, count: number }>();
         for (const o of closedOrders) {
             if (!o.assigned_to_id) continue;
@@ -3693,7 +3759,7 @@ export class SalesService {
         }
 
         // Aggregate activities by user
-        const allLeads = await this.customerRepo.find({ where: { type: 'LEAD' as any } });
+        const allLeads = await this.customerRepo.find({ where: { type: 'LEAD' as any, ...(assignedToId ? { assigned_to_id: assignedToId } : {}) } });
         const activitiesMap = new Map<number, number>();
         for (const lead of allLeads) {
             if (!lead.assigned_to_id) continue;
@@ -3739,7 +3805,7 @@ export class SalesService {
         return salesUsers;
     }
 
-    private async calculateForecastData() {
+    private async calculateForecastData(assignedToId?: number) {
         const now = new Date();
         const months = [];
 
@@ -3748,11 +3814,12 @@ export class SalesService {
             const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
             const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
 
-            const result = await this.orderRepo.createQueryBuilder('o')
+            const resultQuery = this.orderRepo.createQueryBuilder('o')
                 .select('COALESCE(SUM(o.total_amount), 0)', 'total')
                 .where('o.status NOT IN (:...s)', { s: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.order_date BETWEEN :start AND :end', { start: monthStart, end: monthEnd })
-                .getRawOne();
+                .andWhere('o.order_date BETWEEN :start AND :end', { start: monthStart, end: monthEnd });
+            if (assignedToId) resultQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
+            const result = await resultQuery.getRawOne();
 
             months.push({
                 month: `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}`,
@@ -3764,15 +3831,16 @@ export class SalesService {
 
         // Current month (partial actual + forecast)
         const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const currentResult = await this.orderRepo.createQueryBuilder('o')
+        const currentResultQuery = this.orderRepo.createQueryBuilder('o')
             .select('COALESCE(SUM(o.total_amount), 0)', 'total')
             .where('o.status NOT IN (:...s)', { s: ['QUOTATION', 'CANCELLED'] })
-            .andWhere('o.order_date BETWEEN :start AND :end', { start: currentMonthStart, end: now })
-            .getRawOne();
+            .andWhere('o.order_date BETWEEN :start AND :end', { start: currentMonthStart, end: now });
+        if (assignedToId) currentResultQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
+        const currentResult = await currentResultQuery.getRawOne();
 
         // Forecast from open deals
         const openLeads = await this.customerRepo.find({
-            where: { type: 'LEAD' as any },
+            where: { type: 'LEAD' as any, ...(assignedToId ? { assigned_to_id: assignedToId } : {}) },
         });
         const currentForecast = openLeads.reduce((sum, lead) => {
             if (lead.lead_status === 'WON' || lead.lead_status === 'LOST') return sum;
@@ -3904,19 +3972,20 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: LOST DEAL ANALYSIS =====================
-    private async calculateLostReasonData(start: Date, end: Date) {
+    private async calculateLostReasonData(start: Date, end: Date, assignedToId?: number) {
         try {
             const sources = ['OUTBOUND', 'REFERRAL', 'FACEBOOK', 'WEBSITE', 'RETURNING_CUSTOMER', 'OTHER'];
             
-            const stats = await this.customerRepo.createQueryBuilder('c')
+            const statsQuery = this.customerRepo.createQueryBuilder('c')
                 .select('c.lead_source', 'source')
                 .addSelect(`SUM(CASE WHEN c.lead_status = 'LOST' THEN 1 ELSE 0 END)`, 'lostCount')
                 .addSelect(`SUM(CASE WHEN c.lead_status = 'LOST' THEN COALESCE(c.potential_value, 0) ELSE 0 END)`, 'lostValue')
                 .addSelect('COUNT(*)', 'totalCount')
                 .where('c.type = :type', { type: 'LEAD' })
                 .andWhere('c.updated_at BETWEEN :start AND :end', { start, end })
-                .groupBy('c.lead_source')
-                .getRawMany();
+                .groupBy('c.lead_source');
+            if (assignedToId) statsQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
+            const stats = await statsQuery.getRawMany();
 
             const result = [];
             for (const source of sources) {
@@ -3946,14 +4015,15 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: ACCOUNTS RECEIVABLE AGING =====================
-    private async calculateAccountsReceivableData() {
+    private async calculateAccountsReceivableData(assignedToId?: number, includeReturns = false) {
         try {
-            const orders = await this.orderRepo.createQueryBuilder('o')
+            const ordersQuery = this.orderRepo.createQueryBuilder('o')
                 .leftJoinAndSelect('o.customer', 'c')
                 .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.payment_status != :paid', { paid: 'PAID' })
-                .orderBy('o.order_date', 'ASC')
-                .getMany();
+                .orderBy('o.order_date', 'ASC');
+            if (!includeReturns) ordersQuery.andWhere('o.payment_status != :paid', { paid: 'PAID' });
+            if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
+            const orders = await ordersQuery.getMany();
 
             if (orders.length === 0) {
                 return {
@@ -3963,14 +4033,22 @@ export class SalesService {
             }
 
             const orderCodes = orders.map(o => o.order_code);
-            const summaryMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+            const paymentsByCode = includeReturns ? await this.loadPaymentsByOrderCode(orderCodes) : undefined;
+            const summaryMap = includeReturns ? undefined : await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
 
+            const returnsByOrder = includeReturns
+                ? await this.salesReturnService?.getOrderReturnFinancialSummaryMap(orders.map(order => order.id))
+                : undefined;
             const now = new Date();
             const arData = [];
 
             for (const order of orders) {
-                const paidAmount = summaryMap.get(order.order_code)?.paid_amount || 0;
-                const remaining = Number(order.total_amount) - paidAmount;
+                const payment = paymentsByCode && this.summarizePaymentsWithReturns(
+                    order.order_code, paymentsByCode.get(order.order_code) ?? [], returnsByOrder?.get(order.id),
+                );
+                const paidAmount = payment?.paid_amount ?? summaryMap?.get(order.order_code)?.paid_amount ?? 0;
+                const netAmount = Math.max(0, Number(order.total_amount) - (payment?.returned_amount ?? 0));
+                const remaining = netAmount - paidAmount;
                 if (remaining <= 0) continue;
 
                 const orderDate = new Date(order.order_date);
@@ -3990,7 +4068,7 @@ export class SalesService {
                     daysPast,
                     agingBucket,
                     orderDate: orderDate.toISOString(),
-                    paymentStatus: order.payment_status,
+                    paymentStatus: includeReturns ? paymentStatus(paidAmount, netAmount) : order.payment_status,
                 });
             }
 
@@ -4014,20 +4092,21 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: MONTHLY TREND 12 MONTHS =====================
-    private async calculateMonthlyTrendData() {
+    private async calculateMonthlyTrendData(assignedToId?: number) {
         try {
             const now = new Date();
             const startDate = new Date(now.getFullYear(), now.getMonth() - 11, 1);
             const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
-            const orders = await this.orderRepo.createQueryBuilder('o')
+            const ordersQuery = this.orderRepo.createQueryBuilder('o')
                 .select('o.order_date', 'date')
                 .addSelect('o.status', 'status')
                 .addSelect('o.total_amount', 'amount')
-                .where('o.order_date BETWEEN :start AND :end', { start: startDate, end: endDate })
-                .getRawMany();
+                .where('o.order_date BETWEEN :start AND :end', { start: startDate, end: endDate });
+            if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
+            const orders = await ordersQuery.getRawMany();
 
-            const trans = await this.transRepo.createQueryBuilder('t')
+            const trans = assignedToId ? [] : await this.transRepo.createQueryBuilder('t')
                 .select('t.date', 'date')
                 .addSelect('t.amount', 'amount')
                 .where('t.type = :txType', { txType: 'INCOME' })
@@ -4057,7 +4136,9 @@ export class SalesService {
                 const orderCount = monthOrders
                     .filter(o => !['QUOTATION', 'CANCELLED'].includes(o.status)).length;
 
-                const paidRevenue = trans.filter(t => {
+                const paidRevenue = assignedToId
+                    ? await this.sumOrderPaidRevenueInRange(monthStart, monthEnd, assignedToId)
+                    : trans.filter(t => {
                     const d = new Date(t.date);
                     return d >= monthStart && d <= monthEnd;
                 }).reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -4079,12 +4160,13 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: TOP CUSTOMERS =====================
-    private async calculateTopCustomersData(start: Date, end: Date, assignedToId?: number) {
+    private async calculateTopCustomersData(start: Date, end: Date, assignedToId?: number, ownerId?: number) {
         try {
+            const phone = ownerId ? 'CASE WHEN c.assigned_to_id = :customerOwnerId THEN c.phone END' : 'c.phone';
             const query = this.orderRepo.createQueryBuilder('o')
                 .select('o.customer_id', 'customerId')
                 .addSelect('c.name', 'customerName')
-                .addSelect('c.phone', 'phone')
+                .addSelect(phone, 'phone')
                 .addSelect('SUM(o.total_amount)', 'totalRevenue')
                 .addSelect('COUNT(o.id)', 'orderCount')
                 .innerJoin('o.customer', 'c')
@@ -4095,10 +4177,11 @@ export class SalesService {
                 query.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             }
 
+            if (ownerId) query.setParameter('customerOwnerId', ownerId);
             const results = await query
                 .groupBy('o.customer_id')
                 .addGroupBy('c.name')
-                .addGroupBy('c.phone')
+                .addGroupBy(phone)
                 .orderBy('"totalRevenue"', 'DESC')
                 .limit(10)
                 .getRawMany();
@@ -4107,7 +4190,7 @@ export class SalesService {
 
             const customerIds = results.map(r => r.customerId);
             const customerOrders = await this.orderRepo.find({
-                where: { customer_id: In(customerIds) },
+                where: { customer_id: In(customerIds), ...(assignedToId ? { assigned_to_id: assignedToId } : {}) },
                 select: ['order_code', 'customer_id', 'status'],
             });
             const relevantOrders = customerOrders.filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED);
@@ -4475,23 +4558,55 @@ export class SalesService {
                 newIkey = `${baseCode}-${maxSuffix + 1}`;
             }
 
-            const rawItems = (dto?.items && dto.items.length > 0) ? dto.items : order.items;
-            const itemsToInvoice = (rawItems || []).map((item: any) => {
-                const matchedOrderItem = order.items?.find(oi =>
-                    (item.id && oi.id === item.id) ||
-                    (item.sku && (oi.sku === item.sku || oi.product?.sku === item.sku))
-                );
-                const unit = (item.unit && String(item.unit).trim()) || matchedOrderItem?.product?.unit || item.product?.unit || 'Cái';
+            // Dòng hoá đơn luôn lấy từ dòng đơn đã lưu (giá, thuế suất, tên hàng). Từ client chỉ nhận
+            // dòng nào (id hoặc sku), số lượng và đơn vị tính; mọi trường tiền/thuế/chiết khấu client gửi bị bỏ qua.
+            const orderItems = order.items || [];
+            const requested = (dto?.items && dto.items.length > 0)
+                ? dto.items
+                : orderItems.map(oi => ({ id: oi.id, sku: oi.sku, quantity: oi.quantity }));
+            const invoicedQtyByLine = new Map<SalesOrderItem, number>();
+            const itemsToInvoice = requested.map((item: any) => {
+                const matchedOrderItem = orderItems.find(oi => item?.id !== undefined && item?.id !== null && String(oi.id) === String(item.id))
+                    || orderItems.find(oi => item?.sku && (oi.sku === item.sku || oi.product?.sku === item.sku));
+                if (!matchedOrderItem) {
+                    throw new EInvoiceValidationException(`Dòng hàng "${item?.sku ?? item?.id ?? ''}" không thuộc đơn ${order.order_code}`);
+                }
+                const quantity = Number(item?.quantity);
+                if (!Number.isFinite(quantity) || quantity <= 0) {
+                    throw new EInvoiceValidationException(`Số lượng xuất hoá đơn của ${matchedOrderItem.sku} phải lớn hơn 0`);
+                }
+                const orderQty = Number(matchedOrderItem.quantity) || 0;
+                const totalQty = (invoicedQtyByLine.get(matchedOrderItem) || 0) + quantity;
+                if (totalQty > orderQty + 1e-9) {
+                    throw new EInvoiceValidationException(`Số lượng xuất hoá đơn của ${matchedOrderItem.sku} (${totalQty}) vượt số lượng trên đơn (${orderQty})`);
+                }
+                invoicedQtyByLine.set(matchedOrderItem, totalQty);
+                const unit = (item?.unit && String(item.unit).trim()) || matchedOrderItem.product?.unit || 'Cái';
                 return {
-                    ...item,
+                    sku: matchedOrderItem.sku,
+                    vat_content: matchedOrderItem.vat_content,
+                    quantity,
+                    unit_price: Number(matchedOrderItem.unit_price) || 0,
                     unit,
-                    product: item.product || matchedOrderItem?.product,
+                    product: matchedOrderItem.product,
                 };
             });
+
+            // Xuất cả đơn khi chưa có hoá đơn còn hiệu lực (khác "đã huỷ") và các dòng chọn phủ đủ mọi dòng đơn
+            // với đúng số lượng trên đơn: hoá đơn gồm chiết khấu tổng đơn và phí vận chuyển để khớp tổng đơn.
+            // Hoá đơn từng phần (chọn bớt dòng/SL, hoặc đơn đã có hoá đơn) giữ cách cũ: chỉ có dòng hàng,
+            // không có chiết khấu tổng đơn và phí vận chuyển.
+            const cancelledInvoiceStatus = 5; // EasyInvoice
+            const hasLiveInvoice = existingInvoices.some(inv => Number(inv.invoiceStatus ?? 0) !== cancelledInvoiceStatus);
+            const coversWholeOrder = orderItems.length > 0 && orderItems.every(oi =>
+                Math.abs((invoicedQtyByLine.get(oi) || 0) - (Number(oi.quantity) || 0)) < 1e-9);
+            const includeOrderAdjustments = !hasLiveInvoice && coversWholeOrder;
             this.logger.log(`[EasyInvoice] Issuing draft for SO #${order.order_code}, ikey: ${newIkey}, items: ${itemsToInvoice?.length || 0}`);
 
             // Tạo hóa đơn nháp (Draft) trên EasyInvoice
-            const draftResult = await this.easyInvoiceService.createDraftInvoice(order, itemsToInvoice, newIkey);
+            const draftResult = await this.easyInvoiceService.createDraftInvoice(order, itemsToInvoice, newIkey, {
+                includeOrderAdjustments,
+            });
             
             this.logger.log(`[EasyInvoice] Draft result: ${JSON.stringify(draftResult)}`);
 
@@ -4528,6 +4643,7 @@ export class SalesService {
                 newInvoice: newInvoiceRecord 
             };
         } catch (error: any) {
+            if (error instanceof EInvoiceValidationException) throw error;
             this.logger.error(`[EasyInvoice] issueVatInvoice error for orderId=${orderId}: ${error.message}`, error.stack);
             return { success: false, message: error.message || 'Lỗi không xác định khi tạo hóa đơn nháp' };
         }

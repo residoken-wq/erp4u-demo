@@ -127,7 +127,7 @@ export default function PfoQcPanel({ pfo }: {
                     getValueProps={(url?: string) => ({ value: url ? [url] : [] })}
                     normalize={(urls: string[]) => urls[0]}
                 >
-                    <AttachmentUpload title="Đính kèm QC" maxFiles={1} allowDelete={false} allowUpload={!saving} onUploadingChange={setUploading} />
+                    <AttachmentUpload module="PRODUCTION" title="Đính kèm QC" maxFiles={1} allowDelete={false} allowUpload={!saving} onUploadingChange={setUploading} />
                 </Form.Item>
                 {attachment && <Button onClick={() => form.setFieldValue('attachment_url', undefined)}>Bỏ đính kèm</Button>}
                 <Button type="primary" htmlType="submit" loading={saving} disabled={uploading || !stage || stageOptions.some(option => option.value === stage && option.disabled)}>Lưu kết quả QC</Button>
@@ -142,7 +142,7 @@ export default function PfoQcPanel({ pfo }: {
                         {record.qc_stage === 'IN_PROCESS' && <span>Công đoạn {record.milestone_name || 'chưa ghi nhận'}</span>}
                         {Array.isArray(record.defects) && record.defects.length > 0 && <span>Lỗi: {record.defects.map(defect => defect?.defect_code).filter(Boolean).join(', ')}</span>}
                         {record.inspector_note && <span>{record.inspector_note}</span>}
-                        {record.attachment_url && <AttachmentUpload value={[record.attachment_url]} allowUpload={false} allowDelete={false} />}
+                        {record.attachment_url && <AttachmentUpload module="PRODUCTION" value={[record.attachment_url]} allowUpload={false} allowDelete={false} />}
                     </Space>
                 </List.Item>
             } />)}

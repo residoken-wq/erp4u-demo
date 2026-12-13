@@ -65,6 +65,11 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
     expect(pos?.can_update).toBe(true);
     expect(pos?.can_delete).toBe(false);
 
+    // Trả hàng tại quầy cho đơn mình phụ trách; không có POS_RETURN_OTHER
+    const ret = group.permissions.find((p) => p.module_code === 'POS_RETURN');
+    expect(ret?.can_create).toBe(true);
+    expect(group.permissions.some((p) => p.module_code === 'POS_RETURN_OTHER')).toBe(false);
+
     // No inventory or finance or hr
     expect(group.permissions.some((p) => p.module_code === 'INVENTORY')).toBe(false);
     expect(group.permissions.some((p) => p.module_code === 'FINANCE')).toBe(false);

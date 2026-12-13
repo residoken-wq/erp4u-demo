@@ -127,7 +127,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [isFreeship, setIsFreeship] = useState<number>(1); // 1: Shop trả cước, 0: Khách trả
     const [packageWeight, setPackageWeight] = useState<number>(500); // grams
     // Packing Specs & Dimensions state
-    const { canView: canViewShippingConfig, canCreate: canSaveShippingConfig } = usePermission('SYSTEM');
+    const { canView: canViewShippingConfig, canUpdate: canSaveShippingConfig } = usePermission('SYSTEM');
     const canManageCarrier = usePermission(shippingModules, 'create');
     const canCancelCarrier = usePermission(shippingModules, 'update');
     const canCreateSales = usePermission('SALES', 'create');
@@ -269,7 +269,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleTestGhtkConnection = async () => {
-        if (!canUseShippingConfig) return;
+        if (!canUseShippingConfig || !canSaveShippingConfig) return;
         try {
             setGhtkTestLoading(true);
             setGhtkTestResult(null);
@@ -2552,7 +2552,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         return (
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                 <div style={{ flex: 1 }}>
-                                    {r.attachments?.length > 0 ? <AttachmentUpload value={r.attachments} maxFiles={0} /> : <span style={{ color: '#999', fontSize: 12 }}>Chưa có</span>}
+                                    {r.attachments?.length > 0 ? <AttachmentUpload module="SALES" value={r.attachments} maxFiles={0} /> : <span style={{ color: '#999', fontSize: 12 }}>Chưa có</span>}
                                 </div>
                                 {canUpdateSales && (
                                     <Tooltip title={editBlockReason || 'Tải lên chứng từ (phiếu đã ký...)'}>
@@ -3684,7 +3684,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 <Input.TextArea rows={2} placeholder="Ghi chú giao hàng..." value={shipNote} onChange={e => setShipNote(e.target.value)} style={{ marginBottom: 10 }} />
 
                 <div style={{ marginBottom: 10 }}>
-                    <AttachmentUpload value={attachments} onChange={setAttachments} />
+                    <AttachmentUpload module="SALES" value={attachments} onChange={setAttachments} />
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 15, marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
@@ -3867,7 +3867,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             {/* Quick Upload Modal */}
             <Modal title="Cập nhật chứng từ giao hàng" open={uploadModalOpen && canUpdateSales} onCancel={() => setUploadModalOpen(false)} onOk={handleUploadSave} width={500}>
                 <div style={{ marginBottom: 15 }}>Tải lên hình ảnh chứng thực giao hàng (Phiếu xuất kho có ký nhận, hình ảnh hàng hóa tại công trình...)</div>
-                <AttachmentUpload value={uploadAttachments} onChange={setUploadAttachments} />
+                <AttachmentUpload module="SALES" value={uploadAttachments} onChange={setUploadAttachments} />
             </Modal>
 
             {/* GHTK Tracking Modal */}
@@ -3947,6 +3947,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         key="test" 
                         icon={<ThunderboltOutlined />} 
                         loading={ghtkTestLoading} 
+                        disabled={!canSaveShippingConfig}
                         onClick={handleTestGhtkConnection}
                     >
                         Kiểm tra kết nối
@@ -3954,7 +3955,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <Button 
                         key="save" 
                         disabled={!canSaveShippingConfig}
-                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:create để lưu cấu hình." : undefined}
+                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:update để lưu cấu hình." : undefined}
                         type="primary" 
                         style={{ background: '#008444', borderColor: '#008444' }} 
                         loading={ghtkSaveLoading} 
