@@ -758,16 +758,16 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
         steps: [
             {
                 title: '1. Chốt ngày chuyển đổi và đối chiếu số dư',
-                description: 'Thống nhất ngày chuyển đổi (ngày chốt số dư trên hệ thống cũ) và đối chiếu số còn phải thu của từng khách bằng biên bản xác nhận công nợ. Ngày chuyển đổi không được ở tương lai và không thuộc kỳ kế toán đã khóa.',
+                description: 'Thống nhất ngày chuyển đổi (ngày chốt số dư trên hệ thống cũ) và đối chiếu số còn phải thu của từng khách bằng biên bản xác nhận công nợ. Ngày chuyển đổi dùng chung cho toàn hệ thống: vào “Cài đặt hệ thống” → thẻ “Ngày Chuyển Đổi Số Dư Đầu Kỳ” để chọn ngày (không ở tương lai, không thuộc kỳ kế toán đã khóa) rồi “Khoá ngày chuyển đổi”; đã khoá thì không đổi được. Chưa thiết lập ngày thì chưa nhập được công nợ đầu kỳ.',
             },
             {
                 title: '2. Nhập tay từng khách',
-                description: 'Vào “Tài chính (Thu/Chi)” → tab “Công nợ đầu kỳ KH” → “Nhập công nợ đầu kỳ”. Chọn khách hàng, nhập “Số dư phải thu đầu kỳ” (số dương, tối đa 2 chữ số thập phân), “Ngày chuyển đổi”, “Chứng từ đối chiếu” rồi “Lưu”. Hệ thống tạo mã khoản đầu kỳ dạng DKKH-<mã số khách>.',
+                description: 'Vào “Tài chính (Thu/Chi)” → tab “Công nợ đầu kỳ KH” → “Nhập công nợ đầu kỳ”. Chọn khách hàng, nhập “Số dư phải thu đầu kỳ” (tối đa 2 chữ số thập phân; số âm nếu khách đã trả trước ở hệ thống cũ, hệ thống ghi thành Credit đầu kỳ của khách, cùng chứng từ không ghi hai lần), “Chứng từ đối chiếu” rồi “Lưu”. Ngày chuyển đổi lấy theo Cài đặt hệ thống. Nếu khách còn đơn bán chưa thu lập đến ngày chuyển đổi, hệ thống hiện danh sách các đơn đó và yêu cầu xác nhận số đầu kỳ không bao gồm chúng; người xác nhận và thời điểm được lưu lại. Hệ thống tạo mã khoản đầu kỳ dạng DKKH-<mã số khách>.',
                 tip: 'Mỗi khách chỉ có một khoản đầu kỳ. Nhập lại cùng khách là sửa số cũ, không cộng dồn; bấm “Lưu” hai lần cũng chỉ ghi một lần.',
             },
             {
                 title: '3. Nhập hàng loạt từ Excel',
-                description: 'Trong tab “Công nợ đầu kỳ KH” chọn “Nhập từ Excel” (hoặc thẻ “8. Công Nợ Đầu Kỳ KH” ở Trung tâm nhập liệu Excel). Tải file mẫu, điền các cột CustomerCode (mã khách đã có), Amount, AsOfDate (dd/mm/yyyy), Document, Note rồi tải lên. Dòng lỗi (mã khách không tồn tại, mã khách lặp trong file, số tiền hoặc ngày không hợp lệ) được báo theo số dòng; các dòng hợp lệ vẫn được ghi.',
+                description: 'Trong tab “Công nợ đầu kỳ KH” chọn “Nhập từ Excel” (hoặc thẻ “8. Công Nợ Đầu Kỳ KH” ở Trung tâm nhập liệu Excel). Tải file mẫu, điền các cột CustomerCode (mã khách đã có), Amount (số âm = khách trả trước), AsOfDate (tuỳ chọn, nếu điền phải trùng ngày chuyển đổi trong Cài đặt), Document, Note, ConfirmNoOverlap (điền YES để xác nhận số đầu kỳ không gồm các đơn bán chưa thu đã có trong hệ thống) rồi tải lên. Dòng lỗi (mã khách không tồn tại, mã khách lặp trong file, số tiền hoặc ngày không hợp lệ) được báo theo số dòng; các dòng hợp lệ vẫn được ghi.',
                 warning: 'Nếu một mã khách xuất hiện nhiều lần trong cùng file, chỉ dòng đầu được ghi, các dòng sau báo lỗi để tránh ghi đè âm thầm.',
             },
             {

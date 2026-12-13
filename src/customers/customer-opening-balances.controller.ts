@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/permissions.decorator';
@@ -11,6 +11,27 @@ import { CustomerOpeningBalancesService } from './customer-opening-balances.serv
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class CustomerOpeningBalancesController {
   constructor(private readonly s: CustomerOpeningBalancesService) {}
+
+  @Perm('FINANCE', 'view')
+  @RequirePermission('FINANCE', 'can_view')
+  @Get('conversion-date')
+  conversionDate() {
+    return this.s.getConversionSetting();
+  }
+
+  @Perm('SYSTEM', 'update')
+  @RequirePermission('SYSTEM', 'can_update')
+  @Put('conversion-date')
+  setConversionDate(@Body() body: any) {
+    return this.s.setConversionDate(body?.date);
+  }
+
+  @Perm('SYSTEM', 'update')
+  @RequirePermission('SYSTEM', 'can_update')
+  @Post('conversion-date/lock')
+  lockConversionDate(@Req() req: any) {
+    return this.s.lockConversionDate(req?.user?.username || null);
+  }
 
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
@@ -31,7 +52,10 @@ export class CustomerOpeningBalancesController {
     }
     return this.s.upsert(
       customerId,
-      { amount: body?.amount, as_of_date: body?.as_of_date, document: body?.document, note: body?.note },
+      {
+        amount: body?.amount, as_of_date: body?.as_of_date, document: body?.document, note: body?.note,
+        confirm_no_overlap: body?.confirm_no_overlap,
+      },
       { actor: req?.user?.username || null, groupId: req?.user?.groupId ?? null, requestKey, operation },
     );
   }

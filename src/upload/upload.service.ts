@@ -1079,9 +1079,15 @@ export class UploadService {
     if (typeof value === 'number') return value;
     if (typeof value !== 'string') return NaN;
     const text = value.trim();
-    // Dấu chấm tách nhóm nghìn, dấu phẩy tách phần thập phân.
-    if (!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) return NaN;
+    // Dấu chấm tách nhóm nghìn, dấu phẩy tách phần thập phân; dấu trừ = khách trả trước.
+    if (!/^-?(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(text)) return NaN;
     return Number(text.replace(/\./g, '').replace(',', '.'));
+  }
+
+  /** Ô ngày để trống -> null (dùng ngày chuyển đổi chung); ô không đọc được giữ nguyên để báo lỗi dòng. */
+  private parseOptionalOpeningDate(value: unknown, date1904: boolean): string | null {
+    if (value == null || String(value).trim() === '') return null;
+    return this.parseDateOnly(value, date1904) || String(value).trim();
   }
 
   // --- IMPORT CÔNG NỢ ĐẦU KỲ KHÁCH HÀNG ---
@@ -1090,7 +1096,10 @@ export class UploadService {
       throw new BadRequestException('Chức năng công nợ đầu kỳ chưa sẵn sàng');
     }
     const data = await this.readExcelSheet(buffer, true);
-    const rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any; operation?: string }> = [];
+    const rows: Array<{
+      row: number; customer_code: string; amount: any; as_of_date?: any; document?: any; note?: any;
+      operation?: string; confirm_no_overlap?: any;
+    }> = [];
     for (const { row: rowNumber, values } of data.rows) {
       const row = this.normalizeRow(values);
       const code = String(row['customercode'] || row['code'] || row['makh'] || row['makhachhang'] || '').trim();
@@ -1099,10 +1108,11 @@ export class UploadService {
         row: rowNumber,
         customer_code: code,
         amount: this.parseOpeningBalanceAmount(amountRaw),
-        as_of_date: this.parseDateOnly(row['asofdate'] ?? row['ngaychuyendoi'] ?? row['ngay'], data.date1904),
+        as_of_date: this.parseOptionalOpeningDate(row['asofdate'] ?? row['ngaychuyendoi'] ?? row['ngay'], data.date1904),
         document: row['document'] ?? row['chungtu'] ?? null,
         note: row['note'] ?? row['ghichu'] ?? null,
         operation: String(row['operation'] ?? '').trim().toLowerCase(),
+        confirm_no_overlap: row['confirmnooverlap'] ?? row['xacnhankhongtrung'] ?? null,
       });
     }
     return this.customerOpeningBalancesService.importRows(rows, {
@@ -1603,15 +1613,24 @@ export class UploadService {
         }
       ];
     } else if (type === 'customer-opening-balances') {
-      headers = ['CustomerCode', 'Amount', 'AsOfDate', 'Document', 'Note', 'Operation'];
+      // AsOfDate tuỳ chọn (nếu có phải trùng ngày chuyển đổi trong Cài đặt); Amount âm = khách trả trước (ghi Credit).
+      headers = ['CustomerCode', 'Amount', 'AsOfDate', 'Document', 'Note', 'Operation', 'ConfirmNoOverlap'];
       sampleData = [
         {
           CustomerCode: 'KH001',
           Amount: 15000000,
-          AsOfDate: '30/11/2026',
           Document: 'BB-DOICHIEU-TEST-01',
           Operation: 'CREATE',
           Note: 'Số dư chuyển từ hệ thống cũ (dữ liệu mẫu)',
+          ConfirmNoOverlap: 'YES',
+        },
+        {
+          CustomerCode: 'KH002',
+          Amount: -2000000,
+          Document: 'BB-DOICHIEU-TEST-02',
+          Operation: 'CREATE',
+          Note: 'Khách trả trước ở hệ thống cũ (dữ liệu mẫu)',
+          ConfirmNoOverlap: '',
         },
       ];
     } else {

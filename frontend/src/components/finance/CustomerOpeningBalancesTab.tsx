@@ -45,6 +45,12 @@ interface LedgerData {
     rows: LedgerRow[];
 }
 
+interface OverlapOrder {
+    order_code: string;
+    order_date: string;
+    outstanding: number;
+}
+
 interface Props {
     customers: Array<{ id: number; name: string; code?: string }>;
     cashAccounts: any[];
@@ -80,14 +86,19 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
     const [receiptFor, setReceiptFor] = useState<CustomerOpeningBalanceRow | null>(null);
     const [ledger, setLedger] = useState<LedgerData | null>(null);
     const [ledgerLoading, setLedgerLoading] = useState(false);
+    const [conversionDate, setConversionDate] = useState<string | null>(null);
     const [form] = Form.useForm();
     const [receiptForm] = Form.useForm();
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await api.get('/customer-debts/opening-balances');
+            const [res, setting] = await Promise.all([
+                api.get('/customer-debts/opening-balances'),
+                api.get('/customer-debts/conversion-date').catch(() => null),
+            ]);
             setRows(Array.isArray(res.data) ? res.data : []);
+            setConversionDate(setting?.data?.date ?? null);
         } catch {
             message.error('Không tải được danh sách công nợ đầu kỳ');
         } finally {
@@ -109,33 +120,65 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
         form.setFieldsValue(row ? {
             customer_id: row.customer_id,
             amount: Number(row.amount),
-            as_of_date: dayjs(row.as_of_date),
             document: row.document,
             note: row.note,
         } : {});
         setEditOpen(true);
     };
 
-    const handleSave = async (values: any) => {
+    const handleSave = async (values: any, confirmNoOverlap = false) => {
         setSaving(true);
         try {
-            await api.put(`/customer-debts/opening-balances/${values.customer_id}`, {
+            const res = await api.put(`/customer-debts/opening-balances/${values.customer_id}`, {
                 amount: values.amount,
-                as_of_date: values.as_of_date.format('YYYY-MM-DD'),
                 document: values.document || null,
                 note: values.note || null,
                 request_key: requestKey,
                 operation: editing ? 'update' : 'create',
+                ...(confirmNoOverlap ? { confirm_no_overlap: true } : {}),
             });
-            message.success('Đã lưu công nợ đầu kỳ');
+            message.success(res?.data?.kind === 'OPENING_CREDIT'
+                ? 'Đã ghi Credit đầu kỳ (khách trả trước)'
+                : 'Đã lưu công nợ đầu kỳ');
             setEditOpen(false);
             await load();
             onChanged?.();
         } catch (e: any) {
-            message.error(e?.response?.data?.message || 'Lỗi lưu công nợ đầu kỳ');
+            const data = e?.response?.data;
+            if (e?.response?.status === 409 && data?.code === 'OPENING_OVERLAP_UNCONFIRMED' && Array.isArray(data?.orders)) {
+                confirmOverlap(values, data.orders);
+                return;
+            }
+            message.error(data?.message || 'Lỗi lưu công nợ đầu kỳ');
         } finally {
             setSaving(false);
         }
+    };
+
+    const confirmOverlap = (values: any, orders: OverlapOrder[]) => {
+        Modal.confirm({
+            title: 'Khách còn đơn bán chưa thu đến ngày chuyển đổi',
+            width: 640,
+            content: (
+                <div>
+                    <p>Các đơn dưới đây đã có trong hệ thống và còn phải thu. Xác nhận số đầu kỳ đang nhập không bao gồm các đơn này để tránh tính nợ hai lần.</p>
+                    <Table
+                        rowKey="order_code"
+                        size="small"
+                        pagination={false}
+                        dataSource={orders}
+                        columns={[
+                            { title: 'Mã đơn', dataIndex: 'order_code' },
+                            { title: 'Ngày', dataIndex: 'order_date', render: (v: string) => dayjs(v).format('DD/MM/YYYY') },
+                            { title: 'Còn phải thu', dataIndex: 'outstanding', align: 'right' as const, render: money },
+                        ]}
+                    />
+                </div>
+            ),
+            okText: 'Xác nhận không trùng',
+            cancelText: 'Huỷ',
+            onOk: () => handleSave(values, true),
+        });
     };
 
     const handleDelete = async (row: CustomerOpeningBalanceRow) => {
@@ -242,6 +285,14 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                 message="Mỗi khách hàng chỉ có một khoản công nợ đầu kỳ. Để điều chỉnh qua Excel, điền UPDATE vào cột Operation."
                 description="Khoản đầu kỳ được cộng vào công nợ phải thu, sổ chi tiết công nợ khách và báo cáo tuổi nợ. Khi đã có phiếu thu cho khoản đầu kỳ thì không sửa/xoá được."
             />
+            {!conversionDate && !loading && (
+                <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    message="Chưa cấu hình ngày chuyển đổi số dư đầu kỳ. Vào Cài đặt hệ thống để thiết lập trước khi nhập công nợ đầu kỳ."
+                />
+            )}
             <Space style={{ marginBottom: 12 }} wrap>
                 {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => openEdit()}>Nhập công nợ đầu kỳ</Button>}
                 {(canCreate || canUpdate) && <Button icon={<FileExcelOutlined />} onClick={() => setImportOpen(true)}>Nhập từ Excel</Button>}
@@ -261,7 +312,7 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                 okText="Lưu"
                 destroyOnClose
             >
-                <Form form={form} layout="vertical" onFinish={handleSave}>
+                <Form form={form} layout="vertical" onFinish={values => handleSave(values)}>
                     <Form.Item name="customer_id" label="Khách hàng" rules={[{ required: true, message: 'Chọn khách hàng' }]}>
                         <Select
                             showSearch
@@ -271,13 +322,21 @@ const CustomerOpeningBalancesTab: React.FC<Props> = ({ customers, cashAccounts, 
                             placeholder="Chọn khách hàng"
                         />
                     </Form.Item>
-                    <Form.Item name="amount" label="Số dư phải thu đầu kỳ" rules={[{ required: true, message: 'Nhập số tiền' }]}>
-                        <InputNumber min={0.01} precision={2} style={{ width: '100%' }}
+                    <Form.Item
+                        name="amount"
+                        label="Số dư phải thu đầu kỳ"
+                        extra={editing ? undefined : 'Nhập số âm nếu khách đã trả trước ở hệ thống cũ: hệ thống ghi thành Credit đầu kỳ của khách.'}
+                        rules={[
+                            { required: true, message: 'Nhập số tiền' },
+                            { validator: (_, v) => (Number(v) === 0 ? Promise.reject(new Error('Số tiền phải khác 0')) : Promise.resolve()) },
+                        ]}
+                    >
+                        <InputNumber min={editing ? 0.01 : undefined} precision={2} style={{ width: '100%' }}
                             formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
                             parser={v => Number(String(v || '').replace(/\./g, '').replace(',', '.')) as any} />
                     </Form.Item>
-                    <Form.Item name="as_of_date" label="Ngày chuyển đổi" rules={[{ required: true, message: 'Chọn ngày chuyển đổi' }]}>
-                        <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} disabledDate={d => d && d.isAfter(dayjs(), 'day')} />
+                    <Form.Item label="Ngày chuyển đổi (theo Cài đặt hệ thống)">
+                        <Text strong>{conversionDate ? dayjs(conversionDate).format('DD/MM/YYYY') : 'Chưa cấu hình'}</Text>
                     </Form.Item>
                     <Form.Item name="document" label="Chứng từ đối chiếu" rules={[{ max: 250 }]}>
                         <Input placeholder="VD: Biên bản đối chiếu công nợ số ..." />

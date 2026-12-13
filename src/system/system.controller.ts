@@ -1,11 +1,14 @@
 import { Public } from '../auth/public.decorator';
-import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Req, Put, Delete, Body, Param, Query, UseGuards, NotFoundException, BadRequestException } from '@nestjs/common';
 import { SystemService } from './system.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, Perm, AnyPerm, AuthOnly } from '../auth/permissions.decorator';
 import { CorePackage } from '../common/packages/requires-package.decorator';
 import { isSecretConfigKey } from '../common/tenancy/tenant-config.service';
+
+/** Khoá cấu hình có API riêng (kiểm tra khoá/quy tắc nghiệp vụ), không ghi qua POST /system/config. */
+const PROTECTED_CONFIG_KEYS = ['OPENING_BALANCE_CONVERSION_DATE', 'OPENING_BALANCE_CONVERSION_LOCKED'];
 
 @Controller('system')
 @CorePackage()
@@ -121,6 +124,9 @@ export class SystemController {
     @Perm('SYSTEM', 'update')
     @Post('config')
     saveConfig(@Body() body: { key: string; value: string; description?: string }) {
+        if (PROTECTED_CONFIG_KEYS.includes(String(body?.key ?? '').trim())) {
+            throw new BadRequestException('Cấu hình này chỉ được thay đổi qua chức năng riêng');
+        }
         return this.s.setValue(body.key, body.value, body.description);
     }
 

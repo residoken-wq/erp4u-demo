@@ -14,7 +14,7 @@ const today = () => {
 
 const writer = { groupId: 1 };
 
-function createHarness() {
+function createHarness(conversionDate: string | null = '2026-11-30') {
   const store = {
     customers: [
       { id: 1, code: 'KH-TEST-01', name: 'Khách Test 01' },
@@ -27,6 +27,8 @@ function createHarness() {
     returns: [] as any[],
     settlements: [] as any[],
     requests: [] as any[],
+    credits: [] as any[],
+    configs: (conversionDate ? [{ key: 'OPENING_BALANCE_CONVERSION_DATE', value: conversionDate }] : []) as any[],
     permissions: [{ group_id: 1, module_code: 'FINANCE', can_create: true, can_update: true }],
   };
   let nextId = 100;
@@ -85,6 +87,8 @@ function createHarness() {
     SalesReturnSettlement: makeRepo(store.settlements),
     GroupPermission: makeRepo(store.permissions),
     CustomerOpeningRequest: makeRepo(store.requests),
+    CustomerCredit: makeRepo(store.credits),
+    SystemConfig: makeRepo(store.configs),
   };
   const manager: any = {
     getRepository: jest.fn((e: any) => {
@@ -99,11 +103,18 @@ function createHarness() {
   };
   const repo: any = { ...repos.CustomerOpeningBalance, manager };
   const periods = new AccountingPeriodService(repos.AccountingPeriod, null, repos.Transaction);
-  const service = new CustomerOpeningBalancesService(repo, periods);
+  const customersService: any = {
+    addCredit: jest.fn(async (customer_id: number, amount: number, type: string, note: string, reference_code: string, opts: any) => {
+      const row = { id: ++nextId, customer_id, amount, type, note, reference_code, idempotency_key: opts?.idempotencyKey ?? null };
+      store.credits.push(row);
+      return row;
+    }),
+  };
+  const service = new CustomerOpeningBalancesService(repo, periods, customersService);
   const finance = new FinanceService(
     { ...repos.Transaction, manager } as any, null, null, null, null, null, null, undefined, periods,
   );
-  return { store, service, manager, repos, finance };
+  return { store, service, manager, repos, finance, customersService };
 }
 
 describe('CustomerOpeningBalancesService (công nợ đầu kỳ khách hàng)', () => {
@@ -132,16 +143,17 @@ describe('CustomerOpeningBalancesService (công nợ đầu kỳ khách hàng)',
   it('kiểm tra dữ liệu: số tiền dương, tối đa 2 chữ số thập phân, ngày hợp lệ và không ở tương lai', async () => {
     const { service } = createHarness();
     await expect(service.upsert(1, { amount: 0, as_of_date: '2026-11-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.upsert(1, { amount: -5, as_of_date: '2026-11-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.upsert(1, { amount: -1e13, as_of_date: '2026-11-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.upsert(1, { amount: 100, as_of_date: '2026-11-29' }, writer)).rejects.toThrow('2026-11-30');
     await expect(service.upsert(1, { amount: 1.234, as_of_date: '2026-11-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.upsert(1, { amount: 100, as_of_date: '30/11/2026' }, writer)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.upsert(1, { amount: 100, as_of_date: '2026-02-30' }, writer)).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.upsert(1, { amount: 100, as_of_date: '2999-01-01' }, writer)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.upsert(1, { amount: 100.5, as_of_date: today() }, writer)).resolves.toBeTruthy();
+    await expect(service.upsert(1, { amount: 100.5 }, writer)).resolves.toMatchObject({ as_of_date: '2026-11-30' });
   });
 
   it('chặn ghi vào kỳ kế toán đã khoá', async () => {
-    const { store, service } = createHarness();
+    const { store, service } = createHarness('2026-10-31');
     store.periods.push({ id: 1, period_key: '2026-10', status: 'LOCKED' });
     await expect(service.upsert(1, { amount: 100, as_of_date: '2026-10-31' }, writer)).rejects.toThrow('Kỳ kế toán 2026-10 đã khóa');
   });
@@ -262,7 +274,7 @@ describe('Opening balance write safeguards', () => {
   const input = { amount: 100, as_of_date: '2026-10-31' };
 
   it('retains older and unchanged request keys across edits and deletion', async () => {
-    const { service, store } = createHarness();
+    const { service, store } = createHarness('2026-10-31');
     const first = await service.upsert(1, input, { ...writer, requestKey: 'first' });
     await service.upsert(1, input, { ...writer, requestKey: 'unchanged' });
     await service.upsert(1, { ...input, amount: 60 }, { ...writer, requestKey: 'edit' });
@@ -277,19 +289,20 @@ describe('Opening balance write safeguards', () => {
   });
 
   it('checks both months under the namespace-2 lock before business locks', async () => {
-    const { service, manager, store, repos } = createHarness();
+    const { service, manager, store, repos } = createHarness('2026-10-31');
     await service.upsert(1, input, writer);
     store.periods.push({ period_key: '2026-11', status: 'LOCKED' });
     manager.query.mockClear();
     repos.Customer.findOne.mockClear();
-    await expect(service.upsert(1, { ...input, as_of_date: todayVN() }, writer))
+    store.configs[0].value = '2026-11-30';
+    await expect(service.upsert(1, { ...input, as_of_date: '2026-11-30' }, writer))
       .rejects.toBeInstanceOf(BadRequestException);
     expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock_shared'), [2, 'accounting_periods']);
     expect(manager.query.mock.invocationCallOrder[0]).toBeLessThan(repos.Customer.findOne.mock.invocationCallOrder[0]);
   });
 
   it('applies create and update permissions and requires explicit Excel adjustments', async () => {
-    const { service, store } = createHarness();
+    const { service, store } = createHarness('2026-10-31');
     store.permissions[0].can_update = false;
     const rows = [{ ...input, row: 2, customer_code: 'KH-TEST-01' }];
     const batch = { ...writer, batchKey: 'create-batch' };
@@ -308,7 +321,7 @@ describe('Opening balance write safeguards', () => {
   });
 
   it('links receipts by ID, replays safely and rejects excess and stale collections', async () => {
-    const { service, finance, store, repos } = createHarness();
+    const { service, finance, store, repos } = createHarness('2026-10-31');
     const opening = await service.upsert(1, input, writer);
     const receipt = { amount: 60, date: todayVN(), client_request_id: 'receipt-1' };
     const saved = await finance.recordOpeningReceipt(opening.id, receipt);
@@ -330,7 +343,7 @@ describe('Opening balance write safeguards', () => {
   });
 
   it('rechecks the balance after a concurrent receipt releases the opening row lock', async () => {
-    const { service, finance, repos, store } = createHarness();
+    const { service, finance, repos, store } = createHarness('2026-10-31');
     const opening = await service.upsert(1, input, writer);
     const findOpening = repos.CustomerOpeningBalance.findOne.getMockImplementation();
     let releaseRow: () => void;
@@ -364,7 +377,7 @@ describe('Opening balance write safeguards', () => {
   });
 
   it('counts completed receipts before approving or editing a legacy draft and blocks opening changes', async () => {
-    const { service, finance, store, repos } = createHarness();
+    const { service, finance, store, repos } = createHarness('2026-10-31');
     const opening = await service.upsert(1, input, writer);
     await finance.recordOpeningReceipt(opening.id, { amount: 60, client_request_id: 'receipt' });
     store.transactions.push({
@@ -377,5 +390,63 @@ describe('Opening balance write safeguards', () => {
     await expect(service.remove(1)).rejects.toBeInstanceOf(BadRequestException);
     store.transactions.shift();
     await expect(service.upsert(1, { ...input, amount: 90 }, writer)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('Opening balance conversion date, overlap confirmation and opening credit', () => {
+  it('refuses opening balances until a conversion date is configured; date can be set then locked', async () => {
+    const { service, store } = createHarness(null);
+    await expect(service.upsert(1, { amount: 100 }, writer)).rejects.toThrow('Chưa cấu hình ngày chuyển đổi');
+    await expect(service.lockConversionDate('kt.test')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.setConversionDate('2999-01-01')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.setConversionDate('30/11/2026')).rejects.toBeInstanceOf(BadRequestException);
+    store.periods.push({ id: 1, period_key: '2026-09', status: 'LOCKED' });
+    await expect(service.setConversionDate('2026-09-30')).rejects.toThrow('2026-09');
+    expect(await service.setConversionDate('2026-11-30')).toEqual({ date: '2026-11-30', locked: false });
+    await service.upsert(1, { amount: 100 }, writer);
+    await expect(service.setConversionDate('2026-10-31')).rejects.toBeInstanceOf(ConflictException);
+    expect(await service.lockConversionDate('kt.test')).toEqual({ date: '2026-11-30', locked: true });
+    await expect(service.setConversionDate('2026-11-30')).rejects.toThrow('đã khoá');
+  });
+
+  it('requires explicit confirmation when unpaid orders exist on/before the conversion date and records who confirmed', async () => {
+    const { service, store } = createHarness();
+    store.orders.push(
+      { id: 1, customer_id: 1, order_code: 'SO-TEST-01', order_date: '2026-11-20', total_amount: 500, paid_amount: 100, status: 'CONFIRMED' },
+      { id: 2, customer_id: 1, order_code: 'SO-TEST-02', order_date: '2026-12-02', total_amount: 900, paid_amount: 0, status: 'CONFIRMED' },
+      { id: 3, customer_id: 1, order_code: 'SO-TEST-03', order_date: '2026-11-10', total_amount: 300, paid_amount: 300, status: 'COMPLETED' },
+      { id: 4, customer_id: 1, order_code: 'SO-TEST-04', order_date: '2026-11-10', total_amount: 300, paid_amount: 0, status: 'CANCELLED' },
+    );
+    const err = await service.upsert(1, { amount: 1000 }, { ...writer, actor: 'kt.test' }).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getStatus()).toBe(409);
+    expect(err.getResponse()).toMatchObject({
+      code: 'OPENING_OVERLAP_UNCONFIRMED',
+      orders: [{ order_code: 'SO-TEST-01', order_date: '2026-11-20', outstanding: 400 }],
+    });
+    expect(store.openings).toHaveLength(0);
+    const saved = await service.upsert(1, { amount: 1000, confirm_no_overlap: true }, { ...writer, actor: 'kt.test' });
+    expect(saved.overlap_confirmed_by).toBe('kt.test');
+    expect(saved.overlap_confirmed_at).toBeInstanceOf(Date);
+    const plain = await service.upsert(2, { amount: 50 }, { ...writer, actor: 'kt.test' });
+    expect(plain.overlap_confirmed_by).toBeNull();
+  });
+
+  it('records a negative opening balance as idempotent customer credit, not a receivable', async () => {
+    const { service, store, customersService } = createHarness();
+    const first = await service.upsert(1, { amount: -2500, document: 'BB-TEST-CR' }, { ...writer, actor: 'kt.test' });
+    expect(first).toMatchObject({ kind: 'OPENING_CREDIT', amount: -2500, reference_code: 'DKKH-CR-1' });
+    expect(customersService.addCredit).toHaveBeenCalledWith(
+      1, 2500, 'ADD', expect.stringContaining('Credit đầu kỳ chuyển đổi ngày 2026-11-30'), 'DKKH-CR-1',
+      expect.objectContaining({ createdBy: 'kt.test' }),
+    );
+    expect(store.openings).toHaveLength(0);
+    const again = await service.upsert(1, { amount: -2500, document: 'BB-TEST-CR' }, writer);
+    expect(again.credit_id).toBe(first.credit_id);
+    expect(store.credits).toHaveLength(1);
+    await expect(service.upsert(1, { amount: -3000, document: 'BB-TEST-CR' }, writer)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.upsert(1, { amount: 100 }, writer)).rejects.toThrow('Credit đầu kỳ');
+    await service.upsert(2, { amount: 100 }, writer);
+    await expect(service.upsert(2, { amount: -100 }, writer)).rejects.toThrow('công nợ phải thu đầu kỳ');
   });
 });

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { clientRequestFingerprint } from '../common/utils/client-request-id.util';
 import { todayVN, toBusinessDate } from '../common/business-date';
 import { AccountingPeriodService, normalizeDateOnly } from '../finance/accounting-periods.service';
@@ -11,10 +11,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository } from 'typeorm';
+import { EntityManager, In, LessThan, Repository } from 'typeorm';
 import { Customer } from './customer.entity';
+import { CustomerCredit, CreditTransactionType } from './customer-credit.entity';
+import { CustomersService } from './customers.service';
+import { SystemService } from '../system/system.service';
 import { CustomerOpeningBalance } from './customer-opening-balance.entity';
 import {
   buildCustomerOpeningCode,
@@ -24,9 +28,37 @@ import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, m
 
 export interface CustomerOpeningBalanceInput {
   amount: number | string;
-  as_of_date: string;
+  /** Tuỳ chọn: nếu có phải trùng ngày chuyển đổi chung trong cài đặt hệ thống */
+  as_of_date?: string | null;
   document?: string | null;
   note?: string | null;
+  /** Xác nhận số đầu kỳ không gồm các đơn bán chưa thu đã có trong hệ thống */
+  confirm_no_overlap?: boolean | string | number | null;
+}
+
+export const OPENING_CONVERSION_DATE_KEY = 'OPENING_BALANCE_CONVERSION_DATE';
+export const OPENING_CONVERSION_LOCKED_KEY = 'OPENING_BALANCE_CONVERSION_LOCKED';
+/** Các khoá chỉ được ghi qua API riêng của công nợ đầu kỳ (không qua cấu hình chung). */
+export const OPENING_CONVERSION_KEYS = [OPENING_CONVERSION_DATE_KEY, OPENING_CONVERSION_LOCKED_KEY];
+
+export interface OpeningOverlapOrder {
+  order_code: string;
+  order_date: string;
+  outstanding: number;
+}
+
+export function openingCreditReference(customerId: number): string {
+  return `DKKH-CR-${customerId}`;
+}
+
+function openingCreditKey(document: string | null): string {
+  return 'opening-credit:' + createHash('sha256').update(document ?? '').digest('hex').slice(0, 40);
+}
+
+export function isConfirmed(value: unknown): boolean {
+  if (value === true || value === 1) return true;
+  const text = String(value ?? '').trim().toLowerCase();
+  return ['true', '1', 'yes', 'y', 'x', 'co', 'có', 'confirm', 'confirmed'].includes(text);
 }
 
 export type OpeningAction = 'can_create' | 'can_update';
@@ -87,7 +119,115 @@ export class CustomerOpeningBalancesService {
     @InjectRepository(CustomerOpeningBalance)
     private readonly repo: Repository<CustomerOpeningBalance>,
     private readonly periods: AccountingPeriodService,
+    @Optional() private readonly customers?: CustomersService,
+    @Optional() private readonly systemService?: SystemService,
   ) {}
+
+  private async readConfig(key: string): Promise<string | null> {
+    if (this.systemService) return this.systemService.getValue(key);
+    try {
+      const row = await this.manager.getRepository<any>('SystemConfig').findOne({ where: { key } });
+      return row?.value ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async writeConfig(key: string, value: string, description: string) {
+    if (this.systemService) {
+      await this.systemService.setValue(key, value, description);
+      return;
+    }
+    const repo = this.manager.getRepository<any>('SystemConfig');
+    const row = (await repo.findOne({ where: { key } })) ?? repo.create({ key });
+    await repo.save(Object.assign(row, { value, description }));
+  }
+
+  /** Ngày chuyển đổi chung (một ngày cho toàn hệ thống) và trạng thái khoá. */
+  async getConversionSetting() {
+    const [date, locked] = await Promise.all([
+      this.readConfig(OPENING_CONVERSION_DATE_KEY),
+      this.readConfig(OPENING_CONVERSION_LOCKED_KEY),
+    ]);
+    const value = String(date ?? '').trim();
+    return { date: DATE_RE.test(value) ? value : null, locked: String(locked ?? '').trim() === 'true' };
+  }
+
+  private async requireConversionDate(): Promise<string> {
+    const { date } = await this.getConversionSetting();
+    if (!date) {
+      throw new BadRequestException(
+        'Chưa cấu hình ngày chuyển đổi số dư đầu kỳ. Vào Cài đặt hệ thống để thiết lập trước khi nhập công nợ đầu kỳ.',
+      );
+    }
+    return date;
+  }
+
+  async setConversionDate(value: unknown) {
+    const current = await this.getConversionSetting();
+    if (current.locked) throw new ConflictException('Ngày chuyển đổi đã khoá, không thể thay đổi');
+    const date = String(value ?? '').trim();
+    if (!DATE_RE.test(date)) throw new BadRequestException('Ngày chuyển đổi không hợp lệ (định dạng YYYY-MM-DD)');
+    normalizeDateOnly(date);
+    if (date > todayVN()) throw new BadRequestException('Ngày chuyển đổi không được ở tương lai');
+    await this.periods.assertPeriodsOpen([date]);
+    if (current.date && current.date !== date) {
+      const rows = await this.repo.find({ select: ['id', 'as_of_date'] as any });
+      if (rows.some((r) => toDateOnly(r.as_of_date) !== date)) {
+        throw new ConflictException('Đã có công nợ đầu kỳ theo ngày chuyển đổi cũ; xoá các khoản đó trước khi đổi ngày');
+      }
+    }
+    await this.writeConfig(OPENING_CONVERSION_DATE_KEY, date, 'Ngày chuyển đổi số dư đầu kỳ (dùng chung toàn hệ thống)');
+    return this.getConversionSetting();
+  }
+
+  async lockConversionDate(actor?: string | null) {
+    const current = await this.getConversionSetting();
+    if (!current.date) throw new BadRequestException('Chưa cấu hình ngày chuyển đổi, không thể khoá');
+    if (current.locked) return current;
+    await this.periods.assertPeriodsOpen([current.date]);
+    await this.writeConfig(
+      OPENING_CONVERSION_LOCKED_KEY,
+      'true',
+      `Khoá ngày chuyển đổi ${current.date} bởi ${actor || 'không rõ'} lúc ${new Date().toISOString()}`,
+    );
+    return this.getConversionSetting();
+  }
+
+  /** Đơn bán chưa thu đủ của khách, lập đến hết ngày chuyển đổi. */
+  async findOverlapOrders(manager: EntityManager, customerId: number, date: string): Promise<OpeningOverlapOrder[]> {
+    const end = new Date(Date.parse(`${date}T00:00:00+07:00`) + 86400000);
+    const orders = await manager.getRepository<any>('SalesOrder').find({
+      where: { customer_id: customerId, order_date: LessThan(end) },
+      select: ['id', 'order_code', 'order_date', 'total_amount', 'paid_amount', 'status'],
+    });
+    return orders
+      .filter((o: any) => o.order_code && !EXCLUDED_ORDER_STATUSES.includes(String(o.status)))
+      .map((o: any) => ({
+        order_code: String(o.order_code),
+        order_date: o.order_date instanceof Date ? toBusinessDate(o.order_date) : toDateOnly(o.order_date),
+        outstanding: round2(Math.max(0, Number(o.total_amount || 0) - Number(o.paid_amount || 0))),
+      }))
+      .filter((o: OpeningOverlapOrder) => o.order_date <= date && o.outstanding > 0)
+      .sort((a: OpeningOverlapOrder, b: OpeningOverlapOrder) =>
+        a.order_date.localeCompare(b.order_date) || a.order_code.localeCompare(b.order_code));
+  }
+
+  private async assertOverlapConfirmed(manager: EntityManager, customerId: number, date: string, confirmed: boolean) {
+    const orders = await this.findOverlapOrders(manager, customerId, date);
+    if (orders.length && !confirmed) {
+      const shown = orders.slice(0, 10).map((o) => `${o.order_code} (${o.order_date}, còn ${o.outstanding})`).join(', ');
+      throw new ConflictException({
+        statusCode: 409,
+        error: 'Conflict',
+        code: 'OPENING_OVERLAP_UNCONFIRMED',
+        message: `Khách còn ${orders.length} đơn bán chưa thu lập đến ngày chuyển đổi: ${shown}${orders.length > 10 ? ', ...' : ''}. ` +
+          'Cần xác nhận số đầu kỳ không bao gồm các đơn này (confirm_no_overlap / cột ConfirmNoOverlap).',
+        orders,
+      });
+    }
+    return orders;
+  }
 
   private get manager(): EntityManager {
     return this.repo.manager;
@@ -103,15 +243,15 @@ export class CustomerOpeningBalancesService {
     return map.get(Number(customerId)) ?? null;
   }
 
-  validateInput(input: CustomerOpeningBalanceInput) {
+  validateInput(input: CustomerOpeningBalanceInput, conversionDate: string) {
     const amount = Number(input?.amount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount >= MAX_AMOUNT) {
-      throw new BadRequestException('Số dư đầu kỳ phải là số dương hợp lệ');
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) >= MAX_AMOUNT) {
+      throw new BadRequestException('Số dư đầu kỳ phải là số khác 0 hợp lệ (số âm = khách trả trước)');
     }
     if (amount !== round2(amount)) {
       throw new BadRequestException('Số dư đầu kỳ chỉ được tối đa 2 chữ số thập phân');
     }
-    const asOf = String(input?.as_of_date || '').trim();
+    const asOf = String(input?.as_of_date || '').trim() || conversionDate;
     if (!DATE_RE.test(asOf)) {
       throw new BadRequestException('Ngày chuyển đổi không hợp lệ (định dạng YYYY-MM-DD)');
     }
@@ -119,6 +259,9 @@ export class CustomerOpeningBalancesService {
     const today = todayVN();
     if (asOf > today) {
       throw new BadRequestException('Ngày chuyển đổi không được ở tương lai');
+    }
+    if (asOf !== conversionDate) {
+      throw new BadRequestException(`Ngày chuyển đổi phải là ${conversionDate} theo cài đặt hệ thống`);
     }
     const document = input?.document == null ? null : String(input.document).trim() || null;
     if (document && document.length > 250) {
@@ -147,8 +290,10 @@ export class CustomerOpeningBalancesService {
     if (!permission?.[action]) throw new ForbiddenException('Cần quyền FINANCE:' + action);
   }
 
-  async upsert(customerId: number, input: CustomerOpeningBalanceInput, options: OpeningWriteOptions) {
-    const data = this.validateInput(input);
+  async upsert(customerId: number, input: CustomerOpeningBalanceInput, options: OpeningWriteOptions): Promise<any> {
+    const data = this.validateInput(input, await this.requireConversionDate());
+    const confirmed = isConfirmed(input?.confirm_no_overlap);
+    if (data.amount < 0) return this.recordOpeningCredit(customerId, data, options, confirmed);
     const requestKey = String(options.requestKey ?? '').trim() || null;
     if (requestKey && requestKey.length > 100) {
       throw new BadRequestException('Mã yêu cầu tối đa 100 ký tự');
@@ -200,6 +345,10 @@ export class CustomerOpeningBalancesService {
       let result = existing;
       if (!unchanged) {
         if (existing) await this.assertNoDocuments(manager, existing);
+        if (!existing && await this.findOpeningCredit(manager, customerId)) {
+          throw new ConflictException('Khách đã có Credit đầu kỳ (trả trước); không ghi đồng thời công nợ phải thu đầu kỳ');
+        }
+        const overlap = await this.assertOverlapConfirmed(manager, customerId, data.as_of_date, confirmed);
         const row = existing ?? repo.create({
           ...where,
           code: 'DKKH-' + randomUUID(),
@@ -208,12 +357,82 @@ export class CustomerOpeningBalancesService {
         result = await repo.save(Object.assign(row, data, {
           request_key: requestKey,
           updated_by: options.actor ?? null,
+          overlap_confirmed_by: overlap.length ? options.actor ?? null : null,
+          overlap_confirmed_at: overlap.length ? new Date() : null,
         }));
       }
       if (requestIdentity) {
         await requests.insert({ ...requestIdentity, fingerprint, action, operation: options.operation ?? null, result });
       }
       return result;
+    });
+  }
+
+  private async findOpeningCredit(manager: EntityManager, customerId: number) {
+    return manager.getRepository(CustomerCredit).findOne({
+      where: { customer_id: customerId, reference_code: openingCreditReference(customerId) },
+    });
+  }
+
+  /**
+   * Số dư âm (khách trả trước ở hệ thống cũ): ghi Credit khách hàng thay vì khoản phải thu.
+   * Cùng chứng từ không ghi Credit lần hai.
+   */
+  private async recordOpeningCredit(
+    customerId: number,
+    data: { amount: number; as_of_date: string; document: string | null; note: string | null },
+    options: OpeningWriteOptions,
+    confirmed: boolean,
+  ) {
+    if (!this.customers) throw new BadRequestException('Chức năng Credit khách hàng chưa sẵn sàng');
+    if (options.operation === 'update') {
+      throw new ConflictException('Credit đầu kỳ đã ghi không sửa được; dùng điều chỉnh Credit khách hàng');
+    }
+    const credit = round2(-data.amount);
+    const reference = openingCreditReference(customerId);
+    const idempotencyKey = openingCreditKey(data.document);
+    const toResult = (row: any) => ({
+      kind: 'OPENING_CREDIT' as const,
+      customer_id: customerId,
+      credit_id: row.id,
+      reference_code: reference,
+      amount: data.amount,
+      as_of_date: data.as_of_date,
+      document: data.document,
+      note: row.note ?? null,
+    });
+
+    return this.manager.transaction(async (manager) => {
+      const assertOpen = await this.periods.lockPeriodsForDates([data.as_of_date], manager);
+      const customer = await lockFinanceRow(manager.getRepository(Customer), { id: customerId });
+      if (!customer) throw new NotFoundException('Không tìm thấy khách hàng #' + customerId);
+      await this.assertWritePermission(manager, options.groupId, 'can_create');
+      assertOpen();
+      if (await manager.getRepository(CustomerOpeningBalance).findOne({ where: { customer_id: customerId } })) {
+        throw new ConflictException('Khách đã có công nợ phải thu đầu kỳ; không ghi đồng thời Credit đầu kỳ');
+      }
+      const existing = await manager.getRepository(CustomerCredit).findOne({
+        where: { customer_id: customerId, idempotency_key: idempotencyKey },
+      });
+      if (existing) {
+        if (round2(Number(existing.amount)) !== credit) {
+          throw new ConflictException('Chứng từ này đã ghi Credit đầu kỳ với số tiền khác');
+        }
+        return toResult(existing);
+      }
+      const overlap = await this.assertOverlapConfirmed(manager, customerId, data.as_of_date, confirmed);
+      const parts = [`Credit đầu kỳ chuyển đổi ngày ${data.as_of_date} (khách trả trước)`];
+      if (data.document) parts.push(`chứng từ ${data.document}`);
+      if (overlap.length) {
+        parts.push(`xác nhận không gồm ${overlap.length} đơn chưa thu bởi ${options.actor || 'không rõ'} lúc ${new Date().toISOString()}`);
+      }
+      if (data.note) parts.push(data.note);
+      const saved = await this.customers!.addCredit(customerId, credit, CreditTransactionType.ADD, parts.join('; '), reference, {
+        manager,
+        idempotencyKey,
+        createdBy: options.actor ?? null,
+      });
+      return toResult(saved);
     });
   }
 
@@ -240,7 +459,10 @@ export class CustomerOpeningBalancesService {
    * trong cùng file bị báo lỗi thay vì ghi đè âm thầm.
    */
   async importRows(
-    rows: Array<{ row: number; customer_code: string; amount: any; as_of_date: any; document?: any; note?: any; operation?: string }>,
+    rows: Array<{
+      row: number; customer_code: string; amount: any; as_of_date?: any; document?: any; note?: any;
+      operation?: string; confirm_no_overlap?: any;
+    }>,
     options: { actor?: string | null; groupId: number | null; batchKey: string },
   ) {
     const errors: Array<{ row: number; code: string; error: string }> = [];
@@ -268,7 +490,10 @@ export class CustomerOpeningBalancesService {
         }
         await this.upsert(
           customer.id,
-          { amount: r.amount, as_of_date: r.as_of_date, document: r.document, note: r.note },
+          {
+            amount: r.amount, as_of_date: r.as_of_date, document: r.document, note: r.note,
+            confirm_no_overlap: r.confirm_no_overlap,
+          },
           { ...options, operation, requestKey: 'excel:' + options.batchKey + ':' + r.row },
         );
         count++;

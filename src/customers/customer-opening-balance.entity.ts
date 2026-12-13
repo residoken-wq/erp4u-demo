@@ -62,4 +62,11 @@ export class CustomerOpeningBalance {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  /** Người xác nhận số đầu kỳ không gồm các đơn bán chưa thu đã có trong hệ thống */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  overlap_confirmed_by: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  overlap_confirmed_at: Date | null;
 }
