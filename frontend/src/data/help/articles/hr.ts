@@ -600,7 +600,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         steps: [
             { title: "Mở bài đã nộp", description: "Trong “Nhân sự (HR)” → “Tuyển Dụng” → “Ứng Viên”, mở hồ sơ ứng viên. Khi ứng viên nộp bài qua cổng, hệ thống chỉ ghi nhận bài ở trạng thái “Đã nộp”." },
             { title: "Đọc gợi ý nếu cần", description: "Khi dịch vụ AI khả dụng, HR có thể chọn “Đánh giá bằng AI” rồi đọc mục “Gợi ý của AI — cần người duyệt” cùng câu trả lời của ứng viên." },
-            { title: "Xác nhận điểm và xử lý kết quả", description: "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận." },
+            { title: "Xác nhận điểm và xử lý kết quả", description: "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận. Email ứng viên mặc định tắt. Quản trị viên có thể bật “Cho phép gửi email ứng viên” và cấu hình SMTP trong Cài đặt hệ thống → Email (SMTP) & Mẫu Thư. Trong danh sách Ứng Viên, chọn “Xem trước email”, kiểm tra người nhận, tiêu đề, nội dung và cảnh báo lần gửi trước rồi bấm “Gửi”. Các bước xử lý hồ sơ và đặt lịch phỏng vấn chỉ cập nhật tiến trình tuyển dụng." },
         ],
     },
 ];
