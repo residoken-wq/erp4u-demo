@@ -6,7 +6,8 @@ import { DataSource, Not, IsNull } from 'typeorm';
 import { RateLimitService } from '../common/security/rate-limit';
 import { DemoModeService } from '../common/services/demo-mode.service';
 import { EmailService } from '../common/services/email.service';
-import { TenantContext, DEFAULT_TENANT_CONTEXT } from '../common/tenancy/tenant-context';
+import { TenantContext } from '../common/tenancy/tenant-context';
+import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { getPublicAppUrl } from '../common/utils/url.util';
 import { ActivityLog } from '../system/entities/activity-log.entity';
@@ -33,17 +34,8 @@ export class PasswordResetService {
   ) {}
 
   private async resetPage(): Promise<URL | null> {
-    const configured = await this.tenantConfig.get('PUBLIC_APP_URL');
-    const base = configured || (TenantContext.current().tenantId === DEFAULT_TENANT_CONTEXT.tenantId
-      ? getPublicAppUrl() : undefined);
-    if (!base) return null;
-    try {
-      const url = new URL(base);
-      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
-      return new URL('/reset-password', url);
-    } catch {
-      return null;
-    }
+    const base = await resolveTenantPublicAppUrl(this.tenantConfig, () => getPublicAppUrl());
+    return base ? new URL('/reset-password', base) : null;
   }
 
   async availability() {

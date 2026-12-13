@@ -484,18 +484,18 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
   });
 
   describe('Group Permission Self-Escalation Hardening (P12b2 H1 Fix)', () => {
-    it('user with USERS:create CANNOT update permissions of their own group (403)', async () => {
+    it('user with USERS:update CANNOT update permissions of their own group (403)', async () => {
       if (!dbAvailable) return;
 
       const tokenCreator = jwtService.sign({
-        sub: 7,
-        username: 'staff_users_create',
-        group_id: 6,
+        sub: 3,
+        username: 'staff_users_update',
+        group_id: 3,
         tid: 'tenant_users_h1',
       });
 
       const res = await request(app.getHttpServer())
-        .post('/api/users/groups/6/permissions')
+        .post('/api/users/groups/3/permissions')
         .set('X-Test-Tenant', 'tenant_users_h1')
         .set('Authorization', `Bearer ${tokenCreator}`)
         .send({ permissions: [{ module_code: 'USERS', can_view: true, can_create: true, can_delete: true }] });
@@ -504,17 +504,17 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
       expect(res.body.message).toContain('Không thể tự chỉnh sửa quyền nhóm của chính mình');
     });
 
-    it('user with USERS:create CANNOT grant permissions they do not have to another group (403)', async () => {
+    it('user with USERS:update CANNOT grant permissions they do not have to another group (403)', async () => {
       if (!dbAvailable) return;
 
       const tokenCreator = jwtService.sign({
-        sub: 7,
-        username: 'staff_users_create',
-        group_id: 6,
+        sub: 3,
+        username: 'staff_users_update',
+        group_id: 3,
         tid: 'tenant_users_h1',
       });
 
-      // Group 6 has SALES:view, but NOT HR
+      // Group 3 has USERS:update and no HR permissions.
       const res = await request(app.getHttpServer())
         .post('/api/users/groups/2/permissions')
         .set('X-Test-Tenant', 'tenant_users_h1')
@@ -525,13 +525,13 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
       expect(res.body.message).toContain('HR');
     });
 
-    it('user with USERS:create CAN grant permissions they DO have to another group (200)', async () => {
+    it('user with USERS:update CAN grant permissions they DO have to another group (200)', async () => {
       if (!dbAvailable) return;
 
       const tokenCreator = jwtService.sign({
-        sub: 7,
-        username: 'staff_users_create',
-        group_id: 6,
+        sub: 3,
+        username: 'staff_users_update',
+        group_id: 3,
         tid: 'tenant_users_h1',
       });
 
@@ -540,7 +540,7 @@ describe('TASK H1 - UsersController Access Control & Privilege Escalation Harden
         .post('/api/users/groups/2/permissions')
         .set('X-Test-Tenant', 'tenant_users_h1')
         .set('Authorization', `Bearer ${tokenCreator}`)
-        .send({ permissions: [{ module_code: 'SALES', can_view: true }] });
+        .send({ permissions: [{ module_code: 'USERS', can_update: true }] });
 
       expect([200, 201]).toContain(res.status);
     });

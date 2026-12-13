@@ -1,3 +1,4 @@
+import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, ILike } from 'typeorm';
@@ -150,9 +151,10 @@ export class LookupsService {
     @Optional()
     @InjectRepository(CashAccount)
     private readonly cashAccountRepo?: Repository<CashAccount>,
+    @Optional() private readonly ownerScope?: SalesOwnerScopeService,
   ) {}
 
-  async getSalesOrders(q?: string, limit = 20) {
+  async getSalesOrders(q?: string, limit = 20, actor?: ScopeActor | null) {
     const qb = this.salesOrderRepo.createQueryBuilder('so')
       .select(['so.id', 'so.order_code', 'so.customer_name', 'so.status']);
 
@@ -160,6 +162,8 @@ export class LookupsService {
       qb.where('(so.order_code ILIKE :q OR so.customer_name ILIKE :q)', { q: `%${q.trim()}%` });
     }
 
+    const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'so') : null;
+    if (scope) qb.andWhere(scope.sql, scope.parameters);
     const orders = await qb.orderBy('so.id', 'DESC').take(Math.min(limit, 50)).getMany();
     return orders.map(({ id, order_code, customer_name, status }) => ({
       id, code: order_code, customerName: customer_name, status,
@@ -267,7 +271,7 @@ export class LookupsService {
     }));
   }
 
-  async getCustomers(q?: string, limit?: number): Promise<CustomerLookupItem[]> {
+  async getCustomers(q?: string, limit?: number, actor?: ScopeActor | null): Promise<CustomerLookupItem[]> {
     const take = resolveTake(q, limit);
     const qb = this.customerRepo
       .createQueryBuilder('c')
@@ -279,6 +283,8 @@ export class LookupsService {
       });
     }
 
+    const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'c') : null;
+    if (scope) qb.andWhere(scope.sql, scope.parameters);
     qb.orderBy('c.name', 'ASC').take(take);
     const customers = await qb.getMany();
     return customers.map((c) => ({

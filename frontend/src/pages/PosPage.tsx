@@ -1,6 +1,6 @@
 import usePendingActions from '../hooks/usePendingActions';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip } from 'antd';
+import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip, QRCode } from 'antd';
 import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined, ClockCircleOutlined, ShopOutlined, SwapOutlined, HistoryOutlined, LockOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
@@ -9,8 +9,8 @@ import useMobile from '../hooks/useMobile'; // <--- Import Hook
 import usePermission from '../hooks/usePermission';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
-import CreateSalesReturnModal from '../components/sales/CreateSalesReturnModal';
-import { getOrderReturnProgressTag } from '../utils/salesReturnHelper';
+import PosReturnModal from '../components/sales/PosReturnModal';
+import { posReceiptQr, posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import OpenPosShiftModal from '../components/sales/OpenPosShiftModal';
@@ -69,7 +69,9 @@ const PosPage: React.FC = () => {
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
-    const { canCreate: canCreateSales } = usePermission('SALES');
+    const { canView: canViewSales } = usePermission('SALES');
+    const { canCreate: canCreatePosReturn } = usePermission('POS_RETURN');
+    const canReturn = canViewSales && canCreatePosReturn;
     const {
         canView: canViewShift,
         canCreate: canCreateShift,
@@ -85,11 +87,7 @@ const PosPage: React.FC = () => {
     const [reportShiftTarget, setReportShiftTarget] = useState<PosShiftRecord | null>(null);
     const [historyDrawerVisible, setHistoryDrawerVisible] = useState<boolean>(false);
     const [historyRefreshKey, setHistoryRefreshKey] = useState<number>(0);
-    const [posReturnPickerOpen, setPosReturnPickerOpen] = useState(false);
-    const [posOrders, setPosOrders] = useState<any[]>([]);
-    const [posOrdersLoading, setPosOrdersLoading] = useState(false);
-    const [posOrderSearch, setPosOrderSearch] = useState('');
-    const [selectedPosOrderForReturn, setSelectedPosOrderForReturn] = useState<any>(null);
+    const [posReturnOpen, setPosReturnOpen] = useState(false);
 
     const currentUserId = useMemo(() => {
         try {
@@ -101,6 +99,28 @@ const PosPage: React.FC = () => {
             return null;
         }
     }, []);
+
+    const returnShiftId = currentShift?.status === 'OPEN' && !isShiftFromPreviousDay(currentShift)
+        ? currentShift.id
+        : undefined;
+    const returnDraftKey = posReturnDraftKey(currentUserId, returnShiftId);
+
+    useEffect(() => {
+        prunePosReturnDrafts(localStorage);
+        if (canReturn && returnDraftKey && readPosReturnDraft(localStorage, returnDraftKey)) {
+            setPosReturnOpen(true);
+        }
+    }, [canReturn, returnDraftKey]);
+
+    const previousReturnDraftKey = useRef(returnDraftKey);
+    useEffect(() => {
+        const previous = previousReturnDraftKey.current;
+        previousReturnDraftKey.current = returnDraftKey;
+        if (previous && previous !== returnDraftKey) {
+            const draft = readPosReturnDraft(localStorage, previous);
+            writePosReturnDraft(localStorage, previous, undefined, Date.now(), draft?.request_key);
+        }
+    }, [returnDraftKey]);
 
     const fetchCurrentShift = useCallback(async () => {
         if (!canViewShift) {
@@ -117,20 +137,6 @@ const PosPage: React.FC = () => {
             setShiftLoading(false);
         }
     }, [canViewShift]);
-
-    const openPosReturnPicker = async () => {
-        setPosReturnPickerOpen(true);
-        setPosOrdersLoading(true);
-        try {
-            const res = await api.get('/sales');
-            const list = Array.isArray(res.data) ? res.data : [];
-            setPosOrders(list.filter((o: any) => o.order_source === 'POS' && o.status !== 'CANCELLED'));
-        } catch {
-            message.error('Không tải được danh sách đơn POS');
-        } finally {
-            setPosOrdersLoading(false);
-        }
-    };
 
     // Initial Data Fetch
     useEffect(() => {
@@ -557,8 +563,8 @@ const PosPage: React.FC = () => {
                 <div style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Title level={4} style={{ margin: 0 }}><ShoppingCartOutlined /> Giỏ Hàng <Badge count={totalQty} style={{ backgroundColor: '#52c41a' }} /></Title>
                     <Space>
-                        {canCreateSales && (
-                            <Button size="small" icon={<RollbackOutlined />} onClick={openPosReturnPicker} style={{ color: '#cf1322', borderColor: '#ffa39e' }}>
+                        {canReturn && (
+                            <Button size="small" icon={<RollbackOutlined />} onClick={() => setPosReturnOpen(true)} style={{ color: '#cf1322', borderColor: '#ffa39e' }}>
                                 Khách trả hàng
                             </Button>
                         )}
@@ -571,7 +577,7 @@ const PosPage: React.FC = () => {
                 <div style={{ padding: '8px 12px', background: '#f5f5f5', color: '#666', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontWeight: 700 }}>GIỎ HÀNG ({cart.length}) items</span>
                     <Space size={8}>
-                        {canCreateSales && <span style={{ color: '#cf1322', cursor: 'pointer', fontWeight: 600 }} onClick={openPosReturnPicker}>Khách trả hàng</span>}
+                        {canReturn && <span style={{ color: '#cf1322', cursor: 'pointer', fontWeight: 600 }} onClick={() => setPosReturnOpen(true)}>Khách trả hàng</span>}
                         {cart.length > 0 && <span style={{ color: 'red', cursor: 'pointer' }} onClick={() => { if (!checkingOut) setCart([]); }}>Xóa hết</span>}
                     </Space>
                 </div>
@@ -731,71 +737,18 @@ const PosPage: React.FC = () => {
 
     const renderReturnModals = () => (
         <>
-            {/* POS ORDER PICKER FOR RETURN */}
-            <Modal
-                title="Chọn Hóa Đơn / Đơn POS Khách Trả Hàng"
-                open={posReturnPickerOpen}
-                onCancel={() => setPosReturnPickerOpen(false)}
-                footer={[<Button key="close" onClick={() => setPosReturnPickerOpen(false)}>Đóng</Button>]}
-                width={760}
-            >
-                <Input
-                    prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
-                    placeholder="Tìm theo mã đơn POS (SO-...) hoặc tên khách hàng..."
-                    value={posOrderSearch}
-                    onChange={(e) => setPosOrderSearch(e.target.value)}
-                    style={{ marginBottom: 12 }}
-                    allowClear
-                />
-                <List
-                    loading={posOrdersLoading}
-                    dataSource={posOrders.filter((o: any) => {
-                        if (!posOrderSearch.trim()) return true;
-                        const q = posOrderSearch.trim().toLowerCase();
-                        return o.order_code?.toLowerCase().includes(q) || o.customer_name?.toLowerCase().includes(q);
-                    }).slice(0, 20)}
-                    renderItem={(o: any) => {
-                        const retTag = getOrderReturnProgressTag(o.return_progress_status);
-                        return (
-                            <List.Item
-                                actions={[
-                                    <Button
-                                        key="ret"
-                                        type="primary"
-                                        size="small"
-                                        icon={<RollbackOutlined />}
-                                        onClick={() => setSelectedPosOrderForReturn(o)}
-                                    >
-                                        Trả hàng
-                                    </Button>
-                                ]}
-                            >
-                                <List.Item.Meta
-                                    title={
-                                        <Space>
-                                            <b>{o.order_code}</b>
-                                            <span>{o.customer_name || 'Khách lẻ'}</span>
-                                            {retTag && <Tag color={retTag.color}>{retTag.label}</Tag>}
-                                        </Space>
-                                    }
-                                    description={`Ngày: ${dayjs(o.order_date).format('DD/MM/YYYY HH:mm')} • Tổng: ${Number(o.total_amount || 0).toLocaleString('vi-VN')}đ`}
-                                />
-                            </List.Item>
-                        );
+            {posReturnOpen && (
+                <PosReturnModal
+                    key={returnDraftKey ?? returnShiftId}
+                    draftKey={returnDraftKey}
+                    shiftId={shiftLoading ? undefined : returnShiftId}
+                    onClose={() => setPosReturnOpen(false)}
+                    onRefreshShift={async () => {
+                        await fetchCurrentShift();
+                        setHistoryRefreshKey((key) => key + 1);
                     }}
                 />
-            </Modal>
-
-            <CreateSalesReturnModal
-                open={Boolean(selectedPosOrderForReturn)}
-                salesOrderId={selectedPosOrderForReturn?.id || null}
-                orderCode={selectedPosOrderForReturn?.order_code}
-                onClose={() => setSelectedPosOrderForReturn(null)}
-                onSuccess={() => {
-                    setPosReturnPickerOpen(false);
-                    setSelectedPosOrderForReturn(null);
-                }}
-            />
+            )}
 
             <OpenPosShiftModal
                 open={openShiftModalVisible}
@@ -831,6 +784,11 @@ const PosPage: React.FC = () => {
                 }
                 onClose={() => setReportShiftModalOpen(false)}
                 onClosed={(result) => {
+                    const key = posReturnDraftKey(currentUserId, result.shift.id);
+                    if (key) {
+                        const draft = readPosReturnDraft(localStorage, key);
+                        writePosReturnDraft(localStorage, key, undefined, Date.now(), draft?.request_key);
+                    }
                     if (currentShift?.id === result.shift.id) {
                         setCurrentShift(null);
                     }
@@ -993,6 +951,12 @@ const PosPage: React.FC = () => {
                         <div><strong>Mã đơn:</strong> {printedOrder.order_code}</div>
                         <div><strong>Ngày:</strong> {dayjs(printedOrder.created_at || new Date()).format('DD/MM/YYYY HH:mm')}</div>
                     </div>
+                    {printedOrder.order_code && (
+                        <div style={{ display: 'grid', justifyItems: 'center', marginBottom: 10 }}>
+                            <QRCode value={posReceiptQr(printedOrder.order_code)} type="svg" size={112} bgColor="#fff" />
+                            <div>Quét mã để tra biên nhận</div>
+                        </div>
+                    )}
                     <div>================================</div>
                     <table style={{ width: '100%', marginBottom: 10, borderCollapse: 'collapse' }}>
                         <thead>

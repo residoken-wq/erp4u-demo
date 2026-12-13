@@ -23,7 +23,7 @@ export interface DefaultGroupTemplate {
  * - Mua hàng: PURCHASE + xem PRODUCT
  * - Sản xuất: PRODUCTION + xem PRODUCT/INVENTORY
  * - Kế toán: FINANCE + xem SALES/PURCHASE
- * - Nhân sự: HR
+ * - Nhân sự: HR + xem HR_SENSITIVE (lương, dữ liệu cá nhân)
  * - Mọi nhóm: DASHBOARD (can_view: true)
  * - Không ai ngoài Quản trị có USERS/SYSTEM.
  */
@@ -31,7 +31,8 @@ export const DEFAULT_GROUP_TEMPLATES: DefaultGroupTemplate[] = [
   {
     name: 'Quản trị',
     description: 'Toàn quyền quản trị hệ thống ERP4U',
-    permissions: PERMISSION_MODULES.map((m) => ({
+    // Scope bypass is assigned explicitly after tenant review.
+    permissions: PERMISSION_MODULES.filter((m) => m.code !== 'SALES_SCOPE_ALL').map((m) => ({
       module_code: m.code,
       can_view: true,
       can_create: true,
@@ -92,6 +93,7 @@ export const DEFAULT_GROUP_TEMPLATES: DefaultGroupTemplate[] = [
     permissions: [
       { module_code: 'DASHBOARD', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: false },
       { module_code: 'HR', can_view: true, can_create: true, can_update: true, can_delete: true, view_cost_price: false },
+      { module_code: 'HR_SENSITIVE', can_view: true, can_create: false, can_update: false, can_delete: false, view_cost_price: false },
     ],
   },
 ];

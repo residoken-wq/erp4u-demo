@@ -730,7 +730,7 @@ const InventoryPage: React.FC = () => {
     };
 
     const handleEditGiSubmit = async () => {
-        if (!canCreate || !selectedGiForEdit) return;
+        if (!canUpdate || !selectedGiForEdit) return;
         try {
             const values = await editGiForm.validateFields();
             await api.put(`/inventory/goods-issue/${selectedGiForEdit.id}`, {
@@ -1242,7 +1242,7 @@ const InventoryPage: React.FC = () => {
                                                         </Button>
                                                     </Tooltip>
                                                 )}
-                                                {canCreate && (
+                                                {canUpdate && (
                                                     <Tooltip title={parentBlockReason || ''}>
                                                         <Button
                                                             size="small"
@@ -2164,7 +2164,7 @@ const InventoryPage: React.FC = () => {
                         })()}
                     </div>
                 }
-                open={isEditGiModalOpen && canCreate}
+                open={isEditGiModalOpen && canUpdate}
                 onCancel={() => setIsEditGiModalOpen(false)}
                 onOk={handleEditGiSubmit}
                 width={900}
