@@ -68,7 +68,8 @@ const PosPage: React.FC = () => {
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
     const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
-    const { canView: canViewSales } = usePermission('SALES');
+    const { canView: canViewSales, canCreate: canCheckout } = usePermission('SALES');
+    const checkoutPermissionBlockReason = canCheckout ? '' : 'Bạn không có quyền thanh toán POS (SALES:create).';
     const { canCreate: canCreatePosReturn } = usePermission('POS_RETURN');
     const canReturn = canViewSales && canCreatePosReturn;
     const {
@@ -270,6 +271,7 @@ const PosPage: React.FC = () => {
 
     // Helper: Checkout
     const handleCheckout = async () => {
+        if (checkoutPermissionBlockReason) return message.warning(checkoutPermissionBlockReason);
         if (cart.length === 0) return message.warning('Giỏ hàng trống');
         if (cashAccounts.length > 0 && !cashAccountId) {
             return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
@@ -688,18 +690,20 @@ const PosPage: React.FC = () => {
                         <Button block type="dashed" size="large" onClick={() => navigate('/orders')}>Thoát</Button>
                     </Col>
                     <Col span={12}>
-                        <Tooltip title={checkoutShiftBlockReason || ''}>
-                            <Button
-                                block
-                                type="primary"
-                                size="large"
-                                icon={<WalletOutlined />}
-                                onClick={handleCheckout}
-                                loading={checkingOut}
-                                disabled={checkingOut || cart.length === 0 || Boolean(checkoutShiftBlockReason)}
-                            >
-                                Thanh Toán
-                            </Button>
+                        <Tooltip title={checkoutPermissionBlockReason || checkoutShiftBlockReason || ''}>
+                            <span style={{ display: 'block' }}>
+                                <Button
+                                    block
+                                    type="primary"
+                                    size="large"
+                                    icon={<WalletOutlined />}
+                                    onClick={handleCheckout}
+                                    loading={checkingOut}
+                                    disabled={!canCheckout || checkingOut || cart.length === 0 || Boolean(checkoutShiftBlockReason)}
+                                >
+                                    Thanh Toán
+                                </Button>
+                            </span>
                         </Tooltip>
                     </Col>
                 </Row>

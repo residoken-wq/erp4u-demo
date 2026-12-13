@@ -11,12 +11,14 @@ import { SalesReturnService } from '../sales/sales-return.service';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
 import { HandleSalesReturnVatDto, SettleSalesReturnDto } from '../sales/dto/sales-return.dto';
 
+const FINANCE_COST_KEYS = [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'];
+
 @Controller('finance')
 @RequiresPackage(PackageKey.FINANCE)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({
   modules: ['FINANCE'],
-  keys: [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'],
+  keys: FINANCE_COST_KEYS,
 })
 export class FinanceController {
   constructor(
@@ -95,6 +97,7 @@ export class FinanceController {
   @Perm('FINANCE', 'view')
   @Get('so-profit')
   @RequirePermission('FINANCE', 'can_view')
+  @CostVisible({ modules: ['FINANCE'], keys: [...FINANCE_COST_KEYS, 'real_expense', 'expense_transactions'] })
   getSOProfit(@Query('month') month: string, @Req() req?: any) {
     return this.s.getSOProfitList(month, req?.user ?? null);
   }

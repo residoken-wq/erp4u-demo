@@ -26,8 +26,10 @@ let hasWarnedInvalidForceMode = false;
 
 @Injectable()
 export class RbacModeService {
-  private cache = new Map<string, { mode: RbacMode; fetchedAt: number }>();
+  private cache = new Map<string, { mode: RbacMode; expiresAt: number }>();
+  // Each instance refreshes on its own TTL. A mode change updates the local cache immediately.
   private readonly CACHE_TTL_MS = 30 * 1000;
+  private readonly RETRY_TTL_MS = 5 * 1000;
 
   constructor(
     @InjectRepository(SystemConfig)
@@ -72,7 +74,7 @@ export class RbacModeService {
     const tId = tenantId || TenantContext.current().tenantId;
     const now = Date.now();
     const cached = this.cache.get(tId);
-    if (cached && now - cached.fetchedAt < this.CACHE_TTL_MS) {
+    if (cached && now < cached.expiresAt) {
       return cached.mode;
     }
 
@@ -90,14 +92,18 @@ export class RbacModeService {
       } else {
         mode = 'SHADOW';
       }
-      this.cache.set(tId, { mode, fetchedAt: now });
+      const latest = this.cache.get(tId);
+      if (latest && latest !== cached) return latest.mode;
+      this.cache.set(tId, { mode, expiresAt: Date.now() + this.CACHE_TTL_MS });
       return mode;
-    } catch (e) {
-      console.error(`[RBAC] Lỗi khi truy vấn chế độ RBAC cho tenant "${tId}":`, e);
-      if (cached) {
-        return cached.mode;
+    } catch {
+      const latest = this.cache.get(tId);
+      const fallback = latest?.mode ?? this.getForcedMode() ?? 'ENFORCE';
+      console.warn(`[RBAC] Lỗi đọc cấu hình RBAC của tenant "${tId}". Dùng ${fallback}.`);
+      if (latest && latest === cached) {
+        latest.expiresAt = Date.now() + this.RETRY_TTL_MS;
       }
-      return 'SHADOW';
+      return fallback;
     }
   }
 
@@ -152,7 +158,7 @@ export class RbacModeService {
     }
 
     await this.configRepo.save(config);
-    this.cache.set(tId, { mode: normalized as RbacMode, fetchedAt: Date.now() });
+    this.cache.set(tId, { mode: normalized as RbacMode, expiresAt: Date.now() + this.CACHE_TTL_MS });
 
     // Record activity log
     try {

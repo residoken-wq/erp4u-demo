@@ -1,5 +1,7 @@
 import { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { firstValueFrom, of } from 'rxjs';
+import { CostVisibilityInterceptor } from '../../auth/cost-visibility';
 import { PermissionsGuard } from '../../auth/permissions.guard';
 import { RbacGuard } from '../../auth/rbac.guard';
 import { PermissionCacheService } from '../../auth/permission-cache.service';
@@ -20,6 +22,7 @@ describe('FIN-REVIEW2 RBAC & Financial Exposure Guards (Issues #1 & #2)', () => 
       can_create?: boolean;
       can_update?: boolean;
       can_delete?: boolean;
+      view_cost_price?: boolean;
     }>,
     mode: 'SHADOW' | 'ENFORCE' = 'SHADOW',
   ) {
@@ -70,6 +73,28 @@ describe('FIN-REVIEW2 RBAC & Financial Exposure Guards (Issues #1 & #2)', () => 
       switchToHttp: () => ({ getRequest: () => request }),
     } as ExecutionContext;
   }
+
+  it.each([false, true])('filters nested order costs according to view_cost_price=%s', async (canViewCost) => {
+    const { permCache } = buildGuards([
+      { module_code: 'FINANCE', can_view: true, view_cost_price: canViewCost },
+    ]);
+    const report = [{
+      real_income: 100,
+      real_expense: 60,
+      profit: 40,
+      expense_transactions: [{ amount: 60 }],
+      income_transactions: [{ amount: 100, detail: { cost_price: 60, reversed_cogs: 10 } }],
+    }];
+    const expected = canViewCost ? structuredClone(report) : [{
+      real_income: 100,
+      income_transactions: [{ amount: 100, detail: {} }],
+    }];
+    const interceptor = new CostVisibilityInterceptor(new Reflector(), permCache);
+    const result = await interceptor.intercept(makeContext(FinanceController, 'getSOProfit'), {
+      handle: () => of(report),
+    });
+    expect(await firstValueFrom(result)).toEqual(expected);
+  });
 
   describe('Issue #1: CashFlowController & FinanceController enforce PermissionsGuard even in SHADOW mode', () => {
     it.each(['getSummary', 'getChart', 'getReceivables', 'getPayables', 'getAlerts'])(
