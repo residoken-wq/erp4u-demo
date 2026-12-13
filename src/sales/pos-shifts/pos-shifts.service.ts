@@ -370,6 +370,7 @@ export class PosShiftsService {
     let otherSalesCents = 0;
     let cashRefundsCents = 0;
     let refundsTotalCents = 0;
+    let drawerNetCents = 0;
     let differenceTx: Transaction | null = null;
 
     for (const tx of transactions) {
@@ -382,6 +383,14 @@ export class PosShiftsService {
       if (tx.status !== 'COMPLETED') continue;
       const cents = toCents(tx.amount);
       const refType = String(tx.reference_type || '').toUpperCase();
+      const inShiftDrawer = shift.cash_account_id && tx.cash_account_id === shift.cash_account_id;
+      if (inShiftDrawer && tx.type === 'INCOME' &&
+        (refType === 'SALES' || refType === 'POS_SHIFT_CASH_IN')) {
+        drawerNetCents += cents;
+      } else if (inShiftDrawer && tx.type === 'EXPENSE' &&
+        ['SALES_REFUND', 'SALES_RETURN_REFUND', 'POS_SHIFT_CASH_OUT'].includes(refType)) {
+        drawerNetCents -= cents;
+      }
 
       if (tx.type === 'INCOME' && refType === 'SALES') {
         const method = this.classifyPaymentMethod(tx, shift, accountMap);
@@ -457,6 +466,9 @@ export class PosShiftsService {
       opening_cash: fromCents(openingCashCents),
       cash_in_total: fromCents(cashInCents),
       cash_out_total: fromCents(cashOutCents),
+      refund_available_cash: hydratedShift.cash_account?.type === 'CASH'
+        ? fromCents(openingCashCents + drawerNetCents)
+        : 0,
       expected_cash:
         shift.status === 'CLOSED' &&
         shift.expected_cash !== null &&
@@ -631,7 +643,7 @@ export class PosShiftsService {
       throw new ConflictException('NO_OPEN_SHIFT');
     }
     const summary = await this.buildSummaryInTx(locked, manager);
-    return { shift: locked, expectedCash: summary.expected_cash };
+    return { shift: locked, expectedCash: summary.refund_available_cash };
   }
 
   async getSummary(shiftId: number, actor: any) {

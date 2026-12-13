@@ -1315,7 +1315,9 @@ const FinancePage: React.FC = () => {
                                     <Col span={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #fff1f0 0%, #ffa39e 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#cf1322', fontWeight: 600, fontSize: 12 }}>Tổng Thực Chi</span>}
-                                                value={filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0)}
+                                                value={filteredSOProfitData.some(r => r.real_expense != null)
+                                                    ? filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0)
+                                                    : '—'}
                                                 precision={0} valueStyle={{ color: '#cf1322', fontWeight: 'bold', fontSize: 20 }}
                                                 prefix={<ArrowDownOutlined />} />
                                         </Card>
@@ -1392,7 +1394,7 @@ const FinancePage: React.FC = () => {
                                                             <span style={{ fontWeight: 700, color: '#cf1322', fontSize: 14 }}>PHÂN TÍCH CHI PHÍ</span>
                                                             <Tag color="red">{expenses.length} phiếu</Tag>
                                                             <span style={{ marginLeft: 'auto', fontWeight: 700, color: '#cf1322', fontSize: 15 }}>
-                                                                Thực chi: {Number(record.real_expense).toLocaleString()} ₫
+                                                                Thực chi: {record.real_expense != null ? Number(record.real_expense).toLocaleString() + ' ₫' : '—'}
                                                             </span>
                                                         </div>
 
@@ -1474,6 +1476,8 @@ const FinancePage: React.FC = () => {
                                             totalProfit,
                                             totalMargin,
                                         } = summarizeSoProfitRows(filteredSOProfitData);
+                                        const hasExpense = filteredSOProfitData.some(r => r.real_expense != null);
+                                        const hasProfit = filteredSOProfitData.some(r => r.profit != null);
                                         return (
                                             <Table.Summary fixed>
                                                 <Table.Summary.Row style={{ background: '#fafafa', fontWeight: 'bold' }}>
@@ -1496,16 +1500,16 @@ const FinancePage: React.FC = () => {
                                                         </Tooltip>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={3} align="right">
-                                                        <b style={{ color: '#cf1322', fontSize: 14 }}>{totalExpense.toLocaleString()}</b>
+                                                        <b style={{ color: '#cf1322', fontSize: 14 }}>{hasExpense ? totalExpense.toLocaleString() : '—'}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={4} align="right">
                                                         <b style={{ color: totalExpectedProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 14 }}>{totalExpectedProfit.toLocaleString()}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={5} align="right">
-                                                        <b style={{ color: totalProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 15 }}>{totalProfit.toLocaleString()}</b>
+                                                        <b style={{ color: totalProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 15 }}>{hasProfit ? totalProfit.toLocaleString() : '—'}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={6} align="right">
-                                                        <b style={{ color: totalMargin >= 20 ? '#389e0d' : totalMargin >= 0 ? '#d48806' : '#cf1322' }}>{totalMargin.toFixed(1)}%</b>
+                                                        <b style={{ color: totalMargin >= 20 ? '#389e0d' : totalMargin >= 0 ? '#d48806' : '#cf1322' }}>{hasProfit ? totalMargin.toFixed(1) + '%' : '—'}</b>
                                                     </Table.Summary.Cell>
                                                 </Table.Summary.Row>
                                             </Table.Summary>

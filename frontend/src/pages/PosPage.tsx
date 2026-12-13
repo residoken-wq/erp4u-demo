@@ -1,6 +1,6 @@
 import usePendingActions from '../hooks/usePendingActions';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip } from 'antd';
+import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip, QRCode } from 'antd';
 import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined, ClockCircleOutlined, ShopOutlined, SwapOutlined, HistoryOutlined, LockOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
@@ -10,6 +10,7 @@ import usePermission from '../hooks/usePermission';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 import PosReturnModal from '../components/sales/PosReturnModal';
+import { posReceiptQr, posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import OpenPosShiftModal from '../components/sales/OpenPosShiftModal';
@@ -99,6 +100,28 @@ const PosPage: React.FC = () => {
             return null;
         }
     }, []);
+
+    const returnShiftId = currentShift?.status === 'OPEN' && !isShiftFromPreviousDay(currentShift)
+        ? currentShift.id
+        : undefined;
+    const returnDraftKey = posReturnDraftKey(currentUserId, returnShiftId);
+
+    useEffect(() => {
+        prunePosReturnDrafts(localStorage);
+        if (canReturn && returnDraftKey && readPosReturnDraft(localStorage, returnDraftKey)) {
+            setPosReturnOpen(true);
+        }
+    }, [canReturn, returnDraftKey]);
+
+    const previousReturnDraftKey = useRef(returnDraftKey);
+    useEffect(() => {
+        const previous = previousReturnDraftKey.current;
+        previousReturnDraftKey.current = returnDraftKey;
+        if (previous && previous !== returnDraftKey) {
+            const draft = readPosReturnDraft(localStorage, previous);
+            writePosReturnDraft(localStorage, previous, undefined, Date.now(), draft?.request_key);
+        }
+    }, [returnDraftKey]);
 
     const fetchCurrentShift = useCallback(async () => {
         if (!canViewShift) {
@@ -720,9 +743,9 @@ const PosPage: React.FC = () => {
         <>
             {posReturnOpen && (
                 <PosReturnModal
-                    shiftId={currentShift?.status === 'OPEN' && !shiftLoading && !isShiftFromPreviousDay(currentShift)
-                        ? currentShift.id
-                        : undefined}
+                    key={returnDraftKey ?? returnShiftId}
+                    draftKey={returnDraftKey}
+                    shiftId={shiftLoading ? undefined : returnShiftId}
                     onClose={() => setPosReturnOpen(false)}
                     onRefreshShift={async () => {
                         await fetchCurrentShift();
@@ -765,6 +788,11 @@ const PosPage: React.FC = () => {
                 }
                 onClose={() => setReportShiftModalOpen(false)}
                 onClosed={(result) => {
+                    const key = posReturnDraftKey(currentUserId, result.shift.id);
+                    if (key) {
+                        const draft = readPosReturnDraft(localStorage, key);
+                        writePosReturnDraft(localStorage, key, undefined, Date.now(), draft?.request_key);
+                    }
                     if (currentShift?.id === result.shift.id) {
                         setCurrentShift(null);
                     }
@@ -927,6 +955,12 @@ const PosPage: React.FC = () => {
                         <div><strong>Mã đơn:</strong> {printedOrder.order_code}</div>
                         <div><strong>Ngày:</strong> {dayjs(printedOrder.created_at || new Date()).format('DD/MM/YYYY HH:mm')}</div>
                     </div>
+                    {printedOrder.order_code && (
+                        <div style={{ display: 'grid', justifyItems: 'center', marginBottom: 10 }}>
+                            <QRCode value={posReceiptQr(printedOrder.order_code)} type="svg" size={112} bgColor="#fff" />
+                            <div>Quét mã để tra biên nhận</div>
+                        </div>
+                    )}
                     <div>================================</div>
                     <table style={{ width: '100%', marginBottom: 10, borderCollapse: 'collapse' }}>
                         <thead>

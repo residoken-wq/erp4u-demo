@@ -30,7 +30,7 @@ export const WEBSITE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "2. Lưu và kiểm tra cấu hình công khai",
-                description: "Dùng POST /system/home-config với SYSTEM:update. Ví dụ, đặt hero_title_1 thành “Công ty Test 01” và giữ các mục hiện có khi gửi cấu hình đã chỉnh. Trên Cloud, đọc lại GET /public/home-config để xác nhận kết quả.",
+                description: "Dùng POST /system/home-config với CMS:update. Ví dụ, đặt hero_title_1 thành “Công ty Test 01” và giữ các mục hiện có khi gửi cấu hình đã chỉnh. Trên Cloud, đọc lại GET /public/home-config để xác nhận kết quả.",
             },
         ],
     },

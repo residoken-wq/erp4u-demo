@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'node:crypto';
-import { DataSource, EntityManager, FindManyOptions, In, Like, Repository } from 'typeorm';
+import { DataSource, EntityManager, FindManyOptions, In, IsNull, Like, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { POS_SHIFT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
@@ -575,6 +575,56 @@ export class SalesReturnService {
     return (await this.evaluatePosReturn(sourceOrder, actor, selection)).preview;
   }
 
+  async pendingPosReturns(actor: any, requestKey?: string) {
+    await this.assertPosReturnPermissions(actor);
+    const actorId = Number(actor?.id ?? actor?.userId);
+    if (!Number.isSafeInteger(actorId) || actorId <= 0) throw new NotFoundException();
+    if (requestKey !== undefined && (typeof requestKey !== 'string' || !requestKey.trim() || requestKey.length > 160)) {
+      throw new BadRequestException('POS_RETURN_INVALID_REQUEST_KEY');
+    }
+    const read = async (manager?: EntityManager) => {
+      const returnRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
+      const rows = await returnRepo.find({
+        where: {
+          created_by_user_id: actorId,
+          request_fingerprint: Not(IsNull()),
+          pos_shift_id: Not(IsNull()),
+          ...(requestKey
+            ? { request_key: requestKey }
+            : { request_key: Not(IsNull()), created_at: MoreThanOrEqual(new Date(Date.now() - 24 * 60 * 60_000)) }),
+        },
+        order: { id: 'DESC' },
+      });
+      const requests = [];
+      for (const row of rows) {
+        const order = await this.getRepo(SalesOrder, this.orderRepo, manager).findOne({
+          where: { id: row.sales_order_id, order_source: 'POS' },
+        });
+        try {
+          await this.assertPosReturnOrderAccess(order, actor, manager);
+        } catch (error) {
+          if (error instanceof NotFoundException) continue;
+          throw error;
+        }
+        const settlements = await this.getRepo(SalesReturnSettlement, this.settlementRepo!, manager).find({
+          where: { sales_return_id: row.id, status: 'SETTLED' },
+          order: { id: 'ASC' },
+        });
+        requests.push({
+          request_key: row.request_key,
+          recorded: true,
+          result: { ...this.posReturnResult(row, settlements), replayed: true },
+        });
+      }
+      return requests.length || !requestKey ? requests : [{ request_key: requestKey, recorded: false }];
+    };
+    if (!requestKey) return read();
+    return this.runInTransaction(async (manager) => {
+      await this.lockSalesReturnKey(manager, 'return-request:' + requestKey);
+      return read(manager);
+    });
+  }
+
   async confirmPosReturn(dto: ConfirmPosReturnDto, actor: any) {
     await this.assertPosReturnPermissions(actor);
     if (!this.posShiftsService || !this.financeService || !this.inventoryService) {
@@ -602,11 +652,18 @@ export class SalesReturnService {
         if (existing.request_fingerprint !== fingerprint) {
           throw new ConflictException('POS_RETURN_REQUEST_CONFLICT');
         }
+        const order = await this.getRepo(SalesOrder, this.orderRepo, manager).findOne({
+          where: { id: existing.sales_order_id, order_source: 'POS' },
+        });
+        await this.assertPosReturnOrderAccess(order, actor, manager);
         return {
-          result: this.posReturnResult(existing, await settlementRepo.find({
-            where: { sales_return_id: existing.id, status: 'SETTLED' },
-            order: { id: 'ASC' },
-          })),
+          result: {
+            ...this.posReturnResult(existing, await settlementRepo.find({
+              where: { sales_return_id: existing.id, status: 'SETTLED' },
+              order: { id: 'ASC' },
+            })),
+            replayed: true,
+          },
           created: false,
         };
       }
@@ -623,6 +680,38 @@ export class SalesReturnService {
         lock: { mode: 'for_no_key_update' },
       });
       const sourceOrder = await this.assertPosReturnOrderAccess(order, actor, manager);
+      if (!dto.confirm_duplicate) {
+        // The source order lock serializes different keys, including requests from different shifts.
+        const recent = await returnRepo.find({
+          where: {
+            sales_order_id: sourceOrder.id,
+            created_by_user_id: actorId,
+            request_fingerprint: Not(IsNull()),
+            pos_shift_id: Not(IsNull()),
+            created_at: MoreThanOrEqual(new Date(Date.now() - 15 * 60_000)),
+          },
+          relations: { items: true },
+          order: { id: 'DESC' },
+        });
+        const duplicate = recent.find((row) => {
+          const totals = new Map<number, number>();
+          for (const item of row.items) {
+            if (item.sales_order_item_id == null) return false;
+            totals.set(item.sales_order_item_id, round2(
+              (totals.get(item.sales_order_item_id) ?? 0) + Number(item.requested_quantity),
+            ));
+          }
+          return totals.size === items.length && items.every(
+            (item) => totals.get(item.order_item_id) === item.quantity,
+          );
+        });
+        if (duplicate) {
+          throw new ConflictException({
+            message: 'POS_RETURN_DUPLICATE_INTENT',
+            request_key: duplicate.request_key,
+          });
+        }
+      }
       const { preview, summary, orderItems, policy, receiptIds, inputs } = await this.evaluatePosReturn(
         sourceOrder, actor, items, { manager, shift, expectedCash, businessDate },
       );
@@ -722,7 +811,7 @@ export class SalesReturnService {
       : null;
     const sellerId = saleShift?.cashier_id ?? order?.assigned_to_id;
     if (!order || !Number.isSafeInteger(actorId) || actorId <= 0 ||
-      (sellerId !== actorId &&
+      ((sellerId !== actorId || (this.ownerScope && !(await this.ownerScope.canView(actor, order)))) &&
         !(await hasPermission(actor, this.permCache, 'POS_RETURN_OTHER', 'create')))) {
       throw new NotFoundException('Không tìm thấy đơn POS');
     }
@@ -814,7 +903,7 @@ export class SalesReturnService {
       reasons.push('VAT_INVOICE');
     }
     if (!activeShift) reasons.push('NO_OPEN_SHIFT');
-    else if (Number(transaction?.expectedCash ?? currentShift?.summary?.expected_cash ?? 0) < returnAmount) {
+    else if (Number(transaction?.expectedCash ?? currentShift?.summary?.refund_available_cash ?? 0) < returnAmount) {
       reasons.push('INSUFFICIENT_SHIFT_CASH');
     }
     const receiptIds = returnAmount > 0 ? await this.getPosCashRefundReceipts(order, returnAmount, manager) : null;
@@ -834,8 +923,9 @@ export class SalesReturnService {
     const preview = {
       order_id: order.id,
       order_code: order.order_code,
-      order_date: order.order_date,
-      items,
+      items: items.map(({ order_item_id, sku, returnable_quantity }) => ({
+        order_item_id, sku, returnable_quantity,
+      })),
       refund_amount: returnAmount,
       eligible: reasons.length === 0,
       blocking_reasons: reasons,
@@ -849,7 +939,9 @@ export class SalesReturnService {
     if (!this.financeService || !settlementRepo) return null;
     const returnRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
     const [transactions, returns, settlements] = await Promise.all([
-      this.financeService.getTransactionsByRefCodes([order.order_code], manager, { includeOrderAllocations: true }),
+      this.financeService.getTransactionsByRefCodes(
+        [order.order_code], manager, { includeOrderAllocations: true, forPosRefund: true },
+      ),
       returnRepo.find({
         where: { sales_order_id: order.id, status: In(['RECEIVED', 'COMPLETED']) },
       }),
@@ -871,7 +963,8 @@ export class SalesReturnService {
       const amount = getOrderAllocatedAmount(tx, order.order_code);
       if (tx.type === 'INCOME' && tx.reference_type !== 'SALES_RETURN_COGS_REVERSAL') {
         grossPaid += amount;
-        if (tx.reference_type === 'SALES' && extractTransactionPaymentMethod(tx) === 'CASH') {
+        if (tx.reference_type === 'SALES' && tx.payment_method === 'CASH' &&
+          tx.cash_account_id && tx.cash_account?.type === 'CASH') {
           receiptIds.add(tx.id);
           cashAvailable += Math.max(0, round2(amount - (used.get(tx.id) ?? 0)));
         }
@@ -3100,7 +3193,9 @@ export class SalesReturnService {
         slices = allocateAmountAcrossReceipts(
           settleAmount,
           posRefund
-            ? summary.original_receipts.filter((receipt) => posRefund.receiptIds.has(receipt.transaction_id))
+            ? summary.original_receipts
+              .filter((receipt) => posRefund.receiptIds.has(receipt.transaction_id))
+              .map((receipt) => ({ ...receipt, detected_method: 'CASH' as const }))
             : summary.original_receipts,
           dto?.allocations,
         );
