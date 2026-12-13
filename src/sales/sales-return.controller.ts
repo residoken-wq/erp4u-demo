@@ -26,7 +26,7 @@ import {
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { PackageKey } from '../common/packages/package.registry';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
-import { PosReturnPreviewDto } from './dto/pos-return-preview.dto';
+import { ConfirmPosReturnDto, PosReturnPreviewDto } from './dto/pos-return-preview.dto';
 import {
   ApproveSalesReturnDto,
   CancelSalesReturnDto,
@@ -67,6 +67,16 @@ export class SalesReturnController {
   @Post('pos/returns/preview')
   previewPosReturn(@Body(new ValidationPipe({ transform: true })) body: PosReturnPreviewDto, @Req() req: any) {
     return this.returnService.previewPosReturn(body, req.user);
+  }
+
+  @Perm('POS_RETURN', 'create')
+  @RequirePermission('POS_RETURN', 'can_create')
+  @Post('pos/returns')
+  confirmPosReturn(
+    @Body(new ValidationPipe({ transform: true })) body: ConfirmPosReturnDto,
+    @Req() req: any,
+  ) {
+    return this.returnService.confirmPosReturn(body, req.user);
   }
 
   // Static routes first so they match before SalesController's @Get(':idOrCode')

@@ -9,6 +9,7 @@ import {
   IsString,
   Max,
   MaxLength,
+  Matches,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -28,6 +29,36 @@ export class PosReturnPreviewDto {
   @IsString()
   @MaxLength(120)
   receipt: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ArrayUnique((line: PosReturnPreviewLineDto) => line?.order_item_id)
+  @ValidateNested({ each: true })
+  @Type(() => PosReturnPreviewLineDto)
+  items: PosReturnPreviewLineDto[];
+}
+
+export class ConfirmPosReturnDto {
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  order_id: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  pos_shift_id: number;
+
+  @IsString()
+  @Matches(/S/)
+  @MaxLength(160)
+  request_key: string;
+
+  @IsString()
+  @Matches(/S/)
+  @MaxLength(1000)
+  reason: string;
 
   @IsArray()
   @ArrayMinSize(1)
