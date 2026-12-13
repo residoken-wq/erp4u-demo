@@ -10,8 +10,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Like, Repository } from 'typeorm';
-import { assertPermission } from '../auth/rbac-assert.helper';
+import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
+import { todayVN, toBusinessDate } from '../common/business-date';
 import { CreditTransactionType } from '../customers/customer-credit.entity';
 import { CustomersService } from '../customers/customers.service';
 import { FinanceService } from '../finance/finance.service';
@@ -41,6 +42,9 @@ import {
   UpdateSalesReturnDto,
 } from './dto/sales-return.dto';
 import { EasyInvoiceService } from './easyinvoice.service';
+import { PosReturnPreviewDto } from './dto/pos-return-preview.dto';
+import { PosShift } from './pos-shifts/pos-shift.entity';
+import { PosShiftsService } from './pos-shifts/pos-shifts.service';
 import { SalesDelivery } from './sales-delivery.entity';
 import { SalesIssueAllocation } from './sales-issue-allocation.entity';
 import { SalesOrderItem } from './sales-order-item.entity';
@@ -163,6 +167,8 @@ export class SalesReturnService {
     private readonly customersService?: CustomersService,
     @Optional()
     private readonly easyInvoiceService?: EasyInvoiceService,
+    @Optional()
+    private readonly posShiftsService?: PosShiftsService,
   ) {}
 
   private getOptionalRepo<T>(
@@ -364,6 +370,7 @@ export class SalesReturnService {
     issueGroupKeys: string[],
     manager?: EntityManager,
     now: Date = new Date(),
+    useBusinessDates = false,
   ): Promise<ReturnPolicyEvaluation> {
     const windowDays = await this.getReturnWindowDays();
     const allocRepo = this.getRepo(
@@ -401,15 +408,16 @@ export class SalesReturnService {
 
     let earliestRefDate: Date | null = null;
     let maxElapsedDays = 0;
+    const elapsedDays = (reference: Date) => {
+      const elapsed = useBusinessDates
+        ? Date.parse(todayVN(now)) - Date.parse(todayVN(reference))
+        : now.getTime() - reference.getTime();
+      return Math.max(0, Math.floor(elapsed / 86_400_000));
+    };
 
     if (allocs.length === 0 && order.order_date) {
       earliestRefDate = new Date(order.order_date);
-      maxElapsedDays = Math.max(
-        0,
-        Math.floor(
-          (now.getTime() - earliestRefDate.getTime()) / (1000 * 60 * 60 * 24),
-        ),
-      );
+      maxElapsedDays = elapsedDays(earliestRefDate);
     } else {
       for (const alloc of allocs) {
         const delivery = alloc.sales_delivery_id
@@ -423,10 +431,7 @@ export class SalesReturnService {
         const refDate = new Date(rawRef);
         if (Number.isNaN(refDate.getTime())) continue;
 
-        const elapsed = Math.max(
-          0,
-          Math.floor((now.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24)),
-        );
+        const elapsed = elapsedDays(refDate);
         if (elapsed >= maxElapsedDays) {
           maxElapsedDays = elapsed;
           earliestRefDate = refDate;
@@ -537,6 +542,163 @@ export class SalesReturnService {
       ineligible_reason: ineligibleReason,
       policy,
     };
+  }
+
+  async lookupPosReturn(receipt: string, actor: any) {
+    return this.buildPosReturnPreview(receipt, actor);
+  }
+
+  async previewPosReturn(body: PosReturnPreviewDto, actor: any) {
+    return this.buildPosReturnPreview(body.receipt, actor, body.items);
+  }
+
+  private async buildPosReturnPreview(
+    receipt: string,
+    actor: any,
+    selection?: PosReturnPreviewDto['items'],
+  ) {
+    await assertPermission(actor, this.permCache, 'POS_RETURN', 'create');
+    await assertPermission(actor, this.permCache, 'SALES', 'view');
+    await assertPermission(actor, this.permCache, 'POS_SHIFT', 'view');
+    const code = typeof receipt === 'string'
+      ? receipt.trim().toUpperCase().replace(/^ERP4U:POS:V1:/, '')
+      : '';
+    if (!/^[A-Z0-9][A-Z0-9_-]{0,99}$/.test(code)) {
+      throw new BadRequestException('Mã đơn hoặc QR POS không hợp lệ');
+    }
+    const actorId = Number(actor?.id ?? actor?.userId);
+    const order = await this.orderRepo.findOne({
+      where: { order_code: code, order_source: 'POS' },
+    });
+    const saleShift = order?.pos_shift_id
+      ? await this.orderRepo.manager.getRepository(PosShift).findOneBy({ id: order.pos_shift_id })
+      : null;
+    const sellerId = saleShift?.cashier_id ?? order?.assigned_to_id;
+    if (!order || !Number.isSafeInteger(actorId) || actorId <= 0 ||
+      (sellerId !== actorId &&
+        !(await hasPermission(actor, this.permCache, 'POS_RETURN_OTHER', 'create')))) {
+      throw new NotFoundException('Không tìm thấy đơn POS');
+    }
+
+    const [summary, orderItems, cumulative, currentShift] = await Promise.all([
+      this.sourceService.getReturnableSummary(order.id),
+      this.orderItemRepo.find({ where: { order_id: order.id }, order: { position: 'ASC', id: 'ASC' } }),
+      this.loadCumulativeReturnedByOrderItem(order.id, null),
+      this.posShiftsService?.getCurrentShift(actor),
+    ]);
+    const selected = new Map(selection?.map((line) => [line.order_item_id, line.quantity]));
+    const targets = buildOrderItemPricingTargets(order, orderItems);
+    const groups: ReturnableIssueGroupSummary[] = [];
+    const items = orderItems.map((item) => {
+      const returnable = summary.items.find((line) => line.sales_order_item_id === item.id);
+      const available = returnable?.returnable_quantity ?? 0;
+      const quantity = selection ? selected.get(item.id) ?? 0 : available;
+      if (quantity > available) {
+        throw new BadRequestException('Số lượng vượt quá số hàng còn trả được');
+      }
+      selected.delete(item.id);
+      if (quantity > 0) {
+        groups.push(...(returnable?.issue_groups ?? []).filter((group) => group.returnable_sold_quantity > 0));
+      }
+      return {
+        order_item_id: item.id,
+        sku: item.sku,
+        returnable_quantity: available,
+        quantity,
+        amount: quantity > 0
+          ? this.computeLinePricing(order, orderItems, item, quantity, targets, cumulative).line_total
+          : 0,
+      };
+    });
+    if (selected.size > 0) {
+      throw new BadRequestException('Dòng hàng không thuộc đơn POS');
+    }
+
+    const returnAmount = round2(items.reduce((sum, item) => sum + item.amount, 0));
+    const today = todayVN();
+    const shift = currentShift?.shift;
+    const activeShift = shift && toBusinessDate(shift.business_date) === today;
+    const reasons: string[] = [];
+    if (order.status !== SalesOrderStatus.COMPLETED) reasons.push('ORDER_NOT_COMPLETED');
+    if (!groups.length) reasons.push('NO_RETURNABLE_ITEMS');
+    if (groups.some((group) => group.needs_reconciliation || group.source_type !== 'POS')) {
+      reasons.push('STOCK_REVIEW_REQUIRED');
+    }
+    if (groups.length && (await this.evaluatePolicyForGroups(
+      order, groups.map((group) => group.issue_group_key), undefined, new Date(), true,
+    )).is_overdue) reasons.push('RETURN_WINDOW_EXPIRED');
+    if (this.normalizeVatInvoices(order.vat_invoice_data)
+      .some((invoice) => ![3, 5].includes(Number(invoice.invoiceStatus)))) {
+      reasons.push('VAT_INVOICE');
+    }
+    if (!activeShift) reasons.push('NO_OPEN_SHIFT');
+    else if (Number(currentShift.summary?.expected_cash ?? 0) < returnAmount) {
+      reasons.push('INSUFFICIENT_SHIFT_CASH');
+    }
+    if (returnAmount > 0 && !(await this.hasPosCashRefundCoverage(order, returnAmount))) {
+      reasons.push('INELIGIBLE_CASH_RECEIPT');
+    }
+    if (groups.length && returnAmount <= 0) reasons.push('NO_REFUND_AMOUNT');
+    if (activeShift && this.financeService) {
+      try {
+        await this.financeService.assertPeriodOpenForDate(today);
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        reasons.push('ACCOUNTING_PERIOD_CLOSED');
+      }
+    }
+
+    return {
+      order_id: order.id,
+      order_code: order.order_code,
+      order_date: order.order_date,
+      items,
+      refund_amount: returnAmount,
+      eligible: reasons.length === 0,
+      blocking_reasons: reasons,
+      guidance: reasons.length ? 'Sử dụng quy trình trả hàng hiện hành khi không thể hoàn nhanh tại quầy.' : null,
+    };
+  }
+
+  private async hasPosCashRefundCoverage(order: SalesOrder, returnAmount: number) {
+    if (!this.financeService || !this.settlementRepo) return false;
+    const [transactions, returns, settlements] = await Promise.all([
+      this.financeService.getTransactionsByRefCodes([order.order_code], undefined, { includeOrderAllocations: true }),
+      this.returnRepo.find({
+        where: { sales_order_id: order.id, status: In(['RECEIVED', 'COMPLETED']) },
+      }),
+      this.settlementRepo.find({ where: { sales_order_id: order.id, status: 'SETTLED' } }),
+    ]);
+    const used = new Map<number, number>();
+    for (const settlement of settlements) {
+      if (settlement.original_transaction_id) {
+        const id = settlement.original_transaction_id;
+        used.set(id, round2((used.get(id) ?? 0) + Number(settlement.amount)));
+      }
+    }
+    let grossPaid = 0;
+    let cashAvailable = 0;
+    let directRefunds = 0;
+    for (const tx of transactions ?? []) {
+      if (tx.status !== 'COMPLETED') continue;
+      const amount = getOrderAllocatedAmount(tx, order.order_code);
+      if (tx.type === 'INCOME' && tx.reference_type !== 'SALES_RETURN_COGS_REVERSAL') {
+        grossPaid += amount;
+        if (tx.reference_type === 'SALES' && extractTransactionPaymentMethod(tx) === 'CASH') {
+          cashAvailable += Math.max(0, round2(amount - (used.get(tx.id) ?? 0)));
+        }
+      }
+      if (tx.type === 'EXPENSE' && tx.reference_type === 'SALES_REFUND') directRefunds += amount;
+    }
+    const balance = computeOrderSettlementBalance({
+      orderTotalAmount: Number(order.total_amount),
+      grossPaid,
+      previousReturnedAmount: returns.reduce((sum, ret) => sum + Number(ret.total_received_amount), 0),
+      previousRefundedOrCredited: settlements.reduce((sum, row) => sum + Number(row.amount), directRefunds),
+      thisReturnAmount: returnAmount,
+    });
+    return balance.max_refundable_amount >= returnAmount &&
+      round2(cashAvailable - directRefunds) >= returnAmount;
   }
 
   private normalizePayloadFingerprint(

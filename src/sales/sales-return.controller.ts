@@ -10,6 +10,7 @@ import {
   Query,
   Req,
   UseGuards,
+  ValidationPipe,
 } from '@nestjs/common';
 import {
   CostVisible,
@@ -25,6 +26,7 @@ import {
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { PackageKey } from '../common/packages/package.registry';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
+import { PosReturnPreviewDto } from './dto/pos-return-preview.dto';
 import {
   ApproveSalesReturnDto,
   CancelSalesReturnDto,
@@ -52,6 +54,20 @@ export const RETURN_COST_KEYS = [
 @CostVisible({ modules: ['SALES', 'FINANCE'], keys: RETURN_COST_KEYS })
 export class SalesReturnController {
   constructor(private readonly returnService: SalesReturnService) {}
+
+  @Perm('POS_RETURN', 'create')
+  @RequirePermission('POS_RETURN', 'can_create')
+  @Get('pos/returns/lookup')
+  lookupPosReturn(@Query('receipt') receipt: string, @Req() req: any) {
+    return this.returnService.lookupPosReturn(receipt, req.user);
+  }
+
+  @Perm('POS_RETURN', 'create')
+  @RequirePermission('POS_RETURN', 'can_create')
+  @Post('pos/returns/preview')
+  previewPosReturn(@Body(new ValidationPipe({ transform: true })) body: PosReturnPreviewDto, @Req() req: any) {
+    return this.returnService.previewPosReturn(body, req.user);
+  }
 
   // Static routes first so they match before SalesController's @Get(':idOrCode')
   @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'], ['FINANCE', 'view'])
