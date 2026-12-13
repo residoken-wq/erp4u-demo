@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { hasPermission } from '../auth/rbac-assert.helper';
 import { SystemService } from './system.service';
 
 const CONFIG_KEY = 'SALES_OWNER_SCOPE_ENABLED';
 
-interface ScopeActor {
+export interface ScopeActor {
   id: number;
   groupId?: number | null;
   group_id?: number | null;
@@ -45,14 +45,42 @@ export class SalesOwnerScopeService {
       || (scope.kind === 'assigned' && scope.actorId === record.assigned_to_id);
   }
 
-  private async resolve(actor: ScopeActor | null | undefined): Promise<OwnerScope> {
+  async initialOwner(actor: ScopeActor | null, requested?: number | null) {
+    if (await this.isEnabled()) {
+      if (!actor || !Number.isSafeInteger(actor.id) || actor.id <= 0 ||
+          !(actor.groupId ?? actor.group_id)) {
+        throw new ForbiddenException();
+      }
+      if (requested != null && Number(requested) !== actor.id &&
+          (!(await hasPermission(actor, this.permissions, 'SALES_SCOPE_ALL', 'view')) ||
+           !(await hasPermission(actor, this.permissions, 'SALES', 'update')))) {
+        throw new ForbiddenException();
+      }
+    }
+    return requested ?? actor?.id;
+  }
+
+  private async isEnabled() {
     const setting = (await this.system.getValue(CONFIG_KEY))?.trim().toLowerCase();
-    if (setting !== 'true' && setting !== '1') return { kind: 'all' };
-    if (!actor || !Number.isSafeInteger(actor.id) || actor.id <= 0) return { kind: 'none' };
+    return setting === 'true' || setting === '1';
+  }
+
+  private async resolve(actor: ScopeActor | null | undefined): Promise<OwnerScope> {
+    if (!(await this.isEnabled())) return { kind: 'all' };
+    if (!actor || !Number.isSafeInteger(actor.id) || actor.id <= 0 ||
+        !(actor.groupId ?? actor.group_id)) return { kind: 'none' };
 
     if (await hasPermission(actor, this.permissions, 'SALES_SCOPE_ALL', 'view')) {
       return { kind: 'all' };
     }
     return { kind: 'assigned', actorId: actor.id };
   }
+}
+
+export type OwnerPredicate = Awaited<ReturnType<SalesOwnerScopeService['predicate']>>;
+
+export function matchesOwner(predicate: OwnerPredicate, record: { assigned_to_id: number | null }) {
+  if (!predicate) return true;
+  const actorId = predicate.parameters.salesOwnerScopeActorId;
+  return actorId !== undefined && actorId === record.assigned_to_id;
 }

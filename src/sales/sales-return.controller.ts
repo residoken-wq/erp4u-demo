@@ -1,3 +1,4 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import {
   Body,
   Controller,
@@ -91,12 +92,13 @@ export class SalesReturnController {
     @Query('status') status?: string,
     @Query('sales_order_id') salesOrderId?: string,
     @Query('search') search?: string,
+    @Req() req?: any,
   ) {
     return this.returnService.listAll({
       status,
       sales_order_id: salesOrderId ? Number(salesOrderId) : undefined,
       search,
-    });
+    }, req?.user ?? null);
   }
 
   @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'], ['FINANCE', 'view'])
@@ -106,6 +108,7 @@ export class SalesReturnController {
     ['FINANCE', 'can_view'],
   )
   @Get('returns/:id')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   getReturnById(@Param('id', ParseIntPipe) id: number) {
     return this.returnService.getDetail(id);
   }
@@ -117,6 +120,7 @@ export class SalesReturnController {
     ['FINANCE', 'can_view'],
   )
   @Get('returns/:id/accounting')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   getReturnAccountingSummary(@Param('id', ParseIntPipe) id: number) {
     return this.returnService.getAccountingSummary(id);
   }
@@ -125,6 +129,7 @@ export class SalesReturnController {
   @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
   @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
   @Get(':soId/reversal-balance')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   getOrderReversalBalance(@Param('soId', ParseIntPipe) soId: number) {
     return this.returnService.getSalesReversalBalance(soId);
   }
@@ -135,6 +140,7 @@ export class SalesReturnController {
     ['FINANCE', 'can_view'],
   )
   @Get(':soId/returnable')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   getReturnableForOrder(@Param('soId', ParseIntPipe) soId: number) {
     return this.returnService.getReturnableForOrder(soId);
   }
@@ -146,6 +152,7 @@ export class SalesReturnController {
     ['FINANCE', 'can_view'],
   )
   @Get(':soId/returns')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   listReturnsByOrder(@Param('soId', ParseIntPipe) soId: number) {
     return this.returnService.listByOrder(soId);
   }
@@ -157,6 +164,7 @@ export class SalesReturnController {
     ['FINANCE', 'can_view'],
   )
   @Get(':soId/returns/:id')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   getOrderReturnDetail(
     @Param('soId', ParseIntPipe) soId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -167,6 +175,7 @@ export class SalesReturnController {
   @Perm('SALES', 'create')
   @RequirePermission('SALES', 'can_create')
   @Post(':soId/returns')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   createDraft(
     @Param('soId', ParseIntPipe) soId: number,
     @Body() body: CreateSalesReturnDto,
@@ -184,6 +193,7 @@ export class SalesReturnController {
   @Perm('SALES', 'update')
   @RequirePermission('SALES', 'can_update')
   @Patch(':soId/returns/:id')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   updateDraft(
     @Param('soId', ParseIntPipe) soId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -196,6 +206,7 @@ export class SalesReturnController {
   @Perm('SALES', 'delete')
   @RequirePermission('SALES', 'can_delete')
   @Delete(':soId/returns/:id')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   deleteDraft(
     @Param('soId', ParseIntPipe) soId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -207,6 +218,7 @@ export class SalesReturnController {
   @Perm('SALES', 'update')
   @RequirePermission('SALES', 'can_update')
   @Post(':soId/returns/:id/submit')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   submitReturn(
     @Param('soId', ParseIntPipe) soId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -218,6 +230,7 @@ export class SalesReturnController {
   @Perm('SALES', 'update')
   @RequirePermission('SALES', 'can_update')
   @Post(':soId/returns/:id/approve')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   approveReturn(
     @Param('soId', ParseIntPipe) soId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -230,6 +243,7 @@ export class SalesReturnController {
   @Perm('SALES', 'update')
   @RequirePermission('SALES', 'can_update')
   @Post(':soId/returns/:id/reject')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   rejectReturn(
     @Param('soId', ParseIntPipe) soId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -242,6 +256,7 @@ export class SalesReturnController {
   @Perm('SALES', 'update')
   @RequirePermission('SALES', 'can_update')
   @Post(':soId/returns/:id/cancel')
+  @RequireSalesOwnerScope({ resource: 'order', param: 'soId' })
   cancelReturn(
     @Param('soId', ParseIntPipe) soId: number,
     @Param('id', ParseIntPipe) id: number,

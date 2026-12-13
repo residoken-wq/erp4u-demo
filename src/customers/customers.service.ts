@@ -1,3 +1,4 @@
+import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In } from 'typeorm';
@@ -52,11 +53,17 @@ export class CustomersService {
         private sessionRepo: Repository<PortalSession>,
         @Optional()
         private systemService?: SystemService,
+        @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
-    async create(data: any) {
+    async create(data: any, actor?: ScopeActor | null) {
         const profile = pickCustomerProfileFields(data, { allowCode: true });
         const safeContacts = pickCustomerContacts(data?.contacts);
+
+        const scope = await this.customerScope(actor);
+        if (actor !== undefined && this.ownerScope) {
+            profile.assigned_to_id = await this.ownerScope.initialOwner(actor, profile.assigned_to_id);
+        }
 
         // Auto-generate customer code if not provided
         if (!profile.code) {
@@ -77,20 +84,21 @@ export class CustomersService {
         if (normalizedPhone) {
             existingPhone = await this.customerRepo.findOne({ where: { phone: normalizedPhone } });
             if (existingPhone && policy === 'block') {
-                throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${existingPhone.code}`);
+                throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác${matchesOwner(scope, existingPhone) ? `: ${existingPhone.code}` : ''}`);
             }
         }
         let existingEmail: Customer | null = null;
         if (normalizedEmail) {
             existingEmail = await this.customerRepo.findOne({ where: { email: normalizedEmail } });
             if (existingEmail && policy === 'block') {
-                throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${existingEmail.code}`);
+                throw new BadRequestException(`Email đã tồn tại ở khách hàng khác${matchesOwner(scope, existingEmail) ? `: ${existingEmail.code}` : ''}`);
             }
         }
 
         let parent = null;
         if (data?.parent_id) {
             parent = await this.customerRepo.findOne({ where: { id: data.parent_id } });
+            if (scope && (!parent || !matchesOwner(scope, parent))) throw new NotFoundException();
         }
 
         const customer = this.customerRepo.create({
@@ -106,14 +114,14 @@ export class CustomersService {
 
         const warnings: string[] = [];
         if (existingPhone) {
-            warnings.push(`Số điện thoại đã tồn tại ở khách hàng: ${existingPhone.code}`);
+            warnings.push(`Số điện thoại đã tồn tại ở khách hàng${matchesOwner(scope, existingPhone) ? `: ${existingPhone.code}` : ''}`);
         }
         if (existingEmail) {
-            warnings.push(`Email đã tồn tại ở khách hàng: ${existingEmail.code}`);
+            warnings.push(`Email đã tồn tại ở khách hàng${matchesOwner(scope, existingEmail) ? `: ${existingEmail.code}` : ''}`);
         }
         if (warnings.length > 0) {
             (saved as any).warning = warnings.join('; ');
-            (saved as any).duplicate_codes = [existingPhone?.code, existingEmail?.code].filter(Boolean);
+            (saved as any).duplicate_codes = [existingPhone, existingEmail].filter(c => c && matchesOwner(scope, c)).map(c => c!.code);
         }
 
         return saved;
@@ -153,7 +161,36 @@ export class CustomersService {
         return `${prefix}${nextNum.toString().padStart(4, '0')}`;
     }
 
-    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean }) {
+    private async customerScope(actor?: ScopeActor | null): Promise<OwnerPredicate> {
+        return actor === undefined ? null : (await this.ownerScope?.predicate(actor, 'customer')) ?? null;
+    }
+
+    private filterRelatedCustomers(customer: Customer, scope: OwnerPredicate) {
+        if (customer.parent && !matchesOwner(scope, customer.parent)) {
+            delete (customer as Partial<Customer>).parent;
+            delete (customer as Partial<Customer>).parent_id;
+        }
+        if (customer.children) customer.children = customer.children.filter(child => matchesOwner(scope, child));
+        return customer;
+    }
+
+    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean }, actor?: ScopeActor | null) {
+        const scope = await this.customerScope(actor);
+        if (scope) {
+            const qb = this.customerRepo.createQueryBuilder('customer').setFindOptions({
+                where: filter?.type ? { type: filter.type } : {},
+                order: { id: 'DESC' },
+                take: filter?.compact ? filter.limit || 10 : filter?.limit,
+                relations: filter?.compact ? ['contacts'] : ['parent', 'contacts', 'assigned_to'],
+            }).andWhere(scope.sql, scope.parameters);
+            if (!filter?.compact) {
+                const orderScope = await this.ownerScope!.predicate(actor, 'orders');
+                qb.leftJoinAndSelect('customer.orders', 'orders', orderScope?.sql, orderScope?.parameters);
+            }
+            const customers = await qb.getMany();
+            if (filter?.compact) return customers;
+            return this.summarizeCustomers(customers.map(customer => this.filterRelatedCustomers(customer, scope)));
+        }
         const where: any = {};
         if (filter?.type) {
             where.type = filter.type;
@@ -180,8 +217,10 @@ export class CustomersService {
             findOptions.take = filter.limit;
         }
 
-        const customers = await this.customerRepo.find(findOptions);
+        return this.summarizeCustomers(await this.customerRepo.find(findOptions));
+    }
 
+    private async summarizeCustomers(customers: Customer[]) {
         // Batch load payments for all relevant orders to avoid N+1 queries
         const orderCodes: string[] = [];
         for (const c of customers) {
@@ -280,22 +319,27 @@ export class CustomersService {
         return scored.map(s => s.customer).slice(0, 10);
     }
 
-    async findOne(id: number) {
-        return this.customerRepo.findOne({
-            where: { id },
-            relations: ['parent', 'children', 'contacts']
-        });
+    async findOne(id: number, actor?: ScopeActor | null) {
+        const scope = await this.customerScope(actor);
+        const options = { where: { id }, relations: ['parent', 'children', 'contacts'] };
+        if (!scope) return this.customerRepo.findOne(options);
+        const customer = await this.customerRepo.createQueryBuilder('customer').setFindOptions(options)
+            .andWhere(scope.sql, scope.parameters).getOne();
+        if (!customer) throw new NotFoundException();
+        return this.filterRelatedCustomers(customer, scope);
     }
 
     // --- LẤY LỊCH SỬ MUA HÀNG VỚI ĐẦY ĐỦ ITEMS & THANH TOÁN ---
-    async getOrders(id: number) {
+    async getOrders(id: number, actor?: ScopeActor | null) {
         const customer = await this.customerRepo.findOne({
             where: { id },
             relations: ['orders', 'orders.items', 'orders.items.product']
         });
         if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
 
-        const orderList = customer.orders || [];
+        const scope = await this.customerScope(actor);
+        if (!matchesOwner(scope, customer)) throw new NotFoundException();
+        const orderList = (customer.orders || []).filter(order => matchesOwner(scope, order));
         const orderCodes = orderList.map((o: any) => o.order_code).filter(Boolean);
         let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
         try {
@@ -317,24 +361,49 @@ export class CustomersService {
     }
     // --------------------------------------
 
-    async update(id: number, data: any) {
-        const customer = await this.findOne(id);
+    async update(id: number, data: any, actor?: ScopeActor | null) {
+        const scope = await this.customerScope(actor);
+        if (!scope) return this.updateCustomer(id, data, scope);
+        return this.customerRepo.manager.transaction(async manager => {
+            const customers = manager.getRepository(Customer);
+            const contacts = manager.getRepository(CustomerContact);
+            const visible = await customers.createQueryBuilder('customer')
+                .where('customer.id = :id', { id })
+                .andWhere(scope.sql, scope.parameters)
+                .setLock('pessimistic_write').getOne();
+            if (!visible) throw new NotFoundException();
+            return this.updateCustomer(id, data, scope, customers, contacts);
+        });
+    }
+
+    private async updateCustomer(
+        id: number,
+        data: any,
+        scope: OwnerPredicate,
+        customers = this.customerRepo,
+        contacts = this.contactRepo,
+    ) {
+        const customer = scope
+            ? await customers.findOne({ where: { id }, relations: ['parent', 'children', 'contacts'] })
+            : await this.findOne(id);
         if (!customer) throw new NotFoundException();
 
         const parent_id = data?.parent_id;
         const safeContacts = pickCustomerContacts(data?.contacts);
         const info = pickCustomerProfileFields(data);
+        if (scope) delete info.assigned_to_id;
 
         if (parent_id) {
             if (parent_id === id) throw new BadRequestException('Khong the chon chinh minh lam cha');
-            customer.parent = await this.customerRepo.findOne({ where: { id: parent_id } });
+            customer.parent = await customers.findOne({ where: { id: parent_id } });
+            if (scope && (!customer.parent || !matchesOwner(scope, customer.parent))) throw new NotFoundException();
         } else {
             customer.parent = null;
         }
 
         if (safeContacts) {
-            await this.contactRepo.delete({ customer: { id } });
-            customer.contacts = safeContacts.map((c) => this.contactRepo.create(c) as unknown as CustomerContact);
+            await contacts.delete({ customer: { id } });
+            customer.contacts = safeContacts.map((c) => contacts.create(c) as unknown as CustomerContact);
         }
 
         // --- VALIDATION: potential_value > 0 khi chuyển sang QUALIFIED ---
@@ -348,13 +417,13 @@ export class CustomersService {
         if (info.phone !== undefined) {
             info.phone = normalizeCustomerPhone(info.phone);
             if (info.phone) {
-                const dupPhone = await this.customerRepo.createQueryBuilder('c')
+                const dupPhone = await customers.createQueryBuilder('c')
                     .where('c.phone = :phone AND c.id != :id', { phone: info.phone, id })
                     .getOne();
                 if (dupPhone) {
                     const policy = await this.getDuplicatePolicy();
                     if (policy === 'block') {
-                        throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác: ${dupPhone.code}`);
+                        throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác${matchesOwner(scope, dupPhone) ? `: ${dupPhone.code}` : ''}`);
                     }
                 }
             }
@@ -363,20 +432,21 @@ export class CustomersService {
         if (info.email !== undefined) {
             info.email = normalizeCustomerEmail(info.email);
             if (info.email) {
-                const dupEmail = await this.customerRepo.createQueryBuilder('c')
+                const dupEmail = await customers.createQueryBuilder('c')
                     .where('c.email = :email AND c.id != :id', { email: info.email, id })
                     .getOne();
                 if (dupEmail) {
                     const policy = await this.getDuplicatePolicy();
                     if (policy === 'block') {
-                        throw new BadRequestException(`Email đã tồn tại ở khách hàng khác: ${dupEmail.code}`);
+                        throw new BadRequestException(`Email đã tồn tại ở khách hàng khác${matchesOwner(scope, dupEmail) ? `: ${dupEmail.code}` : ''}`);
                     }
                 }
             }
         }
 
         Object.assign(customer, info);
-        return this.customerRepo.save(customer);
+        const saved = await customers.save(customer);
+        return scope ? this.filterRelatedCustomers(saved, scope) : saved;
     }
 
     async remove(id: number) {
@@ -394,7 +464,13 @@ export class CustomersService {
         return this.customerRepo.save(customer);
     }
 
-    async checkDuplicate(params: { phone?: string; email?: string; excludeId?: number }) {
+    async checkDuplicate(params: { phone?: string; email?: string; excludeId?: number }, actor?: ScopeActor | null): Promise<{
+        hasDuplicate: boolean;
+        duplicateType?: "phone" | "email";
+        customer?: { id: number; code: string };
+    }> {
+        const scope = await this.customerScope(actor);
+        if (scope && params.excludeId) await this.findOne(params.excludeId, actor);
         const phone = normalizeCustomerPhone(params.phone);
         const email = normalizeCustomerEmail(params.email);
 
@@ -403,7 +479,7 @@ export class CustomersService {
             if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
             const existing = await query.getOne();
             if (existing) {
-                return { hasDuplicate: true, duplicateType: 'phone' as const, customer: { id: existing.id, code: existing.code } };
+                return { hasDuplicate: true, duplicateType: 'phone' as const, ...(matchesOwner(scope, existing) ? { customer: { id: existing.id, code: existing.code } } : {}) };
             }
         }
         if (email) {
@@ -411,7 +487,7 @@ export class CustomersService {
             if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
             const existing = await query.getOne();
             if (existing) {
-                return { hasDuplicate: true, duplicateType: 'email' as const, customer: { id: existing.id, code: existing.code } };
+                return { hasDuplicate: true, duplicateType: 'email' as const, ...(matchesOwner(scope, existing) ? { customer: { id: existing.id, code: existing.code } } : {}) };
             }
         }
         return { hasDuplicate: false };
@@ -628,14 +704,16 @@ export class CustomersService {
     }
 
     // --- CUSTOMER 360 PORTRAIT: GET ALL DATA (BG, SO, PFO, CRM) ---
-    async getPortrait360Data(customerId: number) {
+    async getPortrait360Data(customerId: number, actor?: ScopeActor | null) {
         const customer = await this.customerRepo.findOne({
             where: { id: customerId },
             relations: ['parent', 'children', 'contacts', 'assigned_to', 'orders', 'orders.items', 'orders.items.product']
         });
         if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
 
-        const allOrders = customer.orders || [];
+        const scope = await this.customerScope(actor);
+        if (!matchesOwner(scope, customer)) throw new NotFoundException();
+        const allOrders = (customer.orders || []).filter(order => matchesOwner(scope, order));
 
         // 1. Split into BG (Quotations) and SO (Sales Orders)
         const quotations: any[] = [];
