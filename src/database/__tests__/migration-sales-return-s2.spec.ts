@@ -22,16 +22,24 @@ describe('Migration 1795318020000 (SalesReturns)', () => {
     };
 
     const targetTables = ['sales_returns', 'sales_return_items'];
+    // Cột thêm bởi migration sau (1795338660000-AddPosReturnFields) — không thuộc phạm vi migration này.
+    const laterColumns = new Set(['pos_shift_id', 'request_fingerprint']);
+    const tableAtThisMigration = (tableName: string) => {
+      const table = Table.create(ds.getMetadata(tableName), ds.driver);
+      table.columns = table.columns.filter((c) => !laterColumns.has(c.name));
+      table.indices = table.indices.filter((i) => !i.columnNames.some((c) => laterColumns.has(c)));
+      return table;
+    };
     for (const tableName of targetTables) {
-      const meta = ds.getMetadata(tableName);
-      const table = Table.create(meta, ds.driver);
-      await schemaQr.createTable(table, false, true, true);
+      await schemaQr.createTable(tableAtThisMigration(tableName), false, true, true);
     }
     for (const tableName of targetTables) {
       const meta = ds.getMetadata(tableName);
-      const table = Table.create(meta, ds.driver);
+      const table = tableAtThisMigration(tableName);
       for (const fk of meta.foreignKeys) {
-        await schemaQr.createForeignKey(table, TableForeignKey.create(fk, ds.driver));
+        const tableFk = TableForeignKey.create(fk, ds.driver);
+        if (tableFk.columnNames.some((c) => laterColumns.has(c))) continue;
+        await schemaQr.createForeignKey(table, tableFk);
       }
     }
 
