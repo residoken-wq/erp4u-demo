@@ -115,4 +115,8 @@ export class Transaction {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   client_request_fingerprint: string | null;
+
+  // Phương thức thanh toán của phiếu thu (CASH/BANK…); NULL với dữ liệu cũ.
+  @Column({ type: 'varchar', nullable: true })
+  payment_method: string | null;
 }

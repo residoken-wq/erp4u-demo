@@ -1,5 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { Supplier } from './supplier.entity';
 import { SupplierContact } from './supplier-contact.entity';
@@ -13,6 +14,7 @@ import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 
 @Module({
   imports: [
+    AuthModule,
     TypeOrmModule.forFeature([
         Supplier, SupplierContact, SupplierMaterial, 
         ProductRouting, Material,

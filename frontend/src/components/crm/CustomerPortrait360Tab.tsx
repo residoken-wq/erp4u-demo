@@ -419,7 +419,7 @@ export const CustomerPortrait360Tab: React.FC<CustomerPortrait360TabProps> = ({ 
                             </div>
 
                             <div style={{ flex: 1, minHeight: 440 }}>
-                                <RichTextEditor
+                                <RichTextEditor uploadModule="SALES"
                                     value={notes}
                                     onChange={setNotes}
                                     placeholder="Soạn thảo ghi chú chi tiết chân dung khách hàng..."

@@ -716,7 +716,7 @@ const ContractBuilderModal: React.FC<Props> = ({ open, onCancel, onSuccess, init
                                 <Button size="small" icon={<ReloadOutlined />} onClick={handleResetImages}>Reset</Button>
                             </div>
 
-                            <AttachmentUpload
+                            <AttachmentUpload module="SALES"
                                 value={appendixImages}
                                 onChange={(newUrls) => {
                                     setAppendixImages(newUrls);

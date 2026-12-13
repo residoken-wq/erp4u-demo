@@ -5,11 +5,12 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
+  UseGuards, UseInterceptors,
   Request,
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { HrSensitiveInterceptor } from './hr-sensitive.interceptor';
 import { HrService } from './hr.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AuthOnly } from '../auth/permissions.decorator';
@@ -18,6 +19,7 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 
 @Controller('hr/me')
+@UseInterceptors(HrSensitiveInterceptor)
 @RequiresPackage(PackageKey.HR)
 @UseGuards(JwtAuthGuard)
 export class HrMeController {

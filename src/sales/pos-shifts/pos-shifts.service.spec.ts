@@ -291,6 +291,7 @@ describe('PosShiftsService', () => {
     return {
       service,
       state,
+      entityManager,
       shiftRepo,
       movementRepo,
       transRepo,
@@ -486,15 +487,46 @@ describe('PosShiftsService', () => {
   });
 
   describe('getSummary & closeShift', () => {
+    it('uses only completed documents posted to the shift drawer for quick refunds', async () => {
+      const { service, state, entityManager } = createHarness({
+        cashAccounts: [
+          { id: 1, code: 'CASH_MAIN', name: 'Quỹ demo 1', type: 'CASH', is_active: true },
+          { id: 2, code: 'CASH_OTHER', name: 'Quỹ demo 2', type: 'CASH', is_active: true },
+        ],
+      });
+      const { shift } = await service.openShift({ opening_cash: 100 }, cashierA);
+      const document = { pos_shift_id: shift.id, status: 'COMPLETED', cash_account_id: 1 };
+      state.transactions.push(
+        { ...document, id: 1, type: 'INCOME', reference_type: 'SALES', amount: 50 },
+        { ...document, id: 2, type: 'INCOME', reference_type: 'SALES', amount: 500, cash_account_id: 2 },
+        { ...document, id: 3, type: 'EXPENSE', reference_type: 'SALES_RETURN_REFUND', amount: 10 },
+        { ...document, id: 4, type: 'EXPENSE', reference_type: 'SALES_RETURN_REFUND', amount: 40, cash_account_id: 2 },
+        { ...document, id: 5, type: 'INCOME', reference_type: 'SALES', amount: 100, status: 'DRAFT' },
+      );
+      await service.addCashMovement(
+        shift.id, { type: 'CASH_IN', amount: 20, reason: 'Demo', request_key: 'demo-in' }, cashierA,
+      );
+      await service.addCashMovement(
+        shift.id, { type: 'CASH_OUT', amount: 5, reason: 'Demo', request_key: 'demo-out' }, cashierA,
+      );
+      const current = await service.getCurrentShift(cashierA);
+      expect(current.summary).toMatchObject({ refund_available_cash: 155, expected_cash: 615 });
+      await expect(service.lockOpenShiftForReturn(shift.id, cashierA, todayVN(), entityManager))
+        .resolves.toMatchObject({ expectedCash: 155 });
+    });
+
     it('computes revenue by method, refunds, movements, expected_cash and difference_amount accurately', async () => {
       const { service, state } = createHarness({
         orders: [
           { id: 1, order_code: 'SO-1', pos_shift_id: 101, status: SalesOrderStatus.COMPLETED, total_amount: 300000, paid_amount: 300000 },
           { id: 2, order_code: 'SO-2', pos_shift_id: 101, status: SalesOrderStatus.COMPLETED, total_amount: 150000, paid_amount: 150000 },
           { id: 3, order_code: 'SO-3', pos_shift_id: 101, status: SalesOrderStatus.CANCELLED, total_amount: 999999, paid_amount: 0 },
+          { id: 4, order_code: 'SO-4', pos_shift_id: 100, status: SalesOrderStatus.COMPLETED, total_amount: 40000, paid_amount: 40000 },
         ],
         returns: [
-          { id: 10, sales_order_id: 1, status: 'COMPLETED', total_received_amount: 40000, total_requested_amount: 40000 },
+          { id: 10, sales_order_id: 4, pos_shift_id: 101, status: 'COMPLETED', total_received_amount: 40000, total_requested_amount: 40000 },
+          { id: 11, sales_order_id: 1, pos_shift_id: 102, status: 'COMPLETED', total_received_amount: 15000 },
+          { id: 12, sales_order_id: 2, pos_shift_id: null, status: 'COMPLETED', total_received_amount: 20000 },
         ],
         transactions: [
           { id: 1, pos_shift_id: 101, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', amount: 300000, cash_account_id: 1 },
@@ -561,6 +593,17 @@ describe('PosShiftsService', () => {
       });
       expect(closed.shift.difference_transaction_id).toBe(closed.difference_transaction?.id);
       expect(state.pessimisticLocks).toContain(shiftId);
+
+      state.returns[0].total_received_amount = 50000;
+      state.transactions.find((tx) => tx.id === 3)!.amount = 50000;
+      const history = await service.getSummary(shiftId, cashierA);
+      expect(history).toMatchObject({
+        returns_count: 1,
+        returns_total: 40000,
+        cash_refunds_total: 40000,
+        refunds_total: 40000,
+        expected_cash: 800000,
+      });
 
       // Idempotent retry returns same result without extra DRAFT transaction
       const txCountBeforeRetry = state.transactions.length;

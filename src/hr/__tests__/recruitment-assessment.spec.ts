@@ -50,7 +50,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
         };
 
         mockEmailService = {
-            sendMail: jest.fn().mockResolvedValue(true),
+            sendRequiredHtmlMail: jest.fn().mockResolvedValue(undefined),
         };
 
         mockConfigService = {
@@ -104,7 +104,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
         expect(mockAssessmentRepo.save).not.toHaveBeenCalled();
         expect(mockCandidateRepo.update).not.toHaveBeenCalled();
         expect(mockInterviewRepo.create).not.toHaveBeenCalled();
-        expect(mockEmailService.sendMail).not.toHaveBeenCalled();
+        expect(mockEmailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
     });
 
     it('lets HR confirm a manually entered score with both status changes in one transaction', async () => {
@@ -178,7 +178,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
     });
 
     describe('HR Manual Decision: approveInterview', () => {
-        it('should create interview, set candidate status to INTERVIEW_SCHEDULED, send invitation email, and record ActivityLog', async () => {
+        it('should create interview, set candidate status to INTERVIEW_SCHEDULED and record ActivityLog without sending email', async () => {
             const mockAssessment: Partial<Assessment> = {
                 id: 1,
                 candidate_id: 10,
@@ -226,11 +226,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
             });
 
             // 3. Email sent with portal link using PUBLIC_APP_URL
-            expect(mockEmailService.sendMail).toHaveBeenCalledWith(
-                'candidate1@example.com',
-                expect.stringContaining('Vượt qua bài test - Thư mời phỏng vấn'),
-                expect.stringContaining('http://localhost:5173/portal/recruitment/uuid-candidate-01')
-            );
+            expect(mockEmailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
 
             // 4. ActivityLog saved
             expect(mockActivityLogRepo.create).toHaveBeenCalledWith(
@@ -264,7 +260,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
     });
 
     describe('HR Manual Decision: rejectAssessment', () => {
-        it('should update candidate status to REJECTED, send feedback email, and record ActivityLog', async () => {
+        it('should update candidate status to REJECTED and record ActivityLog without sending email', async () => {
             const mockAssessment: Partial<Assessment> = {
                 id: 2,
                 candidate_id: 20,
@@ -299,11 +295,7 @@ describe('Recruitment Assessment AI Evaluation & HR Manual Decision (Task P3a)',
             });
 
             // 2. Email sent with rejection feedback
-            expect(mockEmailService.sendMail).toHaveBeenCalledWith(
-                'candidate2@example.com',
-                expect.stringContaining('Phản hồi kết quả bài đánh giá'),
-                expect.stringContaining('chưa đạt yêu cầu cho vị trí này')
-            );
+            expect(mockEmailService.sendRequiredHtmlMail).not.toHaveBeenCalled();
 
             // 3. ActivityLog saved
             expect(mockActivityLogRepo.create).toHaveBeenCalledWith(
