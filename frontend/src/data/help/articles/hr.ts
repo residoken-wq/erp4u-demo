@@ -327,7 +327,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         category: 'HR',
         categoryName: 'Nhân Sự & Vận Hành',
         tags: ["Tạo phiếu và tính lương theo ngày hoặc giờ", 'HR'],
-        summary: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ.",
+        summary: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ. Cần quyền HR_SENSITIVE:view để xem lương và thông tin cá nhân của nhân viên khác. Mỗi nhân viên có thể xem phiếu của mình trong Hồ sơ cá nhân.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         type: 'howto',
@@ -363,7 +363,9 @@ export const HR_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): HR-016-step-02-vi.png — /hr, nhóm HR:view, HR:create
             { title: "Đối chiếu công và các khoản", description: "Kiểm tra “Chuẩn” và “Thực tế”. Ca theo ngày điền “Thực tế” bằng số ngày chuẩn ban đầu. Ca theo giờ cộng giờ từ bản ghi chấm công theo tháng, và điền 0 nếu tải chấm công lỗi. Kiểm tra lại số thực tế trước khi lưu. Có thể nhập “Thưởng” và các khoản phụ cấp. Tùy chọn “Tính các loại Bảo Hiểm (BHXH, BHYT, BHTN)” mặc định được chọn." },
             // TODO(KH-014 screenshot): HR-016-step-03-vi.png — /hr, nhóm HR:view, HR:create
-            { title: "Lưu và kiểm tra kết quả", description: "Xác nhận để lưu phiếu. Kiểm tra dòng mới và cột “Thực nhận”. Lương theo ngày dùng tỷ lệ công thực tế trên công chuẩn, còn lương theo giờ nhân mức cơ bản với giờ thực tế. Cả hai làm tròn phần lương thực tế đến nghìn đồng. Nếu báo “Lỗi lưu phiếu”, kiểm tra các trường bắt buộc và quyền tạo.", warning: "Sau khi phiếu lương được đánh dấu Đã thanh toán (đã trả), không thể sửa hay xóa phiếu lương đó, đồng thời chấm công và duyệt/xóa đơn nghỉ phép của nhân viên trong tháng tương ứng cũng bị khóa." },
+            { title: "Lưu và kiểm tra kết quả", description: "Xác nhận để lưu phiếu. Kiểm tra dòng mới và cột “Thực nhận”. Lương theo ngày dùng tỷ lệ công thực tế trên công chuẩn, còn lương theo giờ nhân mức cơ bản với giờ thực tế. Cả hai làm tròn phần lương thực tế đến nghìn đồng. Nếu báo “Lỗi lưu phiếu”, kiểm tra các trường bắt buộc và quyền tạo.", warning: "Phiếu đã duyệt được khóa sửa và xóa. Sau khi thanh toán, hệ thống cũng khóa chấm công và duyệt hoặc xóa đơn nghỉ phép của nhân viên trong kỳ tương ứng." },
+            { title: "Duyệt phiếu", description: "Nhân sự có quyền cập nhật HR kiểm tra số thực nhận rồi chọn “Duyệt”. Phiếu chuyển từ “Chờ duyệt” sang “Đã duyệt” và xuất hiện trong danh sách chờ chi." },
+            { title: "Chi lương", description: "Kế toán có quyền tạo phiếu trong Tài chính mở “Tài chính (Thu/Chi)” → “Chi lương”. Chọn “Chi” trên phiếu đã duyệt, chọn quỹ hoặc tài khoản rồi xác nhận. Hệ thống tạo phiếu chi và ghi nhận phiếu lương đã thanh toán." },
         ],
     },
     {
@@ -403,7 +405,7 @@ export const HR_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): HR-017-step-01-vi.png — /hr, nhóm HR:view
             { title: "Lọc danh sách", description: "Trong “Nhân sự (HR)” → “Lương”, nhập Nhân viên Test 01 vào “Tìm tên nhân viên...” và chọn khoảng “Từ tháng” đến “Đến tháng” (MM/YYYY). Nếu không có dòng, xóa bộ lọc hoặc kiểm tra tháng đã có phiếu." },
             // TODO(KH-014 screenshot): HR-017-step-02-vi.png — /hr, nhóm HR:view
-            { title: "Đối chiếu phiếu trong kết quả", description: "Xem cột “Thực nhận” và tổng của các dòng sau lọc. Kiểm tra “Chưa TT” hoặc “Đã thanh toán”, rồi chọn “Xem” ở dòng cần đối chiếu để mở “Phiếu Lương”.", warning: "Vì sao không sửa hoặc xóa được phiếu lương? Phiếu lương đã chuyển sang “Đã thanh toán” (đã trả) sẽ bị khóa hoàn toàn thao tác sửa và xóa, đồng thời khóa luôn chấm công và duyệt/xóa đơn nghỉ phép của nhân viên trong tháng đó." },
+            { title: "Đối chiếu phiếu trong kết quả", description: "Xem cột “Thực nhận” và tổng của các dòng sau lọc. Kiểm tra “Chờ duyệt”, “Đã duyệt” hoặc “Đã thanh toán”, rồi chọn “Xem” ở dòng cần đối chiếu để mở “Phiếu Lương”.", warning: "Vì sao không sửa hoặc xóa được phiếu lương? Phiếu đã duyệt được khóa sửa và xóa. Khi đã thanh toán, hệ thống còn khóa chấm công và duyệt hoặc xóa đơn nghỉ phép của nhân viên trong tháng đó." },
         ],
     },
     {
@@ -598,7 +600,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         steps: [
             { title: "Mở bài đã nộp", description: "Trong “Nhân sự (HR)” → “Tuyển Dụng” → “Ứng Viên”, mở hồ sơ ứng viên. Khi ứng viên nộp bài qua cổng, hệ thống chỉ ghi nhận bài ở trạng thái “Đã nộp”." },
             { title: "Đọc gợi ý nếu cần", description: "Khi dịch vụ AI khả dụng, HR có thể chọn “Đánh giá bằng AI” rồi đọc mục “Gợi ý của AI — cần người duyệt” cùng câu trả lời của ứng viên." },
-            { title: "Xác nhận điểm và xử lý kết quả", description: "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận." },
+            { title: "Xác nhận điểm và xử lý kết quả", description: "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận. Email ứng viên mặc định tắt. Quản trị viên có thể bật “Cho phép gửi email ứng viên” và cấu hình SMTP trong Cài đặt hệ thống → Email (SMTP) & Mẫu Thư. Trong danh sách Ứng Viên, chọn “Xem trước email”, kiểm tra người nhận, tiêu đề, nội dung và cảnh báo lần gửi trước rồi bấm “Gửi”. Các bước xử lý hồ sơ và đặt lịch phỏng vấn chỉ cập nhật tiến trình tuyển dụng." },
         ],
     },
 ];

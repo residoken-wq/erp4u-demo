@@ -11,6 +11,10 @@ import { CostFormulaVersion } from './cost-formula/entities/cost-formula-version
 
 @Entity('stock_history')
 @Index('IDX_stock_history_formula_version_id', ['formula_version_id'])
+@Index('UQ_stock_history_client_request_id', ['client_request_id'], {
+  unique: true,
+  where: '"client_request_id" IS NOT NULL',
+})
 @Index('IDX_stock_history_created_at', ['created_at'])
 @Index('IDX_stock_history_reference_code_type', ['reference_code', 'type', 'item_type'])
 export class StockHistory {
@@ -75,4 +79,9 @@ export class StockHistory {
   @Column({ type: 'jsonb', nullable: true })
   cost_inputs_snapshot: Record<string, unknown> | null;
 
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_id: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_fingerprint: string | null;
 }

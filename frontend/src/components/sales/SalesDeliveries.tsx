@@ -19,6 +19,11 @@ import { API_URL } from '../../config';
 import dayjs from 'dayjs';
 import AttachmentUpload from '../common/AttachmentUpload';
 import { parseWebsiteOrderNote, ParsedShippingInfo, smartParseVietnameseAddress, VIETNAM_PROVINCES } from '../../utils/orderNoteParser';
+import {
+    calculateDeliveryItemsValue,
+    calculateDeliveryLineValue,
+    calculateGhtkDeclaredValue,
+} from '../../utils/deliveryValue';
 import { 
     DEFAULT_DELIVERY_NOTICE_TEMPLATES, 
     DeliveryNoticeTemplate, 
@@ -122,8 +127,9 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     const [isFreeship, setIsFreeship] = useState<number>(1); // 1: Shop trả cước, 0: Khách trả
     const [packageWeight, setPackageWeight] = useState<number>(500); // grams
     // Packing Specs & Dimensions state
-    const { canView: canViewShippingConfig, canCreate: canSaveShippingConfig } = usePermission('SYSTEM');
+    const { canView: canViewShippingConfig, canUpdate: canSaveShippingConfig } = usePermission('SYSTEM');
     const canManageCarrier = usePermission(shippingModules, 'create');
+    const canCancelCarrier = usePermission(shippingModules, 'update');
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
     const canUpdateSales = usePermission('SALES', 'update');
@@ -263,7 +269,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleTestGhtkConnection = async () => {
-        if (!canUseShippingConfig) return;
+        if (!canUseShippingConfig || !canSaveShippingConfig) return;
         try {
             setGhtkTestLoading(true);
             setGhtkTestResult(null);
@@ -530,7 +536,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 ward: ward,
                 address: extractAddressString(ghtkAddress || shipAddress),
                 weight: Number(packageWeight) || 500,
-                value: Number(order?.total_amount) || 0,
+                value: calculateGhtkDeclaredValue(shipItems.map(item => ({
+                    quantity: item.quantity,
+                    unit_price: order?.items?.find((line: any) => line.sku === item.sku)?.unit_price,
+                })), order),
                 pick_address_id: selectedPickAddressId || ghtkConfig?.defaultPickAddressId,
                 pick_option: ghtkPickOption,
             });
@@ -592,7 +601,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleCancelGhtk = async (deliveryId: number) => {
-        if (!canManageCarrier) return;
+        if (!canCancelCarrier) return;
         Modal.confirm({
             title: 'Hủy Vận Đơn GHTK?',
             content: 'Bạn có chắc chắn muốn hủy vận đơn này trên hệ thống GHTK? Shipper sẽ không đến lấy kiện hàng này nữa.',
@@ -628,7 +637,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     const pInfo = products.find((p: any) => p.value === it.sku);
                     return {
                         name: soItem?.product?.name || pInfo?.label || it.sku,
-                        quantity: Number(it.quantity) || 1,
+                        quantity: Number(it.quantity) || 0,
                         product_code: it.sku,
                         price: Number(soItem?.unit_price) || 0
                     };
@@ -637,14 +646,14 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     const pInfo = products.find((p: any) => p.value === si.sku);
                     return {
                         name: si.product?.name || pInfo?.label || si.sku,
-                        quantity: Number(si.quantity) || 1,
+                        quantity: Number(si.quantity) || 0,
                         product_code: si.sku,
                         price: Number(si.unit_price) || 0
                     };
                 });
 
             // Tính tổng tiền hàng của đợt giao này
-            const deliveryTotalValue = deliveryProducts.reduce((sum: number, p: any) => sum + (Number(p.price || 0) * Number(p.quantity || 1)), 0);
+            const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order ?? delivery.sales_order);
 
             // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
             let sendDist = extractAddressString(parsed.district || ghtkDistrict);
@@ -677,7 +686,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 package_count: delivery.package_count || packageCount || 1,
                 packing_spec_name: delivery.packing_spec_name || packingSpecName || null,
                 // Giá trị & sản phẩm đợt giao
-                value: deliveryTotalValue > 0 ? deliveryTotalValue : (Number(delivery.sales_order?.total_amount) || 0),
+                value: deliveryDeclaredValue,
                 products: deliveryProducts,
             });
             const isMockPush = res.data?.is_mock;
@@ -710,10 +719,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
         const deliveryProducts = (delivery.items && delivery.items.length > 0)
             ? delivery.items
             : (order?.items || []);
-        const totalVal = deliveryProducts.reduce((sum: number, it: any) => {
-            const soItem = order?.items?.find((si: any) => si.sku === it.sku);
-            return sum + (Number(it.quantity || 1) * Number(soItem?.unit_price || 0));
-        }, 0);
+        const totalVal = calculateGhtkDeclaredValue(
+            deliveryProducts.map((it: any) => {
+                const soItem = order?.items?.find((si: any) => si.sku === it.sku);
+                return {
+                    quantity: Number(it.quantity) || 0,
+                    unit_price: Number(soItem?.unit_price || 0),
+                };
+            }),
+            order ?? delivery.sales_order,
+        );
 
         const isPostDelivery = (delivery.shipping_metadata?.pick_option === 'post') || ghtkPickOption === 'post';
         const summaryContent = (
@@ -727,7 +742,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         <b>Hình thức gửi:</b> {isPostDelivery ? 'Giao tại bưu cục / cửa hàng GHTK (Shop tự mang gửi)' : 'Shipper GHTK đến lấy tại kho'}
                     </div>
                     <div style={{ gridColumn: 'span 2' }}>
-                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal ? totalVal.toLocaleString('vi-VN') : (Number(delivery.sales_order?.total_amount) || 0).toLocaleString('vi-VN')} đ</span>
+                        <b>Tổng tiền hàng đợt này:</b> <span style={{ color: '#008444', fontWeight: 600 }}>{totalVal.toLocaleString('vi-VN')} đ</span>
                     </div>
                     {(delivery.packing_spec_name || packingSpecName) && (
                         <div style={{ gridColumn: 'span 2' }}><b>Quy cách:</b> {delivery.packing_spec_name || packingSpecName}</div>
@@ -838,6 +853,54 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             }
         } finally {
             if (session === lalamoveBookingSession.current) setLalamoveLoadingQuotation(false);
+        }
+    };
+
+    // Email thông báo giao hàng: chỉ gửi khi người dùng xem trước nội dung và bấm "Gửi"
+    const [deliveryEmailPreview, setDeliveryEmailPreview] = useState<{ delivery_id: number; delivery_code: string; to: string; subject: string; html: string; email_sent?: boolean } | null>(null);
+    const [deliveryEmailLoadingId, setDeliveryEmailLoadingId] = useState<number | null>(null);
+    const [deliveryEmailSending, setDeliveryEmailSending] = useState<boolean>(false);
+
+    const showDeliveryEmailError = (e: any) => {
+        switch (e?.response?.status) {
+            case 403:
+                message.error('Bạn không có quyền gửi email thông báo giao hàng');
+                break;
+            case 404:
+                message.error('Phiếu giao hàng không còn tồn tại');
+                break;
+            case 400:
+                message.error(e.response.data?.message || 'Không thể gửi email thông báo giao hàng');
+                break;
+            default:
+                message.error('Không thể gửi email thông báo giao hàng. Vui lòng kiểm tra cấu hình SMTP.');
+        }
+    };
+
+    const openDeliveryEmailPreview = async (delivery: any) => {
+        setDeliveryEmailLoadingId(delivery.id);
+        try {
+            const res = await api.get(`/sales/delivery/${delivery.id}/email/preview`);
+            setDeliveryEmailPreview(res.data);
+        } catch (e: any) {
+            showDeliveryEmailError(e);
+        } finally {
+            setDeliveryEmailLoadingId(null);
+        }
+    };
+
+    const confirmSendDeliveryEmail = async () => {
+        if (!deliveryEmailPreview || deliveryEmailSending) return;
+        setDeliveryEmailSending(true);
+        try {
+            await api.post(`/sales/delivery/${deliveryEmailPreview.delivery_id}/email`);
+            message.success('Đã gửi email thành công');
+            setDeliveryEmailPreview(null);
+            fetchHistory();
+        } catch (e: any) {
+            showDeliveryEmailError(e);
+        } finally {
+            setDeliveryEmailSending(false);
         }
     };
 
@@ -1021,7 +1084,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
     };
 
     const handleCancelLalamove = (delivery: any) => {
-        if (!canManageCarrier) return;
+        if (!canCancelCarrier) return;
         Modal.confirm({
             title: 'Hủy cuốc xe Lalamove?',
             content: `Bạn có chắc muốn hủy cuốc xe Lalamove (Mã: ${delivery.tracking_code})? Thao tác này chỉ thực hiện được khi tài xế chưa bốc hàng hoặc trong 5 phút đầu.`,
@@ -1191,10 +1254,10 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             delivered,
             pending,
             remaining,
-            totalVal: ordered * price,
-            deliveredVal: delivered * price,
-            pendingVal: pending * price,
-            remainingVal: remaining * price,
+            totalVal: calculateDeliveryLineValue(ordered, price),
+            deliveredVal: calculateDeliveryLineValue(delivered, price),
+            pendingVal: calculateDeliveryLineValue(pending, price),
+            remainingVal: calculateDeliveryLineValue(remaining, price),
             bookingStatus: item.booking_status || 'NONE',
             bookedQuantity: item.booked_quantity || 0,
             isCombo,
@@ -1869,7 +1932,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 price: Number(soItem?.unit_price) || 0
                             };
                         });
-                        const deliveryTotalValue = deliveryProducts.reduce((sum: number, p: any) => sum + (Number(p.price || 0) * Number(p.quantity || 1)), 0);
+                        const deliveryDeclaredValue = calculateGhtkDeclaredValue(deliveryProducts, order);
 
                         // Tự động kiểm tra và sửa nếu Quận/Huyện bị gán nhầm thành Phường
                         let modalDist = extractAddressString(ghtkDistrict);
@@ -1901,7 +1964,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             package_height: packageHeight !== null && packageHeight !== undefined ? Number(packageHeight) : null,
                             package_count: packageCount || 1,
                             packing_spec_name: packingSpecName || null,
-                            value: deliveryTotalValue > 0 ? deliveryTotalValue : (Number(order?.total_amount) || 0),
+                            value: deliveryDeclaredValue,
                             products: deliveryProducts
                         });
                         const isMockPush = pushRes.data?.is_mock;
@@ -2489,7 +2552,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         return (
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                 <div style={{ flex: 1 }}>
-                                    {r.attachments?.length > 0 ? <AttachmentUpload value={r.attachments} maxFiles={0} /> : <span style={{ color: '#999', fontSize: 12 }}>Chưa có</span>}
+                                    {r.attachments?.length > 0 ? <AttachmentUpload module="SALES" value={r.attachments} maxFiles={0} /> : <span style={{ color: '#999', fontSize: 12 }}>Chưa có</span>}
                                 </div>
                                 {canUpdateSales && (
                                     <Tooltip title={editBlockReason || 'Tải lên chứng từ (phiếu đã ký...)'}>
@@ -2544,7 +2607,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                 onClick: () => handleViewTracking(r)
                             });
                             if (r.shipping_status_id !== 5 && r.shipping_status_id !== 6 && r.shipping_status_id !== -1) {
-                                if (canManageCarrier) moreMenuItems.push({
+                                if (canCancelCarrier) moreMenuItems.push({
                                     key: 'ghtk_cancel',
                                     icon: <CloseCircleOutlined style={{ color: '#ff4d4f' }} />,
                                     label: 'Hủy vận đơn GHTK',
@@ -2605,7 +2668,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                                         label: <Tooltip title={order.status === 'CANCELLED' ? 'Đơn bán đã hủy.' : undefined}><span>Thêm tiền Tip / Phí ưu tiên</span></Tooltip>,
                                         onClick: () => handleOpenLalamoveTipModal(r)
                                     });
-                                    if (canManageCarrier) moreMenuItems.push({
+                                    if (canCancelCarrier) moreMenuItems.push({
                                         key: 'llm_cancel',
                                         icon: <CloseCircleOutlined style={{ color: '#ff4d4f' }} />,
                                         label: 'Hủy cuốc xe Lalamove',
@@ -2641,25 +2704,12 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             onClick: () => openUploadModal(r)
                         });
 
-                        moreMenuItems.push({
+                        if (canUpdateSales) moreMenuItems.push({
                             key: 'send_email',
                             icon: <MailOutlined style={{ color: '#722ed1' }} />,
                             label: 'Gửi Email thông báo khách',
-                            onClick: async () => {
-                                Modal.confirm({
-                                    title: 'Gửi Email thông báo?',
-                                    content: 'Hệ thống sẽ gửi email thông báo giao hàng cho khách hàng theo mẫu.',
-                                    onOk: async () => {
-                                        try {
-                                            await api.post(`/sales/delivery/${r.id}/email`);
-                                            message.success('Đã gửi email thành công');
-                                            fetchHistory();
-                                        } catch (e) {
-                                            message.error('Lỗi gửi email: Cần cấu hình SMTP');
-                                        }
-                                    }
-                                });
-                            }
+                            disabled: deliveryEmailLoadingId === r.id,
+                            onClick: () => openDeliveryEmailPreview(r)
                         });
 
                         if (canCreateSales && canOrderCreateReturn(order?.status) && ['SHIPPED', 'COMPLETED', 'DELIVERING', 'DELIVERED'].includes(r.status)) {
@@ -3634,7 +3684,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 <Input.TextArea rows={2} placeholder="Ghi chú giao hàng..." value={shipNote} onChange={e => setShipNote(e.target.value)} style={{ marginBottom: 10 }} />
 
                 <div style={{ marginBottom: 10 }}>
-                    <AttachmentUpload value={attachments} onChange={setAttachments} />
+                    <AttachmentUpload module="SALES" value={attachments} onChange={setAttachments} />
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 15, marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
@@ -3735,14 +3785,16 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                             width: 130,
                             align: 'right',
                             render: (_: any, r: any) => {
-                                const lineTotal = (Number(r.quantity) || 0) * (Number(r.unitPrice) || 0);
+                                const lineTotal = calculateDeliveryLineValue(r.quantity, r.unitPrice);
                                 return <span style={{ fontWeight: 500 }}>{lineTotal.toLocaleString('vi-VN')} đ</span>;
                             }
                         }
                     ]} 
                     summary={(pageData) => {
                         const totalQty = pageData.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
-                        const totalAmt = pageData.reduce((sum, r) => sum + ((Number(r.quantity) || 0) * (Number(r.unitPrice) || 0)), 0);
+                        const totalAmt = calculateDeliveryItemsValue(
+                            pageData.map((r) => ({ quantity: r.quantity, unit_price: r.unitPrice })),
+                        );
                         return (
                             <Table.Summary fixed>
                                 <Table.Summary.Row style={{ background: '#f8fafc', fontWeight: 600 }}>
@@ -3815,7 +3867,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
             {/* Quick Upload Modal */}
             <Modal title="Cập nhật chứng từ giao hàng" open={uploadModalOpen && canUpdateSales} onCancel={() => setUploadModalOpen(false)} onOk={handleUploadSave} width={500}>
                 <div style={{ marginBottom: 15 }}>Tải lên hình ảnh chứng thực giao hàng (Phiếu xuất kho có ký nhận, hình ảnh hàng hóa tại công trình...)</div>
-                <AttachmentUpload value={uploadAttachments} onChange={setUploadAttachments} />
+                <AttachmentUpload module="SALES" value={uploadAttachments} onChange={setUploadAttachments} />
             </Modal>
 
             {/* GHTK Tracking Modal */}
@@ -3895,6 +3947,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                         key="test" 
                         icon={<ThunderboltOutlined />} 
                         loading={ghtkTestLoading} 
+                        disabled={!canSaveShippingConfig}
                         onClick={handleTestGhtkConnection}
                     >
                         Kiểm tra kết nối
@@ -3902,7 +3955,7 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                     <Button 
                         key="save" 
                         disabled={!canSaveShippingConfig}
-                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:create để lưu cấu hình." : undefined}
+                        title={!canSaveShippingConfig ? "Cần quyền SYSTEM:update để lưu cấu hình." : undefined}
                         type="primary" 
                         style={{ background: '#008444', borderColor: '#008444' }} 
                         loading={ghtkSaveLoading} 
@@ -4521,6 +4574,33 @@ const SalesDeliveries: React.FC<Props> = ({ order, products, customers = [], onS
                 </div>
             </Modal>
 
+            <Modal
+                title="Xem trước email thông báo giao hàng"
+                open={Boolean(deliveryEmailPreview)}
+                onCancel={() => { if (!deliveryEmailSending) setDeliveryEmailPreview(null); }}
+                width={760}
+                destroyOnClose
+                footer={[
+                    <Button key="cancel" onClick={() => setDeliveryEmailPreview(null)} disabled={deliveryEmailSending}>Đóng</Button>,
+                    <Button key="send" type="primary" icon={<MailOutlined />} loading={deliveryEmailSending} onClick={confirmSendDeliveryEmail}>Gửi</Button>,
+                ]}
+            >
+                {deliveryEmailPreview && (
+                    <>
+                        {deliveryEmailPreview.email_sent && (
+                            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="Phiếu này đã được gửi email trước đó. Bấm Gửi sẽ gửi lại cho khách." />
+                        )}
+                        <div style={{ marginBottom: 8 }}><b>Người nhận:</b> {deliveryEmailPreview.to}</div>
+                        <div style={{ marginBottom: 12 }}><b>Tiêu đề:</b> {deliveryEmailPreview.subject}</div>
+                        <iframe
+                            title="delivery-email-preview"
+                            sandbox=""
+                            srcDoc={deliveryEmailPreview.html}
+                            style={{ width: '100%', height: 420, border: '1px solid #f0f0f0', borderRadius: 4 }}
+                        />
+                    </>
+                )}
+            </Modal>
             <CreateSalesReturnModal
                 open={Boolean(returnModalDeliveryId)}
                 salesOrderId={order?.id || null}

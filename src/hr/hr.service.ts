@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, EntityManager } from 'typeorm';
 import { Employee } from './entities/employee.entity';
@@ -17,10 +17,49 @@ import { ReviewQuestion } from './entities/review-question.entity';
 import { ReviewCampaign, CampaignStatus } from './entities/review-campaign.entity';
 import { EmployeeReview, ReviewStatus } from './entities/employee-review.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
+import { SystemConfig } from '../system/system-config.entity';
+import { FinanceService } from '../finance/finance.service';
 import { ConfigService } from '@nestjs/config';
 import { AI_ASSISTANT_SERVICE, AiAssistantBridge } from '../common/extension-points';
 import { EmailService } from '../common/services/email.service';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import { isEmail } from 'class-validator';
+import { TenantConfigService } from '../common/tenancy/tenant-config.service';
+import { TenantContext } from '../common/tenancy/tenant-context';
+import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
+
+const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
+const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
+const CANDIDATE_EMAIL_STALE_MS = 10 * 60_000;
+type CandidateEmailStatus = 'SENDING' | 'SENT' | 'FAILED';
+
+function maskEmail(address: string): string {
+    const at = address.lastIndexOf('@');
+    if (at <= 0) return '***';
+    return `${address[0]}***${address.slice(at)}`;
+}
+const HTML_ENTITIES: Record<string, string> = {
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+};
+
+function escapeHtml(value: unknown): string {
+    return String(value).replace(/[&<>"']/g, char => HTML_ENTITIES[char]);
+}
+
+const PAYSLIP_CALC_INPUT_FIELDS: ReadonlyArray<keyof Payslip> = [
+    'employee_id',
+    'base_salary',
+    'standard_work_days',
+    'actual_work_days',
+    'allowance_meal',
+    'allowance_transport',
+    'allowance_phone',
+    'bonus',
+    'include_insurance',
+    'union_fee',
+    'tax_income',
+    'other_deductions',
+];
 
 @Injectable()
 export class HrService {
@@ -46,11 +85,19 @@ export class HrService {
         private configService: ConfigService,
         @Optional() @Inject(AI_ASSISTANT_SERVICE) private aiService: AiAssistantBridge | undefined,
         private emailService: EmailService,
+        @Optional() @Inject(forwardRef(() => FinanceService)) private readonly financeService?: FinanceService,
+        @Optional() private readonly tenantConfigService?: TenantConfigService,
     ) { }
 
-    private getCandidatePortalUrl(token: string): string {
-        const baseUrl = this.configService.get<string>('PUBLIC_APP_URL') || 'http://localhost:5173';
-        return `${baseUrl.replace(/\/+$/, '')}/portal/recruitment/${token}`;
+    private async getCandidatePortalUrl(token: string): Promise<URL> {
+        const base = await resolveTenantPublicAppUrl(
+            this.tenantConfigService,
+            () => this.configService.get<string>('PUBLIC_APP_URL'),
+        );
+        if (!base) {
+            throw new BadRequestException('Chưa cấu hình địa chỉ cổng ứng viên (PUBLIC_APP_URL) cho doanh nghiệp này.');
+        }
+        return new URL(`${base.href.replace(/\/+$/, '')}/portal/recruitment/${token}`);
     }
 
     // ==================== WORK SHIFT ====================
@@ -396,8 +443,30 @@ export class HrService {
         return this.payslipRepo.find({ where, relations: ['employee'], order: { year: 'DESC', month: 'DESC' } });
     }
 
+    private hasPayslipCalculationInput(data: Partial<Payslip>): boolean {
+        return PAYSLIP_CALC_INPUT_FIELDS.some((field) => data[field] !== undefined);
+    }
+
+    async findApprovedPayslips() {
+        return this.payslipRepo.find({
+            where: { is_approved: true, is_paid: false },
+            relations: ['employee'],
+            select: {
+                id: true, month: true, year: true, net_salary: true,
+                is_approved: true, is_paid: true,
+                employee: { id: true, full_name: true },
+            },
+            order: { year: 'DESC', month: 'DESC' },
+        });
+    }
+
     async createPayslip(data: Partial<Payslip>) {
-        if (data.id != null) await this.assertPayslipEditable(data.id);
+        const { id, is_approved, is_paid, paid_date, ...draft } = data;
+        if (id != null) throw new BadRequestException('Không được chỉ định ID khi tạo phiếu lương.');
+        return this.saveCalculatedPayslip(draft, this.payslipRepo);
+    }
+
+    private async saveCalculatedPayslip(data: Partial<Payslip>, repo: Repository<Payslip>) {
         // Fetch employee to check work shift type
         let calcType = AttendanceCalcType.DAILY;
         if (data.employee_id) {
@@ -466,26 +535,51 @@ export class HrService {
 
         data.net_salary = data.gross_income - totalDeductions;
 
-        const payslip = this.payslipRepo.create(data);
-        return this.payslipRepo.save(payslip);
+        const payslip = repo.create(data);
+        return repo.save(payslip);
     }
 
-    private async assertPayslipEditable(id: number) {
-        const payslip = await this.payslipRepo.findOne({ where: { id } });
-        if (payslip?.is_paid) throw new ConflictException('Phiếu lương đã được thanh toán.');
-        return payslip;
+    private assertPayslipEditable(payslip: Payslip) {
+        if (payslip.is_paid) throw new ConflictException('Phiếu lương đã được thanh toán.');
+        if (payslip.is_approved) throw new ConflictException('Phiếu lương đã được duyệt.');
+    }
+
+    private async withLockedPayslip<T>(
+        id: number,
+        action: (repo: Repository<Payslip>, payslip: Payslip | null) => Promise<T>,
+    ) {
+        return this.payslipRepo.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(Payslip);
+            const payslip = await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            return action(repo, payslip);
+        });
     }
 
     async updatePayslip(id: number, data: Partial<Payslip>) {
-        const existing = await this.assertPayslipEditable(id);
-        if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
-        // Recalculate if salary data changed
-        if (data.base_salary !== undefined || data.actual_work_days !== undefined) {
-            const merged = { ...existing, ...data };
-            return this.createPayslip({ ...merged, id });
-        }
-        await this.payslipRepo.update(id, data);
-        return this.payslipRepo.findOne({ where: { id }, relations: ['employee'] });
+        const { id: bodyId, is_approved, is_paid, paid_date, ...rawChanges } = data;
+        const changes = Object.fromEntries(
+            Object.entries(rawChanges).filter(([, value]) => value !== undefined),
+        ) as Partial<Payslip>;
+        return this.withLockedPayslip(id, async (repo, existing) => {
+            if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
+            this.assertPayslipEditable(existing);
+            // Tính lại khi có bất kỳ trường đầu vào lương nào (kể cả 0 hoặc false).
+            if (this.hasPayslipCalculationInput(changes)) {
+                return this.saveCalculatedPayslip({ ...existing, ...changes }, repo);
+            }
+            if (Object.keys(changes).length) await repo.update(id, changes);
+            return repo.findOne({ where: { id }, relations: ['employee'] });
+        });
+    }
+
+    async approvePayslip(id: number) {
+        return this.withLockedPayslip(id, async (repo, payslip) => {
+            if (!payslip) throw new NotFoundException('Không tìm thấy phiếu lương.');
+            if (payslip.is_approved) return payslip;
+            this.assertPayslipEditable(payslip);
+            payslip.is_approved = true;
+            return repo.save(payslip);
+        });
     }
 
     async findOnePayslip(id: number) {
@@ -493,8 +587,108 @@ export class HrService {
     }
 
     async deletePayslip(id: number) {
-        await this.assertPayslipEditable(id);
-        return this.payslipRepo.delete(id);
+        return this.withLockedPayslip(id, async (repo, payslip) => {
+            if (payslip) this.assertPayslipEditable(payslip);
+            return repo.delete(id);
+        });
+    }
+
+    /**
+     * Chi phiếu lương đã duyệt trong transaction: khóa phiếu lương, chống chi lặp
+     * và tạo phiếu chi Finance trước khi đánh dấu đã thanh toán.
+     */
+    async payPayslip(
+        id: number,
+        data: {
+            cash_account_id?: number;
+            account_id?: number;
+            paid_date?: string | Date;
+            date?: string | Date;
+            note?: string;
+            description?: string;
+        } = {},
+    ) {
+        if (!this.financeService) {
+            throw new BadRequestException('Dịch vụ tài chính chưa sẵn sàng để chi lương.');
+        }
+
+        const rawPaidDate = data?.paid_date ?? data?.date;
+        const paidDate = rawPaidDate ? new Date(rawPaidDate) : new Date();
+        if (Number.isNaN(paidDate.getTime())) {
+            throw new BadRequestException('Ngày chi lương không hợp lệ.');
+        }
+        const txDate =
+            typeof rawPaidDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawPaidDate.trim())
+                ? rawPaidDate.trim()
+                : paidDate.toISOString().split('T')[0];
+
+        return this.payslipRepo.manager.transaction(async (manager) => {
+            const payslipRepo = manager.getRepository(Payslip);
+            const payslip = await payslipRepo.findOne({
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!payslip) {
+                throw new NotFoundException('Không tìm thấy phiếu lương.');
+            }
+            if (payslip.is_paid) {
+                throw new ConflictException('Phiếu lương đã được thanh toán.');
+            }
+
+            if (!payslip.is_approved) {
+                throw new ConflictException('Phiếu lương chưa được duyệt.');
+            }
+
+            const referenceCode = `PAYSLIP-${payslip.id}`;
+            const existingTx = await this.financeService!.findActiveTransactionByReference(
+                'PAYSLIP',
+                referenceCode,
+                manager,
+            );
+            if (existingTx) {
+                throw new ConflictException('Phiếu lương đã có phiếu chi đang hiệu lực.');
+            }
+
+            const employee = payslip.employee_id
+                ? await manager.getRepository(Employee).findOne({ where: { id: payslip.employee_id } })
+                : null;
+            const employeeName = employee?.full_name || payslip.employee?.full_name;
+            const defaultDescription = employeeName
+                ? `Thanh toán lương tháng ${payslip.month}/${payslip.year} - ${employeeName}`
+                : `Thanh toán lương tháng ${payslip.month}/${payslip.year}`;
+            const customNote =
+                typeof data?.note === 'string'
+                    ? data.note.trim()
+                    : typeof data?.description === 'string'
+                        ? data.description.trim()
+                        : '';
+            const description = customNote || defaultDescription;
+
+            const transaction = await this.financeService!.createTransaction(
+                {
+                    type: 'EXPENSE',
+                    amount: Number(payslip.net_salary) || 0,
+                    date: txDate,
+                    description,
+                    reference_type: 'PAYSLIP',
+                    reference_code: referenceCode,
+                    cash_account_id: data?.cash_account_id ?? data?.account_id,
+                },
+                manager,
+            );
+
+            payslip.is_paid = true;
+            payslip.paid_date = paidDate;
+            if (customNote) {
+                payslip.note = customNote;
+            }
+            const savedPayslip = await payslipRepo.save(payslip);
+
+            return {
+                payslip: savedPayslip,
+                transaction,
+            };
+        });
     }
 
     // ==================== TRAINING PLAN ====================
@@ -574,20 +768,152 @@ export class HrService {
     async createCandidate(data: Partial<Candidate>) {
         data.portal_token = randomUUID();
         const candidate = this.candidateRepo.create(data);
-        const saved = await this.candidateRepo.save(candidate);
+        return this.candidateRepo.save(candidate);
+    }
 
-        // Send email with portal link
-        const portalUrl = this.getCandidatePortalUrl(saved.portal_token);
-        const html = `
-            <h2>Chào <span style="color:#0056b3">${saved.name}</span>,</h2>
-            <p>Cảm ơn bạn đã ứng tuyển tại ERP4U.</p>
-            <p>Vui lòng truy cập Portal Ứng Viên để theo dõi tiến trình tuyển dụng và thực hiện bài đánh giá năng lực khi được yêu cầu:</p>
-            <p><a href="${portalUrl}" style="padding:10px 20px; background:#0056b3; color:white; text-decoration:none; border-radius:5px; display:inline-block; margin-top:10px; margin-bottom:10px;">Truy Cập Portal</a></p>
-            <p style="font-size:12px; color:#555;">Hoặc copy link này vào trình duyệt: ${portalUrl}</p>
-        `;
-        await this.emailService.sendMail(saved.email, '[ERP4U] Nhận hồ sơ ứng tuyển & Truy cập Portal', html);
+    private async requireCandidateEmailEnabled(manager?: EntityManager) {
+        const enabled = manager
+            ? (await manager.findOne(SystemConfig, { where: { key: CANDIDATE_EMAIL_SETTING } }))?.value
+            : await this.tenantConfigService?.get(CANDIDATE_EMAIL_SETTING, { fallbackToEnv: false, bypassCache: true });
+        if (enabled !== 'true') throw new BadRequestException('Tính năng gửi email ứng viên đang tắt.');
+    }
 
-        return saved;
+    private async buildCandidateEmail(id: number, manager?: EntityManager) {
+        const candidates = manager?.getRepository(Candidate) ?? this.candidateRepo;
+        const interviews = manager?.getRepository(Interview) ?? this.interviewRepo;
+        const logs = manager?.getRepository(ActivityLog) ?? this.activityLogRepo;
+        const candidate = await candidates.findOne({ where: { id }, relations: ['job_post'] });
+        if (!candidate) throw new NotFoundException('Không tìm thấy ứng viên.');
+
+        const to = candidate.email?.trim();
+        if (!to || !isEmail(to)) throw new BadRequestException('Địa chỉ email của ứng viên không hợp lệ.');
+        const portal = await this.getCandidatePortalUrl(encodeURIComponent(candidate.portal_token));
+        const link = `<p><a href="${escapeHtml(portal.href)}">Truy cập Cổng ứng viên</a></p>`;
+        const score = candidate.overall_score == null ? '' :
+            `<p>Điểm bài đánh giá: ${escapeHtml(candidate.overall_score)}/10.</p>`;
+
+        let title: string;
+        let body: string;
+        switch (candidate.status) {
+            case CandidateStatus.ASSESSMENT_SENT:
+                title = 'Yêu cầu thực hiện bài đánh giá';
+                body = `<p>Vui lòng hoàn thành bài đánh giá cho vị trí <strong>${escapeHtml(candidate.job_post?.title || 'ứng tuyển')}</strong> trên Cổng ứng viên.</p>${link}`;
+                break;
+            case CandidateStatus.ASSESSED:
+                title = 'Kết quả bài đánh giá';
+                body = `<p>Cảm ơn bạn đã hoàn thành bài đánh giá.</p>${score}${link}`;
+                break;
+            case CandidateStatus.INTERVIEW_SCHEDULED: {
+                const interview = await interviews.findOne({
+                    where: { candidate_id: id },
+                    order: { id: 'DESC' },
+                });
+                const time = interview?.scheduled_at?.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+                title = 'Thư mời phỏng vấn';
+                body = `<p>Chúng tôi mời bạn tham dự phỏng vấn${time ? ` vào lúc <strong>${escapeHtml(time)}</strong> (giờ Việt Nam)` : ''}. Vui lòng xem chi tiết lịch hẹn trên Cổng ứng viên.</p>${link}`;
+                break;
+            }
+            case CandidateStatus.REJECTED:
+                title = 'Phản hồi kết quả ứng tuyển';
+                body = `<p>Cảm ơn bạn đã tham gia tuyển dụng. Rất tiếc, hồ sơ của bạn chưa được chọn để tiếp tục quy trình tuyển dụng cho vị trí này.</p>${score}`;
+                break;
+            case CandidateStatus.HIRED:
+                title = 'Thông báo kết quả tuyển dụng';
+                body = '<p>Chúc mừng bạn đã được chọn cho vị trí ứng tuyển. Vui lòng liên hệ bộ phận nhân sự để trao đổi về các bước tiếp theo.</p>';
+                break;
+            default:
+                title = 'Nhận hồ sơ ứng tuyển & Truy cập Portal';
+                body = `<p>Cảm ơn bạn đã ứng tuyển. Vui lòng truy cập Cổng ứng viên để theo dõi tiến trình tuyển dụng.</p>${link}`;
+        }
+
+        const subject = `[ERP4U] ${title}`;
+        const html = `<h2>Chào ${escapeHtml(candidate.name)},</h2>${body}<p>Trân trọng,<br>Phòng Nhân sự</p>`;
+        // Failed attempts are not deliveries; SENDING counts because the message may have gone out.
+        const recent = await logs.find({
+            where: { module: 'HR', action: CANDIDATE_EMAIL_SENT, entity_id: String(id) },
+            order: { id: 'DESC' },
+            take: 20,
+        });
+        const last = recent.find(log => log.details?.status !== 'FAILED');
+        const versionData = [TenantContext.current().tenantId, id, to, subject, html, last?.id];
+        const previewVersion = createHash('sha256').update(JSON.stringify(versionData)).digest('hex');
+        return { to, subject, html, previewVersion, lastSentAt: last?.timestamp ?? null };
+    }
+
+    async previewCandidateEmail(id: number) {
+        await this.requireCandidateEmailEnabled();
+        return this.buildCandidateEmail(id);
+    }
+
+    async sendCandidateEmail(id: number, previewVersion: unknown, user: {
+        id?: number; userId?: number; username?: string; full_name?: string;
+    }) {
+        await this.requireCandidateEmailEnabled();
+        const smtp = await this.emailService.getResolvedSmtpConfig();
+
+        // Step 1: short transaction that reserves the send with a SENDING log row.
+        const { email, logId, details } = await this.candidateRepo.manager.transaction(async manager => {
+            const candidate = await manager.findOne(Candidate, {
+                where: { id },
+                lock: { mode: 'pessimistic_write' },
+            });
+            if (!candidate) throw new NotFoundException('Không tìm thấy ứng viên.');
+
+            const recent = await manager.getRepository(ActivityLog).find({
+                where: { module: 'HR', action: CANDIDATE_EMAIL_SENT, entity_id: String(id) },
+                order: { id: 'DESC' },
+                take: 20,
+            });
+            const staleBefore = Date.now() - CANDIDATE_EMAIL_STALE_MS;
+            const inFlight = recent.some(log => log.details?.status === 'SENDING'
+                && new Date(log.timestamp).getTime() > staleBefore);
+            if (inFlight) {
+                throw new ConflictException('Email cho ứng viên này đang được gửi. Vui lòng thử lại sau.');
+            }
+
+            const built = await this.buildCandidateEmail(id, manager);
+            if (previewVersion !== built.previewVersion) {
+                throw new ConflictException('Nội dung hoặc lịch sử gửi đã thay đổi. Vui lòng mở lại bản xem trước.');
+            }
+            await this.requireCandidateEmailEnabled(manager);
+            const logDetails = {
+                subject: built.subject,
+                previewVersion: built.previewVersion,
+                recipient: maskEmail(built.to),
+                status: 'SENDING' as CandidateEmailStatus,
+            };
+            const saved = await manager.save(ActivityLog, {
+                user_id: user.id ?? user.userId,
+                username: user.username,
+                full_name: user.full_name,
+                module: 'HR',
+                action: CANDIDATE_EMAIL_SENT,
+                entity_id: String(id),
+                description: 'Gửi email ứng viên',
+                details: logDetails,
+            });
+            return { email: built, logId: saved.id, details: logDetails };
+        });
+
+        // Step 2: SMTP runs outside the transaction and row lock.
+        try {
+            await this.emailService.sendRequiredHtmlMail(email.to, email.subject, email.html, smtp);
+        } catch (error) {
+            await this.markCandidateEmailLog(logId, { ...details, status: 'FAILED', error: 'SMTP_SEND_FAILED' });
+            throw error;
+        }
+        // Step 3: record the outcome.
+        await this.markCandidateEmailLog(logId, { ...details, status: 'SENT' });
+        return { success: true };
+    }
+
+    private async markCandidateEmailLog(logId: number, details: Record<string, unknown>) {
+        try {
+            await this.activityLogRepo.update(logId, { details: details as object });
+        } catch {
+            // The SENDING row stays and expires after CANDIDATE_EMAIL_STALE_MS.
+            this.logger.warn(`Candidate email log ${logId} status could not be updated`);
+        }
     }
 
     async updateCandidate(id: number, data: Partial<Candidate>) {
@@ -617,22 +943,7 @@ export class HrService {
         
         // Update candidate status
         await this.candidateRepo.update(candidateId, { status: CandidateStatus.ASSESSMENT_SENT });
-        const saved = await this.assessmentRepo.save(assessment);
-
-        // Notification email
-        const candidate = await this.candidateRepo.findOne({ where: { id: candidateId }, relations: ['job_post'] });
-        if (candidate) {
-            const portalUrl = this.getCandidatePortalUrl(candidate.portal_token);
-            const html = `
-                <h2>Chào ${candidate.name},</h2>
-                <p>Nhân sự ERP4U vừa gửi cho bạn một bài đánh giá năng lực cho vị trí <strong>${candidate.job_post?.title || 'ứng tuyển'}</strong>.</p>
-                <p>Vui lòng truy cập Portal Ứng Viên để hoàn thành bài test càng sớm càng tốt.</p>
-                <p><a href="${portalUrl}" style="padding:10px 20px; background:#0056b3; color:white; text-decoration:none; border-radius:5px; display:inline-block; margin-top:10px;">Làm Bài Đánh Giá Ngay</a></p>
-            `;
-            await this.emailService.sendMail(candidate.email, `[ERP4U] Yêu cầu thực hiện bài đánh giá`, html);
-        }
-
-        return saved;
+        return this.assessmentRepo.save(assessment);
     }
 
     async submitAssessment(token: string, answers: { question: string; answer_text: string }[]) {
@@ -777,18 +1088,6 @@ You MUST return ONLY a valid JSON object in this structure:
             status: CandidateStatus.INTERVIEW_SCHEDULED
         });
 
-        // Notify candidate of the scheduled interview
-        const portalUrl = this.getCandidatePortalUrl(assessment.candidate.portal_token);
-        const score = assessment.candidate.overall_score;
-        const html = `
-            <h2>Chúc mừng ${assessment.candidate.name},</h2>
-            <p>Bài đánh giá của bạn${score == null ? '' : ` (Điểm: ${score}/10)`} đã đạt yêu cầu!</p>
-            <p>Chúng tôi đã lên lịch phỏng vấn vào lúc <strong>${scheduledDate.toLocaleString('vi-VN')}</strong>.</p>
-            <p>Vui lòng truy cập Portal Ứng Viên để xem chi tiết lịch hẹn phỏng vấn.</p>
-            <a href="${portalUrl}" style="padding:10px 20px; background:#0056b3; color:white; text-decoration:none; border-radius:5px; display:inline-block; margin-top:10px;">Xem lịch phỏng vấn</a>
-        `;
-        await this.emailService.sendMail(assessment.candidate.email, '[ERP4U] Vượt qua bài test - Thư mời phỏng vấn', html);
-
         // Record ActivityLog with approver info
         await this.activityLogRepo.save(this.activityLogRepo.create({
             user_id: user?.id || user?.userId || null,
@@ -826,15 +1125,6 @@ You MUST return ONLY a valid JSON object in this structure:
         });
 
         const score = assessment.candidate.overall_score;
-
-        const html = `
-            <h2>Chào ${assessment.candidate.name},</h2>
-            <p>Cảm ơn bạn đã hoàn thành bài đánh giá năng lực tại ERP4U.</p>
-            <p>Sau khi xem xét kỹ lưỡng, kết quả bài test của bạn${score == null ? '' : ` (Điểm: <strong>${score}/10</strong>)`} chưa đạt yêu cầu cho vị trí này.</p>
-            <p>Chúng tôi hy vọng sẽ có cơ hội hợp tác cùng bạn trong tương lai. ERP4U luôn chào đón bạn ứng tuyển lại các vị trí phù hợp khác.</p>
-            <p style="color:#888; font-size:12px; margin-top:20px;">Trân trọng,<br/>Phòng Nhân sự — ERP4U</p>
-        `;
-        await this.emailService.sendMail(assessment.candidate.email, `[ERP4U] Phản hồi kết quả bài đánh giá`, html);
 
         // Record ActivityLog with rejecter info
         await this.activityLogRepo.save(this.activityLogRepo.create({
@@ -895,22 +1185,7 @@ You MUST return ONLY a valid JSON object in this structure:
 
         const interview = this.interviewRepo.create(data);
         await this.candidateRepo.update(data.candidate_id, { status: CandidateStatus.INTERVIEW_SCHEDULED });
-        const saved = await this.interviewRepo.save(interview);
-
-        // Notify candidate of the manually scheduled interview
-        const candidate = await this.candidateRepo.findOne({ where: { id: data.candidate_id } });
-        if (candidate) {
-            const portalUrl = this.getCandidatePortalUrl(candidate.portal_token);
-            const html = `
-                <h2>Chào ${candidate.name},</h2>
-                <p>Nhân sự ERP4U vừa lên lịch phỏng vấn cho bạn.</p>
-                <p>Vui lòng đăng nhập vào Portal Ứng Viên để xem chi tiết lịch phỏng vấn và địa điểm / meeting link.</p>
-                <a href="${portalUrl}" style="padding:10px 20px; background:#0056b3; color:white; text-decoration:none; border-radius:5px; display:inline-block; margin-top:10px;">Chi tiết lịch phỏng vấn</a>
-            `;
-            await this.emailService.sendMail(candidate.email, '[ERP4U] Thư mời phỏng vấn & Lịch hẹn', html);
-        }
-
-        return saved;
+        return this.interviewRepo.save(interview);
     }
 
     async updateInterview(id: number, data: Partial<Interview>) {

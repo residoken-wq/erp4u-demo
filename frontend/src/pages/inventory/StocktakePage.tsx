@@ -44,7 +44,9 @@ import {
   buildStocktakeCategoryOptions,
   buildStocktakeCsvSheet,
   computeStocktakeClientSummary,
+  computeStocktakeLineVariance,
   formatStocktakeScopeCategory,
+  matchStocktakeCsvRows,
   parseStocktakeCsv,
 } from '../../utils/stocktakeHelpers';
 
@@ -434,42 +436,15 @@ const StocktakePage: React.FC = () => {
       return;
     }
 
-    const errors: string[] = [];
-    const patchMap = new Map<string, { counted_quantity: number | null; note: string }>();
-
-    parsed.forEach((row) => {
-      if (row.error) {
-        errors.push(`Dòng ${row.lineNumber}: ${row.error}`);
-        return;
-      }
-      if (!row.item_type) return;
-      const key = `${row.item_type}::${row.code.toUpperCase()}`;
-      patchMap.set(key, {
-        counted_quantity: row.counted_quantity,
-        note: row.note,
-      });
-    });
-
-    let matched = 0;
-    const unmatchedCodes: string[] = [];
-    const currentKeys = new Set(
-      sheetLines.map((l) => `${l.item_type}::${(l.item_code || '').toUpperCase()}`),
+    const { matches, errors } = matchStocktakeCsvRows(parsed, sheetLines);
+    const patches = new Map(
+      Array.from(matches, ([index, row]) => [sheetLines[index], row] as const),
     );
-    patchMap.forEach((_val, k) => {
-      if (!currentKeys.has(k)) {
-        unmatchedCodes.push(k);
-      }
-    });
-    if (unmatchedCodes.length > 0) {
-      errors.push(`Mã không thuộc phiếu kiểm kê: ${unmatchedCodes.join(', ')}`);
-    }
 
     setSheetLines((prev) =>
       prev.map((line) => {
-        const key = `${line.item_type}::${(line.item_code || '').toUpperCase()}`;
-        const found = patchMap.get(key);
+        const found = patches.get(line);
         if (!found) return line;
-        matched++;
         return {
           ...line,
           counted_quantity: found.counted_quantity,
@@ -478,9 +453,9 @@ const StocktakePage: React.FC = () => {
       }),
     );
     setCsvErrors(errors);
-    if (matched > 0) {
+    if (matches.size > 0) {
       setDirtyCounts(true);
-      message.success(`Đã nạp số đếm từ CSV cho ${matched} dòng`);
+      message.success(`Đã nạp số đếm từ CSV cho ${matches.size} dòng`);
     } else if (errors.length === 0) {
       message.warning('Không khớp được dòng nào từ file CSV');
     }
@@ -703,12 +678,11 @@ const StocktakePage: React.FC = () => {
       width: 110,
       align: 'right' as const,
       render: (_: any, r: CountSheetLine) => {
-        if (r.counted_quantity === null || r.counted_quantity === undefined) {
+        const res = computeStocktakeLineVariance(r.counted_quantity, r.book_quantity, r.unit_cost);
+        if (!res) {
           return <Text type="secondary">Chưa đếm</Text>;
         }
-        const diff =
-          Math.round((Number(r.counted_quantity) - Number(r.book_quantity) + Number.EPSILON) * 100) /
-          100;
+        const { diff } = res;
         if (diff === 0) return <Tag color="default">0 (Khớp)</Tag>;
         return (
           <Tag color={diff > 0 ? 'green' : 'red'}>
@@ -725,9 +699,9 @@ const StocktakePage: React.FC = () => {
             width: 125,
             align: 'right' as const,
             render: (_: any, r: CountSheetLine) => {
-              if (r.counted_quantity === null || r.counted_quantity === undefined) return '—';
-              const diff = Number(r.counted_quantity) - Number(r.book_quantity);
-              const val = Math.round(diff * Number(r.unit_cost || 0));
+              const res = computeStocktakeLineVariance(r.counted_quantity, r.book_quantity, r.unit_cost);
+              if (!res) return '—';
+              const { varianceValue: val } = res;
               return (
                 <Text type={val > 0 ? 'success' : val < 0 ? 'danger' : 'secondary'}>
                   {val > 0 ? '+' : ''}

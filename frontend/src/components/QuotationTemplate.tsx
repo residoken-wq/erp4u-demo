@@ -3,7 +3,7 @@ import { Row, Col, Typography, Table, Tag, Image } from 'antd';
 import { CheckCircleFilled } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { cleanComboDescription } from '../utils/productDescription';
-import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
+import { getCompanyBankInfo, generateVietQRUrl, roundVietQRAmount } from '../utils/companyBankHelper';
 import { resolveOrderDisplayTotals } from '../utils/orderMoneyDisplay';
 
 const { Title, Text } = Typography;
@@ -22,12 +22,12 @@ const QuotationTemplate: React.FC<QuotationProps> = ({ data }) => {
     const totals = resolveOrderDisplayTotals(data);
     const paidAmount = Math.round(Number(data.paid_amount) || 0);
     const remainingAmount = Math.max(0, totals.totalAmount - paidAmount);
-    const finalAmount = remainingAmount > 0 ? remainingAmount : totals.totalAmount;
+    const finalAmount = roundVietQRAmount(remainingAmount > 0 ? remainingAmount : totals.totalAmount);
 
     const customerName = data.customer?.name || data.customer_name || data.receiver_name || 'Khách lẻ';
     const bankInfo = getCompanyBankInfo(data.company_info || data.companyConfig);
     const qrLink = generateVietQRUrl(bankInfo, {
-        amount: Math.round(finalAmount),
+        amount: finalAmount,
         orderCode: data.order_code,
     });
 

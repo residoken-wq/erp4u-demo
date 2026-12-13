@@ -142,6 +142,20 @@ export class SystemService {
         return this.configRepo.save(config);
     }
 
+    async getSalesOwnerAssignmentAudit() {
+        const manager = this.configRepo.manager;
+        const results = await Promise.all([
+            manager.createQueryBuilder().from('customers', 'customer')
+                .select('COUNT(*)', 'total').where('customer.assigned_to_id IS NULL').getRawOne(),
+            manager.createQueryBuilder().from('sales_orders', 'salesOrder')
+                .select('COUNT(*)', 'total').where('"salesOrder".assigned_to_id IS NULL').getRawOne(),
+        ]);
+        return {
+            unassignedCustomers: Number(results[0]?.total ?? 0),
+            unassignedOrders: Number(results[1]?.total ?? 0),
+        };
+    }
+
     async getSetupChecklist() {
         const manager = this.configRepo.manager;
         const [name, address, hasProduct, hasMaterial, ...manual] = await Promise.all([
@@ -579,7 +593,6 @@ export class SystemService {
         }
 
         // Save Booleans/Numbers
-        console.log('[System] Saving Home Config:', JSON.stringify(data).substring(0, 500));
         if (data.video_enabled !== undefined) await this.setValue('video_enabled', String(data.video_enabled), 'Home Page Config');
         if (data.cta_enabled !== undefined) await this.setValue('cta_enabled', String(data.cta_enabled), 'Home Page Config');
         if (data.products_limit !== undefined) await this.setValue('products_limit', String(data.products_limit), 'Home Page Config');

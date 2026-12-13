@@ -9,6 +9,7 @@ import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import api from '../utils/api';
 import { hasPermission } from '../utils/permissions';
 import DraggableRow from '../components/common/DraggableRow';
+import { buildComboSavePayload, calculateComboPreviewMetrics } from '../utils/comboCostHelper';
 
 const ExpandedComboRow = ({ comboSku, productMap }: { comboSku: string, productMap: any }) => {
     const [loading, setLoading] = useState(false);
@@ -103,6 +104,7 @@ const CombosPage: React.FC = () => {
             acc[sku] = {
                 price: Number(p.price) || 0,        // Giá bán lẻ
                 cost: Number(p.cost_price) || 0,    // Giá vốn
+                product_type: p.product_type,
                 quantity_in_stock: Number(p.quantity_in_stock) || 0, // Tồn kho
                 name: p.label.split(' - ')[1],
                 unit: p.unit,
@@ -122,6 +124,7 @@ const CombosPage: React.FC = () => {
                     value: p.sku,
                     price: Number(p.base_price) || 0,
                     cost_price: Number(p.cost_price) || 0, // Lấy thêm giá vốn
+                    product_type: p.product_type,
                     quantity_in_stock: Number(p.quantity_in_stock) || 0, // Tồn kho
                     unit: p.unit,
                     customer_description: p.customer_description // NEW
@@ -158,29 +161,9 @@ const CombosPage: React.FC = () => {
 
     // --- HÀM TÍNH TOÁN CÁC CHỈ SỐ ---
     const calculateMetrics = (allValues: any) => {
-        const items = allValues.items || [];
-        // FIX: Lấy đúng field base_price (đồng bộ với ProductsPage)
-        const officialPrice = Number(allValues.base_price) || 0;
-
-        let refSell = 0;
-        let refCost = 0;
-
-        items.forEach((item: any) => {
-            if (item && item.sku && item.quantity) {
-                const info = productMap[item.sku];
-                if (info) {
-                    refSell += Number(item.quantity) * info.price;
-                    refCost += Number(item.quantity) * info.cost;
-                }
-            }
-        });
-
-        setMetrics({
-            totalRefSell: refSell,
-            totalRefCost: refCost,
-            diff: officialPrice - refSell,
-            profit: officialPrice - refCost
-        });
+        setMetrics(
+            calculateComboPreviewMetrics(allValues.items, productMap, allValues.base_price)
+        );
     };
 
     const openEdit = async (record: any) => {
@@ -213,32 +196,41 @@ const CombosPage: React.FC = () => {
 
             let comboProduct = editingItem;
 
-            // FIX: Payload gửi đầy đủ thông tin giống ProductsPage
-            const payload: any = {
-                sku,
-                name,
-                base_price: Number(base_price), // Giá bán chính thức
-                product_type: 'COMBO',
-                is_active: true
-            };
-            if (canViewCost) {
-                payload.cost_price = Number(metrics.totalRefCost); // Giá vốn (tự động tính)
-            }
+            const payload = buildComboSavePayload({ sku, name, base_price });
 
+            let savedProduct: any;
             if (!comboProduct) {
                 const res = await api.post(`/products`, payload);
                 comboProduct = res.data;
+                savedProduct = res.data;
             } else {
-                await api.put(`/products/${comboProduct.id}`, payload);
+                const res = await api.put(`/products/${comboProduct.id}`, payload);
+                savedProduct = res.data;
             }
 
-            // Lưu thành phần combo
+            // Lưu thành phần combo; server tự tính lại cost_price
+            let serverCostPrice = savedProduct?.cost_price;
             if (comboProduct?.id) {
-                const components = items.map((item: any) => ({ sku: item.sku, quantity: item.quantity }));
+                const components = (items || []).map((item: any) => ({ sku: item.sku, quantity: item.quantity }));
                 await api.post(`/products/${comboProduct.id}/components`, components);
+                const refreshed = await api.get(`/products/${comboProduct.id}`);
+                if (refreshed?.data) {
+                    savedProduct = refreshed.data;
+                    serverCostPrice = refreshed.data.cost_price;
+                }
             }
 
-            message.success('Đã lưu Combo và Cập nhật giá thành công!');
+            if (comboProduct?.id && serverCostPrice !== undefined) {
+                setCombos((prev) =>
+                    prev.map((c) => (c.id === comboProduct.id ? { ...c, ...savedProduct, cost_price: serverCostPrice } : c))
+                );
+            }
+
+            if (canViewCost && serverCostPrice != null) {
+                message.success(`Đã lưu Combo! Giá vốn server tính: ${Number(serverCostPrice).toLocaleString()} ₫`);
+            } else {
+                message.success('Đã lưu Combo và Cập nhật giá thành công!');
+            }
             setIsModalOpen(false); setEditingItem(null); fetchData();
         } catch (e: any) {
             message.error(e.response?.data?.message || 'Lỗi lưu Combo');
@@ -392,7 +384,7 @@ const CombosPage: React.FC = () => {
                                             prefix={<CalculatorOutlined />}
                                             valueStyle={{ fontSize: 18 }}
                                         />
-                                        <div style={{ fontSize: 11, color: '#888' }}>(Tổng giá vốn SP con)</div>
+                                        <div style={{ fontSize: 11, color: '#888' }}>(Tạm tính từ SP con — server tự tính khi lưu)</div>
                                     </>
                                 ) : (
                                     <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center', color: '#ccc' }}>

@@ -24,7 +24,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kinh doanh","Kế hoạch sản xuất","Thủ kho","Kế toán"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/sales/sales.controller.ts:323',
+            'src/sales/sales.controller.ts:330',
             'src/products/products.controller.ts:164',
             'src/products/products.controller.ts:234',
             'src/planning/planning.controller.ts:127',
@@ -120,7 +120,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         evidence: [
             'src/inventory/inventory.controller.ts:110',
             'src/inventory/inventory.controller.ts:125',
-            'src/sales/sales.controller.ts:323',
+            'src/sales/sales.controller.ts:330',
             'src/sales/sales.controller.ts:174',
             'src/inventory/inventory.controller.ts:150',
             'src/inventory/inventory.controller.ts:46',
@@ -363,7 +363,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kinh doanh dịch vụ","Quản lý dự án","Kế toán"],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
-            'src/sales/sales.controller.ts:323',
+            'src/sales/sales.controller.ts:330',
             'src/projects/projects.controller.ts:51',
             'src/projects/projects.controller.ts:89',
             'src/projects/projects.controller.ts:81',

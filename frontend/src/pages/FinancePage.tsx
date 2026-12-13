@@ -22,6 +22,9 @@ import { classifyListError } from '../utils/fetchFallback';
 import { brandChartPalette } from '../theme/brand';
 import CashFlowDashboard from '../components/finance/CashFlowDashboard';
 import PaymentVoucherPrintModal from '../components/finance/PaymentVoucherPrintModal';
+import { useEntitlements } from '../hooks/useEntitlements';
+import { PackageKey } from '../config/packages';
+import PayrollPaymentsTab from '../components/finance/PayrollPaymentsTab';
 import FinanceSalesReturnsTab from '../components/finance/FinanceSalesReturnsTab';
 import PurchaseReturnListPanel from '../components/purchasing/PurchaseReturnListPanel';
 import CashLedgerTab from '../components/finance/CashLedgerTab';
@@ -34,6 +37,8 @@ import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseMod
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { hasPermission } from '../utils/permissions';
+import { allocateAmount } from '../utils/allocateAmount';
+import { summarizeSoProfitRows } from '../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
 
@@ -49,6 +54,7 @@ const FinancePage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('FINANCE');
+    const { isEnabled } = useEntitlements();
     const [transactions, setTransactions] = useState<any[]>([]);
     const [categories, setCategories] = useState<any[]>([]);
     const [customers, setCustomers] = useState<any[]>([]); // <--- New State
@@ -59,7 +65,7 @@ const FinancePage: React.FC = () => {
     const [unclassifiedCount, setUnclassifiedCount] = useState<number>(0);
     const [unclassifiedUnavailableMessage, setUnclassifiedUnavailableMessage] = useState<string | null>(null);
     const [ledgerRefreshKey, setLedgerRefreshKey] = useState<number>(0);
-    const [summary, setSummary] = useState({ income: 0, expense: 0, balance: 0 });
+    const [summary, setSummary] = useState<{ income: number; expense: number; balance: number | null }>({ income: 0, expense: 0, balance: 0 });
 
     const [isAiScanModalOpen, setIsAiScanModalOpen] = useState(false);
     const [aiScanData, setAiScanData] = useState<any>(null);
@@ -908,7 +914,7 @@ const FinancePage: React.FC = () => {
                             />
                         </Card>
                     </Col>
-                    <Col flex={isMobile ? '160px' : 1}>
+                    {summary.balance !== null && <Col flex={isMobile ? '160px' : 1}>
                         <Card bordered={false} bodyStyle={{ padding: isMobile ? '10px 12px' : '14px 18px' }} style={{ background: 'linear-gradient(135deg, #08979c 0%, #13c2c2 100%)', borderRadius: 8, boxShadow: '0 2px 8px rgba(8,151,156,0.15)' }}>
                             <Statistic 
                                 title={<span style={{ color: 'rgba(255,255,255,0.85)', fontSize: isMobile ? 12 : 13 }}>Số Dư Quỹ TM</span>} 
@@ -918,7 +924,7 @@ const FinancePage: React.FC = () => {
                                 prefix={<BankOutlined />} 
                             />
                         </Card>
-                    </Col>
+                    </Col>}
                 </Row>
             </div>
 
@@ -1309,7 +1315,9 @@ const FinancePage: React.FC = () => {
                                     <Col span={6}>
                                         <Card size="small" bordered={false} style={{ background: 'linear-gradient(135deg, #fff1f0 0%, #ffa39e 100%)', borderRadius: 10 }}>
                                             <Statistic title={<span style={{ color: '#cf1322', fontWeight: 600, fontSize: 12 }}>Tổng Thực Chi</span>}
-                                                value={filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0)}
+                                                value={filteredSOProfitData.some(r => r.real_expense != null)
+                                                    ? filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0)
+                                                    : '—'}
                                                 precision={0} valueStyle={{ color: '#cf1322', fontWeight: 'bold', fontSize: 20 }}
                                                 prefix={<ArrowDownOutlined />} />
                                         </Card>
@@ -1386,7 +1394,7 @@ const FinancePage: React.FC = () => {
                                                             <span style={{ fontWeight: 700, color: '#cf1322', fontSize: 14 }}>PHÂN TÍCH CHI PHÍ</span>
                                                             <Tag color="red">{expenses.length} phiếu</Tag>
                                                             <span style={{ marginLeft: 'auto', fontWeight: 700, color: '#cf1322', fontSize: 15 }}>
-                                                                Thực chi: {Number(record.real_expense).toLocaleString()} ₫
+                                                                Thực chi: {record.real_expense != null ? Number(record.real_expense).toLocaleString() + ' ₫' : '—'}
                                                             </span>
                                                         </div>
 
@@ -1456,17 +1464,20 @@ const FinancePage: React.FC = () => {
                                         },
                                     }}
                                     summary={() => {
-                                        const totalIncome = filteredSOProfitData.reduce((s, r) => s + Number(r.real_income || 0), 0);
-                                        const totalExpense = filteredSOProfitData.reduce((s, r) => s + Number(r.real_expense || 0), 0);
-                                        const totalBomCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_bom_cost || 0), 0);
-                                        const totalStockCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_stock_cost || 0), 0);
-                                        const totalRoutingCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_routing_cost || 0), 0);
-                                        const totalLogisticCost = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_logistic_cost || 0), 0);
-                                        const totalExpected = totalBomCost + totalStockCost + totalRoutingCost + totalLogisticCost;
-                                        
-                                        const totalExpectedProfit = filteredSOProfitData.reduce((s, r) => s + Number(r.expected_profit || 0), 0);
-                                        const totalProfit = totalIncome - totalExpense;
-                                        const totalMargin = totalIncome > 0 ? (totalProfit / totalIncome) * 100 : 0;
+                                        const {
+                                            totalIncome,
+                                            totalExpense,
+                                            totalBomCost,
+                                            totalStockCost,
+                                            totalRoutingCost,
+                                            totalLogisticCost,
+                                            totalExpected,
+                                            totalExpectedProfit,
+                                            totalProfit,
+                                            totalMargin,
+                                        } = summarizeSoProfitRows(filteredSOProfitData);
+                                        const hasExpense = filteredSOProfitData.some(r => r.real_expense != null);
+                                        const hasProfit = filteredSOProfitData.some(r => r.profit != null);
                                         return (
                                             <Table.Summary fixed>
                                                 <Table.Summary.Row style={{ background: '#fafafa', fontWeight: 'bold' }}>
@@ -1489,16 +1500,16 @@ const FinancePage: React.FC = () => {
                                                         </Tooltip>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={3} align="right">
-                                                        <b style={{ color: '#cf1322', fontSize: 14 }}>{totalExpense.toLocaleString()}</b>
+                                                        <b style={{ color: '#cf1322', fontSize: 14 }}>{hasExpense ? totalExpense.toLocaleString() : '—'}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={4} align="right">
                                                         <b style={{ color: totalExpectedProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 14 }}>{totalExpectedProfit.toLocaleString()}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={5} align="right">
-                                                        <b style={{ color: totalProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 15 }}>{totalProfit.toLocaleString()}</b>
+                                                        <b style={{ color: totalProfit >= 0 ? '#389e0d' : '#cf1322', fontSize: 15 }}>{hasProfit ? totalProfit.toLocaleString() : '—'}</b>
                                                     </Table.Summary.Cell>
                                                     <Table.Summary.Cell index={6} align="right">
-                                                        <b style={{ color: totalMargin >= 20 ? '#389e0d' : totalMargin >= 0 ? '#d48806' : '#cf1322' }}>{totalMargin.toFixed(1)}%</b>
+                                                        <b style={{ color: totalMargin >= 20 ? '#389e0d' : totalMargin >= 0 ? '#d48806' : '#cf1322' }}>{hasProfit ? totalMargin.toFixed(1) + '%' : '—'}</b>
                                                     </Table.Summary.Cell>
                                                 </Table.Summary.Row>
                                             </Table.Summary>
@@ -1514,6 +1525,11 @@ const FinancePage: React.FC = () => {
                             </div>
                         )
                     },
+                    ...(canCreate && isEnabled(PackageKey.HR) ? [{
+                        key: 'PAYROLL',
+                        label: 'Chi lương',
+                        children: <PayrollPaymentsTab onPaid={fetchData} />,
+                    }] : []),
                     // --- TAB HÀNG KHÁCH TRẢ (Kế toán hoàn tiền / ghi có / VAT) ---
                     ...(hasPerm('FINANCE') ? [{
                         key: 'SALES_RETURNS',
@@ -1533,7 +1549,7 @@ const FinancePage: React.FC = () => {
                         children: <PurchaseReturnListPanel mode="FINANCE" onPendingCountChange={setPendingPurchaseReturnCount} onChanged={fetchData} />
                     }] : []),
                     // --- TAB DÒNG TIỀN (quyền FINANCE:view, khớp @Perm ở cash-flow.controller.ts) ---
-                    ...(hasPerm('FINANCE') ? [
+                    ...(hasPerm('FINANCE') && summary.balance !== null ? [
                         {
                             key: 'LEDGER',
                             label: <span><BankOutlined /> Sổ quỹ</span>,
@@ -1573,7 +1589,9 @@ const FinancePage: React.FC = () => {
                                     onChanged={fetchData}
                                 />
                             )
-                        },
+                        }
+                    ] : []),
+                    ...(hasPerm('FINANCE') ? [
                         {
                             key: 'CASHFLOW',
                             label: <span><LineChartOutlined /> Dòng tiền</span>,
@@ -1769,14 +1787,13 @@ const FinancePage: React.FC = () => {
                                             return sum + (so ? Number(so.total_amount) : 0);
                                         }, 0);
                                         
-                                        const allocs = val.map(code => {
+                                        // Chia theo tỷ lệ giá trị đơn (hoặc chia đều), theo đồng nguyên, tổng khớp số tiền.
+                                        const weights = val.map(code => {
                                             const so = salesOrders.find(s => s.order_code === code);
-                                            let allocAmt = amount / val.length; // Default chia đều
-                                            if (totalSOValue > 0 && so) {
-                                                allocAmt = (Number(so.total_amount) / totalSOValue) * amount; // Chia theo tỷ lệ
-                                            }
-                                            return { refCode: code, amount: allocAmt };
+                                            return totalSOValue > 0 && so ? Number(so.total_amount) : 1;
                                         });
+                                        const parts = allocateAmount(amount, weights);
+                                        const allocs = val.map((code, i) => ({ refCode: code, amount: parts[i] }));
                                         formTrans.setFieldsValue({ allocations: allocs });
                                     } else {
                                         formTrans.setFieldsValue({ allocations: [] });

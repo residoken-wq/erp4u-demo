@@ -255,9 +255,35 @@ describe('ProductionService — Create Production Order (PRD-015)', () => {
       relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
     });
 
+    await service.getAllOrders({ pfoId: 5 });
+    expect(prodRepo.find).toHaveBeenLastCalledWith({
+      where: { pfo_id: 5 },
+      order: { created_at: 'DESC' },
+      relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
+    });
+
     await expect(service.updateStepStatus(1, 'INVALID_STATUS')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('ProductionController.getAllWorkOrders filters by valid pfo_id and rejects invalid pfo_id', async () => {
+    const { ProductionController } = await import('../production.controller');
+    const mockService = { getAllOrders: jest.fn(async () => []) } as any;
+    const controller = new ProductionController(mockService);
+
+    await controller.getAllWorkOrders(undefined);
+    expect(mockService.getAllOrders).toHaveBeenLastCalledWith();
+
+    await controller.getAllWorkOrders('');
+    expect(mockService.getAllOrders).toHaveBeenLastCalledWith();
+
+    await controller.getAllWorkOrders('12');
+    expect(mockService.getAllOrders).toHaveBeenLastCalledWith({ pfoId: 12 });
+
+    expect(() => controller.getAllWorkOrders('0')).toThrow(BadRequestException);
+    expect(() => controller.getAllWorkOrders('-3')).toThrow(BadRequestException);
+    expect(() => controller.getAllWorkOrders('abc')).toThrow(BadRequestException);
   });
 
   it('locks PFO with pessimistic_write in createOrder before checking CLOSED/CANCELLED', async () => {

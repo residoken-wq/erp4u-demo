@@ -121,7 +121,7 @@ export class UsersController {
   }
 
   // Update Group + Permission (Gọi service updateGroupPermissions)
-  @Perm('USERS', 'create')
+  @Perm('USERS', 'update')
   @HttpCode(HttpStatus.OK)
   @Post('groups/:id/permissions') // Sửa lại route cho khớp với Frontend gọi
   async updatePerms(
@@ -129,12 +129,12 @@ export class UsersController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    await assertPermission(req?.user, this.permCacheService, 'USERS', 'create');
+    await assertPermission(req?.user, this.permCacheService, 'USERS', 'update');
     return this.service.updateGroupPermissions(+id, body, req?.user);
   }
 
   // API dự phòng nếu frontend gọi route cũ
-  @Perm('USERS', 'create')
+  @Perm('USERS', 'update')
   @HttpCode(HttpStatus.OK)
   @Post('groups/:id/update')
   async updateGroup(
@@ -142,7 +142,7 @@ export class UsersController {
     @Body() body: any,
     @Req() req: any,
   ) {
-    await assertPermission(req?.user, this.permCacheService, 'USERS', 'create');
+    await assertPermission(req?.user, this.permCacheService, 'USERS', 'update');
     return this.service.updateGroupPermissions(+id, body, req?.user);
   }
 }

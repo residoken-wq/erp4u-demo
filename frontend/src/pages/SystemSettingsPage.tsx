@@ -1,3 +1,4 @@
+import SalesOwnerScopeSettingsTab from '../components/settings/SalesOwnerScopeSettingsTab';
 import { useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { 
@@ -15,6 +16,7 @@ import {
     SendOutlined, MessageOutlined, RobotOutlined, AlertOutlined, AudioOutlined, WarningOutlined, CalculatorOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
+import { IMAGE_UPLOAD_MAX_BYTES, IMAGE_UPLOAD_MAX_MB } from '../utils/uploadLimits';
 import { getVietQRBankCode } from '../utils/vietqr';
 import ReactQuill from 'react-quill';
 import { API_URL } from '../config';
@@ -39,12 +41,13 @@ const { Title, Text, Paragraph } = Typography;
 const SystemSettingsPage: React.FC = () => {
     const { search } = useLocation();
     const requestedTab = new URLSearchParams(search).get('tab');
-    const [activeTab, setActiveTab] = useState(requestedTab === 'email' ? 'email' : 'company');
+    const [activeTab, setActiveTab] = useState(requestedTab === 'email' || requestedTab === 'sales-owner-scope' ? requestedTab : 'company');
 
     useEffect(() => {
-        if (requestedTab === 'email' || requestedTab === 'company') setActiveTab(requestedTab);
+        if (requestedTab === 'email' || requestedTab === 'company' || requestedTab === 'sales-owner-scope') setActiveTab(requestedTab);
     }, [requestedTab]);
     const canUpdateSystem = usePermission('SYSTEM', 'update');
+    const canViewUsers = usePermission('USERS', 'view');
     const { isEnabled, loading: entitlementsLoading } = useEntitlements();
     const isAiPackageEnabled = isEnabled(PackageKey.AI);
     const showZnsConfigTab = canRenderSystemSettingsPackageTab({
@@ -106,7 +109,10 @@ const SystemSettingsPage: React.FC = () => {
         if (!showAiSettingsTab && activeTab === 'ai_voice') {
             setActiveTab('company');
         }
-    }, [showAiSettingsTab, activeTab]);
+        if (!canViewUsers && activeTab === 'api_keys') {
+            setActiveTab('company');
+        }
+    }, [showAiSettingsTab, canViewUsers, activeTab]);
 
     useEffect(() => {
         if (requestedTab === 'cost_formula' && showCostFormulaTab) {
@@ -161,6 +167,11 @@ const SystemSettingsPage: React.FC = () => {
                     style={{ minHeight: 650 }}
                     tabBarStyle={{ width: 260, background: '#fafafa', borderRight: '1px solid #f0f0f0', padding: '12px 0' }}
                     items={[
+                        ...(canUpdateSystem ? [{
+                            key: 'sales-owner-scope',
+                            label: 'Phạm vi người phụ trách',
+                            children: <div style={{ padding: '24px 32px' }}><SalesOwnerScopeSettingsTab /></div>,
+                        }] : []),
                         {
                             key: 'company',
                             label: (
@@ -325,16 +336,20 @@ const SystemSettingsPage: React.FC = () => {
                                 },
                             ]
                             : []),
-                        {
-                            key: 'api_keys',
-                            label: (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
-                                    <KeyOutlined style={{ fontSize: 16 }} />
-                                    <span>Tích Hợp API Keys</span>
-                                </div>
-                            ),
-                            children: <div style={{ padding: '24px 32px' }}><ApiKeysTab /></div>
-                        }
+                        ...(canViewUsers
+                            ? [
+                                {
+                                    key: 'api_keys',
+                                    label: (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
+                                            <KeyOutlined style={{ fontSize: 16 }} />
+                                            <span>Tích Hợp API Keys</span>
+                                        </div>
+                                    ),
+                                    children: <div style={{ padding: '24px 32px' }}><ApiKeysTab /></div>
+                                },
+                            ]
+                            : []),
                     ]}
                 />
             </Card>
@@ -346,6 +361,7 @@ const SystemSettingsPage: React.FC = () => {
 // TAB 1: THÔNG TIN DOANH NGHIỆP & NGÂN HÀNG
 // =========================================================================
 const CompanyConfigTab: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -378,6 +394,7 @@ const CompanyConfigTab: React.FC = () => {
     }, []);
 
     const onFinish = async (values: any) => {
+        if (!canUpdateSystem) return;
         setSaving(true);
         try {
             await api.post(`/system/company`, values);
@@ -481,7 +498,7 @@ const CompanyConfigTab: React.FC = () => {
                             </Row>
                         </Card>
 
-                        <Button type="primary" htmlType="submit" icon={<SaveOutlined />} size="large" loading={saving} style={{ width: 220, borderRadius: 8 }}>
+                        <Button type="primary" htmlType="submit" disabled={!canUpdateSystem} icon={<SaveOutlined />} size="large" loading={saving} style={{ width: 220, borderRadius: 8 }}>
                             Lưu Thông Tin
                         </Button>
                     </Col>
@@ -603,14 +620,15 @@ const PrintBrandingTab: React.FC = () => {
             message.error('Vui lòng chỉ tải lên file hình ảnh (PNG, JPG, WEBP, SVG)!');
             return;
         }
-        if (file.size > 5 * 1024 * 1024) {
-            message.error('Kích thước file ảnh không được vượt quá 5MB!');
+        if (file.size > IMAGE_UPLOAD_MAX_BYTES) {
+            message.error(`Kích thước tệp ảnh không được vượt quá ${IMAGE_UPLOAD_MAX_MB} MB!`);
             return;
         }
 
         const formData = new FormData();
         formData.append('file', file);
         formData.append('source', 'erp');
+        formData.append('module', 'SYSTEM');
 
         const hide = message.loading('Đang tải file lên...', 0);
         try {
@@ -950,6 +968,7 @@ const PrintBrandingTab: React.FC = () => {
 // TAB 3: MẪU HỢP ĐỒNG (CONTRACT TEMPLATES)
 // =========================================================================
 const ContractTemplatesTab: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
     const [templates, setTemplates] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
@@ -1001,6 +1020,7 @@ const ContractTemplatesTab: React.FC = () => {
     };
 
     const handleSave = async (values: any) => {
+        if (!canUpdateSystem) return;
         try {
             await api.post(`/system/templates`, { ...values, id: editingTemplate?.id });
             message.success('Đã lưu mẫu hợp đồng');
@@ -1023,7 +1043,7 @@ const ContractTemplatesTab: React.FC = () => {
         {
             title: 'Hành động', key: 'action', width: 150, render: (_: any, r: any) => (
                 <div style={{ display: 'flex', gap: 8 }}>
-                    <Button icon={<EditOutlined />} size="small" onClick={() => { setEditingTemplate(r); form.setFieldsValue(r); setModalOpen(true); }}>Sửa</Button>
+                    <Button disabled={!canUpdateSystem} icon={<EditOutlined />} size="small" onClick={() => { setEditingTemplate(r); form.setFieldsValue(r); setModalOpen(true); }}>Sửa</Button>
                     <Popconfirm title="Xóa mẫu này?" onConfirm={() => handleDelete(r.id)}>
                         <Button icon={<DeleteOutlined />} danger size="small">Xóa</Button>
                     </Popconfirm>
@@ -1041,7 +1061,7 @@ const ContractTemplatesTab: React.FC = () => {
                 </div>
                 <Space>
                     <Button icon={<SettingOutlined />} onClick={() => setPlaceholderModalOpen(true)}>Cấu Hình Nhãn (Placeholders)</Button>
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTemplate(null); form.resetFields(); setModalOpen(true); }}>Tạo Mẫu Mới</Button>
+                    <Button disabled={!canUpdateSystem} type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTemplate(null); form.resetFields(); setModalOpen(true); }}>Tạo Mẫu Mới</Button>
                 </Space>
             </div>
 
@@ -1049,7 +1069,7 @@ const ContractTemplatesTab: React.FC = () => {
 
             <Modal
                 title={editingTemplate ? "Chỉnh Sửa Mẫu Hợp Đồng" : "Tạo Mẫu Mới"}
-                open={modalOpen}
+                open={modalOpen && canUpdateSystem}
                 onCancel={() => setModalOpen(false)}
                 onOk={form.submit}
                 width={1200}
@@ -1063,7 +1083,7 @@ const ContractTemplatesTab: React.FC = () => {
                                 <Input placeholder="VD: Hợp đồng nguyên tắc 2026" size="large" />
                             </Form.Item>
                             <Form.Item name="content" label={<span style={{fontWeight: 600}}>Nội dung hợp đồng (Trình soạn thảo HTML trực quan)</span>} rules={[{ required: true }]}>
-                                <RichTextEditor minHeight={500} />
+                                <RichTextEditor uploadModule="SYSTEM" minHeight={500} />
                             </Form.Item>
                         </Form>
                     </Col>
@@ -1799,6 +1819,48 @@ const DeliveryNoticeTemplatesTab: React.FC = () => {
 // =========================================================================
 // TAB 5: EMAIL (SMTP) & MẪU EMAIL
 // =========================================================================
+const CandidateEmailSetting: React.FC = () => {
+    const key = 'HR_CANDIDATE_EMAIL_ENABLED';
+    const canUpdate = usePermission('SYSTEM', 'update');
+    const [enabled, setEnabled] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loaded, setLoaded] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/${key}`)
+            .then(({ data }) => {
+                setEnabled(data.value === 'true');
+                setLoaded(true);
+            })
+            .catch(() => message.error('Không thể tải cài đặt email ứng viên.'))
+            .finally(() => setLoading(false));
+    }, []);
+
+    const save = async (checked: boolean) => {
+        setLoading(true);
+        try {
+            await api.post('/system/config', {
+                key,
+                value: String(checked),
+                description: 'Cho phép gửi email ứng viên sau khi xem trước',
+            });
+            setEnabled(checked);
+            message.success('Đã lưu cài đặt email ứng viên.');
+        } catch {
+            message.error('Không thể lưu cài đặt email ứng viên.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <Space style={{ marginBottom: 16 }}>
+            <Switch aria-label="Cho phép gửi email ứng viên" checked={enabled} loading={loading} disabled={!loaded || !canUpdate} onChange={save} />
+            <span>Cho phép gửi email ứng viên</span>
+        </Space>
+    );
+};
+
 const EmailSettingsTab: React.FC = () => {
     return (
         <div>
@@ -1816,7 +1878,7 @@ const EmailSettingsTab: React.FC = () => {
                     {
                         key: 'smtp_config',
                         label: 'Cấu Hình Máy Chủ SMTP',
-                        children: <SmtpConfigSubTab />
+                        children: <><CandidateEmailSetting /><SmtpConfigSubTab /></>
                     },
                     {
                         key: 'email_templates',
@@ -1830,6 +1892,7 @@ const EmailSettingsTab: React.FC = () => {
 };
 
 const SmtpConfigSubTab: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -1869,6 +1932,7 @@ const SmtpConfigSubTab: React.FC = () => {
     }, []);
 
     const onFinish = async (values: any) => {
+        if (!canUpdateSystem) return;
         setSubmitting(true);
         try {
             const payload = { ...values, SMTP_SECURE: String(values.SMTP_SECURE) };
@@ -1899,7 +1963,7 @@ const SmtpConfigSubTab: React.FC = () => {
                     </Row>
                     <Form.Item name="SMTP_SECURE" valuePropName="checked" label="Sử dụng SSL/TLS"><Switch /></Form.Item>
                     <Space size="middle">
-                        <Button type="primary" icon={<SaveOutlined />} onClick={form.submit} loading={submitting} size="large">Lưu Cấu Hình Email</Button>
+                        <Button type="primary" icon={<SaveOutlined />} onClick={form.submit} disabled={!canUpdateSystem} loading={submitting} size="large">Lưu Cấu Hình Email</Button>
                         <Button icon={<MailOutlined />} onClick={handleTestSmtp} loading={testingSmtp} size="large">Gửi Thử Email Test</Button>
                     </Space>
                 </Form>
@@ -1909,6 +1973,7 @@ const SmtpConfigSubTab: React.FC = () => {
 };
 
 const EasyInvoiceConfigTab: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -1929,6 +1994,7 @@ const EasyInvoiceConfigTab: React.FC = () => {
     }, []);
 
     const onFinish = async (values: any) => {
+        if (!canUpdateSystem) return;
         setSubmitting(true);
         try {
             await api.post(`/system/easyinvoice`, values);
@@ -1994,7 +2060,7 @@ const EasyInvoiceConfigTab: React.FC = () => {
                         </Col>
                     </Row>
                     <Space size="middle">
-                        <Button type="primary" icon={<SaveOutlined />} onClick={form.submit} loading={submitting} size="large">Lưu Cấu Hình</Button>
+                        <Button type="primary" icon={<SaveOutlined />} onClick={form.submit} disabled={!canUpdateSystem} loading={submitting} size="large">Lưu Cấu Hình</Button>
                     </Space>
                 </Form>
             )}
@@ -2058,7 +2124,7 @@ const ShippingWebhookFields: React.FC<{
 };
 
 const GhtkConfigTab: React.FC = () => {
-    const canSaveConfig = usePermission('SYSTEM', 'create');
+    const canSaveConfig = usePermission('SYSTEM', 'update');
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -2089,6 +2155,7 @@ const GhtkConfigTab: React.FC = () => {
     }, []);
 
     const handleTest = async () => {
+        if (!canSaveConfig) return;
         const values = form.getFieldsValue();
         setTesting(true);
         setTestResult(null);
@@ -2242,9 +2309,9 @@ const GhtkConfigTab: React.FC = () => {
                                 Lưu Cấu Hình
                             </Button>
                         )}
-                        <Button icon={<ThunderboltOutlined />} onClick={handleTest} loading={testing} size="large">
+                        {canSaveConfig && <Button icon={<ThunderboltOutlined />} onClick={handleTest} loading={testing} size="large">
                             Kiểm Tra Kết Nối
-                        </Button>
+                        </Button>}
                     </Space>
                 </Form>
             )}
@@ -2253,7 +2320,7 @@ const GhtkConfigTab: React.FC = () => {
 };
 
 const LalamoveConfigTab: React.FC = () => {
-    const canSaveConfig = usePermission('SYSTEM', 'create');
+    const canSaveConfig = usePermission('SYSTEM', 'update');
     const [form] = Form.useForm();
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -2295,6 +2362,7 @@ const LalamoveConfigTab: React.FC = () => {
     }, []);
 
     const handleTest = async () => {
+        if (!canSaveConfig) return;
         const values = form.getFieldsValue();
         setTesting(true);
         setTestResult(null);
@@ -2526,9 +2594,9 @@ const LalamoveConfigTab: React.FC = () => {
                                 Lưu Cấu Hình Lalamove
                             </Button>
                         )}
-                        <Button icon={<ThunderboltOutlined />} onClick={handleTest} loading={testing} size="large">
+                        {canSaveConfig && <Button icon={<ThunderboltOutlined />} onClick={handleTest} loading={testing} size="large">
                             Kiểm Tra Kết Nối (HMAC SHA-256)
-                        </Button>
+                        </Button>}
                     </Space>
                 </Form>
             )}
@@ -2566,6 +2634,7 @@ const ShippingCarriersTab: React.FC = () => {
 };
 
 const EmailTemplatesSubTab: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
     const [templates, setTemplates] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
@@ -2586,6 +2655,7 @@ const EmailTemplatesSubTab: React.FC = () => {
     }, []);
 
     const handleSave = async (values: any) => {
+        if (!canUpdateSystem) return;
         try {
             await api.post(`/system/email-templates`, { ...values, id: editingTemplate?.id });
             message.success('Đã lưu mẫu email');
@@ -2609,7 +2679,7 @@ const EmailTemplatesSubTab: React.FC = () => {
         {
             title: 'Hành động', key: 'action', width: 150, render: (_: any, r: any) => (
                 <div style={{ display: 'flex', gap: 8 }}>
-                    <Button icon={<EditOutlined />} size="small" onClick={() => { setEditingTemplate(r); form.setFieldsValue(r); setModalOpen(true); }}>Sửa</Button>
+                    <Button disabled={!canUpdateSystem} icon={<EditOutlined />} size="small" onClick={() => { setEditingTemplate(r); form.setFieldsValue(r); setModalOpen(true); }}>Sửa</Button>
                     <Popconfirm title="Xóa mẫu này?" onConfirm={() => handleDelete(r.id)}>
                         <Button icon={<DeleteOutlined />} danger size="small">Xóa</Button>
                     </Popconfirm>
@@ -2622,14 +2692,14 @@ const EmailTemplatesSubTab: React.FC = () => {
         <div style={{ paddingTop: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
                 <span style={{ fontSize: 13, color: '#666' }}>Quản lý các kịch bản email tự động gửi báo giá, xác nhận cọc, thông báo hoàn thành đơn.</span>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTemplate(null); form.resetFields(); setModalOpen(true); }}>Tạo Mẫu Mới</Button>
+                <Button disabled={!canUpdateSystem} type="primary" icon={<PlusOutlined />} onClick={() => { setEditingTemplate(null); form.resetFields(); setModalOpen(true); }}>Tạo Mẫu Mới</Button>
             </div>
 
             <Table dataSource={templates} columns={columns} rowKey="id" loading={loading} pagination={false} size="small" />
 
             <Modal
                 title={editingTemplate ? "Chỉnh Sửa Mẫu Email" : "Tạo Mẫu Email Mới"}
-                open={modalOpen}
+                open={modalOpen && canUpdateSystem}
                 onCancel={() => setModalOpen(false)}
                 onOk={form.submit}
                 width={1100}
@@ -2644,7 +2714,7 @@ const EmailTemplatesSubTab: React.FC = () => {
                         <Input placeholder="VD: Báo giá dịch vụ từ ERP4U - {{order_code}}" size="large" />
                     </Form.Item>
                     <Form.Item name="content" label={<span style={{fontWeight: 600}}>Nội dung Email (HTML trực quan)</span>} rules={[{ required: true }]}>
-                        <RichTextEditor minHeight={350} />
+                        <RichTextEditor uploadModule="SYSTEM" minHeight={350} />
                     </Form.Item>
                 </Form>
             </Modal>
@@ -2693,6 +2763,15 @@ const OperationsConfigTab: React.FC = () => {
                 />
             </Card>
 
+            <Card title="Phạm vi xem khách hàng và đơn bán" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+                <SwitchConfigItem
+                    label="Giới hạn theo người phụ trách"
+                    description="Khi tính năng được áp dụng, người dùng chỉ xem khách hàng, báo giá và đơn bán được giao cho mình. Nhóm có quyền xem toàn phạm vi được xem cả hồ sơ chưa phân công."
+                    configKey="SALES_OWNER_SCOPE_ENABLED"
+                    defaultValue={false}
+                />
+            </Card>
+
             <PurchaseVatBasisConfigCard />
 
             <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
@@ -2703,6 +2782,7 @@ const OperationsConfigTab: React.FC = () => {
 };
 
 const SOProjectTemplateConfig: React.FC = () => {
+    const canUpdateSystem = usePermission('SYSTEM', 'update');
     const [milestones, setMilestones] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -2727,6 +2807,7 @@ const SOProjectTemplateConfig: React.FC = () => {
     };
 
     const handleSaveTemplate = async () => {
+        if (!canUpdateSystem) return;
         setSubmitting(true);
         try {
             await api.post(`/system/so-project-template`, milestones);
@@ -2789,9 +2870,9 @@ const SOProjectTemplateConfig: React.FC = () => {
             title: 'Thao tác', width: 100, align: 'center' as const,
             render: (_: any, __: any, index: number) => (
                 <Space>
-                    <Button type="text" icon={<EditOutlined />} onClick={() => openModal(index)} />
+                    <Button type="text" icon={<EditOutlined />} disabled={!canUpdateSystem} onClick={() => openModal(index)} />
                     <Popconfirm title="Xóa giai đoạn này?" onConfirm={() => handleDelete(index)}>
-                        <Button type="text" danger icon={<DeleteOutlined />} />
+                        <Button disabled={!canUpdateSystem} type="text" danger icon={<DeleteOutlined />} />
                     </Popconfirm>
                 </Space>
             )
@@ -2806,8 +2887,8 @@ const SOProjectTemplateConfig: React.FC = () => {
             style={{ background: '#fafafa' }}
             extra={
                 <Space>
-                    <Button icon={<PlusOutlined />} onClick={() => openModal()}>Thêm Giai Đoạn</Button>
-                    <Button type="primary" icon={<SaveOutlined />} loading={submitting} onClick={handleSaveTemplate}>Lưu Template</Button>
+                    <Button icon={<PlusOutlined />} disabled={!canUpdateSystem} onClick={() => openModal()}>Thêm Giai Đoạn</Button>
+                    <Button type="primary" icon={<SaveOutlined />} loading={submitting} disabled={!canUpdateSystem} onClick={handleSaveTemplate}>Lưu Template</Button>
                 </Space>
             }
         >
@@ -2893,6 +2974,8 @@ const SOProjectTemplateConfig: React.FC = () => {
 // TAB 7: TÍCH HỢP API KEYS (BOT / AGENTS)
 // =========================================================================
 const ApiKeysTab: React.FC = () => {
+    const canCreateApiToken = usePermission('USERS', 'create');
+    const canDeleteApiToken = usePermission('USERS', 'delete');
     const [tokens, setTokens] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [modalOpen, setModalOpen] = useState(false);
@@ -2911,6 +2994,7 @@ const ApiKeysTab: React.FC = () => {
     useEffect(() => { fetchTokens(); }, []);
 
     const handleCreate = async (values: any) => {
+        if (!canCreateApiToken) return;
         try {
             const res = await api.post(`/system/api-tokens`, values);
             setGeneratedKey(res.data.api_key);
@@ -2920,6 +3004,7 @@ const ApiKeysTab: React.FC = () => {
     };
 
     const handleRevoke = async (id: number) => {
+        if (!canDeleteApiToken) return;
         try {
             await api.delete(`/system/api-tokens/${id}`);
             message.success('Đã thu hồi API Key');
@@ -2942,7 +3027,7 @@ const ApiKeysTab: React.FC = () => {
         { title: 'Ngày Tạo', dataIndex: 'created_at', key: 'created_at', render: (t: string) => dayjs(t).format('DD/MM/YYYY') },
         {
             title: 'Hành động', key: 'action', width: 100, render: (_: any, r: any) => (
-                r.is_active && (
+                canDeleteApiToken && r.is_active && (
                     <Popconfirm title="Bạn có chắc chắn muốn thu hồi (revoke) key này? Bot sử dụng key này sẽ mất quyền truy cập ngay lập tức." onConfirm={() => handleRevoke(r.id)}>
                         <Button danger size="small">Thu hồi</Button>
                     </Popconfirm>
@@ -2958,7 +3043,7 @@ const ApiKeysTab: React.FC = () => {
                     <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Quản Lý API Keys Cho Bot & Tích Hợp</h3>
                     <p style={{ color: '#888', margin: 0, fontSize: 13 }}>Cấp phát và thu hồi API Token cho các trợ lý ảo (AI Agent), Bot báo cáo tự động và dịch vụ bên thứ 3.</p>
                 </div>
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => { setGeneratedKey(null); form.resetFields(); setModalOpen(true); }}>Tạo API Key</Button>
+                {canCreateApiToken && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setGeneratedKey(null); form.resetFields(); setModalOpen(true); }}>Tạo API Key</Button>}
             </div>
 
             <Table dataSource={tokens} columns={columns} rowKey="id" loading={loading} pagination={false} size="small" />

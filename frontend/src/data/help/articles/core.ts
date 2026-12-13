@@ -187,7 +187,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
         type: 'howto',
         status: 'approved',
         packages: [PackageKey.CORE],
-        permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }],
+        permissions: [{ module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }, { module: 'USERS', action: 'update' }],
         audience: ['Người quản lý nhóm người dùng'],
         verifiedAt: { sha: '362bb81', date: '2026-12-07' },
         evidence: [
@@ -228,7 +228,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Kiểm tra và cập nhật',
-                description: 'Nếu người dùng báo thiếu menu, nút hoặc gặp lỗi 403, kiểm tra nhóm đang gán cho tài khoản. Mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết theo thao tác và kiểm tra toàn bộ ma trận trước khi lưu. Thay đổi áp dụng cho cả nhóm. Quyền mở danh sách nhóm là USERS:view, còn lưu quyền nhóm cần USERS:create.',
+                description: 'Nếu người dùng báo thiếu menu, nút hoặc gặp lỗi 403, kiểm tra nhóm đang gán cho tài khoản. Mở “Phân quyền” ở nhóm cần sửa, chọn quyền cần thiết theo thao tác và kiểm tra toàn bộ ma trận trước khi lưu. Thay đổi áp dụng cho cả nhóm. Quyền mở danh sách nhóm là USERS:view, còn lưu quyền của nhóm hiện có cần USERS:update. Tạo nhóm mới cần USERS:create.',
             },
         ],
     },
@@ -319,8 +319,11 @@ export const CORE_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.CORE],
         permissions: [{ module: 'SYSTEM', action: 'view' }, { module: 'USERS', action: 'view' }, { module: 'USERS', action: 'create' }, { module: 'USERS', action: 'delete' }],
         audience: ['Người phụ trách tích hợp'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: 'f0614d9c6e85a47025979bece91a77954e9c0ba9', date: '2026-12-07' },
         evidence: [
+            'frontend/src/App.tsx:699',
+            'frontend/src/pages/SystemSettingsPage.tsx:47',
+            'frontend/src/pages/SystemSettingsPage.tsx:303',
             'frontend/src/App.tsx:434',
             'frontend/src/App.tsx:687',
             'frontend/src/pages/SystemSettingsPage.tsx:304',
@@ -351,7 +354,7 @@ export const CORE_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): COR-009-step-01-vi.png — /system/settings, Người phụ trách tích hợp (chỉ chụp danh sách đã che thông tin khóa)
             {
                 title: '1. Mở tab tích hợp',
-                description: 'Trong “Cấu hình Email (SMTP)”, chọn “Tích Hợp API Keys” rồi bấm “Tạo API Key”.',
+                description: 'Mở “Cấu hình Email (SMTP)” với SYSTEM:view. Tab “Tích Hợp API Keys” cần USERS:view. Chọn tab rồi bấm “Tạo API Key” với USERS:create.',
             },
             {
                 title: '2. Khai báo và lưu khóa',

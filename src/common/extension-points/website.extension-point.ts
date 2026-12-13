@@ -13,6 +13,11 @@ export interface WebsiteMediaUsageBridge {
   }>;
 }
 
+export interface WebsiteWizardConfigBridge {
+  getWizardProducts(): Promise<unknown | null>;
+}
+
 export interface WebsiteServiceBridge
   extends WebsiteProductConfigBridge,
-    WebsiteMediaUsageBridge {}
+    WebsiteMediaUsageBridge,
+    WebsiteWizardConfigBridge {}

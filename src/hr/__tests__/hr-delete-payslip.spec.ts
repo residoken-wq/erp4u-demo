@@ -16,6 +16,9 @@ describe('HrService deletePayslip (TEST-COV10)', () => {
 
   beforeEach(() => {
     mockPayslipRepo = makeRepo();
+    mockPayslipRepo.manager = {
+      transaction: (callback: any) => callback({ getRepository: () => mockPayslipRepo }),
+    };
 
     service = new HrService(
       makeRepo() as any,
@@ -48,7 +51,7 @@ describe('HrService deletePayslip (TEST-COV10)', () => {
     });
 
     await expect(service.deletePayslip(10)).rejects.toThrow(ConflictException);
-    expect(mockPayslipRepo.findOne).toHaveBeenCalledWith({ where: { id: 10 } });
+    expect(mockPayslipRepo.findOne).toHaveBeenCalledWith({ where: { id: 10 }, lock: { mode: 'pessimistic_write' } });
     expect(mockPayslipRepo.delete).not.toHaveBeenCalled();
   });
 

@@ -1,4 +1,13 @@
-import { dateRangeVN, monthRangeVN, toBusinessDate, todayVN } from '../business-date';
+import {
+  dateBoundsVN,
+  dateRangeVN,
+  dayBoundsVN,
+  monthBoundsVN,
+  monthRangeVN,
+  toBusinessDate,
+  todayVN,
+  yearBoundsVN,
+} from '../business-date';
 
 describe('todayVN', () => {
   it.each([
@@ -76,5 +85,83 @@ describe('dateRangeVN', () => {
 
   it.each(['2028-02-29', '2028-02-28', '2028-02-30'])('rejects end bound %s', (nextStart) => {
     expect(() => dateRangeVN('2028-02-29', nextStart)).toThrow(RangeError);
+  });
+});
+
+describe('dayBoundsVN, monthBoundsVN & yearBoundsVN (TZ-independent)', () => {
+  const originalTz = process.env.TZ;
+
+  afterEach(() => {
+    if (originalTz === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = originalTz;
+    }
+  });
+
+  describe.each(['UTC', 'Asia/Ho_Chi_Minh'])('when process.env.TZ = %s', (tz) => {
+    beforeEach(() => {
+      process.env.TZ = tz;
+    });
+
+    it('computes month bounds for January, leap-year February, non-leap February, and December', () => {
+      expect(monthBoundsVN(2026, 1)).toEqual({
+        startDate: '2026-01-01',
+        endDate: '2026-01-31',
+        start: new Date('2025-12-31T17:00:00.000Z'),
+        end: new Date('2026-01-31T16:59:59.999Z'),
+      });
+      expect(monthBoundsVN(2028, 2)).toEqual({
+        startDate: '2028-02-01',
+        endDate: '2028-02-29',
+        start: new Date('2028-01-31T17:00:00.000Z'),
+        end: new Date('2028-02-29T16:59:59.999Z'),
+      });
+      expect(monthBoundsVN(2026, 2)).toEqual({
+        startDate: '2026-02-01',
+        endDate: '2026-02-28',
+        start: new Date('2026-01-31T17:00:00.000Z'),
+        end: new Date('2026-02-28T16:59:59.999Z'),
+      });
+      expect(monthBoundsVN('2026-12')).toEqual({
+        startDate: '2026-12-01',
+        endDate: '2026-12-31',
+        start: new Date('2026-11-30T17:00:00.000Z'),
+        end: new Date('2026-12-31T16:59:59.999Z'),
+      });
+      expect(yearBoundsVN(2026)).toEqual({
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        start: new Date('2025-12-31T17:00:00.000Z'),
+        end: new Date('2026-12-31T16:59:59.999Z'),
+      });
+    });
+
+    it('keeps 23:30 VN on the same day and prevents 00:30 VN from falling into the previous day', () => {
+      const dec31Bounds = dayBoundsVN('2026-12-31');
+      const dec01Bounds = dayBoundsVN('2026-12-01');
+      const nov30Bounds = dayBoundsVN('2026-11-30');
+
+      const at2330Vn = new Date('2026-12-31T23:30:00.000+07:00');
+      expect(at2330Vn.getTime()).toBeGreaterThanOrEqual(dec31Bounds.start.getTime());
+      expect(at2330Vn.getTime()).toBeLessThanOrEqual(dec31Bounds.end.getTime());
+
+      const at0030Vn = new Date('2026-12-01T00:30:00.000+07:00');
+      expect(at0030Vn.getTime()).toBeGreaterThanOrEqual(dec01Bounds.start.getTime());
+      expect(at0030Vn.getTime()).toBeLessThanOrEqual(dec01Bounds.end.getTime());
+      expect(at0030Vn.getTime()).toBeGreaterThan(nov30Bounds.end.getTime());
+    });
+
+    it('supports dateBoundsVN and rejects invalid inputs', () => {
+      expect(dateBoundsVN('2028-02-28', '2028-02-29')).toEqual({
+        startDate: '2028-02-28',
+        endDate: '2028-02-29',
+        start: new Date('2028-02-27T17:00:00.000Z'),
+        end: new Date('2028-02-29T16:59:59.999Z'),
+      });
+      expect(() => dateBoundsVN('2028-03-01', '2028-02-29')).toThrow(RangeError);
+      expect(() => monthBoundsVN(2026, 13)).toThrow(RangeError);
+      expect(() => yearBoundsVN('202a')).toThrow(RangeError);
+    });
   });
 });

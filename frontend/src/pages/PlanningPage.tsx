@@ -61,6 +61,7 @@ const PlanningPage: React.FC = () => {
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [selectedPfo, setSelectedPfo] = useState<any>(null);
     const [pfoDetails, setPfoDetails] = useState<any>(null);
+    const [prodStatusRefreshKey, setProdStatusRefreshKey] = useState(0);
 
     // BTP Preview Modal State
     const [isBtpPreviewModalOpen, setIsBtpPreviewModalOpen] = useState(false);
@@ -96,6 +97,7 @@ const PlanningPage: React.FC = () => {
                 otif: 95
             });
         } catch (e) { message.error('Lỗi tải dữ liệu'); }
+        setProdStatusRefreshKey((prev) => prev + 1);
         setLoading(false);
     };
 
@@ -113,6 +115,21 @@ const PlanningPage: React.FC = () => {
         setProdOrderPrefill(prefill || null);
         setActiveTab('PRODUCTION_ORDERS');
         setIsCreateProdOrderOpen(true);
+    };
+
+    const handleOpenCreateProdOrderForPfo = () => {
+        if (!selectedPfo) return;
+        const firstItem = pfoDetails?.sales_order?.items?.[0];
+        setIsDrawerOpen(false);
+        openCreateProdOrder({
+            pfo_id: selectedPfo.id,
+            so_code:
+                pfoDetails?.sales_order?.order_code ||
+                selectedPfo?.sales_order_code ||
+                undefined,
+            product_id: firstItem?.product?.id || firstItem?.product_id,
+            quantity: Number(firstItem?.quantity || selectedPfo?.quantity || 1),
+        });
     };
 
     // --- Handlers ---
@@ -447,19 +464,7 @@ const PlanningPage: React.FC = () => {
                             <Button
                                 type="default"
                                 icon={<PlusOutlined />}
-                                onClick={() => {
-                                    const firstItem = pfoDetails?.sales_order?.items?.[0];
-                                    setIsDrawerOpen(false);
-                                    openCreateProdOrder({
-                                        pfo_id: selectedPfo.id,
-                                        so_code:
-                                            pfoDetails?.sales_order?.order_code ||
-                                            selectedPfo?.sales_order_code ||
-                                            undefined,
-                                        product_id: firstItem?.product?.id || firstItem?.product_id,
-                                        quantity: Number(firstItem?.quantity || selectedPfo?.quantity || 1),
-                                    });
-                                }}
+                                onClick={handleOpenCreateProdOrderForPfo}
                             >
                                 Tạo Lệnh SX
                             </Button>
@@ -518,6 +523,8 @@ const PlanningPage: React.FC = () => {
                                 if (details) setPfoDetails(details);
                             }
                         }}
+                        onCreateProdOrder={canCreate ? handleOpenCreateProdOrderForPfo : undefined}
+                        prodStatusRefreshKey={prodStatusRefreshKey}
                     />
                 ) : (
                     <div style={{ textAlign: 'center', padding: 50 }}>Loading...</div>

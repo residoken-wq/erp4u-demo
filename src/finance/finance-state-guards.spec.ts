@@ -83,6 +83,41 @@ describe('finance transaction state guards', () => {
         expectNoWrites();
     });
 
+    it.each(['createTransaction', 'createPayment'] as const)('rejects mismatched allocations in %s before saving', async method => {
+        await expect(service[method]({
+            type: 'INCOME',
+            amount: 101,
+            allocations: [{ refCode: 'SO-DELIVERED', amount: 40 }, { refCode: 'SO-COMPLETED', amount: 60 }],
+        })).rejects.toMatchObject({
+            status: 400,
+            message: 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+        });
+        expectNoWrites();
+    });
+
+    it('allows a multi-order receipt when the allocation total matches after rounding to whole đồng', async () => {
+        await expect(service.createTransaction({
+            type: 'INCOME',
+            status: 'DRAFT',
+            amount: 100.49,
+            allocations: [{ refCode: 'SO-DELIVERED', amount: '40.20' }, { refCode: 'SO-COMPLETED', amount: 59.9 }],
+        })).resolves.toMatchObject({ amount: 100.49 });
+        expect(repo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects an amount edit that leaves a draft receipt out of balance', async () => {
+        orders.findOne.mockResolvedValue({ status: 'DELIVERED' });
+        repo.findOne.mockResolvedValue({
+            id: 1, type: 'INCOME', reference_type: 'SALES', status: 'DRAFT', amount: 100,
+            allocations: [{ refCode: 'SO-DELIVERED', amount: 40 }, { refCode: 'SO-COMPLETED', amount: 60 }],
+        });
+        await expect(service.updateTransaction(1, { amount: 101 })).rejects.toMatchObject({
+            status: 400,
+            message: 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+        });
+        expectNoWrites();
+    });
+
     it('allows a new receipt on a completed SO', async () => {
         await expect(service.createPayment({ refCode: 'SO-COMPLETED', amount: 50 })).resolves.toMatchObject({
             status: 'COMPLETED', reference_code: 'SO-COMPLETED',

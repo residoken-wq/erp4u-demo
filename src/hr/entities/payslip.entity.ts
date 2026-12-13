@@ -104,4 +104,7 @@ export class Payslip {
 
     @UpdateDateColumn()
     updated_at: Date;
+
+    @Column({ default: false })
+    is_approved: boolean;
 }

@@ -141,7 +141,7 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
   });
 
   describe('cancelOrder', () => {
-    it('cancels a partially delivered order with an exported delivery, approved receipt and issued VAT when reversal guard is disabled', async () => {
+    it('blocks cancelling an order with an exported delivery when SALES_CANCEL_REQUIRE_REVERSAL is off', async () => {
       mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       const invoice = { ikey: 'issued', invoiceStatus: 1 };
       mockOrderRepo.findOne.mockResolvedValue({
@@ -149,6 +149,21 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         vat_invoice_data: [invoice],
       });
       mockDeliveryRepo.findOne.mockResolvedValue({ status: 'SHIPPED' });
+
+      await expect(service.update(20, { status: 'CANCELLED', cancel_reason: 'Demo' })).rejects.toThrow(
+        'Đơn đã xuất kho một phần, cần lập phiếu trả hàng/hoàn kho trước khi huỷ',
+      );
+      expect(mockOrderRepo.save).not.toHaveBeenCalled();
+      expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
+    });
+
+    it('cancels an order when no delivery has been exported and preserves issued VAT', async () => {
+      const invoice = { ikey: 'issued', invoiceStatus: 1 };
+      mockOrderRepo.findOne.mockResolvedValue({
+        id: 20, status: SalesOrderStatus.SO_PENDING, order_code: 'SO-DEMO',
+        vat_invoice_data: [invoice],
+      });
+      mockDeliveryRepo.findOne.mockResolvedValue(null);
       mockTransRepo.findOne.mockResolvedValue({ id: 1 });
 
       await expect(service.update(20, { status: 'CANCELLED', cancel_reason: 'Demo' })).resolves.toMatchObject({
@@ -649,6 +664,284 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       expect(errorLog).toHaveBeenCalledWith('[tenant=demo-a] checkExpiredBookings failed');
       expect(txItemRepo.update).toHaveBeenCalledTimes(1);
       expect(orderState.items[1].booking_status).toBe(BookingStatus.EXPIRED);
+    });
+  });
+
+  describe('update items booking integrity & export guards (FIX-INV3)', () => {
+    function createOrderEditHarness(options?: {
+      orderStatus?: SalesOrderStatus;
+      exportedDeliveryStatus?: string | null;
+      items?: any[];
+      products?: Array<[number, any]>;
+    }) {
+      const events: string[] = [];
+      const products = new Map<number, any>(
+        options?.products ?? [
+          [10, { id: 10, sku: 'SKU-10', product_type: 'STANDARD', booking_stock: 5, approved_booking_stock: 3 }],
+          [20, { id: 20, sku: 'SKU-20', product_type: 'STANDARD', booking_stock: 4, approved_booking_stock: 4 }],
+        ],
+      );
+      const productsBySku = new Map<string, any>();
+      for (const prod of products.values()) {
+        productsBySku.set(prod.sku, prod);
+      }
+
+      const orderState: any = {
+        id: 88,
+        order_code: 'SO-EDIT-88',
+        status: options?.orderStatus ?? SalesOrderStatus.SO_PENDING,
+        vat_rate: 0,
+        shipping_fee: 0,
+        discount_rate: 0,
+        discount_amount: 0,
+        vat_invoice_data: [],
+        items: options?.items ?? [
+          {
+            id: 801,
+            order_id: 88,
+            sku: 'SKU-10',
+            quantity: 5,
+            unit_price: 10000,
+            booked_quantity: 2,
+            booking_status: BookingStatus.TEMPORARY,
+            booking_expires_at: new Date(Date.now() + 86400_000),
+            product: products.get(10),
+          },
+          {
+            id: 802,
+            order_id: 88,
+            sku: 'SKU-10',
+            quantity: 4,
+            unit_price: 12000,
+            booked_quantity: 3,
+            booking_status: BookingStatus.CONFIRMED,
+            booking_expires_at: null,
+            product: products.get(10),
+          },
+          {
+            id: 803,
+            order_id: 88,
+            sku: 'SKU-20',
+            quantity: 4,
+            unit_price: 20000,
+            booked_quantity: 4,
+            booking_status: BookingStatus.CONFIRMED,
+            booking_expires_at: null,
+            product: products.get(20),
+          },
+        ],
+      };
+
+      const txOrderRepo = {
+        findOne: jest.fn(async ({ lock }: any = {}) => {
+          if (lock) events.push(`lockOrder:${orderState.id}`);
+          return orderState;
+        }),
+        save: jest.fn(async (o: any) => Object.assign(orderState, o)),
+        update: jest.fn(),
+        createQueryBuilder: jest.fn(() => ({
+          leftJoinAndSelect: jest.fn().mockReturnThis(),
+          where: jest.fn().mockReturnThis(),
+          orderBy: jest.fn().mockReturnThis(),
+          getOne: jest.fn(async () => orderState),
+        })),
+      };
+      let nextItemId = 900;
+      const txItemRepo = {
+        create: jest.fn((payload: any) => ({ ...payload })),
+        save: jest.fn(async (arr: any) => {
+          const list = Array.isArray(arr) ? arr : [arr];
+          for (const item of list) {
+            if (!item.id) item.id = ++nextItemId;
+          }
+          return arr;
+        }),
+        delete: jest.fn(async () => ({ affected: 1 })),
+      };
+      const txDeliveryRepo = {
+        findOne: jest.fn(async () =>
+          options?.exportedDeliveryStatus ? { id: 501, order_id: 88, status: options.exportedDeliveryStatus } : null,
+        ),
+      };
+      const txProductRepo = {
+        findOne: jest.fn(async ({ where: { id }, lock }: any) => {
+          if (lock) events.push(`lockProduct:${id}`);
+          const prod = products.get(id);
+          return prod ? { ...prod } : null;
+        }),
+      };
+
+      const txRepos = new Map<any, any>([
+        [SalesOrder, txOrderRepo],
+        [SalesOrderItem, txItemRepo],
+        [Product, txProductRepo],
+      ]);
+      const txManager: any = {
+        getRepository: (entity: any) => {
+          if (entity?.name === 'SalesDelivery') return txDeliveryRepo;
+          return txRepos.get(entity);
+        },
+        createQueryBuilder: jest.fn(() => {
+          let setSpec: Record<string, any> = {};
+          let params: Record<string, any> = {};
+          const qb: any = {
+            update: jest.fn().mockReturnThis(),
+            set: jest.fn((spec: any) => {
+              setSpec = spec;
+              return qb;
+            }),
+            where: jest.fn((_sql: any, p: any) => {
+              params = p;
+              return qb;
+            }),
+            execute: jest.fn(async () => {
+              const prod = products.get(params.id);
+              const isConfirmed = typeof setSpec.approved_booking_stock === 'function';
+              events.push(`dec:${params.id}:${params.quantity}:${isConfirmed ? 'CONFIRMED' : 'TEMPORARY'}`);
+              if (prod) {
+                prod.booking_stock = Math.max(0, Number(prod.booking_stock || 0) - Number(params.quantity));
+                if (isConfirmed) {
+                  prod.approved_booking_stock = Math.max(
+                    0,
+                    Number(prod.approved_booking_stock || 0) - Number(params.quantity),
+                  );
+                }
+              }
+            }),
+          };
+          return qb;
+        }),
+      };
+      const dataSource: any = {
+        transaction: jest.fn(async (cb: any) => cb(txManager)),
+      };
+      const prodSvc: any = {
+        findOneBySku: jest.fn(async (sku: string) => productsBySku.get(sku) ?? null),
+        update: jest.fn(),
+        getComboComponents: jest.fn().mockResolvedValue([]),
+      };
+
+      const svc = new SalesService(
+        txOrderRepo as any,
+        txItemRepo as any,
+        {} as any,
+        txDeliveryRepo as any,
+        { delete: jest.fn() } as any,
+        { findOne: jest.fn().mockResolvedValue({ id: 1, items: [] }), create: jest.fn(), save: jest.fn() } as any,
+        { create: jest.fn(), save: jest.fn(), find: jest.fn().mockResolvedValue([]) } as any,
+        mockSystemService,
+        mockTransRepo,
+        {} as any,
+        {} as any,
+        {} as any,
+        { delete: jest.fn() } as any,
+        {} as any,
+        {} as any,
+        prodSvc,
+        mockInventoryService,
+        mockCustomersService,
+        { create: jest.fn() } as any,
+        { createSOProject: jest.fn(), cancelSOProject: jest.fn() } as any,
+        {} as any,
+        mockInvoiceService,
+        {} as any,
+        undefined,
+        undefined,
+        undefined,
+        { hasAny: jest.fn().mockResolvedValue(true) } as any,
+        dataSource,
+      );
+
+      return { svc, events, products, orderState, txItemRepo, txOrderRepo, prodSvc, dataSource };
+    }
+
+    it('releases booking stock in transaction with order + product locks when booked line is deleted or reduced below booked_quantity', async () => {
+      const { svc, events, products, orderState, txItemRepo, prodSvc, dataSource } = createOrderEditHarness();
+
+      // Delete item 803 (SKU-20, 4 CONFIRMED) and reduce item 802 (SKU-10, 3 CONFIRMED) from qty 4 -> 1 (releases 2 CONFIRMED)
+      // Keep item 801 (SKU-10, 2 TEMPORARY) at qty 5 (unchanged)
+      await svc.update(88, {
+        items: [
+          { id: 801, sku: 'SKU-10', quantity: 5, unit_price: 10000 },
+          { id: 802, sku: 'SKU-10', quantity: 1, unit_price: 12000 },
+        ],
+      });
+
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(events).toEqual([
+        'lockOrder:88',
+        'lockProduct:10',
+        'lockProduct:20',
+        'dec:10:2:CONFIRMED',
+        'dec:20:4:CONFIRMED',
+      ]);
+      expect(prodSvc.update).not.toHaveBeenCalled();
+
+      // Invariant: booking_stock = TEMPORARY + CONFIRMED
+      // SKU-10: item 801 has 2 TEMPORARY + item 802 has 1 CONFIRMED => booking_stock = 3, approved_booking_stock = 1
+      expect(products.get(10).booking_stock).toBe(3);
+      expect(products.get(10).approved_booking_stock).toBe(1);
+      // SKU-20: item 803 deleted => booking_stock = 0, approved_booking_stock = 0
+      expect(products.get(20).booking_stock).toBe(0);
+      expect(products.get(20).approved_booking_stock).toBe(0);
+
+      expect(txItemRepo.delete).toHaveBeenCalledTimes(1);
+      expect(orderState.items).toHaveLength(2);
+      expect(orderState.items[0]).toMatchObject({
+        id: 801,
+        sku: 'SKU-10',
+        booked_quantity: 2,
+        booking_status: BookingStatus.TEMPORARY,
+      });
+      expect(orderState.items[1]).toMatchObject({
+        id: 802,
+        sku: 'SKU-10',
+        booked_quantity: 1,
+        booking_status: BookingStatus.CONFIRMED,
+      });
+    });
+
+    it('maps duplicate-SKU lines by line id so neither line loses its booking when edited', async () => {
+      const { svc, products, orderState } = createOrderEditHarness();
+
+      // Reorder/edit two lines with identical SKU 'SKU-10': delete nothing, keep both bookings distinct
+      await svc.update(88, {
+        items: [
+          { id: 802, sku: 'SKU-10', quantity: 6, unit_price: 12000 },
+          { id: 801, sku: 'SKU-10', quantity: 5, unit_price: 10000 },
+          { id: 803, sku: 'SKU-20', quantity: 4, unit_price: 20000 },
+        ],
+      });
+
+      expect(products.get(10).booking_stock).toBe(5);
+      expect(products.get(10).approved_booking_stock).toBe(3);
+      expect(orderState.items.find((i: any) => i.id === 802)).toMatchObject({
+        booked_quantity: 3,
+        booking_status: BookingStatus.CONFIRMED,
+      });
+      expect(orderState.items.find((i: any) => i.id === 801)).toMatchObject({
+        booked_quantity: 2,
+        booking_status: BookingStatus.TEMPORARY,
+      });
+    });
+
+    it('blocks editing items when the order already has an exported delivery', async () => {
+      const { svc, products, txItemRepo, txOrderRepo } = createOrderEditHarness({
+        orderStatus: SalesOrderStatus.PARTIAL_DELIVERY,
+        exportedDeliveryStatus: 'SHIPPED',
+      });
+
+      await expect(
+        svc.update(88, {
+          items: [{ id: 801, sku: 'SKU-10', quantity: 1, unit_price: 10000 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(txItemRepo.delete).not.toHaveBeenCalled();
+      expect(txItemRepo.save).not.toHaveBeenCalled();
+      expect(txOrderRepo.save).not.toHaveBeenCalled();
+      expect(products.get(10).booking_stock).toBe(5);
+      expect(products.get(20).booking_stock).toBe(4);
     });
   });
 });
