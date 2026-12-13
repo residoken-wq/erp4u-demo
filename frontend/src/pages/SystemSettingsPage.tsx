@@ -2702,6 +2702,15 @@ const OperationsConfigTab: React.FC = () => {
                 />
             </Card>
 
+            <Card title="Phạm vi xem khách hàng và đơn bán" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
+                <SwitchConfigItem
+                    label="Giới hạn theo người phụ trách"
+                    description="Khi tính năng được áp dụng, người dùng chỉ xem khách hàng, báo giá và đơn bán được giao cho mình. Nhóm có quyền xem toàn phạm vi được xem cả hồ sơ chưa phân công."
+                    configKey="SALES_OWNER_SCOPE_ENABLED"
+                    defaultValue={false}
+                />
+            </Card>
+
             <PurchaseVatBasisConfigCard />
 
             <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
