@@ -327,7 +327,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         category: 'HR',
         categoryName: 'Nhân Sự & Vận Hành',
         tags: ["Tạo phiếu và tính lương theo ngày hoặc giờ", 'HR'],
-        summary: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ.",
+        summary: "Trong “Nhân sự (HR)” → “Lương”, chọn “Tạo phiếu lương”. Chọn “Nhân viên” (Nhân viên Test 01), “Tháng” (1–12) và “Năm” (tối thiểu 2020). Màn hình lấy “Lương cơ bản” từ hồ sơ. Cần quyền HR_SENSITIVE:view để xem lương và thông tin cá nhân của nhân viên khác. Mỗi nhân viên có thể xem phiếu của mình trong Hồ sơ cá nhân.",
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         type: 'howto',
@@ -600,7 +600,7 @@ export const HR_ARTICLES: HelpTopic[] = [
         steps: [
             { title: "Mở bài đã nộp", description: "Trong “Nhân sự (HR)” → “Tuyển Dụng” → “Ứng Viên”, mở hồ sơ ứng viên. Khi ứng viên nộp bài qua cổng, hệ thống chỉ ghi nhận bài ở trạng thái “Đã nộp”." },
             { title: "Đọc gợi ý nếu cần", description: "Khi dịch vụ AI khả dụng, HR có thể chọn “Đánh giá bằng AI” rồi đọc mục “Gợi ý của AI — cần người duyệt” cùng câu trả lời của ứng viên." },
-            { title: "Xác nhận điểm và xử lý kết quả", description: "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận." },
+            { title: "Xác nhận điểm và xử lý kết quả", description: "HR đọc bài, nhập điểm từ 0 đến 10 rồi chọn “Xác nhận điểm chính thức”. Hồ sơ chuyển sang trạng thái đã đánh giá (ASSESSED). Sau đó HR chọn “Xác nhận & Mời PV” hoặc “Từ chối”. Email kết quả dùng điểm chính thức do HR xác nhận. Email ứng viên mặc định tắt. Quản trị viên có thể bật “Cho phép gửi email ứng viên” và cấu hình SMTP trong Cài đặt hệ thống → Email (SMTP) & Mẫu Thư. Trong danh sách Ứng Viên, chọn “Xem trước email”, kiểm tra người nhận, tiêu đề, nội dung và cảnh báo lần gửi trước rồi bấm “Gửi”. Các bước xử lý hồ sơ và đặt lịch phỏng vấn chỉ cập nhật tiến trình tuyển dụng." },
         ],
     },
 ];

@@ -8,6 +8,7 @@ import { API_URL } from '../../config';
 import 'ckeditor5/ckeditor5.css';
 
 interface RichTextEditorProps {
+    uploadModule?: string;
     value?: string;
     onChange?: (value: string) => void;
     placeholder?: string;
@@ -29,7 +30,7 @@ class ERP4UUploadAdapter {
     private loader: any;
     private xhr?: XMLHttpRequest;
 
-    constructor(loader: any) {
+    constructor(loader: any, private readonly uploadModule: string) {
         this.loader = loader;
     }
 
@@ -38,6 +39,7 @@ class ERP4UUploadAdapter {
             const formData = new FormData();
             formData.append('file', file);
             formData.append('source', 'erp');
+            formData.append('module', this.uploadModule);
 
             const token = localStorage.getItem('token');
 
@@ -83,13 +85,8 @@ class ERP4UUploadAdapter {
     }
 }
 
-function ERP4UUploadAdapterPlugin(editor: any) {
-    editor.plugins.get('FileRepository').createUploadAdapter = (loader: any) => {
-        return new ERP4UUploadAdapter(loader);
-    };
-}
-
 const RichTextEditor: React.FC<RichTextEditorProps> = ({
+    uploadModule = 'CMS',
     value,
     onChange,
     placeholder = 'Nhập nội dung...',
@@ -148,7 +145,10 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                         MediaEmbed, HtmlEmbed, SourceEditing, GeneralHtmlSupport,
                         FontSize, FontFamily, FontColor, FontBackgroundColor
                     ],
-                    extraPlugins: [ERP4UUploadAdapterPlugin],
+                    extraPlugins: [(editor: any) => {
+                        editor.plugins.get('FileRepository').createUploadAdapter = (loader: any) =>
+                            new ERP4UUploadAdapter(loader, uploadModule);
+                    }],
                     toolbar: {
                         items: [
                             'heading', '|',
@@ -260,7 +260,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 editorRef.current = null;
             }
         };
-    }, [isLayoutReady]);
+    }, [isLayoutReady, uploadModule]);
 
     // Value sync
     useEffect(() => {

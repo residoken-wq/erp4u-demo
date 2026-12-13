@@ -1,6 +1,6 @@
 import { Perm, RequirePermission } from '../auth/permissions.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import { CashFlowService } from './cash-flow.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
@@ -21,8 +21,8 @@ export class CashFlowController {
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get('summary')
-    async getSummary() {
-        return this.cashFlowService.getCashFlowSummary();
+    async getSummary(@Req() req?: any) {
+        return this.cashFlowService.getCashFlowSummary(req?.user ?? null);
     }
 
     /**
@@ -32,9 +32,9 @@ export class CashFlowController {
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get('chart')
-    async getChart(@Query('days') days?: string) {
+    async getChart(@Query('days') days?: string, @Req() req?: any) {
         const numDays = days ? parseInt(days, 10) : 30;
-        return this.cashFlowService.getCashFlowChart(numDays);
+        return this.cashFlowService.getCashFlowChart(numDays, req?.user ?? null);
     }
 
     /**
@@ -44,8 +44,8 @@ export class CashFlowController {
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get('receivables')
-    async getReceivables() {
-        return this.cashFlowService.getReceivables();
+    async getReceivables(@Req() req?: any) {
+        return this.cashFlowService.getReceivables(req?.user ?? null);
     }
 
     /**
@@ -66,7 +66,7 @@ export class CashFlowController {
     @Perm('FINANCE', 'view')
     @RequirePermission('FINANCE', 'can_view')
     @Get('alerts')
-    async getAlerts() {
-        return this.cashFlowService.getAlerts();
+    async getAlerts(@Req() req?: any) {
+        return this.cashFlowService.getAlerts(req?.user ?? null);
     }
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Upload, Button, message, Popover } from 'antd';
 import { UploadOutlined, FileOutlined, DeleteOutlined, PaperClipOutlined, EyeOutlined, DownloadOutlined, CameraOutlined } from '@ant-design/icons';
 import { API_URL } from '../../config';
@@ -6,6 +6,7 @@ import { checkPermission, usePermission } from '../../hooks/usePermission';
 import api from '../../utils/api';
 
 interface Props {
+    module?: string;
     value?: string[]; // Array of file URLs
     onChange?: (urls: string[]) => void;
     onUploadingChange?: (uploading: boolean) => void;
@@ -16,6 +17,7 @@ interface Props {
 }
 
 const AttachmentUpload: React.FC<Props> = ({
+    module = 'CMS',
     value = [],
     onChange,
     onUploadingChange,
@@ -24,14 +26,18 @@ const AttachmentUpload: React.FC<Props> = ({
     allowDelete = true, // Default: allow delete
     allowUpload = true  // Default: allow upload
 }) => {
+    // module có thể là danh sách cách nhau bởi dấu phẩy; DISCUSSION chỉ cần đăng nhập
+    const permissionModules = useMemo(() => module.split(',').map(m => m.trim()).filter(Boolean), [module]);
+    const { canCreate, canUpdate } = usePermission(permissionModules);
+    const canUpload = allowUpload && (module === 'DISCUSSION' || canCreate || canUpdate);
     const canDeleteFile = usePermission('CMS', 'delete');
     const [uploading, setUploading] = useState(false);
 
     // Read-only mode when maxFiles is 0 (legacy behavior) OR both delete and upload are false
-    const isReadOnly = maxFiles === 0 || (!allowDelete && !allowUpload);
+    const isReadOnly = maxFiles === 0 || (!allowDelete && !canUpload);
 
     const handleUpload = async (options: any) => {
-        if (isReadOnly || !allowUpload) return;
+        if (isReadOnly || !canUpload) return;
         const { file, onSuccess, onError } = options;
 
         if (value.length >= maxFiles) {
@@ -50,6 +56,8 @@ const AttachmentUpload: React.FC<Props> = ({
         const formData = new FormData();
         formData.append('file', file);
         formData.append('source', 'erp'); // Prevent CMS from showing ERP attachments
+
+        formData.append('module', module);
 
         setUploading(true);
         onUploadingChange?.(true);
@@ -277,7 +285,7 @@ const AttachmentUpload: React.FC<Props> = ({
                 })}
 
                 {/* Only show upload button if allowUpload is true and under max files */}
-                {allowUpload && value.length < maxFiles && (
+                {canUpload && value.length < maxFiles && (
                     <Upload
                         customRequest={handleUpload}
                         showUploadList={false}
