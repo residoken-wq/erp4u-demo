@@ -1,3 +1,5 @@
+import { clearPosReturnDrafts } from './posReturn.ts';
+
 export const PUBLIC_AUTH_PATH_RE = /^\/(?:forgot-password|reset-password|activate)\/?$/i;
 export const PUBLIC_PORTAL_PATH_RE = /^\/portal(?:\/|$)/i;
 
@@ -17,6 +19,7 @@ export function clearStoredSession(): void {
     try {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      clearPosReturnDrafts(localStorage);
     } catch {
       // Bỏ qua lỗi truy cập storage
     }

@@ -20,6 +20,7 @@ export interface PosReturnPreview {
 }
 
 export interface PosReturnResult {
+  replayed?: boolean;
   order_code: string;
   return_code: string;
   refund_amount: number;
@@ -31,6 +32,87 @@ export interface PosReturnRequest {
   expected_refund_amount: number;
   reason: string;
   items: PosReturnSelection[];
+}
+
+export interface PosReturnPending {
+  request_key: string;
+  recorded: boolean;
+  result?: PosReturnResult;
+}
+
+export const posReceiptQr = (orderCode: string) => `ERP4U:POS:V1:${orderCode}`;
+
+interface PosReturnDraft {
+  receipt: string;
+  quantities: Record<number, number>;
+  request_key?: string;
+}
+
+type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+const draftPrefix = 'erp4u:pos-return-draft:v1:';
+const draftLifetimeMs = 8 * 60 * 60 * 1000;
+
+export function posReturnDraftKey(userId: number | null, shiftId?: number) {
+  return userId && shiftId ? `${draftPrefix}${userId}:${shiftId}` : undefined;
+}
+
+export function readPosReturnDraft(storage: DraftStorage, key: string, now = Date.now()): PosReturnDraft | undefined {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return;
+    const { expiresAt, draft } = JSON.parse(raw);
+    if (Number.isFinite(expiresAt) && expiresAt > now && typeof draft?.receipt === 'string' &&
+        draft.quantities && typeof draft.quantities === 'object') {
+      const sanitized: PosReturnDraft = { receipt: draft.receipt, quantities: draft.quantities };
+      const requestKey = draft.request_key ?? draft.retry?.request_key;
+      if (typeof requestKey === 'string') sanitized.request_key = requestKey;
+      if ('reason' in draft || 'retry' in draft) {
+        storage.setItem(key, JSON.stringify({ expiresAt, draft: sanitized }));
+      }
+      return sanitized;
+    }
+    storage.removeItem(key);
+  } catch {
+    // Storage can be unavailable in restricted browser sessions.
+  }
+}
+
+export function writePosReturnDraft(
+  storage: DraftStorage, key: string, draft?: PosReturnDraft, now = Date.now(), expectedRequestKey?: string,
+) {
+  try {
+    if (readPosReturnDraft(storage, key, now)?.request_key !== expectedRequestKey) return false;
+    if (draft?.receipt.trim()) {
+      const { receipt, quantities, request_key } = draft;
+      storage.setItem(key, JSON.stringify({
+        expiresAt: now + draftLifetimeMs, draft: { receipt, quantities, request_key },
+      }));
+    } else {
+      storage.removeItem(key);
+    }
+  } catch {
+    // Storage can be unavailable in restricted browser sessions.
+  }
+  return true;
+}
+
+export function clearPosReturnDrafts(storage: Storage) {
+  for (let index = storage.length - 1; index >= 0; index -= 1) {
+    const key = storage.key(index);
+    if (key?.startsWith(draftPrefix)) storage.removeItem(key);
+  }
+}
+
+export function prunePosReturnDrafts(storage: Storage) {
+  try {
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(draftPrefix)) readPosReturnDraft(storage, key);
+    }
+  } catch {
+    // Storage can be unavailable in restricted browser sessions.
+  }
 }
 
 export function reconcilePosReturnSelection(

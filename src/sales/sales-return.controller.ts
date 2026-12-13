@@ -65,6 +65,13 @@ export class SalesReturnController {
 
   @Perm('POS_RETURN', 'create')
   @RequirePermission('POS_RETURN', 'can_create')
+  @Get('pos-returns/pending')
+  pendingPosReturns(@Query('request_key') requestKey: string | undefined, @Req() req: any) {
+    return this.returnService.pendingPosReturns(req.user, requestKey);
+  }
+
+  @Perm('POS_RETURN', 'create')
+  @RequirePermission('POS_RETURN', 'can_create')
   @Post('pos/returns/preview')
   previewPosReturn(@Body(new ValidationPipe({ transform: true })) body: PosReturnPreviewDto, @Req() req: any) {
     return this.returnService.previewPosReturn(body, req.user);
