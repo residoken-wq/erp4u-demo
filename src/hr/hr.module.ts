@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HrController } from './hr.controller';
 import { HrMeController } from './hr-me.controller';
+import { HrSensitiveInterceptor } from './hr-sensitive.interceptor';
 import { HrService } from './hr.service';
 import { Employee } from './entities/employee.entity';
 import { Attendance } from './entities/attendance.entity';
@@ -48,7 +49,7 @@ import { HrReviewQuestionsSeedService } from './hr-review-questions-seed.service
         forwardRef(() => FinanceModule),
     ],
     controllers: [HrController, HrMeController],
-    providers: [HrService, EmailService, HrReviewQuestionsSeedService],
+    providers: [HrSensitiveInterceptor, HrService, EmailService, HrReviewQuestionsSeedService],
     exports: [HrService, HrReviewQuestionsSeedService],
 })
 export class HrModule { }

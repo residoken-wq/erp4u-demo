@@ -1,3 +1,4 @@
+import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
 import { BadRequestException, ConflictException, Injectable, Inject, NotFoundException, Optional, forwardRef } from '@nestjs/common';
@@ -5,7 +6,7 @@ import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys
 import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
@@ -50,6 +51,7 @@ export class FinanceService {
         @Optional() @InjectRepository(CustomerCredit) private readonly creditRepo?: Repository<CustomerCredit>,
         @Optional() @InjectRepository(ActivityLog) private readonly activityLogRepo?: Repository<ActivityLog>,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private salesReturnService?: SalesReturnService,
+        @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
     // ... (Giữ nguyên các hàm Category) ...
@@ -66,7 +68,97 @@ export class FinanceService {
         return t;
     }
 
-    async getAllTransactions(month?: string, type?: string, status?: string, accountId?: string) {
+    private async classifyTransactions(rows: Partial<Transaction>[], actorId: number, manager?: EntityManager) {
+        const shippingDeliveryCode = (row: Partial<Transaction>) => {
+            if (normalizeReferenceType(row.reference_type) !== 'SHIPPING') return undefined;
+            const code = row.reference_code?.trim();
+            return code && !code.startsWith('BATCH-SHIP-') ? code.replace(/^SHIPPING-/, '') : undefined;
+        };
+        const deliveryCodes = [...new Set(rows.map(shippingDeliveryCode).filter(Boolean))];
+        const parents = new Map<string, string>();
+        for (let i = 0; i < deliveryCodes.length; i += 1000) {
+            const deliveries = await (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).find({
+                where: { code: In(deliveryCodes.slice(i, i + 1000)) },
+                relations: ['sales_order'],
+            });
+            for (const delivery of deliveries) {
+                if (delivery.sales_order) parents.set(delivery.code, delivery.sales_order.order_code);
+            }
+        }
+        const refsByRow = rows.map(row => normalizeReferenceType(row.reference_type) === 'SHIPPING'
+            ? this.referenceCodes({ ...row, reference_code: parents.get(shippingDeliveryCode(row)) })
+            : this.referenceCodes(row));
+        const allCodes = [...new Set(refsByRow.flat())];
+        const existing = new Map<string, number | null>();
+        // Keep each IN query within the database parameter limit.
+        for (let i = 0; i < allCodes.length; i += 1000) {
+            const orders = await (manager?.getRepository(SalesOrder) ?? this.orderRepo).find({
+                where: { order_code: In(allCodes.slice(i, i + 1000)) },
+                select: ['order_code', 'assigned_to_id'],
+            });
+            for (const order of orders) existing.set(order.order_code, order.assigned_to_id);
+        }
+
+        return rows.map((row, i) => {
+            const codes = refsByRow[i];
+            const type = normalizeReferenceType(row.reference_type);
+            if (type === 'SHIPPING' && !row.reference_code?.trim().startsWith('BATCH-SHIP-') &&
+                !parents.has(shippingDeliveryCode(row))) return 'hidden';
+            const sales = type === 'SHIPPING' || /^(SALES(?:_|$)|CUSTOMER_CREDIT_OFFSET|GOODS_RETURN_NPL)/.test(type ?? '')
+                || codes.some(code => /^SO[-_]/i.test(code) || existing.has(code));
+            if (!sales) return 'full';
+            const allocations = row.allocations;
+            const validAllocations = allocations == null || (
+                Array.isArray(allocations) &&
+                allocations.every(split => typeof (split?.refCode ?? split?.poCode) === 'string'
+                    && (split.refCode ?? split.poCode).trim())
+            );
+            if (!validAllocations || !codes.length || codes.some(code => !existing.has(code))) return 'hidden';
+            if (codes.every(code => existing.get(code) === actorId)) return 'full';
+            return codes.some(code => existing.get(code) === actorId) ? 'partial' : 'hidden';
+        });
+    }
+
+    private async visibleTransactions(rows: Transaction[], actorId: number) {
+        const visibility = await this.classifyTransactions(rows, actorId);
+        return rows.filter((_, i) => visibility[i] === 'full');
+    }
+
+    async projectOrderTransactions(rows: Transaction[], orderCode: string, actorId: number, orderOnly = false) {
+        const visibility = await this.classifyTransactions(rows, actorId);
+        return rows.flatMap((row, i): Array<Record<string, unknown>> => {
+            const allocatedAmount = getOrderAllocatedAmount(row, orderCode);
+            if (visibility[i] === 'hidden') return [];
+            const splits = Array.isArray(row.allocations) ? row.allocations : [];
+            if (orderOnly && (splits.length
+                ? !splits.some(split => split?.refCode === orderCode)
+                : row.reference_code !== orderCode)) return [];
+            if (visibility[i] === 'partial' || (orderOnly && (
+                row.reference_code !== orderCode || splits.some(split => split?.refCode !== orderCode) ||
+                (splits.length > 0 && Number(row.amount) !== allocatedAmount)
+            ))) {
+                return [{
+                    ...toSafePortalPaymentDto({ ...row, description: undefined, amount: allocatedAmount }),
+                    reference_code: orderCode,
+                    reference_type: row.reference_type,
+                    allocated_amount: allocatedAmount,
+                }];
+            }
+            return [{ ...this.sanitizeTransaction(row), allocated_amount: allocatedAmount }];
+        });
+    }
+
+    private async assertTransactionVisible(row: Partial<Transaction> | null, actor?: ScopeActor | null, manager?: EntityManager) {
+        if (actor === undefined) return;
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        if (!scope) return;
+        const actorId = scope.parameters.salesOwnerScopeActorId;
+        if (!row || !actorId || (await this.classifyTransactions([row], actorId, manager))[0] !== 'full') {
+            throw new NotFoundException();
+        }
+    }
+
+    async getAllTransactions(month?: string, type?: string, status?: string, accountId?: string, actor?: ScopeActor | null) {
         let where: any = {};
         if (month) {
             const [y, m] = month.split('-');
@@ -82,22 +174,38 @@ export class FinanceService {
         if (accountId && accountId !== 'ALL') {
             where.cash_account_id = Number(accountId);
         }
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !actorId) return [];
         const rows = await this.transRepo.find({
             where,
             relations: ['category', 'cash_account'],
             order: { date: 'DESC', id: 'DESC' },
         });
-        return rows.map(row => this.sanitizeTransaction(row));
+        return (actorId ? await this.visibleTransactions(rows, actorId) : rows)
+            .map(row => this.sanitizeTransaction(row));
     }
 
     // --- MỚI: LẤY LỊCH SỬ GIAO DỊCH THEO MÃ THAM CHIẾU (PO/SO) ---
-    async getTransactionsByRef(refCode: string) {
+    async getTransactionsByRef(refCode: string, actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !actorId) throw new NotFoundException();
+        const order = actorId ? await this.orderRepo.findOne({ where: { order_code: refCode } }) : null;
+        if (order && !matchesOwner(scope, order)) throw new NotFoundException();
+        if (actorId && !order && !(await this.purchasingService?.getPOByCode(refCode))) {
+            throw new NotFoundException();
+        }
         const rows = await this.transRepo.find({
-            where: { reference_code: refCode },
+            where: order
+                ? [{ reference_code: refCode }, { allocations: matchOrderAllocation([refCode]) }]
+                : { reference_code: refCode },
             relations: ['cash_account'],
             order: { date: 'DESC', created_at: 'DESC' }
         });
-        return rows.map(row => this.sanitizeTransaction(row));
+        if (order) return this.projectOrderTransactions(rows, refCode, actorId, true);
+        const visible = actorId ? await this.visibleTransactions(rows, actorId) : rows;
+        return visible.map(row => this.sanitizeTransaction(row));
     }
 
     async findActiveTransactionByReference(
@@ -118,19 +226,28 @@ export class FinanceService {
     async getTransactionsByRefCodes(
         refCodes: string[],
         manager?: EntityManager,
-        options?: { includeOrderAllocations?: boolean },
+        options?: { includeOrderAllocations?: boolean; forPosRefund?: boolean },
     ) {
         if (!refCodes || refCodes.length === 0) return [];
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         // includeOrderAllocations: cũng lấy phiếu gộp có allocations[].refCode trùng mã đơn
         // (chỉ dùng cho luồng theo đơn bán; người gọi phải tính theo phần phân bổ).
+        const where = options?.includeOrderAllocations
+            ? [
+                { reference_code: In(refCodes) },
+                { allocations: matchOrderAllocation(refCodes) },
+            ]
+            : { reference_code: In(refCodes) };
+        if (options?.forPosRefund && manager) {
+            return repo.createQueryBuilder('tx')
+                .setFindOptions({ where, relations: { cash_account: true } })
+                .orderBy('tx.id', 'ASC')
+                .setLock('pessimistic_read', undefined, ['tx'])
+                .getMany();
+        }
         return repo.find({
-            where: options?.includeOrderAllocations
-                ? [
-                    { reference_code: In(refCodes) },
-                    { allocations: matchOrderAllocation(refCodes) },
-                ]
-                : { reference_code: In(refCodes) },
+            where,
+            ...(options?.forPosRefund ? { relations: { cash_account: true } } : {}),
             order: { date: 'DESC', created_at: 'DESC' },
         });
     }
@@ -308,7 +425,7 @@ export class FinanceService {
         return this.accountingPeriodService?.resolveOpenAccountingDate(date, manager, { allowAutoAdjust: true });
     }
 
-    async createTransaction(data: any, manager?: EntityManager) {
+    async createTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
         this.assertNoStocktakeFields(data);
         if (data.id !== undefined) {
             throw new BadRequestException('Không được chỉ định ID khi tạo giao dịch');
@@ -317,9 +434,9 @@ export class FinanceService {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
         }
         if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
-            return this.transRepo.manager.transaction(tx => this.saveNewTransaction(data, tx));
+            return this.transRepo.manager.transaction(tx => this.saveNewTransaction(data, tx, actor));
         }
-        return this.saveNewTransaction(data, manager);
+        return this.saveNewTransaction(data, manager, actor);
     }
 
     async createStocktakeTransaction(data: Pick<Transaction,
@@ -345,7 +462,7 @@ export class FinanceService {
         }
     }
 
-    private async saveNewTransaction(data: any, manager?: EntityManager) {
+    private async saveNewTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const { account_id: _accAlias, _autoAccount: _autoFlag, _autoAdjustClosedPeriod: autoAdjustFlag, ...restData } = data;
         let effectiveDate = restData.date !== undefined ? normalizeDateOnly(restData.date) : normalizeDateOnly();
@@ -393,6 +510,7 @@ export class FinanceService {
             await this.purchasingService.lockPaymentOrders(refs, manager);
         }
 
+        await this.assertTransactionVisible(data, actor, manager);
         const isCashFlow = isCashFlowTransaction(data);
         let payload: any;
         if (!isCashFlow) {
@@ -453,10 +571,12 @@ export class FinanceService {
         fingerprint: string,
         isFallbackMatch: (existing: Transaction) => boolean,
         manager?: EntityManager,
+        actor?: ScopeActor | null,
     ): Promise<Transaction | null> {
         await this.acquirePaymentIdempotencyLock(clientRequestId, manager);
         const existing = await repo.findOne({ where: { client_request_id: clientRequestId } });
         if (!existing) return null;
+        await this.assertTransactionVisible(existing, actor, manager);
         const matches = existing.client_request_fingerprint != null
             ? existing.client_request_fingerprint === fingerprint
             : isFallbackMatch(existing);
@@ -467,7 +587,7 @@ export class FinanceService {
     }
 
     // Payment Sales (Thu tiền)
-    async createPayment(data: any, clientRequestIdHeader?: string) {
+    async createPayment(data: any, clientRequestIdHeader?: string, actor?: ScopeActor | null) {
         const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
         const amountNum = Number(data?.amount);
         const amountCents = Number.isFinite(amountNum) ? Math.round(amountNum * 100) : null;
@@ -505,6 +625,7 @@ export class FinanceService {
                         Math.round(Number(existing.amount) * 100) === amountCents &&
                         (existing.reference_code ?? null) === refCode,
                     manager,
+                    actor,
                 );
                 if (replay) return replay;
             }
@@ -537,6 +658,7 @@ export class FinanceService {
             });
             this.assertReceiptAllocationTotal(trans);
             await this.assertSalesReceiptParent(trans, manager);
+            await this.assertTransactionVisible(trans, actor, manager);
             const savedTrans = await repo.save(trans);
 
             // Sync SO Payment Status
@@ -899,13 +1021,14 @@ export class FinanceService {
         return purchase;
     }
 
-    async deleteTransaction(id: number) {
-        return this.transRepo.manager.transaction(manager => this.removeTransaction(id, manager));
+    async deleteTransaction(id: number, actor?: ScopeActor | null) {
+        return this.transRepo.manager.transaction(manager => this.removeTransaction(id, manager, actor));
     }
 
-    private async removeTransaction(id: number, manager: EntityManager) {
+    private async removeTransaction(id: number, manager: EntityManager, actor?: ScopeActor | null) {
         const transactions = manager.getRepository(Transaction);
         const locked = await this.lockWritableTransaction(id, manager);
+        await this.assertTransactionVisible(locked?.row ?? null, actor, manager);
         if (locked) {
             const trans = locked.row;
             if (trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
@@ -1061,15 +1184,17 @@ export class FinanceService {
         );
     }
 
-    async updateTransaction(id: number, data: any) {
+    async updateTransaction(id: number, data: any, actor?: ScopeActor | null) {
         this.assertNoStocktakeFields(data);
-        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager));
+        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager, actor));
     }
 
-    private async updateTransactionFields(id: number, data: any, manager: EntityManager) {
+    private async updateTransactionFields(id: number, data: any, manager: EntityManager, actor?: ScopeActor | null) {
         const transactions = manager.getRepository(Transaction);
         const trans = (await this.lockWritableTransaction(id, manager, data))?.row;
+        await this.assertTransactionVisible(trans ?? null, actor, manager);
         if (!trans) return trans;
+        await this.assertTransactionVisible({ ...trans, ...data }, actor, manager);
         const metadataOnly = this.isMetadataOnly(data);
 
         const isPurchaseExpense =
@@ -1129,7 +1254,7 @@ export class FinanceService {
         return this.sanitizeTransaction(updated);
     }
 
-    async getFinancialReport(month?: string, year?: string) {
+    async getFinancialReport(month?: string, year?: string, actor?: ScopeActor | null) {
         let where: any = { is_accounting: true };
 
         if (month) {
@@ -1141,7 +1266,10 @@ export class FinanceService {
             where.date = Between(startDate, endDate);
         }
 
-        const transactions = await this.transRepo.find({ where, order: { date: 'ASC' } });
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        const rows = scope && !actorId ? [] : await this.transRepo.find({ where, order: { date: 'ASC' } });
+        const transactions = actorId ? await this.visibleTransactions(rows, actorId) : rows;
 
         const income = transactions.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
         const expense = transactions.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
@@ -1152,19 +1280,25 @@ export class FinanceService {
         };
     }
 
-    async getSummary() {
+    async getSummary(actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
         const [all, initialBalance] = await Promise.all([
-            this.transRepo.find({ where: { status: 'COMPLETED' } }),
-            getActiveCashAccountsInitialBalance(this.cashAccountsService),
+            scope && !actorId ? [] : this.transRepo.find({ where: { status: 'COMPLETED' } }),
+            scope ? 0 : getActiveCashAccountsInitialBalance(this.cashAccountsService),
         ]);
-        const cashFlowTxs = all.filter(t => isCashFlowTransaction(t));
+        const visible = actorId ? await this.visibleTransactions(all, actorId) : all;
+        const cashFlowTxs = visible.filter(t => isCashFlowTransaction(t));
         const income = cashFlowTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);
         const expense = cashFlowTxs.filter(t => t.type === 'EXPENSE').reduce((s, t) => s + Number(t.amount), 0);
-        return { income, expense, balance: initialBalance + income - expense };
+        return { income, expense, balance: scope ? null : initialBalance + income - expense };
     }
 
     // --- PHÂN TÍCH LỢI NHUẬN SO (NÂNG CẤP: trả thêm chi tiết transactions) ---
-    async getSOProfitList(month?: string) {
+    async getSOProfitList(month?: string, actor?: ScopeActor | null) {
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const actorId = scope?.parameters.salesOwnerScopeActorId;
+        if (scope && !actorId) return [];
         let whereCondition: any = { status: Not(In([SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED])) };
         if (month) {
             const [y, m] = month.split('-');
@@ -1174,7 +1308,7 @@ export class FinanceService {
 
         // Lấy danh sách SO (bỏ QUOTATION, CANCELLED) - load relation customer để fallback tên
         const sos = await this.orderRepo.find({
-            where: whereCondition,
+            where: { ...whereCondition, ...(actorId ? { assigned_to_id: actorId } : {}) },
             relations: ['customer', 'items', 'items.product'],
             order: { order_date: 'DESC' }
         });
@@ -1195,6 +1329,8 @@ export class FinanceService {
                 ? await this.salesReturnService.getOrderReturnFinancialSummaryMap(sos.map(s => s.id))
                 : new Map();
 
+        const visibility = actorId ? await this.classifyTransactions(transactions, actorId) : [];
+        const accessByTransaction = new Map(transactions.map((row, i) => [row, visibility[i] ?? 'full']));
         const results = sos.map(so => {
             let grossExpense = 0;
             let reversedCogsFromTx = 0;
@@ -1206,6 +1342,7 @@ export class FinanceService {
             const relatedTransactions: any[] = [];
 
             for (const t of transactions) {
+                if (accessByTransaction.get(t) === 'hidden') continue;
                 // Tính thu/chi cho SO này qua hàm dùng chung
                 const allocatedAmount = getOrderAllocatedAmount(t, so.order_code);
 
@@ -1242,6 +1379,17 @@ export class FinanceService {
                     else if (catName.includes('vận chuyển') || catName.includes('logistic')) expenseGroup = 'LOGISTIC';
 
                     // Collect chi tiết transaction
+                    if (accessByTransaction.get(t) === 'partial') {
+                        relatedTransactions.push({
+                            ...toSafePortalPaymentDto({ ...t, description: undefined, amount: allocatedAmount }),
+                            reference_code: so.order_code,
+                            allocated_amount: isReturnRefund ? -allocatedAmount : allocatedAmount,
+                            is_refund: isReturnRefund,
+                            expense_group: 'OTHER',
+                        });
+                        continue;
+                    }
+
                     relatedTransactions.push({
                         id: t.id,
                         date: t.date,
@@ -1418,28 +1566,42 @@ export class FinanceService {
     /**
      * Tự động tạo hoặc cập nhật Phiếu chi Nháp (DRAFT) cho chi phí vận chuyển của Phiếu xuất kho
      */
-    async createOrUpdateDeliveryShippingExpense(deliveryId: number, options?: { note?: string; isManual?: boolean; cash_account_id?: number; account_id?: number; date?: string }): Promise<{ success: boolean; message: string; transaction?: Transaction }> {
-        const delivery = await this.deliveryRepo.findOne({
+    async createOrUpdateDeliveryShippingExpense(deliveryId: number, options?: { note?: string; isManual?: boolean; cash_account_id?: number; account_id?: number; date?: string }, actor?: ScopeActor | null): Promise<{ success: boolean; message: string; transaction?: Transaction }> {
+        const scope = actor === undefined ? null : await this.ownerScope?.predicate(actor, 'owner');
+        const criteria = {
             where: { id: deliveryId },
             relations: ['sales_order', 'sales_order.customer']
-        });
-        if (!delivery) {
-            return { success: false, message: `Không tìm thấy phiếu xuất kho #${deliveryId}` };
-        }
-
-        if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
-            throw new BadRequestException('Đơn bán đã hủy, không thể lập phiếu chi cước.');
-        }
-
-        const shippingCost = Number(delivery.shipping_cost) || 0;
-        if (shippingCost <= 0) {
-            return { success: false, message: `Phiếu xuất kho ${delivery.code} chưa có chi phí vận chuyển (cước = 0đ)` };
-        }
-
-        const so = delivery.sales_order;
-        const carrierName = delivery.shipping_carrier || delivery.shipping_provider || 'Đơn vị vận chuyển';
-        const trackingCode = delivery.tracking_code || '';
+        };
+        const preloaded = scope ? undefined : await this.deliveryRepo.findOne(criteria);
         return this.runInTransaction(async manager => {
+            const delivery = scope
+                ? await (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).findOne(criteria)
+                : preloaded;
+            if (scope) {
+                const selected = delivery ? [delivery] : [];
+                if (selected.length !== 1 ||
+                    selected.some(row => !row.sales_order || !matchesOwner(scope, row.sales_order))) {
+                    throw new NotFoundException();
+                }
+            }
+
+            if (!delivery) {
+                return { success: false, message: `Không tìm thấy phiếu xuất kho #${deliveryId}` };
+            }
+
+            if (delivery.sales_order?.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Đơn bán đã hủy, không thể lập phiếu chi cước.');
+            }
+
+            const shippingCost = Number(delivery.shipping_cost) || 0;
+            if (shippingCost <= 0) {
+                return { success: false, message: `Phiếu xuất kho ${delivery.code} chưa có chi phí vận chuyển (cước = 0đ)` };
+            }
+
+            const so = delivery.sales_order;
+            const carrierName = delivery.shipping_carrier || delivery.shipping_provider || 'Đơn vị vận chuyển';
+            const trackingCode = delivery.tracking_code || '';
+
             const repo = manager?.getRepository(Transaction) ?? this.transRepo;
             // Kiểm tra xem đã tồn tại Transaction cho PXK này chưa
             const where = {
@@ -1475,7 +1637,9 @@ export class FinanceService {
                 }
             }
 
-            if (so?.order_code && manager) {
+            if (scope) {
+                await this.assertShippingParents([delivery], scope, manager);
+            } else if (so?.order_code && manager) {
                 await this.assertSalesReceiptParent({ reference_code: so.order_code }, manager);
             }
             const latest = await repo.findOne({ where: [...where.where] });
@@ -1566,7 +1730,7 @@ export class FinanceService {
     /**
      * Duyệt phiếu chi (Chuyển trạng thái từ DRAFT sang COMPLETED)
      */
-    async approveTransaction(id: number, data: TransactionApproval) {
+    async approveTransaction(id: number, data: TransactionApproval, actor?: ScopeActor | null) {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
             const precheck = await repo.findOne({ where: { id } });
@@ -1578,6 +1742,7 @@ export class FinanceService {
             ) {
                 const lockedCompleted = await lockFinanceRow(repo, { id });
                 if (lockedCompleted?.status === 'COMPLETED' && !lockedCompleted.is_accounting) {
+                    await this.assertTransactionVisible(lockedCompleted, actor, manager);
                     const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });
                     return {
                         success: true,
@@ -1589,6 +1754,7 @@ export class FinanceService {
 
             const locked = await this.lockWritableTransaction(id, manager, undefined, data.date ?? null);
             const trans = locked?.row;
+            await this.assertTransactionVisible(trans ?? null, actor, manager);
             if (!trans) {
                 return { success: false, message: `Không tìm thấy phiếu giao dịch #${id}` };
             }
@@ -1667,54 +1833,71 @@ export class FinanceService {
     /**
      * Gom nhiều vận đơn để lập 1 Phiếu chi đối soát cước theo lô
      */
-    async createBatchDeliveryExpense(deliveryIds: number[], options?: { partnerName?: string; note?: string; date?: string; cash_account_id?: number; account_id?: number }): Promise<{ success: boolean; message: string; transaction?: Transaction }> {
+    async createBatchDeliveryExpense(deliveryIds: number[], options?: { partnerName?: string; note?: string; date?: string; cash_account_id?: number; account_id?: number }, actor?: ScopeActor | null): Promise<{ success: boolean; message: string; transaction?: Transaction }> {
         if (!deliveryIds || deliveryIds.length === 0) {
             return { success: false, message: 'Vui lòng chọn ít nhất 1 vận đơn' };
         }
 
-        const deliveries = await this.deliveryRepo.find({
+        const scope = actor === undefined ? null : await this.ownerScope?.predicate(actor, 'owner');
+        const criteria = {
             where: { id: In(deliveryIds) },
             relations: ['sales_order']
-        });
-
-        if (deliveries.length === 0) {
-            return { success: false, message: 'Không tìm thấy thông tin các vận đơn đã chọn' };
-        }
-
-        if (deliveries.some(delivery => delivery.sales_order?.status === SalesOrderStatus.CANCELLED)) {
-            throw new BadRequestException('Không thể lập phiếu chi cước cho đơn bán đã hủy.');
-        }
-
-        let totalAmount = 0;
-        const allocations: any[] = [];
-        const carriers = new Set<string>();
-
-        for (const d of deliveries) {
-            const cost = Number(d.shipping_cost) || 0;
-            totalAmount += cost;
-            if (d.shipping_carrier) carriers.add(d.shipping_carrier);
-            allocations.push({
-                deliveryId: d.id,
-                deliveryCode: d.code,
-                refCode: d.sales_order?.order_code || '',
-                trackingCode: d.tracking_code || '',
-                carrier: d.shipping_carrier || '',
-                amount: cost
-            });
-        }
-
-        if (totalAmount <= 0) {
-            return { success: false, message: 'Tổng cước phí các vận đơn được chọn bằng 0đ' };
-        }
-
+        };
+        const preloaded = scope ? undefined : await this.deliveryRepo.find(criteria);
         return this.runInTransaction(async manager => {
+            const deliveries = scope
+                ? await (manager?.getRepository(SalesDelivery) ?? this.deliveryRepo).find(criteria)
+                : preloaded;
+            if (scope) {
+                const selected = deliveries;
+                if (selected.length !== new Set(deliveryIds).size ||
+                    selected.some(row => !row.sales_order || !matchesOwner(scope, row.sales_order))) {
+                    throw new NotFoundException();
+                }
+            }
+
+
+            if (deliveries.length === 0) {
+                return { success: false, message: 'Không tìm thấy thông tin các vận đơn đã chọn' };
+            }
+
+            if (deliveries.some(delivery => delivery.sales_order?.status === SalesOrderStatus.CANCELLED)) {
+                throw new BadRequestException('Không thể lập phiếu chi cước cho đơn bán đã hủy.');
+            }
+
+            let totalAmount = 0;
+            const allocations: any[] = [];
+            const carriers = new Set<string>();
+
+            for (const d of deliveries) {
+                const cost = Number(d.shipping_cost) || 0;
+                totalAmount += cost;
+                if (d.shipping_carrier) carriers.add(d.shipping_carrier);
+                allocations.push({
+                    deliveryId: d.id,
+                    deliveryCode: d.code,
+                    refCode: d.sales_order?.order_code || '',
+                    trackingCode: d.tracking_code || '',
+                    carrier: d.shipping_carrier || '',
+                    amount: cost
+                });
+            }
+
+            if (totalAmount <= 0) {
+                return { success: false, message: 'Tổng cước phí các vận đơn được chọn bằng 0đ' };
+            }
+
             const repo = manager?.getRepository(Transaction) ?? this.transRepo;
             const transDate = normalizeDateOnly(options?.date);
             await this.assertPeriodOpenForDate(transDate, manager, {
                 contextLabel: 'lập phiếu chi cước theo lô',
             });
 
-            if (manager) await this.assertSalesReceiptParent({ allocations }, manager);
+            if (scope) {
+                await this.assertShippingParents(deliveries, scope, manager);
+            } else if (manager) {
+                await this.assertSalesReceiptParent({ allocations }, manager);
+            }
             const shippingCat = await this.ensureShippingCategory();
             const carrierList = Array.from(carriers).join(', ') || 'Đơn vị vận chuyển';
             const batchCode = `BATCH-SHIP-${Date.now().toString().slice(-6)}`;
@@ -1757,7 +1940,22 @@ export class FinanceService {
     // FIN-010: CẤN TRỪ SỐ DƯ CREDIT KHÁCH HÀNG VÀO SO & ĐẢO BẰNG BÚT TOÁN BÙ
     // =========================================================================
 
-    async getCustomerCreditSummary(customerId: number, orderCode?: string) {
+    private async assertShippingParents(deliveries: SalesDelivery[], scope: OwnerPredicate, manager?: EntityManager) {
+        const orderIds = [...new Set(deliveries.map(delivery => delivery.order_id))];
+        const orders = await lockFinanceRows(manager?.getRepository(SalesOrder) ?? this.orderRepo,
+            orderIds.map(id => ({ id })), !!manager);
+        if (orders.length !== orderIds.length || orders.some(order => !matchesOwner(scope, order))) {
+            throw new NotFoundException();
+        }
+        if (orders.some(order => order.status === SalesOrderStatus.CANCELLED)) {
+            throw new BadRequestException('Kh?ng th? l?p phi?u chi c??c cho ??n b?n ?? h?y.');
+        }
+        const locked = await lockFinanceRows(manager?.getRepository(SalesDelivery) ?? this.deliveryRepo,
+            deliveries.map(({ id, order_id }) => ({ id, order_id })), !!manager);
+        if (locked.length !== deliveries.length) throw new NotFoundException();
+    }
+
+    async getCustomerCreditSummary(customerId: number, orderCode?: string, actor?: ScopeActor | null) {
         if (!this.customerRepo || !this.creditRepo) {
             throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
         }
@@ -1765,10 +1963,25 @@ export class FinanceService {
         if (!customer) {
             throw new NotFoundException(`Không tìm thấy khách hàng #${customerId}`);
         }
-        const credits = await this.creditRepo.find({
+        const scope = await this.ownerScope?.predicate(actor, 'owner');
+        const rows = await this.creditRepo.find({
             where: { customer_id: customer.id },
             order: { created_at: 'DESC', id: 'DESC' },
         });
+        let credits = rows;
+        if (scope) {
+            const owned = await this.orderRepo.find({
+                where: { customer_id: customer.id, assigned_to_id: scope.parameters.salesOwnerScopeActorId ?? -1 },
+                select: ['id', 'order_code'],
+            });
+            const ids = new Set(owned.map(order => order.id));
+            const codes = new Set(owned.map(order => order.order_code));
+            if (orderCode && !codes.has(orderCode)) throw new NotFoundException();
+            credits = rows.filter(credit =>
+                (credit.sales_order_id == null || ids.has(credit.sales_order_id)) &&
+                (credit.sales_order_id != null || !credit.reference_code || codes.has(credit.reference_code)),
+            );
+        }
         const reversedByMap = new Map<number, CustomerCredit>();
         for (const c of credits) {
             if (c.reversed_credit_id) {
@@ -1801,6 +2014,13 @@ export class FinanceService {
         return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
     }
 
+    private assertCreditOffsetScope(scope: OwnerPredicate, customer: Customer, order: SalesOrder | null) {
+        if (scope && (!order || order.customer_id !== customer.id ||
+            !matchesOwner(scope, customer) || !matchesOwner(scope, order))) {
+            throw new NotFoundException();
+        }
+    }
+
     async applyCreditOffset(
         data: {
             orderId?: number;
@@ -1811,7 +2031,7 @@ export class FinanceService {
             note?: string;
             idempotencyKey?: string;
         },
-        actor?: { id?: number; username?: string },
+        actor?: ScopeActor & { username?: string },
     ) {
         if (!this.customerRepo || !this.creditRepo) {
             throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
@@ -1834,6 +2054,7 @@ export class FinanceService {
             const creditRepo = manager ? manager.getRepository(CustomerCredit) : this.creditRepo!;
             const transRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
             const auditRepo = manager ? manager.getRepository(ActivityLog) : this.activityLogRepo;
+            const scope = await this.ownerScope?.predicate(actor, 'owner');
 
             const orderWhere = data.orderId
                 ? { id: Number(data.orderId) }
@@ -1862,6 +2083,8 @@ export class FinanceService {
             if (!customer) {
                 throw new NotFoundException(`Không tìm thấy khách hàng #${order.customer_id}`);
             }
+
+            this.assertCreditOffsetScope(scope, customer, order);
 
             if (data.orderCode && data.orderCode.trim() !== order.order_code) {
                 throw new BadRequestException('Mã đơn bán không khớp với chứng từ yêu cầu');
@@ -2002,7 +2225,7 @@ export class FinanceService {
     async reverseCreditOffsetByTransaction(
         transactionId: number,
         data: { date?: string | Date; reason?: string; idempotencyKey?: string },
-        actor?: { id?: number; username?: string },
+        actor?: ScopeActor & { username?: string },
     ) {
         if (!this.creditRepo) {
             throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
@@ -2019,7 +2242,7 @@ export class FinanceService {
     async reverseCreditOffset(
         creditId: number,
         data: { date?: string | Date; reason?: string; idempotencyKey?: string },
-        actor?: { id?: number; username?: string },
+        actor?: ScopeActor & { username?: string },
     ) {
         if (!this.customerRepo || !this.creditRepo) {
             throw new BadRequestException('Chưa cấu hình kho dữ liệu Credit khách hàng');
@@ -2037,6 +2260,7 @@ export class FinanceService {
             const orderRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
             const transRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
             const auditRepo = manager ? manager.getRepository(ActivityLog) : this.activityLogRepo;
+            const scope = await this.ownerScope?.predicate(actor, 'owner');
 
             const originalCredit = await creditRepo.findOne({ where: { id: Number(creditId) } });
             if (!originalCredit) {
@@ -2051,6 +2275,13 @@ export class FinanceService {
             const assertOpen = replay ? undefined : await this.accountingPeriodService?.lockPeriodForDate(reversalDate, manager);
             const customer = await lockFinanceRow(customerRepo, { id: originalCredit.customer_id }, !!manager);
             if (!customer) throw new NotFoundException(`Không tìm thấy khách hàng #${originalCredit.customer_id}`);
+            const lockOriginalOrder = () => originalCredit.sales_order_id || originalCredit.reference_code
+                ? lockFinanceRow(orderRepo, originalCredit.sales_order_id
+                    ? { id: originalCredit.sales_order_id }
+                    : { order_code: originalCredit.reference_code }, !!manager)
+                : null;
+            let order = scope ? await lockOriginalOrder() : null;
+            this.assertCreditOffsetScope(scope, customer, order);
             const fingerprint = this.creditRequestFingerprint(
                 ['reverse', originalCredit.id, data.date == null ? null : reversalDate, reason],
             );
@@ -2090,14 +2321,9 @@ export class FinanceService {
 
             assertOpen?.({ contextLabel: 'lập bút toán bù đảo cấn trừ Credit' });
 
-            let order: SalesOrder | null = null;
-            if (originalCredit.sales_order_id || originalCredit.reference_code) {
-                order = await lockFinanceRow(orderRepo, originalCredit.sales_order_id
-                    ? { id: originalCredit.sales_order_id }
-                    : { order_code: originalCredit.reference_code }, !!manager);
-                if (order?.status === SalesOrderStatus.CANCELLED) {
-                    throw new BadRequestException('Không thể đảo cấn trừ Credit cho đơn hàng đã hủy');
-                }
+            if (!scope) order = await lockOriginalOrder();
+            if (order?.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Không thể đảo cấn trừ Credit cho đơn hàng đã hủy');
             }
 
             const reverseAmount = Number(originalCredit.amount || 0);
