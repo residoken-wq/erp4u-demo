@@ -48,3 +48,21 @@ export function catalogDebtWarning(debt: number | string | null | undefined): st
   if (!Number.isFinite(value) || Math.abs(value) < 1) return null;
   return `Còn công nợ ${Math.round(value).toLocaleString('vi-VN')} đ. Bật "Hiện bản ghi ngừng dùng" để xem lại sau khi ngừng.`;
 }
+
+export const INACTIVE_CATALOG_SUFFIX = ' (ngừng dùng)';
+
+/**
+ * Chứng từ cũ: danh sách lựa chọn chỉ có bản ghi đang dùng, nên giá trị hiện tại (vd. NCC đã ngừng dùng)
+ * có thể không có trong options và Select hiện mã thô. Gộp giá trị hiện tại vào options, gắn nhãn "(ngừng dùng)"
+ * khi bản ghi có is_active === false.
+ */
+export function withCurrentCatalogOption<O extends { value?: unknown }>(
+  options: O[],
+  value: string | number | null | undefined,
+  row?: { name?: string | null; is_active?: boolean | null } | null,
+): Array<O | { label: string; value: string | number }> {
+  if (value === null || value === undefined || value === '') return options;
+  if (options.some((o) => o.value === value)) return options;
+  const name = row?.name || String(value);
+  return [...options, { label: isCatalogInactive(row) ? `${name}${INACTIVE_CATALOG_SUFFIX}` : name, value }];
+}

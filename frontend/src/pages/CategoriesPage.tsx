@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, InputNumber, Popconfirm, Space } from 'antd';
 import { ReloadOutlined, PlusOutlined, EditOutlined, DeleteOutlined, PercentageOutlined, AppstoreOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import usePermission from '../hooks/usePermission';
 
 const costModules = ['PRODUCT', 'FINANCE'];
@@ -50,7 +51,7 @@ const CategoriesPage: React.FC = () => {
   const handleDelete = async (id: number) => {
       if (!canDelete) return;
       try { await api.delete(`/categories/${id}`); fetchData(); } 
-      catch(e) { message.error('Không thể xóa danh mục đang có sản phẩm'); }
+      catch(e) { message.error(catalogDeleteErrorMessage(e, 'Không thể xóa danh mục đang có sản phẩm')); }
   };
 
   const columns = [

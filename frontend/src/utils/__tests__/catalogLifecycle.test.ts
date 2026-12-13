@@ -9,6 +9,7 @@ import {
     catalogListParams,
     isCatalogInactive,
     isCatalogInUseError,
+    withCurrentCatalogOption,
 } from '../catalogLifecycle.ts';
 
 const inUse = (message?: unknown) => ({ response: { status: 409, data: { code: 'CATALOG_IN_USE', message } } });
@@ -55,5 +56,20 @@ describe('catalogLifecycle (DEL-SOFT)', () => {
         assert.equal(catalogDebtWarning(0), null);
         assert.equal(catalogDebtWarning(undefined), null);
         assert.match(catalogDebtWarning(1500000) ?? '', /Còn công nợ/);
+    });
+    it('gộp giá trị hiện tại của chứng từ cũ vào danh sách lựa chọn, gắn nhãn ngừng dùng', () => {
+        const options = [{ label: 'NCC Test 01', value: 1 }];
+        assert.equal(withCurrentCatalogOption(options, 1, { name: 'NCC Test 01' }), options);
+        assert.equal(withCurrentCatalogOption(options, undefined, null), options);
+        assert.deepEqual(withCurrentCatalogOption(options, 9, { name: 'NCC Test 09', is_active: false }), [
+            ...options,
+            { label: 'NCC Test 09 (ngừng dùng)', value: 9 },
+        ]);
+        // Thiếu trong danh sách nhưng không rõ ngừng dùng (vd. lọc theo phạm vi) thì chỉ hiện tên
+        assert.deepEqual(withCurrentCatalogOption(options, 'SP-TEST-02', { name: 'Sản phẩm Test 02' })[1], {
+            label: 'Sản phẩm Test 02',
+            value: 'SP-TEST-02',
+        });
+        assert.deepEqual(withCurrentCatalogOption(options, 7)[1], { label: '7', value: 7 });
     });
 });

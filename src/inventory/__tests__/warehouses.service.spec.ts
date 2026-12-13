@@ -24,7 +24,8 @@ describe('WarehousesService (INV-001)', () => {
         if (name === 'InventoryVoucherItem') return txVoucherItemRepo;
         if (name === 'ProductionOrder') return txProdOrderRepo;
         if (name === 'ActivityLog') return activityLogRepo;
-        throw new Error(`Unexpected repo ${name}`);
+        // Entity của module khác (trả hàng, phân bổ xuất bán) chưa đăng ký trong mock
+        throw Object.assign(new Error(`No metadata for "${name}" was found.`), { name: 'EntityMetadataNotFoundError' });
       }),
     };
 

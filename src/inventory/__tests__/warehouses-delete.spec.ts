@@ -11,6 +11,7 @@ describe('WarehousesService remove (TEST-COV10)', () => {
   let mockVoucherItemRepo: any;
   let mockProdOrderRepo: any;
   let mockActivityLogRepo: any;
+  let docRepos: Record<string, { count: jest.Mock }>;
 
   const customWarehouse = {
     id: 20,
@@ -33,6 +34,15 @@ describe('WarehousesService remove (TEST-COV10)', () => {
       save: jest.fn(async (x: any) => x),
     };
 
+    docRepos = {
+      PurchaseReturn: { count: jest.fn().mockResolvedValue(0) },
+      PurchaseReturnItem: { count: jest.fn().mockResolvedValue(0) },
+      SalesReturn: { count: jest.fn().mockResolvedValue(0) },
+      SalesReturnItem: { count: jest.fn().mockResolvedValue(0) },
+      SalesReturnStockLine: { count: jest.fn().mockResolvedValue(0) },
+      SalesIssueAllocation: { count: jest.fn().mockResolvedValue(0) },
+    };
+
     const txManager: any = {
       getRepository: jest.fn((entity: any) => {
         const name = entity?.name || entity;
@@ -43,7 +53,8 @@ describe('WarehousesService remove (TEST-COV10)', () => {
         if (name === 'InventoryVoucherItem') return mockVoucherItemRepo;
         if (name === 'ProductionOrder') return mockProdOrderRepo;
         if (name === 'ActivityLog') return mockActivityLogRepo;
-        throw new Error(`Unexpected repo ${name}`);
+        if (docRepos[name]) return docRepos[name];
+        throw Object.assign(new Error(`No metadata for "${name}" was found.`), { name: 'EntityMetadataNotFoundError' });
       }),
     };
 
@@ -181,6 +192,34 @@ describe('WarehousesService remove (TEST-COV10)', () => {
         description: expect.stringContaining('Lý do: Tạo nhầm'),
       }),
     );
+  });
+
+  it.each([
+    ['PurchaseReturn', { warehouse_code: 'KHO_TEST_01' }],
+    ['PurchaseReturnItem', { warehouse_code: 'KHO_TEST_01' }],
+    ['SalesReturn', { target_warehouse_code: 'KHO_TEST_01' }],
+    ['SalesReturnItem', { target_warehouse_code: 'KHO_TEST_01' }],
+    ['SalesReturnStockLine', { target_warehouse_code: 'KHO_TEST_01' }],
+    ['SalesIssueAllocation', { warehouse_code: 'KHO_TEST_01' }],
+  ])('DEL-SOFT: chặn xoá kho khi %s tham chiếu mã kho', async (entity, where) => {
+    mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
+    docRepos[entity].count.mockResolvedValue(1);
+
+    const err: any = await service.remove(20).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: 'CATALOG_IN_USE' });
+    expect(docRepos[entity].count).toHaveBeenCalledWith({ where });
+    expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
+    expect(mockActivityLogRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('DEL-SOFT: module trả hàng không bật (entity chưa đăng ký) thì bỏ qua và vẫn xoá được', async () => {
+    mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
+    delete (docRepos as any).SalesReturn;
+    delete (docRepos as any).PurchaseReturn;
+
+    const res = await service.remove(20);
+    expect(res).toEqual({ success: true, message: 'Đã xóa kho KHO_TEST_01' });
   });
 
   it.skip('BUG: phải báo lỗi thay vì coi như bằng 0 khi truy vấn kiểm tra lệnh sản xuất gặp lỗi', () => {});

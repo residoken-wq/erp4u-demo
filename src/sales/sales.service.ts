@@ -1483,6 +1483,11 @@ export class SalesService {
             if (!order || !matchesOwner(scope ?? null, order)) throw new NotFoundException('Order Not Found');
             if (data.customer_id && Number(data.customer_id) !== order.customer_id) {
                 await this.assertCustomerScope(actor, data.customer_id);
+                if (Number(data.customer_id) !== -1) {
+                    // DEL-SOFT: không đổi đơn sang khách đã ngừng sử dụng (giữ nguyên khách cũ thì vẫn sửa được)
+                    const nextCust = await customers.findOne({ where: { id: data.customer_id } });
+                    assertCatalogActiveForNewDocument(nextCust, `Khách hàng ${nextCust?.code || nextCust?.name || `#${data.customer_id}`}`);
+                }
             }
 
             if (data.items) {
@@ -1643,6 +1648,10 @@ export class SalesService {
 
                     const matchedOld = matchedOldPerIndex[idx];
                     const product = (await this.productsService.findOneBySku(itemData.sku)) ?? matchedOld?.product ?? null;
+                    // DEL-SOFT: chỉ chặn dòng MỚI hoặc dòng đổi sang sản phẩm khác; dòng cũ có sản phẩm đã ngừng dùng vẫn sửa được
+                    if (!matchedOld || matchedOld.sku !== itemData.sku) {
+                        assertCatalogActiveForNewDocument(product as any, `Sản phẩm ${itemData.sku}`);
+                    }
 
                     const oldBookedQty = Number(matchedOld?.booked_quantity || 0);
                     const hasActiveBooking = Boolean(

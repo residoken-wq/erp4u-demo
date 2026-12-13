@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Category } from './category.entity';
 import { ProductsService } from '../products/products.service';
+import { CatalogActor, removeCatalogRecord } from '../common/utils/catalog-delete.util';
 
 @Injectable()
 export class CategoriesService {
@@ -53,5 +54,21 @@ export class CategoriesService {
       return { message: `Đã đồng bộ kích thước cho ${updatedCount} sản phẩm trống` };
   }
 
-  async remove(id: number) { return this.repo.delete(id); }
+  /**
+   * DEL-SOFT: không xoá danh mục đang có sản phẩm (FK category_id là SET NULL nên xoá sẽ làm sản phẩm mất danh mục).
+   * Ghi activity_logs như các danh mục khác.
+   */
+  async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
+      return removeCatalogRecord<Category>({
+          repo: this.repo,
+          id: Number(id),
+          module: 'PRODUCT',
+          notFoundMessage: 'Danh mục không tồn tại',
+          subject: (c) => `Danh mục ${c.code || `#${c.id}`}`,
+          references: (c) => [{ entity: 'Product', where: { category_id: c.id }, label: 'sản phẩm thuộc danh mục' }],
+          actor,
+          reason,
+          snapshot: (c) => ({ code: c.code, name: c.name }),
+      });
+  }
 }

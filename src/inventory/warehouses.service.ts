@@ -15,7 +15,7 @@ import { InventoryStock } from './inventory-stock.entity';
 import { StockHistory } from './stock-history.entity';
 import { InventoryVoucher } from './entities/inventory-voucher.entity';
 import { InventoryVoucherItem } from './entities/inventory-voucher-item.entity';
-import { CatalogActor, logCatalogAction } from '../common/utils/catalog-delete.util';
+import { CatalogActor, findCatalogReferences, logCatalogAction } from '../common/utils/catalog-delete.util';
 
 export interface CreateWarehouseDto {
   code: string;
@@ -312,12 +312,23 @@ export class WarehousesService {
         voucherItemRepo.count({ where: { warehouse_code: existing.code } }),
       ]);
 
+      // Chứng từ trả hàng / phân bổ xuất bán ghi mã kho (đếm qua tên entity, module không bật thì bỏ qua)
+      const documentRefs = await findCatalogReferences(manager, [
+        { entity: 'PurchaseReturn', where: { warehouse_code: existing.code }, label: 'phiếu trả hàng NCC' },
+        { entity: 'PurchaseReturnItem', where: { warehouse_code: existing.code }, label: 'phiếu trả hàng NCC' },
+        { entity: 'SalesReturn', where: { target_warehouse_code: existing.code }, label: 'phiếu trả hàng' },
+        { entity: 'SalesReturnItem', where: { target_warehouse_code: existing.code }, label: 'phiếu trả hàng' },
+        { entity: 'SalesReturnStockLine', where: { target_warehouse_code: existing.code }, label: 'phiếu trả hàng' },
+        { entity: 'SalesIssueAllocation', where: { warehouse_code: existing.code }, label: 'phân bổ xuất bán' },
+      ]);
+
       if (
         stockCount > 0 ||
         historyCount > 0 ||
         voucherCount > 0 ||
         voucherItemCount > 0 ||
-        completedOrderCount > 0
+        completedOrderCount > 0 ||
+        documentRefs.length > 0
       ) {
         throw new ConflictException({
           statusCode: 409,
