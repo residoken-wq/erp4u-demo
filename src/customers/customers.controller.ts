@@ -1,3 +1,4 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards, Optional } from '@nestjs/common';
 import { CustomersService } from './customers.service';
 import { CustomerType } from './customer.entity';
@@ -29,7 +30,7 @@ export class CustomersController {
   }
 
   @Perm('SALES', 'create') @Post() @RequirePermission('SALES', 'can_create') async create(@Body() b: any, @Req() req?: any) {
-    const created = await this.s.create(b);
+    const created = await this.s.create(b, req?.user ?? null);
     const allowFinance = await this.canViewFinance(req);
     return this.stripCreditBalance(created as any, allowFinance);
   }
@@ -43,31 +44,44 @@ export class CustomersController {
       type,
       limit: limit ? parseInt(limit, 10) : undefined,
       compact: compact === 'true',
-    });
+    }, req?.user ?? null);
     const allowFinance = await this.canViewFinance(req);
     return Array.isArray(rows) ? rows.map((row) => this.stripCreditBalance(row, allowFinance)) : rows;
   }
   @Perm('SALES', 'view')
   @Get('check-duplicate')
   @RequirePermission('SALES', 'can_view')
-  checkDuplicate(@Query('phone') phone?: string, @Query('email') email?: string, @Query('excludeId') excludeId?: number) {
-    return this.s.checkDuplicate({ phone, email, excludeId: excludeId ? Number(excludeId) : undefined });
+  checkDuplicate(@Query('phone') phone?: string, @Query('email') email?: string, @Query('excludeId') excludeId?: number, @Req() req?: any) {
+    return this.s.checkDuplicate({ phone, email, excludeId: excludeId ? Number(excludeId) : undefined }, req?.user ?? null);
   }
 
-  @Perm('SALES', 'view') @Get(':id') @RequirePermission('SALES', 'can_view') async findOne(@Param('id') id: number, @Req() req?: any) {
-    const customer = await this.s.findOne(id);
+  @Perm('SALES', 'view')
+  @Get(':id')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
+  @RequirePermission('SALES', 'can_view')
+  async findOne(@Param('id') id: number, @Req() req?: any) {
+    const customer = await this.s.findOne(id, req?.user ?? null);
     const allowFinance = await this.canViewFinance(req);
     return this.stripCreditBalance(customer as any, allowFinance);
   }
-  @Perm('SALES', 'update') @Put(':id') @RequirePermission('SALES', 'can_update') async update(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
-    const updated = await this.s.update(id, b);
+  @Perm('SALES', 'update')
+  @Put(':id')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id', reassign: true })
+  @RequirePermission('SALES', 'can_update')
+  async update(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    const updated = await this.s.update(id, b, req?.user ?? null);
     const allowFinance = await this.canViewFinance(req);
     return this.stripCreditBalance(updated as any, allowFinance);
   }
-  @Perm('SALES', 'delete') @Delete(':id') @RequirePermission('SALES', 'can_delete') remove(@Param('id') id: number) { return this.s.remove(id); }
+  @Perm('SALES', 'delete')
+  @Delete(':id')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
+  @RequirePermission('SALES', 'can_delete')
+  remove(@Param('id') id: number) { return this.s.remove(id); }
 
   @Perm('SALES', 'update')
   @Post(':id/convert-to-customer')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   @RequirePermission('SALES', 'can_update')
   async convertToCustomer(@Param('id') id: number, @Req() req?: any) {
     const converted = await this.s.convertToCustomer(Number(id));
@@ -77,6 +91,7 @@ export class CustomersController {
 
   @Perm('SALES', 'update')
   @Post(':id/impersonate')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   @RequirePermission('SALES', 'can_update')
   async impersonate(@Param('id') id: number) {
     return this.s.impersonate(id);
@@ -85,18 +100,21 @@ export class CustomersController {
 
   @Perm('SALES', 'create')
   @Post(':id/follow')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   addHistory(@Param('id') id: number, @Body('note') note: string) {
     return this.s.addHistory(id, note);
   }
 
   @Perm('SALES', 'view')
   @Get(':id/orders')
-  getOrders(@Param('id') id: number) {
-    return this.s.getOrders(id);
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
+  getOrders(@Param('id') id: number, @Req() req?: any) {
+    return this.s.getOrders(id, req?.user ?? null);
   }
 
   @Perm('SALES', 'update')
   @Put(':id/bod-follow-up')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   updateBodFollowUp(@Param('id') id: number, @Body() b: any) {
     return this.s.updateBodFollowUp(id, b);
   }
@@ -104,12 +122,14 @@ export class CustomersController {
   // --- LEAD CARE: COMMENTS ---
   @Perm('SALES', 'view')
   @Get(':id/comments')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   getComments(@Param('id') id: number) {
     return this.s.getComments(id);
   }
 
   @Perm('SALES', 'create')
   @Post(':id/comment')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   addComment(@Param('id') id: number, @Body() body: any) {
     return this.s.addComment(id, body.content, body.sender, body.name, body.comment_type, body.mentioned_user_ids);
   }
@@ -118,6 +138,7 @@ export class CustomersController {
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get(':id/credits')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   getCredits(@Param('id') id: number) {
     return this.s.getCreditHistory(id);
   }
@@ -125,6 +146,7 @@ export class CustomersController {
   @Perm('FINANCE', 'create')
   @RequirePermission('FINANCE', 'can_create')
   @Post(':id/credits')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   addCredit(@Param('id') id: number, @Body() body: any, @Req() req: any) {
     const idempotencyKey =
       body?.idempotency_key ||
@@ -141,8 +163,9 @@ export class CustomersController {
   // --- CUSTOMER 360 PORTRAIT ---
   @Perm('SALES', 'view')
   @Get(':id/portrait-360')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   async getPortrait360(@Param('id') id: number, @Req() req?: any) {
-    const data = await this.s.getPortrait360Data(id);
+    const data = await this.s.getPortrait360Data(id, req?.user ?? null);
     const allowFinance = await this.canViewFinance(req);
     if (!allowFinance && data?.customer) {
       return {
@@ -155,6 +178,7 @@ export class CustomersController {
 
   @Perm('SALES', 'update')
   @Put(':id/portrait-notes')
+  @RequireSalesOwnerScope({ resource: 'customer', param: 'id' })
   updatePortraitNotes(@Param('id') id: number, @Body('notes') notes: string) {
     return this.s.updatePortraitNotes(id, notes || '');
   }

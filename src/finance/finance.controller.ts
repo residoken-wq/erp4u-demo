@@ -1,3 +1,4 @@
+import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Get, Post, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Inject, forwardRef, BadRequestException } from '@nestjs/common';
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -151,16 +152,18 @@ export class FinanceController {
   listSalesReturnsForFinance(
     @Query('status') status?: string,
     @Query('search') search?: string,
+    @Req() req?: any,
   ) {
     if (!this.salesReturnService) {
       throw new BadRequestException('SalesReturnService chưa sẵn sàng');
     }
-    return this.salesReturnService.listForFinance({ status, search });
+    return this.salesReturnService.listForFinance({ status, search }, req?.user ?? null);
   }
 
   @Perm('FINANCE', 'view')
   @RequirePermission('FINANCE', 'can_view')
   @Get('sales-returns/:id/settlement-summary')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   getSalesReturnSettlementSummary(@Param('id', ParseIntPipe) id: number) {
     if (!this.salesReturnService) {
       throw new BadRequestException('SalesReturnService chưa sẵn sàng');
@@ -171,6 +174,7 @@ export class FinanceController {
   @Perm('FINANCE', 'update')
   @RequirePermission('FINANCE', 'can_update')
   @Post('sales-returns/:id/settle')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   settleSalesReturn(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SettleSalesReturnDto,
@@ -191,6 +195,7 @@ export class FinanceController {
   @Perm('FINANCE', 'update')
   @RequirePermission('FINANCE', 'can_update')
   @Post('sales-returns/:id/vat')
+  @RequireSalesOwnerScope({ resource: 'return', param: 'id' })
   handleSalesReturnVat(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: HandleSalesReturnVatDto,

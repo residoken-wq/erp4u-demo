@@ -85,7 +85,7 @@ export class MarketingController {
         return this.marketingService.getSegmentCustomers(id);
     }
 
-    @Perm('MARKETING', 'view')
+    @Perm('MARKETING', 'update')
     @Post('segments/:id/calculate')
     async calculateSegment(@Param('id', ParseIntPipe) id: number) {
         const customerIds = await this.marketingService.calculateSegmentCustomers(id);
