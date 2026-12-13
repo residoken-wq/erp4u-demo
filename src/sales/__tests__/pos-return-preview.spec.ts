@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { ConfirmPosReturnDto } from '../dto/pos-return-preview.dto';
+import { SalesReturnController } from '../sales-return.controller';
 import { todayVN } from '../../common/business-date';
 import { SalesOrder, SalesOrderStatus } from '../sales-order.entity';
 import { Product } from '../../products/product.entity';
@@ -191,8 +192,17 @@ describe('POS return lookup and preview', () => {
           const staged = structuredClone(committed);
           const repos = new Map<any, any>([
             [SalesReturn, {
-              find: jest.fn().mockResolvedValue([]),
-              findOne: async () => staged.header,
+              find: async ({ where, relations }: any = {}) => {
+                const row = staged.header;
+                if (!row || where?.created_by_user_id !== row.created_by_user_id ||
+                  (typeof where.request_key === 'string' && where.request_key !== row.request_key) ||
+                  (where.sales_order_id && where.sales_order_id !== row.sales_order_id)) return [];
+                return [relations?.items ? { ...row, items: staged.items } : row];
+              },
+              findOne: async ({ where }: any) => {
+                if (where.request_key && where.request_key !== staged.header?.request_key) return null;
+                return staged.header;
+              },
               create: (row: any) => row,
               save: async (row: any) => (staged.header = { ...row, id: 20 }),
             }],
@@ -255,6 +265,33 @@ describe('POS return lookup and preview', () => {
         syncPayment: dependencies.financeService.syncSOPaymentStatus,
       };
     }
+
+    it('recovers a recorded request through the pending route after the shift closes', async () => {
+      const { service, lockShift } = confirmationFixture();
+      const controller = new SalesReturnController(service);
+      await expect(controller.pendingPosReturns(request.request_key, { user: actor })).resolves.toEqual([
+        { request_key: request.request_key, recorded: false },
+      ]);
+      const result = await service.confirmPosReturn(request, actor);
+      lockShift.mockRejectedValue(new Error('Shift closed'));
+      await expect(controller.pendingPosReturns(request.request_key, { user: actor })).resolves.toEqual([
+        { request_key: request.request_key, recorded: true, result: { ...result, replayed: true } },
+      ]);
+      await expect(controller.pendingPosReturns(request.request_key, { user: { ...actor, id: 999 } }))
+        .resolves.toEqual([{ request_key: request.request_key, recorded: false }]);
+      expect(lockShift).toHaveBeenCalledTimes(1);
+    });
+
+    it('requires confirmation for a new key with the same order lines and quantities', async () => {
+      const { service, state } = confirmationFixture();
+      await service.confirmPosReturn(request, actor);
+      const another = { ...request, request_key: 'return-demo-2', reason: 'Another reason' };
+      await expect(service.confirmPosReturn(another, actor)).rejects.toMatchObject({
+        response: { message: 'POS_RETURN_DUPLICATE_INTENT', request_key: request.request_key },
+      });
+      expect(state().header.request_key).toBe(request.request_key);
+      expect(state().stockQuantity).toBe(1);
+    });
 
     it('accepts a generated request key and a Vietnamese reason through body validation', async () => {
       const pipe = new ValidationPipe({ transform: true });

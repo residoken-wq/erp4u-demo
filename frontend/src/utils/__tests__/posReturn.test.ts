@@ -39,18 +39,16 @@ test('draft restores the selection and pending request only for the same user an
   };
   const key = posReturnDraftKey(1, 3)!;
   const draft = {
-    receipt: posReceiptQr('SO-DEMO-01'), quantities: { 5: 1 }, reason: 'Demo',
-    retry: {
-      order_id: 1, pos_shift_id: 3, reason: 'Demo', expected_refund_amount: 10000,
-      items: [{ order_item_id: 5, quantity: 1 }], request_key: 'demo-request',
-    },
+    receipt: posReceiptQr('SO-DEMO-01'), quantities: { 5: 1 }, request_key: 'demo-request',
   };
   assert.equal(draft.receipt, 'ERP4U:POS:V1:SO-DEMO-01');
   writePosReturnDraft(storage, key, draft, 1000);
   assert.deepEqual(readPosReturnDraft(storage, key, 1001), draft);
   assert.equal(readPosReturnDraft(storage, posReturnDraftKey(2, 3)!, 1001), undefined);
   assert.equal(readPosReturnDraft(storage, posReturnDraftKey(1, 4)!, 1001), undefined);
-  writePosReturnDraft(storage, key);
+  assert.equal(writePosReturnDraft(storage, key, undefined, 1001, 'different-key'), false);
+  assert.deepEqual(readPosReturnDraft(storage, key, 1001), draft);
+  assert.equal(writePosReturnDraft(storage, key, undefined, 1001, draft.request_key), true);
   assert.equal(readPosReturnDraft(storage, key, 1001), undefined);
   writePosReturnDraft(storage, key, draft, 1000);
   assert.equal(readPosReturnDraft(storage, key, 1000 + 8 * 60 * 60 * 1000), undefined);

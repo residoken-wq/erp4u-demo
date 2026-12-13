@@ -10,7 +10,7 @@ import usePermission from '../hooks/usePermission';
 import { calculateOrderTotals } from '../utils/salesCalculation';
 import { getCompanyBankInfo, generateVietQRUrl } from '../utils/companyBankHelper';
 import PosReturnModal from '../components/sales/PosReturnModal';
-import { posReceiptQr, posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft } from '../utils/posReturn';
+import { posReceiptQr, posReturnDraftKey, prunePosReturnDrafts, readPosReturnDraft, writePosReturnDraft } from '../utils/posReturn';
 import CashAccountSelect from '../components/finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../utils/cashAccountHelpers';
 import OpenPosShiftModal from '../components/sales/OpenPosShiftModal';
@@ -111,6 +111,16 @@ const PosPage: React.FC = () => {
             setPosReturnOpen(true);
         }
     }, [canReturn, returnDraftKey]);
+
+    const previousReturnDraftKey = useRef(returnDraftKey);
+    useEffect(() => {
+        const previous = previousReturnDraftKey.current;
+        previousReturnDraftKey.current = returnDraftKey;
+        if (previous && previous !== returnDraftKey) {
+            const draft = readPosReturnDraft(localStorage, previous);
+            writePosReturnDraft(localStorage, previous, undefined, Date.now(), draft?.request_key);
+        }
+    }, [returnDraftKey]);
 
     const fetchCurrentShift = useCallback(async () => {
         if (!canViewShift) {
@@ -774,6 +784,11 @@ const PosPage: React.FC = () => {
                 }
                 onClose={() => setReportShiftModalOpen(false)}
                 onClosed={(result) => {
+                    const key = posReturnDraftKey(currentUserId, result.shift.id);
+                    if (key) {
+                        const draft = readPosReturnDraft(localStorage, key);
+                        writePosReturnDraft(localStorage, key, undefined, Date.now(), draft?.request_key);
+                    }
                     if (currentShift?.id === result.shift.id) {
                         setCurrentShift(null);
                     }

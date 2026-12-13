@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsInt,
   IsNumber,
   IsOptional,
@@ -55,6 +56,10 @@ export class ConfirmPosReturnDto {
   @Matches(/\S/)
   @MaxLength(160)
   request_key: string;
+
+  @IsOptional()
+  @IsBoolean()
+  confirm_duplicate?: boolean;
 
   @IsString()
   @Matches(/\S/)

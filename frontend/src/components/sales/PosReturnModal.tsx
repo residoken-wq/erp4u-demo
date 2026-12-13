@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Input, InputNumber, List, Modal, Space, Typography } from 'antd';
 import { BarcodeOutlined, PrinterOutlined } from '@ant-design/icons';
 import { isAxiosError } from 'axios';
@@ -7,8 +7,17 @@ import { formatCurrencyVND } from '../../utils/alertsHelper';
 import { generatePosShiftRequestKey } from '../../utils/posShiftHelpers';
 import {
   getPosReturnAttempt, readPosReturnDraft, reconcilePosReturnSelection, writePosReturnDraft,
-  type PosReturnPreview, type PosReturnRequest, type PosReturnResult,
+  type PosReturnPending, type PosReturnPreview, type PosReturnRequest, type PosReturnResult,
 } from '../../utils/posReturn';
+
+type Confirmation = PosReturnRequest & { request_key: string; confirm_duplicate?: boolean };
+
+async function fetchPending(requestKey?: string) {
+  const { data } = await api.get<PosReturnPending[]>('/sales/pos-returns/pending', {
+    params: requestKey ? { request_key: requestKey } : undefined,
+  });
+  return data;
+}
 
 const reasons: Record<string, string> = {
   ORDER_NOT_COMPLETED: 'Đơn bán chưa hoàn tất.',
@@ -69,24 +78,61 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
   const [receipt, setReceipt] = useState(draft?.receipt ?? '');
   const [order, setOrder] = useState<PosReturnPreview>();
   const [quantities, setQuantities] = useState<Record<number, number>>(draft?.quantities ?? {});
-  const [reason, setReason] = useState(draft?.reason ?? '');
+  const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<{ data: PosReturnPreview; shiftId: number }>();
   const [result, setResult] = useState<PosReturnResult>();
-  const [error, setError] = useState(draft?.retry ? retryNotice : '');
+  const [error, setError] = useState(draft?.request_key ? retryNotice : '');
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const attempt = useRef<ReturnType<typeof getPosReturnAttempt> | null>(null);
-  const [retry, setRetry] = useState<(PosReturnRequest & { request_key: string }) | undefined>(draft?.retry);
+  const [retry, setRetry] = useState<Confirmation>();
+  const [pendingKey, setPendingKey] = useState(draft?.request_key);
+  const [checkedKey, setCheckedKey] = useState<string>();
+  const [recent, setRecent] = useState<PosReturnPending[]>();
+  const [recentError, setRecentError] = useState(false);
+  const [reloadRecent, setReloadRecent] = useState(0);
+  const [duplicate, setDuplicate] = useState<PosReturnResult>();
+  const waiting = !!pendingKey && pendingKey !== checkedKey;
   const items = reconcilePosReturnSelection(order?.items ?? [], quantities);
   const displayed = preview?.data ?? order;
   const canConfirm = !!(shiftId && preview?.shiftId === shiftId && preview.data.eligible && reason.trim());
 
   useEffect(() => {
-    if (draftKey && !result) writePosReturnDraft(localStorage, draftKey, { receipt, quantities, reason, retry });
-  }, [draftKey, receipt, quantities, reason, retry, result]);
+    if (draftKey && !result && !pendingKey) writePosReturnDraft(localStorage, draftKey, { receipt, quantities });
+  }, [draftKey, receipt, quantities, pendingKey, result]);
+
+  useEffect(() => {
+    let active = true;
+    setRecentError(false);
+    fetchPending().then(data => {
+      if (active) setRecent(data);
+    }).catch(() => {
+      if (active) setRecentError(true);
+    });
+    return () => { active = false; };
+  }, [reloadRecent]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    const sync = (event: StorageEvent) => {
+      if ((event.key === 'token' || event.key === 'user') && event.newValue === null) {
+        onClose();
+        return;
+      }
+      if (event.key !== draftKey) return;
+      const current = readPosReturnDraft(localStorage, draftKey);
+      if (current?.request_key) {
+        setPendingKey(current.request_key);
+        setCheckedKey(undefined);
+        setError(retryNotice);
+      }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [draftKey, onClose]);
 
   const close = () => {
-    if (draftKey) writePosReturnDraft(localStorage, draftKey);
+    if (draftKey && !pendingKey) writePosReturnDraft(localStorage, draftKey);
     onClose();
   };
 
@@ -116,6 +162,7 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
     if (!receipt.trim()) return;
     setOrder(undefined);
     setPreview(undefined);
+    setDuplicate(undefined);
     try {
       await lookup(receipt.trim());
     } catch (err) {
@@ -142,7 +189,43 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
     }
   });
 
-  const confirm = () => run(async () => {
+  const getRecorded = async (key: string) => {
+    const data = await fetchPending(key);
+    return data.find(row => row.request_key === key && row.recorded)?.result;
+  };
+
+  const finish = (key: string, data: PosReturnResult) => {
+    if (draftKey) writePosReturnDraft(localStorage, draftKey, undefined, Date.now(), key);
+    setRetry(undefined);
+    setPendingKey(undefined);
+    setResult(data);
+    void onRefreshShift();
+  };
+
+  const recover = (key: string, current: boolean) => run(async () => {
+    try {
+      const data = await getRecorded(key);
+      if (data) {
+        if (current) finish(key, data);
+        else setResult(data);
+      } else {
+        if (current) setCheckedKey(key);
+        setError('Chưa thấy phiếu đã ghi nhận. Kiểm tra lại thông tin trước khi xác nhận hoàn tiền.');
+      }
+    } catch {
+      setError(retryNotice);
+    }
+  });
+
+  const confirm = (confirmDuplicate = false) => run(async () => {
+    if (!recent || waiting) return;
+    const current = draftKey ? readPosReturnDraft(localStorage, draftKey) : undefined;
+    if (current?.request_key && current.request_key !== pendingKey) {
+      setPendingKey(current.request_key);
+      setCheckedKey(undefined);
+      setError(retryNotice);
+      return;
+    }
     let payload = retry;
     if (!payload) {
       if (!order || !canConfirm || !shiftId || !preview) return;
@@ -151,51 +234,80 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
         expected_refund_amount: preview.data.refund_amount, reason: reason.trim(), items,
       };
       attempt.current = getPosReturnAttempt(request, attempt.current, () => generatePosShiftRequestKey('pos-return'));
-      payload = { ...request, request_key: attempt.current.request_key };
+      const sameSelection = current?.receipt === receipt && items.length ===
+        Object.values(current.quantities).filter(quantity => quantity > 0).length &&
+        items.every(item => current.quantities[item.order_item_id] === item.quantity);
+      payload = {
+        ...request,
+        request_key: (sameSelection ? checkedKey : undefined) ?? attempt.current.request_key,
+        ...(confirmDuplicate ? { confirm_duplicate: true } : {}),
+      };
     }
-    if (draftKey) writePosReturnDraft(localStorage, draftKey, { receipt, quantities, reason, retry: payload });
+    if (draftKey && !writePosReturnDraft(
+      localStorage, draftKey, { receipt, quantities, request_key: payload.request_key },
+      Date.now(), current?.request_key,
+    )) {
+      setPendingKey(readPosReturnDraft(localStorage, draftKey)?.request_key);
+      setCheckedKey(undefined);
+      setError(retryNotice);
+      return;
+    }
+    setPendingKey(payload.request_key);
+    setCheckedKey(undefined);
     try {
       const { data } = await api.post<PosReturnResult>('/sales/pos/returns', payload, { timeout: 20000 });
-      if (draftKey) writePosReturnDraft(localStorage, draftKey);
-      setRetry(undefined);
-      setResult(data);
-      void onRefreshShift();
+      finish(payload.request_key, data);
     } catch (err) {
       const status = isAxiosError(err) ? err.response?.status : undefined;
-      if (status === 400 || status === 409) {
-        setRetry(undefined);
-        if (draftKey) writePosReturnDraft(localStorage, draftKey, { receipt, quantities, reason });
-        await refreshSelection(order?.order_code ?? receipt, 'Yêu cầu hoàn chưa được thực hiện. Kiểm tra ca, số lượng và tính lại tiền hoàn.');
-      } else if (!status || status >= 500) {
+      if (!status || status >= 500) {
         setRetry(payload);
         setError(retryNotice);
+        return;
+      }
+      setRetry(undefined);
+      setPendingKey(undefined);
+      if (draftKey) writePosReturnDraft(localStorage, draftKey, { receipt, quantities }, Date.now(), payload.request_key);
+      const detail = isAxiosError(err) ? err.response?.data : undefined;
+      if (status === 409 && detail?.message === 'POS_RETURN_DUPLICATE_INTENT' && typeof detail.request_key === 'string') {
+        try {
+          const result = await getRecorded(detail.request_key);
+          if (result) setDuplicate(result);
+          else setError(retryNotice);
+        } catch {
+          setError(retryNotice);
+        }
+      } else if (status === 400 || status === 409) {
+        await refreshSelection(order?.order_code ?? receipt, 'Yêu cầu hoàn chưa được thực hiện. Kiểm tra ca, số lượng và tính lại tiền hoàn.');
       } else {
-        setRetry(undefined);
-        if (draftKey) writePosReturnDraft(localStorage, draftKey, { receipt, quantities, reason });
         setError(errorMessage(err, 'Không thể xác nhận trả hàng.'));
       }
     }
   });
 
-  const resetPreview = () => setPreview(undefined);
+  const resetPreview = () => {
+    setPreview(undefined);
+    setDuplicate(undefined);
+  };
   return (
     <Modal
       title="Trả hàng tại quầy"
       open
-      onCancel={() => { if (!running.current && !retry) close(); }}
-      closable={!busy && !retry}
+      onCancel={() => { if (!running.current) close(); }}
+      closable={!busy}
       maskClosable={false}
-      keyboard={!busy && !retry}
+      keyboard={!busy}
       footer={result ? [
         <Button key="close" onClick={close}>Đóng</Button>,
         <Button key="print" icon={<PrinterOutlined />} type="primary" onClick={() => {
           if (!printReceipt(result)) setError('Hãy cho phép mở cửa sổ in rồi thử lại.');
         }}>In lại biên nhận</Button>,
       ] : [
-        <Button key="close" disabled={busy || !!retry} onClick={close}>Đóng</Button>,
-        <Button key="preview" disabled={busy || !!retry || !shiftId || !items.length} onClick={calculate}>Tính tiền hoàn</Button>,
-        <Button key="confirm" type="primary" loading={busy} disabled={!retry && !canConfirm} onClick={confirm}>
-          {retry ? 'Thử lại xác nhận' : 'Xác nhận hoàn tiền'}
+        <Button key="close" disabled={busy} onClick={close}>Đóng</Button>,
+        <Button key="preview" disabled={busy || waiting || !!retry || !shiftId || !items.length} onClick={calculate}>Tính tiền hoàn</Button>,
+        <Button key="confirm" type="primary" loading={busy}
+          disabled={waiting ? false : !recent || (!retry && !canConfirm)}
+          onClick={() => waiting ? recover(pendingKey!, true) : confirm(!!duplicate)}>
+          {waiting ? 'Đối soát yêu cầu' : retry ? 'Thử lại xác nhận' : duplicate ? 'Xác nhận hoàn thêm lần nữa' : 'Xác nhận hoàn tiền'}
         </Button>,
       ]}
     >
@@ -207,6 +319,15 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
             description={`Phiếu ${result.return_code} · Đơn ${result.order_code}`} />
         ) : (
           <>
+            {recentError && <Alert type="error" message="Không tải được yêu cầu hoàn gần đây."
+              action={<Button onClick={() => setReloadRecent(value => value + 1)}>Tải lại</Button>} />}
+            {duplicate && <Alert type="warning" showIcon
+              message={replayMessage(duplicate)}
+              description="Đã có yêu cầu cùng đơn và số lượng. Kiểm tra phiếu trước khi xác nhận hoàn thêm." />}
+            {!!recent?.length && <List size="small" header="Phiếu hoàn gần đây" dataSource={recent}
+              rowKey="request_key" renderItem={row => <List.Item actions={[
+                <Button key="recover" disabled={busy || waiting} onClick={() => recover(row.request_key, false)}>Đối soát</Button>,
+              ]}>{row.result?.return_code} · {row.result?.order_code}</List.Item>} />}
             {!shiftId && <Alert type="warning" showIcon message="Vui lòng mở ca thu ngân trong ngày để hoàn tiền." />}
             {draft && !order && !retry && receipt === draft.receipt && (
               <Alert type="info" showIcon message="Đã khôi phục bản nháp. Tra biên nhận để cập nhật số lượng có thể trả." />
@@ -214,7 +335,7 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
             <Input.Search
               autoFocus prefix={<BarcodeOutlined />} aria-label="Mã đơn hoặc QR POS"
               placeholder="Quét QR hoặc nhập mã đơn POS" maxLength={120}
-              value={receipt} disabled={busy || !!retry} enterButton="Tra biên nhận"
+              value={receipt} disabled={busy || waiting || !!retry} enterButton="Tra biên nhận"
               onChange={event => {
                 setReceipt(event.target.value);
                 setOrder(undefined);
@@ -231,7 +352,7 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
                   <List.Item actions={[
                     <InputNumber key="quantity" aria-label={`Số lượng trả ${line.sku}`}
                       min={0} max={line.returnable_quantity} precision={2} step={1}
-                      disabled={busy || !!retry || line.returnable_quantity <= 0}
+                      disabled={busy || waiting || !!retry || line.returnable_quantity <= 0}
                       value={quantities[line.order_item_id] ?? 0}
                       onChange={value => {
                         setQuantities(previous => ({ ...previous, [line.order_item_id]: value ?? 0 }));
@@ -242,7 +363,7 @@ export default function PosReturnModal({ shiftId, draftKey, onClose, onRefreshSh
                   </List.Item>
                 )} />
                 <Input.TextArea aria-label="Lý do trả hàng" placeholder="Lý do trả hàng" maxLength={1000}
-                  value={reason} disabled={busy || !!retry} onChange={event => setReason(event.target.value)} />
+                  value={reason} disabled={busy || waiting || !!retry} onChange={event => setReason(event.target.value)} />
               </>
             )}
             {displayed && !displayed.eligible && (

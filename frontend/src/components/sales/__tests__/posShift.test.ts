@@ -251,6 +251,108 @@ async function compileTsxModule(fileUrl: URL, modules: Record<string, unknown>) 
   return compiled.exports.default;
 }
 
+test('PosReturnModal reconciles lost responses across reload, shifts and tabs, and clears drafts on logout', async () => {
+  const { dom, container, root, cleanup } = await setupDomEnvironment();
+  const { antd, icons } = createAntdMocks();
+  const drafts = await import('../../../utils/posReturn.ts');
+  const { clearStoredSession } = await import('../../../utils/authSession.ts');
+  const key = drafts.posReturnDraftKey(7, 42)!;
+  const nextKey = drafts.posReturnDraftKey(7, 43)!;
+  const receipt = 'SO-DEMO-01';
+  const preview = {
+    order_id: 1, order_code: receipt, items: [{ order_item_id: 3, sku: 'DEMO', returnable_quantity: 4 }],
+    eligible: true, refund_amount: 10000,
+  };
+  const result = { order_code: receipt, return_code: 'RET-DEMO-01', refund_amount: 10000, replayed: true };
+  const sent: string[] = [];
+  const checked: string[] = [];
+  const list = ({ header, dataSource, renderItem, rowKey }: any) => React.createElement(
+    'div', null, header, dataSource.map((row: any) => React.cloneElement(renderItem(row), { key: row[rowKey] })),
+  );
+  const listItem = ({ children, actions }: any) => React.createElement('div', null, children, actions);
+  const modal = await compileTsxModule(new URL('../PosReturnModal.tsx', import.meta.url), {
+    react: React,
+    antd: {
+      ...antd,
+      Input: {
+        Search: ({ onSearch }: any) => React.createElement('button', { onClick: () => onSearch() }, 'Tra biên nhận'),
+        TextArea: ({ onChange }: any) => React.createElement('button', {
+          onClick: () => onChange({ target: { value: 'Demo reason' } }),
+        }, 'Nhập lý do'),
+      },
+      List: Object.assign(list, { Item: Object.assign(listItem, { Meta: () => null }) }),
+    },
+    '@ant-design/icons': icons,
+    axios: { isAxiosError: () => false },
+    '../../utils/api': {
+      get: async (url: string, options?: { params?: { request_key: string } }) => {
+        if (url.endsWith('/lookup')) return { data: preview };
+        assert.equal(url, '/sales/pos-returns/pending');
+        if (options?.params) checked.push(options.params.request_key);
+        return { data: sent.map(request_key => ({ request_key, recorded: true, result })) };
+      },
+      post: async (url: string, payload: { request_key: string }) => {
+        if (url.endsWith('/preview')) return { data: preview };
+        sent.push(payload.request_key);
+        throw new Error('Lost response');
+      },
+    },
+    '../../utils/alertsHelper': await import('../../../utils/alertsHelper.ts'),
+    '../../utils/posShiftHelpers': await import('../../../utils/posShiftHelpers.ts'),
+    '../../utils/posReturn': drafts,
+  });
+  const mount = (shiftId: number, draftKey: string, instance: string) => act(async () => {
+    root.render(React.createElement(modal, {
+      key: instance, shiftId, draftKey, onClose() {}, async onRefreshShift() {},
+    }));
+  });
+  const click = async (label: string) => {
+    const button = Array.from(container.querySelectorAll('button')).find(node => node.textContent === label);
+    assert.ok(button && !button.disabled, label);
+    await act(async () => button.click());
+  };
+
+  try {
+    drafts.writePosReturnDraft(localStorage, key, { receipt, quantities: { 3: 1 } });
+    await mount(42, key, 'original');
+    await click('Tra biên nhận');
+    await click('Nhập lý do');
+    await click('Tính tiền hoàn');
+    await click('Xác nhận hoàn tiền');
+    assert.equal(sent.length, 1);
+    assert.equal(drafts.readPosReturnDraft(localStorage, key)?.request_key, sent[0]);
+    assert.doesNotMatch(localStorage.getItem(key)!, /Demo reason|10000/);
+
+    await mount(42, key, 'reload');
+    await click('Đối soát yêu cầu');
+    assert.deepEqual(checked, [sent[0]]);
+    assert.match(container.textContent!, /RET-DEMO-01/);
+    assert.equal(sent.length, 1);
+
+    await mount(43, nextKey, 'next-shift');
+    await click('Đối soát');
+    assert.deepEqual(checked, [sent[0], sent[0]]);
+
+    await mount(43, nextKey, 'second-tab');
+    drafts.writePosReturnDraft(localStorage, nextKey, { receipt, quantities: { 3: 1 }, request_key: sent[0] });
+    await act(async () => dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: nextKey })));
+    await click('Đối soát yêu cầu');
+    assert.deepEqual(checked, [sent[0], sent[0], sent[0]]);
+    assert.equal(sent.length, 1);
+
+    await mount(43, nextKey, 'logout');
+    drafts.writePosReturnDraft(localStorage, nextKey, { receipt, quantities: { 3: 1 } });
+    localStorage.setItem('token', 'demo-session');
+    localStorage.setItem('user', '{"id":7}');
+    clearStoredSession();
+    assert.equal(localStorage.getItem(nextKey), null);
+    assert.equal(localStorage.getItem('token'), null);
+    assert.equal(localStorage.getItem('user'), null);
+  } finally {
+    await cleanup();
+  }
+});
+
 test('posShiftHelpers computes denominations, differences, and checkout block reasons accurately', () => {
   const total = calculateDenominationsTotal([
     { denomination: 500000, count: 2 },
@@ -439,7 +541,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
 
     const draftKey = posReturnModule.posReturnDraftKey(7, 42)!;
     posReturnModule.writePosReturnDraft(localStorage, draftKey, {
-      receipt: 'SO-POS-99', quantities: { 1: 1 }, reason: 'Demo',
+      receipt: 'SO-POS-99', quantities: { 1: 1 },
     });
     await act(async () => {
       root.render(createElement(PosPage, { key: 'with-shift' }));
