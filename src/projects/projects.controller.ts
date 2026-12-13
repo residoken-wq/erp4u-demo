@@ -79,7 +79,7 @@ export class ProjectsController {
   // --- COST SUMMARY ---
   @Perm('PROJECTS', 'view')
   @Get(':id/cost-summary')
-  @CostVisible({ modules: ['PROJECTS', 'FINANCE'], keys: [...DEFAULT_COST_KEYS, 'budget', 'unassigned_cost'] })
+  @CostVisible({ modules: ['PROJECTS', 'FINANCE'], keys: [...DEFAULT_COST_KEYS, 'unassigned_cost'] })
   async getCostSummary(@Param('id') id: number, @Req() req: any) {
     await assertPermission(req?.user, this.permCacheService, 'PROJECTS', 'view');
     return this.service.getCostSummary(id);

@@ -199,7 +199,7 @@ export class SystemController {
     @Get('home-config')
     getHomeConfig() { return this.s.getHomeConfig(); }
 
-    @Perm('SYSTEM', 'update')
+    @Perm('CMS', 'update')
     @Post('home-config')
     saveHomeConfig(@Body() body: any) { return this.s.saveHomeConfig(body); }
 
@@ -208,7 +208,7 @@ export class SystemController {
     @Get('about-config')
     getAboutConfig() { return this.s.getAboutConfig(); }
 
-    @Perm('SYSTEM', 'update')
+    @Perm('CMS', 'update')
     @Post('about-config')
     saveAboutConfig(@Body() body: any) { return this.s.saveAboutConfig(body); }
 
