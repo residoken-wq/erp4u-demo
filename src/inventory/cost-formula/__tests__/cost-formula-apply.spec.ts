@@ -423,16 +423,23 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
   });
 
   it.each([
-    { stock: -5, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 60000 },
-    { stock: -5, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 70000 },
-    { stock: -5, vatMode: 'INCLUDE', explicitVat: true, unitPrice: 50000, cost: 70000 },
-    { stock: -5, vatMode: 'EXCLUDE', explicitVat: true, unitPrice: 50000, cost: 70000 },
-    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 40000 },
-    { stock: 10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 45000 },
-    { stock: 10, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 47500 },
-    { stock: -20, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 40000 },
+    { stock: -5, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 50000, variance: 50000 },
+    { stock: -5, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 55000, variance: 75000 },
+    { stock: -5, vatMode: 'INCLUDE', explicitVat: true, unitPrice: 50000, cost: 55000, variance: 75000 },
+    { stock: -5, vatMode: 'EXCLUDE', explicitVat: true, unitPrice: 50000, cost: 55000, variance: 75000 },
+    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 40000, variance: 100000 },
+    { stock: 10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 45000, variance: undefined },
+    { stock: 10, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 47500, variance: undefined },
+    { stock: -20, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 40000, variance: 150000 },
+    { stock: -9, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 40000, cost: 50000, variance: -90000, shipping: 100000, currentCost: 60000, preVatPrice: 40000 },
+    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 80, cost: 80, variance: -200, currentCost: 100, preVatPrice: 80, quantity: 11 },
+    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 120, cost: 120, variance: 200, currentCost: 100, preVatPrice: 120, quantity: 11 },
   ] as const)('calculates receipt cost with stock $stock, VAT mode $vatMode and explicit VAT $explicitVat', async (scenario) => {
-    const { stock, vatMode, explicitVat, unitPrice, cost } = scenario;
+    const { stock, vatMode, explicitVat, unitPrice, cost, variance } = scenario;
+    const quantity = 'quantity' in scenario ? scenario.quantity : 10;
+    const shipping = 'shipping' in scenario ? scenario.shipping : 0;
+    const currentCost = 'currentCost' in scenario ? scenario.currentCost : 40000;
+    const preVatPrice = 'preVatPrice' in scenario ? scenario.preVatPrice : 50000;
     const version = makeVersion({
       id: 203,
       scope: 'MATERIAL_PURCHASE',
@@ -440,19 +447,19 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
       zero_div_policy: 'ERROR',
     });
     const po = { id: 4, po_code: 'PO-4', type: POType.MATERIAL, status: POStatus.ORDERED, supplier_id: 1, vat_rate: 10 };
-    const poItem = { id: 16, po_id: 4, material_id: 10, quantity: 10, unit_price: 50000 };
+    const poItem = { id: 16, po_id: 4, material_id: 10, quantity, unit_price: preVatPrice };
     const receipt = {
       id: 25,
       code: 'PNK-NEG',
       po_id: 4,
       status: GoodsReceiptStatus.DRAFT,
-      shipping_fee: 0,
+      shipping_fee: shipping,
       purchase_order: po,
-      items: [{ id: 36, receipt_id: 25, material_id: 10, po_item_id: 16, quantity: 10 }],
+      items: [{ id: 36, receipt_id: 25, material_id: 10, po_item_id: 16, quantity }],
     };
 
     const h = createInventoryHarness({
-      materials: [{ id: 10, code: 'NPL-NEG', name: 'Vải âm tồn', cost_price: 40000, conversion_factor: 1 }],
+      materials: [{ id: 10, code: 'NPL-NEG', name: 'Vải âm tồn', cost_price: currentCost, conversion_factor: 1 }],
       stocks: [{ item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL', quantity: stock }],
       pos: [po],
       poItems: [poItem],
@@ -470,12 +477,12 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
       zero_div_policy: version.zero_div_policy,
       variables: {
         stock_before: stock,
-        receipt_qty: 10,
-        current_cost: 40000,
-        unit_price: 50000,
+        receipt_qty: quantity,
+        current_cost: currentCost,
+        unit_price: preVatPrice,
         vat_rate: 10,
         conversion_factor: 1,
-        shipping_fee_allocated: 0,
+        shipping_fee_allocated: shipping,
       },
     });
 
@@ -483,14 +490,16 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
 
     expect(h.materials[0].cost_price).toBe(cost);
     expect(h.histories[0]).toMatchObject({
-      cost_before: 40000,
+      reference_code: receipt.code,
+      balance_after: stock + quantity,
+      cost_before: currentCost,
       cost_after: preview.result,
-      unit_cost: vatMode === 'INCLUDE' ? 55000 : 50000,
+      unit_cost: preVatPrice + (vatMode === 'INCLUDE' ? preVatPrice / 10 : 0) + shipping / quantity,
     });
     const snapshot = h.histories[0].cost_inputs_snapshot;
     expect(snapshot).toMatchObject({
       stock_before: stock,
-      unit_price_pre_vat: 50000,
+      unit_price_pre_vat: preVatPrice,
       unit_price_ast: unitPrice,
       unit_cost_vat_basis: vatMode,
       unit_price: unitPrice,
@@ -498,11 +507,15 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
       vat_mode: vatMode,
     });
     expect(snapshot.stock_before_raw).toBe(stock < 0 ? stock : undefined);
-    if (stock <= -10) {
-      expect(snapshot.fallback_reason).toContain('stock_before + receipt_qty');
-    } else {
-      expect(snapshot.fallback_reason).toBeUndefined();
-    }
+    expect(snapshot.fallback_reason).toBeUndefined();
+    const adjustment = variance === undefined ? undefined : {
+      covered_quantity: Math.min(-stock, quantity),
+      remaining_quantity: Math.max(0, stock + quantity),
+      receipt_unit_cost: (vatMode === 'INCLUDE' || explicitVat ? preVatPrice + preVatPrice / 10 : preVatPrice) + shipping / quantity,
+      amount: variance,
+    };
+    expect(snapshot.negative_stock_adjustment).toEqual(adjustment);
+    expect(preview.negative_stock_adjustment).toEqual(adjustment);
   });
 
   it.each(['ERROR', 'FALLBACK_CURRENT'] as const)(
@@ -531,7 +544,12 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
       await h.service.confirmReceipt(25, {}, 'KHO_NPL', 'kho.demo');
 
       expect(h.histories[0]).toMatchObject({ cost_before: 100.25, cost_after: 100.25 });
-      expect(h.histories[0].cost_inputs_snapshot.fallback_reason).toContain('stock_before + receipt_qty');
+      expect(h.histories[0].cost_inputs_snapshot.negative_stock_adjustment).toEqual({
+        covered_quantity: 0.9,
+        remaining_quantity: 0,
+        receipt_unit_cost: 120,
+        amount: 17.775,
+      });
     },
   );
 

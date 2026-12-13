@@ -1,9 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import { Repository } from 'typeorm';
 import { InventoryStock } from '../inventory-stock.entity';
 import { StockHistory } from '../stock-history.entity';
+import { LEGACY_WAC_TEMPLATES } from './cost-formula.catalog';
 import { evaluateFormulaDetailed } from './cost-formula.evaluator';
-import { CostFormulaAstNode, CostFormulaScope } from './cost-formula.types';
+import {
+  CostFormulaAstNode,
+  CostFormulaEvaluationError,
+  CostFormulaScope,
+  EvaluateFormulaDetailedResult,
+  EvaluateFormulaOptions,
+} from './cost-formula.types';
 import { CostFormulaVersion } from './entities/cost-formula-version.entity';
 
 export interface EvaluatedItemCostResult {
@@ -56,6 +64,53 @@ export function getCostFormulaUnitPrice(
   mode: CostFormulaVatMode,
 ): number {
   return referencesVatRate(ast) ? unitPrice : getReceiptUnitPrice(unitPrice, vatRate, mode);
+}
+
+export interface NegativeStockAdjustment {
+  covered_quantity: number;
+  remaining_quantity: number;
+  receipt_unit_cost: number;
+  amount: number;
+}
+
+export function evaluateReceiptCost(
+  ast: CostFormulaAstNode,
+  vars: Record<string, number>,
+  options: EvaluateFormulaOptions,
+): EvaluateFormulaDetailedResult & { negativeStockAdjustment?: NegativeStockAdjustment } {
+  if (vars.stock_before < 0 && vars.receipt_qty > 0) {
+    const template = LEGACY_WAC_TEMPLATES.find(
+      ({ ast: current, oldAst }) => isDeepStrictEqual(ast, current) || isDeepStrictEqual(ast, oldAst),
+    );
+    if (template?.ast.type === 'call') {
+      const stockHundredths = Math.round(-vars.stock_before * 100);
+      const receiptHundredths = Math.round(vars.receipt_qty * 100);
+      const coveredQuantity = Math.min(stockHundredths, receiptHundredths) / 100;
+      const remainingQuantity = Math.max(0, receiptHundredths - stockHundredths) / 100;
+      // At zero opening stock, the receipt's allocated freight stays proportional to its quantity.
+      const receipt = evaluateFormulaDetailed(
+        template.ast.args[0],
+        { ...vars, stock_before: 0 },
+        { ...options, rounding_mode: 'NONE' },
+      );
+      if (!receipt.fallbackUsed) {
+        if (!Number.isFinite(vars.current_cost) || vars.current_cost < 0) {
+          throw new CostFormulaEvaluationError('INVALID_VARIABLE_VALUE', 'Invalid current_cost for WAC.');
+        }
+        return {
+          ...receipt,
+          value: remainingQuantity > 0 ? Math.round(receipt.value) : vars.current_cost,
+          negativeStockAdjustment: {
+            covered_quantity: coveredQuantity,
+            remaining_quantity: remainingQuantity,
+            receipt_unit_cost: receipt.value,
+            amount: Number(((receipt.value - vars.current_cost) * coveredQuantity).toFixed(4)),
+          },
+        };
+      }
+    }
+  }
+  return evaluateFormulaDetailed(ast, vars, options);
 }
 
 /**
@@ -159,15 +214,14 @@ export function evaluateVersionForItem(params: {
   const formulaLabel = formatFormulaLabel(version);
 
   let costAfter: number;
-  let warnings: string[];
+  let detailed: ReturnType<typeof evaluateReceiptCost>;
   try {
-    const detailed = evaluateFormulaDetailed(version.ast_json, vars, {
+    detailed = evaluateReceiptCost(version.ast_json, vars, {
       context: scope,
       rounding_mode: version.rounding_mode,
       zero_div_policy: version.zero_div_policy,
     });
     costAfter = detailed.value;
-    warnings = detailed.warnings;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     throw new BadRequestException(
@@ -196,7 +250,10 @@ export function evaluateVersionForItem(params: {
       unit_price_pre_vat: params.preVatUnitPrice,
       unit_price_ast: vars.unit_price,
     } : {}),
-    ...(warnings.length ? { fallback_reason: warnings.join(' ') } : {}),
+    ...(detailed.warnings.length ? { fallback_reason: detailed.warnings.join(' ') } : {}),
+    ...(detailed.negativeStockAdjustment
+      ? { negative_stock_adjustment: detailed.negativeStockAdjustment }
+      : {}),
   };
 
   return {

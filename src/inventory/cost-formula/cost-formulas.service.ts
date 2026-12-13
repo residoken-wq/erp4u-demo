@@ -12,7 +12,12 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Category } from '../../categories/category.entity';
 import { AccountingPeriodService } from '../../finance/accounting-periods.service';
 import { SystemService } from '../../system/system.service';
-import { getCostFormulaUnitPrice, getCostFormulaVatMode } from './cost-formula-apply.helper';
+import {
+  evaluateReceiptCost,
+  getCostFormulaUnitPrice,
+  getCostFormulaVatMode,
+  NegativeStockAdjustment,
+} from './cost-formula-apply.helper';
 import {
   COST_FORMULA_SCOPES,
   COST_FORMULA_TEMPLATES,
@@ -21,7 +26,6 @@ import {
 } from './cost-formula.catalog';
 import {
   evaluateFormula,
-  evaluateFormulaDetailed,
   formatFormula,
 } from './cost-formula.evaluator';
 import {
@@ -56,6 +60,7 @@ export interface CostFormulaPreviewResult {
   valid: boolean;
   expression_text: string;
   result: number;
+  negative_stock_adjustment?: NegativeStockAdjustment;
   fallback_used: boolean;
   warnings: string[];
   referenced_variables: string[];
@@ -603,7 +608,7 @@ export class CostFormulasService {
 
     let detailed;
     try {
-      detailed = evaluateFormulaDetailed(ast, variables, {
+      detailed = evaluateReceiptCost(ast, variables, {
         context: dto.target_scope,
         rounding_mode: roundingMode,
         zero_div_policy: zeroDivPolicy,
@@ -620,18 +625,29 @@ export class CostFormulasService {
       throw err;
     }
 
-    const steps = this.buildEvaluationSteps(
-      ast,
-      variables,
-      dto.target_scope,
-      detailed.fallbackUsed,
-      detailed.value,
-    );
+    const adjustment = detailed.negativeStockAdjustment;
+    const steps: CostFormulaPreviewStep[] = adjustment
+      ? [
+          {
+            step: 1,
+            node_type: 'binary',
+            expression: '(receipt_unit_cost - current_cost) × covered_quantity',
+            value: adjustment.amount,
+          },
+          {
+            step: 2,
+            node_type: 'call',
+            expression: adjustment.remaining_quantity > 0 ? 'round(receipt_unit_cost)' : 'current_cost',
+            value: detailed.value,
+          },
+        ]
+      : this.buildEvaluationSteps(ast, variables, dto.target_scope, detailed.fallbackUsed, detailed.value);
 
     return {
       valid: true,
       expression_text: expressionText,
       result: detailed.value,
+      ...(adjustment ? { negative_stock_adjustment: adjustment } : {}),
       fallback_used: detailed.fallbackUsed,
       warnings: [...validation.warnings, ...detailed.warnings],
       referenced_variables: validation.referencedVariables,
