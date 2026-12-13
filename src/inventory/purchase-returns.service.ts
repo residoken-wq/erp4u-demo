@@ -66,7 +66,9 @@ import {
   getPurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
 
+import { PurchaseReturnDebtAllocation } from './entities/purchase-return-debt-allocation.entity';
 import {
+  allocatePurchaseDebtReduction,
   calculatePurchasePayable,
   isPayablePurchaseOrder,
   nonPayablePurchaseStatuses,
@@ -3079,6 +3081,12 @@ export class PurchaseReturnsService {
           );
           ret.debt_reduced_amount = 0;
 
+          const debtAllocationInputs =
+            supplier && offsetAmount > EPSILON && Number(supplier.debt || 0) > EPSILON
+            ? await this.loadDebtAllocationInputs(ret, plan, manager)
+            : null;
+          const paidReducedByPo = new Map<number, number>();
+
           let supplierCredit = 0;
           if (supplier && offsetAmount > EPSILON) {
             const debt = Math.max(0, Number(supplier.debt || 0));
@@ -3110,6 +3118,10 @@ export class PurchaseReturnsService {
                     round2(Number(targetPo.paid_amount || 0) - actualReduce),
                   );
                   await poRepo.save(targetPo);
+                  paidReducedByPo.set(
+                    targetPo.id,
+                    round2((paidReducedByPo.get(targetPo.id) || 0) + actualReduce),
+                  );
                   totalPaidReduction = round2(totalPaidReduction + actualReduce);
                   if (targetPo.parent_po_id) {
                     parentIdsToReduce.set(
@@ -3143,6 +3155,17 @@ export class PurchaseReturnsService {
               );
               await poRepo.save(parentPo);
             }
+          }
+
+          if (debtAllocationInputs) {
+            await this.persistDebtAllocations(
+              ret,
+              plan.po_breakdown,
+              Number(ret.debt_reduced_amount || 0),
+              debtAllocationInputs,
+              paidReducedByPo,
+              manager,
+            );
           }
 
           if (this.financeService && offsetAmount > EPSILON) {
@@ -3305,6 +3328,158 @@ export class PurchaseReturnsService {
     return { received, returned };
   }
 
+  private getDebtAllocationRepo(manager?: EntityManager): Repository<PurchaseReturnDebtAllocation> | null {
+    const repo = manager?.getRepository?.(PurchaseReturnDebtAllocation) ??
+      (this.dataSource as any)?.getRepository?.(PurchaseReturnDebtAllocation);
+    return repo && typeof repo.find === 'function' ? repo : null;
+  }
+
+  /**
+   * Tổng phân bổ giảm công nợ theo PO nhận, chỉ tính các dòng cho PO không phải nguồn của phiếu trả.
+   * Phần của PO nguồn đã thể hiện qua giá trị hàng trả và điều chỉnh paid_amount của chính PO đó.
+   * Phiếu trả hoàn tất trước khi có bảng phân bổ không có dòng nào nên giữ cách tính theo PO nguồn.
+   */
+  private async loadDebtAllocationsByPo(ids: number[], manager?: EntityManager) {
+    const result = new Map<number, number>();
+    const repo = this.getDebtAllocationRepo(manager);
+    if (!repo || !ids.length) return result;
+    const rows = await repo.find({ where: { po_id: In(ids) } });
+    if (!rows.length) return result;
+    const returnIds = Array.from(new Set(rows.map(row => row.purchase_return_id)));
+    const returns = await this.getRepo(PurchaseReturn, this.returnRepo, manager).find({
+      where: { id: In(returnIds) },
+      relations: ['items'],
+    });
+    const sources = new Map<number, Set<number>>();
+    for (const ret of returns) {
+      if (ret.status !== 'COMPLETED') continue;
+      sources.set(ret.id, new Set([
+        ret.po_id,
+        ...(ret.items || []).map(item => item.child_po_id),
+      ].filter((id): id is number => Boolean(id))));
+    }
+    for (const row of rows) {
+      const sourceIds = sources.get(row.purchase_return_id);
+      if (!sourceIds || sourceIds.has(row.po_id)) continue;
+      result.set(row.po_id, round2((result.get(row.po_id) ?? 0) + Number(row.amount || 0)));
+    }
+    return result;
+  }
+
+  private async loadDebtAllocationInputs(
+    ret: PurchaseReturn,
+    plan: { po_breakdown: Array<{ po_id: number }> },
+    manager: EntityManager,
+  ) {
+    if (!this.getDebtAllocationRepo(manager)) return null;
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const orders = (await poRepo.find({
+      where: { supplier_id: ret.supplier_id },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    })).filter(isPayablePurchaseOrder);
+    const sourceIds = new Set(plan.po_breakdown.map(b => b.po_id));
+    for (const id of sourceIds) {
+      if (!orders.some(order => order.id === id)) {
+        const source = await poRepo.findOne({ where: { id } });
+        if (source && isPayablePurchaseOrder(source)) orders.push(source);
+      }
+    }
+    const ids = orders.map(order => order.id);
+    const paid = new Map(orders.map(order => [order.id, round2(Number(order.paid_amount || 0))]));
+    if (!ids.length) return { orders, paid, received: new Map<number, number>(), reduced: new Map<number, number>() };
+    const vatBasis = await this.getPurchaseVatBasis();
+    const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+    const [receipts, directReturns, childItems, crossAllocated] = await Promise.all([
+      this.getRepo(GoodsReceipt, this.receiptRepo, manager).find({
+        where: { po_id: In(ids), status: GoodsReceiptStatus.COMPLETED },
+        relations: ['items'],
+      }),
+      retRepo.find({
+        where: { po_id: In(ids), status: 'COMPLETED', return_type: 'VENDOR_RETURN' },
+        relations: ['items'],
+      }),
+      this.getRepo(PurchaseReturnItem, this.returnItemRepo, manager).find({
+        where: { child_po_id: In(ids) },
+        relations: ['purchase_return', 'purchase_return.items'],
+      }),
+      this.loadDebtAllocationsByPo(ids, manager),
+    ]);
+    const returns = new Map<number, PurchaseReturn>();
+    for (const row of directReturns) returns.set(row.id, row);
+    for (const item of childItems) {
+      if (item.purchase_return && item.purchase_return.id !== ret.id) {
+        returns.set(item.purchase_return.id, item.purchase_return);
+      }
+    }
+    returns.delete(ret.id);
+    const amounts = this.getPurchaseAmounts(receipts, Array.from(returns.values()), vatBasis);
+    const reduced = new Map<number, number>();
+    for (const id of ids) {
+      reduced.set(id, round2((amounts.returned.get(id) ?? 0) + (crossAllocated.get(id) ?? 0)));
+    }
+    return { orders, paid, received: amounts.received, reduced };
+  }
+
+  /**
+   * Lưu phân bổ debt_reduced_amount của phiếu trả DEBT_OFFSET: PO nguồn nhận phần làm giảm số còn phải trả
+   * của chính nó, phần dư chuyển cho các PO còn nợ khác của NCC theo ngày tạo rồi id.
+   * Phần không phân bổ hết giữ nguyên ở cấp NCC. Gọi lại cho cùng phiếu không tạo thêm dòng.
+   */
+  private async persistDebtAllocations(
+    ret: PurchaseReturn,
+    breakdown: Array<{ po_id: number; return_amount: number }>,
+    debtReduced: number,
+    inputs: {
+      orders: PurchaseOrder[];
+      paid: Map<number, number>;
+      received: Map<number, number>;
+      reduced: Map<number, number>;
+    },
+    paidReducedByPo: Map<number, number>,
+    manager: EntityManager,
+  ) {
+    const repo = this.getDebtAllocationRepo(manager);
+    if (!repo || debtReduced <= EPSILON) return [];
+    const existing = await repo.find({ where: { purchase_return_id: ret.id } });
+    if (existing.length) return existing;
+
+    const byId = new Map(inputs.orders.map(order => [order.id, order]));
+    const sources = breakdown.map(b => {
+      const order = byId.get(b.po_id);
+      if (!order) return { po_id: b.po_id, capacity: 0 };
+      const received = inputs.received.get(order.id) ?? 0;
+      const reduced = inputs.reduced.get(order.id) ?? 0;
+      const paidBefore = inputs.paid.get(order.id) ?? Number(order.paid_amount || 0);
+      const paidAfter = round2(paidBefore - (paidReducedByPo.get(order.id) || 0));
+      const before = calculatePurchasePayable(order.total_amount, paidBefore, received, reduced);
+      const after = calculatePurchasePayable(
+        order.total_amount, paidAfter, received, round2(reduced + Number(b.return_amount || 0)),
+      );
+      return { po_id: order.id, capacity: Math.max(0, round2(before - after)) };
+    });
+    const sourceIds = new Set(breakdown.map(b => b.po_id));
+    const others = inputs.orders
+      .filter(order => !sourceIds.has(order.id))
+      .sort((a, b) =>
+        new Date(a.created_at as any).getTime() - new Date(b.created_at as any).getTime() || a.id - b.id,
+      )
+      .map(order => ({
+        po_id: order.id,
+        capacity: calculatePurchasePayable(
+          order.total_amount, inputs.paid.get(order.id) ?? order.paid_amount,
+          inputs.received.get(order.id) ?? 0, inputs.reduced.get(order.id) ?? 0,
+        ),
+      }));
+    const { allocations } = allocatePurchaseDebtReduction(debtReduced, sources, others);
+    if (!allocations.length) return [];
+    return repo.save(allocations.map(allocation => repo.create({
+      purchase_return_id: ret.id,
+      po_id: allocation.po_id,
+      amount: allocation.amount,
+    })));
+  }
+
   async getSupplierPurchaseBalances(forecast?: { start: string; end: string }) {
     const vatBasis = await this.getPurchaseVatBasis();
     return this.dataSource.transaction('REPEATABLE READ', manager =>
@@ -3349,6 +3524,7 @@ export class PurchaseReturnsService {
         .getMany(),
     ]);
     const { received, returned } = this.getPurchaseAmounts(receipts, returns, vatBasis);
+    const allocated = await this.loadDebtAllocationsByPo(ids, manager);
     return orders.map(order => {
       const committedAmount = Number(order.total_amount);
       return {
@@ -3361,7 +3537,7 @@ export class PurchaseReturnsService {
         remaining: calculatePurchasePayable(
           committedAmount, order.paid_amount,
           forecast ? committedAmount : received.get(order.id) ?? 0,
-          returned.get(order.id) ?? 0,
+          round2((returned.get(order.id) ?? 0) + (allocated.get(order.id) ?? 0)),
         ),
       };
     });
@@ -3462,6 +3638,8 @@ export class PurchaseReturnsService {
     const { received, returned } = this.getPurchaseAmounts(completedReceipts, returns, vatBasis);
     const receivedPayable = payableIds.reduce((sum, id) => sum + (received.get(id) ?? 0), 0);
     const returnedPayable = payableIds.reduce((sum, id) => sum + (returned.get(id) ?? 0), 0);
+    const debtAllocated = await this.loadDebtAllocationsByPo(payableIds, manager);
+    const debtAllocatedPayable = payableIds.reduce((sum, id) => sum + (debtAllocated.get(id) ?? 0), 0);
     const unreturnedGoodsQty = Math.max(
       0,
       round3(totalReceivedQty - totalReturnedGoodsQty),
@@ -3664,6 +3842,7 @@ export class PurchaseReturnsService {
       unreturned_goods_quantity: unreturnedGoodsQty,
       received_payable_amount: Number.isFinite(receivedPayable) ? round2(receivedPayable) : null,
       returned_payable_amount: round2(returnedPayable),
+      debt_allocated_payable_amount: round2(debtAllocatedPayable),
       total_issued_npl_quantity: totalIssuedNplQty,
       total_returned_npl_quantity: totalReturnedNplQty,
       unreturned_npl_quantity: unreturnedNplQty,

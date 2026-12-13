@@ -234,7 +234,8 @@ export class FinanceService {
                 }
                 const balance = await this.purchasingService.getPurchaseReversalBalance(order.id, manager);
                 const payable = calculatePurchasePayable(
-                    order.total_amount, order.paid_amount, balance.received_payable_amount, balance.returned_payable_amount,
+                    order.total_amount, order.paid_amount, balance.received_payable_amount,
+                    Number(balance.returned_payable_amount || 0) + Number(balance.debt_allocated_payable_amount || 0),
                 );
                 if (amount > payable) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
                 await this.purchasingService.updatePaymentById(order.id, amount, manager);
