@@ -1,5 +1,5 @@
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Res } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -7,6 +7,8 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import { hasPermission } from '../auth/rbac-assert.helper';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CostVisible } from '../auth/cost-visibility';
 import { PosCheckoutDto } from './dto/pos-checkout.dto';
 
@@ -16,7 +18,8 @@ import { PosCheckoutDto } from './dto/pos-checkout.dto';
 @CostVisible({ modules: ['SALES', 'FINANCE'] })
 export class SalesController {
     constructor(
-        private readonly s: SalesService
+        private readonly s: SalesService,
+        @Optional() private readonly permCache?: PermissionCacheService,
     ) { }
 
     // ============================================================
@@ -64,13 +67,17 @@ export class SalesController {
     @Perm('SALES', 'view')
     @Get('analytics')
     @RequirePermission('SALES', 'can_view')
-    getAnalytics(@Query() query: any, @Req() req?: any) {
-        return this.s.getAnalyticsDashboard({
+    async getAnalytics(@Query() query: any, @Req() req: any) {
+        const includeReceivables = await hasPermission(req?.user, this.permCache, 'FINANCE', 'view');
+        const analytics = await this.s.getAnalyticsDashboard({
             startDate: query.startDate,
             endDate: query.endDate,
             assignedToId: query.assignedToId ? Number(query.assignedToId) : undefined,
             productType: query.productType,
         }, req?.user ?? null);
+        if (includeReceivables) return analytics;
+        const { accountsReceivable, ...visibleAnalytics } = analytics;
+        return visibleAnalytics;
     }
 
     @Perm('SALES', 'update')

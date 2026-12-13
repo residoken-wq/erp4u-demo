@@ -292,6 +292,7 @@ export class ShippingController {
     }
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['INVENTORY', 'can_view'])
     @Post('ghtk/parse-address')
     async parseAddress(@Body('address') address: string) {
         return this.ghtkService.parseAddress(address);
@@ -304,6 +305,7 @@ export class ShippingController {
     }
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['INVENTORY', 'can_view'])
     @Post('ghtk/estimate-fee')
     async estimateFee(@Body() body: GhtkFeeDto) {
         return this.ghtkService.calculateFee(body);
@@ -459,18 +461,21 @@ export class ShippingController {
     }
 
     @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
+    @RequireAnyPermission(['SALES', 'can_view'], ['INVENTORY', 'can_view'])
     @Post('lalamove/geocode')
     async geocodeLalamoveAddress(@Body('address') address: string) {
         return this.lalamoveService.geocodeAddress(address);
     }
 
-    @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
+    @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
+    @RequireAnyPermission(['SALES', 'can_create'], ['INVENTORY', 'can_create'])
     @Post('lalamove/quotation')
     async getLalamoveQuotation(@Body() body: LalamoveQuotationDto) {
         return this.lalamoveService.getQuotation(body);
     }
 
-    @AnyPerm(['SALES', 'view'], ['INVENTORY', 'view'])
+    @AnyPerm(['SALES', 'create'], ['INVENTORY', 'create'])
+    @RequireAnyPermission(['SALES', 'can_create'], ['INVENTORY', 'can_create'])
     @Post('lalamove/estimate-fee')
     async estimateLalamoveFee(@Body() body: any) {
         return this.lalamoveService.estimateFee(body);

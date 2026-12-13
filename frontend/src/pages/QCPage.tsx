@@ -142,6 +142,7 @@ const QCPage: React.FC = () => {
             const compressedFile = await imageCompression(file as File, options);
             const formData = new FormData();
             formData.append('file', compressedFile, compressedFile.name);
+            formData.append('module', 'PRODUCTION');
             
             const res = await api.post(`/upload/image`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }

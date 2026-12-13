@@ -40,8 +40,8 @@ describe('Write route permissions', () => {
     [SystemController.prototype.saveEasyInvoiceConfig, ['SYSTEM'], 'update', false],
     [SystemController.prototype.saveTemplate, ['SYSTEM'], 'update', false],
     [SystemController.prototype.saveEmailTemplate, ['SYSTEM'], 'update', false],
-    [SystemController.prototype.saveHomeConfig, ['SYSTEM'], 'update', false],
-    [SystemController.prototype.saveAboutConfig, ['SYSTEM'], 'update', false],
+    [SystemController.prototype.saveHomeConfig, ['CMS'], 'update', false],
+    [SystemController.prototype.saveAboutConfig, ['CMS'], 'update', false],
     [SystemController.prototype.saveSOProjectTemplate, ['SYSTEM'], 'update', false],
   ];
 
