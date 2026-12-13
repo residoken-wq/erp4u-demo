@@ -74,7 +74,7 @@ export class SalesController {
             endDate: query.endDate,
             assignedToId: query.assignedToId ? Number(query.assignedToId) : undefined,
             productType: query.productType,
-        });
+        }, req?.user ?? null);
         if (includeReceivables) return analytics;
         const { accountsReceivable, ...visibleAnalytics } = analytics;
         return visibleAnalytics;

@@ -1,3 +1,4 @@
+import SalesOwnerScopeSettingsTab from '../components/settings/SalesOwnerScopeSettingsTab';
 import { useLocation } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { 
@@ -40,10 +41,10 @@ const { Title, Text, Paragraph } = Typography;
 const SystemSettingsPage: React.FC = () => {
     const { search } = useLocation();
     const requestedTab = new URLSearchParams(search).get('tab');
-    const [activeTab, setActiveTab] = useState(requestedTab === 'email' ? 'email' : 'company');
+    const [activeTab, setActiveTab] = useState(requestedTab === 'email' || requestedTab === 'sales-owner-scope' ? requestedTab : 'company');
 
     useEffect(() => {
-        if (requestedTab === 'email' || requestedTab === 'company') setActiveTab(requestedTab);
+        if (requestedTab === 'email' || requestedTab === 'company' || requestedTab === 'sales-owner-scope') setActiveTab(requestedTab);
     }, [requestedTab]);
     const canUpdateSystem = usePermission('SYSTEM', 'update');
     const canViewUsers = usePermission('USERS', 'view');
@@ -166,6 +167,11 @@ const SystemSettingsPage: React.FC = () => {
                     style={{ minHeight: 650 }}
                     tabBarStyle={{ width: 260, background: '#fafafa', borderRight: '1px solid #f0f0f0', padding: '12px 0' }}
                     items={[
+                        ...(canUpdateSystem ? [{
+                            key: 'sales-owner-scope',
+                            label: 'Phạm vi người phụ trách',
+                            children: <div style={{ padding: '24px 32px' }}><SalesOwnerScopeSettingsTab /></div>,
+                        }] : []),
                         {
                             key: 'company',
                             label: (
@@ -1813,6 +1819,48 @@ const DeliveryNoticeTemplatesTab: React.FC = () => {
 // =========================================================================
 // TAB 5: EMAIL (SMTP) & MẪU EMAIL
 // =========================================================================
+const CandidateEmailSetting: React.FC = () => {
+    const key = 'HR_CANDIDATE_EMAIL_ENABLED';
+    const canUpdate = usePermission('SYSTEM', 'update');
+    const [enabled, setEnabled] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loaded, setLoaded] = useState(false);
+
+    useEffect(() => {
+        api.get(`/system/config/${key}`)
+            .then(({ data }) => {
+                setEnabled(data.value === 'true');
+                setLoaded(true);
+            })
+            .catch(() => message.error('Không thể tải cài đặt email ứng viên.'))
+            .finally(() => setLoading(false));
+    }, []);
+
+    const save = async (checked: boolean) => {
+        setLoading(true);
+        try {
+            await api.post('/system/config', {
+                key,
+                value: String(checked),
+                description: 'Cho phép gửi email ứng viên sau khi xem trước',
+            });
+            setEnabled(checked);
+            message.success('Đã lưu cài đặt email ứng viên.');
+        } catch {
+            message.error('Không thể lưu cài đặt email ứng viên.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <Space style={{ marginBottom: 16 }}>
+            <Switch aria-label="Cho phép gửi email ứng viên" checked={enabled} loading={loading} disabled={!loaded || !canUpdate} onChange={save} />
+            <span>Cho phép gửi email ứng viên</span>
+        </Space>
+    );
+};
+
 const EmailSettingsTab: React.FC = () => {
     return (
         <div>
@@ -1830,7 +1878,7 @@ const EmailSettingsTab: React.FC = () => {
                     {
                         key: 'smtp_config',
                         label: 'Cấu Hình Máy Chủ SMTP',
-                        children: <SmtpConfigSubTab />
+                        children: <><CandidateEmailSetting /><SmtpConfigSubTab /></>
                     },
                     {
                         key: 'email_templates',

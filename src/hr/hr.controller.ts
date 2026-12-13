@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Header, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe } from '@nestjs/common';
 import { HrSensitiveInterceptor, SkipHrSensitive } from './hr-sensitive.interceptor';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
@@ -419,6 +419,21 @@ export class HrController {
     @RequirePermission('HR', 'can_delete')
     deleteCandidate(@Param('id') id: string) {
         return this.hrService.deleteCandidate(+id);
+    }
+
+    @Perm('HR', 'update')
+    @Get('recruitment/candidates/:id/email/preview')
+    @Header('Cache-Control', 'no-store')
+    @RequirePermission('HR', 'can_update')
+    previewCandidateEmail(@Param('id', ParseIntPipe) id: number) {
+        return this.hrService.previewCandidateEmail(id);
+    }
+
+    @Perm('HR', 'update')
+    @Post('recruitment/candidates/:id/email/send')
+    @RequirePermission('HR', 'can_update')
+    sendCandidateEmail(@Param('id', ParseIntPipe) id: number, @Body('previewVersion') previewVersion: unknown, @Request() req: any) {
+        return this.hrService.sendCandidateEmail(id, previewVersion, req.user);
     }
 
     @Perm('HR', 'update')

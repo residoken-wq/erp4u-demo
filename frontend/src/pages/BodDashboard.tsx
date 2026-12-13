@@ -809,7 +809,7 @@ const BodDashboard: React.FC = () => {
                 </Row>
 
                 {/* ACCOUNTS RECEIVABLE */}
-                {AccountsReceivable()}
+                {data?.accountsReceivable && AccountsReceivable()}
             </Spin>
         </div>
     );
