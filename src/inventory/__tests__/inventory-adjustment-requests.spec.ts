@@ -226,4 +226,45 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
       expect(res.stock_changed_since_request).toBe(false);
     });
   });
+
+  describe('tắt cài đặt khi còn phiếu chờ duyệt', () => {
+    it('phiếu PENDING vẫn duyệt được sau khi tắt cài đặt', async () => {
+      const h = createHarness('true');
+      await h.service.adjust({ ...input, reason: 'Hàng hỏng' }, creator);
+      (h.service as any).systemService.getValue.mockResolvedValue('false');
+      const approved: any = await h.service.approve(h.rows[0].id, approver);
+      expect(approved.status).toBe('APPROVED');
+      expect(h.inventoryService.adjustStock).toHaveBeenCalledTimes(1);
+    });
+
+    it('phiếu PENDING vẫn từ chối được sau khi tắt cài đặt; tự duyệt vẫn bị chặn', async () => {
+      const h = createHarness('true');
+      await h.service.adjust({ ...input, reason: 'Hàng hỏng' }, creator);
+      (h.service as any).systemService.getValue.mockResolvedValue(null);
+      await expect(h.service.approve(h.rows[0].id, creator)).rejects.toBeInstanceOf(ForbiddenException);
+      const rejected: any = await h.service.reject(h.rows[0].id, approver, 'Sai số lượng');
+      expect(rejected.status).toBe('REJECTED');
+      expect(h.inventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createPendingInTransaction (chốt kiểm kê)', () => {
+    it('tạo phiếu PENDING bằng manager của bên gọi, không ghi tồn', async () => {
+      const h = createHarness('true');
+      const saved = await h.service.createPendingInTransaction(
+        h.manager,
+        { type: 'IMPORT', itemType: 'PRODUCT', itemId: 5, quantity: 2, warehouse: 'KHO_TP', reason: 'Chênh lệch kiểm kê phiếu KK-TEST', ref: 'KK-TEST', note: 'Kiểm kê kho', stockAtRequest: 10 },
+        creator,
+      );
+      expect(saved).toMatchObject({ status: 'PENDING', ref: 'KK-TEST', stock_at_request: 10, requested_by_user_id: 1, client_request_id: null });
+      expect(h.inventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('số lượng không hợp lệ bị từ chối', async () => {
+      const h = createHarness('true');
+      await expect(
+        h.service.createPendingInTransaction(h.manager, { type: 'IMPORT', itemType: 'PRODUCT', itemId: 5, quantity: 0, warehouse: 'KHO_TP', reason: 'x' }, creator),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
 });

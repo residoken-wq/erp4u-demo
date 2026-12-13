@@ -809,8 +809,8 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Khi điều chỉnh tồn cần duyệt',
-                description: 'Nếu Cài đặt hệ thống bật “Duyệt điều chỉnh tồn kho” (mặc định tắt), phải nhập “Lý do điều chỉnh”. Chọn “Xác nhận” chỉ tạo phiếu chờ duyệt, tồn kho chưa đổi. Người có quyền cập nhật kho mở tab “Điều chỉnh chờ duyệt”, chọn “Duyệt” để ghi tồn (mã phiếu DCT-… làm mã tham chiếu trong “Nhật Ký GD”) hoặc “Từ chối” kèm lý do.',
-                warning: 'Người lập phiếu không tự duyệt được phiếu của mình. Khi tắt cài đặt, điều chỉnh tồn ghi ngay như trước.',
+                description: 'Nếu Cài đặt hệ thống bật “Duyệt điều chỉnh tồn kho” (mặc định tắt), phải nhập “Lý do điều chỉnh”. Chọn “Xác nhận” chỉ tạo phiếu chờ duyệt, tồn kho chưa đổi. Người có quyền INVENTORY_ADJ_APPROVE:update mở tab “Điều chỉnh chờ duyệt”, chọn “Duyệt” để ghi tồn (mã phiếu DCT-… làm mã tham chiếu trong “Nhật Ký GD”) hoặc “Từ chối” kèm lý do.',
+                warning: 'Người lập phiếu không tự duyệt được phiếu của mình. Chốt phiếu kiểm kê khi bật cài đặt cũng tạo phiếu chờ duyệt cho từng dòng lệch. Khi tắt cài đặt, điều chỉnh tồn ghi ngay như trước; phiếu đang chờ vẫn duyệt hoặc từ chối được.',
             },
         ],
     },

@@ -126,9 +126,10 @@ export class InventoryController {
     return { require_approval: this.adjustmentRequests ? await this.adjustmentRequests.isApprovalRequired() : false };
   }
 
-  @Perm('INVENTORY', 'update')
+  // Duyệt/từ chối dùng quyền riêng INVENTORY_ADJ_APPROVE, không theo cài đặt bật/tắt duyệt
+  @Perm('INVENTORY_ADJ_APPROVE', 'update')
   @Post('adjustment-requests/:id/approve')
-  @RequirePermission('INVENTORY', 'can_update')
+  @RequirePermission('INVENTORY_ADJ_APPROVE', 'can_update')
   async approveAdjustmentRequest(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
     if (!this.adjustmentRequests) throw new BadRequestException('Chức năng duyệt điều chỉnh tồn chưa sẵn sàng');
     return this.adjustmentRequests.approve(
@@ -138,9 +139,10 @@ export class InventoryController {
     );
   }
 
-  @Perm('INVENTORY', 'update')
+  // Duyệt/từ chối dùng quyền riêng INVENTORY_ADJ_APPROVE, không theo cài đặt bật/tắt duyệt
+  @Perm('INVENTORY_ADJ_APPROVE', 'update')
   @Post('adjustment-requests/:id/reject')
-  @RequirePermission('INVENTORY', 'can_update')
+  @RequirePermission('INVENTORY_ADJ_APPROVE', 'can_update')
   async rejectAdjustmentRequest(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
     if (!this.adjustmentRequests) throw new BadRequestException('Chức năng duyệt điều chỉnh tồn chưa sẵn sàng');
     return this.adjustmentRequests.reject(

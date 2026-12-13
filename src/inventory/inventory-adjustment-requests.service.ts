@@ -45,8 +45,10 @@ export interface AdjustActor {
 /**
  * Điều chỉnh tồn thủ công:
  * - Cài đặt INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL tắt (mặc định): ghi tồn ngay như cũ.
- * - Bật: tạo phiếu chờ duyệt (bắt buộc lý do); người có quyền INVENTORY:update
+ * - Bật: tạo phiếu chờ duyệt (bắt buộc lý do); người có quyền INVENTORY_ADJ_APPROVE:update
  *   (không phải người lập) duyệt mới ghi tồn, hoặc từ chối.
+ * - Chốt phiếu kiểm kê khi bật cài đặt cũng tạo phiếu chờ duyệt (createPendingInTransaction).
+ * - Duyệt/từ chối không đọc lại cài đặt: tắt cài đặt thì phiếu đang chờ vẫn xử lý được.
  */
 @Injectable()
 export class InventoryAdjustmentRequestsService {
@@ -179,6 +181,52 @@ export class InventoryAdjustmentRequestsService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Tạo phiếu chờ duyệt trong transaction của nghiệp vụ gọi (vd chốt kiểm kê).
+   * Bên gọi chịu trách nhiệm khoá/kiểm tra mặt hàng và truyền tồn hiện tại.
+   */
+  async createPendingInTransaction(
+    manager: EntityManager,
+    input: {
+      type: 'IMPORT' | 'EXPORT';
+      itemType: 'PRODUCT' | 'MATERIAL';
+      itemId: number;
+      quantity: number;
+      warehouse: string;
+      reason: string;
+      ref?: string | null;
+      note?: string | null;
+      stockAtRequest?: number | null;
+    },
+    actor: AdjustActor,
+  ): Promise<InventoryAdjustmentRequest> {
+    const quantity = Number(input.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new BadRequestException('Số lượng phải lớn hơn 0');
+    }
+    const reason = String(input.reason ?? '').trim();
+    if (!reason) throw new BadRequestException('Bắt buộc nhập lý do điều chỉnh');
+    const repo = manager.getRepository(InventoryAdjustmentRequest);
+    const request = repo.create({
+      code: this.generateCode(),
+      adjust_type: input.type,
+      item_type: input.itemType,
+      item_id: Number(input.itemId),
+      warehouse_code: String(input.warehouse || '').trim(),
+      quantity,
+      reason,
+      ref: input.ref ? String(input.ref).slice(0, 100) : null,
+      note: input.note ? String(input.note) : null,
+      status: 'PENDING',
+      requested_by_user_id: actor.id ?? null,
+      requested_by: actor.name,
+      stock_at_request: input.stockAtRequest ?? null,
+      client_request_id: null,
+      client_request_fingerprint: null,
+    });
+    return repo.save(request);
   }
 
   private async findReplay(

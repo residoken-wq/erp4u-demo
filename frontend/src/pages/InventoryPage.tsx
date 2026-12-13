@@ -143,6 +143,7 @@ const InventoryPage: React.FC = () => {
     const itemType = Form.useWatch('itemType', form);
 
     const { canCreate, canUpdate, canDelete, canViewCost } = usePermission('INVENTORY');
+    const { canUpdate: canApproveAdjustment } = usePermission('INVENTORY_ADJ_APPROVE');
     const { canView: canViewPurchasing, canCreate: canCreatePurchase } = usePermission('PURCHASE');
     const { canView: canViewPlanning, canCreate: canCreateProduction } = usePermission('PRODUCTION');
     const [purchaseLookupError, setPurchaseLookupError] = useState('');
@@ -1696,7 +1697,7 @@ const InventoryPage: React.FC = () => {
                     {/* TAB PHIẾU ĐIỀU CHỈNH TỒN CHỜ DUYỆT */}
                     <Tabs.TabPane tab={<span><AuditOutlined /> Điều chỉnh chờ duyệt <Badge count={pendingAdjustCount} offset={[5, 0]} /></span>} key="ADJUSTMENT_REQUESTS">
                         <InventoryAdjustmentRequestsPanel
-                            canUpdate={canUpdate}
+                            canUpdate={canApproveAdjustment}
                             itemLabel={adjustItemLabel}
                             refreshKey={adjustRefreshKey}
                             onChanged={fetchData}
