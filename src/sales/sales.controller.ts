@@ -244,16 +244,16 @@ export class SalesController {
         return this.s.sendVatInvoiceEmail(Number(id), body.email, body.ikey);
     }
 
-    @AnyPerm(['SALES', 'update'], ['FINANCE', 'update'])
+    @AnyPerm(['SALES', 'delete'], ['FINANCE', 'delete'])
     @Delete(':id/vat-invoice/:ikey')
-    @RequireAnyPermission(['SALES', 'can_update'], ['FINANCE', 'can_update'])
+    @RequireAnyPermission(['SALES', 'can_delete'], ['FINANCE', 'can_delete'])
     deleteDraftVatInvoice(@Param('id') id: number, @Param('ikey') ikey: string) {
         return this.s.deleteDraftVatInvoice(Number(id), ikey);
     }
 
-    @Perm('SALES', 'view')
+    @AnyPerm(['SALES', 'view'], ['FINANCE', 'view'])
     @Get(':id/easyinvoice-pdf')
-    @RequirePermission('SALES', 'can_view')
+    @RequireAnyPermission(['SALES', 'can_view'], ['FINANCE', 'can_view'])
     async downloadEasyInvoicePdf(@Param('id') id: number, @Query('ikey') ikey: string, @Res() res: Response) {
         try {
             const order = await this.s.findOne(Number(id));
