@@ -123,6 +123,11 @@ export class PfoExecutionService {
         }
 
         const { inspected, passed, rejected } = data;
+        if (data.stage === QcStage.FINAL_INCOMING &&
+            (data.result === QcResult.CONDITIONAL_PASS || data.result === QcResult.CONCESSION_APPROVED) &&
+            (!Number.isFinite(passed) || passed <= 0)) {
+            throw new BadRequestException('QC cuối đạt có điều kiện phải có số lượng đạt lớn hơn 0');
+        }
         if (!Object.values(QcResult).includes(data.result) ||
             ![inspected, passed, rejected].every(value => Number.isFinite(value) && value >= 0) ||
             inspected <= 0 || Math.abs(passed + rejected - inspected) > 1e-8 ||

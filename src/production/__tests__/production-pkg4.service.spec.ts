@@ -75,6 +75,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
       nextConsumptionId: 100,
       nextConsumptionItemId: 500,
       nextHistoryId: 900,
+      stockImports: [...(overrides?.existingStockImports ?? [])],
     };
 
     const confirmedIssues = overrides?.confirmedIssues ?? [
@@ -236,10 +237,18 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
     };
 
     const inventoryService: any = {
-      adjustStock: jest.fn(async (_type, _itemType, _itemId, qty) => ({
-        id: state.nextHistoryId++,
-        quantity: qty,
-      })),
+      adjustStock: jest.fn(async (_type, _itemType, itemId, qty, ref, _note, warehouse, _actor, _manager, requestId) => {
+        const history = {
+          id: state.nextHistoryId++,
+          item_id: itemId,
+          quantity: qty,
+          reference_code: ref,
+          warehouse,
+          client_request_id: requestId,
+        };
+        state.stockImports.push(history);
+        return history;
+      }),
       createConfirmedProductionIssue: jest.fn(async (params) => ({
         id: 299,
         code: `PXK-${params.productionOrderCode}`,
@@ -266,11 +275,14 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
       findDraftGoodsIssuesForProductionOrder: jest.fn(
         async () => overrides?.draftIssues ?? [],
       ),
-      findReceiptsAndImportsForProductionOrder: jest.fn(async () => ({
+      findReceiptsAndImportsForProductionOrder: jest.fn(async ({ productionOrderCode }) => ({
         draftReceipts: overrides?.draftReceipts ?? [],
         completedReceipts: overrides?.completedReceipts ?? [],
-        existingStockImports: overrides?.existingStockImports ?? [],
+        existingStockImports: state.stockImports.filter((row) => row.reference_code === productionOrderCode),
       })),
+      findProductionStockImportByRequest: jest.fn(async (requestId) =>
+        state.stockImports.find((row) => row.client_request_id === requestId) ?? null,
+      ),
       hasOpenPurchaseOrdersForPfo: jest.fn(
         async () => overrides?.hasOpenPos ?? false,
       ),
@@ -612,10 +624,10 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
       const completed = await service.finishProduction(
         1,
         {
-          received_quantity: 96,
+          received_quantity: 100,
           warehouse_code: 'KHO_TP',
           idempotency_key: 'comp-1',
-          note: 'Đạt chuẩn 96/100 cái',
+          note: 'Đạt chuẩn 100 cái',
         },
         { id: 3, name: 'Điều độ Demo' },
       );
@@ -625,15 +637,16 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
         'IMPORT',
         'PRODUCT',
         10,
-        96,
+        100,
         'LSX-261203-0001',
-        'Đạt chuẩn 96/100 cái',
+        'Đạt chuẩn 100 cái',
         'KHO_TP',
         'Điều độ Demo',
         expect.any(Object),
+        expect.any(String),
       );
       expect(completed.status).toBe('COMPLETED');
-      expect(completed.actual_received_quantity).toBe(96);
+      expect(completed.actual_received_quantity).toBe(100);
       expect(completed.completed_by).toBe('Điều độ Demo');
       expect(completed.completed_at).toBeInstanceOf(Date);
       expect(completed.completion_stock_history_id).toBe(900);
@@ -661,7 +674,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
       const { service, inventoryService } = buildHarness();
 
       const first = await service.finishProduction(1, {
-        received_quantity: 95,
+        received_quantity: 100,
         idempotency_key: 'idem-complete-01',
       });
       expect(inventoryService.adjustStock).toHaveBeenCalledTimes(1);
@@ -669,7 +682,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
 
       // Retry with same idempotency key -> returns idempotent without calling adjustStock again
       const retry = await service.finishProduction(1, {
-        received_quantity: 95,
+        received_quantity: 100,
         idempotency_key: 'idem-complete-01',
       });
       expect((retry as any).idempotent).toBe(true);
@@ -680,6 +693,74 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
         service.finishProduction(1, { received_quantity: 95 }),
       ).rejects.toThrow(ConflictException);
       expect(inventoryService.adjustStock).toHaveBeenCalledTimes(1);
+    });
+
+    it('receives several batches under the order lock and completes at the cumulative plan quantity', async () => {
+      const { service, state, inventoryService } = buildHarness();
+      const firstBatch = { received_quantity: 35.25, idempotency_key: 'demo-batch-1' };
+      const first = await service.finishProduction(1, firstBatch);
+      expect(first).toMatchObject({ status: 'IN_PROGRESS', actual_received_quantity: 35.25, completed_at: null });
+      expect(state.pfo.status).toBe(PfoStatus.IN_PRODUCTION);
+      expect(await service.getCompletionPreview(1)).toMatchObject({
+        can_complete: true, requires_reconciliation: false, max_direct_receipt_quantity: 64.75,
+      });
+
+      await expect(service.finishProduction(1, { received_quantity: 64.76 })).rejects.toMatchObject({
+        status: 400, message: expect.stringContaining('kế hoạch còn lại (64.75)'),
+      });
+      await service.finishProduction(1, { received_quantity: 10, idempotency_key: 'demo-batch-2' });
+      const replay = await service.finishProduction(1, firstBatch);
+      expect(replay).toMatchObject({ idempotent: true, already_completed: false, actual_received_quantity: 45.25 });
+      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(2);
+
+      const completed = await service.finishProduction(1);
+      expect(completed).toMatchObject({ status: 'COMPLETED', actual_received_quantity: 100 });
+      expect(state.stockImports.map((history) => history.quantity)).toEqual([35.25, 10, 54.75]);
+      expect(state.pfo.status).toBe(PfoStatus.CLOSED);
+      expect(await service.finishProduction(1, firstBatch)).toMatchObject({
+        idempotent: true, already_completed: true, actual_received_quantity: 100,
+      });
+    });
+
+    it('applies the conditional final QC limit across batches and sibling orders on the PFO', async () => {
+      const { service, inventoryService } = buildHarness({
+        latestQc: { result: QcResult.CONDITIONAL_PASS, passed_quantity: 70 },
+        siblingOrders: [{ id: 2, pfo_id: 5, status: 'COMPLETED', actual_received_quantity: '20.00' }],
+      });
+
+      await service.finishProduction(1, { received_quantity: 35 });
+      await expect(service.finishProduction(1, { received_quantity: 16 })).rejects.toMatchObject({
+        status: 400, message: expect.stringContaining('QC cuối (15)'),
+      });
+      expect(await service.finishProduction(1, { received_quantity: 15 })).toMatchObject({
+        status: 'IN_PROGRESS', actual_received_quantity: 50,
+      });
+      await expect(service.finishProduction(1, { received_quantity: 1 })).rejects.toMatchObject({
+        status: 400, message: 'Đã nhập hết số lượng đạt của QC cuối',
+      });
+      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([undefined, 0])('blocks conditional final QC with passed quantity %s', async (passed_quantity) => {
+      const { service, inventoryService } = buildHarness({
+        latestQc: { result: QcResult.CONDITIONAL_PASS, passed_quantity },
+      });
+      expect(await service.getCompletionPreview(1)).toMatchObject({ can_complete: false });
+      await expect(service.finishProduction(1, { received_quantity: 1 })).rejects.toMatchObject({
+        status: 400, message: expect.stringContaining('chưa có số lượng đạt'),
+      });
+      expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('blocks reconciling a receipt whose quantity exceeds the conditional QC limit', async () => {
+      const { service, state } = buildHarness({
+        latestQc: { result: QcResult.CONDITIONAL_PASS, passed_quantity: 60 },
+        completedReceipts: [{ id: 77, code: 'PNK-DEMO', product_quantity: 61 }],
+      });
+      await expect(service.finishProduction(1, { receipt_id: 77 })).rejects.toMatchObject({
+        status: 400, message: expect.stringContaining('QC cuối (60)'),
+      });
+      expect(state.orders[0].completion_receipt_id).toBeNull();
     });
 
     it('reconciles existing COMPLETED GoodsReceipt without importing stock twice and blocks un-reconciled duplicate import', async () => {

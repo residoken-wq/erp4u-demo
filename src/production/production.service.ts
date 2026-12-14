@@ -15,6 +15,8 @@ import { WarehousesService } from '../inventory/warehouses.service';
 import { lockMastersInOrder, lockRowsByIdInOrder, lockStocksInOrder, lockWarehousesInOrder, sortUniqueNumericIds } from '../inventory/inventory-lock.helper';
 import { ProductsService } from '../products/products.service';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
+import { INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { acquireClientRequestLock, clientRequestFingerprint } from '../common/utils/client-request-id.util';
 import {
   computeGoodStockBefore,
   EvaluatedItemCostResult,
@@ -1089,19 +1091,41 @@ export class ProductionService {
           )
         : [];
 
-    let qcRejected = false;
     let latestFinalQc: PfoQcRecord | null = null;
     if (order.pfo_id != null) {
       latestFinalQc = await qcRepo.findOne({
         where: { pfo_id: order.pfo_id, qc_stage: QcStage.FINAL_INCOMING },
         order: { id: 'DESC' },
       });
-      if (latestFinalQc && latestFinalQc.result === QcResult.REJECT) {
-        qcRejected = true;
-      }
     }
 
     const prodRepo = manager.getRepository(ProductionOrder);
+    const alreadyReceived = round2(Number(order.actual_received_quantity ?? 0));
+    const plannedRemaining = round2(Number(order.quantity) - alreadyReceived);
+    let qcRemaining: number | null = null;
+    let qcBlockReason: string | null = null;
+    if (latestFinalQc?.result === QcResult.REJECT) {
+      qcBlockReason = 'Lô hàng bị REJECT tại khâu QC cuối (FINAL_INCOMING), không thể nhập thành phẩm';
+    } else if (
+      latestFinalQc?.result === QcResult.CONDITIONAL_PASS ||
+      latestFinalQc?.result === QcResult.CONCESSION_APPROVED
+    ) {
+      const passed = Number(latestFinalQc.passed_quantity);
+      if (!Number.isFinite(passed) || passed <= 0) {
+        qcBlockReason = 'QC cuối chưa có số lượng đạt lớn hơn 0, không thể nhập thành phẩm';
+      } else {
+        // Bản ghi QC áp dụng cho cả PFO. Khoá PFO khi nhập để các lệnh dùng chung hạn mức này.
+        const siblings = await prodRepo.find({ where: { pfo_id: order.pfo_id } });
+        const receivedBySiblings = siblings
+          .filter((sibling) => Number(sibling.id) !== Number(order.id))
+          .reduce((sum, sibling) => sum + Number(sibling.actual_received_quantity ?? 0), 0);
+        const passedUnits = Math.floor(passed * 100 * (1 + Number.EPSILON));
+        qcRemaining = Math.max(0, (passedUnits - Math.round((alreadyReceived + receivedBySiblings) * 100)) / 100);
+        if (qcRemaining === 0) {
+          qcBlockReason = 'Đã nhập hết số lượng đạt của QC cuối';
+        }
+      }
+    }
     const linkedOrders = await prodRepo.find({
       where: { completion_receipt_id: Not(IsNull()) },
     });
@@ -1152,9 +1176,7 @@ export class ProductionService {
       );
     }
 
-    if (qcRejected) {
-      blockReasons.push('Lô hàng bị REJECT tại khâu QC cuối (FINAL_INCOMING), không thể hoàn tất');
-    }
+    if (qcBlockReason) blockReasons.push(qcBlockReason);
 
     if (receiptLookup.draftReceipts.length > 0) {
       const draftCodes = receiptLookup.draftReceipts.map((r) => r.code).join(', ');
@@ -1163,15 +1185,24 @@ export class ProductionService {
       );
     }
 
+    const stockImportTotal = round2(receiptLookup.existingStockImports.reduce(
+      (sum, history) => sum + Number(history.quantity), 0,
+    ));
+
     return {
       workOrders,
       incompleteSteps,
       draftIssues,
-      qcRejected,
-      latestFinalQc,
+      qcBlockReason,
+      qcRemaining,
+      alreadyReceived,
+      plannedRemaining,
+      maxDirectQuantity: Math.max(0, Math.min(plannedRemaining, qcRemaining ?? plannedRemaining)),
       draftReceipts: receiptLookup.draftReceipts,
       completedReceipts: receiptLookup.completedReceipts,
       existingStockImports: receiptLookup.existingStockImports,
+      hasUntrackedStockImports: receiptLookup.existingStockImports.length > 0 &&
+        (alreadyReceived <= 0 || stockImportTotal !== alreadyReceived),
       blockReasons,
     };
   }
@@ -1191,10 +1222,10 @@ export class ProductionService {
     );
 
     const requiresReconcileOnly =
-      check.completedReceipts.length > 0 || check.existingStockImports.length > 0;
+      check.completedReceipts.length > 0 || check.hasUntrackedStockImports;
     const canComplete =
       check.blockReasons.length === 0 &&
-      (check.completedReceipts.length > 0 || check.existingStockImports.length === 0);
+      (check.completedReceipts.length > 0 || (!check.hasUntrackedStockImports && check.maxDirectQuantity > 0));
 
     return {
       order: {
@@ -1218,6 +1249,7 @@ export class ProductionService {
       },
       can_complete: canComplete,
       requires_reconciliation: requiresReconcileOnly,
+      max_direct_receipt_quantity: check.maxDirectQuantity,
       block_reasons: check.blockReasons,
       incomplete_steps: check.incompleteSteps,
       draft_goods_issues: check.draftIssues.map((gi) => ({
@@ -1250,11 +1282,20 @@ export class ProductionService {
       dto?.idempotency_key && String(dto.idempotency_key).trim()
         ? String(dto.idempotency_key).trim()
         : null;
+    const stockRequestId = idempotencyKey
+      ? clientRequestFingerprint(['production-receipt', idempotencyKey])
+      : null;
 
     return this.prodRepo.manager.transaction(async (manager) => {
       const prodRepo = manager.getRepository(ProductionOrder);
       const woRepo = manager.getRepository(WorkOrder);
       const pfoRepo = manager.getRepository(ProductionFulfillmentOrder);
+      if (stockRequestId) {
+        // Khoá cùng khoá mà adjustStock dùng trước khi khoá PFO, lệnh và tồn kho.
+        await acquireClientRequestLock(
+          manager, INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE, stockRequestId, manager.connection?.options?.type,
+        );
+      }
 
       // Khoá PFO trước ProductionOrder (thứ tự khoá chuẩn toàn hệ thống)
       const refOrder = await prodRepo.findOne({ where: { id } });
@@ -1274,11 +1315,16 @@ export class ProductionService {
       });
       if (!order) throw new NotFoundException('Lệnh sản xuất không tồn tại');
 
-      if (
-        idempotencyKey &&
-        order.status === 'COMPLETED' &&
-        order.completion_idempotency_key === idempotencyKey
-      ) {
+      const priorImport = stockRequestId
+        ? await this.inventoryService?.findProductionStockImportByRequest?.(stockRequestId, manager)
+        : null;
+      if (priorImport && (
+        priorImport.reference_code !== order.code || Number(priorImport.item_id) !== Number(order.product_id)
+      )) {
+        throw new ConflictException(`Khóa gửi lặp "${idempotencyKey}" đã được dùng cho lệnh sản xuất khác`);
+      }
+
+      if (priorImport || (idempotencyKey && order.completion_idempotency_key === idempotencyKey)) {
         const existingFull = await prodRepo.findOne({
           where: { id: order.id },
           relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
@@ -1286,7 +1332,7 @@ export class ProductionService {
         return {
           ...(existingFull || order),
           idempotent: true,
-          already_completed: true,
+          already_completed: order.status === 'COMPLETED',
         };
       }
 
@@ -1338,11 +1384,7 @@ export class ProductionService {
         );
       }
 
-      if (check.qcRejected) {
-        throw new BadRequestException(
-          'Lô hàng bị REJECT tại khâu QC cuối (FINAL_INCOMING), không thể hoàn tất lệnh sản xuất',
-        );
-      }
+      if (check.qcBlockReason) throw new BadRequestException(check.qcBlockReason);
 
       if (check.draftReceipts.length > 0) {
         const draftCodes = check.draftReceipts.map((r) => r.code).join(', ');
@@ -1389,6 +1431,13 @@ export class ProductionService {
       let finalReceivedQty = 0;
       let completionStockHistoryId: number | null = null;
       let completionReceiptId: number | null = null;
+      const assertQcQuantity = (quantity: number) => {
+        if (check.qcRemaining != null && quantity > check.qcRemaining) {
+          throw new BadRequestException(
+            `Số lượng nhập (${quantity}) vượt số lượng đạt còn lại của QC cuối (${check.qcRemaining})`,
+          );
+        }
+      };
 
       if (requestedReceiptId != null) {
         if (typeof this.inventoryService?.claimReceiptForProductionOrder === 'function') {
@@ -1411,7 +1460,7 @@ export class ProductionService {
               productionOrderCode: order.code,
               productId: order.product_id,
               pfoId: order.pfo_id ?? null,
-              orderQuantity: Number(order.quantity),
+              orderQuantity: check.plannedRemaining,
               explicitQuantity: parsedExplicitQty,
               hasUncompletedSameSkuSiblings,
             },
@@ -1452,6 +1501,10 @@ export class ProductionService {
           finalReceivedQty = receiptQty;
           completionReceiptId = matchedReceipt.id;
         }
+        assertQcQuantity(finalReceivedQty);
+        if (check.alreadyReceived > 0 && finalReceivedQty > check.plannedRemaining) {
+          throw new BadRequestException(`Số lượng nhập vượt số lượng kế hoạch còn lại (${check.plannedRemaining})`);
+        }
       } else {
         if (check.completedReceipts.length > 0) {
           const receiptCodes = check.completedReceipts.map((r) => r.code).join(', ');
@@ -1463,16 +1516,22 @@ export class ProductionService {
           );
         }
 
-        if (check.existingStockImports.length > 0) {
+        if (check.hasUntrackedStockImports) {
           throw new ConflictException(
             `Đã tồn tại giao dịch nhập kho thành phẩm cho lệnh ${order.code} trong lịch sử kho, không thể nhập tồn lần hai.`,
           );
         }
 
-        finalReceivedQty = parsedExplicitQty !== null ? parsedExplicitQty : round2(Number(order.quantity));
+        finalReceivedQty = parsedExplicitQty ?? check.maxDirectQuantity;
         if (!Number.isFinite(finalReceivedQty) || finalReceivedQty <= 0) {
           throw new BadRequestException('Lượng thực nhận thành phẩm phải lớn hơn 0');
         }
+        if (finalReceivedQty > check.plannedRemaining) {
+          throw new BadRequestException(
+            `Số lượng nhập (${finalReceivedQty}) vượt số lượng kế hoạch còn lại (${check.plannedRemaining})`,
+          );
+        }
+        assertQcQuantity(finalReceivedQty);
 
         if (this.warehousesService) {
           const wh = await this.warehousesService.assertActiveWarehouse(warehouseCode, manager);
@@ -1562,6 +1621,7 @@ export class ProductionService {
           warehouseCode,
           actorName,
           manager,
+          stockRequestId ?? undefined,
         );
         if (evaluatedCost) {
           if (prodRepoForCost && typeof prodRepoForCost.update === 'function') {
@@ -1575,15 +1635,23 @@ export class ProductionService {
         completionStockHistoryId = history?.id ?? null;
       }
 
+      order.actual_received_quantity = round2(check.alreadyReceived + finalReceivedQty);
+      order.completion_idempotency_key = idempotencyKey;
+      if (requestedReceiptId == null && finalReceivedQty < check.plannedRemaining) {
+        await prodRepo.save(order);
+        return (await prodRepo.findOne({
+          where: { id: order.id },
+          relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
+        })) || order;
+      }
+
       order.status = 'COMPLETED';
-      order.actual_received_quantity = finalReceivedQty;
       order.completed_warehouse_code = warehouseCode;
       order.completed_by = actorName;
       order.completed_by_id = actorId;
       order.completed_at = new Date();
       order.completion_stock_history_id = completionStockHistoryId;
       order.completion_receipt_id = completionReceiptId;
-      order.completion_idempotency_key = idempotencyKey;
       order.completion_note = dto?.note ? String(dto.note).trim() : null;
       await prodRepo.save(order);
 
