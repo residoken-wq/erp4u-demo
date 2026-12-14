@@ -228,7 +228,7 @@ describe('EasyInvoice production no-mock guard', () => {
 
     const createService = (cfg: Record<string, string>) => {
         const realDemoMode = new DemoModeService({
-            get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : undefined),
+            get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : k === 'DEMO_MODE_ALLOW_PRODUCTION' ? 'true' : undefined),
         } as any);
         return new EasyInvoiceService(
             { request } as unknown as HttpService,

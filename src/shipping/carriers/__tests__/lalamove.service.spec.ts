@@ -463,7 +463,7 @@ describe('LalamoveService', () => {
 
         const createLalamoveWithRealDemo = () => {
             const realDemoMode = new DemoModeService({
-                get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : undefined),
+                get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : k === 'DEMO_MODE_ALLOW_PRODUCTION' ? 'true' : undefined),
             } as any);
             return new LalamoveService(mockConfigRepo, mockDeliveryRepo, mockOrderRepo, realDemoMode);
         };
