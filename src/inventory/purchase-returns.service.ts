@@ -63,7 +63,10 @@ import { InventoryService } from './inventory.service';
 import { StockHistory } from './stock-history.entity';
 import {
   PurchaseVatBasis,
+  calculatePurchaseAmountByVatBasis,
   getPurchaseVatBasis,
+  parseStoredPurchaseVatBasis,
+  pickPurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
 
 export const DEFAULT_PURCHASE_RETURN_WINDOW_DAYS = 30;
@@ -137,6 +140,8 @@ interface ValidatedReturnDraft {
   total_amount: number;
   policy: PurchaseReturnPolicyEvaluation;
   items: ResolvedReturnItemData[];
+  /** Cơ sở VAT dùng để định giá phiếu trả NCC (null với trả NPL gia công) */
+  vat_basis?: PurchaseVatBasis | null;
 }
 
 @Injectable()
@@ -586,6 +591,7 @@ export class PurchaseReturnsService {
             : null),
         goods_receipt_item_id: receiptItem.id,
         source_vat_rate: snapshot?.vat_rate ?? null,
+        source_vat_basis: parseStoredPurchaseVatBasis(receipt.vat_basis),
         child_po_id: parentPo.id,
         child_po_code: parentPo.po_code,
         po_item_id: receiptItem.po_item_id || null,
@@ -763,6 +769,9 @@ export class PurchaseReturnsService {
       warehouse_code?: string | null;
       settlement_method?: PurchaseReturnSettlementMethod;
       items: PurchaseReturnItemInput[];
+      stored_vat_basis?: string | null;
+      stored_goods_amount?: number | null;
+      enforce_source_basis?: boolean;
     },
     excludeReturnId: number | null,
     manager: EntityManager,
@@ -797,6 +806,9 @@ export class PurchaseReturnsService {
       warehouse_code?: string | null;
       settlement_method?: PurchaseReturnSettlementMethod;
       items: PurchaseReturnItemInput[];
+      stored_vat_basis?: string | null;
+      stored_goods_amount?: number | null;
+      enforce_source_basis?: boolean;
     },
     excludeReturnId: number | null,
     manager: EntityManager,
@@ -888,6 +900,8 @@ export class PurchaseReturnsService {
     const requestedByReceiptItem = new Map<number, number>();
     const requestedByPoItem = new Map<number, number>();
     const resolvedItems: ResolvedReturnItemData[] = [];
+    const sourceBases = new Set<PurchaseVatBasis>();
+    const childById = new Map((po.child_pos || []).map((child) => [child.id, child]));
     const referencedReceiptDates: Array<string | null> = [];
 
     for (const rawItem of input.items) {
@@ -899,6 +913,7 @@ export class PurchaseReturnsService {
       let productId: number | null = rawItem.product_id || null;
       let unitPrice = 0;
       let sourceVatRate: number | null = null;
+      let sourceVatBasis: PurchaseVatBasis | null = null;
       let defaultWarehouse = 'KHO_NPL';
 
       if (griId) {
@@ -929,6 +944,7 @@ export class PurchaseReturnsService {
         productId = griMeta.product_id;
         unitPrice = griMeta.unit_price;
         sourceVatRate = griMeta.source_vat_rate;
+        sourceVatBasis = griMeta.source_vat_basis;
         defaultWarehouse = griMeta.default_warehouse_code;
         referencedReceiptDates.push(griMeta.receive_date);
 
@@ -952,6 +968,14 @@ export class PurchaseReturnsService {
         materialId = poItemMeta.material_id;
         productId = poItemMeta.product_id;
         const sources = returnable.receipt_items.filter(row => row.po_item_id === poItemId && row.returnable_quantity > EPSILON);
+        const receiptBases = new Set(sources.map((row) => pickPurchaseVatBasis(
+          [row.source_vat_basis, childById.get(row.child_po_id)?.vat_basis, po.vat_basis],
+          'POST_VAT',
+        )));
+        if (receiptBases.size > 1) {
+          throw new BadRequestException('Các lô nhập có cơ sở VAT khác nhau. Hãy chọn dòng phiếu nhập cụ thể và tách phiếu trả theo cơ sở VAT.');
+        }
+        sourceVatBasis = sources.find((row) => row.source_vat_basis)?.source_vat_basis;
         const source = sources.length === 1 ? sources[0] : undefined;
         if (sources.length > 1 && sources[0].source_vat_rate != null &&
             sources.every(row => row.unit_price === sources[0].unit_price && row.source_vat_rate === sources[0].source_vat_rate)) {
@@ -987,6 +1011,11 @@ export class PurchaseReturnsService {
       const lineWarehouse = rawItem.warehouse_code
         ? this.validateWarehouseCode(rawItem.warehouse_code)
         : headerWarehouse || defaultWarehouse;
+
+      const sourceBasis = parseStoredPurchaseVatBasis(sourceVatBasis)
+        ?? parseStoredPurchaseVatBasis(childById.get(childPoId)?.vat_basis)
+        ?? parseStoredPurchaseVatBasis(po.vat_basis);
+      if (sourceBasis) sourceBases.add(sourceBasis);
 
       const subtotal = round2(qty * unitPrice);
       resolvedItems.push({
@@ -1024,7 +1053,20 @@ export class PurchaseReturnsService {
       }
     }
 
-    const vatBasis = await this.getPurchaseVatBasis();
+    const enforceSourceBasis = excludeReturnId == null || input.enforce_source_basis;
+    if (enforceSourceBasis && sourceBases.size > 1) {
+      throw new BadRequestException('Các dòng hàng có cơ sở VAT khác nhau. Hãy tách phiếu trả theo cơ sở VAT.');
+    }
+    const storedBasis = parseStoredPurchaseVatBasis(input.stored_vat_basis);
+    if (input.enforce_source_basis && storedBasis && sourceBases.size > 0 && !sourceBases.has(storedBasis)) {
+      throw new BadRequestException('Cơ sở VAT của dòng nguồn khác phiếu trả. Hãy tạo phiếu trả riêng cho các dòng này.');
+    }
+    const vatBasis = storedBasis
+      ?? (input.stored_goods_amount == null
+        ? null
+        : this.inferReturnVatBasis(resolvedItems, po.id, input.stored_goods_amount))
+      ?? sourceBases.values().next().value
+      ?? (excludeReturnId == null ? await this.getPurchaseVatBasis() : 'POST_VAT');
     const valuation = this.computeGoodsValuationWithVat(resolvedItems, po.id, vatBasis);
     const totalGoodsAmount = valuation.total_goods_amount;
     const windowDays = await this.getReturnWindowDays();
@@ -1055,6 +1097,7 @@ export class PurchaseReturnsService {
       total_amount: totalGoodsAmount,
       policy,
       items: resolvedItems,
+      vat_basis: vatBasis,
     };
   }
 
@@ -1066,6 +1109,9 @@ export class PurchaseReturnsService {
       warehouse_code?: string | null;
       settlement_method?: PurchaseReturnSettlementMethod;
       items: PurchaseReturnItemInput[];
+      stored_vat_basis?: string | null;
+      stored_goods_amount?: number | null;
+      enforce_source_basis?: boolean;
     },
     excludeReturnId: number | null,
     manager: EntityManager,
@@ -1620,6 +1666,7 @@ export class PurchaseReturnsService {
         total_goods_amount: resolved.total_goods_amount,
         shipping_fee_refund: 0,
         total_amount: resolved.total_amount,
+        vat_basis: resolved.vat_basis ?? null,
         refund_amount: 0,
         debt_reduced_amount: 0,
         supplier_vat_adjust_code: dto.supplier_vat_adjust_code || null,
@@ -1734,6 +1781,9 @@ export class PurchaseReturnsService {
           warehouse_code: nextWarehouse,
           settlement_method: ret.settlement_method,
           items: itemsToValidate,
+          stored_vat_basis: ret.vat_basis,
+          stored_goods_amount: ret.total_goods_amount,
+          enforce_source_basis: true,
         },
         ret.id,
         manager,
@@ -1743,6 +1793,7 @@ export class PurchaseReturnsService {
       ret.settlement_method = resolved.settlement_method;
       ret.total_goods_amount = resolved.total_goods_amount;
       ret.total_amount = resolved.total_amount;
+      if (!ret.vat_basis && resolved.vat_basis) ret.vat_basis = resolved.vat_basis;
       ret.is_overdue = resolved.policy.is_overdue;
       ret.return_window_days = resolved.policy.window_days;
       ret.overdue_warning = resolved.policy.warning_message;
@@ -1849,6 +1900,8 @@ export class PurchaseReturnsService {
           supplier_id: ret.supplier_id,
           warehouse_code: ret.warehouse_code,
           settlement_method: ret.settlement_method,
+          stored_vat_basis: ret.vat_basis,
+          stored_goods_amount: ret.total_goods_amount,
           items: items.map((i) => ({
             child_po_id: i.child_po_id,
             po_item_id: i.po_item_id,
@@ -1874,6 +1927,7 @@ export class PurchaseReturnsService {
         );
       }
 
+      ret.vat_basis = resolved.vat_basis ?? ret.vat_basis;
       ret.status = 'PENDING_STOCK';
       ret.is_overdue = resolved.policy.is_overdue;
       ret.return_window_days = resolved.policy.window_days;
@@ -2014,6 +2068,8 @@ export class PurchaseReturnsService {
           supplier_id: ret.supplier_id,
           warehouse_code: headerOverrideWh,
           settlement_method: ret.settlement_method,
+          stored_vat_basis: ret.vat_basis,
+          stored_goods_amount: ret.total_goods_amount,
           items: items.map((i) => ({
             child_po_id: i.child_po_id,
             po_item_id: i.po_item_id,
@@ -2246,6 +2302,7 @@ export class PurchaseReturnsService {
       }
 
       ret.warehouse_code = headerOverrideWh;
+      ret.vat_basis = resolved.vat_basis ?? ret.vat_basis;
       ret.total_goods_amount = resolved.total_goods_amount;
       ret.total_amount = round2(
         resolved.total_goods_amount + Number(ret.shipping_fee_refund || 0),
@@ -2425,6 +2482,38 @@ export class PurchaseReturnsService {
     return result;
   }
 
+  private inferReturnVatBasis(
+    items: Parameters<PurchaseReturnsService['computeGoodsValuationWithVat']>[0],
+    poId: number,
+    storedGoodsAmount: number,
+  ): PurchaseVatBasis | null {
+    const preVat = this.computeGoodsValuationWithVat(items, poId, 'PRE_VAT').total_goods_amount;
+    const postVat = this.computeGoodsValuationWithVat(items, poId, 'POST_VAT').total_goods_amount;
+    if (preVat === postVat) return null;
+    if (Number(storedGoodsAmount) === preVat) return 'PRE_VAT';
+    if (Number(storedGoodsAmount) === postVat) return 'POST_VAT';
+    return null;
+  }
+
+  private getSettledReturnAmountsByPo(ret: PurchaseReturn): Map<number, number> {
+    const basis = this.inferReturnVatBasis(ret.items || [], ret.po_id, ret.total_goods_amount)
+      ?? pickPurchaseVatBasis([ret.vat_basis], 'POST_VAT');
+    const valuation = this.computeGoodsValuationWithVat(ret.items || [], ret.po_id, basis);
+    const weights = Array.from(valuation.by_po, ([key, value]) => ({ key, weight: value.pre_vat }))
+      .sort((a, b) => a.key - b.key);
+    if (weights.length === 0) weights.push({ key: ret.po_id, weight: 0 });
+    const shipping = Number(ret.shipping_fee_refund || 0);
+    const goods = this.distributeAmountProportionally(
+      ret.total_amount == null ? Number(ret.total_goods_amount ?? valuation.total_goods_amount) : Number(ret.total_amount) - shipping,
+      weights.map(({ key, weight }) => ({ key, weight: valuation.by_po.get(key)?.total_with_vat ?? weight })),
+    );
+    const shippingByPo = this.distributeAmountProportionally(shipping, weights);
+    return new Map(weights.map(({ key }) => [
+      key,
+      round2((goods.get(key) || 0) + (shippingByPo.get(key) || 0)),
+    ]));
+  }
+
   private async loadPoTransactions(
     poIds: number[],
     poCodes: string[],
@@ -2573,6 +2662,7 @@ export class PurchaseReturnsService {
         total_unpaid_offset_amount: 0,
         eligible_methods: ['NPL_RETURN_ONLY'] as PurchaseReturnSettlementMethod[],
         po_breakdown: [] as any[],
+        vat_basis: null,
         npl_cost_allocations: nplCostAllocations.filter((a) => a.amount > EPSILON),
       };
     }
@@ -2612,12 +2702,14 @@ export class PurchaseReturnsService {
       }
     }
 
-    const vatBasis = await this.getPurchaseVatBasis();
+    const vatBasis = parseStoredPurchaseVatBasis(ret.vat_basis)
+      ?? this.inferReturnVatBasis(items, po.id, ret.total_goods_amount)
+      ?? pickPurchaseVatBasis(items.map((item) => poById.get(item.child_po_id || po.id)?.vat_basis), 'POST_VAT');
     const valuation = this.computeGoodsValuationWithVat(items, po.id, vatBasis);
     const totalGoodsAmount = valuation.total_goods_amount;
     const totalAmount = round2(totalGoodsAmount + round2(shippingFeeRefund));
 
-    const involvedPoIds = Array.from(valuation.by_po.keys());
+    const involvedPoIds = Array.from(valuation.by_po.keys()).sort((a, b) => a - b);
     const shippingWeights = involvedPoIds.map((pid) => ({
       key: pid,
       weight: valuation.by_po.get(pid)?.pre_vat || 0,
@@ -2724,22 +2816,7 @@ export class PurchaseReturnsService {
 
     for (const prev of priorReturns) {
       if (prev.id === ret.id) continue;
-      const prevVal = this.computeGoodsValuationWithVat(
-        prev.items || [],
-        prev.po_id,
-        vatBasis,
-      );
-      const prevShipping = Number(prev.shipping_fee_refund || 0);
-      const prevWeights = Array.from(prevVal.by_po.entries()).map(([pid, v]) => ({
-        key: pid,
-        weight: v.pre_vat,
-      }));
-      const prevShipMap = this.distributeAmountProportionally(
-        prevShipping,
-        prevWeights,
-      );
-      for (const [pid, v] of prevVal.by_po.entries()) {
-        const amt = round2(v.total_with_vat + (prevShipMap.get(pid) || 0));
+      for (const [pid, amt] of this.getSettledReturnAmountsByPo(prev)) {
         priorReturnedByPo.set(
           pid,
           round2((priorReturnedByPo.get(pid) || 0) + amt),
@@ -3011,6 +3088,7 @@ export class PurchaseReturnsService {
       );
 
       const method = dto?.settlement_method || ret.settlement_method;
+      ret.vat_basis = plan.vat_basis ?? ret.vat_basis;
       ret.total_goods_amount = plan.total_goods_amount;
       ret.total_amount = plan.total_amount;
 
@@ -3318,10 +3396,15 @@ export class PurchaseReturnsService {
     for (const r of directReturns) {
       returnMap.set(r.id, r);
     }
-    for (const ci of childReturnItems) {
-      if (ci.purchase_return && !returnMap.has(ci.purchase_return.id)) {
-        returnMap.set(ci.purchase_return.id, ci.purchase_return);
-      }
+    const missingReturnIds = [...new Set(childReturnItems
+      .map((line) => line.purchase_return?.id)
+      .filter((id) => id && !returnMap.has(id)))];
+    if (missingReturnIds.length > 0) {
+      const relatedReturns = await retRepo.find({
+        where: { id: In(missingReturnIds) },
+        relations: ['items'],
+      });
+      for (const ret of relatedReturns) returnMap.set(ret.id, ret);
     }
     const returns = Array.from(returnMap.values());
 
@@ -3356,8 +3439,13 @@ export class PurchaseReturnsService {
           );
         }, 0),
     );
-    const vatBasis = await this.getPurchaseVatBasis();
+    const receiptPoById = new Map([po, ...targetPos].map((target) => [target.id, target]));
     const receivedPayable = completedReceipts.reduce((sum, receipt) => {
+      if (receipt.payable_amount != null) return sum + Number(receipt.payable_amount);
+      const vatBasis = pickPurchaseVatBasis(
+        [receipt.vat_basis, receiptPoById.get(receipt.po_id)?.vat_basis],
+        'POST_VAT',
+      );
       let goodsPreVat = 0;
       let vatRate = 0;
       for (const item of receipt.items || []) {
@@ -3368,20 +3456,18 @@ export class PurchaseReturnsService {
           vatRate = Number(item.return_snapshot.vat_rate || 0);
         }
       }
-      const goodsTotal =
-        vatBasis === 'POST_VAT'
-          ? Math.round(goodsPreVat) + Math.round((Math.round(goodsPreVat) * vatRate) / 100)
-          : Math.round(goodsPreVat);
-      return sum + goodsTotal + Math.round(Number(receipt.shipping_fee || 0));
+      return sum + calculatePurchaseAmountByVatBasis({
+        preVatGoodsAmount: goodsPreVat,
+        vatRate,
+        shippingFee: receipt.shipping_fee,
+        vatBasis,
+      }).totalAmount;
     }, 0);
     const returnedPayable = returns
       .filter(ret => ret.return_type === 'VENDOR_RETURN' && ret.status === 'COMPLETED')
       .reduce((sum, ret) => {
-        const valuation = this.computeGoodsValuationWithVat(ret.items || [], ret.po_id, vatBasis);
-        const weights = Array.from(valuation.by_po, ([key, value]) => ({ key, weight: value.pre_vat }));
-        const shipping = this.distributeAmountProportionally(Number(ret.shipping_fee_refund || 0), weights);
-        return sum + targetPoIds.reduce((total, id) =>
-          total + (valuation.by_po.get(id)?.total_with_vat || 0) + (shipping.get(id) || 0), 0);
+        const amounts = this.getSettledReturnAmountsByPo(ret);
+        return sum + targetPoIds.reduce((total, id) => total + (amounts.get(id) || 0), 0);
       }, 0);
     const unreturnedGoodsQty = Math.max(
       0,
