@@ -2,6 +2,7 @@ import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDa
 import { Product } from '../../products/product.entity';
 import { ProductionFulfillmentOrder } from '../../planning/pfo.entity';
 import { WorkOrder } from '../work-order.entity';
+import type { ProductionBomLine } from '../../common/utils/production-bom';
 
 @Entity('production_orders')
 @Index('IDX_production_orders_pfo_id', ['pfo_id'])
@@ -84,4 +85,19 @@ export class ProductionOrder {
 
   @Column({ type: 'text', nullable: true })
   completion_note: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  bom_snapshot: ProductionBomLine[] | null;
+
+  @Column({ type: 'text', nullable: true })
+  cancellation_reason: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  cancelled_by: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  cancelled_by_id: number | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  cancelled_at: Date | null;
 }
