@@ -48,6 +48,15 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
     }
   });
 
+  it('grants DOC_STATUS_REVERT:update only to Quản trị by default', () => {
+    const groups = DEFAULT_GROUP_TEMPLATES.filter((group) =>
+      group.permissions.some((permission) =>
+        permission.module_code === 'DOC_STATUS_REVERT' && permission.can_update,
+      ),
+    );
+    expect(groups.map((group) => group.name)).toEqual(['Quản trị']);
+  });
+
   it('Kinh doanh has SALES + PROJECTS (minimum privilege for sales)', () => {
     const group = DEFAULT_GROUP_TEMPLATES.find((g) => g.name === 'Kinh doanh')!;
     const sales = group.permissions.find((p) => p.module_code === 'SALES');

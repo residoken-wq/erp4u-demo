@@ -445,7 +445,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '5. Chuyển PO về nháp để chỉnh sửa',
-                description: 'Với quyền PURCHASE:delete, mở chi tiết PO ở trạng thái “Đã gửi”, “Đã xác nhận” hoặc “Đã đặt hàng”. Chọn “Chuyển về nháp”, nhập lý do bắt buộc và chọn “Xác nhận”. Kiểm tra PO đã chuyển sang “Nháp” trước khi chỉnh sửa.',
+                description: 'Với quyền “Lùi trạng thái chứng từ”, mở chi tiết PO ở trạng thái “Đã gửi”, “Đã xác nhận” hoặc “Đã đặt hàng”. Chọn “Chuyển về nháp”, nhập lý do bắt buộc và chọn “Xác nhận”. Kiểm tra PO đã chuyển sang “Nháp” trước khi chỉnh sửa.',
                 warning: 'Nếu nút không hiện, kiểm tra quyền, trạng thái và khoản đã thanh toán. Nếu hệ thống từ chối dù nút hiện, kiểm tra phiếu nhập kho nháp hoặc đã xác nhận và phiếu xuất kho liên kết. Các phiếu này hoặc khoản thanh toán đã ghi nhận sẽ chặn thao tác.',
             },
         ],

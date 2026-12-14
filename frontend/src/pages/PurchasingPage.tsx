@@ -34,6 +34,7 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
+    const { canUpdate: canRevertStatus } = usePermission('DOC_STATUS_REVERT');
     const { canView: canViewFinance } = usePermission('FINANCE');
     const { canCreate: canCreateInventory, canView: canViewInventory } = usePermission('INVENTORY');
     // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
@@ -172,6 +173,7 @@ const PurchasingPage: React.FC = () => {
 
     const submitReasonAction = async () => {
         if (!currentPO?.id || !reasonAction) return;
+        if (reasonAction === 'revert-to-draft' && !canRevertStatus) return;
         const reason = reasonText.trim();
         if (!reason) {
             message.warning('Vui lòng nhập lý do');
@@ -1296,7 +1298,7 @@ const PurchasingPage: React.FC = () => {
                     canUpdate && currentPO?.type !== 'POOLED' && currentPO?.status === 'PARTIAL_DELIVERED' && (
                         <Button key="close-short" onClick={() => { setReasonText(''); setReasonAction('close-short'); }}>Đóng PO giao thiếu</Button>
                     ),
-                    canDelete && ['SENT', 'CONFIRMED', 'ORDERED'].includes(currentPO?.status) && Number(currentPO?.paid_amount || 0) === 0 && (
+                    canRevertStatus && ['SENT', 'CONFIRMED', 'ORDERED'].includes(currentPO?.status) && Number(currentPO?.paid_amount || 0) === 0 && (
                         <Button key="revert-draft" icon={<RollbackOutlined />} onClick={() => { setReasonText(''); setReasonAction('revert-to-draft'); }}>Chuyển về nháp</Button>
                     ),
                     canUpdate && currentPO?.status !== 'CANCELLED' && (

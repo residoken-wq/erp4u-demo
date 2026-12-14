@@ -364,7 +364,7 @@ export const SALES_ARTICLES: HelpTopic[] = [
             },
             {
                 title: "4. Chuyển đơn đã đặt cọc về chờ xử lý",
-                description: "Với quyền SALES:delete, mở “Xem/Sửa” trên đơn đang “Đã đặt cọc” (DEPOSITED) và chọn “Chuyển về chờ xử lý”. Nhập lý do bắt buộc, ví dụ “Công ty Test 01 yêu cầu xem lại quy cách trước khi xử lý tiếp”, rồi chọn “Xác nhận”. Kiểm tra đơn đã về “Chờ xử lý” (SO_PENDING) và đối chiếu khoản thu trong “3. Thanh toán”. Các khoản thu đã ghi nhận được giữ nguyên.",
+                description: "Với quyền “Lùi trạng thái chứng từ”, mở “Xem/Sửa” trên đơn đang “Đã đặt cọc” (DEPOSITED) và chọn “Chuyển về chờ xử lý”. Nhập lý do bắt buộc, ví dụ “Công ty Test 01 yêu cầu xem lại quy cách trước khi xử lý tiếp”, rồi chọn “Xác nhận”. Kiểm tra đơn đã về “Chờ xử lý” (SO_PENDING) và đối chiếu khoản thu trong “3. Thanh toán”. Các khoản thu đã ghi nhận được giữ nguyên.",
                 warning: "Nếu nút không hiện, kiểm tra quyền nhóm và trạng thái hiện tại của đơn. Nếu nút “Xác nhận” trong hộp thoại bị khóa, nhập lý do. Nếu trạng thái đã đổi trong lúc đang mở chi tiết, tải lại đơn để kiểm tra.",
             },
         ],

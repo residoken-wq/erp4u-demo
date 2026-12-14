@@ -85,9 +85,8 @@ export class PurchasingController {
     return this.s.closeShortPO(id, reason, req.user);
   }
 
-  // Reverting a status is a manager action: gated by the module's delete permission.
-  @Perm('PURCHASE', 'delete')
-  @RequirePermission('PURCHASE', 'can_delete')
+  @Perm('DOC_STATUS_REVERT', 'update')
+  @RequirePermission('DOC_STATUS_REVERT', 'can_update')
   @Post(':id/revert-to-draft')
   @HttpCode(200)
   revertToDraft(@Param('id', ParseIntPipe) id: number, @Body('reason') reason: string, @Req() req: any) {

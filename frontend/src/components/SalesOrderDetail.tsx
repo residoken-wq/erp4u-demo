@@ -79,6 +79,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const isMarketingEnabled = !entitlementsLoading && isEnabled(PackageKey.MARKETING);
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
+    const { canUpdate: canRevertStatus } = usePermission('DOC_STATUS_REVERT');
     const canCreateProject = usePermission('PROJECTS', 'create');
     const canUpdateSales = usePermission('SALES', 'update');
     const canUpdateFinance = usePermission('FINANCE', 'update');
@@ -1190,7 +1191,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const [revertSubmitting, setRevertSubmitting] = useState(false);
 
     const submitRevertDeposit = async () => {
-        if (!initialData?.id || !canDeleteSales) return;
+        if (!initialData?.id || !canRevertStatus) return;
         const reason = revertReason.trim();
         if (!reason) {
             message.warning('Vui lòng nhập lý do');
@@ -1549,7 +1550,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                     initialData?.is_production_sample_approved && (
                                     <Button onClick={() => handleOrderTransition('start-production')}>Bắt đầu sản xuất</Button>
                                 )}
-                                {canDeleteSales && initialData?.status === 'DEPOSITED' && (
+                                {canRevertStatus && initialData?.status === 'DEPOSITED' && (
                                     <Button onClick={() => confirmUnsavedChanges(async () => { setRevertReason(''); setRevertDepositOpen(true); })}>Chuyển về chờ xử lý</Button>
                                 )}
                                 <Modal

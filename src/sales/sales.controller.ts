@@ -426,9 +426,8 @@ export class SalesController {
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     startOrderProduction(@Param('id', ParseIntPipe) id: number) { return this.s.startOrderProduction(id); }
 
-    // Reverting a status is a manager action: gated by the module's delete permission.
-    @Perm('SALES', 'delete')
-    @RequirePermission('SALES', 'can_delete')
+    @Perm('DOC_STATUS_REVERT', 'update')
+    @RequirePermission('DOC_STATUS_REVERT', 'can_update')
     @Post(':id/revert-deposit')
     @HttpCode(200)
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })

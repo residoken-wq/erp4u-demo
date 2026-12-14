@@ -23,6 +23,7 @@ ERP4U định nghĩa 7 nhóm người dùng chuẩn cho tenant mới theo nguyê
 | **PROJECTS** | Dự án | V,C,U,D,$ | **V,C,U,D** | - | - | - | - | - |
 | **INVENTORY** | Kho & Tồn kho | V,C,U,D,$ | - | **V,C,U,D** | - | **V** | - | - |
 | **PURCHASE** | Mua hàng (PO) | V,C,U,D,$ | - | - | **V,C,U,D** | - | **V,$** | - |
+| **DOC_STATUS_REVERT** | Lùi trạng thái chứng từ (đơn bán, đơn mua) | V,C,U,D,$ | - | - | - | - | - | - |
 | **PRODUCT** | Quản lý Sản phẩm | V,C,U,D,$ | - | - | **V** | **V** | - | - |
 | **PRODUCTION** | Sản xuất (MRP) | V,C,U,D,$ | - | - | - | **V,C,U,D** | - | - |
 | **FINANCE** | Tài chính (Thu/Chi) | V,C,U,D,$ | - | - | - | - | **V,C,U,D,$** | - |
@@ -37,6 +38,7 @@ ERP4U định nghĩa 7 nhóm người dùng chuẩn cho tenant mới theo nguyê
 
 > [!NOTE]
 > - Chỉ duy nhất nhóm **Quản trị** được phân quyền module `USERS` và `SYSTEM`.
+> - Chỉ nhóm mẫu **Quản trị** được cấp `DOC_STATUS_REVERT:update` theo mặc định. Quyền này cần cho thao tác chuyển đơn bán đã đặt cọc về chờ xử lý và chuyển đơn mua về nháp.
 > - Nhóm **Kinh doanh** có toàn quyền trên `SALES` và `PROJECTS`.
 > - Nhóm **Kho** quản lý tồn kho `INVENTORY`.
 > - Nhóm **Mua hàng** có quyền tạo PO (`PURCHASE`) và xem danh mục sản phẩm (`PRODUCT:view`).
