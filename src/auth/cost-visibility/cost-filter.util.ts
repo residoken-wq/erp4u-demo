@@ -6,6 +6,7 @@ export interface StripCostOptions {
   costKeys?: readonly string[] | string[];
   purchaseKeys?: readonly string[] | string[];
   productCostDetector?: (item: any) => boolean;
+  redactCostFields?: (record: Record<string, any>) => void;
 }
 
 /**
@@ -79,6 +80,7 @@ export function stripCostFields<T>(
 
   // 1. Strip general cost keys if cannot view cost
   if (!canViewCost) {
+    options.redactCostFields?.(data as Record<string, any>);
     const isProduct = 'sku' in (data as any) || 'base_price' in (data as any);
     for (const key of costKeys) {
       if (key in (data as any)) {

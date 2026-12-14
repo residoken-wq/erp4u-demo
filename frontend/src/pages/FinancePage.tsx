@@ -570,7 +570,11 @@ const FinancePage: React.FC = () => {
         },
         {
             title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, width: 130,
-            render: (v: any, r: any) => <b style={{ color: r.type === 'INCOME' ? '#389e0d' : '#cf1322', fontSize: 14 }}>{r.type === 'INCOME' ? '+' : '-'}{Number(v).toLocaleString()} đ</b>
+            render: (v: any, r: any) => v == null ? '—' : (
+                <b style={{ color: r.type === 'INCOME' ? '#389e0d' : '#cf1322', fontSize: 14 }}>
+                    {r.type === 'INCOME' ? '+' : '-'}{Number(v).toLocaleString()} đ
+                </b>
+            ),
         },
         {
             title: 'Hạch Toán', align: 'center' as const, width: 95,
@@ -597,17 +601,21 @@ const FinancePage: React.FC = () => {
                         </Tooltip>
                     )}
                     {/* Nút In phiếu thu / chi */}
-                    <Tooltip title="In phiếu chứng từ A5">
-                        <Button 
-                            size="small" 
-                            icon={<PrinterOutlined style={{ color: '#eb6100' }} />} 
-                            onClick={() => handlePrintVoucher(r)} 
-                        />
-                    </Tooltip>
+                    {r.amount != null && (
+                        <Tooltip title="In phiếu chứng từ A5">
+                            <Button
+                                size="small"
+                                icon={<PrinterOutlined style={{ color: '#eb6100' }} />}
+                                onClick={() => handlePrintVoucher(r)}
+                            />
+                        </Tooltip>
+                    )}
                     {canUpdate && <Button size="small" icon={<EditOutlined style={{ color: '#fa8c16' }} />} onClick={() => handleEditTransaction(r)} />}
                     {canDelete && (
                         <Popconfirm
-                            title={`Xóa phiếu ${paymentVoucherNumber(r.id, type)} với số tiền ${Number(r.amount).toLocaleString('vi-VN')} ₫?`}
+                            title={r.amount == null
+                                ? `Xóa phiếu ${paymentVoucherNumber(r.id, type)}?`
+                                : `Xóa phiếu ${paymentVoucherNumber(r.id, type)} với số tiền ${Number(r.amount).toLocaleString('vi-VN')} ₫?`}
                             disabled={pending.has(r.id)}
                             onConfirm={() => handleDelete('transactions', r.id)}
                         >
@@ -629,7 +637,7 @@ const FinancePage: React.FC = () => {
         { title: 'Số Hóa Đơn', dataIndex: 'accounting_invoice_code', render: (t: any) => t ? <b>{t}</b> : '-' },
         { title: 'Diễn giải', dataIndex: 'description' },
         { title: 'Ghi chú', dataIndex: 'accounting_note' },
-        { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, render: (v: any) => <b>{Number(v).toLocaleString()}</b> },
+        { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, render: (v: any) => v == null ? '—' : <b>{Number(v).toLocaleString()}</b> },
     ];
 
     const soStatusMap: any = {

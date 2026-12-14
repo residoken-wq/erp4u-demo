@@ -10,6 +10,7 @@ import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService } from '../sales/sales-return.service';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
 import { HandleSalesReturnVatDto, SettleSalesReturnDto } from '../sales/dto/sales-return.dto';
+import { isStocktakeReferenceType } from './cash-account.utils';
 
 /** Bỏ các trường chỉ hệ thống được ghi (vd mã vận đơn COD do webhook ghi) khỏi body người dùng. */
 function stripSystemOnlyTransactionFields(body: any) {
@@ -24,6 +25,17 @@ function stripSystemOnlyTransactionFields(body: any) {
 @CostVisible({
   modules: ['FINANCE'],
   keys: [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'],
+  redactCostFields: (record) => {
+    if (!isStocktakeReferenceType(record.reference_type)) return;
+    delete record.amount;
+    if (Array.isArray(record.allocations)) {
+      for (const allocation of record.allocations) {
+        if (!allocation || typeof allocation !== 'object') continue;
+        delete allocation.unit_cost;
+        delete allocation.value;
+      }
+    }
+  },
 })
 export class FinanceController {
   constructor(

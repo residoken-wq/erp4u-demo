@@ -581,7 +581,7 @@ export const FINANCE_ARTICLES: HelpTopic[] = [
             'frontend/src/components/finance/CashLedgerTab.tsx:362',
             'frontend/src/components/finance/CashLedgerTab.tsx:446',
             'src/finance/cash-accounts.controller.ts:62',
-            'src/finance/cash-account.utils.ts:158',
+            'src/finance/cash-account.utils.ts:160',
             'src/database/migrations/1795318400000-CashAccountsAndTransactionAccountFk.ts:48',
         ],
         related: ['FIN-022', 'FIN-021', 'FAQ-050'],
