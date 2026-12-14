@@ -15,6 +15,7 @@ import { InventoryStock } from './inventory-stock.entity';
 import { StockHistory } from './stock-history.entity';
 import { InventoryVoucher } from './entities/inventory-voucher.entity';
 import { InventoryVoucherItem } from './entities/inventory-voucher-item.entity';
+import { lockWarehousesShared } from './inventory-lock.helper';
 import { CatalogActor, findCatalogReferences, logCatalogAction } from '../common/utils/catalog-delete.util';
 
 export interface CreateWarehouseDto {
@@ -123,7 +124,10 @@ export class WarehousesService {
       throw new BadRequestException('Chưa chọn kho');
     }
     const normalized = code.trim();
-    const wh = await this.findByCode(normalized, manager, Boolean(manager));
+    if (manager) {
+      await lockWarehousesShared([normalized], manager);
+    }
+    const wh = await this.findByCode(normalized, manager);
     if (!wh) {
       throw new BadRequestException(`Kho "${normalized}" không tồn tại trong danh mục`);
     }

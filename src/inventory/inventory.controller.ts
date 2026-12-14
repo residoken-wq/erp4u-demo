@@ -1,5 +1,6 @@
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
 import { Controller, Post, Get, Body, Param, ParseIntPipe, Put, Delete, Query, UsePipes, ValidationPipe, UseGuards, Req, BadRequestException, Optional, Inject, forwardRef } from '@nestjs/common';
+import { InventoryAdjustmentRequestsService } from './inventory-adjustment-requests.service';
 import { InventoryService } from './inventory.service';
 import { WarehousesService } from './warehouses.service';
 import { CreateInventoryDto } from './create-inventory.dto';
@@ -37,6 +38,7 @@ export class InventoryController {
     @Inject(forwardRef(() => SalesReturnService))
     private readonly salesReturnService?: SalesReturnService,
     @Optional() private readonly warehousesService?: WarehousesService,
+    @Optional() private readonly adjustmentRequests?: InventoryAdjustmentRequestsService,
   ) { }
 
   @Perm('INVENTORY', 'view')
@@ -75,6 +77,25 @@ export class InventoryController {
       const wh = await this.warehousesService.assertActiveWarehouse(dto.warehouse);
       this.warehousesService.assertWarehouseAllowsItemType(wh, dto.itemType);
     }
+    const actorName = req.user?.full_name || req.user?.username || 'System';
+    const clientRequestId = extractClientRequestId(dto, req);
+    if (this.adjustmentRequests) {
+      return this.adjustmentRequests.adjust(
+        {
+          type: dto.type,
+          itemType: dto.itemType,
+          itemId: dto.itemId,
+          quantity: qty,
+          warehouse: dto.warehouse,
+          ref: dto.ref,
+          note: dto.note,
+          reason: dto.reason,
+        },
+        { id: req.user?.id ?? null, name: actorName },
+        { clientRequestId, rejectCombo: true },
+      );
+    }
+
     return this.inventoryService.adjustStock(
       dto.type,
       dto.itemType,
@@ -83,10 +104,52 @@ export class InventoryController {
       dto.ref,
       dto.note,
       dto.warehouse,
-      req.user?.full_name || req.user?.username || 'System',
+      actorName,
       undefined,
-      extractClientRequestId(dto, req),
+      clientRequestId,
       { rejectCombo: true },
+    );
+  }
+
+  // --- PHIẾU ĐIỀU CHỈNH TỒN CHỜ DUYỆT ---
+  @Perm('INVENTORY', 'view')
+  @Get('adjustment-requests')
+  @RequirePermission('INVENTORY', 'can_view')
+  async listAdjustmentRequests(@Query('status') status?: string) {
+    if (!this.adjustmentRequests) return [];
+    return this.adjustmentRequests.list(status);
+  }
+
+  @Perm('INVENTORY', 'view')
+  @Get('adjustment-requests/settings')
+  @RequirePermission('INVENTORY', 'can_view')
+  async adjustmentApprovalSettings() {
+    return { require_approval: this.adjustmentRequests ? await this.adjustmentRequests.isApprovalRequired() : false };
+  }
+
+  // Duyệt/từ chối dùng quyền riêng INVENTORY_ADJ_APPROVE, không theo cài đặt bật/tắt duyệt
+  @Perm('INVENTORY_ADJ_APPROVE', 'update')
+  @Post('adjustment-requests/:id/approve')
+  @RequirePermission('INVENTORY_ADJ_APPROVE', 'can_update')
+  async approveAdjustmentRequest(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    if (!this.adjustmentRequests) throw new BadRequestException('Chức năng duyệt điều chỉnh tồn chưa sẵn sàng');
+    return this.adjustmentRequests.approve(
+      id,
+      { id: req.user?.id ?? null, name: req.user?.full_name || req.user?.username || 'System' },
+      body?.note,
+    );
+  }
+
+  // Duyệt/từ chối dùng quyền riêng INVENTORY_ADJ_APPROVE, không theo cài đặt bật/tắt duyệt
+  @Perm('INVENTORY_ADJ_APPROVE', 'update')
+  @Post('adjustment-requests/:id/reject')
+  @RequirePermission('INVENTORY_ADJ_APPROVE', 'can_update')
+  async rejectAdjustmentRequest(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    if (!this.adjustmentRequests) throw new BadRequestException('Chức năng duyệt điều chỉnh tồn chưa sẵn sàng');
+    return this.adjustmentRequests.reject(
+      id,
+      { id: req.user?.id ?? null, name: req.user?.full_name || req.user?.username || 'System' },
+      body?.reason,
     );
   }
 
@@ -353,4 +416,4 @@ export class InventoryController {
       req.user,
     );
   }
-}
+}

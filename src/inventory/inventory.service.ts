@@ -44,7 +44,7 @@ import {
   lockMastersInOrder as lockMastersInOrderHelper,
   lockRowsByIdInOrder,
   lockStocksInOrder,
-  lockWarehousesInOrder,
+  lockWarehousesShared,
   MasterLockTarget,
   sortUniqueNumericIds,
   StockLockTarget,
@@ -74,6 +74,9 @@ import { SystemService } from '../system/system.service';
 import {
   calculatePurchaseAmountByVatBasis,
   getPurchaseVatBasis,
+  pickPurchaseVatBasis,
+  PurchaseVatBasis,
+  resolvePurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
 import {
   getNegativeStockOverride,
@@ -89,6 +92,9 @@ import {
   computeGoodStockBefore,
   EvaluatedItemCostResult,
   evaluateVersionForItem,
+  getCostFormulaUnitPrice,
+  getCostFormulaVatMode,
+  getReceiptUnitPrice,
   recordCostOnStockHistory,
 } from './cost-formula/cost-formula-apply.helper';
 
@@ -344,8 +350,10 @@ export class InventoryService {
   }
 
   async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {
+    warehouseCode = warehouseCode.trim();
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     if (manager) {
+      await lockWarehousesShared([warehouseCode], manager);
       if (itemType === 'PRODUCT') {
         await manager.getRepository(Product).findOne({
           where: { id: itemId },
@@ -1158,6 +1166,7 @@ export class InventoryService {
     const receiptRepo = manager ? manager.getRepository(GoodsReceipt) : this.receiptRepo;
     const receiptItemRepo = manager ? manager.getRepository(GoodsReceiptItem) : this.receiptItemRepo;
     let itemsToSave = data.items;
+    let vatBasis: PurchaseVatBasis | null = null;
     if (data.po_id) {
       const po = await poRepo.findOne({
         where: { id: data.po_id },
@@ -1182,6 +1191,7 @@ export class InventoryService {
           })
         : [];
       itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items);
+      vatBasis = await resolvePurchaseVatBasis([po.vat_basis], this.systemService);
     }
 
     if (data.items && data.items.length > 0) {
@@ -1199,6 +1209,7 @@ export class InventoryService {
       po_id: data.po_id ?? null,
       pfo_id: headerPfoId,
       production_order_id: headerOrderId,
+      vat_basis: vatBasis ?? await getPurchaseVatBasis(this.systemService),
       status: GoodsReceiptStatus.DRAFT,
       note: data.note
     });
@@ -1464,6 +1475,9 @@ export class InventoryService {
     // 1. Loop items and import to stock
     let totalValue = 0;
     const formulaAtTime = new Date();
+    const costFormulaVatMode = this.costFormulasService
+      ? await getCostFormulaVatMode(this.systemService)
+      : 'EXCLUDE';
     const poItemByReceiptItem = new Map<GoodsReceiptItem, PurchaseOrderItem | null>();
 
     for (const item of sortedItems) {
@@ -1528,7 +1542,7 @@ export class InventoryService {
                   preferredSupplierPrice = 0;
                 }
               }
-              const unitPrice = poItem
+              const preVatUnitPrice = poItem
                 ? Number(poItem.unit_price || 0)
                 : Number(item.return_snapshot?.unit_price || 0);
               const receiptQty = Number(item.quantity || 0);
@@ -1539,10 +1553,14 @@ export class InventoryService {
               const vatRate = Number(
                 receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
               );
+              const unitPrice = getCostFormulaUnitPrice(
+                version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
+              );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
               const unitCost =
-                unitPrice / conversionFactor +
+                historyUnitPrice / conversionFactor +
                 (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
 
               evaluatedCost = evaluateVersionForItem({
@@ -1562,6 +1580,8 @@ export class InventoryService {
                 },
                 rawStockBefore,
                 unitCost,
+                vatMode: costFormulaVatMode,
+                preVatUnitPrice,
               });
             }
           }
@@ -1627,7 +1647,7 @@ export class InventoryService {
                   // Fallback to 0 when product cost breakdown is unavailable
                 }
               }
-              const unitPrice = poItem
+              const preVatUnitPrice = poItem
                 ? Number(poItem.unit_price || 0)
                 : Number(item.return_snapshot?.unit_price || 0);
               const receiptQty = Number(item.quantity || 0);
@@ -1635,10 +1655,14 @@ export class InventoryService {
               const vatRate = Number(
                 receipt.purchase_order?.vat_rate ?? item.return_snapshot?.vat_rate ?? 0,
               );
+              const unitPrice = getCostFormulaUnitPrice(
+                version.ast_json, preVatUnitPrice, vatRate, costFormulaVatMode,
+              );
               const shippingFeeTotal = Number(receipt.shipping_fee || 0);
               const shippingFeeAllocated = allocatedShipping[idx] ?? 0;
+              const historyUnitPrice = getReceiptUnitPrice(preVatUnitPrice, vatRate, costFormulaVatMode);
               const unitCost =
-                unitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
+                historyUnitPrice + (receiptQty > 0 ? shippingFeeAllocated / receiptQty : 0);
 
               evaluatedCost = evaluateVersionForItem({
                 version,
@@ -1660,6 +1684,8 @@ export class InventoryService {
                 },
                 rawStockBefore,
                 unitCost,
+                vatMode: costFormulaVatMode,
+                preVatUnitPrice,
               });
             }
           }
@@ -1722,8 +1748,10 @@ export class InventoryService {
     }
 
     // 2. Update Supplier Debt
-    // Cộng thêm phí vận chuyển và VAT (nếu cấu hình POST_VAT) vào công nợ
-    const vatBasis = await getPurchaseVatBasis(this.systemService);
+    const vatBasis = pickPurchaseVatBasis(
+      [receipt.vat_basis, receipt.purchase_order?.vat_basis],
+      'POST_VAT',
+    );
     const vatRate = Number(receipt.purchase_order?.vat_rate || 0);
     const { totalAmount: totalDebt } = calculatePurchaseAmountByVatBasis({
       preVatGoodsAmount: totalValue,
@@ -1753,6 +1781,8 @@ export class InventoryService {
     }
 
     // 3. Update Receipt Status
+    receipt.vat_basis = vatBasis;
+    receipt.payable_amount = totalDebt;
     receipt.delivery_date = new Date().toISOString();
     receipt.status = GoodsReceiptStatus.COMPLETED;
     await receiptRepo.save(receipt);

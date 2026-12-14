@@ -1,3 +1,6 @@
+jest.mock('../../inventory/inventory-lock.helper', () =>
+  require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries(),
+);
 jest.mock('../../inventory/inventory.service', () => ({
   InventoryService: class {},
 }));

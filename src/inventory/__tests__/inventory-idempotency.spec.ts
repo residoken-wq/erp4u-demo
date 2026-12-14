@@ -1,3 +1,5 @@
+jest.mock('../inventory-lock.helper', () => require('./mock-warehouse-locks').mockWarehouseLockQueries());
+
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { InventoryService } from '../inventory.service';
 import { InventoryController } from '../inventory.controller';

@@ -25,6 +25,7 @@ function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
     getRepository: jest.fn((name: string) => {
       if (name === 'ActivityLog') return logRepo;
       if (name === 'CatalogTarget') return repo;
+      if (name === 'CustomerOpeningBalance') return { findOne: jest.fn().mockResolvedValue(null) };
       if (!countRepos[name]) countRepos[name] = { count: jest.fn().mockResolvedValue(counts[name] ?? 0) };
       return countRepos[name];
     }),

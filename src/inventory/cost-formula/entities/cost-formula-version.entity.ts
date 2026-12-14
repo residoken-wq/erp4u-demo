@@ -79,4 +79,7 @@ export class CostFormulaVersion {
 
   @CreateDateColumn({ type: 'timestamptz' })
   created_at: Date;
+
+  @Column({ type: 'integer', nullable: true })
+  supersedes_version_id: number | null;
 }

@@ -107,17 +107,35 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
     expect(updatedPostVat.vat_rate).toBe(10);
     expect(updatedPostVat.total_amount).toBe(1100000);
 
-    // Chuyển cấu hình sang PRE_VAT
+    // Với thuế suất cũ bằng 0, tổng tiền không phân biệt được hai cơ sở.
+    expect(updatedPostVat.vat_basis).toBe('POST_VAT');
+
     (service as any).systemService = {
-      getValue: jest.fn().mockResolvedValue('PRE_VAT'),
+      getValue: jest.fn().mockResolvedValue('POST_VAT'),
     };
-    mockPoRepo.findOne.mockResolvedValueOnce({ ...existingPo, items: [{ id: 101, quantity: 10, unit_price: 100000, subtotal: 1000000 }] });
+    mockPoRepo.findOne.mockResolvedValueOnce({
+      ...existingPo,
+      vat_basis: null,
+      vat_rate: 10,
+      total_amount: 1000000,
+      items: [{ id: 101, quantity: 10, unit_price: 100000, subtotal: 1000000 }],
+    });
 
     const updatedPreVat = await service.updatePO(10, {
       vat_rate: 10,
       items: [{ id: 101, quantity: 10, unit_price: 100000 }],
     });
     expect(updatedPreVat.total_amount).toBe(1000000);
+    expect(updatedPreVat.vat_basis).toBe('PRE_VAT');
+
+    // PO đã chốt POST_VAT không bị tính lại theo cài đặt mới
+    (service as any).systemService.getValue.mockResolvedValue('PRE_VAT');
+    mockPoRepo.findOne.mockResolvedValueOnce({ ...existingPo, vat_basis: 'POST_VAT', items: [{ id: 101, quantity: 10, unit_price: 100000, subtotal: 1000000 }] });
+    const updatedLocked = await service.updatePO(10, {
+      vat_rate: 10,
+      items: [{ id: 101, quantity: 10, unit_price: 100000 }],
+    });
+    expect(updatedLocked.total_amount).toBe(1100000);
   });
 
   it.skip('BUG: createPO/updatePO phải từ chối số lượng âm/0 hoặc thiếu đơn giá', async () => {

@@ -7,6 +7,7 @@ import { CustomersService } from '../customers.service';
 function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
   const logRepo = { create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) };
   const countRepos: Record<string, { count: jest.Mock }> = {};
+  const openingRepo = { findOne: jest.fn().mockResolvedValue(null) };
   const repo: any = {
     target: 'CatalogTarget',
     findOne: jest.fn().mockResolvedValue(row),
@@ -18,13 +19,14 @@ function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
     getRepository: jest.fn((name: string) => {
       if (name === 'ActivityLog') return logRepo;
       if (name === 'CatalogTarget') return repo;
+      if (name === 'CustomerOpeningBalance') return openingRepo;
       if (!countRepos[name]) countRepos[name] = { count: jest.fn().mockResolvedValue(counts[name] ?? 0) };
       return countRepos[name];
     }),
   };
   manager.transaction = jest.fn(async (cb: (m: any) => Promise<any>) => cb(manager));
   repo.manager = manager;
-  return { repo, manager, logRepo, countRepos };
+  return { repo, manager, logRepo, countRepos, openingRepo };
 }
 
 const actor = { id: 7, username: 'user.test01', full_name: 'Người dùng Test 01' };
@@ -79,6 +81,16 @@ describe('CustomersService remove / setActive (DEL-SOFT)', () => {
     expect(err.message).toBe(
       `Khách hàng KH-TEST-01 đã phát sinh ${label} nên không thể xoá. Hãy dùng "Ngừng sử dụng" để ẩn khỏi danh sách.`,
     );
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('chặn xoá (409) và nêu mã khoản khi khách đã có công nợ đầu kỳ', async () => {
+    const { service, repo, openingRepo } = build(customer);
+    openingRepo.findOne.mockResolvedValue({ id: 9, code: 'DK-TEST-0001' });
+
+    const error = await service.remove(customer.id).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(error).toHaveProperty('message', expect.stringContaining('DK-TEST-0001'));
     expect(repo.delete).not.toHaveBeenCalled();
   });
 

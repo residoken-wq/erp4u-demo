@@ -143,7 +143,7 @@ export interface CatalogRemoveOptions<T> {
   subject: (row: T) => string;
   references: (row: T) => CatalogReferenceCheck[];
   /** Kiểm tra thêm trước khi xoá (vd. kho hệ thống). */
-  guard?: (row: T) => void;
+  guard?: (row: T, manager: EntityManager) => void | Promise<void>;
   actor?: CatalogActor | null;
   reason?: string | null;
   snapshot?: (row: T) => Record<string, unknown>;
@@ -156,7 +156,7 @@ export async function removeCatalogRecord<T extends { id: number }>(opts: Catalo
     return await runCatalogTx(opts.repo, async (manager, repo, inTx) => {
       const row = await findCatalogRow<T>(repo, opts.id, inTx);
       if (!row) throw new NotFoundException(opts.notFoundMessage);
-      opts.guard?.(row);
+      await opts.guard?.(row, manager);
       subject = opts.subject(row);
       return deleteCheckedRow(manager, repo, row, subject, opts);
     });
