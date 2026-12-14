@@ -144,6 +144,9 @@ export class PurchaseReturn {
   @Column({ type: 'varchar', length: 160, nullable: true, unique: true })
   request_key: string | null;
 
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_fingerprint: string | null;
+
   @Column({ type: 'varchar', length: 160, nullable: true, unique: true })
   confirm_request_key: string | null;
 

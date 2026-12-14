@@ -8,6 +8,7 @@ import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { extractClientRequestId } from '../common/utils/client-request-id.util';
 
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { parseSupplierAction } from './supplier-action.dto';
@@ -118,7 +119,9 @@ export class PurchasingController {
 
   @Perm('PURCHASE', 'create')
   @Post(':id/receive')
-  receive(@Param('id') id: number, @Body() b: any) { return this.s.createGoodsReceipt(id, b); }
+  receive(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req?: any) {
+    return this.s.createGoodsReceipt(id, { ...body, client_request_id: extractClientRequestId(body, req) });
+  }
 
   @Perm('PURCHASE', 'update')
   @Post(':id/goods-receipt-draft')

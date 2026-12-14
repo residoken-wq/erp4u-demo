@@ -100,6 +100,7 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [clientRequestId, setClientRequestId] = useState('');
   const [metaInfo, setMetaInfo] = useState<any>(null);
   const [vendorLines, setVendorLines] = useState<VendorLineState[]>([]);
   const [materialLines, setMaterialLines] = useState<MaterialLineState[]>([]);
@@ -117,6 +118,7 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
 
   useEffect(() => {
     if (!open) {
+      setClientRequestId('');
       setMetaInfo(null);
       setVendorLines([]);
       setMaterialLines([]);
@@ -127,6 +129,7 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
       return;
     }
 
+    setClientRequestId(crypto.randomUUID());
     setSettlementMethod(
       returnType === 'OUTSOURCING_MATERIAL_RETURN'
         ? 'NPL_RETURN_ONLY'
@@ -322,12 +325,9 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
       }
     }
 
+    if (!clientRequestId || submitting) return;
     setSubmitting(true);
     try {
-      const reqKey = `pr_create_${returnType}_${Date.now()}_${Math.random()
-        .toString(36)
-        .slice(2, 8)}`;
-
       const selectedItems =
         returnType === 'OUTSOURCING_MATERIAL_RETURN'
           ? materialLines
@@ -380,14 +380,13 @@ const CreatePurchaseReturnModal: React.FC<Props> = ({
         reason: reason.trim(),
         note: note.trim() || undefined,
         return_date: returnDate ? returnDate.format('YYYY-MM-DD') : undefined,
-        request_key: reqKey,
+        client_request_id: clientRequestId,
         submit: submitImmediately,
         items: selectedItems,
       };
 
-      const res = await api.post('/inventory/purchase-returns', payload, {
-        headers: { 'x-client-request-id': reqKey },
-      });
+      const res = await api.post('/inventory/purchase-returns', payload);
+      setClientRequestId('');
 
       if (submitImmediately) {
         message.success(

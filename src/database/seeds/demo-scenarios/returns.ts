@@ -129,7 +129,7 @@ async function runPurchaseReturn(ctx: ReturnScenarioContext) {
   }
   const warehouse = { username: WAREHOUSE_ACTOR };
   returned ??= await purchaseReturns.createDraft({
-    return_type: 'VENDOR_RETURN', request_key, po_id: po.id, goods_receipt_id: receipt.id,
+    return_type: 'VENDOR_RETURN', client_request_id: request_key, po_id: po.id, goods_receipt_id: receipt.id,
     reason: 'Hai đơn vị NPL Test bị lỗi', note: marker, return_date: date,
     settlement_method: 'DEBT_OFFSET', warehouse_code: MATERIAL_WAREHOUSE,
     items: [{ goods_receipt_item_id: item.id, po_item_id: item.po_item_id, quantity: 2 }],

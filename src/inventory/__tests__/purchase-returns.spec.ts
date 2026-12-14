@@ -396,10 +396,26 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       });
     });
 
+    it('replays a purchase return creation and rejects conflicting or missing request IDs', async () => {
+      const payload = {
+        client_request_id: 'return-demo-replay',
+        return_type: 'VENDOR_RETURN' as const,
+        po_id: 1,
+        goods_receipt_id: 21,
+        items: [{ goods_receipt_item_id: 31, quantity: 10 }],
+      };
+      const first = await service.createDraft(payload);
+      await expect(service.createDraft(payload)).resolves.toMatchObject({ id: first.id });
+      await expect(service.createDraft({ ...payload, note: 'Nội dung demo khác' })).rejects.toMatchObject({ status: 409 });
+      await expect(service.createDraft({ ...payload, client_request_id: undefined })).rejects.toMatchObject({ status: 400 });
+      expect(store.returns).toHaveLength(1);
+    });
+
     it('allows partial returns on COMPLETED PO and enforces cap = received - committed', async () => {
       // Lần 1: tạo nháp và gửi Kho 40
       const first = await service.createDraft(
         {
+          client_request_id: 'golive-createDraft-1',
           return_type: 'VENDOR_RETURN',
           po_id: 1,
           goods_receipt_id: 21,
@@ -417,6 +433,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       // Lần 2: cố tạo 25 (40 + 25 = 65 > 60 đã nhập) -> chặn!
       await expect(
         service.createDraft({
+          client_request_id: 'golive-createDraft-2',
           return_type: 'VENDOR_RETURN',
           po_id: 1,
           goods_receipt_id: 21,
@@ -426,6 +443,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
       // Lần 2: tạo 20 (đúng phần còn lại) -> thành công; Kho xác nhận lần 1
       const second = await service.createDraft({
+        client_request_id: 'golive-createDraft-3',
         return_type: 'VENDOR_RETURN',
         po_id: 1,
         goods_receipt_id: 21,
@@ -476,6 +494,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
     it('aggregates multiple lines referencing the same goods_receipt_item_id against cap', async () => {
       await expect(
         service.createDraft({
+          client_request_id: 'golive-createDraft-4',
           return_type: 'VENDOR_RETURN',
           po_id: 1,
           items: [
@@ -543,6 +562,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
       // Tạo trên PO gộp phân bổ về từng PO con
       const created = await service.createDraft({
+        client_request_id: 'golive-createDraft-5',
         return_type: 'VENDOR_RETURN',
         po_id: 100,
         submit: true,
@@ -561,6 +581,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       // Từ chối nếu cố truyền sai child_po_id không khớp po_item_id
       await expect(
         service.createDraft({
+          client_request_id: 'golive-createDraft-6',
           return_type: 'VENDOR_RETURN',
           po_id: 100,
           items: [{ child_po_id: 102, po_item_id: 111, quantity: 5 }],
@@ -613,6 +634,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       });
 
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-7',
         return_type: 'VENDOR_RETURN',
         po_id: 50,
         goods_receipt_id: 51,
@@ -687,6 +709,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
       store.histories.push({ type: 'IMPORT', item_type: 'PRODUCT', item_id: 600, reference_code: 'PNK-CB-62' });
       await expect(service.createDraft({
+        client_request_id: 'golive-createDraft-8',
         return_type: 'VENDOR_RETURN', po_id: 60, submit: true,
         items: [{ goods_receipt_item_id: 63, quantity: 2 }],
       })).rejects.toThrow(/Tồn kho KHO_TP không đủ/);
@@ -703,6 +726,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       store.products[1].approved_booking_stock = 9;
       await expect(
         service.createDraft({
+          client_request_id: 'golive-createDraft-9',
           return_type: 'VENDOR_RETURN',
           po_id: 60,
           submit: true,
@@ -713,6 +737,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       // Giải phóng booking -> trả 2 bộ -> bung xuất 2 GA-01 và 4 GOI-01
       store.products[1].approved_booking_stock = 0;
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-10',
         return_type: 'VENDOR_RETURN',
         po_id: 60,
         submit: true,
@@ -789,6 +814,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       // Vượt tồn tại nhà gia công (45 > 40 dù đã xuất 100) -> chặn!
       await expect(
         service.createDraft({
+          client_request_id: 'golive-createDraft-11',
           return_type: 'OUTSOURCING_MATERIAL_RETURN',
           goods_issue_id: 71,
           items: [{ goods_issue_item_id: 72, quantity: 45 }],
@@ -797,6 +823,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
       // Hoàn 25m -> hợp lệ
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-12',
         return_type: 'OUTSOURCING_MATERIAL_RETURN',
         goods_issue_id: 71,
         reason: 'NPL dư sau gia công',
@@ -851,6 +878,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
     it('locks the draft header before reloading its items for an edit', async () => {
       const draft = await service.createDraft({
+        client_request_id: 'golive-createDraft-13',
         return_type: 'VENDOR_RETURN',
         po_id: 81,
         goods_receipt_id: 83,
@@ -869,6 +897,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
     it('checks cancel and delete eligibility under the return header lock', async () => {
       const draft = await service.createDraft({
+        client_request_id: 'golive-createDraft-14',
         return_type: 'VENDOR_RETURN',
         po_id: 81,
         goods_receipt_id: 83,
@@ -894,12 +923,14 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
     it('acquires pessimistic_write locks on source parents & return header, and prevents 2 drafts racing past the cap', async () => {
       const d1 = await service.createDraft({
+        client_request_id: 'golive-createDraft-15',
         return_type: 'VENDOR_RETURN',
         po_id: 81,
         goods_receipt_id: 83,
         items: [{ goods_receipt_item_id: 84, quantity: 30 }],
       });
       const d2 = await service.createDraft({
+        client_request_id: 'golive-createDraft-16',
         return_type: 'VENDOR_RETURN',
         po_id: 81,
         goods_receipt_id: 83,
@@ -929,6 +960,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       lockCalls = [];
 
       const created = await service.createDraft({
+        client_request_id: 'golive-createDraft-17',
         return_type: 'VENDOR_RETURN',
         goods_receipt_id: 83,
         submit: true,
@@ -956,6 +988,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       lockCalls = [];
 
       const created = await service.createDraft({
+        client_request_id: 'golive-createDraft-18',
         return_type: 'VENDOR_RETURN',
         po_id: 81,
         goods_receipt_id: 83,
@@ -1002,6 +1035,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       expect(returnable.policy.warning_message).toContain('Cảnh báo mềm');
 
       const created = await service.createDraft({
+        client_request_id: 'golive-createDraft-19',
         return_type: 'VENDOR_RETURN',
         po_id: 91,
         goods_receipt_id: 93,
@@ -1197,6 +1231,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       );
 
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-20',
         return_type: 'VENDOR_RETURN',
         po_id: 500,
         goods_receipt_id: 510,
@@ -1258,6 +1293,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
       );
 
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-21',
         return_type: 'OUTSOURCING_MATERIAL_RETURN',
         goods_issue_id: 600,
         supplier_id: 1,

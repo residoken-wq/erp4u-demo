@@ -839,7 +839,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/finance/payment/bulk-po',
-          payload: { po_ids: [801], amount: 100000 },
+          payload: { po_ids: [801], amount: 100000, client_request_id: 'test-rbac-po-bulk-warehouse' },
           description: 'Kho không được thanh toán gộp PO (FINANCE:create)',
         },
         {
@@ -1021,7 +1021,7 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/finance/payment/po',
-          payload: { poCode: 'PO-MTRX-01', amount: 100000 },
+          payload: { poCode: 'PO-MTRX-01', amount: 100000, client_request_id: 'test-rbac-po-purchasing' },
           description: 'Mua hàng không được ghi nhận thanh toán PO (FINANCE:create)',
         },
         {
@@ -1299,13 +1299,13 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
         {
           method: 'post',
           path: '/api/finance/payment/po',
-          payload: { poCode: 'PO-MTRX-01', amount: 500000, note: 'Thanh toan PO test KT W01', date: '2026-12-01' },
+          payload: { poCode: 'PO-MTRX-01', amount: 500000, client_request_id: 'test-rbac-po-accounting', note: 'Thanh toan PO test KT W01', date: '2026-12-01' },
           description: 'Kế toán ghi nhận thanh toán cho đơn mua hàng PO',
         },
         {
           method: 'post',
           path: '/api/finance/payment/bulk-po',
-          payload: { po_ids: [801], poIds: [801], amount: 500000, note: 'Thanh toan bulk test KT W01' },
+          payload: { po_ids: [801], poIds: [801], amount: 500000, client_request_id: 'test-rbac-po-bulk-accounting', note: 'Thanh toan bulk test KT W01' },
           description: 'Kế toán ghi nhận thanh toán gộp nhiều đơn mua hàng',
         },
       ],

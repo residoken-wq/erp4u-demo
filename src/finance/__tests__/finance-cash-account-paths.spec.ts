@@ -84,10 +84,16 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
       transaction: jest.fn(async (cb: any) => cb(manager)),
     };
 
+    const po = { id: 1, po_code: 'PO-001', supplier_id: 8, supplier: { id: 8, name: 'NCC Demo' } };
     const purchasingService: any = {
       getPOByCode: jest.fn().mockResolvedValue({ supplier_id: 8, supplier: { name: 'NCC Demo' } }),
       getPOById: jest.fn().mockResolvedValue(null),
-      lockPaymentOrders: jest.fn().mockResolvedValue({ locked: new Map(), byRef: new Map() }),
+      lockPaymentOrders: jest.fn(async (refs: { id?: number; code?: string }[]) => {
+        const byRef = new Map(refs.flatMap(({ id, code }) =>
+          id === po.id || code === po.po_code ? [[id ? `id:${id}` : `code:${code}`, po] as const] : [],
+        ));
+        return { byRef, locked: new Map([[po.id, po]]) };
+      }),
       updatePayments: jest.fn(),
       updatePayment: jest.fn(),
       updatePaymentById: jest.fn(),
@@ -159,10 +165,11 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     expect(soPayment.cash_account_id).toBe(2);
 
     await expect(
-      financeService.createPOPayment({ poCode: 'PO-001', amount: 200000 }),
+      financeService.createPOPayment({ client_request_id: 'golive-createPOPayment-1', poCode: 'PO-001', amount: 200000 }),
     ).rejects.toThrow(BadRequestException);
 
     const poPayment = await financeService.createPOPayment({
+      client_request_id: 'golive-createPOPayment-2',
       poCode: 'PO-001',
       amount: 200000,
       cash_account_id: 3,
@@ -170,7 +177,7 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     expect(poPayment.cash_account_id).toBe(3);
 
     await expect(
-      financeService.createBulkPoPayment({ po_ids: [1], amount: 100000 }),
+      financeService.createBulkPoPayment({ client_request_id: 'golive-createBulkPoPayment-3', po_ids: [1], amount: 100000 }),
     ).rejects.toThrow(BadRequestException);
   });
 

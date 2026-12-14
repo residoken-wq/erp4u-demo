@@ -78,14 +78,18 @@ describe('Finance review regressions', () => {
             findOne: jest.fn(async options => {
                 const id = options.where.id;
                 if (options.lock) lockedIds.push(id);
-                return id ? { id, paid_amount: staged.get(id), status: 'ORDERED' } : null;
+                return id ? { id, supplier_id: 9, total_amount: 200, paid_amount: staged.get(id), status: 'ORDERED' } : null;
             }),
             save: jest.fn(async row => staged.set(row.id, row.paid_amount)),
         };
-        const purchasing = Object.assign(Object.create(PurchasingService.prototype), { poRepo });
+        const purchasing = Object.assign(Object.create(PurchasingService.prototype), {
+            poRepo,
+            purchaseReturnsService: { getPurchaseReversalBalance: async () => ({ received_payable_amount: 200 }) },
+        });
         Object.assign(finance, { purchasingService: purchasing });
         manager.getRepository.mockImplementation(entity => entity === PurchaseOrder ? poRepo : entity === Transaction ? repo : { findOne: jest.fn().mockResolvedValue(null) });
         // The mock manager commits staged writes only if the outer callback resolves.
+        repo.findOne.mockImplementation(async (options: any) => options?.where?.client_request_id ? null : { ...tx });
         repo.manager.transaction.mockImplementation(async callback => {
             staged = new Map(committed);
             const result = await callback(manager);
@@ -96,8 +100,8 @@ describe('Finance review regressions', () => {
         const update = jest.spyOn(purchasing, 'updatePayments');
         poRepo.save.mockImplementationOnce(async row => staged.set(row.id, row.paid_amount))
             .mockRejectedValueOnce(new Error('Second PO save failed'));
-        await expect(finance.createBulkPoPayment({ allocations, amount: 30 })).rejects.toThrow('Second PO save failed');
-        expect(update).toHaveBeenCalledWith(expect.any(Array), manager, undefined);
+        await expect(finance.createBulkPoPayment({ client_request_id: 'golive-createBulkPoPayment-1', allocations, amount: 30 })).rejects.toThrow('Second PO save failed');
+        expect(update).toHaveBeenCalledWith(expect.any(Array), manager, expect.objectContaining({ locked: expect.any(Map) }));
         expect(lockedIds).toEqual([1, 2]);
         expect(committed.get(2)).toBe(100);
         expect(repo.save).not.toHaveBeenCalled();

@@ -216,6 +216,7 @@ async function runMaterialPurchase(ctx: SupplyScenarioContext) {
   }
   if (!payment) {
     await finance.createPOPayment({
+      client_request_id: `demo-po-payment-${po.id}`,
       poCode, note: paymentKey.description, date, amount: Number(received.total_amount),
       cash_account_id: accountId, supplier_id: supplier!.id, partnerName: supplier!.name,
     });

@@ -11,6 +11,10 @@ export enum GoodsReceiptStatus {
 @Entity('goods_receipts')
 @Index('IDX_goods_receipts_pfo_id', ['pfo_id'])
 @Index('IDX_goods_receipts_production_order_id', ['production_order_id'])
+@Index('UQ_goods_receipts_client_request_id', ['client_request_id'], {
+    unique: true,
+    where: '"client_request_id" IS NOT NULL',
+})
 export class GoodsReceipt {
     @PrimaryGeneratedColumn()
     id: number;
@@ -42,6 +46,12 @@ export class GoodsReceipt {
 
     @Column({ nullable: true })
     note: string;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    client_request_id: string | null;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    client_request_fingerprint: string | null;
 
     @OneToMany(() => GoodsReceiptItem, item => item.receipt, { cascade: true })
     items: GoodsReceiptItem[];

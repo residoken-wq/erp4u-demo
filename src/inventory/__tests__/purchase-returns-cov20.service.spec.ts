@@ -162,25 +162,20 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
   it('createDraft rejects empty items, non-positive qty, invalid return_type, bad receipt/PO/warehouse/settlement', async () => {
     const { service, returnRepo, receiptRepo, poRepo } = makeService();
 
-    // Idempotent request_key hit
-    returnRepo.findOne.mockResolvedValueOnce({ id: 9, request_key: 'rk-1', items: [] });
-    await expect(
-      service.createDraft({ return_type: 'VENDOR_RETURN', items: [], request_key: 'rk-1' } as any),
-    ).resolves.toMatchObject({ id: 9 });
-
-    await expect(service.createDraft({ return_type: 'VENDOR_RETURN', items: [] } as any)).rejects.toThrow(
+    await expect(service.createDraft({ client_request_id: 'golive-createDraft-1', return_type: 'VENDOR_RETURN', items: [] } as any)).rejects.toThrow(
       'Phiếu trả hàng phải có ít nhất 1 dòng hàng',
     );
     await expect(
-      service.createDraft({ return_type: 'VENDOR_RETURN', items: [{ quantity: 0 }] } as any),
+      service.createDraft({ client_request_id: 'golive-createDraft-2', return_type: 'VENDOR_RETURN', items: [{ quantity: 0 }] } as any),
     ).rejects.toThrow('Số lượng trả/hoàn phải lớn hơn 0');
     await expect(
-      service.createDraft({ return_type: 'UNKNOWN_TYPE' as any, items: [{ quantity: 1 }] } as any),
+      service.createDraft({ client_request_id: 'golive-createDraft-3', return_type: 'UNKNOWN_TYPE' as any, items: [{ quantity: 1 }] } as any),
     ).rejects.toThrow('Loại chứng từ trả hàng không hợp lệ');
 
     receiptRepo.findOne.mockResolvedValueOnce(null);
     await expect(
       service.createDraft({
+        client_request_id: 'golive-createDraft-4',
         return_type: 'VENDOR_RETURN',
         goods_receipt_id: 99,
         items: [{ quantity: 1 }],
@@ -190,6 +185,7 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
     receiptRepo.findOne.mockResolvedValueOnce({ id: 10, status: GoodsReceiptStatus.DRAFT });
     await expect(
       service.createDraft({
+        client_request_id: 'golive-createDraft-5',
         return_type: 'VENDOR_RETURN',
         goods_receipt_id: 10,
         items: [{ quantity: 1 }],
@@ -197,23 +193,24 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
     ).rejects.toThrow('Chỉ được trả hàng từ phiếu nhập đã hoàn tất');
 
     await expect(
-      service.createDraft({ return_type: 'VENDOR_RETURN', items: [{ quantity: 1 }] } as any),
+      service.createDraft({ client_request_id: 'golive-createDraft-6', return_type: 'VENDOR_RETURN', items: [{ quantity: 1 }] } as any),
     ).rejects.toThrow('Phiếu trả hàng NCC phải liên kết với đơn mua hàng');
 
     poRepo.findOne.mockResolvedValueOnce(null);
     await expect(
-      service.createDraft({ return_type: 'VENDOR_RETURN', po_id: 88, items: [{ quantity: 1 }] } as any),
+      service.createDraft({ client_request_id: 'golive-createDraft-7', return_type: 'VENDOR_RETURN', po_id: 88, items: [{ quantity: 1 }] } as any),
     ).rejects.toThrow(NotFoundException);
 
     poRepo.findOne.mockResolvedValueOnce({ id: 88, status: POStatus.CANCELLED, supplier_id: 1 });
     await expect(
-      service.createDraft({ return_type: 'VENDOR_RETURN', po_id: 88, items: [{ quantity: 1 }] } as any),
+      service.createDraft({ client_request_id: 'golive-createDraft-8', return_type: 'VENDOR_RETURN', po_id: 88, items: [{ quantity: 1 }] } as any),
     ).rejects.toThrow('Không thể trả hàng cho PO đang ở trạng thái CANCELLED');
 
     receiptRepo.findOne.mockResolvedValueOnce({ id: 10, status: GoodsReceiptStatus.COMPLETED, po_id: 77 });
     poRepo.findOne.mockResolvedValueOnce({ id: 88, status: POStatus.COMPLETED, type: POType.MATERIAL, supplier_id: 1 });
     await expect(
       service.createDraft({
+        client_request_id: 'golive-createDraft-9',
         return_type: 'VENDOR_RETURN',
         po_id: 88,
         goods_receipt_id: 10,
@@ -223,12 +220,13 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
 
     poRepo.findOne.mockResolvedValueOnce({ id: 88, status: POStatus.COMPLETED, supplier_id: null });
     await expect(
-      service.createDraft({ return_type: 'VENDOR_RETURN', po_id: 88, items: [{ quantity: 1 }] } as any),
+      service.createDraft({ client_request_id: 'golive-createDraft-10', return_type: 'VENDOR_RETURN', po_id: 88, items: [{ quantity: 1 }] } as any),
     ).rejects.toThrow('Không xác định được nhà cung cấp của PO');
 
     poRepo.findOne.mockResolvedValueOnce({ id: 88, status: POStatus.COMPLETED, supplier_id: 1 });
     await expect(
       service.createDraft({
+        client_request_id: 'golive-createDraft-11',
         return_type: 'VENDOR_RETURN',
         po_id: 88,
         supplier_id: 2,
