@@ -1225,7 +1225,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     expect(updatedOrder7.vat_invoice_data[0].items[0].quantity).toBe(1);
   });
 
-  it('computes getSalesReversalBalance and enforces cancelOrder guard by default via SALES_CANCEL_REQUIRE_REVERSAL (respecting false/0)', async () => {
+  it('enforces cancellation reversal balances for stock, payments and VAT regardless of SALES_CANCEL_REQUIRE_REVERSAL', async () => {
     const h = createAccountingHarness();
     h.state.products.push({ id: 501, sku: 'R1-SKU', name: 'SP R1', cost_price: 40000 });
     h.state.customers.push({ id: 50, name: 'Khách R1', credit_balance: 0 });
@@ -1344,10 +1344,12 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
       BadRequestException,
     );
 
-    // Verify explicit 'false' allows cancelling unreversed PARTIAL_DELIVERY paid SO as before
-    h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', 'false');
-    const d3Cancelled = await h.salesService.cancelOrder(9, 'Tenant disabled guard');
-    expect(d3Cancelled.status).toBe(SalesOrderStatus.CANCELLED);
+    for (const flagValue of ['false', '0']) {
+      h.state.systemConfigs.set('SALES_CANCEL_REQUIRE_REVERSAL', flagValue);
+      await expect(h.salesService.cancelOrder(9, 'Tenant disabled guard')).rejects.toThrow(
+        /tiền đã thu chưa hoàn tiền hoặc ghi có/,
+      );
+    }
   });
 
   it('enforces FINANCE:update RBAC on settle and vat endpoints', async () => {

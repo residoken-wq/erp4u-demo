@@ -458,7 +458,7 @@ export class PortalController {
             }
 
             const originalItems = originalOrder.items || [];
-            let items: Array<{ sku: string; quantity: number; unit_price: number }>;
+            let items: Array<{ sku: string; quantity: number }>;
 
             if (body.items !== undefined) {
                 if (!Array.isArray(body.items) || body.items.length === 0) {
@@ -485,7 +485,6 @@ export class PortalController {
                     return {
                         sku: origItem.sku,
                         quantity: qty,
-                        unit_price: Number(origItem.unit_price),
                     };
                 });
             } else {
@@ -495,17 +494,17 @@ export class PortalController {
                 items = originalItems.map(i => ({
                     sku: i.sku,
                     quantity: Number(i.quantity),
-                    unit_price: Number(i.unit_price),
                 }));
             }
 
             const noteText = typeof body?.note === 'string' ? body.note.trim() : '';
 
-            // Create new order/quotation with server-side prices and default 0 VAT/shipping
+            // SalesService prices the quotation from the current product catalog.
             const newQuotation = await this.salesService.createOrder({
                 customer_id: originalOrder.customer_id,
                 customer_name: originalOrder.customer?.name || originalOrder.customer_name,
                 items,
+                is_quotation: true,
                 vat_rate: 0,
                 shipping_fee: 0,
                 discount_rate: 0,

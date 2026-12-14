@@ -380,6 +380,7 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     // 1. Transfer without explicit cash_account_id resolves default BANK account (id: 3)
     await salesService.posCheckout(
       {
+        client_request_id: 'REQ-DEFAULT-TRANSFER',
         items: [{ product_id: 101, sku: 'SKU-1', quantity: 1 }],
         payments: [{ method: 'TRANSFER', amount: 50000 }],
       },
@@ -393,6 +394,7 @@ describe('All transaction creation paths require or resolve cash account (P0-PKG
     await expect(
       salesService.posCheckout(
         {
+          client_request_id: 'REQ-CASH-SCOPE',
           items: [{ product_id: 101, sku: 'SKU-1', quantity: 1 }],
           payments: [{ method: 'CASH', amount: 50000, cash_account_id: 1 }],
         },

@@ -1,4 +1,4 @@
-import { In, Raw, Repository } from 'typeorm';
+import { Between, In, Raw, Repository } from 'typeorm';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 
@@ -109,15 +109,21 @@ export function findPortalOrderPayments(repo: Repository<Transaction>, code: str
     });
 }
 
-export function findOrderPayments(repo: Repository<Transaction>, codes: string[], includeReturnRefunds = false) {
+export function findOrderPayments(
+    repo: Repository<Transaction>,
+    codes: string[],
+    includeReturnRefunds = false,
+    dateRange?: { start: string; end: string },
+) {
     const allocationsMatch = matchOrderAllocation(codes);
     const refundTypes = includeReturnRefunds ? In(['SALES_REFUND', 'SALES_RETURN_REFUND']) : 'SALES_REFUND';
+    const dateFilter = dateRange ? { date: Between(dateRange.start, dateRange.end) } : {};
     return repo.find({
         where: [
-            { type: 'INCOME', status: 'COMPLETED', reference_code: In(codes) },
-            { type: 'INCOME', status: 'COMPLETED', allocations: allocationsMatch },
-            { type: 'EXPENSE', status: 'COMPLETED', reference_type: refundTypes, reference_code: In(codes) },
-            { type: 'EXPENSE', status: 'COMPLETED', reference_type: refundTypes, allocations: allocationsMatch },
+            { ...dateFilter, type: 'INCOME', status: 'COMPLETED', reference_code: In(codes) },
+            { ...dateFilter, type: 'INCOME', status: 'COMPLETED', allocations: allocationsMatch },
+            { ...dateFilter, type: 'EXPENSE', status: 'COMPLETED', reference_type: refundTypes, reference_code: In(codes) },
+            { ...dateFilter, type: 'EXPENSE', status: 'COMPLETED', reference_type: refundTypes, allocations: allocationsMatch },
         ],
         order: { date: 'ASC', id: 'ASC' },
     });

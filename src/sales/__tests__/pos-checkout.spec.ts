@@ -194,6 +194,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       });
 
       await service.posCheckout({
+        client_request_id: 'REQ-LOCK-ORDER',
         items: [{ product_id: 20, quantity: 1 }, { product_id: 10, quantity: 1 }],
         payments: [{ method: 'CASH', amount: 100000 }],
       });
@@ -480,6 +481,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   describe('Payment validation', () => {
     it('throws 400 when payments are missing or total paid is less than final total', async () => {
       const dtoNoPayments = {
+        client_request_id: 'REQ-NO-PAYMENT',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
         payments: [],
       };
@@ -488,6 +490,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       );
 
       const dtoInsufficientPayment = {
+        client_request_id: 'REQ-UNDERPAID',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 2 }], // 100,000
         payments: [{ method: 'CASH', amount: 40000 }], // only 40,000
       };
@@ -501,6 +504,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
     it('ignores client unit_price for regular user and uses server base_price', async () => {
       mockPermCache.hasAny.mockResolvedValue(false);
       const dto = {
+        client_request_id: 'REQ-STAFF-PRICE',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1, unit_price: 1000 }], // Client says 1,000
         payments: [{ method: 'CASH', amount: 1000 }], // Client only pays 1,000, but server base_price is 50,000
       };
@@ -515,6 +519,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       mockPermCache.hasAny.mockResolvedValue(false);
 
       const dto = {
+        client_request_id: 'REQ-ADMIN-PRICE',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1, unit_price: 1000 }], // Client says 1,000
         payments: [{ method: 'CASH', amount: 1000 }], // Pays 1,000, server price 50,000
       };
@@ -530,6 +535,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
       const dto = {
         customer_name: 'Khách VIP',
+        client_request_id: 'REQ-OVERRIDE-PRICE',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1, unit_price: 30000 }],
         payments: [{ method: 'CASH', amount: 30000 }],
       };
@@ -546,6 +552,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
       const dto = {
         customer_name: 'Khách lẻ',
+        client_request_id: 'REQ-STAFF-RATE',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }], // 50,000
         discount_rate: 50, // 50% discount
         payments: [{ method: 'CASH', amount: 25000 }],
@@ -564,6 +571,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
       const dto = {
         customer_name: 'Khách lẻ',
+        client_request_id: 'REQ-STAFF-AMOUNT',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }], // 50,000
         discount_amount: 25000, // 25,000 > 10%
         payments: [{ method: 'CASH', amount: 25000 }],
@@ -578,6 +586,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
     it('throws 400 when discount rate or discount amount is negative', async () => {
       const dtoNegativeRate = {
+        client_request_id: 'REQ-NEGATIVE-RATE',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
         discount_rate: -10,
         payments: [{ method: 'CASH', amount: 50000 }],
@@ -585,6 +594,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
       await expect(service.posCheckout(dtoNegativeRate as any)).rejects.toThrow(/không được âm/i);
 
       const dtoNegativeAmount = {
+        client_request_id: 'REQ-NEGATIVE-AMOUNT',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],
         discount_amount: -5000,
         payments: [{ method: 'CASH', amount: 50000 }],
@@ -597,6 +607,7 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
 
       const dto = {
         customer_name: 'Khách lẻ',
+        client_request_id: 'REQ-MANAGER-RATE',
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }], // 50,000
         discount_rate: 50,
         payments: [{ method: 'CASH', amount: 25000 }],
@@ -610,6 +621,27 @@ describe('POS Checkout Transactional Flow (TASK SALES-R1-r2)', () => {
   });
 
   describe('client_request_id validation', () => {
+    it.each([undefined, '', '   '])('rejects checkout without a request ID (%p) before accessing storage', async client_request_id => {
+      await expect(service.posCheckout({
+        items: [{ product_id: 101, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+        client_request_id,
+      })).rejects.toMatchObject({
+        status: 400,
+        message: expect.stringContaining('Thiếu mã yêu cầu chống lặp'),
+      });
+      expect(mockOrderRepo.findOne).not.toHaveBeenCalled();
+      expect(mockOrderRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('accepts the x-client-request-id header as the only request ID', async () => {
+      const order = await service.posCheckout({
+        items: [{ product_id: 101, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50000 }],
+      }, { id: 11 }, 'REQ-HEADER-ONLY');
+      expect(order.contract_variables).toEqual({ client_request_id: 'REQ-HEADER-ONLY' });
+    });
+
     it('throws 400 when client_request_id contains invalid characters or exceeds 64 characters', async () => {
       const dtoWithInvalidChars = {
         items: [{ product_id: 101, sku: 'SKU-101', quantity: 1 }],

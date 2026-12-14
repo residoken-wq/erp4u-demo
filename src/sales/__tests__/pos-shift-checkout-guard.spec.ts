@@ -297,6 +297,7 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
   }
 
   const baseDto = (overrides: Partial<PosCheckoutDto> = {}): PosCheckoutDto => ({
+    client_request_id: 'REQ-SHIFT-BASE',
     items: [{ product_id: 101, sku: 'SKU-101', quantity: 2 }],
     payments: [{ method: 'CASH', amount: 100000 }],
     ...overrides,
@@ -504,6 +505,7 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
       // Order 1: 100,000 CASH (customer gives 150,000, change 50,000 -> recorded tx is 100,000)
       await salesService.posCheckout(
         {
+          client_request_id: 'REQ-SHIFT-SUMMARY-1',
           items: [{ product_id: 101, sku: 'SKU-101', quantity: 2 }],
           payments: [{ method: 'CASH', amount: 150000 }],
         },
@@ -513,6 +515,7 @@ describe('POS Shift Checkout Guard (TASK POSSHIFT-CHECKOUT-GUARD)', () => {
       // Order 2: 50,000 split 20,000 CASH + 30,000 TRANSFER
       await salesService.posCheckout(
         {
+          client_request_id: 'REQ-SHIFT-SUMMARY-2',
           items: [{ product_id: 102, sku: 'SKU-102', quantity: 1 }],
           payments: [
             { method: 'CASH', amount: 20000 },

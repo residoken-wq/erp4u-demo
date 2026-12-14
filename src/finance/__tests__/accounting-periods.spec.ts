@@ -261,7 +261,10 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
     };
 
     const orderRepo: any = {
-      findOne: jest.fn(async ({ where }: any) => orders.find((o) => matchWhere(o, where)) ?? null),
+      findOne: jest.fn(async ({ where }: any) => {
+        if (Array.isArray(where) && where.some(condition => condition.payment_note)) return null;
+        return orders.find((o) => matchWhere(o, where)) ?? null;
+      }),
       create: jest.fn((d) => ({ id: 99, ...d })),
       save: jest.fn(async (o) => o),
       createQueryBuilder: jest.fn(() => ({
@@ -620,7 +623,7 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
       // 15. SalesService.posCheckout when current date is in a locked period -> BLOCKED
       await expect(
         salesService.posCheckout(
-          { items: [{ product_id: 11, sku: 'SKU-1', quantity: 1 }], payments: [{ method: 'CASH', amount: 50000, cash_account_id: 2 }] },
+          { client_request_id: 'REQ-CLOSED-PERIOD', items: [{ product_id: 11, sku: 'SKU-1', quantity: 1 }], payments: [{ method: 'CASH', amount: 50000, cash_account_id: 2 }] },
           { username: 'cashier1' },
         ),
       ).rejects.toThrow(/2026-11 đã khóa/i);
