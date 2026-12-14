@@ -34,6 +34,18 @@ import {
 
 type TransactionApproval = { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number; account_id?: number };
 
+const COD_TRACKING_UNIQUE_INDEX = 'IDX_transactions_cod_tracking_code';
+
+/** Lỗi trùng khoá unique (23505) trên cột cod_tracking_code của transactions. */
+export function isCodTrackingUniqueViolation(err: any): boolean {
+    const code = err?.code ?? err?.driverError?.code;
+    if (String(code) !== '23505') return false;
+    const constraint = err?.constraint ?? err?.driverError?.constraint;
+    if (constraint) return constraint === COD_TRACKING_UNIQUE_INDEX;
+    const detail = String(err?.detail ?? err?.driverError?.detail ?? err?.message ?? '');
+    return detail.includes('cod_tracking_code') || detail.includes(COD_TRACKING_UNIQUE_INDEX);
+}
+
 @Injectable()
 export class FinanceService {
     constructor(
@@ -1224,11 +1236,19 @@ export class FinanceService {
 
         const txRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const codNote = `Đối soát COD GHTK ${trackingCode}`;
+
+        // 1. Chống trùng chính: cột cod_tracking_code (unique index một phần)
+        const existingByTracking = await txRepo.findOne({ where: { cod_tracking_code: trackingCode } });
+        if (existingByTracking) {
+            return existingByTracking.status === 'CANCELLED' ? null : existingByTracking;
+        }
+
+        // 2. Dự phòng cho dữ liệu cũ (trước khi có cột): so khớp nội dung mô tả
         const existingReceipts = await txRepo.find({
             where: { reference_code: order.order_code, type: 'INCOME' },
         });
-        const alreadyExists = existingReceipts.some(tx => {
-            if (tx.type !== 'INCOME' || tx.status === 'CANCELLED' || tx.reference_code !== order.order_code) {
+        const legacyReceipt = existingReceipts.find(tx => {
+            if (tx.type !== 'INCOME' || tx.reference_code !== order.order_code) {
                 return false;
             }
             const desc = String(tx.description || '').trim();
@@ -1239,8 +1259,9 @@ export class FinanceService {
                 desc.startsWith(`${codNote} |`)
             );
         });
-        if (alreadyExists) {
-            return null;
+        if (legacyReceipt) {
+            // Phiếu cũ đã huỷ: không tạo lại (quyết định chủ — giống nhánh cod_tracking_code)
+            return legacyReceipt.status === 'CANCELLED' ? null : legacyReceipt;
         }
 
         const remainingReceivable = await this.getOrderRemainingReceivable(order, manager);
@@ -1249,22 +1270,38 @@ export class FinanceService {
             return null;
         }
 
-        return this.createTransaction(
-            {
-                date: params.date || normalizeDateOnly(),
-                type: 'INCOME',
-                status: 'DRAFT',
-                amount: receiptAmount,
-                reference_code: order.order_code,
-                reference_type: 'SALES',
-                partner_name: order.customer_name || order.customer?.name || null,
-                description: codNote,
-                is_accounting: false,
-                _autoAccount: true,
-                _autoAdjustClosedPeriod: true,
-            },
-            manager,
-        );
+        const receiptData = {
+            date: params.date || normalizeDateOnly(),
+            type: 'INCOME',
+            status: 'DRAFT',
+            amount: receiptAmount,
+            reference_code: order.order_code,
+            reference_type: 'SALES',
+            partner_name: order.customer_name || order.customer?.name || null,
+            description: codNote,
+            cod_tracking_code: trackingCode,
+            is_accounting: false,
+            _autoAccount: true,
+            _autoAdjustClosedPeriod: true,
+        };
+
+        // 3. Hai webhook đồng thời cùng mã vận đơn: bản ghi sau vi phạm unique index.
+        // Dùng SAVEPOINT để lỗi không làm hỏng transaction bao ngoài, rồi trả lại phiếu đã có.
+        const canSavepoint = typeof manager?.query === 'function';
+        const savepoint = 'cod_reconciliation_receipt';
+        if (canSavepoint) await manager!.query(`SAVEPOINT ${savepoint}`);
+        try {
+            const created = await this.createTransaction(receiptData, manager);
+            if (canSavepoint) await manager!.query(`RELEASE SAVEPOINT ${savepoint}`);
+            return created;
+        } catch (err) {
+            if (!isCodTrackingUniqueViolation(err)) {
+                throw err;
+            }
+            if (canSavepoint) await manager!.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+            const existing = await txRepo.findOne({ where: { cod_tracking_code: trackingCode } });
+            return existing && existing.status !== 'CANCELLED' ? existing : null;
+        }
     }
 
     async updateTransaction(id: number, data: any, actor?: ScopeActor | null) {
