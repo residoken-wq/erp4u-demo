@@ -17,7 +17,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
     it.each([POStatus.CANCELLED, POStatus.DRAFT])(
       'blocks createBulkPoPayment when target PO is %s without mutating paid_amount or saving tx',
       async (badStatus) => {
-        const po = { id: 11, po_code: 'PO-BAD', status: badStatus, paid_amount: 0, type: POType.MATERIAL };
+        const po = { id: 11, po_code: 'PO-BAD', supplier_id: 1, status: badStatus, paid_amount: 0, type: POType.MATERIAL };
         const poRepo = {
           findOne: jest.fn(async () => po),
           save: jest.fn(),
@@ -25,6 +25,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
         const purchasing = Object.assign(Object.create(PurchasingService.prototype), { poRepo });
         const transRepo: any = {
           create: jest.fn((d: any) => ({ ...d })),
+          findOne: jest.fn().mockResolvedValue(null),
           save: jest.fn(),
           manager: {
             transaction: jest.fn(async (cb: any) =>
@@ -47,12 +48,13 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
 
         await expect(
           finance.createBulkPoPayment({
+            client_request_id: 'golive-createBulkPoPayment-1',
             poCode: 'PO-BAD',
             allocations: [{ poCode: 'PO-BAD', amount: 100000 }],
             amount: 100000,
             date: '2026-12-02',
           }),
-        ).rejects.toThrow(BadRequestException);
+        ).rejects.toThrow('Không thể ghi nhận thanh toán cho đơn mua');
 
         expect(po.paid_amount).toBe(0);
         expect(poRepo.save).not.toHaveBeenCalled();

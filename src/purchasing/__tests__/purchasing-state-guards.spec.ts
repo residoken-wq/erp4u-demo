@@ -25,6 +25,8 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       save: jest.fn(async (items) => items),
     };
     mockGrRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      findOneOrFail: jest.fn().mockResolvedValue({ id: 900, status: GoodsReceiptStatus.COMPLETED }),
       find: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockResolvedValue({ affected: 0 }),
     };
@@ -43,7 +45,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       getRepository: jest.fn((entity: any) => {
         if (entity === PurchaseOrder) return mockPoRepo;
         if (entity === PurchaseOrderItem) return mockPoItemRepo;
-        if (entity === GoodsReceipt) return mockGrRepo;
+        if (entity === GoodsReceipt || entity === 'GoodsReceipt') return mockGrRepo;
         if (entity === GoodsIssue) return mockGiRepo;
         if (entity === GoodsIssueItem) return mockGiItemRepo;
         if (entity === Transaction) return mockTxRepo;
@@ -102,6 +104,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
 
       await expect(
         service.createGoodsReceipt(1, {
+          client_request_id: 'golive-createGoodsReceipt-1',
           code: 'PNK-LEGACY-1',
           items: [{ po_item_id: 10, quantity: 10 }],
         }),
@@ -126,6 +129,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         .mockResolvedValueOnce({ ...po, status: POStatus.DELIVERED });
 
       const result = await service.createGoodsReceipt(2, {
+        client_request_id: 'golive-createGoodsReceipt-2',
         code: 'PNK-STD-2',
         date: '2026-12-02',
         note: 'Nhập chuẩn',
@@ -137,12 +141,12 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         lock: { mode: 'pessimistic_write' },
       });
       expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith(
-        {
+        expect.objectContaining({
           po_id: 2,
           code: 'PNK-STD-2',
           items: [{ po_item_id: 20, material_id: 7, product_id: null, quantity: 10 }],
           note: 'Nhập chuẩn',
-        },
+        }),
         expect.anything(),
       );
       expect(mockInventoryService.confirmReceipt).toHaveBeenCalledWith(
@@ -153,12 +157,12 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         expect.anything(),
       );
       expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
-      expect(result?.status).toBe(POStatus.DELIVERED);
+      expect(result.status).toBe(GoodsReceiptStatus.COMPLETED);
     });
 
     it('throws NotFoundException when PO does not exist', async () => {
       mockPoRepo.findOne.mockResolvedValue(null);
-      await expect(service.createGoodsReceipt(999, { items: [] })).rejects.toThrow(NotFoundException);
+      await expect(service.createGoodsReceipt(999, { client_request_id: 'golive-createGoodsReceipt-3', items: [] })).rejects.toThrow(NotFoundException);
     });
   });
 

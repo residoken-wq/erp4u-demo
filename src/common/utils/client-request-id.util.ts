@@ -27,6 +27,15 @@ export function clientRequestFingerprint(payload: unknown): string {
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
+/** Dấu vân tay cho nội dung JSON gửi lại với thứ tự khoá đối tượng khác nhau. */
+export function canonicalClientRequestFingerprint(payload: unknown): string {
+  const json = JSON.stringify(payload, (_key, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+  });
+  return createHash('sha256').update(json).digest('hex');
+}
+
 /** Advisory lock theo transaction cho một khoá idempotency (chỉ Postgres). */
 export async function acquireClientRequestLock(
   manager: EntityManager | undefined,

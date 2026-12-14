@@ -10,7 +10,6 @@ import PurchaseReturnSettleModal from './PurchaseReturnSettleModal';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
 import { summarizePoPayments } from '../../utils/poPayment';
-import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId.ts';
 
 interface Props {
     po: any; // Current PO
@@ -167,20 +166,16 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
         setDate(dayjs());
         setAttachments([]);
         setCashAccountId(pickDefaultCashAccountId(cashAccounts));
-        setPaymentRequestId(createPaymentRequestId(`po-pay-${po?.id ?? 'new'}`));
+        setPaymentRequestId(crypto.randomUUID());
         setIsModalOpen(true);
     };
 
     const handlePayment = async () => {
-        if (!canCreate || submitting) return;
+        if (!canCreate || submitting || !paymentRequestId) return;
         if (amount <= 0) return message.warning('Vui lòng nhập số tiền hợp lệ (> 0)');
         if (!cashAccountId) return message.warning('Vui lòng chọn quỹ / tài khoản chi tiền');
 
         if (!start('payment')) return;
-        const requestId = resolveStableRequestId(paymentRequestId, `po-pay-${po?.id ?? 'new'}`);
-        if (requestId !== paymentRequestId) {
-            setPaymentRequestId(requestId);
-        }
         try {
             const prefix = type === 'DEPOSIT' ? '[ĐẶT CỌC]' : type === 'FINAL' ? '[TẤT TOÁN]' : '[THANH TOÁN]';
             const finalNote = `${prefix} ${note}`.trim();
@@ -195,11 +190,11 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
                 supplier_id: po.supplier?.id,
                 partnerName: po.supplier?.name,
                 cash_account_id: cashAccountId,
-                client_request_id: requestId,
+                client_request_id: paymentRequestId,
             });
 
             message.success('Ghi nhận thanh toán thành công!');
-            setPaymentRequestId(createPaymentRequestId(`po-pay-${po?.id ?? 'new'}`));
+            setPaymentRequestId('');
             setIsModalOpen(false);
             fetchHistory();
             if (onSuccess) onSuccess();

@@ -92,6 +92,10 @@ describe('Finance Payment Idempotency (Postgres Integration)', () => {
         `INSERT INTO "tenant_idem_pay"."purchase_orders" ("id", "po_code", "supplier_id", "status", "type", "total_amount", "paid_amount") ` +
           `VALUES (10, 'PO-IDEM-001', 10, 'ORDERED', 'MATERIAL', 300000, 0), (11, 'PO-IDEM-002', 10, 'ORDERED', 'MATERIAL', 200000, 0) ON CONFLICT DO NOTHING`,
       );
+      await adminDs.query(
+        `INSERT INTO "tenant_idem_pay"."goods_receipts" ("code", "po_id", "status", "payable_amount") ` +
+          `VALUES ('PNK-IDEM-01', 10, 'COMPLETED', 300000), ('PNK-IDEM-02', 11, 'COMPLETED', 200000)`,
+      );
 
       const moduleFixture: TestingModule = await Test.createTestingModule({
         imports: [AppModule],

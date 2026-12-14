@@ -1,6 +1,6 @@
 import { lockFinanceRow } from '../finance/finance-locks';
 import { SupplierAction } from './supplier-action.dto';
-import { Injectable, BadRequestException, NotFoundException, Inject, Logger, Optional, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, IsNull, Raw, EntityManager } from 'typeorm';
 import { PurchaseOrder, POType, POStatus } from './entities/purchase-order.entity';
@@ -23,6 +23,8 @@ import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 import { calculatePurchasePayable } from './purchase-payable.query';
 import { assertCatalogIdsActiveForNewDocument } from '../common/utils/catalog-delete.util';
 import { assertInspectionQuantities, getInspectionCode } from '../qc/qc-inspection.util';
+import { PO_RECEIPT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { acquireClientRequestLock, canonicalClientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
@@ -931,16 +933,17 @@ export class PurchasingService {
     async lockPaymentOrders(
         refs: { id?: number; code?: string }[],
         manager?: EntityManager,
-        options: { includeSiblings?: boolean; lockReceiptPlan?: boolean } = {},
+        options: { includeSiblings?: boolean; lockReceiptPlan?: boolean; supplierId?: number | null } = {},
     ) {
         const repo = manager?.getRepository(PurchaseOrder) ?? this.poRepo;
         const byRef = new Map<string, PurchaseOrder>();
         const ids = new Set<number>();
         const supplierIds = new Set<number>();
+        if (options.supplierId) supplierIds.add(options.supplierId);
         for (const ref of refs) {
             const order = await repo.findOne({
                 where: ref.id ? { id: ref.id } : { po_code: ref.code },
-                relations: ['child_pos'],
+                relations: options.supplierId !== undefined ? ['child_pos', 'supplier'] : ['child_pos'],
             });
             if (!order) continue;
             byRef.set(ref.id ? `id:${ref.id}` : `code:${ref.code}`, order);
@@ -1038,9 +1041,16 @@ export class PurchasingService {
                 );
             }
             const amountCents = Math.round(Number(amount || 0) * 100);
-            if (amountCents > 0 && order.delivery_info?.short_close &&
-                amountCents > Math.round(await this.getPoNetPayable(order, manager) * 100)) {
-                throw new BadRequestException('Số tiền vượt quá công nợ phải trả của PO đã đóng giao thiếu.');
+            if (amountCents > 0) {
+                // PO đóng giao thiếu: trần theo hàng đã nhận. PO khác: trần là số lớn hơn giữa công nợ
+                // theo hàng đã nhận và giá trị PO còn lại, để vẫn cho phép trả trước/đặt cọc khi chưa nhận hàng.
+                const netCents = Math.round(await this.getPoNetPayable(order, manager) * 100);
+                const capCents = order.delivery_info?.short_close
+                    ? netCents
+                    : Math.max(netCents, Math.round(Number(order.total_amount || 0) * 100) - Math.round(Number(order.paid_amount || 0) * 100));
+                if (amountCents > capCents) {
+                    throw new BadRequestException('Số tiền vượt quá công nợ còn phải trả của PO.');
+                }
             }
             const nextParentCents = Math.max(0, Math.round(Number(order.paid_amount || 0) * 100) + amountCents);
 
@@ -1352,10 +1362,32 @@ export class PurchasingService {
     }
 
     async createGoodsReceipt(poId: number, data: any) {
+        const clientRequestId = normalizeClientRequestId(data?.client_request_id);
+        if (!clientRequestId) throw new BadRequestException('Cần client_request_id để nhập kho từ đơn mua');
+        const fingerprint = canonicalClientRequestFingerprint({
+            poId: Number(poId),
+            code: data.code ?? null,
+            items: data.items ?? null,
+            note: data.note ?? null,
+            date: data.date ?? null,
+            shipping_fee: data.shipping_fee ?? null,
+            delivery_note_url: data.delivery_note_url ?? null,
+        });
+
         return this.poRepo.manager.transaction(async (manager) => {
-            const poRepo = manager.getRepository(PurchaseOrder);
             const poItemRepo = manager.getRepository(PurchaseOrderItem);
-            const grRepo = manager.getRepository(GoodsReceipt);
+            const grRepo = manager.getRepository<GoodsReceipt>('GoodsReceipt');
+            await acquireClientRequestLock(manager, PO_RECEIPT_LOCK_NAMESPACE, clientRequestId, manager.connection?.options?.type);
+            const existing = await grRepo.findOne({
+                where: { client_request_id: clientRequestId },
+                relations: ['items'],
+            });
+            if (existing) {
+                if (existing.client_request_fingerprint !== fingerprint) {
+                    throw new ConflictException('client_request_id đã được sử dụng cho yêu cầu nhập kho khác');
+                }
+                return existing;
+            }
 
             const { locked } = await this.lockPaymentOrders([{ id: poId }], manager, { lockReceiptPlan: true });
             const po = locked.get(Number(poId));
@@ -1401,6 +1433,10 @@ export class PurchasingService {
                 items: receiptItems,
                 note: data.note || `Nhập từ PO ${po.po_code}`,
             }, manager);
+            await grRepo.update(draft.id, {
+                client_request_id: clientRequestId,
+                client_request_fingerprint: fingerprint,
+            });
 
             await this.inventoryService.confirmReceipt(
                 draft.id,
@@ -1414,7 +1450,7 @@ export class PurchasingService {
                 manager,
             );
 
-            return poRepo.findOne({ where: { id: poId }, relations: ['items'] });
+            return grRepo.findOneOrFail({ where: { id: draft.id }, relations: ['items'] });
         });
     }
 

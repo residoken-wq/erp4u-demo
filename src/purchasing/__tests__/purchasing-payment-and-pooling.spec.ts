@@ -128,6 +128,29 @@ describe('Purchasing Payment & Pooling Logic', () => {
     });
 
     describe('updatePayments', () => {
+      it('rejects payment beyond the remaining PO value on a regular PO', async () => {
+        const po = {
+          id: 1, po_code: 'PO-DEMO-01', type: POType.MATERIAL, status: POStatus.ORDERED,
+          total_amount: 100, received: 80, returned: 15, paid_amount: 10,
+        };
+        seedOrders([po]);
+        await expect(service.updatePayments([{ id: 1, amount: 90.01 }]))
+          .rejects.toMatchObject({ status: 400, message: 'Số tiền vượt quá công nợ còn phải trả của PO.' });
+        expect(po.paid_amount).toBe(10);
+        await service.updatePayments([{ id: 1, amount: 90 }]);
+        expect(po.paid_amount).toBe(100);
+      });
+
+      it('allows prepayment on an ordered PO before any goods are received', async () => {
+        const po = {
+          id: 1, po_code: 'PO-DEMO-02', type: POType.MATERIAL, status: POStatus.ORDERED,
+          total_amount: 100, received: 0, returned: 0, paid_amount: 0,
+        };
+        seedOrders([po]);
+        await service.updatePayments([{ id: 1, amount: 30 }]);
+        expect(po.paid_amount).toBe(30);
+      });
+
       it.each([POStatus.DRAFT, POStatus.CANCELLED])(
         'rejects positive payment when PO is in %s status',
         async (status) => {

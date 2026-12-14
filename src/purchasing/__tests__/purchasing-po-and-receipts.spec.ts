@@ -30,6 +30,8 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       save: jest.fn(async (items) => items),
     };
     mockGrRepo = {
+      findOne: jest.fn().mockResolvedValue(null),
+      findOneOrFail: jest.fn().mockResolvedValue({ id: 901, status: GoodsReceiptStatus.COMPLETED }),
       find: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockResolvedValue({ affected: 0 }),
     };
@@ -57,7 +59,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       getRepository: jest.fn((entity: any) => {
         if (entity === PurchaseOrder) return mockPoRepo;
         if (entity === PurchaseOrderItem) return mockPoItemRepo;
-        if (entity === GoodsReceipt) return mockGrRepo;
+        if (entity === GoodsReceipt || entity === 'GoodsReceipt') return mockGrRepo;
         if (entity === GoodsIssue) return mockGiRepo;
         if (entity === GoodsIssueItem) return mockGiItemRepo;
         if (entity === QualityInspection || entity === 'QualityInspection') return mockQcRepo;
@@ -328,6 +330,31 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
   });
 
   describe('createGoodsReceipt (short, over, zero, and invalid quantities)', () => {
+    it('checks the request ID under the lock and replays without creating or confirming another receipt', async () => {
+      const po = {
+        id: 50, po_code: 'PO-50', status: POStatus.ORDERED,
+        items: [{ id: 501, material_id: 9, quantity: 100 }],
+      };
+      mockPoRepo.findOne.mockResolvedValue(po);
+      const receipt = { id: 901, status: GoodsReceiptStatus.COMPLETED };
+      const payload = { client_request_id: 'po-receipt-demo', items: [{ po_item_id: 501, quantity: 10 }] };
+      const first = await service.createGoodsReceipt(50, payload);
+      expect(mockPoRepo.manager.query.mock.invocationCallOrder[0])
+        .toBeLessThan(mockGrRepo.findOne.mock.invocationCallOrder[0]);
+      expect(mockGrRepo.update).toHaveBeenCalledWith(receipt.id, {
+        client_request_id: payload.client_request_id,
+        client_request_fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+      });
+      const [, request] = mockGrRepo.update.mock.calls[0];
+      mockGrRepo.findOne.mockResolvedValue({ ...receipt, ...request });
+      await expect(service.createGoodsReceipt(50, payload)).resolves.toMatchObject({ id: first.id });
+      await expect(service.createGoodsReceipt(50, { ...payload, items: [{ po_item_id: 501, quantity: 11 }] }))
+        .rejects.toMatchObject({ status: 409 });
+      await expect(service.createGoodsReceipt(50, { items: payload.items })).rejects.toMatchObject({ status: 400 });
+      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledTimes(1);
+      expect(mockInventoryService.confirmReceipt).toHaveBeenCalledTimes(1);
+    });
+
     it('accepts partial/short receipt (received < ordered) on PARTIAL_DELIVERED PO inside transaction with PO lock', async () => {
       const po = {
         id: 50,
@@ -341,6 +368,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         .mockResolvedValueOnce({ ...po, status: POStatus.PARTIAL_DELIVERED });
 
       const result = await service.createGoodsReceipt(50, {
+        client_request_id: 'golive-createGoodsReceipt-1',
         code: 'PNK-SHORT-50',
         items: [{ po_item_id: 501, quantity: 40 }],
       });
@@ -350,12 +378,12 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         lock: { mode: 'pessimistic_write' },
       });
       expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith(
-        {
+        expect.objectContaining({
           po_id: 50,
           code: 'PNK-SHORT-50',
           items: [{ po_item_id: 501, material_id: 9, product_id: null, quantity: 40 }],
           note: 'Nhập từ PO PO-50',
-        },
+        }),
         expect.anything(),
       );
       expect(mockInventoryService.confirmReceipt).toHaveBeenCalledWith(
@@ -365,7 +393,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         undefined,
         expect.anything(),
       );
-      expect(result?.status).toBe(POStatus.PARTIAL_DELIVERED);
+      expect(result.status).toBe(GoodsReceiptStatus.COMPLETED);
     });
 
     it('rejects over-delivery receipt when quantity exceeds remaining PO quantity', async () => {
@@ -382,6 +410,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
 
       await expect(
         service.createGoodsReceipt(51, {
+          client_request_id: 'golive-createGoodsReceipt-2',
           code: 'PNK-OVER-51',
           date: '2026-12-08',
           shipping_fee: 15000,
@@ -409,6 +438,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       ]);
 
       const result = await service.createGoodsReceipt(53, {
+        client_request_id: 'golive-createGoodsReceipt-3',
         code: 'PNK-EXACT-53',
         items: [{ po_item_id: 531, quantity: 20 }],
       });
@@ -419,7 +449,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         }),
         expect.anything(),
       );
-      expect(result?.status).toBe(POStatus.DELIVERED);
+      expect(result.status).toBe(GoodsReceiptStatus.COMPLETED);
     });
 
     it('throws BadRequestException when all receipt items have 0/negative/NaN quantities or unknown po_item_id', async () => {
@@ -432,6 +462,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
 
       await expect(
         service.createGoodsReceipt(52, {
+          client_request_id: 'golive-createGoodsReceipt-4',
           items: [
             { po_item_id: 521, quantity: 0 },
             { po_item_id: 521, quantity: -5 },

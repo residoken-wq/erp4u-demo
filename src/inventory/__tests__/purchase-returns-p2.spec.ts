@@ -424,6 +424,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       delete store.receiptItems[0].return_snapshot;
       store.poItems[0].unit_price = 999999;
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-1',
         return_type: 'VENDOR_RETURN', po_id: 1, goods_receipt_id: 21, submit: true,
         items: [{ goods_receipt_item_id: 31, quantity: 2 }],
       });
@@ -442,6 +443,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
     it('keeps the amount exceeding existing supplier debt as supplier credit', async () => {
       store.suppliers[0].debt = 100000;
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-2',
         return_type: 'VENDOR_RETURN', po_id: 1, goods_receipt_id: 21, submit: true,
         items: [{ goods_receipt_item_id: 31, quantity: 4 }],
       });
@@ -468,6 +470,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
 
     it('includes PO VAT in return value, does NOT auto-refund shipping_fee, and settles DEBT_OFFSET reducing Supplier.debt', async () => {
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-3',
         return_type: 'VENDOR_RETURN',
         po_id: 1,
         goods_receipt_id: 21,
@@ -551,6 +554,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       });
 
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-4',
         return_type: 'VENDOR_RETURN',
         po_id: 1,
         goods_receipt_id: 21,
@@ -656,6 +660,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
 
     it('allocates CASH_REFUND across child POs and syncs both child and parent PO.paid_amount on approval', async () => {
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-5',
         return_type: 'VENDOR_RETURN',
         po_id: 100,
         submit: true,
@@ -730,6 +735,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       });
 
       const ret = await service.createDraft({
+        client_request_id: 'golive-createDraft-6',
         return_type: 'OUTSOURCING_MATERIAL_RETURN',
         goods_issue_id: 71,
         submit: true,
@@ -848,7 +854,9 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         paid_amount: 0,
       });
 
+      store.receipts.push({ id: 500, po_id: 50, status: GoodsReceiptStatus.COMPLETED, payable_amount: 1000000 });
       const tx = await financeService.createBulkPoPayment({
+        client_request_id: 'golive-createBulkPoPayment-9',
         supplier_id: 1,
         partnerName: 'NCC Demo 01',
         amount: 600000,
@@ -865,8 +873,9 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
 
     it('posts a draft supplier payment only once upon approval', async () => {
       store.suppliers[0].debt = 100;
-      store.pos.push({ id: 50, po_code: 'PO-50', status: POStatus.ORDERED, supplier_id: 1, paid_amount: 0 });
-      const draft = await financeService.createBulkPoPayment({ po_ids: [50], amount: 30, status: 'DRAFT' });
+      store.pos.push({ id: 50, po_code: 'PO-50', status: POStatus.ORDERED, supplier_id: 1, total_amount: 100, paid_amount: 0 });
+      store.receipts.push({ id: 500, po_id: 50, status: GoodsReceiptStatus.COMPLETED, payable_amount: 100 });
+      const draft = await financeService.createBulkPoPayment({ client_request_id: 'golive-createBulkPoPayment-10', po_ids: [50], amount: 30, status: 'DRAFT' });
       expect(store.pos[0].paid_amount).toBe(0);
       expect(store.suppliers[0].debt).toBe(100);
       await financeService.approveTransaction(draft.id, {});
@@ -877,8 +886,9 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
 
     it('blocks amount edits and reverses on delete for a completed single-PO voucher without supplied allocations', async () => {
       store.suppliers[0].debt = 100;
-      store.pos.push({ id: 50, po_code: 'PO-50', status: POStatus.ORDERED, supplier_id: 1, paid_amount: 0 });
-      const payment = await financeService.createBulkPoPayment({ po_ids: [50], amount: 30 });
+      store.pos.push({ id: 50, po_code: 'PO-50', status: POStatus.ORDERED, supplier_id: 1, total_amount: 100, paid_amount: 0 });
+      store.receipts.push({ id: 500, po_id: 50, status: GoodsReceiptStatus.COMPLETED, payable_amount: 100 });
+      const payment = await financeService.createBulkPoPayment({ client_request_id: 'golive-createBulkPoPayment-11', po_ids: [50], amount: 30 });
       // Phiếu chi đơn mua đã ghi công nợ: không sửa số tiền, phải xoá và lập phiếu mới
       await expect(financeService.updateTransaction(payment.id, { amount: 20 })).rejects.toThrow('không thể sửa số tiền');
       expect(store.pos[0].paid_amount).toBe(30);
@@ -1045,6 +1055,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
 
       // 1. Trả hết 5 hàng & chọn CASH_REFUND (tạo DRAFT)
       const retGoods = await service.createDraft({
+        client_request_id: 'golive-createDraft-7',
         return_type: 'VENDOR_RETURN',
         po_id: 200,
         goods_receipt_id: 202,
@@ -1060,6 +1071,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
 
       // 2. Hoàn hết 4 NPL gia công
       const retNpl = await service.createDraft({
+        client_request_id: 'golive-createDraft-8',
         return_type: 'OUTSOURCING_MATERIAL_RETURN',
         goods_issue_id: 204,
         submit: true,

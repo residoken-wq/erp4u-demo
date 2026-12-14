@@ -471,8 +471,8 @@ export class FinanceService {
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
         }
-        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
-            return this.transRepo.manager.transaction(tx => this.saveNewTransaction(data, tx, actor));
+        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService)) {
+            return this.runInTransaction(tx => this.saveNewTransaction(data, tx, actor));
         }
         return this.saveNewTransaction(data, manager, actor);
     }
@@ -538,16 +538,20 @@ export class FinanceService {
             'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL', 'STOCKTAKE_SURPLUS',
         ].includes(String(refTypeNorm));
         let lockedPurchase: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>> | undefined;
+        let purchaseSplits: any[] = [];
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
             this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
-        } else if (manager && ['PURCHASE', 'BULK_PURCHASE'].includes(refTypeNorm)) {
-            const refs = [
-                ...this.referenceCodes(data).map(code => ({ code })),
-                ...(Array.isArray(data.allocations) ? data.allocations.filter(split => split?.po_id).map(split => ({ id: Number(split.po_id) })) : []),
-            ];
-            await this.lockSuppliersBeforeOrders([data.supplier_id], manager);
-            lockedPurchase = await this.purchasingService.lockPaymentOrders(refs, manager);
+        } else if (this.isPurchasePayment(data)) {
+            const splits = Array.isArray(data.allocations) ? data.allocations : [];
+            const refs = splits.length ? this.purchasePaymentRefs(splits) : this.referenceCodes(data).map(code => ({ code }));
+            const supplierId = Number(data.supplier_id) || null;
+            lockedPurchase = await this.purchasingService.lockPaymentOrders(refs, manager, { supplierId });
+            purchaseSplits = splits.length ? splits : this.purchaseReferenceSplit(data, lockedPurchase);
+            const supplier = this.resolvePurchasePaymentSupplier(purchaseSplits, lockedPurchase, supplierId);
+            restData.supplier_id = supplier.id;
+            restData.reference_type = refTypeNorm;
+            data = { ...data, supplier_id: supplier.id };
         }
 
         await this.assertTransactionVisible(data, actor, manager);
@@ -577,10 +581,7 @@ export class FinanceService {
         let saved = await repo.save(repo.create(payload as Partial<Transaction>));
         if (manager && saved.status === 'COMPLETED') {
             if (this.isPurchasePayment(saved)) {
-                const splits = Array.isArray(saved.allocations) && saved.allocations.length
-                    ? saved.allocations
-                    : (saved.reference_code ? [{ poCode: saved.reference_code, amount: saved.amount }] : []);
-                const applied = await this.applyPurchasePaymentSplits(splits, manager, lockedPurchase);
+                const applied = await this.applyPurchasePaymentSplits(purchaseSplits, manager, lockedPurchase);
                 if (applied.some(split => split.child_allocations?.length)) {
                     saved.allocations = applied;
                     saved = await repo.save(saved);
@@ -612,7 +613,7 @@ export class FinanceService {
     private async findIdempotentPayment(
         repo: Repository<Transaction>,
         clientRequestId: string,
-        fingerprint: string,
+        fingerprint: string | ((existing: Transaction) => boolean),
         isFallbackMatch: (existing: Transaction) => boolean,
         manager?: EntityManager,
         actor?: ScopeActor | null,
@@ -622,7 +623,9 @@ export class FinanceService {
         if (!existing) return null;
         await this.assertTransactionVisible(existing, actor, manager);
         const matches = existing.client_request_fingerprint != null
-            ? existing.client_request_fingerprint === fingerprint
+            ? typeof fingerprint === 'string'
+                ? existing.client_request_fingerprint === fingerprint
+                : fingerprint(existing)
             : isFallbackMatch(existing);
         if (!matches) {
             throw new ConflictException('client_request_id đã được sử dụng cho yêu cầu thanh toán khác');
@@ -828,25 +831,16 @@ export class FinanceService {
     // --- CẬP NHẬT: THANH TOÁN PO (CHI TIỀN) ---
     async createPOPayment(data: any, clientRequestIdHeader?: string) {
         const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
+        if (!clientRequestId) throw new BadRequestException('Cần client_request_id để thanh toán đơn mua');
         // Hỗ trợ truyền mảng poCode hoặc string
         const poCodes = Array.isArray(data.poCode) ? data.poCode : [data.poCode].filter(Boolean);
-        
-        let supplierId = data.supplier_id || null;
-        let partnerName = data.partnerName || null;
-        if (poCodes.length > 0) {
-            const po = await this.purchasingService.getPOByCode(String(poCodes[0]));
-            if (po) {
-                if (!supplierId) supplierId = po.supplier_id;
-                if (!partnerName && po.supplier) partnerName = po.supplier.name;
-            }
-        }
 
         const isSingle = poCodes.length === 1;
         const refCode = isSingle ? String(poCodes[0]) : data.reference_code;
         const allocations = data.allocations || (isSingle ? [{ poCode: String(poCodes[0]), amount: Number(data.amount) }] : null);
 
         return this.createBulkPoPayment({
-            supplier_id: supplierId,
+            supplier_id: data.supplier_id,
             po_ids: poCodes,
             reference_code: refCode,
             amount: data.amount,
@@ -855,16 +849,16 @@ export class FinanceService {
             vatCode: data.vatCode,
             vatUrl: data.vatUrl,
             attachments: data.attachments || [],
-            partnerName: partnerName,
+            partnerName: data.partnerName,
             allocations: allocations,
             cash_account_id: data.cash_account_id ?? data.account_id,
             status: data.status,
-            ...(clientRequestId ? { client_request_id: clientRequestId } : {}),
-        }, clientRequestId ?? undefined);
+        }, clientRequestId, true);
     }
 
-    async createBulkPoPayment(data: any, clientRequestIdHeader?: string) {
+    async createBulkPoPayment(data: any, clientRequestIdHeader?: string, fromSingleEndpoint = false) {
         const clientRequestId = this.resolveClientRequestId(data, clientRequestIdHeader);
+        if (!clientRequestId) throw new BadRequestException('Cần client_request_id để thanh toán đơn mua');
         const totalAmount = Number(data?.amount);
         const rawAccountId = data?.cash_account_id ?? data?.account_id;
         const status = data?.status || 'COMPLETED';
@@ -874,44 +868,43 @@ export class FinanceService {
             /^\d+$/.test(String(single)) ? { po_id: Number(single), amount: totalAmount }
                 : { poCode: String(single), amount: totalAmount },
         ];
-        const fingerprint = clientRequestId
-            ? this.paymentRequestFingerprint({
-                scope: 'PO_PAYMENT',
-                status,
-                amountCents: Number.isFinite(totalAmount) ? Math.round(totalAmount * 100) : null,
-                date: data?.date != null ? normalizeDateOnly(data.date) : null,
-                reference_code: data?.reference_code != null ? String(data.reference_code).trim() : null,
-                note: data?.note ?? null,
-                vatCode: data?.vatCode ?? null,
-                vatUrl: data?.vatUrl ?? null,
-                attachments: Array.isArray(data?.attachments) ? data.attachments : [],
-                supplier_id: data?.supplier_id != null ? Number(data.supplier_id) : null,
-                partnerName: data?.partnerName ?? null,
-                cash_account_id: rawAccountId != null ? Number(rawAccountId) : null,
-                splits: splits.map((s: any) => ({
-                    po_id: s?.po_id != null ? Number(s.po_id) : null,
-                    poCode: s?.poCode != null ? String(s.poCode).trim() : null,
-                    amountCents: Number.isFinite(Number(s?.amount)) ? Math.round(Number(s.amount) * 100) : null,
-                })),
-            })
-            : null;
+        const requestContent = {
+            scope: 'PO_PAYMENT',
+            status,
+            amountCents: Number.isFinite(totalAmount) ? Math.round(totalAmount * 100) : null,
+            date: data?.date != null ? normalizeDateOnly(data.date) : null,
+            reference_code: data?.reference_code != null ? String(data.reference_code).trim() : null,
+            note: data?.note ?? null,
+            vatCode: data?.vatCode ?? null,
+            vatUrl: data?.vatUrl ?? null,
+            attachments: Array.isArray(data?.attachments) ? data.attachments : [],
+            supplier_id: data?.supplier_id != null ? Number(data.supplier_id) : null,
+            partnerName: data?.partnerName ?? null,
+            cash_account_id: rawAccountId != null ? Number(rawAccountId) : null,
+            splits: splits.map((s: any) => ({
+                po_id: s?.po_id != null ? Number(s.po_id) : null,
+                poCode: s?.poCode != null ? String(s.poCode).trim() : null,
+                amountCents: Number.isFinite(Number(s?.amount)) ? Math.round(Number(s.amount) * 100) : null,
+            })),
+        };
+        const fingerprint = this.paymentRequestFingerprint({ ...requestContent, scope: 'PO_PAYMENT_V2' });
+        const legacyFingerprint = this.paymentRequestFingerprint(requestContent);
 
         // data: { po_ids: any[], reference_code?: string, amount: number, note: string, date: Date, vatCode, vatUrl, attachments?: string[], partnerName, supplier_id, allocations: any[], cash_account_id }
         return this.runInTransaction(async (manager) => {
             const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
-            if (clientRequestId && fingerprint) {
-                const replay = await this.findIdempotentPayment(
-                    repo,
-                    clientRequestId,
-                    fingerprint,
-                    (existing) =>
-                        this.isPurchasePayment(existing) &&
-                        existing.status === status &&
-                        Math.round(Number(existing.amount) * 100) === Math.round(totalAmount * 100),
-                    manager,
-                );
-                if (replay) return replay;
-            }
+            const matches = (existing: Transaction) => {
+                const stored = existing.client_request_fingerprint;
+                if (stored === fingerprint || stored === legacyFingerprint) return true;
+                // Các phiếu chi lẻ cũ lưu dấu vân tay sau khi bổ sung thông tin NCC từ PO.
+                return fromSingleEndpoint && stored === this.paymentRequestFingerprint({
+                    ...requestContent,
+                    supplier_id: requestContent.supplier_id ?? existing.supplier_id ?? null,
+                    partnerName: requestContent.partnerName ?? existing.partner_name ?? null,
+                });
+            };
+            const replay = await this.findIdempotentPayment(repo, clientRequestId, matches, () => false, manager);
+            if (replay) return replay;
 
             const txDate = normalizeDateOnly(data.date);
             await this.assertPeriodOpenForDate(txDate, manager, {
@@ -947,33 +940,13 @@ export class FinanceService {
                 throw new BadRequestException('Tổng tiền phân bổ các đơn mua phải bằng tổng số tiền phiếu chi');
             }
 
-            let resolvedSupplierId = data.supplier_id || null;
-            let resolvedPartnerName = data.partnerName || null;
-            if (!resolvedSupplierId && this.purchasingService) {
-                const firstSplit = splits[0];
-                let matchedPo: any = null;
-                if (firstSplit?.po_id && typeof this.purchasingService.getPOById === 'function') {
-                    matchedPo = await this.purchasingService.getPOById(Number(firstSplit.po_id));
-                } else if (firstSplit?.poCode && typeof this.purchasingService.getPOByCode === 'function') {
-                    matchedPo = await this.purchasingService.getPOByCode(String(firstSplit.poCode));
-                }
-                if (matchedPo) {
-                    resolvedSupplierId = matchedPo.supplier_id || matchedPo.supplier?.id || null;
-                    if (!resolvedPartnerName && matchedPo.supplier?.name) {
-                        resolvedPartnerName = matchedPo.supplier.name;
-                    }
-                }
-            }
+            const supplierId = Number(data.supplier_id) || null;
+            const locked = await this.purchasingService.lockPaymentOrders(this.purchasePaymentRefs(splits), manager, { supplierId });
+            const supplier = this.resolvePurchasePaymentSupplier(splits, locked, supplierId);
+            const savedSplits = status === 'COMPLETED' ? await this.applyPurchasePaymentSplits(splits, manager, locked) : splits;
 
-            let savedSplits = splits;
-            if (status === 'COMPLETED') {
-                // Thứ tự khóa chung: NCC trước, sau đó PO (theo id tăng dần)
-                await this.lockSuppliersBeforeOrders([resolvedSupplierId], manager);
-                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
-            }
-
-            if (status === 'COMPLETED' && resolvedSupplierId && typeof this.suppliersService?.adjustDebt === 'function') {
-                await this.suppliersService.adjustDebt(resolvedSupplierId, -totalAmount, manager);
+            if (status === 'COMPLETED' && typeof this.suppliersService?.adjustDebt === 'function') {
+                await this.suppliersService.adjustDebt(supplier.id, -totalAmount, manager);
             }
 
             // 1. Create Transaction
@@ -985,14 +958,15 @@ export class FinanceService {
                 reference_code: data.reference_code || `BULK-PO-${Date.now()}`,
                 reference_type: 'PURCHASE',
                 description: data.note || `Thanh toán công nợ NCC`,
-                partner_name: resolvedPartnerName,
-                supplier_id: resolvedSupplierId,
+                partner_name: data.partnerName || supplier.name,
+                supplier_id: supplier.id,
                 vat_invoice_code: data.vatCode,
                 vat_invoice_url: data.vatUrl,
                 attachments: data.attachments || null,
                 allocations: savedSplits.length ? savedSplits : null,
                 ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
-                ...(clientRequestId ? { client_request_id: clientRequestId, client_request_fingerprint: fingerprint } : {}),
+                client_request_id: clientRequestId,
+                client_request_fingerprint: fingerprint,
             });
             const savedTrans = await repo.save(trans);
 
@@ -1001,7 +975,52 @@ export class FinanceService {
     }
 
     private isPurchasePayment(trans: Transaction | null) {
-        return trans?.type === 'EXPENSE' && ['PURCHASE', 'BULK_PURCHASE'].includes(trans.reference_type);
+        return trans?.type === 'EXPENSE' && ['PURCHASE', 'BULK_PURCHASE'].includes(normalizeReferenceType(trans.reference_type));
+    }
+
+    private purchasePaymentRefs(splits: any[]) {
+        return splits.map(split => ({
+            id: split?.po_id ? Number(split.po_id) : undefined,
+            code: typeof split?.poCode === 'string' ? split.poCode.trim() : undefined,
+        }));
+    }
+
+    private purchaseReferenceSplit(
+        data: Partial<Transaction>,
+        orders: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
+    ) {
+        const codes = this.referenceCodes(data).filter(code => orders.byRef.has(`code:${code}`));
+        if (new Set(codes).size > 1) {
+            throw new BadRequestException('Phiếu chi tham chiếu nhiều đơn mua phải có phân bổ cho từng đơn mua');
+        }
+        return codes.length ? [{ poCode: codes[0], amount: data.amount }] : [];
+    }
+
+    private resolvePurchasePaymentSupplier(
+        splits: any[],
+        orders: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
+        supplierId: number | null,
+    ): { id: number; name: string | null } {
+        let resolvedId = supplierId;
+        let name: string | null = null;
+        for (const { id, code } of this.purchasePaymentRefs(splits)) {
+            if (!id && !code) throw new BadRequestException('Phân bổ phải có mã hoặc ID đơn mua');
+            const matched = orders.byRef.get(id ? `id:${id}` : `code:${code}`);
+            const order = matched && orders.locked.get(matched.id);
+            if (!order) throw new BadRequestException(`Không tìm thấy đơn mua ${code || id}`);
+            if (id && code && code !== order.po_code) {
+                throw new BadRequestException('Mã và ID đơn mua trên cùng dòng phân bổ không khớp');
+            }
+            const hasOtherChildSupplier = order.type === 'POOLED' &&
+                matched.child_pos?.some(child => orders.locked.get(child.id)?.supplier_id !== order.supplier_id);
+            if (!order.supplier_id || (resolvedId && resolvedId !== order.supplier_id) || hasOtherChildSupplier) {
+                throw new BadRequestException('Đơn mua được phân bổ phải thuộc nhà cung cấp của phiếu chi');
+            }
+            resolvedId = order.supplier_id;
+            if (matched.supplier?.id === resolvedId) name ??= matched.supplier.name;
+        }
+        if (!resolvedId) throw new BadRequestException('Phiếu chi mua hàng phải có đơn mua hoặc nhà cung cấp');
+        return { id: resolvedId, name };
     }
 
     private async applyPurchasePaymentSplits(
@@ -1014,7 +1033,7 @@ export class FinanceService {
             1, manager, locked,
         );
         return splits.map((split: any) => {
-            const refKey = split?.po_id ? `id:${Number(split.po_id)}` : `code:${split?.poCode}`;
+            const refKey = split?.po_id ? `id:${Number(split.po_id)}` : `code:${split?.poCode?.trim()}`;
             const childAllocations = paymentResult?.childAllocationsByRef?.get(refKey);
             return childAllocations?.length
                 ? { ...split, child_allocations: childAllocations }
@@ -1028,7 +1047,7 @@ export class FinanceService {
     ) {
         const allocations = splits.filter(split => split?.po_id || split?.poCode).map(split => ({
             id: split.po_id ? Number(split.po_id) : undefined,
-            code: split.poCode,
+            code: typeof split.poCode === 'string' ? split.poCode.trim() : undefined,
             amount: direction * Number(split.amount),
             ...(Array.isArray(split.child_allocations) && split.child_allocations.length > 0
                 ? {
@@ -2031,11 +2050,15 @@ export class FinanceService {
             }
 
             if (this.isPurchasePayment(trans)) {
+                const orders = locked?.purchase;
                 const splits = Array.isArray(trans.allocations) && trans.allocations.length
                     ? trans.allocations
-                    : (trans.reference_code ? [{ poCode: trans.reference_code, amount: trans.amount }] : []);
+                    : (orders ? this.purchaseReferenceSplit(trans, orders) : []);
+                if (orders) {
+                    trans.supplier_id = this.resolvePurchasePaymentSupplier(splits, orders, trans.supplier_id).id;
+                }
                 if (splits.length) {
-                    trans.allocations = await this.applyPurchasePaymentSplits(splits, manager, locked?.purchase);
+                    trans.allocations = await this.applyPurchasePaymentSplits(splits, manager, orders);
                 }
                 if (trans.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(trans.supplier_id, -Number(trans.amount || 0), manager);

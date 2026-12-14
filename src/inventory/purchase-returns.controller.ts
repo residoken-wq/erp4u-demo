@@ -30,6 +30,7 @@ import {
   UpdatePurchaseReturnDto,
 } from './dto/purchase-return.dto';
 import { PurchaseReturnsService } from './purchase-returns.service';
+import { extractClientRequestId } from '../common/utils/client-request-id.util';
 
 @Controller('inventory/purchase-returns')
 @RequiresPackage(PackageKey.INVENTORY)
@@ -165,10 +166,8 @@ export class PurchaseReturnsController {
   )
   @Post()
   createDraft(@Body() body: CreatePurchaseReturnDto, @Req() req: any) {
-    const requestKey =
-      (req.headers?.['x-client-request-id'] as string) || body.request_key;
     return this.service.createDraft(
-      { ...body, request_key: requestKey },
+      { ...body, client_request_id: extractClientRequestId(body, req) },
       req.user,
     );
   }
