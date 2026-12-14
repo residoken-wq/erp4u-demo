@@ -2,7 +2,7 @@ import { lockFinanceRow } from '../finance/finance-locks';
 import { SupplierAction } from './supplier-action.dto';
 import { Injectable, BadRequestException, NotFoundException, Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, Not, Raw, EntityManager } from 'typeorm';
+import { Repository, In, IsNull, Raw, EntityManager } from 'typeorm';
 import { PurchaseOrder, POType, POStatus } from './entities/purchase-order.entity';
 import { PurchaseOrderItem } from './entities/purchase-order-item.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
@@ -20,6 +20,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
+import { calculatePurchasePayable } from './purchase-payable.query';
 import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
@@ -619,7 +620,7 @@ export class PurchasingService {
     }
 
     /**
-     * Net payable of a PO: value actually received (capped at the PO total)
+     * Net payable of a PO: value actually received (capped at the PO total plus pooled shipping)
      * minus completed purchase returns/debt offsets minus amount paid.
      * Mirrors the payable formula used when applying supplier credit.
      */
@@ -641,25 +642,16 @@ export class PurchasingService {
     private calculatePurchasePayable(po: PurchaseOrder, balance: {
         received_payable_amount?: number | null;
         returned_payable_amount?: number;
+        debt_allocated_payable_amount?: number;
+        pooled_receipt_shipping_amount?: number;
     }) {
-        const total = Number(po.total_amount || 0);
-        const received = balance.received_payable_amount ?? po.delivery_info?.short_close?.received_payable_amount ?? total;
-        const payable = Math.min(total, Number(received || 0)) -
-            Number(po.paid_amount || 0) - Number(balance.returned_payable_amount || 0);
-        return Math.round(payable * 100) / 100;
-    }
-
-    async getOutstandingPurchasePayables(withSupplier = false) {
-        const orders = await this.poRepo.find({
-            where: { type: Not(POType.POOLED), status: Not(In([POStatus.CANCELLED, POStatus.DRAFT])) },
-            ...(withSupplier ? { relations: ['supplier'] } : {}),
-        });
-        const open: { order: PurchaseOrder; remaining: number }[] = [];
-        for (const order of orders) {
-            const remaining = await this.getPoNetPayable(order);
-            if (remaining > 0) open.push({ order, remaining });
-        }
-        return open;
+        return calculatePurchasePayable(
+            po.total_amount,
+            po.paid_amount,
+            balance.received_payable_amount ?? po.delivery_info?.short_close?.received_payable_amount ?? null,
+            Number(balance.returned_payable_amount || 0) + Number(balance.debt_allocated_payable_amount || 0),
+            balance.pooled_receipt_shipping_amount,
+        );
     }
 
     private actorOf(actor?: any) {

@@ -55,6 +55,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
     const financeSummary = await financeService.getSummary();
 
     const makeAggQb = (raw: Record<string, any>) => ({
+      leftJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -72,7 +73,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
       createQueryBuilder: jest.fn(() => makeAggQb({ expectedIncome: 0, receivablesTotal: 0 })),
     };
     const cashFlowPoRepo: any = {
-      createQueryBuilder: jest.fn(() => makeAggQb({ expectedExpense: 0, payablesTotal: 0 })),
+      getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]),
     };
     const cashFlowService = new CashFlowService(
       cashFlowTransRepo,
@@ -80,7 +81,6 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
       cashFlowPoRepo,
       { getValue: jest.fn().mockResolvedValue(null) } as any,
       cashAccountsService,
-      undefined, undefined, { getOutstandingPurchasePayables: async () => [] } as any,
     );
 
     const cfSummary = await cashFlowService.getCashFlowSummary();
@@ -191,6 +191,7 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
     ];
 
     const makeSimpleQb = (raw: Record<string, any>) => ({
+      leftJoin: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -198,38 +199,13 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
       getRawOne: jest.fn().mockResolvedValue(raw),
     });
 
-    const poExpectedQb: any = {
-      clauses: [] as Array<{ sql: string; params?: any }>,
-      select: jest.fn().mockReturnThis(),
-      where: jest.fn((sql: string, params?: any) => {
-        poExpectedQb.clauses.push({ sql, params });
-        return poExpectedQb;
-      }),
-      andWhere: jest.fn((sql: string, params?: any) => {
-        poExpectedQb.clauses.push({ sql, params });
-        return poExpectedQb;
-      }),
-      getRawOne: jest.fn(async () => {
-        const dateFilter = poExpectedQb.clauses.find((c: any) =>
-          String(c.sql).includes('po.expected_delivery_date BETWEEN :start AND :end'),
-        );
-        const filtered = pos.filter((p) => {
-          if (![POStatus.CONFIRMED, POStatus.ORDERED, POStatus.DELIVERED].includes(p.status)) return false;
-          if (!dateFilter) return true;
-          return Boolean(
-            p.expected_delivery_date &&
-            p.expected_delivery_date >= dateFilter.params.start &&
-            p.expected_delivery_date <= dateFilter.params.end,
-          );
-        });
-        const total = filtered.reduce((s, p) => s + (Number(p.total_amount) - Number(p.paid_amount)), 0);
-        return { expectedExpense: total };
+    const purchaseReturns = {
+      getSupplierPurchaseBalances: jest.fn(async (forecast?: { start: string; end: string }) => {
+        const orders = forecast ? pos.filter(p => p.expected_delivery_date &&
+          p.expected_delivery_date >= forecast.start && p.expected_delivery_date <= forecast.end) : pos;
+        return orders.map(p => ({ remaining: p.total_amount - p.paid_amount }));
       }),
     };
-
-    const poPayablesQb = makeSimpleQb({
-      payablesTotal: pos.reduce((s, p) => s + (Number(p.total_amount) - Number(p.paid_amount)), 0),
-    });
 
     const salesExpectedQb = makeSimpleQb({ expectedIncome: 5000000 });
     const salesReceivablesQb = makeSimpleQb({ receivablesTotal: 5000000 });
@@ -244,30 +220,16 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
         .mockReturnValueOnce(salesExpectedQb)
         .mockReturnValueOnce(salesReceivablesQb),
     };
-    const poRepo: any = {
-      createQueryBuilder: jest.fn()
-        .mockReturnValueOnce(poExpectedQb)
-        .mockReturnValueOnce(poPayablesQb),
-    };
-
     const service = new CashFlowService(
       transRepo,
       salesRepo,
-      poRepo,
+      purchaseReturns as any,
       { getValue: jest.fn().mockResolvedValue(null) } as any,
-      undefined, undefined, undefined, {
-        getOutstandingPurchasePayables: async () => pos.map(order => ({
-          order, remaining: Number(order.total_amount) - Number(order.paid_amount),
-        })),
-      } as any,
     );
 
     const summary = await service.getCashFlowSummary();
 
-    expect(poExpectedQb.andWhere).toHaveBeenCalledWith(
-      'po.expected_delivery_date BETWEEN :start AND :end',
-      { start: today, end: next7Str },
-    );
+    expect(purchaseReturns.getSupplierPurchaseBalances).toHaveBeenCalledWith({ start: today, end: next7Str });
     // expectedIncome (5,000,000) - PO-DUE-SOON remaining (2,000,000) = 3,000,000 (PO-OUTSIDE-7D & PO-NO-DATE excluded)
     expect(summary.forecast7Days).toBe(3000000);
     // Total open payables still includes all open POs = 2M + 8M + 4M = 14M

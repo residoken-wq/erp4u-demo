@@ -11,6 +11,7 @@ import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
+import { isPayablePurchaseOrder } from '../purchasing/purchase-payable.query';
 import { PurchasingService } from '../purchasing/purchasing.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
@@ -41,6 +42,18 @@ type TransactionApproval = {
     account_id?: number;
     draftChanges?: Partial<Pick<Transaction, 'amount' | 'date' | 'description' | 'attachments' | 'cash_account_id'>>;
 };
+
+const COD_TRACKING_UNIQUE_INDEX = 'IDX_transactions_cod_tracking_code';
+
+/** Lỗi trùng khoá unique (23505) trên cột cod_tracking_code của transactions. */
+export function isCodTrackingUniqueViolation(err: any): boolean {
+    const code = err?.code ?? err?.driverError?.code;
+    if (String(code) !== '23505') return false;
+    const constraint = err?.constraint ?? err?.driverError?.constraint;
+    if (constraint) return constraint === COD_TRACKING_UNIQUE_INDEX;
+    const detail = String(err?.detail ?? err?.driverError?.detail ?? err?.message ?? '');
+    return detail.includes('cod_tracking_code') || detail.includes(COD_TRACKING_UNIQUE_INDEX);
+}
 
 @Injectable()
 export class FinanceService {
@@ -345,14 +358,15 @@ export class FinanceService {
         }
 
         return this.transRepo.manager.transaction(async manager => {
+            // Thứ tự khóa chung: NCC trước, sau đó PO (theo id tăng dần)
+            const suppliers = manager.getRepository(Supplier);
+            const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
             const order = applyCredit
                 ? await this.purchasingService.lockPaymentOrder({ id: data.po_id! }, manager)
                 : null;
             if (applyCredit && order && order.supplier_id !== supplierId) {
                 throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
             }
-            const suppliers = manager.getRepository(Supplier);
-            const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
             if (!supplier) throw new BadRequestException('Nhà cung cấp không tồn tại');
             const referenceType = applyCredit ? 'SUPPLIER_CREDIT_APPLIED' : 'SUPPLIER_DEBT_ADJUSTMENT';
             const referenceCode = 'SUP-' + supplierId + '-' + key;
@@ -373,8 +387,7 @@ export class FinanceService {
             const debtAfter = Number((debtBefore + delta).toFixed(2));
             if (debtAfter < 0 || debtAfter >= 1e13) throw new BadRequestException('Số dư công nợ không hợp lệ');
             if (applyCredit) {
-                if (!order || order.type === 'POOLED' ||
-                    ['CANCELLED', 'DRAFT'].includes(order.status) || amount > creditBefore) {
+                if (!order || !isPayablePurchaseOrder(order) || amount > creditBefore) {
                     throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
                 }
                 const payable = await this.purchasingService.getPoNetPayable(order, manager);
@@ -504,6 +517,7 @@ export class FinanceService {
                 ...this.referenceCodes(data).map(code => ({ code })),
                 ...(Array.isArray(data.allocations) ? data.allocations.filter(split => split?.po_id).map(split => ({ id: Number(split.po_id) })) : []),
             ];
+            await this.lockSuppliersBeforeOrders([data.supplier_id], manager);
             lockedPurchase = await this.purchasingService.lockPaymentOrders(refs, manager);
         }
 
@@ -904,11 +918,6 @@ export class FinanceService {
                 throw new BadRequestException('Tổng tiền phân bổ các đơn mua phải bằng tổng số tiền phiếu chi');
             }
 
-            let savedSplits = splits;
-            if (status === 'COMPLETED') {
-                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
-            }
-
             let resolvedSupplierId = data.supplier_id || null;
             let resolvedPartnerName = data.partnerName || null;
             if (!resolvedSupplierId && this.purchasingService) {
@@ -925,6 +934,13 @@ export class FinanceService {
                         resolvedPartnerName = matchedPo.supplier.name;
                     }
                 }
+            }
+
+            let savedSplits = splits;
+            if (status === 'COMPLETED') {
+                // Thứ tự khóa chung: NCC trước, sau đó PO (theo id tăng dần)
+                await this.lockSuppliersBeforeOrders([resolvedSupplierId], manager);
+                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
             }
 
             if (status === 'COMPLETED' && resolvedSupplierId && typeof this.suppliersService?.adjustDebt === 'function') {
@@ -1059,6 +1075,12 @@ export class FinanceService {
         await this.accountingPeriodService?.assertPeriodsOpen(dates, manager);
     }
 
+    /** Thứ tự khóa chung: NCC trước, sau đó PO theo id tăng dần (xem SuppliersService.lockSuppliers). */
+    private async lockSuppliersBeforeOrders(supplierIds: Array<number | null | undefined>, manager?: EntityManager) {
+        if (!manager || typeof this.suppliersService?.lockSuppliers !== 'function') return;
+        await this.suppliersService.lockSuppliers(supplierIds, manager);
+    }
+
     private async assertTransactionWritable(
         trans: Transaction,
         changes?: Partial<Transaction>,
@@ -1086,6 +1108,9 @@ export class FinanceService {
         const orderRepo = manager?.getRepository(SalesOrder) ?? this.orderRepo;
         const salesOrders = await lockFinanceRows(orderRepo, [...codes].map(order_code => ({ order_code })), !!manager);
         const refs = [...Array.from(codes, code => ({ code })), ...Array.from(poIds, id => ({ id }))];
+        if (manager && refs.length) {
+            await this.lockSuppliersBeforeOrders([trans.supplier_id, changes?.supplier_id], manager);
+        }
         const purchase = this.purchasingService.lockPaymentOrders
             ? await this.purchasingService.lockPaymentOrders(refs, manager) : undefined;
         const purchaseOrders = purchase
@@ -1250,11 +1275,19 @@ export class FinanceService {
 
         const txRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const codNote = `Đối soát COD GHTK ${trackingCode}`;
+
+        // 1. Chống trùng chính: cột cod_tracking_code (unique index một phần)
+        const existingByTracking = await txRepo.findOne({ where: { cod_tracking_code: trackingCode } });
+        if (existingByTracking) {
+            return existingByTracking.status === 'CANCELLED' ? null : existingByTracking;
+        }
+
+        // 2. Dự phòng cho dữ liệu cũ (trước khi có cột): so khớp nội dung mô tả
         const existingReceipts = await txRepo.find({
             where: { reference_code: order.order_code, type: 'INCOME' },
         });
-        const alreadyExists = existingReceipts.some(tx => {
-            if (tx.type !== 'INCOME' || tx.status === 'CANCELLED' || tx.reference_code !== order.order_code) {
+        const legacyReceipt = existingReceipts.find(tx => {
+            if (tx.type !== 'INCOME' || tx.reference_code !== order.order_code) {
                 return false;
             }
             const desc = String(tx.description || '').trim();
@@ -1265,8 +1298,9 @@ export class FinanceService {
                 desc.startsWith(`${codNote} |`)
             );
         });
-        if (alreadyExists) {
-            return null;
+        if (legacyReceipt) {
+            // Phiếu cũ đã huỷ: không tạo lại (quyết định chủ — giống nhánh cod_tracking_code)
+            return legacyReceipt.status === 'CANCELLED' ? null : legacyReceipt;
         }
 
         const remainingReceivable = await this.getOrderRemainingReceivable(order, manager);
@@ -1275,22 +1309,38 @@ export class FinanceService {
             return null;
         }
 
-        return this.createTransaction(
-            {
-                date: params.date || normalizeDateOnly(),
-                type: 'INCOME',
-                status: 'DRAFT',
-                amount: receiptAmount,
-                reference_code: order.order_code,
-                reference_type: 'SALES',
-                partner_name: order.customer_name || order.customer?.name || null,
-                description: codNote,
-                is_accounting: false,
-                _autoAccount: true,
-                _autoAdjustClosedPeriod: true,
-            },
-            manager,
-        );
+        const receiptData = {
+            date: params.date || normalizeDateOnly(),
+            type: 'INCOME',
+            status: 'DRAFT',
+            amount: receiptAmount,
+            reference_code: order.order_code,
+            reference_type: 'SALES',
+            partner_name: order.customer_name || order.customer?.name || null,
+            description: codNote,
+            cod_tracking_code: trackingCode,
+            is_accounting: false,
+            _autoAccount: true,
+            _autoAdjustClosedPeriod: true,
+        };
+
+        // 3. Hai webhook đồng thời cùng mã vận đơn: bản ghi sau vi phạm unique index.
+        // Dùng SAVEPOINT để lỗi không làm hỏng transaction bao ngoài, rồi trả lại phiếu đã có.
+        const canSavepoint = typeof manager?.query === 'function';
+        const savepoint = 'cod_reconciliation_receipt';
+        if (canSavepoint) await manager!.query(`SAVEPOINT ${savepoint}`);
+        try {
+            const created = await this.createTransaction(receiptData, manager);
+            if (canSavepoint) await manager!.query(`RELEASE SAVEPOINT ${savepoint}`);
+            return created;
+        } catch (err) {
+            if (!isCodTrackingUniqueViolation(err)) {
+                throw err;
+            }
+            if (canSavepoint) await manager!.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+            const existing = await txRepo.findOne({ where: { cod_tracking_code: trackingCode } });
+            return existing && existing.status !== 'CANCELLED' ? existing : null;
+        }
     }
 
     async updateTransaction(id: number, data: any, actor?: ScopeActor | null) {

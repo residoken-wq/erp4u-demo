@@ -10,6 +10,7 @@ import { FinanceService } from '../finance.service';
 
 function aggregateQuery(raw: Record<string, string> = {}) {
   return {
+    leftJoin: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
@@ -100,10 +101,6 @@ describe('Cash flow debt totals', () => {
         .mockReturnValueOnce(receivablesQuery),
     };
     const poRepo = {
-      createQueryBuilder: jest.fn(() => aggregateQuery()),
-      find: jest.fn().mockImplementation(async ({ where }) =>
-        purchaseOrders.filter(order => order.type !== where.type.value &&
-          !where.status.value.includes(order.status))),
       findOne: jest.fn().mockImplementation(async ({ where }) =>
         purchaseOrders.find(order => order.id === where.id)),
     };
@@ -112,10 +109,16 @@ describe('Cash flow debt totals', () => {
       { getPurchaseReversalBalance: async (id: number) =>
         purchaseOrders.find(order => order.id === id).balance } as any,
     );
+    const purchaseReturns = {
+      getSupplierPurchaseBalances: jest.fn(async () => Promise.all(purchaseOrders
+        .filter(order => order.type !== POType.POOLED)
+        .map(async order => ({ ...order, supplier_name: order.supplier?.name,
+          remaining: await purchasing.getPoNetPayable(order) })))),
+    };
     const service = new CashFlowService(
-      transRepo as any, salesRepo as any, poRepo as any, null, undefined, undefined, undefined, purchasing,
+      transRepo as any, salesRepo as any, purchaseReturns, null,
     );
-    return { service, receivablesQuery, poRepo, purchasing };
+    return { service, receivablesQuery, purchasing };
   }
 
   it('includes the net payable of a completed child PO once and excludes overpaid balances', async () => {

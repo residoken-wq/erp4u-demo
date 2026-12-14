@@ -10,8 +10,6 @@ import { SuppliersController } from './suppliers.controller';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { Process } from '../processes/process.entity'; // <-- MỚI: Thêm Process
-import { PurchasingModule } from '../purchasing/purchasing.module';
-import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 
 @Module({
   imports: [
@@ -19,10 +17,9 @@ import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
     TypeOrmModule.forFeature([
         Supplier, SupplierContact, SupplierMaterial, 
         ProductRouting, Material,
-        Process, PurchaseOrder
+        Process
     ]),
     forwardRef(() => InventoryModule),
-    forwardRef(() => PurchasingModule),
   ],
   controllers: [SuppliersController],
   providers: [SuppliersService],
