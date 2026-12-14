@@ -352,7 +352,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       completeForm.setFieldsValue({
         received_quantity: firstReceipt
           ? Number(firstReceipt.product_quantity)
-          : Number(preview?.order?.planned_quantity || order.quantity || 1),
+          : Number(preview?.max_direct_receipt_quantity ?? order.quantity),
         warehouse_code: preview?.default_warehouse || 'KHO_TP',
         receipt_id: firstReceipt ? firstReceipt.id : undefined,
       });
@@ -392,11 +392,13 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       });
 
       const updatedOrder = res.data;
-      message.success(
-        updatedOrder?.completion_receipt_id
-          ? `Đã hoàn tất lệnh ${completeTargetOrder.code} và đối chiếu phiếu nhập thành phẩm (không nhập tồn trùng)`
-          : `Đã hoàn tất lệnh ${completeTargetOrder.code} và nhập ${Number(values.received_quantity).toLocaleString()} vào ${values.warehouse_code || 'KHO_TP'}`,
-      );
+      if (updatedOrder?.status === 'IN_PROGRESS') {
+        message.success(`Đã nhập thành phẩm cho lệnh ${completeTargetOrder.code}. Tổng đã nhập ${Number(updatedOrder.actual_received_quantity).toLocaleString()}.`);
+      } else if (updatedOrder?.completion_receipt_id) {
+        message.success(`Đã hoàn tất lệnh ${completeTargetOrder.code} và đối chiếu phiếu nhập thành phẩm`);
+      } else {
+        message.success(`Đã hoàn tất lệnh ${completeTargetOrder.code} và nhập thành phẩm vào ${values.warehouse_code || 'KHO_TP'}`);
+      }
       setCompleteModalOpen(false);
       if (detailOrder?.id === completeTargetOrder.id) {
         setDetailOrder(updatedOrder);
@@ -1187,7 +1189,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
         okText={
           completionPreview?.requires_reconciliation
             ? 'Đối chiếu & Hoàn tất lệnh'
-            : 'Xác nhận hoàn tất & Nhập TP'
+            : 'Xác nhận nhập TP'
         }
         okButtonProps={{
           disabled:
@@ -1211,6 +1213,9 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                 </Descriptions.Item>
                 <Descriptions.Item label="Số lượng kế hoạch">
                   <b>{Number(completeTargetOrder.quantity || 0).toLocaleString()}</b>
+                </Descriptions.Item>
+                <Descriptions.Item label="Tổng đã nhập">
+                  {Number(completionPreview?.order?.actual_received_quantity ?? 0).toLocaleString()}
                 </Descriptions.Item>
                 <Descriptions.Item label="Trạng thái">
                   <Tag color={getProductionOrderStatusMeta(completeTargetOrder.status).color}>
@@ -1244,7 +1249,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
               )}
 
               {!completionPreview?.existing_completed_receipts?.length &&
-                completionPreview?.existing_order_stock_imports?.length > 0 && (
+                completionPreview?.requires_reconciliation && (
                   <Alert
                     type="error"
                     showIcon
@@ -1290,6 +1295,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                     >
                       <InputNumber
                         min={0.01}
+                        max={completionPreview?.requires_reconciliation ? undefined : completionPreview?.max_direct_receipt_quantity}
                         step={1}
                         style={{ width: '100%' }}
                         disabled={Boolean(completionPreview?.existing_completed_receipts?.length > 0)}

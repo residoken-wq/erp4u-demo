@@ -182,7 +182,13 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
         findOne: jest.fn(async ({ where }: any) => state.pfos.find((p) => Number(p.id) === Number(where.id)) || null),
         save: jest.fn(async (p: any) => p),
       };
-      const historyRepo: any = { find: jest.fn(async () => state.histories) };
+      const historyRepo: any = {
+        find: jest.fn(async () => state.histories),
+        findOne: jest.fn(async ({ where }) => state.histories.find((row) =>
+          row.client_request_id === where.client_request_id &&
+          row.type === where.type && row.item_type === where.item_type,
+        ) ?? null),
+      };
       const woRepo: any = { find: jest.fn(async () => []), save: jest.fn(async (w: any) => w) };
       const qcRepo: any = { findOne: jest.fn(async () => null) };
 

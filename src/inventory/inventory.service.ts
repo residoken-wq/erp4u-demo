@@ -640,8 +640,9 @@ export class InventoryService {
       checkIdempotency: boolean;
       isFallbackMatch?: (existing: StockHistory) => boolean;
     },
-    options?: { rejectCombo?: boolean },
+    options?: { rejectCombo?: boolean; supplierStock?: SupplierStock },
   ) {
+    const supplierStock = options?.supplierStock;
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     const productRepo = manager ? manager.getRepository(Product) : this.productRepo;
     const materialRepo = manager ? manager.getRepository(Material) : this.materialRepo;
@@ -658,7 +659,7 @@ export class InventoryService {
       if (replay) return replay;
     }
 
-    if (manager) {
+    if (manager && !supplierStock) {
       await this.assertWarehouseInTx(warehouse, itemType, manager);
     }
 
@@ -666,7 +667,7 @@ export class InventoryService {
     let itemCode = '';
 
     // 1. Khoá & Kiểm tra Item Master TRƯỚC khi khoá InventoryStock (thứ tự khoá chuẩn Master -> Stock)
-    if (manager) {
+    if (manager && !supplierStock) {
       const locked = await this.lockMastersInOrder([{ itemType, itemId }], manager);
       if (itemType === 'PRODUCT') {
         masterItem = locked.products.get(Number(itemId));
@@ -692,8 +693,8 @@ export class InventoryService {
     }
 
     // 2. Lấy hoặc Tạo record tồn kho cho KHO CỤ THỂ (có pessimistic_write lock khi trong transaction)
-    let stockRecord: InventoryStock | null = null;
-    if (manager) {
+    let stockRecord: InventoryStock | SupplierStock | null = supplierStock ?? null;
+    if (!supplierStock && manager) {
       stockRecord = await stockRepo.findOne({
         where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse },
         lock: { mode: 'pessimistic_write' },
@@ -717,7 +718,7 @@ export class InventoryService {
           }
         }
       }
-    } else {
+    } else if (!supplierStock) {
       stockRecord = await stockRepo.findOne({
         where: { item_type: itemType, item_id: itemId, warehouse_code: warehouse },
       });
@@ -732,13 +733,15 @@ export class InventoryService {
     }
 
     // 3. Tính toán
+    if (!stockRecord) throw new ConflictException('Không thể xác định dòng tồn kho');
     const currentQty = Number(stockRecord.quantity);
     const change = type === 'EXPORT' ? -numericQty : numericQty;
     const nextQty = currentQty + change;
 
     // Kiểm tra tồn âm trong transaction sau khi khoá dòng tồn (mặc định chặn trừ khi cờ ALLOW_NEGATIVE_STOCK bật)
-    if (type === 'EXPORT' && nextQty < 0) {
-      const allowNegative = await this.isNegativeStockAllowed();
+    const quantityTolerance = supplierStock ? Number.EPSILON * Math.max(currentQty, numericQty) : 0;
+    if (type === 'EXPORT' && nextQty < -quantityTolerance) {
+      const allowNegative = !supplierStock && await this.isNegativeStockAllowed();
       if (!allowNegative) {
         throw new BadRequestException(
           `Không đủ tồn kho để xuất ${itemCode} tại kho ${warehouse} (tồn hiện có: ${currentQty}, cần xuất: ${numericQty})`,
@@ -746,21 +749,24 @@ export class InventoryService {
       }
     }
 
-    stockRecord.quantity = nextQty;
-
-    await stockRepo.save(stockRecord);
-
-    // 4. Cập nhật Tổng Tồn vào Master (để hiển thị nhanh - Bỏ qua KHO_MAU)
-    // Tính tổng lại từ bảng inventory_stock cho chính xác
-    const allStocks = await stockRepo.find({ where: { item_type: itemType, item_id: itemId } });
-    const totalQty = allStocks
-      .filter(s => s.warehouse_code !== 'KHO_MAU')
-      .reduce((sum, s) => sum + Number(s.quantity), 0);
-
-    if (itemType === 'PRODUCT') {
-      await productRepo.update(itemId, { quantity_in_stock: totalQty });
+    if (supplierStock) {
+      supplierStock.quantity = Math.round(nextQty * 1000) / 1000;
+      await (manager ? manager.getRepository(SupplierStock) : this.supplierStockRepo).save(supplierStock);
     } else {
-      await materialRepo.update(itemId, { quantity_in_stock: totalQty });
+      const warehouseStock = stockRecord as InventoryStock;
+      warehouseStock.quantity = nextQty;
+      await stockRepo.save(warehouseStock);
+
+      // Tồn trên master chỉ gồm các kho nội bộ, trừ kho mẫu.
+      const allStocks = await stockRepo.find({ where: { item_type: itemType, item_id: itemId } });
+      const totalQty = allStocks
+        .filter(s => s.warehouse_code !== 'KHO_MAU')
+        .reduce((sum, s) => sum + Number(s.quantity), 0);
+      if (itemType === 'PRODUCT') {
+        await productRepo.update(itemId, { quantity_in_stock: totalQty });
+      } else {
+        await materialRepo.update(itemId, { quantity_in_stock: totalQty });
+      }
     }
 
     // 5. Ghi Log
@@ -1044,7 +1050,13 @@ export class InventoryService {
     referenceCode: string,
     note: string,
     manager?: EntityManager,
+    updatedBy = 'System',
   ) {
+    if (!manager && typeof this.supplierStockRepo?.manager?.transaction === 'function') {
+      return this.supplierStockRepo.manager.transaction((txManager) =>
+        this.adjustSupplierStock(supplierId, materialId, quantityChange, type, referenceCode, note, txManager, updatedBy),
+      );
+    }
     const supplierStockRepo = manager ? manager.getRepository(SupplierStock) : this.supplierStockRepo;
     const supplierTxRepo = manager ? manager.getRepository(SupplierTransaction) : this.supplierTxRepo;
 
@@ -1065,8 +1077,18 @@ export class InventoryService {
       });
     }
 
-    stock.quantity = Number(stock.quantity) + Number(quantityChange);
-    await supplierStockRepo.save(stock);
+    if (type === SupplierTransactionType.CONSUME_NPL) {
+      const quantity = this.parsePositiveQuantity(-quantityChange, 'Số lượng khấu trừ NPL');
+      // Dấu hai chấm phân biệt định danh NCC trong lịch sử với mã kho nội bộ.
+      const supplierWarehouseCode = `NCC:${supplierId}`;
+      await this.executeAdjustStock(
+        'EXPORT', 'MATERIAL', materialId, quantity, referenceCode, note, supplierWarehouseCode,
+        updatedBy, manager, undefined, { supplierStock: stock },
+      );
+    } else {
+      stock.quantity = Number(stock.quantity) + Number(quantityChange);
+      await supplierStockRepo.save(stock);
+    }
 
     const tx = supplierTxRepo.create({
       supplier_id: supplierId,
@@ -1484,6 +1506,8 @@ export class InventoryService {
       ? await getCostFormulaVatMode(this.systemService)
       : 'EXCLUDE';
     const poItemByReceiptItem = new Map<GoodsReceiptItem, PurchaseOrderItem | null>();
+    const supplierId = linkedPo?.supplier_id;
+    const supplierConsumption: Array<{ materialId: number; quantity: number; note: string }> = [];
 
     for (const item of sortedItems) {
       let poItem: PurchaseOrderItem | null = null;
@@ -1712,25 +1736,19 @@ export class InventoryService {
         }
 
         // [MỚI] Tự động trừ Tồn kho NPL của NCC dựa trên Định mức (BOM)
-        if (receipt.purchase_order && receipt.purchase_order.supplier_id) {
+        if (supplierId) {
           const prodForBom = product ?? (await productRepo.findOne({ where: { id: item.product_id } }));
           if (prodForBom) {
             const boms = await this.productsService.getProductBOM(prodForBom.sku);
-            const sortedBoms = [...(boms || [])].sort(
-              (a, b) => Number(a.material_id || 0) - Number(b.material_id || 0),
-            );
-            for (const bom of sortedBoms) {
+            for (const bom of boms || []) {
+              const materialId = Number(bom.material_id);
               const qtyConsumed = Number(bom.quantity || 0) * Number(item.quantity);
               if (qtyConsumed > 0) {
-                await this.adjustSupplierStock(
-                  receipt.purchase_order.supplier_id,
-                  bom.material_id,
-                  -qtyConsumed,
-                  SupplierTransactionType.CONSUME_NPL,
-                  receipt.code,
-                  `Khấu trừ NPL sản xuất ${prodForBom.sku} (SL: ${item.quantity})`,
-                  manager,
-                );
+                supplierConsumption.push({
+                  materialId,
+                  quantity: qtyConsumed,
+                  note: `Khấu trừ NPL sản xuất ${prodForBom.sku} (SL: ${item.quantity})`,
+                });
               }
             }
           }
@@ -1748,6 +1766,23 @@ export class InventoryService {
           await receiptItemRepo.save(item);
         }
         totalValue += Number(item.quantity) * item.return_snapshot.unit_price;
+      }
+    }
+
+    if (supplierId) {
+      // Khoá SupplierStock sau tồn kho nội bộ, theo material_id tăng dần cho cả phiếu.
+      supplierConsumption.sort((a, b) => a.materialId - b.materialId);
+      for (const { materialId, quantity, note } of supplierConsumption) {
+        await this.adjustSupplierStock(
+          supplierId,
+          materialId,
+          -quantity,
+          SupplierTransactionType.CONSUME_NPL,
+          receipt.code,
+          note,
+          manager,
+          updated_by,
+        );
       }
     }
 
@@ -3653,6 +3688,12 @@ export class InventoryService {
       completedReceipts,
       existingStockImports: existingStockImports || [],
     };
+  }
+
+  async findProductionStockImportByRequest(clientRequestId: string, manager: EntityManager) {
+    return manager.getRepository(StockHistory).findOne({
+      where: { client_request_id: clientRequestId, type: 'IMPORT', item_type: 'PRODUCT' },
+    });
   }
 
   /**

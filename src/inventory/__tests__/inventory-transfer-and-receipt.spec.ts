@@ -245,6 +245,7 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
       materials,
       stocks,
       histories,
+      supplierStockRepo,
       suppliers,
       supplierStocks,
       supplierTxs,
@@ -327,11 +328,16 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
         ],
       };
 
-      const { service, stocks, suppliers, supplierStocks, supplierTxs, pos } = createHarness({
+      const { service, stocks, histories, suppliers, supplierStocks, supplierStockRepo, supplierTxs, pos } = createHarness({
         pos: [po],
         poItems: [poItem],
         receipts: [receipt],
-        bomsBySku: { 'SP-01': [{ material_id: 20, quantity: 1.5 }] },
+        materials: [{ id: 20, code: 'NPL-01' }, { id: 21, code: 'NPL-02' }],
+        supplierStocks: [
+          { id: 1, supplier_id: 1, material_id: 20, quantity: 30 },
+          { id: 2, supplier_id: 1, material_id: 21, quantity: 30 },
+        ],
+        bomsBySku: { 'SP-01': [{ material_id: 21, quantity: 1 }, { material_id: 20, quantity: 1.5 }] },
       });
 
       const result = await service.confirmReceipt(
@@ -363,7 +369,42 @@ describe('InventoryService — Transfer, AdjustStock (KHO_MAU) & ConfirmReceipt 
 
       // Supplier NPL consumed: (5 + 2) * 1.5 = 10.5 from 30 -> 19.5
       expect(supplierStocks[0].quantity).toBe(19.5);
-      expect(supplierTxs).toHaveLength(2);
+      expect(supplierTxs).toHaveLength(4);
+      expect(supplierStockRepo.findOne.mock.calls.map(([options]: any[]) => options)).toEqual(
+        [20, 20, 21, 21].map((material_id) => ({
+          where: { supplier_id: 1, material_id },
+          lock: { mode: 'pessimistic_write' },
+        })),
+      );
+      expect(histories.filter((history) => history.warehouse === 'NCC:1')).toEqual([
+        expect.objectContaining({ type: 'EXPORT', item_code: 'NPL-01', quantity: 7.5, balance_after: 22.5, reference_code: 'PN-70', updated_by: 'kho.demo' }),
+        expect.objectContaining({ item_code: 'NPL-01', quantity: 3, balance_after: 19.5 }),
+        expect.objectContaining({ item_code: 'NPL-02', quantity: 5, balance_after: 25 }),
+        expect.objectContaining({ item_code: 'NPL-02', quantity: 2, balance_after: 23 }),
+      ]);
+      expect(stocks.every((stock) => stock.warehouse_code !== 'NCC:1')).toBe(true);
+    });
+
+    it.each([2, 0])('rejects supplier consumption with only %s units available', async (available) => {
+      const po = { id: 50, type: 'OUTSOURCING', status: POStatus.ORDERED, supplier_id: 1 };
+      const { service, supplierStocks, supplierTxs, histories, receipts } = createHarness({
+        pos: [po],
+        supplierStocks: available ? [{ id: 1, supplier_id: 1, material_id: 20, quantity: available }] : [],
+        receipts: [{
+          id: 70, code: 'PN-70', po_id: 50, status: GoodsReceiptStatus.DRAFT, purchase_order: po,
+          items: [{ id: 701, receipt_id: 70, product_id: 10, quantity: 2 }],
+        }],
+        bomsBySku: { 'SP-01': [{ material_id: 20, quantity: 1.5 }] },
+      });
+
+      await expect(service.confirmReceipt(70, undefined, 'KHO_TP')).rejects.toMatchObject({
+        status: 400,
+        message: `Không đủ tồn kho để xuất NPL-01 tại kho NCC:1 (tồn hiện có: ${available}, cần xuất: 3)`,
+      });
+      expect(receipts[0].status).toBe(GoodsReceiptStatus.DRAFT);
+      expect(supplierStocks[0]?.quantity ?? 0).toBe(available);
+      expect(supplierTxs).toHaveLength(0);
+      expect(histories.some((history) => history.warehouse === 'NCC:1')).toBe(false);
     });
   });
 });
