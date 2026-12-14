@@ -1,9 +1,17 @@
 import { BadRequestException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import { Repository } from 'typeorm';
 import { InventoryStock } from '../inventory-stock.entity';
 import { StockHistory } from '../stock-history.entity';
+import { LEGACY_WAC_TEMPLATES } from './cost-formula.catalog';
 import { evaluateFormulaDetailed } from './cost-formula.evaluator';
-import { CostFormulaScope } from './cost-formula.types';
+import {
+  CostFormulaAstNode,
+  CostFormulaEvaluationError,
+  CostFormulaScope,
+  EvaluateFormulaDetailedResult,
+  EvaluateFormulaOptions,
+} from './cost-formula.types';
 import { CostFormulaVersion } from './entities/cost-formula-version.entity';
 
 export interface EvaluatedItemCostResult {
@@ -14,9 +22,100 @@ export interface EvaluatedItemCostResult {
   snapshot: Record<string, unknown>;
 }
 
+export const COST_FORMULA_VAT_MODE = 'COST_FORMULA_VAT_MODE';
+export type CostFormulaVatMode = 'EXCLUDE' | 'INCLUDE';
+
+export async function getCostFormulaVatMode(
+  systemService?: { getValue?: (key: string) => Promise<string | null> },
+): Promise<CostFormulaVatMode> {
+  const value = await systemService?.getValue?.(COST_FORMULA_VAT_MODE);
+  return value === 'INCLUDE' ? 'INCLUDE' : 'EXCLUDE';
+}
+
+function referencesVatRate(node: CostFormulaAstNode): boolean {
+  switch (node.type) {
+    case 'var':
+      return node.code === 'vat_rate';
+    case 'binary':
+      return referencesVatRate(node.left) || referencesVatRate(node.right);
+    case 'unary':
+      return referencesVatRate(node.arg);
+    case 'call':
+      return node.args.some(referencesVatRate);
+    case 'literal':
+      return false;
+  }
+}
+
+export function getReceiptUnitPrice(
+  preVatUnitPrice: number,
+  vatRate: number,
+  mode: CostFormulaVatMode,
+): number {
+  return mode === 'INCLUDE'
+    ? preVatUnitPrice + (preVatUnitPrice * vatRate) / 100
+    : preVatUnitPrice;
+}
+
+export function getCostFormulaUnitPrice(
+  ast: CostFormulaAstNode,
+  unitPrice: number,
+  vatRate: number,
+  mode: CostFormulaVatMode,
+): number {
+  return referencesVatRate(ast) ? unitPrice : getReceiptUnitPrice(unitPrice, vatRate, mode);
+}
+
+export interface NegativeStockAdjustment {
+  covered_quantity: number;
+  remaining_quantity: number;
+  receipt_unit_cost: number;
+  amount: number;
+}
+
+export function evaluateReceiptCost(
+  ast: CostFormulaAstNode,
+  vars: Record<string, number>,
+  options: EvaluateFormulaOptions,
+): EvaluateFormulaDetailedResult & { negativeStockAdjustment?: NegativeStockAdjustment } {
+  if (vars.stock_before < 0 && vars.receipt_qty > 0) {
+    const template = LEGACY_WAC_TEMPLATES.find(
+      ({ ast: current, oldAst }) => isDeepStrictEqual(ast, current) || isDeepStrictEqual(ast, oldAst),
+    );
+    if (template?.ast.type === 'call') {
+      const stockHundredths = Math.round(-vars.stock_before * 100);
+      const receiptHundredths = Math.round(vars.receipt_qty * 100);
+      const coveredQuantity = Math.min(stockHundredths, receiptHundredths) / 100;
+      const remainingQuantity = Math.max(0, receiptHundredths - stockHundredths) / 100;
+      // At zero opening stock, the receipt's allocated freight stays proportional to its quantity.
+      const receipt = evaluateFormulaDetailed(
+        template.ast.args[0],
+        { ...vars, stock_before: 0 },
+        { ...options, rounding_mode: 'NONE' },
+      );
+      if (!receipt.fallbackUsed) {
+        if (!Number.isFinite(vars.current_cost) || vars.current_cost < 0) {
+          throw new CostFormulaEvaluationError('INVALID_VARIABLE_VALUE', 'Invalid current_cost for WAC.');
+        }
+        return {
+          ...receipt,
+          value: remainingQuantity > 0 ? Math.round(receipt.value) : vars.current_cost,
+          negativeStockAdjustment: {
+            covered_quantity: coveredQuantity,
+            remaining_quantity: remainingQuantity,
+            receipt_unit_cost: receipt.value,
+            amount: Number(((receipt.value - vars.current_cost) * coveredQuantity).toFixed(4)),
+          },
+        };
+      }
+    }
+  }
+  return evaluateFormulaDetailed(ast, vars, options);
+}
+
 /**
  * Computes total good-warehouse stock before import (excluding KHO_MAU and KHO_LOI),
- * clamping negative stock to 0 for cost formula inputs while preserving the raw value.
+ * preserving negative balances for cost formula inputs.
  */
 export async function computeGoodStockBefore(
   stockRepo: Pick<Repository<InventoryStock>, 'find'>,
@@ -26,12 +125,13 @@ export async function computeGoodStockBefore(
   const allStocks = await stockRepo.find({
     where: { item_type: itemType, item_id: itemId },
   });
-  const rawStockBefore = (allStocks || [])
+  const stockHundredths = (allStocks || [])
     .filter((s) => s.warehouse_code !== 'KHO_MAU' && s.warehouse_code !== 'KHO_LOI')
-    .reduce((sum, s) => sum + Number(s.quantity || 0), 0);
+    .reduce((sum, s) => sum + BigInt(Math.round(Number(s.quantity || 0) * 100)), 0n);
+  const rawStockBefore = Number(stockHundredths) / 100;
   return {
     rawStockBefore,
-    stockBefore: Math.max(0, rawStockBefore),
+    stockBefore: rawStockBefore,
   };
 }
 
@@ -107,13 +207,16 @@ export function evaluateVersionForItem(params: {
   vars: Record<string, number>;
   rawStockBefore: number;
   unitCost?: number;
+  vatMode?: CostFormulaVatMode;
+  preVatUnitPrice?: number;
 }): EvaluatedItemCostResult {
   const { version, scope, itemCode, vars, rawStockBefore } = params;
   const formulaLabel = formatFormulaLabel(version);
 
   let costAfter: number;
+  let detailed: ReturnType<typeof evaluateReceiptCost>;
   try {
-    const detailed = evaluateFormulaDetailed(version.ast_json, vars, {
+    detailed = evaluateReceiptCost(version.ast_json, vars, {
       context: scope,
       rounding_mode: version.rounding_mode,
       zero_div_policy: version.zero_div_policy,
@@ -141,6 +244,16 @@ export function evaluateVersionForItem(params: {
   const snapshot: Record<string, unknown> = {
     ...vars,
     ...(rawStockBefore < 0 ? { stock_before_raw: rawStockBefore } : {}),
+    ...(params.vatMode ? {
+      vat_mode: params.vatMode,
+      unit_cost_vat_basis: params.vatMode,
+      unit_price_pre_vat: params.preVatUnitPrice,
+      unit_price_ast: vars.unit_price,
+    } : {}),
+    ...(detailed.warnings.length ? { fallback_reason: detailed.warnings.join(' ') } : {}),
+    ...(detailed.negativeStockAdjustment
+      ? { negative_stock_adjustment: detailed.negativeStockAdjustment }
+      : {}),
   };
 
   return {

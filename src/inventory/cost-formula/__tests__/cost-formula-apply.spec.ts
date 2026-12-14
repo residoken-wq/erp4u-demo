@@ -17,10 +17,11 @@ import { ProductionOrder } from '../../../production/entities/production-order.e
 import { WorkOrder } from '../../../production/work-order.entity';
 import { ProductionFulfillmentOrder } from '../../../planning/pfo.entity';
 import { PfoQcRecord } from '../../../planning/pfo-qc-record.entity';
-import { getTemplateByCode } from '../cost-formula.catalog';
+import { CostFormulasService } from '../cost-formulas.service';
+import { getTemplateByCode, LEGACY_WAC_TEMPLATES } from '../cost-formula.catalog';
 import { CostFormulaAstNode, CostFormulaScope } from '../cost-formula.types';
 import { CostFormulaVersion } from '../entities/cost-formula-version.entity';
-import { allocateShippingFee } from '../cost-formula-apply.helper';
+import { allocateShippingFee, COST_FORMULA_VAT_MODE, CostFormulaVatMode } from '../cost-formula-apply.helper';
 
 describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplier price', () => {
   const wacExclVat = getTemplateByCode('WAC_EXCL_VAT')!;
@@ -63,6 +64,7 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
     suppliers?: any[];
     supplierMaterials?: any[];
     activeVersions?: Partial<Record<CostFormulaScope, CostFormulaVersion | null>>;
+    vatMode?: CostFormulaVatMode;
     costBreakdownsBySku?: Record<string, { boms: number; routings: number; logistics: number; btp: number }>;
   }) {
     const materials = (options?.materials ?? []).map((m) => ({ ...m }));
@@ -238,6 +240,9 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
       purchaseReturnItemRepo: returnItemRepo,
       productsService,
       costFormulasService,
+      systemService: {
+        getValue: jest.fn(async (key: string) => key === COST_FORMULA_VAT_MODE ? options?.vatMode ?? null : null),
+      },
     });
 
     return { service, materials, products, stocks, histories, receipts, pos, manager };
@@ -417,60 +422,136 @@ describe('COSTFORMULA-3: Apply cost formulas on receipt, production, and supplie
     ).toEqual([10000, 20000]);
   });
 
-  it('clamps negative stock_before to 0 before evaluating cost formula', async () => {
-    // Formula without max(stock_before, 0): (stock_before * current_cost + receipt_qty * unit_price) / (stock_before + receipt_qty)
-    const rawWacAst: CostFormulaAstNode = {
-      type: 'binary',
-      op: '/',
-      left: {
-        type: 'binary',
-        op: '+',
-        left: { type: 'binary', op: '*', left: { type: 'var', code: 'stock_before' }, right: { type: 'var', code: 'current_cost' } },
-        right: { type: 'binary', op: '*', left: { type: 'var', code: 'receipt_qty' }, right: { type: 'var', code: 'unit_price' } },
-      },
-      right: {
-        type: 'binary',
-        op: '+',
-        left: { type: 'var', code: 'stock_before' },
-        right: { type: 'var', code: 'receipt_qty' },
-      },
-    };
+  it.each([
+    { stock: -5, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 50000, variance: 50000 },
+    { stock: -5, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 55000, variance: 75000 },
+    { stock: -5, vatMode: 'INCLUDE', explicitVat: true, unitPrice: 50000, cost: 55000, variance: 75000 },
+    { stock: -5, vatMode: 'EXCLUDE', explicitVat: true, unitPrice: 50000, cost: 55000, variance: 75000 },
+    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 40000, variance: 100000 },
+    { stock: 10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 50000, cost: 45000, variance: undefined },
+    { stock: 10, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 47500, variance: undefined },
+    { stock: -20, vatMode: 'INCLUDE', explicitVat: false, unitPrice: 55000, cost: 40000, variance: 150000 },
+    { stock: -9, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 40000, cost: 50000, variance: -90000, shipping: 100000, currentCost: 60000, preVatPrice: 40000 },
+    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 80, cost: 80, variance: -200, currentCost: 100, preVatPrice: 80, quantity: 11 },
+    { stock: -10, vatMode: 'EXCLUDE', explicitVat: false, unitPrice: 120, cost: 120, variance: 200, currentCost: 100, preVatPrice: 120, quantity: 11 },
+  ] as const)('calculates receipt cost with stock $stock, VAT mode $vatMode and explicit VAT $explicitVat', async (scenario) => {
+    const { stock, vatMode, explicitVat, unitPrice, cost, variance } = scenario;
+    const quantity = 'quantity' in scenario ? scenario.quantity : 10;
+    const shipping = 'shipping' in scenario ? scenario.shipping : 0;
+    const currentCost = 'currentCost' in scenario ? scenario.currentCost : 40000;
+    const preVatPrice = 'preVatPrice' in scenario ? scenario.preVatPrice : 50000;
     const version = makeVersion({
       id: 203,
-      code: 'RAW_WAC',
       scope: 'MATERIAL_PURCHASE',
-      ast_json: rawWacAst,
+      ast_json: LEGACY_WAC_TEMPLATES[explicitVat ? 1 : 0].ast,
+      zero_div_policy: 'ERROR',
     });
-    const po = { id: 4, po_code: 'PO-4', type: POType.MATERIAL, status: POStatus.ORDERED, supplier_id: 1, vat_rate: 0 };
-    const poItem = { id: 16, po_id: 4, material_id: 10, quantity: 10, unit_price: 50000 };
+    const po = { id: 4, po_code: 'PO-4', type: POType.MATERIAL, status: POStatus.ORDERED, supplier_id: 1, vat_rate: 10 };
+    const poItem = { id: 16, po_id: 4, material_id: 10, quantity, unit_price: preVatPrice };
     const receipt = {
       id: 25,
       code: 'PNK-NEG',
       po_id: 4,
       status: GoodsReceiptStatus.DRAFT,
-      shipping_fee: 0,
+      shipping_fee: shipping,
       purchase_order: po,
-      items: [{ id: 36, receipt_id: 25, material_id: 10, po_item_id: 16, quantity: 10 }],
+      items: [{ id: 36, receipt_id: 25, material_id: 10, po_item_id: 16, quantity }],
     };
 
     const h = createInventoryHarness({
-      materials: [{ id: 10, code: 'NPL-NEG', name: 'Vải âm tồn', cost_price: 40000, conversion_factor: 1 }],
-      stocks: [{ item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL', quantity: -20 }],
+      materials: [{ id: 10, code: 'NPL-NEG', name: 'Vải âm tồn', cost_price: currentCost, conversion_factor: 1 }],
+      stocks: [{ item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL', quantity: stock }],
       pos: [po],
       poItems: [poItem],
       receipts: [receipt],
       activeVersions: { MATERIAL_PURCHASE: version },
+      vatMode,
+    });
+
+    const previewService = Object.assign(Object.create(CostFormulasService.prototype), {
+      systemService: { getValue: jest.fn().mockResolvedValue(vatMode) },
+    }) as CostFormulasService;
+    const preview = await previewService.preview({
+      target_scope: 'MATERIAL_PURCHASE',
+      ast_json: version.ast_json,
+      zero_div_policy: version.zero_div_policy,
+      variables: {
+        stock_before: stock,
+        receipt_qty: quantity,
+        current_cost: currentCost,
+        unit_price: preVatPrice,
+        vat_rate: 10,
+        conversion_factor: 1,
+        shipping_fee_allocated: shipping,
+      },
     });
 
     await h.service.confirmReceipt(25, {}, 'KHO_NPL', 'kho.demo');
 
-    // Because stock_before is clamped from -20 to 0: (0 * 40000 + 10 * 50000) / (0 + 10) = 50000
-    expect(h.materials[0].cost_price).toBe(50000);
-    expect(h.histories[0].cost_inputs_snapshot).toMatchObject({
-      stock_before: 0,
-      stock_before_raw: -20,
+    expect(h.materials[0].cost_price).toBe(cost);
+    expect(h.histories[0]).toMatchObject({
+      reference_code: receipt.code,
+      balance_after: stock + quantity,
+      cost_before: currentCost,
+      cost_after: preview.result,
+      unit_cost: preVatPrice + (vatMode === 'INCLUDE' ? preVatPrice / 10 : 0) + shipping / quantity,
     });
+    const snapshot = h.histories[0].cost_inputs_snapshot;
+    expect(snapshot).toMatchObject({
+      stock_before: stock,
+      unit_price_pre_vat: preVatPrice,
+      unit_price_ast: unitPrice,
+      unit_cost_vat_basis: vatMode,
+      unit_price: unitPrice,
+      vat_rate: 10,
+      vat_mode: vatMode,
+    });
+    expect(snapshot.stock_before_raw).toBe(stock < 0 ? stock : undefined);
+    expect(snapshot.fallback_reason).toBeUndefined();
+    const adjustment = variance === undefined ? undefined : {
+      covered_quantity: Math.min(-stock, quantity),
+      remaining_quantity: Math.max(0, stock + quantity),
+      receipt_unit_cost: (vatMode === 'INCLUDE' || explicitVat ? preVatPrice + preVatPrice / 10 : preVatPrice) + shipping / quantity,
+      amount: variance,
+    };
+    expect(snapshot.negative_stock_adjustment).toEqual(adjustment);
+    expect(preview.negative_stock_adjustment).toEqual(adjustment);
   });
+
+  it.each(['ERROR', 'FALLBACK_CURRENT'] as const)(
+    'preserves current cost when stock across good warehouses nets to zero under %s',
+    async (zero_div_policy) => {
+      const po = { id: 4, type: POType.MATERIAL, status: POStatus.ORDERED };
+      const h = createInventoryHarness({
+        materials: [{ id: 10, code: 'NPL-NEG', cost_price: 100.25, conversion_factor: 1 }],
+        stocks: [
+          { item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL', quantity: '-0.30' },
+          { item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_NPL_2', quantity: '-0.60' },
+        ],
+        pos: [po],
+        poItems: [{ id: 16, po_id: 4, material_id: 10, quantity: 0.90, unit_price: 120 }],
+        receipts: [{
+          id: 25,
+          code: 'PNK-DECIMAL',
+          po_id: 4,
+          status: GoodsReceiptStatus.DRAFT,
+          purchase_order: po,
+          items: [{ id: 36, receipt_id: 25, material_id: 10, po_item_id: 16, quantity: 0.90 }],
+        }],
+        activeVersions: { MATERIAL_PURCHASE: makeVersion({ zero_div_policy }) },
+      });
+
+      await h.service.confirmReceipt(25, {}, 'KHO_NPL', 'kho.demo');
+
+      expect(h.histories[0]).toMatchObject({ cost_before: 100.25, cost_after: 100.25 });
+      expect(h.histories[0].cost_inputs_snapshot.negative_stock_adjustment).toEqual({
+        covered_quantity: 0.9,
+        remaining_quantity: 0,
+        receipt_unit_cost: 120,
+        amount: 17.775,
+      });
+    },
+  );
 
   it('blocks confirmReceipt with Vietnamese BadRequestException naming item code and formula version on calculation error', async () => {
     const divZeroAst: CostFormulaAstNode = {
