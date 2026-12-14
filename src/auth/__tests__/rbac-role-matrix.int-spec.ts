@@ -1376,10 +1376,10 @@ describe('RBAC Role Matrix at ENFORCE Mode (Integration - Task P12b2 D4)', () =>
           description: 'Kế toán chỉ có SALES:view, không được gửi push reminder (SALES:update)',
         },
         {
-          method: 'put',
-          path: '/api/purchasing/801',
+          method: 'post',
+          path: '/api/purchasing/801/status',
           payload: { status: 'DELIVERED' },
-          description: 'Kế toán chỉ có PURCHASE:view, không được cập nhật đơn mua hàng (PURCHASE:update, Q14=A)',
+          description: 'Kế toán chỉ có PURCHASE:view, không được đổi trạng thái đơn mua hàng (PURCHASE:update, Q14=A)',
         },
         {
           method: 'post',

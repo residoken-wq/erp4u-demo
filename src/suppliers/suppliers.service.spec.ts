@@ -18,7 +18,9 @@ describe('SuppliersService.findAll', () => {
         };
         const orders = {
             getSupplierPurchaseBalances: jest.fn().mockResolvedValue([
-                { supplier_id: '2', remaining: 9 }, { supplier_id: 3, remaining: 0 },
+                { supplier_id: '2', remaining: 9 },
+                { supplier_id: 3, remaining: 300 },
+                { supplier_id: 3, remaining: 5.5 },
             ]),
         };
         const service = new SuppliersService(
@@ -27,7 +29,7 @@ describe('SuppliersService.findAll', () => {
         );
 
         expect(await service.findAll()).toEqual([
-            { ...entities[0], debt: 0, paid_po: 0, paid_other: 12 },
+            { ...entities[0], debt: 305.5, paid_po: 0, paid_other: 12 },
             { ...entities[1], debt: 9, paid_po: 0, paid_other: 0 },
             { ...entities[2], debt: 0, paid_po: 25, paid_other: 0 },
         ]);

@@ -93,13 +93,11 @@ describe('FinanceService — Supplier Debt, Credit Summary, SO Sync & Reports (T
 
     const purchasingService: any = {
       lockPaymentOrder: jest.fn(async () => overrides?.po ?? null),
-      getPurchaseReversalBalance: jest.fn(
-        async () =>
-          overrides?.poBalance ?? {
-            received_payable_amount: 400000,
-            returned_payable_amount: 0,
-          },
-      ),
+      getPoNetPayable: jest.fn(async order => {
+        const balance = overrides?.poBalance ?? { received_payable_amount: 400000, returned_payable_amount: 0 };
+        return Math.min(Number(order.total_amount), balance.received_payable_amount) -
+          Number(order.paid_amount) - balance.returned_payable_amount;
+      }),
       updatePaymentById: jest.fn(async () => undefined),
     };
 

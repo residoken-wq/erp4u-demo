@@ -54,7 +54,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         if (entity === GoodsIssue) return mockGiRepo;
         if (entity === GoodsIssueItem) return mockGiItemRepo;
         if (entity === 'QualityInspection') return mockQcRepo;
-        if (entity === 'ProductionFulfillmentOrder') return mockPlanRepo;
+        if (entity === 'ProductionFulfillmentOrder' || entity?.name === 'ProductionFulfillmentOrder') return mockPlanRepo;
         return {};
       }),
     };
@@ -218,7 +218,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       await expect(service.updatePO(404, { note: 'Updated' })).rejects.toThrow(NotFoundException);
     });
 
-    it('updates PO status to ORDERED, recalculates item subtotals & parent PO total, and syncs planning', async () => {
+    it('updates PO items and totals before ordering through the status action', async () => {
       const po = {
         id: 30,
         po_code: 'PO-30',
@@ -235,16 +235,18 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       };
       mockPoRepo.findOne
         .mockResolvedValueOnce(po)
-        .mockResolvedValueOnce(parentPo);
+        .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce(parentPo)
+        .mockResolvedValueOnce(po);
 
       const saved = await service.updatePO(30, {
-        status: POStatus.ORDERED,
         note: 'Đã đặt hàng NCC Test 01',
         vat_rate: 8,
         items: [{ id: 301, quantity: 12, unit_price: 20000 }],
       });
 
-      expect(saved.status).toBe(POStatus.ORDERED);
+      expect(saved.status).toBe(POStatus.CONFIRMED);
+      await expect(service.transitionPO(30, POStatus.ORDERED)).resolves.toMatchObject({ status: POStatus.ORDERED });
       expect(saved.total_amount).toBe(259200);
       expect(saved.vat_rate).toBe(8);
       expect(parentPo.total_amount).toBe(319200);
@@ -327,6 +329,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       };
       mockPoRepo.findOne
         .mockResolvedValueOnce(po)
+        .mockResolvedValueOnce(po)
         .mockResolvedValueOnce({ ...po, status: POStatus.PARTIAL_DELIVERED });
 
       const result = await service.createGoodsReceipt(50, {
@@ -364,7 +367,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         status: POStatus.CONFIRMED,
         items: [{ id: 511, material_id: 10, product_id: null, quantity: 50 }],
       };
-      mockPoRepo.findOne.mockResolvedValueOnce(po);
+      mockPoRepo.findOne.mockResolvedValue(po);
       mockGrRepo.find.mockResolvedValueOnce([
         { status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 511, quantity: 30 }] },
       ]);
@@ -390,6 +393,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         items: [{ id: 531, material_id: 12, product_id: null, quantity: 50 }],
       };
       mockPoRepo.findOne
+        .mockResolvedValueOnce(po)
         .mockResolvedValueOnce(po)
         .mockResolvedValueOnce({ ...po, status: POStatus.DELIVERED });
       mockGrRepo.find.mockResolvedValueOnce([

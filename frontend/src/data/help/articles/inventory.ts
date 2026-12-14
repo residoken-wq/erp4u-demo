@@ -415,9 +415,9 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         category: 'INVENTORY',
         categoryName: 'Kho Vận & Nhà Cung Cấp',
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
-        summary: 'Tìm PO và đọc trạng thái. So sánh thông tin đặt và giao.',
-        estimatedReadTime: '2 phút',
-        updatedAt: '02/12/2026',
+        summary: 'Theo dõi tiến độ giao hàng, đóng PO giao thiếu hoặc chuyển PO về nháp.',
+        estimatedReadTime: '3 phút',
+        updatedAt: '13/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             {
@@ -437,6 +437,16 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             {
                 title: '3. Kiểm tra phiếu đi kèm khi hủy PO',
                 description: 'Nếu PO còn đủ điều kiện, dùng “Hủy PO” và xác nhận. Kiểm tra PO và các phiếu liên kết. Hệ thống chuyển phiếu nhập nháp sang Đã hủy và xóa phiếu xuất NPL nháp đi kèm.',
+            },
+            {
+                title: '4. Đóng PO giao thiếu khi NCC ngừng giao',
+                description: 'Với quyền PURCHASE:update, mở chi tiết PO đang “Giao 1 phần”, chọn “Đóng PO giao thiếu”, nhập lý do bắt buộc và chọn “Xác nhận”. Ví dụ: “NCC Test 01 đã giao 8/10 sản phẩm và xác nhận không giao 2 sản phẩm còn lại”. PO chuyển sang “Hoàn tất” và hiển thị cảnh báo “Đơn đã đóng giao thiếu” kèm lý do. PO dừng nhận hàng và công nợ phải trả tính theo giá trị hàng đã thực nhận.',
+                warning: 'Nút chỉ hiện với PO không phải đơn mua gộp và đang “Giao 1 phần”. PO cần ít nhất một phiếu nhập kho đã xác nhận. Nếu còn phiếu nhập kho nháp, xác nhận phiếu nếu kho đã nhận hàng hoặc xóa phiếu nếu không còn dùng.',
+            },
+            {
+                title: '5. Chuyển PO về nháp để chỉnh sửa',
+                description: 'Với quyền “Lùi trạng thái chứng từ”, mở chi tiết PO ở trạng thái “Đã gửi”, “Đã xác nhận” hoặc “Đã đặt hàng”. Chọn “Chuyển về nháp”, nhập lý do bắt buộc và chọn “Xác nhận”. Kiểm tra PO đã chuyển sang “Nháp” trước khi chỉnh sửa.',
+                warning: 'Nếu nút không hiện, kiểm tra quyền, trạng thái và khoản đã thanh toán. Nếu hệ thống từ chối dù nút hiện, kiểm tra phiếu nhập kho nháp hoặc đã xác nhận và phiếu xuất kho liên kết. Các phiếu này hoặc khoản thanh toán đã ghi nhận sẽ chặn thao tác.',
             },
         ],
     },

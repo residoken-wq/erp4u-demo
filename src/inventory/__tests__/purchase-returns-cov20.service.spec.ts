@@ -378,6 +378,30 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
     ).rejects.toThrow('FinanceService chưa sẵn sàng');
   });
 
+  it('attributes pooled receipt value, shipping and returns to the linked child items', async () => {
+    const { service, poRepo, receiptRepo, returnRepo } = makeService();
+    poRepo.findOne.mockResolvedValueOnce({
+      id: 101, parent_po_id: 100, po_code: 'PO-C1', type: POType.MATERIAL,
+      items: [{ id: 201 }],
+    });
+    receiptRepo.find.mockResolvedValueOnce([{
+      po_id: 100, status: GoodsReceiptStatus.COMPLETED, shipping_fee: 30,
+      items: [
+        { po_item_id: 201, quantity: 2, return_snapshot: { unit_price: 100, vat_rate: 0 } },
+        { po_item_id: 202, quantity: 1, return_snapshot: { unit_price: 100, vat_rate: 0 } },
+      ],
+    }]);
+    returnRepo.find.mockResolvedValueOnce([{
+      id: 50, po_id: 100, status: 'COMPLETED', return_type: 'VENDOR_RETURN',
+      items: [{ po_item_id: 201, child_po_id: 100, quantity: 1, unit_price: 100, subtotal: 100 }],
+    }]);
+
+    await expect(service.getPurchaseReversalBalance(101, undefined, true)).resolves.toMatchObject({
+      received_payable_amount: 220,
+      returned_payable_amount: 100,
+    });
+  });
+
   it('getPurchaseReversalBalance handles NotFoundException and pooled PO blocking reasons', async () => {
     const { service, poRepo, receiptRepo, issueRepo, returnRepo } = makeService({
       financeService: {

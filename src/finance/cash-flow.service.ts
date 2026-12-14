@@ -333,6 +333,8 @@ export class CashFlowService {
             const suppId = Number(p.supplier_id || 0);
             const suppName = p.supplier_name || 'NCC không xác định';
             const remaining = Number(p.remaining);
+            const paid = Number(p.paid_amount || 0);
+            const netAmount = Math.round((paid + remaining) * 100) / 100;
 
             if (!supplierMap.has(suppId)) {
                 supplierMap.set(suppId, {
@@ -347,8 +349,8 @@ export class CashFlowService {
             }
 
             const supp = supplierMap.get(suppId)!;
-            supp.total_amount += Number(p.total_amount);
-            supp.paid_amount += Number(p.paid_amount);
+            supp.total_amount = (Math.round(supp.total_amount * 100) + Math.round(netAmount * 100)) / 100;
+            supp.paid_amount = (Math.round(supp.paid_amount * 100) + Math.round(paid * 100)) / 100;
             supp.remaining = (Math.round(supp.remaining * 100) + Math.round(remaining * 100)) / 100;
             // Check if created recently (within 7 days - as proxy for due date)
             if (p.created_at && new Date(p.created_at) >= new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)) {
@@ -356,7 +358,7 @@ export class CashFlowService {
             }
             supp.orders.push({
                 po_code: p.po_code,
-                amount: Number(p.total_amount),
+                amount: netAmount,
                 remaining
             });
         });

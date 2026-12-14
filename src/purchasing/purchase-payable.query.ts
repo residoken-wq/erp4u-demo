@@ -10,9 +10,10 @@ export function calculatePurchasePayable(
     paid: string | number,
     received: number | null,
     returned: number,
+    pooledShipping = 0,
 ): number {
     const receivedAmount = Number.isFinite(received) ? Number(received) : 0;
-    const remaining = Math.min(Number(committed || 0), receivedAmount) - Number(paid || 0) - returned;
+    const remaining = Math.min(Number(committed || 0) + pooledShipping, receivedAmount) - Number(paid || 0) - returned;
     return Math.max(0, Number(remaining.toFixed(2)));
 }
 

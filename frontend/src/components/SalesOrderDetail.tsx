@@ -80,6 +80,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const isMarketingEnabled = !entitlementsLoading && isEnabled(PackageKey.MARKETING);
     const canCreateSales = usePermission('SALES', 'create');
     const canDeleteSales = usePermission('SALES', 'delete');
+    const { canUpdate: canRevertStatus } = usePermission('DOC_STATUS_REVERT');
     const canCreateProject = usePermission('PROJECTS', 'create');
     const canUpdateSales = usePermission('SALES', 'update');
     const canUpdateFinance = usePermission('FINANCE', 'update');
@@ -1096,13 +1097,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
     const handleSave = async () => {
         if (!(initialData?.id ? canUpdateSales : canCreateSales)) return;
         try {
-            const values = form.getFieldsValue(true);
-
-            // --- VALIDATION: Check Production Sample Approval ---
-            if (values.status === 'IN_PRODUCTION' && !values.is_production_sample_approved) { // Checkbox value
-                message.error('Cần duyệt mẫu sản xuất trước khi chuyển sang Đang Sản Xuất!');
-                return;
-            }
+            const { status: _status, is_production_sample_approved: _sampleApproval, ...values } = form.getFieldsValue(true);
 
             setLoading(true);
             const { totalAmount: computedTotalAmount } = calculateOrderTotals({
@@ -1152,16 +1147,72 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         finally { setLoading(false); }
     };
 
-    const handleCompleteOrder = async () => {
+    // Status actions reload the order and close the drawer, so unsaved form edits would be lost.
+    const confirmUnsavedChanges = (run: () => Promise<void>) => {
+        if (!form.isFieldsTouched()) {
+            void run();
+            return;
+        }
+        Modal.confirm({
+            title: 'Có thay đổi chưa lưu',
+            content: 'Các chỉnh sửa chưa lưu trên đơn hàng sẽ bị mất khi thực hiện thao tác này. Tiếp tục?',
+            okText: 'Tiếp tục',
+            cancelText: 'Hủy',
+            onOk: () => run(),
+        });
+    };
+
+    const handleCompleteOrder = () => confirmUnsavedChanges(async () => {
         if (!canUpdateSales) return;
         if (!initialData?.id) return;
         try {
-            await api.put(`/sales/${initialData.id}`, { status: 'COMPLETED' });
+            await api.post(`/sales/${initialData.id}/complete`);
             message.success('Đã hoàn tất đơn hàng'); onSuccess(); onClose();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi khi hoàn tất đơn'); }
+    });
+
+    const handleOrderTransition = (action: 'convert' | 'mark-deposited' | 'start-production' | 'production-sample-approval', approved?: boolean) => confirmUnsavedChanges(async () => {
+        if (!initialData?.id || !(action === 'convert' ? canCreateSales : canUpdateSales)) return;
+        try {
+            const id = initialData.id;
+            if (action === 'convert') await api.post(`/sales/${id}/convert`, { accepted: true });
+            else if (action === 'mark-deposited') await api.post(`/sales/${id}/mark-deposited`, { approved });
+            else if (action === 'start-production') await api.post(`/sales/${id}/start-production`, { approved });
+            else await api.post(`/sales/${id}/production-sample-approval`, { approved });
+            message.success('Đã cập nhật trạng thái đơn hàng');
+            onSuccess();
+            onClose();
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
+        }
+    });
+
+    const [revertDepositOpen, setRevertDepositOpen] = useState(false);
+    const [revertReason, setRevertReason] = useState('');
+    const [revertSubmitting, setRevertSubmitting] = useState(false);
+
+    const submitRevertDeposit = async () => {
+        if (!initialData?.id || !canRevertStatus) return;
+        const reason = revertReason.trim();
+        if (!reason) {
+            message.warning('Vui lòng nhập lý do');
+            return;
+        }
+        setRevertSubmitting(true);
+        try {
+            await api.post(`/sales/${initialData.id}/revert-deposit`, { reason });
+            message.success('Đã chuyển đơn hàng về chờ xử lý');
+            setRevertDepositOpen(false);
+            onSuccess();
+            onClose();
+        } catch (e: any) {
+            message.error(e.response?.data?.message || 'Lỗi cập nhật trạng thái');
+        } finally {
+            setRevertSubmitting(false);
+        }
     };
 
-    const handleApproveSamples = async () => {
+    const handleApproveSamples = () => confirmUnsavedChanges(async () => {
         if (!canUpdateSales) return;
         if (!initialData?.id) return;
         try {
@@ -1172,7 +1223,7 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
         } catch (e) {
             message.error('Lỗi khi duyệt mẫu');
         }
-    };
+    });
 
     const handleCancelOrder = async () => {
         if (!canUpdateSales) return;
@@ -1481,26 +1532,47 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                         <Row gutter={[16, isMobile ? 0 : 16]}>
                             <Col xs={24} sm={8}>
                                 <Form.Item name="status" label="Trạng thái">
-                                    <Select>
-                                        {isQuotation ? (
-                                            <>
-                                                <Option value="QUOTATION">Báo Giá</Option>
-                                                {initialData?.id && <Option value="SO_PENDING">Xác nhận đơn hàng</Option>}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Option value="SO_PENDING">Xác nhận đơn hàng</Option>
-                                                <Option value="DEPOSITED">Đã đặt cọc</Option>
-                                                <Option value="SAMPLE_APPROVED">Đã duyệt mẫu SX</Option>
-                                                <Option value="IN_PRODUCTION">Đang sản xuất</Option>
-                                                <Option value="PARTIAL_DELIVERY" disabled>Giao 1 phần</Option>
-                                                <Option value="DELIVERED" disabled>Đã giao hàng</Option>
-                                                <Option value="COMPLETED">Hoàn tất</Option>
-                                            </>
-                                        )}
-                                        {initialData?.status === 'CANCELLED' && <Option value="CANCELLED" disabled>Đã Hủy</Option>}
-                                    </Select>
+                                    <Select disabled options={[
+                                        { value: 'QUOTATION', label: 'Báo giá' },
+                                        { value: 'SO_PENDING', label: 'Chờ xác nhận' },
+                                        { value: 'DEPOSITED', label: 'Đã đặt cọc' },
+                                        { value: 'SAMPLE_APPROVED', label: 'Đã duyệt mẫu SX' },
+                                        { value: 'IN_PRODUCTION', label: 'Đang sản xuất' },
+                                        { value: 'PLANNED', label: 'Đã lập kế hoạch' },
+                                        { value: 'PARTIAL_DELIVERY', label: 'Giao 1 phần' },
+                                        { value: 'DELIVERED', label: 'Đã giao hàng' },
+                                        { value: 'COMPLETED', label: 'Hoàn tất' },
+                                        { value: 'CANCELLED', label: 'Đã hủy' },
+                                    ]} />
                                 </Form.Item>
+                                {canCreateSales && initialData?.status === 'QUOTATION' && (
+                                    <Button onClick={() => handleOrderTransition('convert')}>Chuyển thành đơn hàng</Button>
+                                )}
+                                {canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED'].includes(initialData?.status) &&
+                                    ['PARTIAL_PAID', 'PAID'].includes(initialData?.payment_status) && (
+                                    <Button onClick={() => handleOrderTransition('mark-deposited')}>Ghi nhận đặt cọc</Button>
+                                )}
+                                {canUpdateSales && ['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData?.status) &&
+                                    initialData?.is_production_sample_approved && (
+                                    <Button onClick={() => handleOrderTransition('start-production')}>Bắt đầu sản xuất</Button>
+                                )}
+                                {canRevertStatus && initialData?.status === 'DEPOSITED' && (
+                                    <Button onClick={() => confirmUnsavedChanges(async () => { setRevertReason(''); setRevertDepositOpen(true); })}>Chuyển về chờ xử lý</Button>
+                                )}
+                                <Modal
+                                    open={revertDepositOpen}
+                                    title="Chuyển đơn hàng về chờ xử lý"
+                                    okText="Xác nhận"
+                                    cancelText="Hủy"
+                                    confirmLoading={revertSubmitting}
+                                    okButtonProps={{ disabled: !revertReason.trim() }}
+                                    onOk={submitRevertDeposit}
+                                    onCancel={() => setRevertDepositOpen(false)}
+                                    destroyOnClose
+                                >
+                                    <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Thanh toán đã ghi nhận được giữ nguyên; chỉ trạng thái đơn quay về Chờ xử lý." />
+                                    <Input.TextArea rows={3} maxLength={500} placeholder="Lý do (bắt buộc)" value={revertReason} onChange={(e) => setRevertReason(e.target.value)} />
+                                </Modal>
                             </Col>
                             <Col xs={24} sm={8}><Form.Item name="delivery_date" label={isMobile ? 'Ngày giao' : 'Ngày giao dự kiến'}><DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" /></Form.Item></Col>
                             <Col xs={24} sm={8}>
@@ -1519,11 +1591,16 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                 </div>
                             </Col>
                             <Col xs={12} sm={16}>
-                                <Form.Item name="is_production_sample_approved" valuePropName="checked">
-                                    <Checkbox style={{ fontWeight: 600, color: '#272F72' }}>
-                                        {isMobile ? 'Đã duyệt mẫu SX' : 'Đã duyệt mẫu tiêu chuẩn - Production Sample Approved'}
+                                {initialData?.id && (
+                                    <Checkbox
+                                        checked={Boolean(initialData.is_production_sample_approved)}
+                                        disabled={loading || !canUpdateSales || !['SO_PENDING', 'SAMPLE_APPROVED', 'DEPOSITED', 'PLANNED'].includes(initialData.status)}
+                                        onChange={e => handleOrderTransition('production-sample-approval', e.target.checked)}
+                                        style={{ fontWeight: 600, color: '#272F72' }}
+                                    >
+                                        Đã duyệt mẫu sản xuất
                                     </Checkbox>
-                                </Form.Item>
+                                )}
                             </Col>
                         </Row>
                         <Row>

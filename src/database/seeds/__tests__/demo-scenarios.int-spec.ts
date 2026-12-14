@@ -173,7 +173,9 @@ describeIsolatedDemo('Demo sales and supply on Postgres', 'supply', options => {
     const expected = (status: 'created' | 'skipped') =>
       selected.only.map(code => expect.objectContaining({ code, status }));
 
-    expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual(expected('created'));
+    const report = await runScenarios(selected, demoScenarios, withScenarioServices);
+    expect(report.filter(row => row.status === 'failed')).toEqual([]);
+    expect(report).toEqual(expected('created'));
 
     const snapshot = () => TenantContext.run(options.tenant, () => withScenarioServices(async ({ manager, inventory }) => {
       const production = await manager.getRepository(ProductionOrder).findOneByOrFail({ code: 'DEMO-S03-LSX' });
@@ -242,7 +244,9 @@ describeIsolatedDemo('Demo returns and period close on Postgres', 'returns', opt
     const selected = { ...options, only: ['S08', 'S06', 'S07'] };
     const expected = (status: 'created' | 'skipped') =>
       ['S06', 'S07', 'S08'].map(code => expect.objectContaining({ code, status }));
-    expect(await runScenarios(selected, demoScenarios, withScenarioServices)).toEqual(expected('created'));
+    const report = await runScenarios(selected, demoScenarios, withScenarioServices);
+    expect(report.filter(row => row.status === 'failed')).toEqual([]);
+    expect(report).toEqual(expected('created'));
 
     const snapshot = () => TenantContext.run(options.tenant, () => withScenarioServices(async ctx => {
       const { manager, inventory, periods, now } = ctx;

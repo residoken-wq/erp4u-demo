@@ -5,9 +5,40 @@ import { parseScenarioOptions, runScenarios } from '../demo-scenarios';
 import { periodCloseScenario } from '../demo-scenarios/period-close';
 import { demoScenarios } from '../demo-scenarios/registry';
 import { salesScenarios } from '../demo-scenarios/sales';
+import { receivePurchase, SupplyScenarioContext } from '../demo-scenarios/supply';
 
 describe('demo scenario runner', () => {
   const env = 'test';
+
+  it.each([{ material_id: 12 }, { product_id: 12 }])(
+    'loads PO items before receiving %j after a status transition',
+    async item => {
+      const findOneOrFail = jest.fn().mockResolvedValue({
+        id: 5, items: [{ id: 20, ...item }],
+      });
+      const createGoodsReceiptDraft = jest.fn().mockResolvedValue({ id: 30, status: 'DRAFT' });
+      const confirmReceipt = jest.fn();
+      const ctx = {
+        manager: {
+          getRepository: jest.fn()
+            .mockReturnValueOnce({ findOneOrFail })
+            .mockReturnValueOnce({ findOneBy: jest.fn().mockResolvedValue(null) }),
+        },
+        purchasing: { createGoodsReceiptDraft },
+        inventory: { confirmReceipt },
+      } as unknown as SupplyScenarioContext;
+
+      await expect(receivePurchase(ctx, 5, 'DEMO-PNK', item, 3, '2026-11-10', 'KHO_TEST'))
+        .resolves.toBe(30);
+      expect(findOneOrFail).toHaveBeenCalledWith({ where: { id: 5 }, relations: ['items'] });
+      expect(createGoodsReceiptDraft).toHaveBeenCalledWith(5, {
+        note: 'DEMO-PNK', items: [{ po_item_id: 20, quantity: 3 }],
+      });
+      expect(confirmReceipt).toHaveBeenCalledWith(
+        30, { actual_receive_date: '2026-11-10' }, 'KHO_TEST', expect.any(String),
+      );
+    },
+  );
 
   it('requires an explicit tenant and refuses other schemas without an override', () => {
     expect(() => parseScenarioOptions([], env)).toThrow('--tenant');

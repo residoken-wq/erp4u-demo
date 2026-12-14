@@ -309,6 +309,7 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
       financeService,
       undefined,
     );
+    Object.assign(purchasingService, { purchaseReturnsService });
 
     return {
       store,
@@ -496,6 +497,64 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
     expect(Number(updated.total_amount)).toBe(1100000);
     expect(store.pos[0].vat_basis).toBe('POST_VAT');
   });
+
+  it('keeps each PO child freight share payable and scopes pooled receipt and return quantities', async () => {
+    const { store, inventoryService, purchasingService, purchaseReturnsService } =
+      createIntegratedHarness('POST_VAT');
+    const pool = {
+      id: 1, po_code: 'PO-DEMO-GOP', supplier_id: 1, status: POStatus.ORDERED,
+      type: POType.POOLED, vat_rate: 0, total_amount: 2000000, paid_amount: 0,
+    };
+    const child = (id: number) => ({
+      ...pool, id, po_code: `PO-DEMO-${id}`, type: POType.MATERIAL, parent_po_id: pool.id, total_amount: 1000000,
+    });
+    const [first, second] = [child(2), child(3)];
+    store.pos.push(pool, first, second);
+    for (const po of [first, second]) {
+      store.poItems.push({ id: po.id, po_id: po.id, material_id: 10, quantity: 1, unit_price: 1000000 });
+      store.receiptItems.push({ id: 100 + po.id, receipt_id: 101, po_item_id: po.id, material_id: 10, quantity: 1 });
+    }
+    store.receipts.push({ id: 101, code: 'PNK-DEMO-GOP', po_id: pool.id, status: GoodsReceiptStatus.DRAFT });
+
+    await inventoryService.confirmReceipt(101, { shipping_fee: 100000 }, 'KHO_NPL', 'kho.demo');
+
+    expect(store.suppliers[0].debt).toBe(2100000);
+    expect(store.receipts[0].payable_amount).toBe(2100000);
+    expect(store.pos.find(po => po.id === first.id).total_amount).toBe(1000000);
+    await expect(purchasingService.getPoNetPayable(first as any)).resolves.toBe(1050000);
+    await expect(purchasingService.getPoNetPayable(second as any)).resolves.toBe(1050000);
+    await expect(purchasingService.getPoNetPayable(pool as any)).resolves.toBe(2100000);
+
+    // VAT của PO con có thể khác, công nợ vẫn lấy giá trị của phiếu nhập gộp.
+    store.pos.find(po => po.id === first.id).vat_rate = 10;
+    store.returns.push(
+      { id: 201, po_id: pool.id, status: 'COMPLETED', return_type: 'VENDOR_RETURN', total_amount: 500000 },
+      { id: 202, po_id: pool.id, status: 'PENDING_STOCK', return_type: 'VENDOR_RETURN' },
+      { id: 203, po_id: pool.id, status: 'STOCK_CONFIRMED', return_type: 'VENDOR_RETURN' },
+    );
+    store.returnItems.push(
+      { id: 1, return_id: 201, po_item_id: first.id, child_po_id: pool.id, quantity: 0.25, subtotal: 250000 },
+      { id: 2, return_id: 201, po_item_id: second.id, child_po_id: second.id, quantity: 0.25, subtotal: 250000 },
+      { id: 3, return_id: 202, po_item_id: second.id, child_po_id: second.id, quantity: 0.25 },
+      { id: 4, return_id: 203, po_item_id: first.id, child_po_id: first.id, quantity: 0.25,
+        unit_price: 1000000, source_vat_rate: 0, subtotal: 250000 },
+    );
+    await expect(purchaseReturnsService.getPurchaseReversalBalance(first.id, undefined, true)).resolves.toMatchObject({
+      total_received_quantity: 1,
+      total_returned_goods_quantity: 0.25,
+      pending_returns_count: 1,
+      received_payable_amount: 1050000,
+      returned_payable_amount: 250000,
+      pooled_receipt_shipping_amount: 50000,
+    });
+    await expect(purchasingService.getPoNetPayable(first as any)).resolves.toBe(800000);
+    store.pos.find(po => po.id === first.id).paid_amount = 750000;
+    await expect(purchaseReturnsService.getSettlementSummary(203)).resolves.toMatchObject({
+      total_overpaid_amount: 200000,
+      total_unpaid_offset_amount: 50000,
+    });
+  });
+
   it('requires separate returns for pooled receipt lines with different VAT bases', async () => {
     const { store, purchaseReturnsService, setBasis } = createIntegratedHarness('POST_VAT');
     store.pos.push(

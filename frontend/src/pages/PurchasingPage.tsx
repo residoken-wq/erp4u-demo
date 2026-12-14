@@ -35,6 +35,7 @@ const PurchasingPage: React.FC = () => {
     const [hideDelivered, setHideDelivered] = useState<boolean>(true);
     const isMobile = useMobile();
     const { canCreate, canUpdate, canDelete } = usePermission('PURCHASE');
+    const { canUpdate: canRevertStatus } = usePermission('DOC_STATUS_REVERT');
     const { canView: canViewFinance } = usePermission('FINANCE');
     const { canCreate: canCreateInventory, canView: canViewInventory } = usePermission('INVENTORY');
     // GET /designs/print-designs (cloud) kiểm @RequirePermission('PRODUCT','can_view') (luôn áp dụng) + @AnyPerm(PRODUCT|PRODUCTION) → thực tế cần PRODUCT:view
@@ -155,7 +156,7 @@ const PurchasingPage: React.FC = () => {
     const handleStatusChange = async (id: number, status: string) => {
         if (!canUpdate) return;
         try {
-            await api.put(`/purchasing/${id}`, { status });
+            await api.post(`/purchasing/${id}/status`, { status });
             message.success(status === 'CANCELLED' ? 'Đã hủy đơn mua hàng' : 'Cập nhật trạng thái thành công');
             fetchData();
             fetchRequirements();
@@ -163,6 +164,38 @@ const PurchasingPage: React.FC = () => {
         } catch (e: any) {
             const errMsg = e?.response?.data?.message || 'Lỗi cập nhật';
             message.error(errMsg);
+        }
+    };
+
+    // Status actions that need a reason: close short-shipped PO, revert to draft.
+    const [reasonAction, setReasonAction] = useState<null | 'close-short' | 'revert-to-draft'>(null);
+    const [reasonText, setReasonText] = useState('');
+    const [reasonSubmitting, setReasonSubmitting] = useState(false);
+
+    const submitReasonAction = async () => {
+        if (!currentPO?.id || !reasonAction) return;
+        if (reasonAction === 'revert-to-draft' && !canRevertStatus) return;
+        const reason = reasonText.trim();
+        if (!reason) {
+            message.warning('Vui lòng nhập lý do');
+            return;
+        }
+        setReasonSubmitting(true);
+        try {
+            const id = currentPO.id;
+            const res = reasonAction === 'close-short'
+                ? await api.post(`/purchasing/${id}/close-short`, { reason })
+                : await api.post(`/purchasing/${id}/revert-to-draft`, { reason });
+            message.success(reasonAction === 'close-short' ? 'Đã đóng đơn mua giao thiếu' : 'Đã chuyển đơn mua về nháp');
+            setCurrentPO({ ...currentPO, status: res.data?.status ?? currentPO.status, delivery_info: res.data?.delivery_info ?? currentPO.delivery_info, remaining_amount: reasonAction === 'close-short' ? res.data?.remaining_amount ?? currentPO.remaining_amount : 0 });
+            setReasonAction(null);
+            setReasonText('');
+            fetchData();
+            fetchRequirements();
+        } catch (e: any) {
+            message.error(e?.response?.data?.message || 'Lỗi cập nhật');
+        } finally {
+            setReasonSubmitting(false);
         }
     };
 
@@ -842,7 +875,6 @@ const PurchasingPage: React.FC = () => {
                 supplier_id: currentPO.supplier?.id, // Include Supplier ID
                 project_id: currentPO.project_id, // Include project
                 task_id: currentPO.task_id, // Include task
-                status: currentPO.status,
                 note: currentPO.note,
                 vat_rate: currentPO.vat_rate
             });
@@ -1264,6 +1296,12 @@ const PurchasingPage: React.FC = () => {
                             </Button>
                         </Tooltip>
                     ),
+                    canUpdate && currentPO?.type !== 'POOLED' && currentPO?.status === 'PARTIAL_DELIVERED' && (
+                        <Button key="close-short" onClick={() => { setReasonText(''); setReasonAction('close-short'); }}>Đóng PO giao thiếu</Button>
+                    ),
+                    canRevertStatus && ['SENT', 'CONFIRMED', 'ORDERED'].includes(currentPO?.status) && Number(currentPO?.paid_amount || 0) === 0 && (
+                        <Button key="revert-draft" icon={<RollbackOutlined />} onClick={() => { setReasonText(''); setReasonAction('revert-to-draft'); }}>Chuyển về nháp</Button>
+                    ),
                     canUpdate && currentPO?.status !== 'CANCELLED' && (
                         <Popconfirm
                             key="cancel-po"
@@ -1280,6 +1318,42 @@ const PurchasingPage: React.FC = () => {
                     <Button key="close" onClick={() => setIsDetailOpen(false)}>Đóng</Button>
                 ]}
             >
+                <Modal
+                    open={reasonAction !== null}
+                    title={reasonAction === 'close-short' ? `Đóng đơn mua giao thiếu ${currentPO?.po_code || ''}` : `Chuyển đơn mua ${currentPO?.po_code || ''} về nháp`}
+                    okText="Xác nhận"
+                    cancelText="Hủy"
+                    confirmLoading={reasonSubmitting}
+                    okButtonProps={{ disabled: !reasonText.trim() }}
+                    onOk={submitReasonAction}
+                    onCancel={() => setReasonAction(null)}
+                    destroyOnClose
+                >
+                    <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message={reasonAction === 'close-short'
+                            ? 'Đơn sẽ được đóng, không nhận thêm hàng. Công nợ phải trả tính theo giá trị hàng đã thực nhận.'
+                            : 'Chỉ áp dụng khi đơn chưa có phiếu nhập/xuất kho và chưa thanh toán.'}
+                    />
+                    <Input.TextArea
+                        rows={3}
+                        maxLength={500}
+                        placeholder="Lý do (bắt buộc)"
+                        value={reasonText}
+                        onChange={(e) => setReasonText(e.target.value)}
+                    />
+                </Modal>
+                {currentPO?.delivery_info?.short_close && (
+                    <Alert
+                        type="warning"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        message={`Đơn đã đóng giao thiếu lúc ${dayjs(currentPO.delivery_info.short_close.closed_at).format('DD/MM/YYYY HH:mm')}${currentPO.delivery_info.short_close.closed_by?.username ? ` bởi ${currentPO.delivery_info.short_close.closed_by.username}` : ''}`}
+                        description={`Lý do: ${currentPO.delivery_info.short_close.reason}`}
+                    />
+                )}
                 <Descriptions size="small" bordered column={2} style={{ marginBottom: 16 }}>
                     {currentPO?.id && (
                         <Descriptions.Item label="Chứng từ gốc" span={2}>
@@ -1304,16 +1378,17 @@ const PurchasingPage: React.FC = () => {
                         <Select
                             style={{ width: 150 }}
                             value={currentPO?.status || 'DRAFT'}
-                            onChange={(v) => setCurrentPO({ ...currentPO, status: v })}
+                            disabled={!canUpdate}
+                            onChange={(status) => handleStatusChange(currentPO.id, status)}
                             options={[
-                                { value: 'DRAFT', label: 'Nháp' },
-                                { value: 'SENT', label: 'Đã gửi NCC' },
-                                { value: 'CONFIRMED', label: 'NCC xác nhận' },
-                                { value: 'ORDERED', label: 'Đã đặt hàng' },
-                                { value: 'PARTIAL_DELIVERED', label: <><ClockCircleOutlined /> Giao 1 phần</> },
-                                { value: 'DELIVERED', label: <><CheckCircleOutlined /> Đã giao đủ</> },
-                                { value: 'COMPLETED', label: <><DollarOutlined /> Đã thanh toán</> },
-                                { value: 'CANCELLED', label: <><CloseCircleOutlined /> Đã hủy</> },
+                                { value: 'DRAFT', disabled: true, label: 'Nháp' },
+                                { value: 'SENT', disabled: currentPO?.status !== 'DRAFT', label: 'Đã gửi NCC' },
+                                { value: 'CONFIRMED', disabled: !['DRAFT', 'SENT'].includes(currentPO?.status), label: 'NCC xác nhận' },
+                                { value: 'ORDERED', disabled: currentPO?.status !== 'CONFIRMED', label: 'Đã đặt hàng' },
+                                { value: 'PARTIAL_DELIVERED', disabled: true, label: <><ClockCircleOutlined /> Giao 1 phần</> },
+                                { value: 'DELIVERED', disabled: currentPO?.type !== 'OUTSOURCING' || !['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO.status), label: <><CheckCircleOutlined /> Đã giao đủ</> },
+                                { value: 'COMPLETED', disabled: currentPO?.status !== 'DELIVERED', label: <><DollarOutlined /> Đã thanh toán</> },
+                                { value: 'CANCELLED', disabled: !['DRAFT', 'SENT', 'CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO?.status), label: <><CloseCircleOutlined /> Đã hủy</> },
                             ]}
                         />
                     </Descriptions.Item>
@@ -1331,7 +1406,7 @@ const PurchasingPage: React.FC = () => {
                         </div>
                     </Descriptions.Item>
                     <Descriptions.Item label="Đã trả" contentStyle={{ color: 'green', fontWeight: 'bold' }}>{Number(currentPO?.paid_amount).toLocaleString()} ₫</Descriptions.Item>
-                    <Descriptions.Item label="Còn lại" contentStyle={{ color: 'red' }}>{Number((currentPO?.total_amount || 0) - (currentPO?.paid_amount || 0)).toLocaleString()} ₫</Descriptions.Item>
+                    <Descriptions.Item label="Còn lại" contentStyle={{ color: 'red' }}>{Number(currentPO?.remaining_amount ?? 0).toLocaleString()} ₫</Descriptions.Item>
                     <Descriptions.Item label="Ngày giao hàng">
                         <DatePicker
                             style={{ width: '100%' }}
@@ -1825,7 +1900,7 @@ const PurchasingPage: React.FC = () => {
                                                 </Tooltip>
                                             );
                                         })()}
-                                        {canUpdate && currentPO?.status !== 'DELIVERED' && (
+                                        {canUpdate && currentPO?.type === 'OUTSOURCING' && ['CONFIRMED', 'ORDERED', 'PARTIAL_DELIVERED'].includes(currentPO.status) && (
                                             <Popconfirm title="Xác nhận đã giao đủ hàng?" onConfirm={() => handleStatusChange(currentPO.id, 'DELIVERED')}>
                                                 <Button type="primary" style={{ background: '#52c41a', borderColor: '#52c41a' }} size="small" icon={<CheckCircleOutlined />}>Đã giao đủ</Button>
                                             </Popconfirm>
