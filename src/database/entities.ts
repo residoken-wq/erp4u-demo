@@ -37,6 +37,7 @@ import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { ShippingCarrier } from '../inventory/entities/shipping-carrier.entity';
 import { Warehouse } from '../inventory/entities/warehouse.entity';
 import { InventoryVoucher } from '../inventory/entities/inventory-voucher.entity';
+import { InventoryAdjustmentRequest } from '../inventory/entities/inventory-adjustment-request.entity';
 import { InventoryVoucherItem } from '../inventory/entities/inventory-voucher-item.entity';
 
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
@@ -177,7 +178,7 @@ export const CORE_ENTITIES = [
   SalesIssueAllocation, SalesReturnStockLine, SalesReturn, SalesReturnItem, SalesReturnSettlement, SalesReturnVatLink,
   PosShift, PosShiftCashMovement,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
-  StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
+  StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, InventoryAdjustmentRequest, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
   PurchaseReturn, PurchaseReturnItem,
   CostFormulaDefinition, CostFormulaVersion,

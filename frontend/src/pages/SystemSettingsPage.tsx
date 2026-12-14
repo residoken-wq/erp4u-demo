@@ -2750,6 +2750,13 @@ const OperationsConfigTab: React.FC = () => {
                     defaultValue={false}
                     helpText="Mặc định tắt: hệ thống chặn xuất kho, chuyển kho và xuất NVL khi số lượng vượt tồn hiện có. Khi bật, tồn kho có thể giảm xuống dưới 0 và cần kiểm kê bù trừ sau; cài đặt này không thay đổi quy tắc tồn âm riêng của POS."
                 />
+                <Divider style={{ margin: '16px 0' }} />
+                <SwitchConfigItem
+                    label="Duyệt điều chỉnh tồn kho"
+                    description="Mặc định tắt (điều chỉnh tồn ghi ngay như cũ). Khi bật, mỗi lần điều chỉnh tồn tạo phiếu chờ duyệt và bắt buộc nhập lý do; chốt phiếu kiểm kê cũng tạo phiếu chờ duyệt cho các dòng lệch. Người có quyền INVENTORY_ADJ_APPROVE (không phải người lập) duyệt thì tồn mới thay đổi, hoặc từ chối kèm lý do. Tắt cài đặt không huỷ phiếu đang chờ: phiếu đó vẫn duyệt hoặc từ chối được."
+                    configKey="INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL"
+                    defaultValue={false}
+                />
             </Card>
 
             <Card title="Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
