@@ -225,6 +225,11 @@ Hệ thống bảo vệ dữ liệu giá vốn (`cost_price`, `cost_per_unit`), 
    - Cơ chế bảo vệ ghi tự động loại bỏ các trường giá vốn (`cost_price`, `profit_margin`, `cost_per_unit`, `unit_price`) khỏi request `POST`/`PUT`/`PATCH` khi người thực hiện không có quyền xem giá vốn tương ứng.
    - **Hệ quả đối với phiếu gia công**: Nhóm Sản xuất khi tạo phiếu giao việc gia công (`POST /production/assignments`) sẽ **không** nhập được đơn giá gia công (`outsourcing-assignment.unit_price`) do nhóm này không có quyền `PURCHASE:can_view` hay `view_cost_price`. Đơn giá gia công này sẽ để trống và do nhóm Mua hàng hoặc Kế toán bổ sung sau khi thẩm định hợp đồng với xưởng gia công.
 
+5. **Sổ kế toán và quyền Tài chính (Owner quyết định 14/12/2026)**:
+   - Quyền `FINANCE:view` **bao gồm** việc thấy bút toán giá vốn hàng bán và nguyên vật liệu trong sổ cái, sổ chi tiết, lịch sử chứng từ và báo cáo kế toán. Sổ kế toán phải đủ bút toán để cân đối, nên hệ thống không ẩn các dòng này.
+   - `@CostVisible` trên module Tài chính vẫn ẩn các trường giá vốn chi tiết (đơn giá vốn sản phẩm, biên lợi nhuận) với người thiếu `view_cost_price`, nhưng **không** ẩn số tiền của bút toán. Ngoại lệ: bút toán chênh lệch kiểm kê (thiếu/thừa) ẩn số tiền và đơn giá vốn với người thiếu `view_cost_price`, vì giá trị này suy trực tiếp ra giá vốn từng mặt hàng.
+   - Hệ quả khi cấu hình nhóm quyền: chỉ cấp `FINANCE:view` cho người được phép biết giá vốn. Các nhóm mặc định đã đúng: chỉ Quản trị và Kế toán có `FINANCE`, và cả hai đều có `view_cost_price`.
+
 ### 6.4. Quy Chuẩn Hiển Thị Trên Giao Diện (Frontend)
 - Khi người dùng không có quyền xem giá vốn hoặc giá trị trường là `null`/`undefined`, giao diện hiển thị ký hiệu gạch ngang `—` trung tính.
 - Tuyệt đối không để xảy ra các lỗi:

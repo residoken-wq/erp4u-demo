@@ -19,12 +19,14 @@ function stripSystemOnlyTransactionFields(body: any) {
   return rest;
 }
 
+const FINANCE_COST_KEYS = [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'];
+
 @Controller('finance')
 @RequiresPackage(PackageKey.FINANCE)
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @CostVisible({
   modules: ['FINANCE'],
-  keys: [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'],
+  keys: FINANCE_COST_KEYS,
   redactCostFields: (record) => {
     if (!isStocktakeReferenceType(record.reference_type)) return;
     delete record.amount;
@@ -126,11 +128,8 @@ export class FinanceController {
   
   @Perm('FINANCE', 'view')
   @Get('so-profit')
-  @CostVisible({
-    modules: ['FINANCE'],
-    keys: [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs', 'real_expense'],
-  })
   @RequirePermission('FINANCE', 'can_view')
+  @CostVisible({ modules: ['FINANCE'], keys: [...FINANCE_COST_KEYS, 'real_expense', 'expense_transactions'] })
   getSOProfit(@Query('month') month: string, @Req() req?: any) {
     return this.s.getSOProfitList(month, req?.user ?? null);
   }

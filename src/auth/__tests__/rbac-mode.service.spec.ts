@@ -57,6 +57,7 @@ describe('RbacModeService', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await module.close();
     if (originalEnv !== undefined) {
       process.env.RBAC_FORCE_MODE = originalEnv;
@@ -180,54 +181,75 @@ describe('RbacModeService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('when DB query fails and cache exists with ENFORCE, returns ENFORCE without overwriting cache', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    configRepo.findOne.mockResolvedValueOnce({ key: 'RBAC_MODE', value: 'ENFORCE' } as any);
+  it.each(['ENFORCE', 'SHADOW'])('keeps cached %s on read failure and retries after the short TTL', async (mode) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+    const recoveredMode = mode === 'ENFORCE' ? 'SHADOW' : 'ENFORCE';
+    configRepo.findOne
+      .mockResolvedValueOnce({ key: 'RBAC_MODE', value: mode } as SystemConfig)
+      .mockRejectedValueOnce(new Error('DB connection failed'))
+      .mockResolvedValueOnce({ key: 'RBAC_MODE', value: recoveredMode } as SystemConfig);
 
-    // Initial successful read caches ENFORCE
-    const mode1 = await service.getTenantMode('tenant_error_test');
-    expect(mode1).toBe('ENFORCE');
-
-    // Simulate TTL expiration by advancing Date.now
-    const realDateNow = Date.now;
-    try {
-      Date.now = () => realDateNow() + 60 * 1000;
-
-      // DB query throws error
-      const dbError = new Error('DB connection failed');
-      configRepo.findOne.mockRejectedValueOnce(dbError);
-
-      const mode2 = await service.getTenantMode('tenant_error_test');
-      expect(mode2).toBe('ENFORCE');
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('tenant_error_test'),
-        dbError,
-      );
-    } finally {
-      Date.now = realDateNow;
-      errorSpy.mockRestore();
-    }
+    await expect(service.getTenantMode('tenant_error_test')).resolves.toBe(mode);
+    clock.mockReturnValue(30_000);
+    await expect(service.getTenantMode('tenant_error_test')).resolves.toBe(mode);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('tenant_error_test'));
+    clock.mockReturnValue(34_999);
+    await expect(service.getTenantMode('tenant_error_test')).resolves.toBe(mode);
+    expect(configRepo.findOne).toHaveBeenCalledTimes(2);
+    clock.mockReturnValue(35_000);
+    await expect(service.getTenantMode('tenant_error_test')).resolves.toBe(recoveredMode);
+    expect(configRepo.findOne).toHaveBeenCalledTimes(3);
   });
 
-  it('when DB query fails with no cache, returns SHADOW, logs error with tenant, and re-queries DB on next read', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const dbError = new Error('DB connection refused');
-    configRepo.findOne.mockRejectedValueOnce(dbError);
+  it('fails closed on a cold read error and uses SHADOW after confirming the config is missing', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+    configRepo.findOne.mockRejectedValueOnce(new Error('DB connection refused')).mockResolvedValueOnce(null);
 
-    // Read without cache when DB fails
-    const mode1 = await service.getTenantMode('tenant_uncached_error');
-    expect(mode1).toBe('SHADOW');
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('tenant_uncached_error'),
-      dbError,
-    );
-
-    // Next read succeeds with ENFORCE
-    configRepo.findOne.mockResolvedValueOnce({ key: 'RBAC_MODE', value: 'ENFORCE' } as any);
-    const mode2 = await service.getTenantMode('tenant_uncached_error');
-    expect(mode2).toBe('ENFORCE');
+    await expect(service.getTenantMode('tenant_uncached_error')).resolves.toBe('ENFORCE');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('tenant_uncached_error'));
+    clock.mockReturnValue(4_999);
+    await expect(service.getTenantMode('tenant_uncached_error')).resolves.toBe('ENFORCE');
+    expect(configRepo.findOne).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(5_000);
+    await expect(service.getTenantMode('tenant_uncached_error')).resolves.toBe('SHADOW');
     expect(configRepo.findOne).toHaveBeenCalledTimes(2);
+  });
 
-    errorSpy.mockRestore();
+  it('shares one read across five concurrent requests for the same tenant', async () => {
+    configRepo.findOne.mockResolvedValue({ value: 'ENFORCE' } as SystemConfig);
+
+    const requests = Array.from({ length: 5 }, () => service.getTenantMode('tenant_a'));
+
+    await expect(Promise.all(requests)).resolves.toEqual(Array(5).fill('ENFORCE'));
+    expect(configRepo.findOne).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps concurrent reads and cold read failures isolated by tenant', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    configRepo.findOne.mockRejectedValueOnce(new Error('DB connection refused')).mockResolvedValueOnce(null);
+
+    await expect(Promise.all([
+      service.getTenantMode('tenant_a'),
+      service.getTenantMode('tenant_b'),
+      service.getTenantMode('tenant_a'),
+      service.getTenantMode('tenant_b'),
+    ])).resolves.toEqual(['ENFORCE', 'SHADOW', 'ENFORCE', 'SHADOW']);
+    expect(configRepo.findOne).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['SHADOW', 'ENFORCE'])('honors forced %s during a cold read error', async (forcedMode) => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    process.env.RBAC_FORCE_MODE = forcedMode;
+    configRepo.findOne.mockRejectedValueOnce(new Error('DB connection refused'));
+
+    await expect(service.get()).resolves.toBe(forcedMode);
+    expect(configRepo.findOne).not.toHaveBeenCalled();
+    await expect(service.getModeInfo()).resolves.toEqual({
+      mode: forcedMode,
+      effective_mode: forcedMode,
+      forced: true,
+    });
   });
 });

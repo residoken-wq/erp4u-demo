@@ -1567,6 +1567,7 @@ export class FinanceService {
                     const isSalesRefund = isOrderRefundTransaction(t);
                     const isSalesReturnRefund = t.reference_type === 'SALES_RETURN_REFUND';
                     const isReturnRefund = isSalesRefund || isSalesReturnRefund;
+                    const reportType = isCogsReversal || isGoodsReturnNpl ? 'EXPENSE' : t.type;
 
                     if (isCogsReversal) {
                         reversedCogsFromTx += allocatedAmount;
@@ -1597,6 +1598,7 @@ export class FinanceService {
                     if (accessByTransaction.get(t) === 'partial') {
                         relatedTransactions.push({
                             ...toSafePortalPaymentDto({ ...t, description: undefined, amount: allocatedAmount }),
+                            type: reportType,
                             reference_code: so.order_code,
                             allocated_amount: isReturnRefund ? -allocatedAmount : allocatedAmount,
                             is_refund: isReturnRefund,
@@ -1608,7 +1610,7 @@ export class FinanceService {
                     relatedTransactions.push({
                         id: t.id,
                         date: t.date,
-                        type: (isCogsReversal || isGoodsReturnNpl) ? 'EXPENSE' : t.type,
+                        type: reportType,
                         reference_type: t.reference_type || '',
                         is_refund: isReturnRefund,
                         amount: Number(t.amount),

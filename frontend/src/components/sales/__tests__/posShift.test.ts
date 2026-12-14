@@ -573,8 +573,31 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     assert.equal(postCalls[0].payload.pos_shift_id, 42);
     assert.ok(currentShiftCalls > callsBefore, '400 shift error must reload current shift');
 
+    // A user with SALES:view can fill the cart but cannot pay, even with an open shift.
+    const viewer = JSON.parse(globalThis.localStorage.getItem('user')!);
+    viewer.permissions[0].can_create = false;
+    globalThis.localStorage.setItem('user', JSON.stringify(viewer));
+    await act(async () => {
+      window.dispatchEvent(new window.Event('erp4u:auth-updated'));
+    });
+    const payBtnForViewer = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Thanh Toán'),
+    )!;
+    assert.equal(payBtnForViewer.disabled, true);
+    assert.match(payBtnForViewer.closest('[title]')?.getAttribute('title') ?? '', /SALES:create/);
+    await act(async () => payBtnForViewer.click());
+    assert.equal(postCalls.length, 1);
+
+    viewer.permissions[0].can_create = true;
+    globalThis.localStorage.setItem('user', JSON.stringify(viewer));
+    await act(async () => {
+      window.dispatchEvent(new window.Event('erp4u:auth-updated'));
+    });
+    const payBtnRestored = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Thanh Toán'),
+    )!;
     checkoutReturnError = false;
-    await act(async () => payBtnWhenOpen.click());
+    await act(async () => payBtnRestored.click());
     assert.equal(
       container.querySelector('[data-receipt-qr]')?.getAttribute('data-receipt-qr'),
       'ERP4U:POS:V1:SO-POS-99',
