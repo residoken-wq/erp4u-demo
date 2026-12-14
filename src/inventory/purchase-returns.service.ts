@@ -69,6 +69,15 @@ import {
   pickPurchaseVatBasis,
 } from '../purchasing/purchase-vat-basis.util';
 
+import { PurchaseReturnDebtAllocation } from './entities/purchase-return-debt-allocation.entity';
+import {
+  allocatePurchaseDebtReduction,
+  calculatePurchasePayable,
+  isPayablePurchaseOrder,
+  nonPayablePurchaseStatuses,
+  pooledPurchaseType,
+} from '../purchasing/purchase-payable.query';
+
 export const DEFAULT_PURCHASE_RETURN_WINDOW_DAYS = 30;
 export const PURCHASE_RETURN_WINDOW_CONFIG_KEY = 'PURCHASE_RETURN_WINDOW_DAYS';
 
@@ -375,6 +384,50 @@ export class PurchaseReturnsService {
         lock: { mode: 'pessimistic_write' },
       });
     }
+  }
+
+  /**
+   * Thứ tự khóa chung khi một giao dịch khóa cả NCC và PO:
+   * NCC trước, sau đó các PO theo id tăng dần trong một truy vấn
+   * (WHERE id IN (...) ORDER BY id FOR UPDATE). Các luồng khác chạm cả hai bảng
+   * (ghi nhận tín dụng NCC, thanh toán PO) giữ cùng thứ tự để tránh deadlock.
+   */
+  private async lockSupplierThenPurchaseOrders(
+    params: {
+      supplierId?: number | null;
+      poIds?: Array<number | null | undefined>;
+      includeSupplierOrders?: boolean;
+    },
+    manager: EntityManager,
+  ): Promise<void> {
+    const supplierId = Number(params.supplierId);
+    const hasSupplier = Number.isInteger(supplierId) && supplierId > 0;
+    if (hasSupplier) {
+      await this.getRepo(Supplier, this.supplierRepo, manager).findOne({
+        where: { id: supplierId },
+        lock: { mode: 'pessimistic_write' },
+      });
+    }
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const sourceIds = (params.poIds || []).filter(
+      (pid): pid is number => Number.isInteger(pid) && (pid as number) > 0,
+    );
+    const where: any[] = [];
+    if (sourceIds.length) where.push({ id: In(sourceIds) });
+    if (params.includeSupplierOrders && hasSupplier) where.push({ supplier_id: supplierId });
+    if (!where.length) return;
+    const related = await poRepo.find({ select: ['id', 'parent_po_id'] as any, where });
+    const ids = new Set<number>(sourceIds);
+    for (const row of related || []) {
+      if (row?.id) ids.add(Number(row.id));
+      if (row?.parent_po_id) ids.add(Number(row.parent_po_id));
+    }
+    if (!ids.size) return;
+    await poRepo.find({
+      where: { id: In([...ids].sort((a, b) => a - b)) },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
   }
 
   private async loadCommittedQuantities(
@@ -3009,12 +3062,22 @@ export class PurchaseReturnsService {
         }
       }
 
+      const settleChildPoIds = (snapshot.items || [])
+        .map((i) => i.child_po_id)
+        .filter((cid): cid is number => Boolean(cid));
+      await this.lockSupplierThenPurchaseOrders(
+        {
+          supplierId: snapshot.supplier_id,
+          poIds: [snapshot.po_id, ...settleChildPoIds],
+          includeSupplierOrders:
+            (dto?.settlement_method || snapshot.settlement_method) === 'DEBT_OFFSET',
+        },
+        manager,
+      );
       await this.lockSourceParents(
         {
           poId: snapshot.po_id,
-          childPoIds: (snapshot.items || [])
-            .map((i) => i.child_po_id)
-            .filter((cid): cid is number => Boolean(cid)),
+          childPoIds: settleChildPoIds,
           goodsReceiptId: snapshot.goods_receipt_id,
           goodsIssueId: snapshot.goods_issue_id,
         },
@@ -3150,6 +3213,12 @@ export class PurchaseReturnsService {
           );
           ret.debt_reduced_amount = 0;
 
+          const debtAllocationInputs =
+            supplier && offsetAmount > EPSILON && Number(supplier.debt || 0) > EPSILON
+            ? await this.loadDebtAllocationInputs(ret, plan, manager)
+            : null;
+          const paidReducedByPo = new Map<number, number>();
+
           let supplierCredit = 0;
           if (supplier && offsetAmount > EPSILON) {
             const debt = Math.max(0, Number(supplier.debt || 0));
@@ -3181,6 +3250,10 @@ export class PurchaseReturnsService {
                     round2(Number(targetPo.paid_amount || 0) - actualReduce),
                   );
                   await poRepo.save(targetPo);
+                  paidReducedByPo.set(
+                    targetPo.id,
+                    round2((paidReducedByPo.get(targetPo.id) || 0) + actualReduce),
+                  );
                   totalPaidReduction = round2(totalPaidReduction + actualReduce);
                   if (targetPo.parent_po_id) {
                     parentIdsToReduce.set(
@@ -3214,6 +3287,17 @@ export class PurchaseReturnsService {
               );
               await poRepo.save(parentPo);
             }
+          }
+
+          if (debtAllocationInputs) {
+            await this.persistDebtAllocations(
+              ret,
+              plan.po_breakdown,
+              Number(ret.debt_reduced_amount || 0),
+              debtAllocationInputs,
+              paidReducedByPo,
+              manager,
+            );
           }
 
           if (this.financeService && offsetAmount > EPSILON) {
@@ -3342,6 +3426,276 @@ export class PurchaseReturnsService {
     );
   }
 
+  /**
+   * Giá trị đã nhận / đã trả theo PO, dùng cơ sở VAT đã chốt trên chứng từ (#367):
+   * phiếu nhập dùng payable_amount đã lưu, thiếu thì tính lại theo vat_basis của phiếu/PO;
+   * phiếu trả dùng số đã chốt qua getSettledReturnAmountsByPo (gồm phí ship hoàn).
+   */
+  private getPurchaseAmounts(
+    receipts: GoodsReceipt[],
+    returns: PurchaseReturn[],
+    poById: Map<number, Pick<PurchaseOrder, 'vat_basis'>> = new Map(),
+  ) {
+    const received = new Map<number, number>();
+    const returned = new Map<number, number>();
+    for (const receipt of receipts) {
+      if (receipt.status !== GoodsReceiptStatus.COMPLETED) continue;
+      let amount: number;
+      if (receipt.payable_amount != null) {
+        amount = Number(receipt.payable_amount);
+      } else {
+        const vatBasis = pickPurchaseVatBasis(
+          [receipt.vat_basis, poById.get(receipt.po_id)?.vat_basis],
+          'POST_VAT',
+        );
+        let subtotal = 0;
+        let vatRate = 0;
+        for (const item of [...(receipt.items || [])].sort((a, b) => a.id - b.id)) {
+          if (item.po_item_id && item.return_snapshot?.unit_price == null) {
+            subtotal = NaN;
+            break;
+          }
+          subtotal += Number(item.quantity) * Number(item.return_snapshot?.unit_price ?? 0);
+          if (item.return_snapshot?.vat_rate != null) vatRate = Number(item.return_snapshot.vat_rate);
+        }
+        amount = Number.isFinite(subtotal)
+          ? calculatePurchaseAmountByVatBasis({
+            preVatGoodsAmount: subtotal,
+            vatRate,
+            shippingFee: receipt.shipping_fee,
+            vatBasis,
+          }).totalAmount
+          : NaN;
+      }
+      received.set(receipt.po_id, (received.get(receipt.po_id) ?? 0) + amount);
+    }
+    for (const ret of returns) {
+      if (ret.return_type !== 'VENDOR_RETURN' || ret.status !== 'COMPLETED') continue;
+      for (const [id, value] of this.getSettledReturnAmountsByPo(ret)) {
+        returned.set(id, round2((returned.get(id) ?? 0) + value));
+      }
+    }
+    return { received, returned };
+  }
+
+  private getDebtAllocationRepo(manager?: EntityManager): Repository<PurchaseReturnDebtAllocation> | null {
+    const repo = manager?.getRepository?.(PurchaseReturnDebtAllocation) ??
+      (this.dataSource as any)?.getRepository?.(PurchaseReturnDebtAllocation);
+    return repo && typeof repo.find === 'function' ? repo : null;
+  }
+
+  /**
+   * Tổng phân bổ giảm công nợ theo PO nhận, chỉ tính các dòng cho PO không phải nguồn của phiếu trả.
+   * Phần của PO nguồn đã thể hiện qua giá trị hàng trả và điều chỉnh paid_amount của chính PO đó.
+   * Phiếu trả hoàn tất trước khi có bảng phân bổ không có dòng nào nên giữ cách tính theo PO nguồn.
+   */
+  private async loadDebtAllocationsByPo(ids: number[], manager?: EntityManager) {
+    const result = new Map<number, number>();
+    const repo = this.getDebtAllocationRepo(manager);
+    if (!repo || !ids.length) return result;
+    const rows = await repo.find({ where: { po_id: In(ids) } });
+    if (!rows.length) return result;
+    const returnIds = Array.from(new Set(rows.map(row => row.purchase_return_id)));
+    const returns = await this.getRepo(PurchaseReturn, this.returnRepo, manager).find({
+      where: { id: In(returnIds) },
+      relations: ['items'],
+    });
+    const sources = new Map<number, Set<number>>();
+    for (const ret of returns) {
+      if (ret.status !== 'COMPLETED') continue;
+      sources.set(ret.id, new Set([
+        ret.po_id,
+        ...(ret.items || []).map(item => item.child_po_id),
+      ].filter((id): id is number => Boolean(id))));
+    }
+    for (const row of rows) {
+      const sourceIds = sources.get(row.purchase_return_id);
+      if (!sourceIds || sourceIds.has(row.po_id)) continue;
+      result.set(row.po_id, round2((result.get(row.po_id) ?? 0) + Number(row.amount || 0)));
+    }
+    return result;
+  }
+
+  private async loadDebtAllocationInputs(
+    ret: PurchaseReturn,
+    plan: { po_breakdown: Array<{ po_id: number }> },
+    manager: EntityManager,
+  ) {
+    if (!this.getDebtAllocationRepo(manager)) return null;
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const orders = (await poRepo.find({
+      where: { supplier_id: ret.supplier_id },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    })).filter(isPayablePurchaseOrder);
+    const sourceIds = new Set(plan.po_breakdown.map(b => b.po_id));
+    for (const id of sourceIds) {
+      if (!orders.some(order => order.id === id)) {
+        const source = await poRepo.findOne({ where: { id } });
+        if (source && isPayablePurchaseOrder(source)) orders.push(source);
+      }
+    }
+    const ids = orders.map(order => order.id);
+    const paid = new Map(orders.map(order => [order.id, round2(Number(order.paid_amount || 0))]));
+    if (!ids.length) return { orders, paid, received: new Map<number, number>(), reduced: new Map<number, number>() };
+    const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+    const [receipts, directReturns, childItems, crossAllocated] = await Promise.all([
+      this.getRepo(GoodsReceipt, this.receiptRepo, manager).find({
+        where: { po_id: In(ids), status: GoodsReceiptStatus.COMPLETED },
+        relations: ['items'],
+      }),
+      retRepo.find({
+        where: { po_id: In(ids), status: 'COMPLETED', return_type: 'VENDOR_RETURN' },
+        relations: ['items'],
+      }),
+      this.getRepo(PurchaseReturnItem, this.returnItemRepo, manager).find({
+        where: { child_po_id: In(ids) },
+        relations: ['purchase_return', 'purchase_return.items'],
+      }),
+      this.loadDebtAllocationsByPo(ids, manager),
+    ]);
+    const returns = new Map<number, PurchaseReturn>();
+    for (const row of directReturns) returns.set(row.id, row);
+    for (const item of childItems) {
+      if (item.purchase_return && item.purchase_return.id !== ret.id) {
+        returns.set(item.purchase_return.id, item.purchase_return);
+      }
+    }
+    returns.delete(ret.id);
+    const amounts = this.getPurchaseAmounts(
+      receipts, Array.from(returns.values()), new Map(orders.map(order => [order.id, order])),
+    );
+    const reduced = new Map<number, number>();
+    for (const id of ids) {
+      reduced.set(id, round2((amounts.returned.get(id) ?? 0) + (crossAllocated.get(id) ?? 0)));
+    }
+    return { orders, paid, received: amounts.received, reduced };
+  }
+
+  /**
+   * Lưu phân bổ debt_reduced_amount của phiếu trả DEBT_OFFSET: PO nguồn nhận phần làm giảm số còn phải trả
+   * của chính nó, phần dư chuyển cho các PO còn nợ khác của NCC theo ngày tạo rồi id.
+   * Phần không phân bổ hết giữ nguyên ở cấp NCC. Gọi lại cho cùng phiếu không tạo thêm dòng.
+   */
+  private async persistDebtAllocations(
+    ret: PurchaseReturn,
+    breakdown: Array<{ po_id: number; return_amount: number }>,
+    debtReduced: number,
+    inputs: {
+      orders: PurchaseOrder[];
+      paid: Map<number, number>;
+      received: Map<number, number>;
+      reduced: Map<number, number>;
+    },
+    paidReducedByPo: Map<number, number>,
+    manager: EntityManager,
+  ) {
+    const repo = this.getDebtAllocationRepo(manager);
+    if (!repo || debtReduced <= EPSILON) return [];
+    const existing = await repo.find({ where: { purchase_return_id: ret.id } });
+    if (existing.length) return existing;
+
+    const byId = new Map(inputs.orders.map(order => [order.id, order]));
+    const sources = breakdown.map(b => {
+      const order = byId.get(b.po_id);
+      if (!order) return { po_id: b.po_id, capacity: 0 };
+      const received = inputs.received.get(order.id) ?? 0;
+      const reduced = inputs.reduced.get(order.id) ?? 0;
+      const paidBefore = inputs.paid.get(order.id) ?? Number(order.paid_amount || 0);
+      const paidAfter = round2(paidBefore - (paidReducedByPo.get(order.id) || 0));
+      const before = calculatePurchasePayable(order.total_amount, paidBefore, received, reduced);
+      const after = calculatePurchasePayable(
+        order.total_amount, paidAfter, received, round2(reduced + Number(b.return_amount || 0)),
+      );
+      return { po_id: order.id, capacity: Math.max(0, round2(before - after)) };
+    });
+    const sourceIds = new Set(breakdown.map(b => b.po_id));
+    const others = inputs.orders
+      .filter(order => !sourceIds.has(order.id))
+      .sort((a, b) =>
+        new Date(a.created_at as any).getTime() - new Date(b.created_at as any).getTime() || a.id - b.id,
+      )
+      .map(order => ({
+        po_id: order.id,
+        capacity: calculatePurchasePayable(
+          order.total_amount, inputs.paid.get(order.id) ?? order.paid_amount,
+          inputs.received.get(order.id) ?? 0, inputs.reduced.get(order.id) ?? 0,
+        ),
+      }));
+    const { allocations } = allocatePurchaseDebtReduction(debtReduced, sources, others);
+    if (!allocations.length) return [];
+    return repo.save(allocations.map(allocation => repo.create({
+      purchase_return_id: ret.id,
+      po_id: allocation.po_id,
+      amount: allocation.amount,
+    })));
+  }
+
+  async getSupplierPurchaseBalances(forecast?: { start: string; end: string }) {
+    return this.dataSource.transaction('REPEATABLE READ', manager =>
+      this.loadSupplierPurchaseBalances(manager, forecast),
+    );
+  }
+
+  private async loadSupplierPurchaseBalances(
+    manager: EntityManager,
+    forecast?: { start: string; end: string },
+  ) {
+    const query = manager.getRepository(PurchaseOrder).createQueryBuilder('po')
+      .leftJoinAndSelect('po.supplier', 'supplier')
+      .select(['po.id', 'po.total_amount', 'po.paid_amount', 'po.supplier_id', 'po.po_code', 'po.created_at', 'po.vat_basis', 'supplier.id', 'supplier.name'])
+      .where('po.status NOT IN (:...excluded)', { excluded: nonPayablePurchaseStatuses })
+      .andWhere('po.type <> :pooled', { pooled: pooledPurchaseType });
+    if (forecast) {
+      query.leftJoin('po.parent_po', 'pool')
+        .andWhere('po.status IN (:...open)', { open: [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.DELIVERED] })
+        .andWhere('COALESCE(po.expected_delivery_date, pool.expected_delivery_date) BETWEEN :start AND :end', forecast);
+    }
+    const orders = await query.getMany();
+    if (!orders.length) return [];
+    const ids = orders.map(order => order.id);
+    const [receipts, returns] = await Promise.all([
+      forecast ? [] : manager.getRepository(GoodsReceipt).createQueryBuilder('receipt')
+        .leftJoinAndSelect('receipt.items', 'item')
+        .select(['receipt.id', 'receipt.po_id', 'receipt.status', 'receipt.shipping_fee',
+          'receipt.vat_basis', 'receipt.payable_amount',
+          'item.id', 'item.po_item_id', 'item.quantity', 'item.return_snapshot'])
+        .where('receipt.po_id = ANY(:ids)', { ids })
+        .andWhere('receipt.status = :status', { status: GoodsReceiptStatus.COMPLETED })
+        .getMany(),
+      manager.getRepository(PurchaseReturn).createQueryBuilder('ret')
+        .leftJoinAndSelect('ret.items', 'item')
+        .select(['ret.id', 'ret.po_id', 'ret.status', 'ret.return_type', 'ret.shipping_fee_refund',
+          'ret.vat_basis', 'ret.total_amount', 'ret.total_goods_amount',
+          'item.id', 'item.child_po_id', 'item.subtotal', 'item.quantity', 'item.unit_price', 'item.source_vat_rate'])
+        .where('ret.status = :status AND ret.return_type = :type', { status: 'COMPLETED', type: 'VENDOR_RETURN' })
+        .andWhere(`(ret.po_id = ANY(:ids) OR ret.id IN (
+          SELECT target.return_id FROM purchase_return_items AS target WHERE target.child_po_id = ANY(:ids)
+        ))`, { ids })
+        .getMany(),
+    ]);
+    const { received, returned } = this.getPurchaseAmounts(
+      receipts, returns, new Map(orders.map(order => [order.id, order])),
+    );
+    const allocated = await this.loadDebtAllocationsByPo(ids, manager);
+    return orders.map(order => {
+      const committedAmount = Number(order.total_amount);
+      return {
+        po_code: order.po_code,
+        supplier_id: order.supplier_id,
+        supplier_name: order.supplier?.name,
+        created_at: order.created_at,
+        total_amount: committedAmount,
+        paid_amount: Number(order.paid_amount),
+        remaining: calculatePurchasePayable(
+          committedAmount, order.paid_amount,
+          forecast ? committedAmount : received.get(order.id) ?? 0,
+          round2((returned.get(order.id) ?? 0) + (allocated.get(order.id) ?? 0)),
+        ),
+      };
+    });
+  }
+
   // Số dư đảo R2 dùng để kiểm tra khi hủy hoặc xóa PO.
   async getPurchaseReversalBalance(poId: number, manager?: EntityManager) {
     const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
@@ -3387,7 +3741,7 @@ export class PurchaseReturnsService {
         }),
         retItemRepo.find({
           where: { child_po_id: In(targetPoIds) },
-          relations: ['purchase_return'],
+          relations: ['purchase_return', 'purchase_return.items'],
         }),
         this.loadPoTransactions(targetPoIds, targetPoCodes, manager),
       ]);
@@ -3423,52 +3777,29 @@ export class PurchaseReturnsService {
       ),
     );
 
+    const isTargetReturnItem = (ret: PurchaseReturn, item: PurchaseReturnItem) =>
+      targetPoIds.includes(Number(item.child_po_id || ret.po_id));
     const totalReturnedGoodsQty = round3(
       returns
         .filter(
           (r) => r.return_type === 'VENDOR_RETURN' && r.status === 'COMPLETED',
         )
         .reduce((sum, r) => {
-          const itemsForTarget = (r.items || []).filter(
-            (it) =>
-              !it.child_po_id || targetPoIds.includes(Number(it.child_po_id)),
-          );
+          const itemsForTarget = (r.items || []).filter(it => isTargetReturnItem(r, it));
           return (
             sum +
             itemsForTarget.reduce((s, it) => s + Number(it.quantity || 0), 0)
           );
         }, 0),
     );
-    const receiptPoById = new Map([po, ...targetPos].map((target) => [target.id, target]));
-    const receivedPayable = completedReceipts.reduce((sum, receipt) => {
-      if (receipt.payable_amount != null) return sum + Number(receipt.payable_amount);
-      const vatBasis = pickPurchaseVatBasis(
-        [receipt.vat_basis, receiptPoById.get(receipt.po_id)?.vat_basis],
-        'POST_VAT',
-      );
-      let goodsPreVat = 0;
-      let vatRate = 0;
-      for (const item of receipt.items || []) {
-        if (item.po_item_id && item.return_snapshot?.unit_price == null) return NaN;
-        const lineSub = Number(item.quantity) * Number(item.return_snapshot?.unit_price ?? 0);
-        goodsPreVat += lineSub;
-        if (item.return_snapshot?.vat_rate != null) {
-          vatRate = Number(item.return_snapshot.vat_rate || 0);
-        }
-      }
-      return sum + calculatePurchaseAmountByVatBasis({
-        preVatGoodsAmount: goodsPreVat,
-        vatRate,
-        shippingFee: receipt.shipping_fee,
-        vatBasis,
-      }).totalAmount;
-    }, 0);
-    const returnedPayable = returns
-      .filter(ret => ret.return_type === 'VENDOR_RETURN' && ret.status === 'COMPLETED')
-      .reduce((sum, ret) => {
-        const amounts = this.getSettledReturnAmountsByPo(ret);
-        return sum + targetPoIds.reduce((total, id) => total + (amounts.get(id) || 0), 0);
-      }, 0);
+    const payableIds = targetPos.filter(isPayablePurchaseOrder).map(order => order.id);
+    const { received, returned } = this.getPurchaseAmounts(
+      completedReceipts, returns, new Map([po, ...targetPos].map((target) => [target.id, target])),
+    );
+    const receivedPayable = payableIds.reduce((sum, id) => sum + (received.get(id) ?? 0), 0);
+    const returnedPayable = payableIds.reduce((sum, id) => sum + (returned.get(id) ?? 0), 0);
+    const debtAllocated = await this.loadDebtAllocationsByPo(payableIds, manager);
+    const debtAllocatedPayable = payableIds.reduce((sum, id) => sum + (debtAllocated.get(id) ?? 0), 0);
     const unreturnedGoodsQty = Math.max(
       0,
       round3(totalReceivedQty - totalReturnedGoodsQty),
@@ -3500,7 +3831,8 @@ export class PurchaseReturnsService {
         .reduce(
           (sum, r) =>
             sum +
-            (r.items || []).reduce((s, it) => s + Number(it.quantity || 0), 0),
+            (r.items || []).filter(it => isTargetReturnItem(r, it))
+              .reduce((s, it) => s + Number(it.quantity || 0), 0),
           0,
         ),
     );
@@ -3670,6 +4002,7 @@ export class PurchaseReturnsService {
       unreturned_goods_quantity: unreturnedGoodsQty,
       received_payable_amount: Number.isFinite(receivedPayable) ? round2(receivedPayable) : null,
       returned_payable_amount: round2(returnedPayable),
+      debt_allocated_payable_amount: round2(debtAllocatedPayable),
       total_issued_npl_quantity: totalIssuedNplQty,
       total_returned_npl_quantity: totalReturnedNplQty,
       unreturned_npl_quantity: unreturnedNplQty,
