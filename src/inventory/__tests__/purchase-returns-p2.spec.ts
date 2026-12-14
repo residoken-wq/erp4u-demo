@@ -1,3 +1,5 @@
+jest.mock('../inventory-lock.helper', () => require('./mock-warehouse-locks').mockWarehouseLockQueries());
+
 import { BadRequestException, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -983,7 +985,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         if (config instanceof Error) getConfigValue.mockRejectedValueOnce(config);
         else getConfigValue.mockResolvedValueOnce(config);
         const balance = await purchasingService.getPurchaseReversalBalance(200);
-        await expect(purchasingService.updatePO(200, { status: POStatus.CANCELLED })).rejects.toMatchObject({
+        await expect(purchasingService.transitionPO(200, POStatus.CANCELLED)).rejects.toMatchObject({
           response: {
             code: 'PO_CANCEL_REVERSAL_REQUIRED',
             blocking_reasons: balance.blocking_reasons,
@@ -1000,7 +1002,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
         store.pos.push({
           id: 211, po_code: 'PO-R2-211', type: POType.MATERIAL, status: POStatus.DRAFT, supplier_id: 1,
         });
-        await expect(purchasingService.updatePO(211, { status: POStatus.CANCELLED })).resolves.toMatchObject({
+        await expect(purchasingService.transitionPO(211, POStatus.CANCELLED)).resolves.toMatchObject({
           status: POStatus.CANCELLED,
         });
       },
@@ -1014,7 +1016,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(bal.net_paid_amount).toBe(500000);
       expect(bal.can_cancel_after_reversal).toBe(false);
 
-      const cancelled = await purchasingService.updatePO(200, { status: POStatus.CANCELLED });
+      const cancelled = await purchasingService.transitionPO(200, POStatus.CANCELLED);
       expect(cancelled.status).toBe(POStatus.CANCELLED);
     });
 
@@ -1022,7 +1024,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       configValues['PO_CANCEL_REQUIRE_REVERSAL'] = 'true';
 
       await expect(
-        purchasingService.updatePO(200, { status: POStatus.CANCELLED }),
+        purchasingService.transitionPO(200, POStatus.CANCELLED),
       ).rejects.toThrow(/chưa đảo hết chứng từ/);
       await expect(purchasingService.remove(200)).rejects.toThrow(/chưa đảo hết chứng từ/);
 
@@ -1081,7 +1083,7 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(balDone.can_cancel_after_reversal).toBe(true);
       expect(balDone.blocking_reasons).toEqual([]);
 
-      const cancelled = await purchasingService.updatePO(200, { status: POStatus.CANCELLED });
+      const cancelled = await purchasingService.transitionPO(200, POStatus.CANCELLED);
       expect(cancelled.status).toBe(POStatus.CANCELLED);
     });
   });

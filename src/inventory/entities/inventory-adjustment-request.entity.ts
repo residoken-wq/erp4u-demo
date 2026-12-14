@@ -94,4 +94,8 @@ export class InventoryAdjustmentRequest {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   client_request_fingerprint: string | null;
+
+  /** Phiếu kiểm kê sinh ra phiếu điều chỉnh này (chốt kiểm kê ở chế độ duyệt); NULL với phiếu nhập tay */
+  @Column({ type: 'int', nullable: true })
+  source_stocktake_voucher_id: number | null;
 }

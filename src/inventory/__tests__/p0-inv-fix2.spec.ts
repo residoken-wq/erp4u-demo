@@ -1,3 +1,5 @@
+jest.mock('../inventory-lock.helper', () => require('./mock-warehouse-locks').mockWarehouseLockQueries());
+
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { In, QueryRunner } from 'typeorm';
 import { InvReview2ConstraintsAndLinks1795318650000 } from '../../database/migrations/1795318650000-InvReview2ConstraintsAndLinks';
@@ -1183,11 +1185,19 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
     it('T1: create voucher locks Warehouse inside transaction (via assertActiveWarehouse with manager)', async () => {
       const lockEvents: string[] = [];
       const whRow = { id: 88, code: 'WH-B', name: 'Kho B', is_active: true, is_system: false, allowed_types: ['PRODUCT', 'MATERIAL'] };
-      const txWhRepo: any = {
-        findOne: jest.fn(async ({ where, lock }: any) => {
-          if (lock) lockEvents.push(`WH_LOCK:${where.code}`);
-          return whRow;
+      const warehouseQuery = {
+        select: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        setLock: jest.fn().mockReturnThis(),
+        getMany: jest.fn(async () => {
+          lockEvents.push('WH_LOCK:WH-B');
+          return [whRow];
         }),
+      };
+      const txWhRepo: any = {
+        createQueryBuilder: jest.fn().mockReturnValue(warehouseQuery),
+        findOne: jest.fn().mockResolvedValue(whRow),
       };
       const warehousesService = new WarehousesService(txWhRepo, {} as any, {} as any, {} as any);
 
@@ -1225,13 +1235,21 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
         voucherRepo, {} as any, {} as any, {} as any, txWhRepo, {} as any, {} as any, {} as any, warehousesService,
       );
 
-      await vouchersService.create({
-        voucher_type: InventoryVoucherType.OPENING,
-        warehouse_code: 'WH-B',
-        items: [{ item_type: 'PRODUCT', item_id: 1, quantity: 5, unit_cost: 50 }],
-      });
+      const sharedLock = jest.spyOn(jest.requireMock('../inventory-lock.helper'), 'lockWarehousesShared')
+        .mockImplementationOnce(jest.requireActual('../inventory-lock.helper').lockWarehousesShared);
+      try {
+        await vouchersService.create({
+          voucher_type: InventoryVoucherType.OPENING,
+          warehouse_code: 'WH-B',
+          items: [{ item_type: 'PRODUCT', item_id: 1, quantity: 5, unit_cost: 50 }],
+        });
+      } finally {
+        sharedLock.mockRestore();
+      }
 
       expect(lockEvents).toEqual(['TX_BEGIN', 'WH_LOCK:WH-B']);
+      expect(warehouseQuery.where).toHaveBeenCalledWith('warehouse.code = ANY(:codes)', { codes: ['WH-B'] });
+      expect(warehouseQuery.setLock).toHaveBeenCalledWith('pessimistic_read');
     });
 
     it('T3: updating OPENING voucher without unit_cost preserves existing line unit_cost (120)', async () => {

@@ -341,7 +341,6 @@ const FinancePage: React.FC = () => {
     const handleOpenAccounting = (record: any) => {
         setAccountingTrans(record);
         formAccounting.setFieldsValue({
-            is_accounting: record.is_accounting || true, // Default checked
             accounting_invoice_code: record.accounting_invoice_code,
             accounting_note: record.accounting_note
         });
@@ -350,7 +349,7 @@ const FinancePage: React.FC = () => {
 
     const handleSaveAccounting = async (values: any) => {
         try {
-            await api.put(`/finance/transactions/${accountingTrans.id}`, values);
+            await api.post(`/finance/transactions/${accountingTrans.id}/account`, values);
             message.success('Đã hạch toán');
             setIsAccountingModalOpen(false);
             fetchData(); // Refresh list
@@ -571,13 +570,17 @@ const FinancePage: React.FC = () => {
         },
         {
             title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, width: 130,
-            render: (v: any, r: any) => <b style={{ color: r.type === 'INCOME' ? '#389e0d' : '#cf1322', fontSize: 14 }}>{r.type === 'INCOME' ? '+' : '-'}{Number(v).toLocaleString()} đ</b>
+            render: (v: any, r: any) => v == null ? '—' : (
+                <b style={{ color: r.type === 'INCOME' ? '#389e0d' : '#cf1322', fontSize: 14 }}>
+                    {r.type === 'INCOME' ? '+' : '-'}{Number(v).toLocaleString()} đ
+                </b>
+            ),
         },
         {
             title: 'Hạch Toán', align: 'center' as const, width: 95,
             render: (_: any, r: any) => r.is_accounting
                 ? <Tag color="purple" icon={<FileTextOutlined />}>Đã HT</Tag>
-                : <Button size="small" icon={<FileTextOutlined />} onClick={() => handleOpenAccounting(r)}>Hạch toán</Button>
+                : <Button size="small" disabled={r.status !== 'COMPLETED'} icon={<FileTextOutlined />} onClick={() => handleOpenAccounting(r)}>Hạch toán</Button>
         },
         {
             title: 'Thao tác', key: 'act', width: 125, align: 'center' as const,
@@ -598,17 +601,21 @@ const FinancePage: React.FC = () => {
                         </Tooltip>
                     )}
                     {/* Nút In phiếu thu / chi */}
-                    <Tooltip title="In phiếu chứng từ A5">
-                        <Button 
-                            size="small" 
-                            icon={<PrinterOutlined style={{ color: '#eb6100' }} />} 
-                            onClick={() => handlePrintVoucher(r)} 
-                        />
-                    </Tooltip>
+                    {r.amount != null && (
+                        <Tooltip title="In phiếu chứng từ A5">
+                            <Button
+                                size="small"
+                                icon={<PrinterOutlined style={{ color: '#eb6100' }} />}
+                                onClick={() => handlePrintVoucher(r)}
+                            />
+                        </Tooltip>
+                    )}
                     {canUpdate && <Button size="small" icon={<EditOutlined style={{ color: '#fa8c16' }} />} onClick={() => handleEditTransaction(r)} />}
                     {canDelete && (
                         <Popconfirm
-                            title={`Xóa phiếu ${paymentVoucherNumber(r.id, type)} với số tiền ${Number(r.amount).toLocaleString('vi-VN')} ₫?`}
+                            title={r.amount == null
+                                ? `Xóa phiếu ${paymentVoucherNumber(r.id, type)}?`
+                                : `Xóa phiếu ${paymentVoucherNumber(r.id, type)} với số tiền ${Number(r.amount).toLocaleString('vi-VN')} ₫?`}
                             disabled={pending.has(r.id)}
                             onConfirm={() => handleDelete('transactions', r.id)}
                         >
@@ -630,7 +637,7 @@ const FinancePage: React.FC = () => {
         { title: 'Số Hóa Đơn', dataIndex: 'accounting_invoice_code', render: (t: any) => t ? <b>{t}</b> : '-' },
         { title: 'Diễn giải', dataIndex: 'description' },
         { title: 'Ghi chú', dataIndex: 'accounting_note' },
-        { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, render: (v: any) => <b>{Number(v).toLocaleString()}</b> },
+        { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, render: (v: any) => v == null ? '—' : <b>{Number(v).toLocaleString()}</b> },
     ];
 
     const soStatusMap: any = {
@@ -1618,12 +1625,6 @@ const FinancePage: React.FC = () => {
 
             <Modal title="Hạch Toán Giao Dịch" open={isAccountingModalOpen} onCancel={() => setIsAccountingModalOpen(false)} footer={null}>
                 <Form form={formAccounting} layout="vertical" onFinish={handleSaveAccounting}>
-                    <Form.Item name="is_accounting" valuePropName="checked" wrapperCol={{ span: 24 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, border: '1px solid #d9d9d9', borderRadius: 4, background: '#f6ffed' }}>
-                            <input type="checkbox" id="acc_chk" defaultChecked style={{ width: 20, height: 20 }} onChange={e => formAccounting.setFieldValue('is_accounting', e.target.checked)} />
-                            <label htmlFor="acc_chk" style={{ fontWeight: 600, fontSize: 16 }}>Xác nhận Hạch toán vào BCTC</label>
-                        </div>
-                    </Form.Item>
                     <Form.Item name="accounting_invoice_code" label="Số Hóa Đơn VAT / Chứng Từ" rules={[{ required: true, message: 'Nhập số hóa đơn' }]}><Input placeholder="VD: 0012345" /></Form.Item>
                     <Form.Item name="accounting_note" label="Ghi chú hạch toán"><Input.TextArea rows={3} /></Form.Item>
                     <Button type="primary" htmlType="submit" block size="large">Lưu Hạch Toán</Button>

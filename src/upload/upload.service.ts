@@ -1371,6 +1371,10 @@ export class UploadService {
           errors.push({ key, error: `Không tìm thấy khách hàng với mã: ${orderData.customerCode}` });
           continue;
         }
+        if (customer.is_active === false) {
+          errors.push({ key, error: `Khách hàng ${orderData.customerCode} đã ngừng sử dụng, không thể tạo đơn mới.` });
+          continue;
+        }
 
         // Create Order via SalesService
         const newOrder = await this.salesService.createOrder({

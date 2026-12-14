@@ -5,7 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, LessThan, MoreThan, Not, In } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { SalesOrder, PaymentStatus, SalesOrderStatus } from '../sales/sales-order.entity';
-import { PurchaseOrder, POStatus } from '../purchasing/entities/purchase-order.entity';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { SystemService } from '../system/system.service';
 import { CashAccountsService } from './cash-accounts.service';
 import { SalesReturnService } from '../sales/sales-return.service';
@@ -65,7 +65,7 @@ export class CashFlowService {
     constructor(
         @InjectRepository(Transaction) private transRepo: Repository<Transaction>,
         @InjectRepository(SalesOrder) private salesRepo: Repository<SalesOrder>,
-        @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Inject(forwardRef(() => SystemService)) private systemService: SystemService,
         @Optional() private readonly cashAccountsService?: CashAccountsService,
         @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturnService?: SalesReturnService,
@@ -140,12 +140,8 @@ export class CashFlowService {
             .getRawOne();
         const expectedIncome = Number(expectedIncomeRaw?.expectedIncome || 0);
 
-        const expectedExpenseRaw = await this.poRepo.createQueryBuilder('po')
-            .select('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'expectedExpense')
-            .where('po.status IN (:...statuses)', { statuses: [POStatus.CONFIRMED, POStatus.ORDERED, POStatus.DELIVERED] })
-            .andWhere('po.expected_delivery_date BETWEEN :start AND :end', { start: today, end: next7Str })
-            .getRawOne();
-        const expectedExpense = Number(expectedExpenseRaw?.expectedExpense || 0);
+        const committedOrders = await this.purchaseReturns.getSupplierPurchaseBalances({ start: today, end: next7Str });
+        const expectedExpense = committedOrders.reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
 
         const forecast7Days = expectedIncome - expectedExpense;
 
@@ -161,11 +157,8 @@ export class CashFlowService {
             .reduce((sum, ob) => sum + ob.remaining_amount, 0);
         const receivablesTotal = Number(receivablesRaw?.receivablesTotal || 0) + openingReceivable;
 
-        const payablesRaw = await this.poRepo.createQueryBuilder('po')
-            .select('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'payablesTotal')
-            .where('po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] })
-            .getRawOne();
-        const payablesTotal = Number(payablesRaw?.payablesTotal || 0);
+        const payableOrders = await this.purchaseReturns.getSupplierPurchaseBalances();
+        const payablesTotal = payableOrders.reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
 
         return {
             currentBalance,
@@ -330,23 +323,18 @@ export class CashFlowService {
     // --- PAYABLES: Công nợ phải trả ---
     async getPayables(): Promise<Payable[]> {
         const today = new Date();
-        const next7Days = new Date();
-        next7Days.setDate(next7Days.getDate() + 7);
-
-        const pos = await this.poRepo.find({
-            where: { status: Not(In([POStatus.CANCELLED, POStatus.DRAFT, POStatus.COMPLETED])) },
-            relations: ['supplier']
-        });
+        const pos = (await this.purchaseReturns.getSupplierPurchaseBalances())
+            .filter(order => order.remaining > 0);
 
         // Group by supplier
         const supplierMap = new Map<number, Payable>();
 
         pos.forEach(p => {
-            const suppId = p.supplier_id || 0;
-            const suppName = p.supplier?.name || 'NCC không xác định';
-            const remaining = Number(p.total_amount) - Number(p.paid_amount);
-
-            if (remaining <= 0) return; // Skip fully paid
+            const suppId = Number(p.supplier_id || 0);
+            const suppName = p.supplier_name || 'NCC không xác định';
+            const remaining = Number(p.remaining);
+            const paid = Number(p.paid_amount || 0);
+            const netAmount = Math.round((paid + remaining) * 100) / 100;
 
             if (!supplierMap.has(suppId)) {
                 supplierMap.set(suppId, {
@@ -361,16 +349,16 @@ export class CashFlowService {
             }
 
             const supp = supplierMap.get(suppId)!;
-            supp.total_amount += Number(p.total_amount);
-            supp.paid_amount += Number(p.paid_amount);
-            supp.remaining += remaining;
+            supp.total_amount = (Math.round(supp.total_amount * 100) + Math.round(netAmount * 100)) / 100;
+            supp.paid_amount = (Math.round(supp.paid_amount * 100) + Math.round(paid * 100)) / 100;
+            supp.remaining = (Math.round(supp.remaining * 100) + Math.round(remaining * 100)) / 100;
             // Check if created recently (within 7 days - as proxy for due date)
             if (p.created_at && new Date(p.created_at) >= new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)) {
                 supp.upcoming_count++;
             }
             supp.orders.push({
                 po_code: p.po_code,
-                amount: Number(p.total_amount),
+                amount: netAmount,
                 remaining
             });
         });

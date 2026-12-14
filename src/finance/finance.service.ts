@@ -11,6 +11,7 @@ import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
+import { isPayablePurchaseOrder } from '../purchasing/purchase-payable.query';
 import { PurchasingService } from '../purchasing/purchasing.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
@@ -28,11 +29,33 @@ import {
     getActiveCashAccountsInitialBalance,
     isCashFlowReferenceType,
     isCashFlowTransaction,
+    isStocktakeReferenceType,
     normalizeReferenceType,
+    STOCKTAKE_SURPLUS_REFERENCE_TYPE,
     toSafeCashAccountDto,
 } from './cash-account.utils';
 
-type TransactionApproval = { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number; account_id?: number };
+type TransactionApproval = {
+    paymentMethod?: string;
+    date?: string;
+    note?: string;
+    accountingInvoiceCode?: string;
+    cash_account_id?: number;
+    account_id?: number;
+    draftChanges?: Partial<Pick<Transaction, 'amount' | 'date' | 'description' | 'attachments' | 'cash_account_id'>>;
+};
+
+const COD_TRACKING_UNIQUE_INDEX = 'IDX_transactions_cod_tracking_code';
+
+/** Lỗi trùng khoá unique (23505) trên cột cod_tracking_code của transactions. */
+export function isCodTrackingUniqueViolation(err: any): boolean {
+    const code = err?.code ?? err?.driverError?.code;
+    if (String(code) !== '23505') return false;
+    const constraint = err?.constraint ?? err?.driverError?.constraint;
+    if (constraint) return constraint === COD_TRACKING_UNIQUE_INDEX;
+    const detail = String(err?.detail ?? err?.driverError?.detail ?? err?.message ?? '');
+    return detail.includes('cod_tracking_code') || detail.includes(COD_TRACKING_UNIQUE_INDEX);
+}
 
 @Injectable()
 export class FinanceService {
@@ -337,11 +360,15 @@ export class FinanceService {
         }
 
         return this.transRepo.manager.transaction(async manager => {
+            // Thứ tự khóa chung: NCC trước, sau đó PO (theo id tăng dần)
+            const suppliers = manager.getRepository(Supplier);
+            const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
             const order = applyCredit
                 ? await this.purchasingService.lockPaymentOrder({ id: data.po_id! }, manager)
                 : null;
-            const suppliers = manager.getRepository(Supplier);
-            const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
+            if (applyCredit && order && order.supplier_id !== supplierId) {
+                throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
+            }
             if (!supplier) throw new BadRequestException('Nhà cung cấp không tồn tại');
             const referenceType = applyCredit ? 'SUPPLIER_CREDIT_APPLIED' : 'SUPPLIER_DEBT_ADJUSTMENT';
             const referenceCode = 'SUP-' + supplierId + '-' + key;
@@ -362,14 +389,11 @@ export class FinanceService {
             const debtAfter = Number((debtBefore + delta).toFixed(2));
             if (debtAfter < 0 || debtAfter >= 1e13) throw new BadRequestException('Số dư công nợ không hợp lệ');
             if (applyCredit) {
-                if (!order || order.supplier_id !== supplierId || order.type === 'POOLED' ||
-                    ['CANCELLED', 'DRAFT'].includes(order.status) || amount > creditBefore) {
+                if (!order || !isPayablePurchaseOrder(order) || amount > creditBefore) {
                     throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
                 }
-                const balance = await this.purchasingService.getPurchaseReversalBalance(order.id, manager);
-                const payable = Math.min(Number(order.total_amount || 0), balance.received_payable_amount ?? 0) -
-                    Number(order.paid_amount || 0) - balance.returned_payable_amount;
-                if (amount > Number(payable.toFixed(2))) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
+                const payable = await this.purchasingService.getPoNetPayable(order, manager);
+                if (amount > payable) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
                 await this.purchasingService.updatePaymentById(order.id, amount, manager);
                 supplier.credit_balance = Number((creditBefore - amount).toFixed(2));
             }
@@ -441,15 +465,42 @@ export class FinanceService {
     }
 
     async createTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
+        this.assertNoStocktakeFields(data);
         this.assertNoOpeningReference(data);
         if (data.id != null) throw new BadRequestException('Mã giao dịch được hệ thống cấp');
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
         }
         if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService) && typeof this.transRepo?.manager?.transaction === 'function') {
-            return this.transRepo.manager.transaction(tx => this.createTransaction(data, tx, actor));
+            return this.transRepo.manager.transaction(tx => this.saveNewTransaction(data, tx, actor));
         }
+        return this.saveNewTransaction(data, manager, actor);
+    }
 
+    async createStocktakeTransaction(data: Pick<Transaction,
+        'stocktake_voucher_id' | 'reference_type' | 'reference_code' | 'date' | 'amount' | 'description' | 'allocations'
+    >, manager: EntityManager) {
+        if (!manager || !Number.isInteger(data.stocktake_voucher_id) || data.stocktake_voucher_id <= 0 ||
+            !isStocktakeReferenceType(data.reference_type)) {
+            throw new BadRequestException('Bút toán chênh lệch phải liên kết với phiếu kiểm kê');
+        }
+        const referenceType = normalizeReferenceType(data.reference_type);
+        return this.saveNewTransaction({
+            ...data,
+            reference_type: referenceType,
+            type: referenceType === STOCKTAKE_SURPLUS_REFERENCE_TYPE ? 'INCOME' : 'EXPENSE',
+            status: 'COMPLETED',
+            is_accounting: false,
+        }, manager);
+    }
+
+    private assertNoStocktakeFields(data: Partial<Transaction>) {
+        if (isStocktakeReferenceType(data.reference_type) || data.stocktake_voucher_id !== undefined) {
+            throw new BadRequestException('Bút toán chênh lệch chỉ được tạo khi chốt phiếu kiểm kê');
+        }
+    }
+
+    private async saveNewTransaction(data: any, manager?: EntityManager, actor?: ScopeActor | null) {
         const repo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const { account_id: _accAlias, _autoAccount: _autoFlag, _autoAdjustClosedPeriod: autoAdjustFlag, ...restData } = data;
         let effectiveDate = restData.date !== undefined ? normalizeDateOnly(restData.date) : normalizeDateOnly();
@@ -484,8 +535,9 @@ export class FinanceService {
         // Bút toán thu do trả hàng (công nợ NCC, đảo giá vốn) không phải phiếu thu tiền của đơn bán
         const isNonSalesIncomeReturnEntry = [
             'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET',
-            'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL',
+            'GOODS_RETURN_NPL', 'SALES_RETURN_COGS_REVERSAL', 'STOCKTAKE_SURPLUS',
         ].includes(String(refTypeNorm));
+        let lockedPurchase: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>> | undefined;
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
             this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
@@ -494,7 +546,8 @@ export class FinanceService {
                 ...this.referenceCodes(data).map(code => ({ code })),
                 ...(Array.isArray(data.allocations) ? data.allocations.filter(split => split?.po_id).map(split => ({ id: Number(split.po_id) })) : []),
             ];
-            await this.purchasingService.lockPaymentOrders(refs, manager);
+            await this.lockSuppliersBeforeOrders([data.supplier_id], manager);
+            lockedPurchase = await this.purchasingService.lockPaymentOrders(refs, manager);
         }
 
         await this.assertTransactionVisible(data, actor, manager);
@@ -521,13 +574,17 @@ export class FinanceService {
                 : restData;
         }
 
-        const saved = await repo.save(repo.create(payload as Partial<Transaction>));
+        let saved = await repo.save(repo.create(payload as Partial<Transaction>));
         if (manager && saved.status === 'COMPLETED') {
             if (this.isPurchasePayment(saved)) {
                 const splits = Array.isArray(saved.allocations) && saved.allocations.length
                     ? saved.allocations
                     : (saved.reference_code ? [{ poCode: saved.reference_code, amount: saved.amount }] : []);
-                await this.updatePurchasePayments(splits, 1, manager);
+                const applied = await this.applyPurchasePaymentSplits(splits, manager, lockedPurchase);
+                if (applied.some(split => split.child_allocations?.length)) {
+                    saved.allocations = applied;
+                    saved = await repo.save(saved);
+                }
                 if (saved.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(saved.supplier_id, -Number(saved.amount || 0), manager);
                 }
@@ -890,11 +947,6 @@ export class FinanceService {
                 throw new BadRequestException('Tổng tiền phân bổ các đơn mua phải bằng tổng số tiền phiếu chi');
             }
 
-            let savedSplits = splits;
-            if (status === 'COMPLETED') {
-                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
-            }
-
             let resolvedSupplierId = data.supplier_id || null;
             let resolvedPartnerName = data.partnerName || null;
             if (!resolvedSupplierId && this.purchasingService) {
@@ -911,6 +963,13 @@ export class FinanceService {
                         resolvedPartnerName = matchedPo.supplier.name;
                     }
                 }
+            }
+
+            let savedSplits = splits;
+            if (status === 'COMPLETED') {
+                // Thứ tự khóa chung: NCC trước, sau đó PO (theo id tăng dần)
+                await this.lockSuppliersBeforeOrders([resolvedSupplierId], manager);
+                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
             }
 
             if (status === 'COMPLETED' && resolvedSupplierId && typeof this.suppliersService?.adjustDebt === 'function') {
@@ -950,7 +1009,10 @@ export class FinanceService {
         manager: EntityManager,
         locked?: Awaited<ReturnType<PurchasingService['lockPaymentOrders']>>,
     ) {
-        const paymentResult = await this.updatePurchasePayments(splits, 1, manager, locked);
+        const paymentResult = await this.updatePurchasePayments(
+            splits.map(split => ({ po_id: split.po_id, poCode: split.poCode, amount: split.amount })),
+            1, manager, locked,
+        );
         return splits.map((split: any) => {
             const refKey = split?.po_id ? `id:${Number(split.po_id)}` : `code:${split?.poCode}`;
             const childAllocations = paymentResult?.childAllocationsByRef?.get(refKey);
@@ -988,7 +1050,13 @@ export class FinanceService {
         );
     }
 
-    private async lockWritableTransaction(id: number, manager: EntityManager, changes?: Partial<Transaction>, approvalDate?: string | null) {
+    private async lockWritableTransaction(
+        id: number,
+        manager: EntityManager,
+        changes?: Partial<Transaction>,
+        approvalDate?: string | null,
+        accounting = false,
+    ) {
         const repo = manager.getRepository(Transaction);
         const before = await repo.findOne({ where: { id } });
         if (!before) return null;
@@ -1003,7 +1071,7 @@ export class FinanceService {
         } else if (before.status === 'COMPLETED' || before.is_accounting) {
             throw new BadRequestException('Phiếu thu đầu kỳ đã ghi sổ');
         }
-        const purchase = opening ? undefined : await this.assertTransactionWritable(before, changes, manager, approving);
+        const purchase = opening ? undefined : await this.assertTransactionWritable(before, changes, manager, approving, accounting);
         const current = await lockFinanceRow(repo, { id });
         if (!current) return null;
         if (this.writeDependencies(before) !== this.writeDependencies(current)) {
@@ -1036,17 +1104,29 @@ export class FinanceService {
         await this.accountingPeriodService?.assertPeriodsOpen(dates, manager);
     }
 
+    /** Thứ tự khóa chung: NCC trước, sau đó PO theo id tăng dần (xem SuppliersService.lockSuppliers). */
+    private async lockSuppliersBeforeOrders(supplierIds: Array<number | null | undefined>, manager?: EntityManager) {
+        if (!manager || typeof this.suppliersService?.lockSuppliers !== 'function') return;
+        await this.suppliersService.lockSuppliers(supplierIds, manager);
+    }
+
     private async assertTransactionWritable(
         trans: Transaction,
         changes?: Partial<Transaction>,
         manager?: EntityManager,
         approving = false,
+        accounting = false,
     ) {
         if ([trans.reference_type, changes?.reference_type].some(type =>
             ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(normalizeReferenceType(type) ?? ''))) {
             throw new BadRequestException('Bút toán NCC đã ghi sổ là bất biến');
         }
-        const metadataOnly = this.isMetadataOnly(changes);
+        // The dedicated account action only sets is_accounting / accounting_invoice_code /
+        // accounting_note on an approved transaction, so it is treated as a metadata change.
+        const metadataOnly = accounting || this.isMetadataOnly(changes);
+        if (!metadataOnly && isStocktakeReferenceType(trans.reference_type)) {
+            throw new BadRequestException('Bút toán chênh lệch kiểm kê bất biến — lập bút toán điều chỉnh');
+        }
         const codes = new Set<string>();
         const poIds = new Set<number>();
         for (const snapshot of changes ? [trans, { ...trans, ...changes }] : [trans]) {
@@ -1060,6 +1140,9 @@ export class FinanceService {
         const orderRepo = manager?.getRepository(SalesOrder) ?? this.orderRepo;
         const salesOrders = await lockFinanceRows(orderRepo, [...codes].map(order_code => ({ order_code })), !!manager);
         const refs = [...Array.from(codes, code => ({ code })), ...Array.from(poIds, id => ({ id }))];
+        if (manager && refs.length) {
+            await this.lockSuppliersBeforeOrders([trans.supplier_id, changes?.supplier_id], manager);
+        }
         const purchase = this.purchasingService.lockPaymentOrders
             ? await this.purchasingService.lockPaymentOrders(refs, manager) : undefined;
         const purchaseOrders = purchase
@@ -1098,7 +1181,7 @@ export class FinanceService {
         if (!metadataOnly && (refTypeNorm === 'CUSTOMER_CREDIT_OFFSET' || refTypeNorm === 'CUSTOMER_CREDIT_OFFSET_REVERSAL')) {
             throw new BadRequestException('Bút toán cấn trừ / đảo bù Credit không được sửa hoặc xóa trực tiếp — hãy dùng chức năng Đảo bù Credit');
         }
-        if (salesReceipt && trans.status === 'COMPLETED') {
+        if (!accounting && salesReceipt && trans.status === 'COMPLETED') {
             throw new BadRequestException('Phiếu thu đã duyệt — lập bút toán điều chỉnh');
         }
         return purchase;
@@ -1224,11 +1307,19 @@ export class FinanceService {
 
         const txRepo = manager ? manager.getRepository(Transaction) : this.transRepo;
         const codNote = `Đối soát COD GHTK ${trackingCode}`;
+
+        // 1. Chống trùng chính: cột cod_tracking_code (unique index một phần)
+        const existingByTracking = await txRepo.findOne({ where: { cod_tracking_code: trackingCode } });
+        if (existingByTracking) {
+            return existingByTracking.status === 'CANCELLED' ? null : existingByTracking;
+        }
+
+        // 2. Dự phòng cho dữ liệu cũ (trước khi có cột): so khớp nội dung mô tả
         const existingReceipts = await txRepo.find({
             where: { reference_code: order.order_code, type: 'INCOME' },
         });
-        const alreadyExists = existingReceipts.some(tx => {
-            if (tx.type !== 'INCOME' || tx.status === 'CANCELLED' || tx.reference_code !== order.order_code) {
+        const legacyReceipt = existingReceipts.find(tx => {
+            if (tx.type !== 'INCOME' || tx.reference_code !== order.order_code) {
                 return false;
             }
             const desc = String(tx.description || '').trim();
@@ -1239,8 +1330,9 @@ export class FinanceService {
                 desc.startsWith(`${codNote} |`)
             );
         });
-        if (alreadyExists) {
-            return null;
+        if (legacyReceipt) {
+            // Phiếu cũ đã huỷ: không tạo lại (quyết định chủ — giống nhánh cod_tracking_code)
+            return legacyReceipt.status === 'CANCELLED' ? null : legacyReceipt;
         }
 
         const remainingReceivable = await this.getOrderRemainingReceivable(order, manager);
@@ -1249,35 +1341,73 @@ export class FinanceService {
             return null;
         }
 
-        return this.createTransaction(
-            {
-                date: params.date || normalizeDateOnly(),
-                type: 'INCOME',
-                status: 'DRAFT',
-                amount: receiptAmount,
-                reference_code: order.order_code,
-                reference_type: 'SALES',
-                partner_name: order.customer_name || order.customer?.name || null,
-                description: codNote,
-                is_accounting: false,
-                _autoAccount: true,
-                _autoAdjustClosedPeriod: true,
-            },
-            manager,
-        );
+        const receiptData = {
+            date: params.date || normalizeDateOnly(),
+            type: 'INCOME',
+            status: 'DRAFT',
+            amount: receiptAmount,
+            reference_code: order.order_code,
+            reference_type: 'SALES',
+            partner_name: order.customer_name || order.customer?.name || null,
+            description: codNote,
+            cod_tracking_code: trackingCode,
+            is_accounting: false,
+            _autoAccount: true,
+            _autoAdjustClosedPeriod: true,
+        };
+
+        // 3. Hai webhook đồng thời cùng mã vận đơn: bản ghi sau vi phạm unique index.
+        // Dùng SAVEPOINT để lỗi không làm hỏng transaction bao ngoài, rồi trả lại phiếu đã có.
+        const canSavepoint = typeof manager?.query === 'function';
+        const savepoint = 'cod_reconciliation_receipt';
+        if (canSavepoint) await manager!.query(`SAVEPOINT ${savepoint}`);
+        try {
+            const created = await this.createTransaction(receiptData, manager);
+            if (canSavepoint) await manager!.query(`RELEASE SAVEPOINT ${savepoint}`);
+            return created;
+        } catch (err) {
+            if (!isCodTrackingUniqueViolation(err)) {
+                throw err;
+            }
+            if (canSavepoint) await manager!.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+            const existing = await txRepo.findOne({ where: { cod_tracking_code: trackingCode } });
+            return existing && existing.status !== 'CANCELLED' ? existing : null;
+        }
     }
 
     async updateTransaction(id: number, data: any, actor?: ScopeActor | null) {
+        this.assertNoStocktakeFields(data);
         return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, data, manager, actor));
     }
 
-    private async updateTransactionFields(id: number, data: any, manager: EntityManager, actor?: ScopeActor | null) {
+    async accountTransaction(id: number, data: Pick<Transaction, 'accounting_invoice_code' | 'accounting_note'>, actor?: ScopeActor | null) {
+        return this.transRepo.manager.transaction(manager => this.updateTransactionFields(id, {
+            is_accounting: true,
+            accounting_invoice_code: data.accounting_invoice_code,
+            accounting_note: data.accounting_note,
+        }, manager, actor, 'account'));
+    }
+
+    private async updateTransactionFields(id: number, data: any, manager: EntityManager, actor?: ScopeActor | null, action?: 'account' | 'approve') {
+        const account = action === 'account';
         const transactions = manager.getRepository(Transaction);
-        const trans = (await this.lockWritableTransaction(id, manager, data))?.row;
+        const trans = (await this.lockWritableTransaction(id, manager, data, undefined, account))?.row;
         await this.assertTransactionVisible(trans ?? null, actor, manager);
         if (!trans) return trans;
         await this.assertTransactionVisible({ ...trans, ...data }, actor, manager);
-        const metadataOnly = this.isMetadataOnly(data);
+        if (action === 'approve' && trans.status !== 'DRAFT') {
+            throw new BadRequestException('Chỉ được sửa và duyệt phiếu giao dịch nháp.');
+        }
+        if (data.status !== undefined && data.status !== trans.status) {
+            throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái phiếu thu chi.');
+        }
+        if (!account && data.is_accounting !== undefined && data.is_accounting !== trans.is_accounting) {
+            throw new BadRequestException('Vui lòng dùng thao tác hạch toán riêng.');
+        }
+        if (account && (trans.status !== 'COMPLETED' || trans.is_accounting)) {
+            throw new BadRequestException('Chỉ được hạch toán phiếu đã duyệt và chưa hạch toán.');
+        }
+        const metadataOnly = account || this.isMetadataOnly(data);
 
         const isPurchaseExpense =
             trans.type === 'EXPENSE' &&
@@ -1296,8 +1426,7 @@ export class FinanceService {
             const refCodeChanged =
                 data.reference_code !== undefined &&
                 String(data.reference_code ?? '') !== String(trans.reference_code ?? '');
-            const statusChanged = data.status !== undefined && data.status !== trans.status;
-            if (amountChanged || allocationsChanged || typeChanged || refTypeChanged || refCodeChanged || statusChanged) {
+            if (amountChanged || allocationsChanged || typeChanged || refTypeChanged || refCodeChanged) {
                 throw new BadRequestException(
                     'Phiếu chi đơn mua đã ghi nhận công nợ PO — không thể sửa số tiền, trạng thái hoặc phân bổ; hãy xóa và lập phiếu chi mới',
                 );
@@ -1311,6 +1440,8 @@ export class FinanceService {
         }
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
+        delete updatePayload.status;
+        if (!account) delete updatePayload.is_accounting;
         delete updatePayload.account_id;
         if (updatePayload.date !== undefined && updatePayload.date !== null) {
             updatePayload.date = normalizeDateOnly(updatePayload.date);
@@ -1324,7 +1455,9 @@ export class FinanceService {
             });
         }
 
-        await transactions.update(id, updatePayload);
+        if (Object.values(updatePayload).some(value => value !== undefined)) {
+            await transactions.update(id, updatePayload);
+        }
         const updated = await transactions.findOne({ where: { id }, relations: ['cash_account'] });
         // Sync SO Payment Status if status was updated
         if (!metadataOnly && (trans.type === 'INCOME' || updated?.type === 'INCOME' || isOrderRefundTransaction(trans) || (updated && isOrderRefundTransaction(updated)))) {
@@ -1608,7 +1741,7 @@ export class FinanceService {
                     ? await this.purchasingService.getPOByCode(row.reference_code) : null;
                 let supplierId = po?.supplier_id;
                 if (!supplierId && row.partner_name) {
-                    suppliers ??= await this.suppliersService.findAll();
+                    suppliers ??= await this.suppliersService.findAll({ includeInactive: true });
                     const name = normalize(row.partner_name);
                     supplierId = suppliers.find(s => normalize(s.name) === name || normalize(s.legal_name) === name)?.id;
                 }
@@ -1816,6 +1949,17 @@ export class FinanceService {
         return this.transRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(Transaction);
             const precheck = await repo.findOne({ where: { id } });
+            if (data.draftChanges) {
+                await this.assertTransactionVisible(precheck, actor, manager);
+                if (precheck?.status !== 'DRAFT') {
+                    throw new BadRequestException('Chỉ được sửa và duyệt phiếu giao dịch nháp.');
+                }
+                const { amount, date, description, attachments, cash_account_id } = data.draftChanges;
+                await this.updateTransactionFields(id, Object.fromEntries(
+                    Object.entries({ amount, date, description, attachments, cash_account_id })
+                        .filter(([, value]) => value !== undefined),
+                ), manager, actor, 'approve');
+            }
             if (
                 precheck &&
                 precheck.status === 'COMPLETED' &&
@@ -1900,7 +2044,7 @@ export class FinanceService {
                     }
                 }
             }
-            if ((saved.type === 'INCOME' && !['PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET', 'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'SALES_RETURN_COGS_REVERSAL'].includes(normalizeReferenceType(saved.reference_type) ?? '')) || isOrderRefundTransaction(saved)) {
+            if ((saved.type === 'INCOME' && !['PURCHASE_RETURN_REFUND', 'PURCHASE_RETURN_DEBT_OFFSET', 'SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED', 'SALES_RETURN_COGS_REVERSAL', 'STOCKTAKE_SURPLUS'].includes(normalizeReferenceType(saved.reference_type) ?? '')) || isOrderRefundTransaction(saved)) {
                 await this.syncReceiptOrders(saved, manager);
             }
             const reloaded = await repo.findOne({ where: { id }, relations: ['category', 'cash_account'] });

@@ -1,3 +1,7 @@
+jest.mock('../../inventory/inventory-lock.helper', () =>
+  require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries(),
+);
+
 import { BadRequestException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { FinanceService } from '../finance.service';

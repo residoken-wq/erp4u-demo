@@ -1685,17 +1685,40 @@ export class ProductionService {
   }
 
   async updateAssignment(id: number, data: any) {
-    const a = await this.assignRepo.findOne({ where: { id } });
-    if (!a) throw new NotFoundException('Phân bổ không tồn tại');
+    return this.assignRepo.manager.transaction(async manager => {
+      const assignments = manager.getRepository(OutsourcingAssignment);
+      const a = await assignments.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!a) throw new NotFoundException('Phân bổ không tồn tại');
+      if (data.status !== undefined && data.status !== a.status) {
+        throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái phân bổ.');
+      }
+      if (data.completed_quantity !== undefined) a.completed_quantity = Number(data.completed_quantity);
+      if (data.defect_quantity !== undefined) a.defect_quantity = Number(data.defect_quantity);
+      if (data.actual_completion_date) a.actual_completion_date = data.actual_completion_date;
+      if (data.note !== undefined) a.note = data.note;
+      if (data.unit_price !== undefined) a.unit_price = Number(data.unit_price);
 
-    if (data.status) a.status = data.status;
-    if (data.completed_quantity !== undefined) a.completed_quantity = Number(data.completed_quantity);
-    if (data.defect_quantity !== undefined) a.defect_quantity = Number(data.defect_quantity);
-    if (data.actual_completion_date) a.actual_completion_date = data.actual_completion_date;
-    if (data.note !== undefined) a.note = data.note;
-    if (data.unit_price !== undefined) a.unit_price = Number(data.unit_price);
+      return assignments.save(a);
+    });
+  }
 
-    return this.assignRepo.save(a);
+  async transitionAssignment(id: number, status: AssignmentStatus) {
+    return this.assignRepo.manager.transaction(async manager => {
+      const assignments = manager.getRepository(OutsourcingAssignment);
+      const assignment = await assignments.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!assignment) throw new NotFoundException('Phân bổ không tồn tại');
+      const sources: Partial<Record<AssignmentStatus, AssignmentStatus[]>> = {
+        [AssignmentStatus.ASSIGNED]: [AssignmentStatus.PLANNED],
+        [AssignmentStatus.IN_PROGRESS]: [AssignmentStatus.ASSIGNED],
+        [AssignmentStatus.COMPLETED]: [AssignmentStatus.IN_PROGRESS],
+        [AssignmentStatus.CANCELLED]: [AssignmentStatus.PLANNED, AssignmentStatus.ASSIGNED, AssignmentStatus.IN_PROGRESS],
+      };
+      if (typeof status !== 'string' || !Object.prototype.hasOwnProperty.call(sources, status) || !sources[status]?.includes(assignment.status)) {
+        throw new BadRequestException('Trạng thái hiện tại không cho phép chuyển trạng thái phân bổ.');
+      }
+      assignment.status = status;
+      return assignments.save(assignment);
+    });
   }
 
   async deleteAssignment(id: number) {

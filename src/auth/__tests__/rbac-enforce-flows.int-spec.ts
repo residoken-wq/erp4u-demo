@@ -646,8 +646,8 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
 
       const confirmPoRes = await authedRequest(
         USERS.PURCHASING,
-        'put',
-        `/api/purchasing/${poId}`,
+        'post',
+        `/api/purchasing/${poId}/status`,
       ).send({ status: 'CONFIRMED' });
       expect(confirmPoRes.status).toBe(200);
       expect(confirmPoRes.body?.status).toBe('CONFIRMED');

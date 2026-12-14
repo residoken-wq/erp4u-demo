@@ -97,7 +97,7 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
         { id: 101, quantity: 10, unit_price: 100000, subtotal: 1000000 },
       ],
     };
-    mockPoRepo.findOne.mockResolvedValueOnce(existingPo);
+    mockPoRepo.findOne.mockResolvedValue(existingPo);
 
     const updatedPostVat = await service.updatePO(10, {
       vat_rate: 10,
@@ -113,7 +113,7 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
     (service as any).systemService = {
       getValue: jest.fn().mockResolvedValue('POST_VAT'),
     };
-    mockPoRepo.findOne.mockResolvedValueOnce({
+    mockPoRepo.findOne.mockResolvedValue({
       ...existingPo,
       vat_basis: null,
       vat_rate: 10,
@@ -130,7 +130,7 @@ describe('Purchasing Calculation Current Behavior (TEST-COV12)', () => {
 
     // PO đã chốt POST_VAT không bị tính lại theo cài đặt mới
     (service as any).systemService.getValue.mockResolvedValue('PRE_VAT');
-    mockPoRepo.findOne.mockResolvedValueOnce({ ...existingPo, vat_basis: 'POST_VAT', items: [{ id: 101, quantity: 10, unit_price: 100000, subtotal: 1000000 }] });
+    mockPoRepo.findOne.mockResolvedValue({ ...existingPo, vat_basis: 'POST_VAT', items: [{ id: 101, quantity: 10, unit_price: 100000, subtotal: 1000000 }] });
     const updatedLocked = await service.updatePO(10, {
       vat_rate: 10,
       items: [{ id: 101, quantity: 10, unit_price: 100000 }],

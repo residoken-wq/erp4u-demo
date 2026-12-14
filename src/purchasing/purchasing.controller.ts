@@ -2,7 +2,8 @@ import { AnyPerm, Perm, RequireAnyPermission, RequirePermission } from '../auth/
 import { Public } from '../auth/public.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, ParseIntPipe, UseGuards, Req, HttpCode } from '@nestjs/common';
+import { POStatus } from './entities/purchase-order.entity';
 import { PurchasingService } from './purchasing.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
@@ -67,6 +68,30 @@ export class PurchasingController {
   @Perm('PURCHASE', 'update')
   @Put(':id')
   update(@Param('id') id: number, @Body() b: any) { return this.s.updatePO(id, b); }
+
+  @Perm('PURCHASE', 'update')
+  @RequirePermission('PURCHASE', 'can_update')
+  @Post(':id/status')
+  @HttpCode(200)
+  transition(@Param('id', ParseIntPipe) id: number, @Body('status') status: POStatus) {
+    return this.s.transitionPO(id, status);
+  }
+
+  @Perm('PURCHASE', 'update')
+  @RequirePermission('PURCHASE', 'can_update')
+  @Post(':id/close-short')
+  @HttpCode(200)
+  closeShort(@Param('id', ParseIntPipe) id: number, @Body('reason') reason: string, @Req() req: any) {
+    return this.s.closeShortPO(id, reason, req.user);
+  }
+
+  @Perm('DOC_STATUS_REVERT', 'update')
+  @RequirePermission('DOC_STATUS_REVERT', 'can_update')
+  @Post(':id/revert-to-draft')
+  @HttpCode(200)
+  revertToDraft(@Param('id', ParseIntPipe) id: number, @Body('reason') reason: string, @Req() req: any) {
+    return this.s.revertPOToDraft(id, reason, req.user);
+  }
 
   // --- FIX: THÊM DELETE ---
   @Perm('PURCHASE', 'delete')

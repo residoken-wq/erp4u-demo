@@ -6,8 +6,17 @@ import {
 } from '@nestjs/common';
 import { InventoryAdjustmentRequestsService } from '../inventory-adjustment-requests.service';
 import { InventoryAdjustmentRequest } from '../entities/inventory-adjustment-request.entity';
+import {
+  InventoryVoucher,
+  InventoryVoucherStatus,
+  InventoryVoucherType,
+} from '../entities/inventory-voucher.entity';
+import { InventoryVoucherItem } from '../entities/inventory-voucher-item.entity';
 import { InventoryStock } from '../inventory-stock.entity';
 import { COMBO_STOCK_ADJUST_ERROR } from '../inventory-lock.helper';
+import { AccountingPeriodService } from '../../finance/accounting-periods.service';
+import { FinanceService } from '../../finance/finance.service';
+import { Transaction } from '../../finance/transaction.entity';
 
 interface HarnessOptions {
   flag?: string | null;
@@ -15,6 +24,9 @@ interface HarnessOptions {
   products?: any[];
   materials?: any[];
   stocks?: any[];
+  stocktakeVouchers?: Partial<InventoryVoucher>[];
+  stocktakeLines?: object[];
+  accountingPeriodService?: AccountingPeriodService;
 }
 
 function createHarness(opts: HarnessOptions | string | null = {}) {
@@ -51,9 +63,20 @@ function createHarness(opts: HarnessOptions | string | null = {}) {
     findOne: jest.fn(async ({ where }: any) => stocks.find(matchStock(where)) ?? null),
     find: jest.fn(async ({ where }: any) => stocks.filter((s) => (where as any[]).some((w) => matchStock(w)(s)))),
   };
+  const matchingRepo = (records: object[]) => ({
+    findOne: async ({ where }: { where: Record<string, unknown> }) =>
+      records.find((record) => Object.entries(where).every(([key, value]) => record[key] === value)) ?? null,
+  });
+  const transactionRepo = {
+    create: (data: Partial<Transaction>) => ({ ...data }),
+    save: jest.fn(async (data: Partial<Transaction>) => ({ id: 1, ...data })),
+  };
   const repos = new Map<any, any>([
     [InventoryAdjustmentRequest, repo],
     [InventoryStock, stockRepo],
+    [InventoryVoucher, matchingRepo(o.stocktakeVouchers ?? [])],
+    [InventoryVoucherItem, matchingRepo(o.stocktakeLines ?? [])],
+    [Transaction, transactionRepo],
     ['Product', byId(products)],
     ['Material', byId(materials)],
   ]);
@@ -65,8 +88,11 @@ function createHarness(opts: HarnessOptions | string | null = {}) {
       ? jest.fn().mockRejectedValue(new Error('config read failed'))
       : jest.fn().mockResolvedValue(o.flag ?? null),
   };
-  const service = new InventoryAdjustmentRequestsService(repo, inventoryService, systemService);
-  return { service, rows, inventoryService, manager, stocks };
+  const financeService = new FinanceService(
+    null, null, null, null, null, null, null, undefined, o.accountingPeriodService,
+  );
+  const service = new InventoryAdjustmentRequestsService(repo, inventoryService, systemService, financeService);
+  return { service, rows, inventoryService, manager, stocks, transactionRepo };
 }
 
 const input = { type: 'EXPORT' as const, itemType: 'MATERIAL' as const, itemId: 5, quantity: 3, warehouse: 'KHO_NPL', note: 'Kiểm đếm', ref: 'REF-TEST' };
@@ -114,6 +140,121 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
     expect(rejected.status).toBe('REJECTED');
     expect(rejected.decision_note).toBe('Cần kiểm lại');
     expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+  });
+
+  describe('hạch toán chênh lệch kiểm kê khi duyệt', () => {
+    const voucher = {
+      id: 42,
+      code: 'KK-DEMO-01',
+      voucher_type: InventoryVoucherType.COUNT,
+      status: InventoryVoucherStatus.POSTED,
+      effective_date: '2026-12-01',
+    };
+    const line = {
+      voucher_id: voucher.id,
+      item_type: input.itemType,
+      item_id: input.itemId,
+      item_code: 'NPL-TEST-05',
+      warehouse_code: input.warehouse,
+      quantity: '-3.00',
+      unit_cost: '12.50',
+    };
+
+    it.each([
+      ['EXPORT', '-3.00', 'STOCKTAKE_SHORTAGE', 'EXPENSE'],
+      ['IMPORT', '3.00', 'STOCKTAKE_SURPLUS', 'INCOME'],
+    ] as const)('ghi đúng một bút toán cho %s theo ngày duyệt tại Việt Nam', async (type, quantity, referenceType, entryType) => {
+      const approvedAt = new Date('2026-12-13T18:00:00Z');
+      jest.useFakeTimers({ now: approvedAt });
+      try {
+        const { service, manager, transactionRepo } = createHarness({
+          stocktakeVouchers: [voucher],
+          stocktakeLines: [{ ...line, quantity }],
+        });
+        const request = await service.createPendingInTransaction(manager, {
+          ...input, type, ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
+        }, creator);
+
+        const approved = await service.approve(request.id, approver);
+
+        expect(approved.decided_at).toEqual(approvedAt);
+        expect(transactionRepo.save).toHaveBeenCalledTimes(1);
+        expect(transactionRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+          type: entryType,
+          reference_type: referenceType,
+          reference_code: request.code,
+          stocktake_voucher_id: voucher.id,
+          amount: 37.5,
+          date: '2026-12-14',
+          cash_account_id: null,
+          allocations: [{
+            item_type: line.item_type,
+            item_id: line.item_id,
+            item_code: line.item_code,
+            warehouse_code: line.warehouse_code,
+            variance: Number(quantity),
+            unit_cost: 12.5,
+            value: 37.5,
+          }],
+        }));
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it.each([
+      ['điều chỉnh thường', input.ref, [line]],
+      ['khác kho', voucher.code, [{ ...line, warehouse_code: 'KHO-DEMO-KHAC' }]],
+      ['giá trị bằng 0', voucher.code, [{ ...line, unit_cost: '0.00' }]],
+      ['nhập tay ghi mã phiếu kiểm kê ở ô tham chiếu', voucher.code, [line]],
+    ])('duyệt %s không lập bút toán kiểm kê', async (_name, ref, stocktakeLines) => {
+      const { service, rows, transactionRepo } = createHarness({ flag: 'true', stocktakeVouchers: [voucher], stocktakeLines });
+      await service.adjust({ ...input, ref, reason: 'Điều chỉnh Demo' }, creator);
+
+      await expect(service.approve(rows[0].id, approver)).resolves.toMatchObject({ status: 'APPROVED' });
+      expect(transactionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('phiếu từ kiểm kê nhưng lệch chiều hoặc số lượng so với dòng kiểm kê thì không lập bút toán', async () => {
+      const { service, manager, transactionRepo } = createHarness({ stocktakeVouchers: [voucher], stocktakeLines: [line] });
+      const request = await service.createPendingInTransaction(manager, {
+        ...input, type: 'IMPORT', ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
+      }, creator);
+
+      await expect(service.approve(request.id, approver)).resolves.toMatchObject({ status: 'APPROVED' });
+      expect(transactionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('từ chối phiếu điều chỉnh kiểm kê không lập bút toán', async () => {
+      const { service, manager, transactionRepo } = createHarness({ stocktakeVouchers: [voucher], stocktakeLines: [line] });
+      const request = await service.createPendingInTransaction(manager, {
+        ...input, ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
+      }, creator);
+
+      await expect(service.reject(request.id, approver, 'Cần kiểm lại')).resolves.toMatchObject({ status: 'REJECTED' });
+      expect(transactionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('lỗi kỳ kế toán trong cùng transaction làm duyệt thất bại', async () => {
+      const error = new BadRequestException('Kỳ kế toán đã khóa');
+      const resolveOpenAccountingDate = jest.fn().mockRejectedValue(error);
+      const { service, manager, inventoryService, transactionRepo } = createHarness({
+        stocktakeVouchers: [voucher],
+        stocktakeLines: [line],
+        accountingPeriodService: { resolveOpenAccountingDate } as unknown as AccountingPeriodService,
+      });
+      const request = await service.createPendingInTransaction(manager, {
+        ...input, ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
+      }, creator);
+
+      await expect(service.approve(request.id, approver)).rejects.toBe(error);
+      expect(inventoryService.adjustStock.mock.calls[0][8]).toBe(manager);
+      expect(resolveOpenAccountingDate).toHaveBeenCalledWith(expect.any(String), manager, expect.objectContaining({
+        allowAutoAdjust: false,
+      }));
+      expect(request.status).toBe('PENDING');
+      expect(transactionRepo.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('chặn combo khi lập phiếu', () => {

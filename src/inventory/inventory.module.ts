@@ -28,6 +28,7 @@ import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction } from './entities/supplier-transaction.entity';
 import { PurchaseReturn } from './entities/purchase-return.entity';
 import { PurchaseReturnItem } from './entities/purchase-return-item.entity';
+import { PurchaseReturnDebtAllocation } from './entities/purchase-return-debt-allocation.entity';
 import { PurchaseReturnsService } from './purchase-returns.service';
 import { PurchaseReturnsController } from './purchase-returns.controller';
 import { SystemModule } from '../system/system.module';
@@ -71,6 +72,7 @@ import { CostFormulasController } from './cost-formula/cost-formulas.controller'
       SupplierTransaction,
       PurchaseReturn,
       PurchaseReturnItem,
+      PurchaseReturnDebtAllocation,
       Warehouse,
       InventoryVoucher,
       InventoryVoucherItem,

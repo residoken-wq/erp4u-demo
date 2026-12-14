@@ -44,11 +44,12 @@ import {
   lockMastersInOrder as lockMastersInOrderHelper,
   lockRowsByIdInOrder,
   lockStocksInOrder,
-  lockWarehousesInOrder,
+  lockWarehousesShared,
   MasterLockTarget,
   sortUniqueNumericIds,
   StockLockTarget,
 } from './inventory-lock.helper';
+import { resolveMaterialUnitCost } from './material-unit-cost';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
 import {
@@ -350,8 +351,10 @@ export class InventoryService {
   }
 
   async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {
+    warehouseCode = warehouseCode.trim();
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     if (manager) {
+      await lockWarehousesShared([warehouseCode], manager);
       if (itemType === 'PRODUCT') {
         await manager.getRepository(Product).findOne({
           where: { id: itemId },
@@ -1339,18 +1342,22 @@ export class InventoryService {
       if (!refReceipt) throw new BadRequestException('Phiếu nhập không tồn tại');
 
       if (refReceipt.po_id) {
-        const refPo = await poRepo.findOne({ where: { id: refReceipt.po_id }, select: ['id', 'pfo_id', 'parent_po_id'] });
+        const refPo = await poRepo.findOne({ where: { id: refReceipt.po_id }, select: ['id', 'pfo_id', 'parent_po_id', 'supplier_id'] });
         if (refPo?.pfo_id) {
           await lockRowsByIdInOrder('ProductionFulfillmentOrder', [refPo.pfo_id], manager);
         }
-        if (refPo?.parent_po_id) {
-          const parent = await poRepo.findOne({ where: { id: refPo.parent_po_id }, lock: { mode: 'pessimistic_write' } });
-          if (parent?.status === POStatus.CANCELLED) throw new BadRequestException('PO gộp đã hủy');
+        if (refPo?.supplier_id) await lockFinanceRow(supplierRepo, { id: refPo.supplier_id });
+        const poIds = [refReceipt.po_id, ...(refPo?.parent_po_id ? [refPo.parent_po_id] : [])];
+        for (const poId of poIds.sort((a, b) => a - b)) {
+          const locked = await lockFinanceRow(poRepo, { id: poId });
+          if (poId === refPo?.parent_po_id && locked?.status === POStatus.CANCELLED) {
+            throw new BadRequestException('PO gộp đã hủy');
+          }
+          if (poId === refReceipt.po_id && locked &&
+            (locked.parent_po_id !== refPo?.parent_po_id || locked.supplier_id !== refPo?.supplier_id)) {
+            throw new BadRequestException('Liên kết đơn mua vừa thay đổi. Vui lòng thử lại.');
+          }
         }
-        await poRepo.findOne({
-          where: { id: refReceipt.po_id },
-          lock: { mode: 'pessimistic_write' },
-        });
       }
 
       const lockedHeader = await receiptRepo.findOne({
@@ -1544,8 +1551,7 @@ export class InventoryService {
                 ? Number(poItem.unit_price || 0)
                 : Number(item.return_snapshot?.unit_price || 0);
               const receiptQty = Number(item.quantity || 0);
-              const currentCost =
-                Number(material.cost_price) || Number(material.cost_per_unit) || 0;
+              const currentCost = resolveMaterialUnitCost(material);
               const conversionFactor =
                 Number(material.conversion_factor) > 0 ? Number(material.conversion_factor) : 1;
               const vatRate = Number(
@@ -2342,6 +2348,9 @@ export class InventoryService {
 
     const gi = await giRepo.findOne({ where: { id }, relations: ['items'] });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
+    if (data.status !== undefined && data.status !== gi.status) {
+      throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái phiếu xuất kho.');
+    }
 
     // Kiểm tra trạng thái cha hiện tại trước khi sửa
     await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id, manager);
