@@ -210,6 +210,9 @@ export class EmailService {
 
     async sendMail(to: string, subject: string, html: string, attachments?: any[], cc?: string, fromOverride?: string): Promise<boolean> {
         if (this.demoModeService.guard('EMAIL', '[REDACTED]')) {
+            if (process.env.NODE_ENV === 'production') {
+                this.logger.log(`[MOCK EMAIL to [REDACTED]] Subject: ${subject.replace(/[\r\n]/g, ' ')}`);
+            }
             return true;
         }
         const cfg = await this.getResolvedSmtpConfig();

@@ -314,7 +314,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
 
   describe('Issue D: createBulkPoPayment rejects missing allocations, mismatches, and unknown POs', () => {
     function setupBulkPoFinance(initialPos: any[]) {
-      const committed = new Map<number, any>(initialPos.map((p) => [p.id, { ...p }]));
+      const committed = new Map<number, any>(initialPos.map((p) => [p.id, { supplier_id: 1, ...p }]));
       let staged = new Map<number, any>();
       const poRepo: any = {
         findOne: jest.fn(async ({ where }: any) => {
@@ -326,9 +326,15 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
           return row;
         }),
       };
-      const purchasing = Object.assign(Object.create(PurchasingService.prototype), { poRepo });
+      const purchasing = Object.assign(Object.create(PurchasingService.prototype), {
+        poRepo,
+        purchaseReturnsService: {
+          getPurchaseReversalBalance: async (id: number) => ({ received_payable_amount: staged.get(id).total_amount }),
+        },
+      });
       const transRepo: any = {
         create: jest.fn((d: any) => ({ ...d })),
+        findOne: jest.fn().mockResolvedValue(null),
         save: jest.fn(async (d: any) => ({ id: 700, ...d })),
         manager: {
           transaction: jest.fn(async (cb: any) => {
@@ -362,11 +368,12 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
       ]);
 
       await expect(
-        finance.createBulkPoPayment({ po_ids: [1, 2], amount: 100, date: '2026-12-02' }),
+        finance.createBulkPoPayment({ client_request_id: 'golive-createBulkPoPayment-1', po_ids: [1, 2], amount: 100, date: '2026-12-02' }),
       ).rejects.toThrow(BadRequestException);
 
       await expect(
         finance.createBulkPoPayment({
+          client_request_id: 'golive-createBulkPoPayment-2',
           allocations: [{ po_id: 1, amount: 40 }, { po_id: 2, amount: 50 }],
           amount: 100,
           date: '2026-12-02',
@@ -375,6 +382,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
 
       await expect(
         finance.createBulkPoPayment({
+          client_request_id: 'golive-createBulkPoPayment-3',
           allocations: [{ po_id: 1, amount: 0 }],
           amount: 100,
           date: '2026-12-02',
@@ -383,6 +391,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
 
       await expect(
         finance.createBulkPoPayment({
+          client_request_id: 'golive-createBulkPoPayment-4',
           allocations: [{ po_id: 1, amount: 60 }, { poCode: 'PO-MISSING', amount: 40 }],
           amount: 100,
           date: '2026-12-02',
@@ -394,6 +403,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
       expect(transRepo.save).not.toHaveBeenCalled();
 
       const validTx = await finance.createBulkPoPayment({
+        client_request_id: 'golive-createBulkPoPayment-5',
         allocations: [{ po_id: 1, amount: 60 }, { po_id: 2, amount: 40 }],
         amount: 100,
         date: '2026-12-02',
@@ -674,13 +684,14 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
       const parentPo: any = {
         id: 1,
         po_code: 'PO-POOL-H',
+        supplier_id: 1,
         type: POType.POOLED,
         status: POStatus.ORDERED,
         total_amount: 200,
         paid_amount: 0,
       };
-      const child1: any = { id: 2, po_code: 'PO-H-1', parent_po_id: 1, parent_po: parentPo, status: POStatus.ORDERED, total_amount: 100, paid_amount: 0 };
-      const child2: any = { id: 3, po_code: 'PO-H-2', parent_po_id: 1, parent_po: parentPo, status: POStatus.ORDERED, total_amount: 100, paid_amount: 0 };
+      const child1: any = { id: 2, po_code: 'PO-H-1', supplier_id: 1, parent_po_id: 1, parent_po: parentPo, status: POStatus.ORDERED, total_amount: 100, paid_amount: 0 };
+      const child2: any = { id: 3, po_code: 'PO-H-2', supplier_id: 1, parent_po_id: 1, parent_po: parentPo, status: POStatus.ORDERED, total_amount: 100, paid_amount: 0 };
       parentPo.child_pos = [child1, child2];
       const byId = new Map<number, any>([[1, parentPo], [2, child1], [3, child2]]);
       const savedTxs: any[] = [];
@@ -727,7 +738,16 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
 
       child1.total_amount = child2.total_amount = 50;
       parentPo.total_amount = 100;
+      child2.supplier_id = 2;
+      await expect(finance.createBulkPoPayment({
+        client_request_id: 'golive-po-pooled-mixed-supplier',
+        allocations: [{ po_id: 1, amount: 1 }],
+        amount: 1,
+      })).rejects.toMatchObject({ status: 400 });
+      expect(savedTxs).toHaveLength(0);
+      child2.supplier_id = 1;
       const draft = await finance.createBulkPoPayment({
+        client_request_id: 'golive-createBulkPoPayment-6',
         allocations: [{ po_id: 1, amount: 1 }],
         amount: 1,
         date: '2026-12-02',
@@ -745,6 +765,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
 
       // 1. Apply 1.02
       const tx1 = await finance.createBulkPoPayment({
+        client_request_id: 'golive-createBulkPoPayment-7',
         allocations: [{ po_id: 1, poCode: 'PO-POOL-H', amount: 1.02 }],
         amount: 1.02,
         date: '2026-12-02',
@@ -759,6 +780,7 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
 
       // 2. Apply 1 (integer) — must NOT round 0.51 away!
       await finance.createBulkPoPayment({
+        client_request_id: 'golive-createBulkPoPayment-8',
         allocations: [{ po_id: 1, poCode: 'PO-POOL-H', amount: 1 }],
         amount: 1,
         date: '2026-12-02',

@@ -4,6 +4,7 @@ import { FinanceController } from '../finance.controller';
 import { Transaction } from '../transaction.entity';
 import { SalesOrderStatus } from '../../sales/sales-order.entity';
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
+import { clientRequestFingerprint } from '../../common/utils/client-request-id.util';
 import { SalesOwnerScopeService } from '../../system/sales-owner-scope.service';
 
 describe('Finance Payment Idempotency (TASK IDEM1)', () => {
@@ -56,6 +57,17 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
     const purchasingService: any = {
       getPOByCode: jest.fn(async (code: string) => pos.find((p) => p.po_code === code) ?? null),
       getPOById: jest.fn(async (id: number) => pos.find((p) => p.id === id) ?? null),
+      lockPaymentOrders: jest.fn(async (refs: { id?: number; code?: string }[]) => {
+        const byRef = new Map();
+        const locked = new Map();
+        for (const ref of refs) {
+          const po = pos.find(p => ref.id ? p.id === ref.id : p.po_code === ref.code);
+          if (!po) continue;
+          byRef.set(ref.id ? `id:${ref.id}` : `code:${ref.code}`, po);
+          locked.set(po.id, po);
+        }
+        return { byRef, locked };
+      }),
       updatePayments: jest.fn(async (allocs: any[]) => {
         for (const a of allocs) {
           const po = pos.find((p) => (a.id ? p.id === a.id : p.po_code === a.code));
@@ -75,6 +87,7 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
 
     const accountingPeriodService: any = {
       assertPeriodOpenForDate: jest.fn(async (d?: any) => (typeof d === 'string' ? d : '2026-12-08')),
+      resolveOpenAccountingDate: jest.fn(async (date: string) => ({ date })),
     };
 
     const service = new FinanceService(
@@ -234,8 +247,50 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
   });
 
   describe('createPOPayment & createBulkPoPayment', () => {
+    it('requires a request ID for both PO payment paths before starting a transaction', async () => {
+      const { service, transRepo } = setupEnv();
+      await expect(service.createPOPayment({ poCode: 'PO-001', amount: 100 })).rejects.toMatchObject({ status: 400 });
+      await expect(service.createBulkPoPayment({ po_ids: [10], amount: 100 })).rejects.toMatchObject({ status: 400 });
+      expect(transRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it.each(['COMPLETED', 'DRAFT'])('rejects mixed-supplier allocations for a %s voucher', async status => {
+      const { service, pos, purchasingService, suppliersService, savedTxs } = setupEnv();
+      pos[1].supplier_id = 8;
+      await expect(service.createBulkPoPayment({
+        supplier_id: 7,
+        client_request_id: 'po-mixed-suppliers',
+        status,
+        amount: 200,
+        allocations: [{ po_id: 10, amount: 100 }, { poCode: 'PO-002', amount: 100 }],
+      })).rejects.toMatchObject({ status: 400 });
+      await expect(service.createBulkPoPayment({
+        supplier_id: 7,
+        client_request_id: 'po-conflicting-references',
+        status,
+        amount: 100,
+        allocations: [{ po_id: 10, poCode: 'PO-002', amount: 100 }],
+      })).rejects.toMatchObject({ status: 400 });
+      expect(purchasingService.updatePayments).not.toHaveBeenCalled();
+      expect(suppliersService.adjustDebt).not.toHaveBeenCalled();
+      expect(savedTxs).toHaveLength(0);
+    });
+
+    it('uses the referenced PO supplier for a general purchase expense', async () => {
+      const { service, suppliersService, purchasingService } = setupEnv();
+      const payment = await service.createTransaction({
+        type: 'EXPENSE', reference_type: 'PURCHASE', reference_code: 'PO-001', amount: 100, status: 'COMPLETED',
+      });
+      expect(payment.supplier_id).toBe(7);
+      expect(suppliersService.adjustDebt).toHaveBeenCalledWith(7, -100, expect.anything());
+      expect(purchasingService.updatePayments).toHaveBeenCalledTimes(1);
+      await expect(service.createTransaction({
+        type: 'EXPENSE', reference_type: 'PURCHASE', amount: 100, status: 'COMPLETED',
+      })).rejects.toMatchObject({ status: 400 });
+    });
+
     it('replays single PO payment on duplicate client_request_id without double-paying PO or supplier debt', async () => {
-      const { service, purchasingService, suppliersService, savedTxs, pos } = setupEnv();
+      const { service, transRepo, queryMock, purchasingService, suppliersService, savedTxs, pos } = setupEnv();
       const payload = {
         poCode: 'PO-001',
         amount: 300000,
@@ -249,10 +304,42 @@ describe('Finance Payment Idempotency (TASK IDEM1)', () => {
       const second = await service.createPOPayment(payload);
 
       expect(second.id).toBe(first.id);
+      expect(queryMock.mock.invocationCallOrder[0]).toBeLessThan(transRepo.findOne.mock.invocationCallOrder[0]);
       expect(savedTxs).toHaveLength(1);
       expect(purchasingService.updatePayments).toHaveBeenCalledTimes(1);
       expect(suppliersService.adjustDebt).toHaveBeenCalledTimes(1);
       expect(pos[0].paid_amount).toBe(300000);
+    });
+
+    it('replays a prior single-PO payment with a supplier inferred from the PO', async () => {
+      const { service, savedTxs, purchasingService } = setupEnv();
+      savedTxs.push({
+        id: 90,
+        type: 'EXPENSE',
+        reference_type: 'PURCHASE',
+        supplier_id: 7,
+        partner_name: 'NCC Demo 01',
+        client_request_id: 'legacy-po-key',
+        client_request_fingerprint: clientRequestFingerprint({
+          scope: 'PO_PAYMENT',
+          status: 'COMPLETED',
+          amountCents: 10000,
+          date: null,
+          reference_code: 'PO-001',
+          note: null,
+          vatCode: null,
+          vatUrl: null,
+          attachments: [],
+          supplier_id: 7,
+          partnerName: 'NCC Demo 01',
+          cash_account_id: null,
+          splits: [{ po_id: null, poCode: 'PO-001', amountCents: 10000 }],
+        }),
+      } as Transaction);
+      const payload = { poCode: 'PO-001', amount: 100, client_request_id: 'legacy-po-key' };
+      await expect(service.createPOPayment(payload)).resolves.toMatchObject({ id: 90 });
+      await expect(service.createPOPayment({ ...payload, note: 'Nội dung demo khác' })).rejects.toMatchObject({ status: 409 });
+      expect(purchasingService.updatePayments).not.toHaveBeenCalled();
     });
 
     it('replays bulk PO payment on duplicate client_request_id even without explicit reference_code', async () => {

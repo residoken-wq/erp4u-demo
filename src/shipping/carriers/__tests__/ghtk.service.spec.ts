@@ -481,7 +481,7 @@ describe('GhtkService', () => {
 
         const createGhtkWithRealDemo = () => {
             const realDemoMode = new DemoModeService({
-                get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : undefined),
+                get: (k: string) => (k === 'DEMO_MODE' ? process.env.DEMO_MODE : k === 'DEMO_MODE_ALLOW_PRODUCTION' ? 'true' : undefined),
             } as any);
             return new GhtkService(mockConfigRepo, mockDeliveryRepo, mockOrderRepo, realDemoMode);
         };

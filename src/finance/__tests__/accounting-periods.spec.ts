@@ -568,10 +568,10 @@ describe('FIN-022: Accounting Period Reconciliation, Lock, Reopen & All Write Pa
 
     // 8. PO payment & Bulk PO payment in locked 2026-11 -> BLOCKED without mutating PO paid_amount
     await expect(
-      financeService.createPOPayment({ poCode: 'PO-001', amount: 100000, date: '2026-11-15', cash_account_id: 2 }),
+      financeService.createPOPayment({ client_request_id: 'golive-createPOPayment-1', poCode: 'PO-001', amount: 100000, date: '2026-11-15', cash_account_id: 2 }),
     ).rejects.toThrow(/2026-11 đã khóa/i);
     await expect(
-      financeService.createBulkPoPayment({ po_ids: [30], amount: 100000, date: '2026-11-15', cash_account_id: 2 }),
+      financeService.createBulkPoPayment({ client_request_id: 'golive-createBulkPoPayment-2', po_ids: [30], amount: 100000, date: '2026-11-15', cash_account_id: 2 }),
     ).rejects.toThrow(/2026-11 đã khóa/i);
     expect(purchasingService.updatePayment).not.toHaveBeenCalled();
     expect(purchasingService.updatePaymentById).not.toHaveBeenCalled();

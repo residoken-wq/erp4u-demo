@@ -28,7 +28,7 @@ export interface CreatePurchaseReturnDto {
   reason?: string | null;
   note?: string | null;
   return_date?: string | null;
-  request_key?: string | null;
+  client_request_id?: string | null;
   submit?: boolean;
   items: PurchaseReturnItemInput[];
 }

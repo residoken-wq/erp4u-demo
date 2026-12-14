@@ -10,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
+import { PURCHASE_RETURN_CREATE_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { acquireClientRequestLock, canonicalClientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { Material } from '../materials/material.entity';
 import { FinanceService } from '../finance/finance.service';
 import { PfoExecutionService } from '../planning/pfo-execution.service';
@@ -1649,20 +1651,25 @@ export class PurchaseReturnsService {
   }
 
   async createDraft(dto: CreatePurchaseReturnDto, user?: any) {
+    const { client_request_id, ...content } = dto ?? {};
+    const clientRequestId = normalizeClientRequestId(client_request_id);
+    if (!clientRequestId) throw new BadRequestException('Cần client_request_id để tạo phiếu trả hàng');
+    const fingerprint = canonicalClientRequestFingerprint({ ...content, submit: Boolean(dto?.submit) });
     const actorName = this.extractActorName(user);
-
-    if (dto.request_key) {
-      const existing = await this.returnRepo.findOne({
-        where: { request_key: dto.request_key },
-        relations: ['items'],
-      });
-      if (existing) {
-        return existing;
-      }
-    }
 
     const createdId = await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+      await acquireClientRequestLock(
+        manager, PURCHASE_RETURN_CREATE_LOCK_NAMESPACE, clientRequestId, manager.connection?.options?.type,
+      );
+      const existing = await retRepo.findOne({ where: { request_key: clientRequestId } });
+      if (existing) {
+        if (existing.client_request_fingerprint !== fingerprint) {
+          throw new ConflictException('client_request_id đã được sử dụng cho yêu cầu trả hàng khác');
+        }
+        return existing.id;
+      }
+
       const retItemRepo = this.getRepo(
         PurchaseReturnItem,
         this.returnItemRepo,
@@ -1730,7 +1737,8 @@ export class PurchaseReturnsService {
         is_overdue: resolved.policy.is_overdue,
         return_window_days: resolved.policy.window_days,
         overdue_warning: resolved.policy.warning_message,
-        request_key: dto.request_key || null,
+        request_key: clientRequestId,
+        client_request_fingerprint: fingerprint,
         created_by: actorName,
         submitted_by: dto.submit ? actorName : null,
         submitted_at: dto.submit ? new Date() : null,

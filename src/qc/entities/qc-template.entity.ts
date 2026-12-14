@@ -12,8 +12,9 @@ export enum QcSamplingMethod {
   FIXED_PERCENT = 'FIXED_PERCENT',
 }
 
-export const INSPECTION_LEVELS = ['I', 'II', 'III', 'S-1', 'S-2', 'S-3', 'S-4'] as const;
-export type QcInspectionLevel = (typeof INSPECTION_LEVELS)[number];
+import { InspectionLevel } from '../aql/sampling-tables';
+
+export type QcInspectionLevel = InspectionLevel;
 
 @Entity('qc_templates')
 @Index('UQ_qc_templates_default_scope', ['scope'], { unique: true, where: '"is_default"' })

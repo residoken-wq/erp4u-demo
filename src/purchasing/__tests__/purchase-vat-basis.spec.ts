@@ -386,6 +386,7 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
 
       // 3. Return 4 items with shipping_fee_refund 20,000 -> DEBT_OFFSET
       const ret1 = await purchaseReturnsService.createDraft({
+        client_request_id: 'golive-createDraft-1',
         return_type: 'VENDOR_RETURN',
         po_id: po.id,
         goods_receipt_id: 301,
@@ -406,6 +407,7 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
       // 4. Suppose PO was paid in full (expectedDebtAfterReceipt), return 5 more items -> CASH_REFUND
       store.pos[0].paid_amount = expectedDebtAfterReceipt;
       const ret2 = await purchaseReturnsService.createDraft({
+        client_request_id: 'golive-createDraft-2',
         return_type: 'VENDOR_RETURN',
         po_id: po.id,
         goods_receipt_id: 301,
@@ -456,6 +458,7 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
 
     // Phiếu trả mới của PO cũ dùng cơ sở của PO (POST_VAT), không theo cài đặt mới
     const ret = await purchaseReturnsService.createDraft({
+      client_request_id: 'golive-createDraft-3',
       return_type: 'VENDOR_RETURN',
       po_id: po.id,
       goods_receipt_id: 301,
@@ -574,12 +577,13 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
     store.stocks[0].quantity = 2;
     store.suppliers[0].debt = 2100000;
     const draft = {
+      client_request_id: 'golive-createDraft-mixed-vat',
       return_type: 'VENDOR_RETURN' as const,
       po_id: 1,
       items: [2, 3].map((id) => ({ goods_receipt_item_id: id, quantity: 1 })),
     };
     await expect(purchaseReturnsService.createDraft(draft)).rejects.toThrow('tách phiếu trả');
-    const ret = await purchaseReturnsService.createDraft({ ...draft, items: draft.items.slice(0, 1) });
+    const ret = await purchaseReturnsService.createDraft({ client_request_id: 'golive-createDraft-4', ...draft, items: draft.items.slice(0, 1) });
     expect(ret).toMatchObject({ vat_basis: 'POST_VAT', total_goods_amount: 1100000 });
     setBasis('PRE_VAT');
     await purchaseReturnsService.submitReturn(ret.id, { username: 'kho.demo' });

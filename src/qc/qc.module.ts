@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { SamplingService } from './aql/sampling.service';
 import { QualityInspection } from './quality-inspection.entity';
 import { QCDefectItem } from './qc-defect-item.entity';
 import { QCService } from './qc.service';
@@ -19,7 +20,7 @@ import { QcTemplateResolver } from './qc-template-resolver.service';
     ]),
   ],
   controllers: [QCController],
-  providers: [QCService, QcTemplateResolver],
-  exports: [QCService, QcTemplateResolver],
+  providers: [QCService, SamplingService, QcTemplateResolver],
+  exports: [QCService, SamplingService, QcTemplateResolver],
 })
 export class QCModule { }
