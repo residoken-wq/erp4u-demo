@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { InventoryModule } from '../inventory/inventory.module';
 import { SamplingService } from './aql/sampling.service';
 import { QualityInspection } from './quality-inspection.entity';
 import { QCDefectItem } from './qc-defect-item.entity';
@@ -17,6 +18,7 @@ import { QcReceiptInspectionsService } from './qc-receipt-inspections.service';
 
 @Module({
   imports: [
+    InventoryModule,
     TypeOrmModule.forFeature([
       QualityInspection, QCDefectItem, QcTemplate, QcTemplateCriterion,
       QcTemplateAssignment, QualityInspectionLine, QualityInspectionCheck,

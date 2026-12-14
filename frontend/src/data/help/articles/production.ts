@@ -3,6 +3,38 @@ import type { HelpTopic } from '../types';
 
 export const PRODUCTION_ARTICLES: HelpTopic[] = [
     {
+        id: 'PRD-032',
+        type: 'howto',
+        title: 'Cấu hình mức kiểm AQL',
+        category: 'PRODUCTION',
+        categoryName: 'Sản xuất',
+        tags: ['QC', 'AQL', 'Kiểm tra chất lượng'],
+        summary: 'Thiết lập bộ tiêu chí, gán mức kiểm theo đối tượng và đọc ngưỡng Ac/Re trên phiếu QC.',
+        estimatedReadTime: '2 phút',
+        updatedAt: '14/12/2026',
+        packages: [PackageKey.PRODUCTION],
+        permissions: [{ module: 'PRODUCTION', action: 'update' }],
+        related: ['FAQ-024'],
+        steps: [
+            {
+                title: '1. Thiết lập bộ tiêu chí',
+                description: 'Tạo bộ tiêu chí QC, chọn phương pháp lấy mẫu AQL và mức kiểm. Nhập các tiêu chí cần kiểm và mức AQL tương ứng cho lỗi nghiêm trọng, lỗi nặng và lỗi nhẹ.',
+            },
+            {
+                title: '2. Gán bộ tiêu chí',
+                description: 'Gán bộ tiêu chí cho mặt hàng, danh mục hoặc nhà cung cấp phù hợp. Khi tạo phiếu QC từ phiếu nhập, hệ thống dùng cấu hình áp dụng để lập kế hoạch lấy mẫu cho từng dòng.',
+            },
+            {
+                title: '3. Đọc Ac và Re',
+                description: 'Xem cỡ mẫu và so số lỗi ở từng mức với ngưỡng trên phiếu. Ac là số lỗi tối đa để đề xuất chấp nhận. Re là số lỗi tối thiểu để đề xuất loại.',
+            },
+            {
+                title: '4. Xác nhận và xử lý lô',
+                description: 'Hệ thống chỉ gợi ý kết quả. Người kiểm xác nhận kết quả cuối và ghi lý do nếu chọn khác gợi ý hoặc chấp nhận có điều kiện. Nếu có số lượng loại đủ điều kiện trả, tạo nháp trả nhà cung cấp để kiểm tra trước khi gửi.',
+            },
+        ],
+    },
+    {
         id: 'PRD-002',
         type: 'howto',
         status: 'approved',
