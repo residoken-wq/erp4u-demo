@@ -10,6 +10,7 @@ export type QcSuggestion = 'ACCEPT' | 'REJECT';
 export type QcScope = 'MATERIAL' | 'PRODUCT' | 'OUTSOURCING';
 export const QC_SEVERITIES = ['critical', 'major', 'minor'] as const;
 export const QC_SEVERITY_LABELS = { critical: 'Nghiêm trọng', major: 'Nặng', minor: 'Nhẹ' };
+export const QC_RETURNABLE_RESULTS: readonly QcResult[] = ['REJECT', 'CONDITIONAL_ACCEPT', 'SORTING'];
 
 export interface QcSamplingConfig {
     sampling_method: 'AQL' | 'FULL_100' | 'FIXED_PERCENT';
@@ -65,6 +66,15 @@ export interface QcReceiptInspection {
     suggested_result: QcSuggestion | null;
     final_result: QcResult | null;
     override_reason: string | null;
+    confirmed_at?: string | null;
+}
+
+export interface QcReturnDraftLine {
+    line_id: number;
+    item_name: string;
+    uom: string | null;
+    lot_qty: number;
+    rejected_qty: number;
 }
 
 export function defaultQcQuantities(lotQty: number | string, suggestion: QcSuggestion | null) {
@@ -89,10 +99,40 @@ export function formatAcRe(threshold?: Pick<QcThreshold, 'ac' | 're'>) {
 }
 
 export function qcItemName(
-    scope: QcScope, item: { material_id: number | null; product_id: number | null },
+    scope: QcScope | undefined, item: { material_id: number | null; product_id: number | null },
     materialName?: string, productName?: string,
 ) {
     const material = item.material_id == null ? undefined : materialName || `Nguyên vật liệu #${item.material_id}`;
     const product = item.product_id == null ? undefined : productName || `Sản phẩm #${item.product_id}`;
     return (scope === 'MATERIAL' ? material ?? product : product ?? material) ?? '—';
+}
+
+export function qcReturnDraftLines(
+    inspection: Pick<QcReceiptInspection, 'sampling_plan' | 'lines'>,
+): QcReturnDraftLine[] {
+    const scope = inspection.sampling_plan?.scope;
+    return inspection.lines.flatMap(line => {
+        const rejectedQty = Number(line.rejected_qty);
+        if (!Number.isFinite(rejectedQty) || rejectedQty <= 0) return [];
+        return [{
+            line_id: line.id,
+            item_name: qcItemName(scope, line, line.material_name, line.product_name),
+            uom: line.uom ?? null,
+            lot_qty: Number(line.lot_qty),
+            rejected_qty: rejectedQty,
+        }];
+    });
+}
+
+export function canCreateQcReturnDraft(
+    inspection: Pick<QcReceiptInspection, 'confirmed_at' | 'final_result' | 'sampling_plan' | 'lines'>,
+    canUpdate: boolean,
+): boolean {
+    return Boolean(
+        canUpdate &&
+        inspection.confirmed_at &&
+        inspection.final_result &&
+        QC_RETURNABLE_RESULTS.includes(inspection.final_result) &&
+        qcReturnDraftLines(inspection).length > 0,
+    );
 }
