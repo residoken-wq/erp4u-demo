@@ -1,4 +1,5 @@
-import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In } from 'typeorm';
@@ -53,8 +54,20 @@ export class CustomersService {
         @Optional()
         private systemService?: SystemService,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
-        @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturns?: SalesReturnService,
+        // Lấy SalesReturnService lười qua ModuleRef để tránh vòng phụ thuộc
+        // (SalesReturnService cũng inject CustomersService để ghi có).
+        @Optional() private readonly moduleRef?: ModuleRef,
     ) { }
+
+    private get salesReturns(): SalesReturnService | undefined {
+        const ref: any = this.moduleRef;
+        if (ref?.getOrderReturnFinancialSummaryMap) return ref as SalesReturnService; // test truyền thẳng service
+        try {
+            return ref?.get?.(SalesReturnService, { strict: false });
+        } catch {
+            return undefined;
+        }
+    }
 
     async create(data: any, actor?: ScopeActor | null) {
         const profile = pickCustomerProfileFields(data, { allowCode: true });

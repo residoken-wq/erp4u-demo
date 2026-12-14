@@ -14,7 +14,6 @@ import { CustomersService } from './customers.service';
 import { Transaction } from '../finance/transaction.entity';
 import { AuthModule } from '../auth/auth.module';
 import { PortalSession } from '../public/entities/portal-session.entity';
-import { SalesModule } from '../sales/sales.module';
 import { SystemModule } from '../system/system.module';
 
 @Module({
@@ -22,7 +21,6 @@ import { SystemModule } from '../system/system.module';
     TypeOrmModule.forFeature([Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance, Transaction, PortalSession]),
     AuthModule,
     forwardRef(() => FinanceModule),
-    forwardRef(() => SalesModule),
     forwardRef(() => SystemModule),
   ],
   controllers: [CustomersController, CustomerOpeningBalancesController],
