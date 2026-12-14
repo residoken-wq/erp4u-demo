@@ -206,6 +206,26 @@ export class AccountingPeriodService {
     return () => checks.forEach(check => check());
   }
 
+  async preparePeriodReadCheck(manager?: EntityManager) {
+    // Acquire before locking the document. Finance writes lock period rows before document rows.
+    await this.acquirePeriodCoordinatorLock(manager, 'shared');
+    return async (dates: string[], contextLabel: string) => {
+      if (!dates.length) return;
+      const repo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
+      const locked = await repo.find({ where: { status: 'LOCKED' }, order: { period_key: 'ASC' } });
+      for (const date of new Set(dates)) {
+        const dateStr = normalizeDateOnly(date);
+        const month = dateStr.slice(0, 7);
+        this.assertOpenPeriod(
+          locked.find(period => period.period_key === month) ?? null,
+          dateStr,
+          { contextLabel },
+          locked.find(period => period.period_key > month),
+        );
+      }
+    };
+  }
+
   async lockPeriodForDate(date: string, manager?: EntityManager) {
     await this.acquirePeriodCoordinatorLock(manager, 'shared');
     const periodKey = date.slice(0, 7);

@@ -3,6 +3,7 @@ import { CashFlowService } from '../finance/cash-flow.service';
 import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { calculatePurchasePayable } from './purchase-payable.query';
+import { PurchasingService } from './purchasing.service';
 
 describe('Supplier purchase balances', () => {
     it.each(['DRAFT', 'COMPLETED'])('reconciles reports and the credit limit with a %s refund', async refundStatus => {
@@ -13,7 +14,7 @@ describe('Supplier purchase balances', () => {
             expected_delivery_date: new Date().toISOString().slice(0, 10),
         });
         const partial = order(1, 1000);
-        const child = order(2, 600);
+        const child = { ...order(2, 600), parent_po_id: 5, items: [{ id: 2 }] };
         const cancelled = order(3, 400, 'CANCELLED');
         const refunded = order(4, 1000, 'DELIVERED', 'MATERIAL', refundStatus === 'COMPLETED' ? 800 : 1000);
         const pool = { ...order(5, 1000, 'CONFIRMED', 'POOLED'), child_pos: [child, cancelled] };
@@ -23,7 +24,10 @@ describe('Supplier purchase balances', () => {
             po_id, status: 'COMPLETED', shipping_fee,
             items: [{ id: 1, po_item_id: 1, quantity: 1, return_snapshot: { unit_price: price, vat_rate } }],
         });
-        const receipts = [receipt(1, 350, 10, 15), receipt(2, 600), receipt(3, 400), receipt(4, 1000), receipt(6, 300)];
+        const pooledReceipt = receipt(5, 600);
+        pooledReceipt.items[0].po_item_id = 2;
+        const receipts = [receipt(1, 350, 10, 15), { ...pooledReceipt, payable_amount: 600 },
+            receipt(3, 400), receipt(4, 1000), receipt(6, 300)];
         const line = (id: number, subtotal: number, source_vat_rate = 0, child_po_id?: number) => ({
             id, subtotal, source_vat_rate, child_po_id, quantity: 1,
         });
@@ -116,7 +120,7 @@ describe('Supplier purchase balances', () => {
         })]);
 
         for (const [po, expected] of [[partial, 316], [child, 480], [refunded, 0], [cancelled, 0]] as const) {
-            const balance = await inventory.getPurchaseReversalBalance(po.id);
+            const balance = await inventory.getPurchaseReversalBalance(po.id, undefined, po.id === child.id);
             expect(calculatePurchasePayable(
                 po.total_amount, po.paid_amount, balance.received_payable_amount, balance.returned_payable_amount,
             )).toBe(expected);
@@ -129,20 +133,21 @@ describe('Supplier purchase balances', () => {
             pending_refund_amount: refundStatus === 'DRAFT' ? 200 : 0,
         });
         const updatePaymentById = jest.fn();
+        const purchasing = Object.assign(Object.create(PurchasingService.prototype), {
+            purchaseReturnsService: inventory,
+            lockPaymentOrder: async ({ id }) => orders.find(po => po.id === id),
+            updatePaymentById,
+        });
         const finance: FinanceService = Object.assign(Object.create(FinanceService.prototype), {
             transRepo: { manager: { transaction: async work => work({
-                getRepository: entity => ({
+                getRepository: entity => ['Supplier', 'Transaction'].includes(entity.name) ? {
                     findOne: async () => entity.name === 'Supplier'
                         ? { ...supplier, debt: 1000, credit_balance: 1000 }
                         : null,
                     save: jest.fn(),
-                }),
+                } : undefined,
             }) } },
-            purchasingService: {
-                lockPaymentOrder: async ({ id }) => orders.find(po => po.id === id),
-                getPurchaseReversalBalance: (id: number) => inventory.getPurchaseReversalBalance(id),
-                updatePaymentById,
-            },
+            purchasingService: purchasing,
             createTransaction: jest.fn(),
         });
         const entry = { po_id: child.id, document: 'DEMO', request_key: 'demo-1' };
@@ -151,9 +156,10 @@ describe('Supplier purchase balances', () => {
         await finance.postSupplierBalanceEntry(1, { ...entry, amount: 480 }, {}, true);
         expect(updatePaymentById).toHaveBeenCalledWith(child.id, 480, expect.anything());
 
-        expect(receiptQuery.where).toHaveBeenCalledWith('receipt.po_id = ANY(:ids)', { ids: [1, 2, 4, 7] });
+        expect(receiptQuery.where).toHaveBeenCalledWith('receipt.po_id = ANY(:ids)', { ids: [1, 2, 4, 7, 5] });
         expect(returnQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('target.child_po_id = ANY(:ids)'), {
             ids: [1, 2, 4],
+            receiptPoIds: [1, 2, 4, 5],
         });
     });
 });

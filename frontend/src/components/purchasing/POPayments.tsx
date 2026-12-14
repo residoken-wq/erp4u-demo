@@ -143,7 +143,8 @@ const POPayments: React.FC<Props> = ({ po, onSuccess }) => {
         });
     }, [totalAmount, historyList, po?.paid_amount, po?.returned_amount, historyData?.returned_amount, poReturns, reversalBalance]);
 
-    const { realTimePaidAmount, remainingAmount, ...returnSummaryStats } = poPaymentSummary;
+    const { realTimePaidAmount, remainingAmount: estimatedRemaining, ...returnSummaryStats } = poPaymentSummary;
+    const remainingAmount = Number(historyData?.remaining_amount ?? po?.remaining_amount ?? estimatedRemaining);
 
     const handleApproveRefundTx = async (transId: number) => {
         if (!canUpdate) return;

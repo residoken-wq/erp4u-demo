@@ -66,11 +66,18 @@ export class FinanceController {
   }
 
   @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
+  @Post('transactions/:id/account')
+  accountTransaction(@Param('id') id: string, @Body() body: Parameters<FinanceService['accountTransaction']>[1], @Req() req?: any) {
+    return this.s.accountTransaction(Number(id), body, req?.user ?? null);
+  }
+
+  @Perm('FINANCE', 'update')
   @Put('transactions/:id/approve')
   @RequirePermission('FINANCE', 'can_update')
   async approveTransaction(
     @Param('id') id: string,
-    @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number },
+    @Body() body: Parameters<FinanceService['approveTransaction']>[1],
     @Req() req?: any,
   ) {
     return this.s.approveTransaction(Number(id), body, req?.user ?? null);

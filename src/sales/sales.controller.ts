@@ -1,5 +1,5 @@
 import { RequireSalesOwnerScope } from '../system/sales-owner-scope.guard';
-import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, ParseIntPipe, Query, Req, UseGuards, Optional, Res, HttpCode } from '@nestjs/common';
 import { Response } from 'express';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -196,6 +196,12 @@ export class SalesController {
     @Put('delivery/:deliveryId')
     @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
     updateDelivery(@Param('deliveryId') deliveryId: number, @Body() b: any) { return this.s.updateDelivery(deliveryId, b); }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post('delivery/:deliveryId/approve')
+    @RequireSalesOwnerScope({ resource: 'delivery', param: 'deliveryId' })
+    approveDelivery(@Param('deliveryId', ParseIntPipe) id: number) { return this.s.approveDelivery(id); }
 
     @Perm('SALES', 'update')
     @RequirePermission('SALES', 'can_update')
@@ -400,7 +406,39 @@ export class SalesController {
 
     @Perm('SALES', 'update')
     @RequirePermission('SALES', 'can_update')
+    @Post(':id/mark-deposited')
+    @HttpCode(200)
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
+    markOrderDeposited(@Param('id', ParseIntPipe) id: number) { return this.s.markOrderDeposited(id); }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/production-sample-approval')
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
+    setProductionSampleApproval(@Param('id', ParseIntPipe) id: number, @Body('approved') approved: boolean) {
+        return this.s.setProductionSampleApproval(id, approved);
+    }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
+    @Post(':id/start-production')
+    @HttpCode(200)
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
+    startOrderProduction(@Param('id', ParseIntPipe) id: number) { return this.s.startOrderProduction(id); }
+
+    @Perm('DOC_STATUS_REVERT', 'update')
+    @RequirePermission('DOC_STATUS_REVERT', 'can_update')
+    @Post(':id/revert-deposit')
+    @HttpCode(200)
+    @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
+    revertOrderDeposit(@Param('id', ParseIntPipe) id: number, @Body('reason') reason: string, @Req() req: any) {
+        return this.s.revertOrderDeposit(id, reason, req.user);
+    }
+
+    @Perm('SALES', 'update')
+    @RequirePermission('SALES', 'can_update')
     @Post(':id/complete')
+    @HttpCode(200)
     @RequireSalesOwnerScope({ resource: 'order', param: 'id' })
     complete(@Param('id') id: number) { return this.s.completeOrder(id); }
 

@@ -82,61 +82,26 @@ describe('PurchasingService — Hành vi chuyển trạng thái hiện tại qua
     );
   });
 
-  it('PUT đơn mua nhận status DELIVERED từ payload khi đang ở DRAFT và chưa có phiếu nhập kho', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.DRAFT }));
+  it.each([POStatus.DELIVERED, POStatus.COMPLETED, POStatus.CONFIRMED, POStatus.CANCELLED])(
+    'rejects changing PO status to %s in a general update',
+    async status => {
+      mockPoRepo.findOne.mockResolvedValue(makePo());
+      await expect(service.updatePO(10, { status })).rejects.toThrow(BadRequestException);
+      expect(mockPoRepo.save).not.toHaveBeenCalled();
+    },
+  );
 
-    const res = await service.updatePO(10, { status: POStatus.DELIVERED });
-
-    expect(res.status).toBe(POStatus.DELIVERED);
-    expect(mockGrRepo.find).not.toHaveBeenCalled();
-    expect(mockInventoryService.createDraftReceipt).not.toHaveBeenCalled();
-    expect(mockPoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: POStatus.DELIVERED }));
+  it('rejects delivering a draft PO through the status action', async () => {
+    mockPoRepo.findOne.mockResolvedValue(makePo({ type: POType.OUTSOURCING }));
+    await expect(service.transitionPO(10, POStatus.DELIVERED)).rejects.toThrow(BadRequestException);
+    expect(mockPoRepo.save).not.toHaveBeenCalled();
   });
 
-  it('PUT đơn mua cho phép đặt trạng thái COMPLETED từ DRAFT mà không kiểm tra phiếu nhập hay thanh toán', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.DRAFT }));
-
-    const res = await service.updatePO(10, { status: POStatus.COMPLETED });
-
-    expect(res.status).toBe(POStatus.COMPLETED);
-    expect(mockPoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: POStatus.COMPLETED }));
-  });
-
-  it('PUT đơn mua cho phép lùi trạng thái từ DELIVERED về DRAFT', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.DELIVERED }));
-
-    const res = await service.updatePO(10, { status: POStatus.DRAFT });
-
-    expect(res.status).toBe(POStatus.DRAFT);
-    expect(mockPoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: POStatus.DRAFT }));
-  });
-
-  it('PUT đơn mua cho phép mở lại từ COMPLETED về CONFIRMED', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.COMPLETED }));
-
-    const res = await service.updatePO(10, { status: POStatus.CONFIRMED });
-
-    expect(res.status).toBe(POStatus.CONFIRMED);
-    expect(mockPoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: POStatus.CONFIRMED }));
-  });
-
-  it('PUT đơn mua chuyển sang ORDERED khi có pfo_id sẽ đồng bộ giá và kiểm tra cập nhật PFO', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.DRAFT, pfo_id: 88 }));
-
-    const res = await service.updatePO(10, { status: POStatus.ORDERED });
-
-    expect(res.status).toBe(POStatus.ORDERED);
+  it('syncs the linked PFO after ordering a confirmed PO', async () => {
+    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.CONFIRMED, pfo_id: 88 }));
+    await expect(service.transitionPO(10, POStatus.ORDERED)).resolves.toMatchObject({ status: POStatus.ORDERED });
     expect(mockPlanningService.syncPoPrices).toHaveBeenCalledWith(88);
     expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(88);
-  });
-
-  it('PUT đơn mua có supplier_id đi qua nhánh transaction nhưng vẫn gán thẳng status từ payload', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.COMPLETED, supplier_id: 5 }));
-
-    const res = await service.updatePO(10, { supplier_id: 6, status: POStatus.DRAFT });
-
-    expect(res.status).toBe(POStatus.DRAFT);
-    expect(mockPoRepo.manager.transaction).toHaveBeenCalled();
   });
 
   it('Cổng NCC báo xong (MARK_COMPLETED) đặt PO sang DELIVERED dù chưa có phiếu nhập kho', async () => {
@@ -153,18 +118,6 @@ describe('PurchasingService — Hành vi chuyển trạng thái hiện tại qua
       expect.objectContaining({ status: POStatus.DELIVERED }),
     );
     expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(88);
-  });
-
-  it.skip('BUG: Không cho phép đặt PO sang DELIVERED hoặc COMPLETED qua PUT khi chưa có phiếu nhập kho xác nhận', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.DRAFT }));
-
-    await expect(service.updatePO(10, { status: POStatus.DELIVERED })).rejects.toThrow(BadRequestException);
-  });
-
-  it.skip('BUG: Không cho phép lùi trạng thái PO từ DELIVERED hoặc COMPLETED về DRAFT/CONFIRMED qua PUT', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.DELIVERED }));
-
-    await expect(service.updatePO(10, { status: POStatus.DRAFT })).rejects.toThrow(BadRequestException);
   });
 
   it.skip('BUG: Cổng NCC MARK_COMPLETED không nên đặt PO thành DELIVERED dùng chung với trạng thái đã nhập đủ kho', async () => {

@@ -546,6 +546,15 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       );
     });
 
+    it('requires a dedicated action to change a goods issue status', async () => {
+      mockGoodsIssueRepo.findOne.mockResolvedValue({
+        id: 17, status: GoodsIssueStatus.DRAFT, pfo_id: null, po_id: null, items: [],
+      });
+      await expect(service.updateGoodsIssue(17, { status: GoodsIssueStatus.CONFIRMED }))
+        .rejects.toThrow(BadRequestException);
+      expect(mockGoodsIssueRepo.save).not.toHaveBeenCalled();
+    });
+
     it('markGoodsIssueDelivered requires CONFIRMED status and transitions to DELIVERED when parents are valid', async () => {
       mockGoodsIssueRepo.findOne.mockResolvedValueOnce({
         id: 17,

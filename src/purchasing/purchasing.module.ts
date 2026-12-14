@@ -28,7 +28,7 @@ import { AuthModule } from '../auth/auth.module';
     forwardRef(() => InventoryModule),
     ProductsModule,
 
-    SuppliersModule,
+    forwardRef(() => SuppliersModule),
     PlanningModule,
     SystemModule,
     AuthModule

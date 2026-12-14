@@ -189,6 +189,12 @@ export class ProductionController {
     return this.productionService.updateAssignment(Number(id), body);
   }
 
+  @Perm('PRODUCTION', 'update')
+  @Post('assignments/:id/status')
+  transitionAssignment(@Param('id') id: string, @Body('status') status: Parameters<ProductionService['transitionAssignment']>[1]) {
+    return this.productionService.transitionAssignment(Number(id), status);
+  }
+
   @Perm('PRODUCTION', 'delete')
   @Delete('assignments/:id')
   deleteAssignment(@Param('id') id: string) {
