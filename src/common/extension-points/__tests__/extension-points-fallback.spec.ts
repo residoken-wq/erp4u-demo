@@ -115,6 +115,7 @@ describe('Task P7c4d: Extension points fallback in pure core (no premium plugins
         'uuid-123',
         'ACCEPT',
         expect.any(Object),
+        undefined,
       );
     });
   });

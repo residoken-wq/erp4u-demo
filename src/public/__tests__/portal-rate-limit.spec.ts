@@ -21,6 +21,7 @@ import { configureCoreApp } from '../../bootstrap/configure-app';
 describe('Portal & Recruitment Rate Limiting E2E (Task P7c6a)', () => {
   let app: INestApplication;
   let rateLimitService: RateLimitService;
+  const sendPortalOtp = jest.fn();
 
   const mockCustomer = {
     id: 1,
@@ -93,7 +94,7 @@ describe('Portal & Recruitment Rate Limiting E2E (Task P7c6a)', () => {
         { provide: getRepositoryToken(PortalSession), useValue: mockSessionRepo },
         { provide: getRepositoryToken(SalesOrder), useValue: {} },
         { provide: getRepositoryToken(SystemConfig), useValue: {} },
-        { provide: EmailService, useValue: { sendMail: jest.fn() } },
+        { provide: EmailService, useValue: { sendPortalOtp } },
         { provide: SalesService, useValue: {} },
         { provide: SystemService, useValue: {} },
         { provide: HrService, useValue: mockHrService },
@@ -110,6 +111,7 @@ describe('Portal & Recruitment Rate Limiting E2E (Task P7c6a)', () => {
 
   beforeEach(async () => {
     await rateLimitService.clearAll();
+    sendPortalOtp.mockReset().mockResolvedValue(true);
     otps = [];
     nextOtpId = 1;
   });
@@ -119,6 +121,18 @@ describe('Portal & Recruitment Rate Limiting E2E (Task P7c6a)', () => {
   });
 
   describe('Portal request-otp rate limiting', () => {
+    it('returns a generic 503 and stores no OTP when email cannot be sent', async () => {
+      sendPortalOtp.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('SMTP test detail'));
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await request(app.getHttpServer())
+          .post('/api/public/portal/request-otp')
+          .send({ email: 'client@example.com' });
+        expect(response.status).toBe(503);
+        expect(response.body.message).toBe('Hiện không thể gửi mã OTP. Vui lòng thử lại sau.');
+      }
+      expect(otps).toHaveLength(0);
+    });
+
     it('allows 5 requests per email/phone, 6th returns 429 with Retry-After', async () => {
       const email = 'client@example.com';
 
@@ -163,6 +177,18 @@ describe('Portal & Recruitment Rate Limiting E2E (Task P7c6a)', () => {
       expect(res21.headers['retry-after']).toBeDefined();
       expect(res21.body.code).toBe('RATE_LIMITED');
     });
+  });
+
+  it.each([
+    ['reorder/khach-hang-demo-1', { order_id: 1, items: [{ sku: 'DEMO', quantity: 0 }] }],
+    ['reorder/khach-hang-demo-1', { order_id: 1, items: [{ sku: 'DEMO', quantity: 1, internal_note: 'demo' }] }],
+    ['promotion/khach-hang-demo-1/1/order', { items: Array.from({ length: 201 }, () => ({ sku: 'DEMO', quantity: 1 })) }],
+    ['promotion/khach-hang-demo-1/1/order', { items: [{ sku: 'DEMO', quantity: 1_000_001 }] }],
+    ['custom-order/khach-hang-demo-1', { quantity: 1, notes: 'x'.repeat(2001) }],
+    ['custom-order/khach-hang-demo-1', { quantity: true }],
+  ])('rejects invalid portal write payload at %s', async (path, body) => {
+    const response = await request(app.getHttpServer()).post(`/api/public/portal/${path}`).send(body);
+    expect(response.status).toBe(400);
   });
 
   describe('Portal verify-otp: 5 failed attempts invalidates OTP', () => {

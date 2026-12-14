@@ -120,6 +120,7 @@ import { WebsitePolicy } from '../website/entities/website-policy.entity';
 import { WizardConfig } from '../website/entities/wizard-config.entity';
 import { PortalOtp } from '../public/entities/portal-otp.entity';
 import { PortalSession } from '../public/entities/portal-session.entity';
+import { PortalWriteRequest } from '../public/entities/portal-write-request.entity';
 import { Promotion } from '../sales/promotion.entity';
 
 import { Employee } from '../hr/entities/employee.entity';
@@ -207,7 +208,7 @@ export const CORE_ENTITIES = [
   ContractTemplate, EmailTemplate,
   MarketingCampaign, CustomerSegment, AutomationWorkflow,
   Announcement, AnnouncementRead,
-  PortalOtp, PortalSession,
+  PortalOtp, PortalSession, PortalWriteRequest,
   Promotion,
   AnalyticsVisitor,
   TenantEntitlement,
