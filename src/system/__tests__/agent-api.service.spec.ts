@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { In } from 'typeorm';
 import { AgentApiService } from '../agent-api.service';
+import { customerPhoneHash } from '../../customers/customer-phone-hash';
 import { SalesOrderStatus } from '../../sales/sales-order.entity';
 
 describe('AgentApiService', () => {
@@ -323,8 +324,8 @@ describe('AgentApiService', () => {
 
       expect(qb.andWhere).toHaveBeenCalledWith('customer.type = :type', { type: 'B2B' });
       expect(qb.andWhere).toHaveBeenCalledWith(
-        '(customer.name ILIKE :search OR customer.phone ILIKE :search)',
-        { search: '%Test%' },
+        '(customer.name ILIKE :search OR customer.phone_hash = :phoneHash)',
+        { search: '%Test%', phoneHash: null },
       );
       expect(res[0]).toMatchObject({
         name: 'Khách hàng Test 01',
@@ -336,6 +337,13 @@ describe('AgentApiService', () => {
         assigned_to_name: 'Sales Test 01',
       });
       expect(res[1].assigned_to_name).toBeNull();
+
+      await service.getCustomers({ search: '+84 900 000 001' });
+
+      expect(qb.andWhere).toHaveBeenLastCalledWith(
+        '(customer.name ILIKE :search OR customer.phone_hash = :phoneHash)',
+        { search: '%+84 900 000 001%', phoneHash: customerPhoneHash('0900000001') },
+      );
     });
   });
 });

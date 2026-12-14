@@ -5,6 +5,7 @@ import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { Customer } from '../customers/customer.entity';
+import { customerPhoneHash, normalizeCustomerPhone } from '../customers/customer-phone-hash';
 import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 
@@ -271,7 +272,14 @@ export class AgentApiService {
             qb.andWhere('customer.type = :type', { type: filters.type });
         }
         if (filters.search) {
-            qb.andWhere('(customer.name ILIKE :search OR customer.phone ILIKE :search)', { search: `%${filters.search}%` });
+            const normalizedPhone = normalizeCustomerPhone(filters.search);
+            const phoneHash = normalizedPhone && /^\+?\d+$/.test(normalizedPhone)
+                ? customerPhoneHash(filters.search)
+                : null;
+            qb.andWhere('(customer.name ILIKE :search OR customer.phone_hash = :phoneHash)', {
+                search: `%${filters.search}%`,
+                phoneHash,
+            });
         }
 
         const customers = await qb.orderBy('customer.created_at', 'DESC').take(100).getMany();

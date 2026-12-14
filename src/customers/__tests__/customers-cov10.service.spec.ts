@@ -2,6 +2,7 @@ jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CustomersService, normalizeCustomerEmail, normalizeCustomerPhone } from '../customers.service';
+import { customerPhoneHash } from '../customer-phone-hash';
 import { CustomerType } from '../customer.entity';
 import { loadOrderPaymentSummaryMap } from '../../finance/order-payment';
 
@@ -206,6 +207,17 @@ describe('CustomersService (TEST-COV10)', () => {
       expect(res.slice(0, 3).map((c) => c.id)).toEqual([3, 5, 4]);
     });
 
+    it('looks up formatted phone numbers by exact hash', async () => {
+      const qb = makeQueryBuilder();
+      mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+      await service.searchCustomersAdvanced('tra cứu +84 900 000 001');
+
+      expect(qb.orWhere).toHaveBeenCalledWith('customer.phone_hash = :ph', {
+        ph: customerPhoneHash('0900000001'),
+      });
+    });
+
     it('breaks score ties by descending id', async () => {
       const qb = makeQueryBuilder({
         getMany: jest.fn().mockResolvedValue([
@@ -262,6 +274,12 @@ describe('CustomersService (TEST-COV10)', () => {
         potential_value: 5000000,
       });
 
+      // Capture the saved phone fields before the response omits the internal hash.
+      const persisted = jest.fn();
+      mockCustomerRepo.save.mockImplementationOnce(async (customer) => {
+        persisted(customer.phone, customer.phone_hash);
+        return customer;
+      });
       const updated = await service.update(10, {
         lead_status: 'QUALIFIED',
         phone: '   ',
@@ -270,6 +288,7 @@ describe('CustomersService (TEST-COV10)', () => {
 
       expect(updated.parent).toBeNull();
       expect(updated.phone).toBeNull();
+      expect(persisted).toHaveBeenCalledWith(null, null);
       expect(updated.email).toBeNull();
       expect(mockCustomerRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
@@ -283,6 +302,8 @@ describe('CustomersService (TEST-COV10)', () => {
       mockSystemService.getValue.mockResolvedValueOnce('block');
 
       await expect(service.update(10, { phone: '0900000000' })).rejects.toThrow(BadRequestException);
+      const phoneHash = customerPhoneHash('0900000000');
+      expect(qbDup.where).toHaveBeenCalledWith('c.phone_hash = :phoneHash AND c.id != :id', { phoneHash, id: 10 });
 
       mockCustomerRepo.findOne.mockResolvedValueOnce({ id: 10, name: 'Khách hàng Test 01' });
       mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(
@@ -292,6 +313,7 @@ describe('CustomersService (TEST-COV10)', () => {
 
       const res = await service.update(10, { phone: '0900000000' });
       expect(res.phone).toBe('0900000000');
+      expect(mockCustomerRepo.save).toHaveBeenCalledWith(expect.objectContaining({ phone_hash: phoneHash }));
     });
   });
 

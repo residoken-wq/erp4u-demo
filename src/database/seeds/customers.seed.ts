@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { Customer, CustomerType } from '../../customers/customer.entity';
 import { CustomerContact } from '../../customers/customer-contact.entity';
+import { customerPhoneHash } from '../../customers/customer-phone-hash';
 import { User } from '../../users/entities/user.entity';
 
 export async function seedCustomers(dataSource: DataSource) {
@@ -105,6 +106,7 @@ export async function seedCustomers(dataSource: DataSource) {
       const { contacts, ...custFields } = c;
       cust = custRepo.create({
         ...custFields,
+        phone_hash: customerPhoneHash(custFields.phone),
         assigned_to_id: salesUser?.id,
       });
       cust = await custRepo.save(cust);

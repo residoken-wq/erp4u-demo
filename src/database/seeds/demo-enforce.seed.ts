@@ -12,6 +12,7 @@ import {
 } from '../../common/tenancy/tenant-context';
 import { CustomerContact } from '../../customers/customer-contact.entity';
 import { Customer, CustomerType } from '../../customers/customer.entity';
+import { customerPhoneHash } from '../../customers/customer-phone-hash';
 import { GoodsReceiptItem } from '../../inventory/entities/goods-receipt-item.entity';
 import {
   GoodsReceipt,
@@ -511,6 +512,7 @@ export async function seedDemoEnforce(
       type: CustomerType.CUSTOMER,
       tax_code: '0300000001',
       phone: '0900000001',
+      phone_hash: customerPhoneHash('0900000001'),
       email: 'khachhang.demo01@example.com',
       einvoice_email: 'khachhang.demo01@example.com',
       legal_name: 'CÔNG TY KHÁCH HÀNG DEMO 01',

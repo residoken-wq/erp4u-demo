@@ -136,4 +136,8 @@ export class Customer {
   // DEL-SOFT: ngừng sử dụng thay vì xoá khi đã phát sinh chứng từ
   @Column({ default: true })
   is_active: boolean;
+
+  @Index('IDX_customers_phone_hash')
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  phone_hash?: string | null;
 }
