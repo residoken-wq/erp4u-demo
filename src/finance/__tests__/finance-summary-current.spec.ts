@@ -1,5 +1,4 @@
-import { Between, In, Not } from 'typeorm';
-import { POStatus } from '../../purchasing/entities/purchase-order.entity';
+import { Between } from 'typeorm';
 import { PaymentStatus, SalesOrderStatus } from '../../sales/sales-order.entity';
 import { monthBoundsVN } from '../../common/business-date';
 import { DashboardController } from '../../system/dashboard.controller';
@@ -9,6 +8,7 @@ import { FinanceService } from '../finance.service';
 
 function aggregateQuery(raw: Record<string, string> = {}) {
   return {
+    leftJoin: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
@@ -91,53 +91,17 @@ describe('Financial report profit', () => {
 });
 
 describe('Cash flow debt totals', () => {
-  function setup(purchaseOrders: object[] = []) {
+  function setup() {
     const receivablesQuery = aggregateQuery({ receivablesTotal: '-100' });
-    const payablesQuery = aggregateQuery({ payablesTotal: '600' });
     const transRepo = { createQueryBuilder: jest.fn(() => aggregateQuery()) };
     const salesRepo = {
       createQueryBuilder: jest.fn(() => aggregateQuery()).mockReturnValueOnce(aggregateQuery())
         .mockReturnValueOnce(receivablesQuery),
     };
-    const poRepo = {
-      createQueryBuilder: jest.fn(() => aggregateQuery()).mockReturnValueOnce(aggregateQuery())
-        .mockReturnValueOnce(payablesQuery),
-      find: jest.fn().mockResolvedValue(purchaseOrders),
-    };
-    const service = new CashFlowService(transRepo as any, salesRepo as any, poRepo as any, null);
-    return { service, receivablesQuery, payablesQuery, poRepo };
+    const purchaseReturns = { getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]) };
+    const service = new CashFlowService(transRepo as any, salesRepo as any, purchaseReturns, null);
+    return { service, receivablesQuery };
   }
-
-  it('includes completed and negative PO balances in the total but excludes them from supplier rows', async () => {
-    const supplier = { name: 'NCC Test 01' };
-    const { service, payablesQuery, poRepo } = setup([
-      { po_code: 'PO-TEST-01', supplier_id: 1, supplier, total_amount: '500', paid_amount: '100' },
-      { po_code: 'PO-TEST-02', supplier_id: 1, supplier, total_amount: '500', paid_amount: '600' },
-    ]);
-
-    expect((await service.getCashFlowSummary()).payablesTotal).toBe(600);
-    expect(payablesQuery.select.mock.calls).toEqual([
-      ['SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'payablesTotal'],
-    ]);
-    expect(payablesQuery.where.mock.calls).toEqual([
-      ['po.status NOT IN (:...cancelled)', { cancelled: [POStatus.CANCELLED, POStatus.DRAFT] }],
-    ]);
-    expect(payablesQuery.andWhere).not.toHaveBeenCalled();
-
-    const suppliers = await service.getPayables();
-    expect(poRepo.find.mock.calls).toEqual([[{
-      where: { status: Not(In([POStatus.CANCELLED, POStatus.DRAFT, POStatus.COMPLETED])) },
-      relations: ['supplier'],
-    }]]);
-    expect(suppliers).toHaveLength(1);
-    expect(suppliers[0]).toMatchObject({
-      supplier_name: supplier.name,
-      remaining: 400,
-      orders: [{ po_code: 'PO-TEST-01', remaining: 400 }],
-    });
-  });
-
-  it.skip('BUG: payable total and supplier rows use the same PO eligibility and balances after returns', () => {});
 
   it('sums net SO balances after received/completed returns, clamps non-negative and filters payment and order statuses', async () => {
     const { service, receivablesQuery } = setup();

@@ -7,6 +7,7 @@ import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { CatalogActor, removeCatalogRecord, setCatalogActive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 
 @Injectable()
@@ -16,7 +17,7 @@ export class SuppliersService {
         @InjectRepository(SupplierMaterial) private supplierMaterialRepo: Repository<SupplierMaterial>,
         @InjectRepository(ProductRouting) private routingRepo: Repository<ProductRouting>,
         @InjectRepository(Material) private materialRepo: Repository<Material>,
-        @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Optional() @Inject(forwardRef(() => CostFormulasService)) private costFormulasService?: CostFormulasService,
     ) { }
 
@@ -40,22 +41,19 @@ export class SuppliersService {
 
         const { entities, raw } = await qb.getRawAndEntities();
 
-        // Calculate Debt separately to avoid cartesian product
-        const debtData = await this.poRepo.createQueryBuilder('po')
-            .select('po.supplier_id', 'supplier_id')
-            .addSelect('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'debt')
-            .where('po.status != :cancelled', { cancelled: 'CANCELLED' })
-            .groupBy('po.supplier_id')
-            .getRawMany();
-
+        const balances = await this.purchaseReturns.getSupplierPurchaseBalances();
+        const debtBySupplier = new Map<number, number>();
+        for (const order of balances) {
+            if (order.supplier_id == null) continue;
+            const id = Number(order.supplier_id);
+            debtBySupplier.set(id, (debtBySupplier.get(id) ?? 0) + Math.round(order.remaining * 100));
+        }
         const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
-        const debtBySupplier = new Map(debtData.map(row => [row.supplier_id, row]));
         return entities.map(e => {
             const r = paymentsBySupplier.get(e.id);
-            const d = debtBySupplier.get(e.id);
             return {
                 ...e,
-                debt: d ? Number(d.debt) : 0,
+                debt: (debtBySupplier.get(e.id) ?? 0) / 100,
                 paid_po: r ? Math.abs(Number(r.paid_po)) : 0,
                 paid_other: r ? Math.abs(Number(r.paid_other)) : 0
             };
@@ -117,6 +115,19 @@ export class SuppliersService {
             actor,
             reason,
         });
+    }
+
+    /**
+     * Khóa các dòng NCC theo id tăng dần. Thứ tự khóa chung khi giao dịch chạm cả NCC và PO:
+     * NCC trước, sau đó PO theo id tăng dần — gọi hàm này trước khi khóa PO.
+     */
+    async lockSuppliers(supplierIds: Array<number | null | undefined>, manager: EntityManager) {
+        const ids = [...new Set(supplierIds.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+            .sort((a, b) => a - b);
+        const repo = manager.getRepository(Supplier);
+        for (const id of ids) {
+            await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        }
     }
 
     async adjustDebt(supplierId: number, delta: number, manager?: EntityManager) {
