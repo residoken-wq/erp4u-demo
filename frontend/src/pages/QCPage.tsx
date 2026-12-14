@@ -7,6 +7,7 @@ import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import { API_URL } from '../config';
 import imageCompression from 'browser-image-compression';
+import QcTemplatesTab from './QcTemplatesTab';
 
 const QCPage: React.FC = () => {
     const [inspections, setInspections] = useState<any[]>([]);
@@ -30,6 +31,7 @@ const QCPage: React.FC = () => {
     const [isDefectModalOpen, setIsDefectModalOpen] = useState(false);
     const [isCompleteOpen, setIsCompleteOpen] = useState(false);
     const canViewPO = usePermission('PURCHASE', 'view');
+    const canViewTemplates = usePermission('PRODUCTION', 'view');
     const [poError, setPOError] = useState('');
     const [activeTab, setActiveTab] = useState('po_gc');
     const [selectedPO, setSelectedPO] = useState<any>(null);
@@ -235,7 +237,8 @@ const QCPage: React.FC = () => {
             )}
 
             {poUnavailable && <p>{poNotice}</p>}
-            <Tabs activeKey={poUnavailable && activeTab === "po_gc" ? "list" : activeTab} onChange={setActiveTab} items={[
+            <Tabs activeKey={(poUnavailable && activeTab === 'po_gc') || (!canViewTemplates && activeTab === 'templates') ? 'list' : activeTab}
+                onChange={setActiveTab} items={[
                 ...(!poUnavailable ? ([{
                     key: 'po_gc', label: 'Danh sách PO GC Cần QC', children: (
                         <Table
@@ -340,7 +343,8 @@ const QCPage: React.FC = () => {
                             )}
                         </div>
                     )
-                }
+                },
+                ...(canViewTemplates ? [{ key: 'templates', label: 'Bộ tiêu chí QC', children: <QcTemplatesTab /> }] : []),
             ]} />
 
             {/* CREATE MODAL */}
