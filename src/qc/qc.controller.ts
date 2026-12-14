@@ -87,6 +87,12 @@ export class QCController {
     return this.receiptInspections.confirm(id, data, request.user?.userId ?? request.user?.id);
   }
 
+  @Perm('PRODUCTION', 'update')
+  @Post('inspections/:id/create-return-draft')
+  createReturnDraft(@Param('id', ParseIntPipe) id: number, @Req() request: any) {
+    return this.receiptInspections.createReturnDraft(id, request.user);
+  }
+
   // --- WORKFLOW ---
   @Perm('PRODUCTION', 'create')
   @Post(':id/start')
