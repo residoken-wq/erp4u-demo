@@ -33,6 +33,7 @@ describe('SalesService accounts receivable aging', () => {
         const service: SalesService = Object.assign(Object.create(SalesService.prototype), {
             ownerScope,
             orderRepo: { createQueryBuilder },
+            customerRepo: { find: async () => [] },
             transRepo: { find: async () => [{ type: 'INCOME', reference_code: 'DEMO-1', amount: 200 }] },
             salesReturnService: { getOrderReturnFinancialSummaryMap },
         });

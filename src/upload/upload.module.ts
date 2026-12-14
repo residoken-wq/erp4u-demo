@@ -7,6 +7,7 @@ import { ProductsModule } from '../products/products.module';
 import { SalesModule } from '../sales/sales.module';
 import { AuthModule } from '../auth/auth.module';
 import { InventoryModule } from '../inventory/inventory.module';
+import { CustomersModule } from '../customers/customers.module';
 // Entities
 import { Product } from '../products/product.entity';
 import { BOM } from '../bom/bom.entity';
@@ -24,6 +25,7 @@ import { SystemConfig } from '../system/system-config.entity';
     MaterialsModule,
     ProductsModule,
     SalesModule,
+    CustomersModule,
     forwardRef(() => InventoryModule),
     forwardRef(() => AuthModule),
   ],

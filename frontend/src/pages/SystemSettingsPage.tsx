@@ -28,6 +28,7 @@ import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
 import CostFormulaSettingsTab from '../components/settings/cost-formula/CostFormulaSettingsTab';
+import OpeningConversionDateCard from '../components/settings/OpeningConversionDateCard';
 import { generateShippingWebhookToken, shippingWebhookTokenError, shippingWebhookTokenPayload, shippingWebhookTokenStatus } from '../utils/shippingWebhookToken';
 import { usePermission } from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
@@ -2780,6 +2781,8 @@ const OperationsConfigTab: React.FC = () => {
             </Card>
 
             <PurchaseVatBasisConfigCard />
+
+            <OpeningConversionDateCard />
 
             <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
                 <LinkConfigItem label="Folder Ảnh Sản Phẩm (Google Drive)" configKey="SALES_SHARED_DRIVE_LINK" placeholder="https://drive.google.com/..." />
