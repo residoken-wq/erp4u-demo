@@ -1,13 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as dayjs from 'dayjs';
-import { EntityManager, In, Repository } from 'typeorm';
+import { EntityManager, ILike, In, Repository } from 'typeorm';
 import { QC_INSPECTION_REQUEST_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import {
   acquireClientRequestLock, canonicalClientRequestFingerprint, normalizeClientRequestId,
 } from '../common/utils/client-request-id.util';
 import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
-import { planSampling, SamplingPlan, suggestResult } from './aql/sampling.service';
+import { planReceiptSampling, receiptLotSize, ReceiptSamplingPlan } from './aql/receipt-sampling';
+import { suggestResult } from './aql/sampling.service';
 import { QcTemplateCriterion } from './entities/qc-template-criterion.entity';
 import { QcInspectionLevel, QcSamplingMethod, QcTemplate, QcTemplateScope } from './entities/qc-template.entity';
 import { QualityInspectionCheck } from './entities/quality-inspection-check.entity';
@@ -36,7 +37,7 @@ interface Receipt {
   items: ReceiptItem[];
 }
 
-interface ReceiptLinePlan extends Omit<SamplingPlan, 'codeLetter'> {
+interface ReceiptLinePlan extends ReceiptSamplingPlan {
   goods_receipt_item_id: number;
   template_id: number | null;
   sampling_method: QcSamplingMethod;
@@ -44,10 +45,9 @@ interface ReceiptLinePlan extends Omit<SamplingPlan, 'codeLetter'> {
   switch_state: 'NORMAL' | null;
   aql: { critical: number; major: number; minor: number };
   fixed_percent: number | null;
-  codeLetter: SamplingPlan['codeLetter'] | null;
 }
 
-interface ReceiptSamplingPlan {
+interface ReceiptPlanSnapshot {
   scope: QcTemplateScope;
   lines: Record<number, ReceiptLinePlan>;
 }
@@ -76,6 +76,24 @@ export class QcReceiptInspectionsService {
     private readonly resolver: QcTemplateResolver,
     private readonly purchaseReturns: PurchaseReturnsService,
   ) {}
+
+  receiptOptions(search?: string) {
+    const code = search?.trim();
+    return this.inspections.manager.getRepository<any>('GoodsReceipt').find({
+      where: { status: 'COMPLETED', ...(code ? { code: ILike(`%${code}%`) } : {}) },
+      select: {
+        id: true, code: true, actual_receive_date: true, po_id: true,
+        purchase_order: { id: true, supplier_id: true },
+        items: {
+          id: true, quantity: true, material_id: true, product_id: true,
+          material: { id: true, name: true }, product: { id: true, name: true },
+        },
+      },
+      relations: { purchase_order: true, items: { material: true, product: true } },
+      order: { id: 'DESC' },
+      take: 30,
+    });
+  }
 
   async createFromReceipt(data: CreateQcInspectionFromReceiptDto, requestId = data.client_request_id) {
     const clientRequestId = normalizeClientRequestId(requestId);
@@ -107,8 +125,8 @@ export class QcReceiptInspectionsService {
         order: { items: { id: 'ASC' } },
       });
       if (!receipt) throw new NotFoundException('Phiếu nhập kho không tồn tại');
-      if (receipt.status === 'CANCELLED' || !receipt.items?.length) {
-        throw new BadRequestException('Phiếu nhập đã hủy hoặc không có dòng để kiểm tra QC');
+      if (receipt.status !== 'COMPLETED' || !receipt.items?.length) {
+        throw new BadRequestException('Cần phiếu nhập đã hoàn tất và có dòng để kiểm tra QC');
       }
 
       const supplierId = receipt.purchase_order?.supplier_id ?? null;
@@ -116,17 +134,13 @@ export class QcReceiptInspectionsService {
       let totalQuantity = 0;
       for (const item of receipt.items) {
         const lotQty = Number(item.quantity);
-        if (!Number.isFinite(lotQty) || lotQty <= 0) {
-          throw new BadRequestException('Số lượng thực nhập của dòng phải lớn hơn 0');
-        }
         // Count whole inspection units for sampling (round up metres, kilograms, etc.).
         // The saved lot_qty still holds the actual receipt quantity.
-        const lotSize = Math.ceil(lotQty);
-        totalQuantity += lotSize;
+        totalQuantity += receiptLotSize(lotQty);
         if (totalQuantity > MAX_QC_INTEGER) {
           throw new BadRequestException('Tổng số đơn vị kiểm tra của phiếu QC vượt giới hạn lưu trữ');
         }
-        plans.push(await this.planLine(manager, data.scope, item, supplierId, lotSize));
+        plans.push(await this.planLine(manager, data.scope, item, supplierId, lotQty));
       }
 
       // Use all header parameters from the same line, with receipt order breaking ties.
@@ -183,7 +197,16 @@ export class QcReceiptInspectionsService {
       where: { inspection_id: inspection.id },
       order: { id: 'ASC' },
     });
-    const snapshot = inspection.sampling_plan as unknown as ReceiptSamplingPlan | null;
+    const snapshot = inspection.sampling_plan as unknown as ReceiptPlanSnapshot | null;
+    const [receipt] = await manager.getRepository<any>('GoodsReceipt').find({
+      where: { id: inspection.goods_receipt_id },
+      select: {
+        id: true, code: true,
+        items: { id: true, material: { id: true, name: true }, product: { id: true, name: true } },
+      },
+      relations: { items: { material: true, product: true } },
+    });
+    const receiptItems = new Map<number, any>((receipt?.items ?? []).map((item: any) => [item.id, item]));
     const templateIds = [...new Set(lines.map(line => snapshot?.lines?.[line.id]?.template_id).filter(id => id != null))];
     const criteria = templateIds.length ? await manager.getRepository(QcTemplateCriterion).find({
       where: { template_id: In(templateIds) },
@@ -195,10 +218,14 @@ export class QcReceiptInspectionsService {
     }) : [];
     return {
       ...inspection,
+      goods_receipt_code: receipt?.code ?? null,
       lines: lines.map(line => {
         const plan = snapshot?.lines?.[line.id];
+        const receiptItem = receiptItems.get(plan?.goods_receipt_item_id);
         return {
           ...line,
+          material_name: receiptItem?.material?.name ?? null,
+          product_name: receiptItem?.product?.name ?? null,
           suggested_result: line.line_result,
           suggested_reason: line.line_result && plan ? this.suggestLine(line, plan).reasons.join('; ') : null,
           criteria: plan?.template_id == null ? [] : criteria.filter(criterion => criterion.template_id === plan.template_id),
@@ -293,7 +320,7 @@ export class QcReceiptInspectionsService {
       where: { inspection_id: inspectionId },
       order: { id: 'ASC' },
     });
-    const plan = inspection.sampling_plan as unknown as ReceiptSamplingPlan | null;
+    const plan = inspection.sampling_plan as unknown as ReceiptPlanSnapshot | null;
     const items = lines.filter(line => Number(line.rejected_qty) > 0).map(line => {
       const receiptItemId = plan?.lines?.[line.id]?.goods_receipt_item_id;
       if (!receiptItemId) {
@@ -316,8 +343,8 @@ export class QcReceiptInspectionsService {
     return { purchase_return_id: draft.id };
   }
 
-  private openSnapshot(inspection: QualityInspection): ReceiptSamplingPlan {
-    const snapshot = inspection.sampling_plan as unknown as ReceiptSamplingPlan | null;
+  private openSnapshot(inspection: QualityInspection): ReceiptPlanSnapshot {
+    const snapshot = inspection.sampling_plan as unknown as ReceiptPlanSnapshot | null;
     if (inspection.goods_receipt_id == null || !snapshot?.lines) {
       throw new BadRequestException('Phiếu QC không có kế hoạch kiểm tra từ phiếu nhập');
     }
@@ -328,7 +355,7 @@ export class QcReceiptInspectionsService {
   }
 
   private async planLine(
-    manager: EntityManager, scope: QcTemplateScope, item: ReceiptItem, supplierId: number, lotSize: number,
+    manager: EntityManager, scope: QcTemplateScope, item: ReceiptItem, supplierId: number, lotQty: number,
   ): Promise<ReceiptLinePlan> {
     const resolution = await this.resolver.resolve({
       scope, materialId: item.material_id ?? undefined, productId: item.product_id ?? undefined,
@@ -344,20 +371,12 @@ export class QcReceiptInspectionsService {
       goods_receipt_item_id: item.id, template_id: template.id, sampling_method: template.sampling_method,
       inspection_level: inspectionLevel, switch_state: isAql ? 'NORMAL' as const : null, aql, fixed_percent: fixedPercent,
     };
-    if (isAql) return { ...snapshot, ...planSampling({ lotQty: lotSize, level: inspectionLevel, aql }) };
-    if (template.sampling_method === QcSamplingMethod.FIXED_PERCENT &&
-        (!Number.isFinite(fixedPercent) || fixedPercent < 0 || fixedPercent > 100)) {
-      throw new BadRequestException('Tỷ lệ lấy mẫu cố định phải trong khoảng từ 0 đến 100');
-    }
-    const sampleSize = template.sampling_method === QcSamplingMethod.FULL_100
-      ? lotSize
-      : Math.ceil(lotSize * Math.round(fixedPercent * 100) / 10_000);
-    // The non-AQL methods only specify a sample size and use zero defect tolerance for the suggestion.
-    const threshold = { sampleSize, ac: 0, re: 1 };
     return {
-      ...snapshot, codeLetter: null, sampleSize,
-      plans: { critical: threshold, major: threshold, minor: threshold },
-      ...(sampleSize === lotSize ? { fullInspection: true as const } : {}),
+      ...snapshot,
+      ...planReceiptSampling({
+        lot_qty: lotQty, sampling_method: template.sampling_method, inspection_level: inspectionLevel,
+        aql_critical: aql.critical, aql_major: aql.major, aql_minor: aql.minor, fixed_percent: fixedPercent,
+      }),
     };
   }
 

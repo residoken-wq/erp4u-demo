@@ -2,9 +2,10 @@ import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, U
 import { Perm } from '../auth/permissions.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
+import { planReceiptSampling } from './aql/receipt-sampling';
 import { QcTemplateResolver } from './qc-template-resolver.service';
 import { QcTemplatesService } from './qc-templates.service';
-import { CreateQcTemplateAssignmentDto, QcTemplateTargetQuery, ResolveQcTemplateDto, SaveQcTemplateDto } from './qc.dto';
+import { CreateQcTemplateAssignmentDto, QcTemplateTargetQuery, ResolveQcTemplateDto, SamplingPlanPreviewQuery, SaveQcTemplateDto } from './qc.dto';
 
 @Controller('qc/templates')
 @RequiresPackage(PackageKey.PRODUCTION)
@@ -27,6 +28,12 @@ export class QcTemplatesController {
       productId: query.product_id,
       supplierId: query.supplier_id,
     });
+  }
+
+  @Perm('PRODUCTION', 'view')
+  @Get('plan-preview')
+  planPreview(@Query() query: SamplingPlanPreviewQuery) {
+    return planReceiptSampling(query);
   }
 
   @Perm('PRODUCTION', 'view')
