@@ -1906,8 +1906,12 @@ export class InventoryVouchersService {
         );
       }
 
-      // Chốt kiểm kê sinh bút toán giá trị chênh lệch theo ngày hiệu lực: chặn khi kỳ kế toán đã khoá
-      if (voucher.voucher_type === InventoryVoucherType.COUNT && this.financeService) {
+      const requireApproval = voucher.voucher_type === InventoryVoucherType.COUNT && this.adjustmentRequests
+        ? await this.adjustmentRequests.isApprovalRequired()
+        : false;
+
+      // Kiểm tra kỳ của ngày hiệu lực khi hạch toán chênh lệch ngay lúc chốt.
+      if (voucher.voucher_type === InventoryVoucherType.COUNT && !requireApproval && this.financeService) {
         await this.financeService.assertPeriodOpenForDate(voucher.effective_date, manager, {
           contextLabel: 'chốt kiểm kê',
         });
@@ -2091,11 +2095,6 @@ export class InventoryVouchersService {
           );
         }
 
-        // Cài đặt INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL bật: dòng lệch tạo phiếu điều chỉnh chờ duyệt,
-        // tồn chỉ đổi khi phiếu được duyệt. Tắt: ghi tồn ngay như cũ.
-        const requireApproval = this.adjustmentRequests
-          ? await this.adjustmentRequests.isApprovalRequired()
-          : false;
         const createdPendingCodes: string[] = [];
 
         const valueLines: StocktakeVarianceValueLine[] = [];

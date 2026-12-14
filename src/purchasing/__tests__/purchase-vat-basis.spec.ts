@@ -559,8 +559,8 @@ describe('Purchase VAT Basis (PURCHASE_VAT_BASIS: POST_VAT | PRE_VAT)', () => {
     const { store, purchaseReturnsService, setBasis } = createIntegratedHarness('POST_VAT');
     store.pos.push(
       { id: 1, po_code: 'PO-DEMO-GOP', supplier_id: 1, status: POStatus.ORDERED, type: POType.POOLED },
-      { id: 2, parent_po_id: 1, supplier_id: 1, vat_basis: 'POST_VAT', total_amount: 1100000 },
-      { id: 3, parent_po_id: 1, supplier_id: 1, vat_basis: 'PRE_VAT', total_amount: 1000000 },
+      { id: 2, parent_po_id: 1, supplier_id: 1, vat_rate: 10, vat_basis: 'POST_VAT', total_amount: 1100000 },
+      { id: 3, parent_po_id: 1, supplier_id: 1, vat_rate: 10, vat_basis: 'PRE_VAT', total_amount: 1000000 },
     );
     for (const id of [2, 3]) {
       store.poItems.push({ id, po_id: id, material_id: 10, quantity: 1 });

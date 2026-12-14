@@ -723,8 +723,11 @@ export class PurchasingService {
                 throw new BadRequestException('Còn phiếu nhập kho nháp của đơn mua; vui lòng xác nhận hoặc xoá trước khi đóng.');
             }
             const balance = await this.getPurchaseReversalBalance(po.id, manager);
-            const total = Number(po.total_amount || 0);
-            const receivedValue = Math.min(total, Number(balance.received_payable_amount ?? total));
+            const remainingAmount = this.calculatePurchasePayable(po, balance);
+            const receivedValue = this.calculatePurchasePayable({ ...po, paid_amount: 0 }, {
+                received_payable_amount: balance.received_payable_amount,
+                pooled_receipt_shipping_amount: balance.pooled_receipt_shipping_amount,
+            });
             const closedAt = new Date().toISOString();
             const who = this.actorOf(actor);
             po.delivery_info = {
@@ -734,7 +737,7 @@ export class PurchasingService {
                     closed_at: closedAt,
                     closed_by: who,
                     previous_status: po.status,
-                    received_payable_amount: Math.round(receivedValue * 100) / 100,
+                    received_payable_amount: receivedValue,
                 },
             };
             const previous = po.status;
@@ -743,7 +746,7 @@ export class PurchasingService {
             await this.logPoStatusAction(manager, po, 'CLOSE_SHORT',
                 `Đóng đơn mua giao thiếu ${po.po_code}: ${text}`, actor,
                 { from: previous, to: POStatus.COMPLETED, reason: text, received_payable_amount: receivedValue });
-            return { ...result, remaining_amount: Math.max(0, this.calculatePurchasePayable(po, balance)) };
+            return { ...result, remaining_amount: remainingAmount };
         });
         await this.syncStatusPfo(saved);
         return saved;

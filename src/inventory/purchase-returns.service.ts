@@ -3453,7 +3453,7 @@ export class PurchaseReturnsService {
       const shipping = Math.round(Number(receipt.shipping_fee || 0));
       const weightsByItem = new Map<number, number>();
       let subtotal = 0;
-      let vatRate = 0;
+      let snapshotVatRate = 0;
       for (const item of items) {
         const price = item.return_snapshot?.unit_price;
         if (!item.po_item_id && price == null) continue;
@@ -3461,20 +3461,22 @@ export class PurchaseReturnsService {
         subtotal += weight;
         const key = item.po_item_id ?? 0;
         weightsByItem.set(key, (weightsByItem.get(key) ?? 0) + weight);
-        if (item.return_snapshot?.vat_rate != null) vatRate = Number(item.return_snapshot.vat_rate);
+        if (item.return_snapshot?.vat_rate != null) snapshotVatRate = Number(item.return_snapshot.vat_rate);
       }
       let amount: number;
       if (receipt.payable_amount != null) {
         amount = Number(receipt.payable_amount);
       } else {
+        const po = poById.get(receipt.po_id);
+        const isDirectReceipt = po && po.type !== POType.POOLED;
         const vatBasis = pickPurchaseVatBasis(
-          [receipt.vat_basis, poById.get(receipt.po_id)?.vat_basis, receipt.purchase_order?.vat_basis],
+          [receipt.vat_basis, po?.vat_basis, isDirectReceipt ? undefined : receipt.purchase_order?.vat_basis],
           'POST_VAT',
         );
         amount = Number.isFinite(subtotal)
           ? calculatePurchaseAmountByVatBasis({
             preVatGoodsAmount: subtotal,
-            vatRate,
+            vatRate: isDirectReceipt ? Number(po.vat_rate || 0) : snapshotVatRate,
             shippingFee: shipping,
             vatBasis,
           }).totalAmount
@@ -3689,7 +3691,7 @@ export class PurchaseReturnsService {
       .leftJoinAndSelect('po.supplier', 'supplier')
       .leftJoinAndSelect('po.items', 'poItem')
       .select(['po.id', 'po.total_amount', 'po.paid_amount', 'po.supplier_id', 'po.po_code', 'po.created_at',
-        'po.vat_basis', 'po.parent_po_id', 'po.delivery_info', 'supplier.id', 'supplier.name', 'poItem.id'])
+        'po.vat_basis', 'po.vat_rate', 'po.parent_po_id', 'po.delivery_info', 'supplier.id', 'supplier.name', 'poItem.id'])
       .where('po.status NOT IN (:...excluded)', { excluded: nonPayablePurchaseStatuses })
       .andWhere('po.type <> :pooled', { pooled: pooledPurchaseType });
     if (forecast) {
