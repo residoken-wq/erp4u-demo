@@ -52,7 +52,7 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
   }
 
   describe('PortalController.reorder', () => {
-    it('ignores client unit_price, discounts, vat_rate, shipping_fee and uses DB price from original order', async () => {
+    it('creates a B2B quotation with product and quantity only and ignores client pricing fields', async () => {
       const salesOrderRepo = {
         findOne: jest.fn().mockResolvedValue({
           id: 10,
@@ -88,7 +88,8 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
       expect(salesService.createOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           customer_id: 1,
-          items: [{ sku: 'SKU-DEMO-01', quantity: 5, unit_price: 250000 }],
+          items: [{ sku: 'SKU-DEMO-01', quantity: 5 }],
+          is_quotation: true,
           vat_rate: 0,
           shipping_fee: 0,
           discount_rate: 0,
@@ -289,7 +290,10 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
   });
 
   describe('SalesService atomic promotion usage & bounds', () => {
-    function makeSalesService(executeResult: { affected: number }) {
+    function makeSalesService(
+      executeResult: { affected: number },
+      product: Record<string, unknown> = { id: 101, sku: 'SKU-PROMO-01', base_price: 120000, is_active: true },
+    ) {
       const qb = {
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
@@ -351,7 +355,7 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
         {} as any,
         {} as any,
         customerRepo as any,
-        { findOneBySku: jest.fn().mockResolvedValue({ id: 101, sku: 'SKU-PROMO-01', base_price: 120000, is_active: true }) } as any,
+        { findOneBySku: jest.fn().mockResolvedValue(product) } as any,
         {} as any,
         {} as any,
         { create: jest.fn() } as any,
@@ -390,7 +394,8 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
 
       const saved = await service.createOrderFromPromotion(7, {
         customer_id: 1,
-        items: [{ sku: 'SKU-PROMO-01', quantity: 2, unit_price: 120000 }],
+        items: [{ sku: 'SKU-PROMO-01', quantity: 2, unit_price: 1 }],
+        order_source: 'B2B_PORTAL_PROMO',
         is_quotation: true,
         discount_rate: 10,
       });
@@ -399,7 +404,43 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
       expect(qb.set).toHaveBeenCalled();
       expect(orderRepo.save).toHaveBeenCalledTimes(1);
       expect(saved.status).toBe(SalesOrderStatus.QUOTATION);
+      expect(saved.order_source).toBe('B2B_PORTAL_PROMO');
       expect(saved.total_amount).toBe(216000);
+    });
+
+    it.each(['WEBSITE', 'B2B_PORTAL'])('uses the current catalog price for %s and retains the source', async order_source => {
+      const { service } = makeSalesService({ affected: 1 });
+      const is_quotation = order_source === 'B2B_PORTAL';
+      const saved = await service.createOrder({
+        customer_id: 1,
+        order_source,
+        is_quotation,
+        items: [
+          { sku: 'SKU-PROMO-01', quantity: 2, unit_price: 1 },
+          { sku: 'SKU-PROMO-01', quantity: 1, price: 2 },
+        ],
+      });
+
+      expect(saved.order_source).toBe(order_source);
+      expect(saved.status).toBe(is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING);
+      expect(saved.items.map(item => item.unit_price)).toEqual([120000, 120000]);
+      expect(saved.total_amount).toBe(360000);
+    });
+
+    it.each([
+      [{ website_sale_price: 99000, website_price: 110000 }, 99000],
+      [{ website_sale_price: 0, website_price: 110000 }, 110000],
+      [{ website_sale_price: 0, website_price: 0 }, 120000],
+    ])('prices WEBSITE orders like the storefront (%o → %d)', async (webPrices, expected) => {
+      const { service } = makeSalesService({ affected: 1 }, {
+        id: 101, sku: 'SKU-PROMO-01', base_price: 120000, is_active: true, ...webPrices,
+      });
+      const saved = await service.createOrder({
+        customer_id: 1,
+        order_source: 'WEBSITE',
+        items: [{ sku: 'SKU-PROMO-01', quantity: 1, unit_price: 1 }],
+      });
+      expect(saved.items[0].unit_price).toBe(expected);
     });
 
     it('getPromotionWithProducts throws 400 when promotion reached max_uses', async () => {

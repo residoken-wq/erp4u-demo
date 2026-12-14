@@ -148,10 +148,13 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         id: 20, status: SalesOrderStatus.PARTIAL_DELIVERY, order_code: 'SO-DEMO',
         vat_invoice_data: [invoice],
       });
-      mockDeliveryRepo.findOne.mockResolvedValue({ status: 'SHIPPED' });
+      jest.spyOn(service, 'getSalesReversalBalance').mockResolvedValue({
+        can_cancel_after_reversal: false,
+        blocking_reasons: ['Còn 1 sản phẩm đã xuất chưa nhập trả lại đủ'],
+      } as any);
 
       await expect(service.cancelOrder(20, 'Demo')).rejects.toThrow(
-        'Đơn đã xuất kho một phần, cần lập phiếu trả hàng/hoàn kho trước khi huỷ',
+        'Còn 1 sản phẩm đã xuất chưa nhập trả lại đủ',
       );
       expect(mockOrderRepo.save).not.toHaveBeenCalled();
       expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
@@ -172,7 +175,7 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
       expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
     });
 
-    it('removes VAT drafts on cancellation when reversal guard is disabled', async () => {
+    it('blocks cancellation on unresolved VAT when reversal guard is configured off', async () => {
       mockSystemService.getValue = jest.fn().mockResolvedValue('false');
       mockOrderRepo.findOne.mockResolvedValue({
         id: 20, status: SalesOrderStatus.SO_PENDING, order_code: 'SO-DEMO',
@@ -180,10 +183,13 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
         vat_invoice_link: 'demo',
       });
 
-      await expect(service.cancelOrder(20, 'Demo')).resolves.toMatchObject({
-        status: 'CANCELLED', cancel_reason: 'Demo', vat_invoice_data: [], vat_invoice_link: '',
-      });
-      expect(mockInvoiceService.removeDraftInvoice).toHaveBeenCalledWith('draft', 'demo', 'demo');
+      jest.spyOn(service, 'getSalesReversalBalance').mockResolvedValue({
+        can_cancel_after_reversal: false,
+        blocking_reasons: ['Còn 1 hóa đơn VAT chưa xử lý'],
+      } as any);
+      await expect(service.cancelOrder(20, 'Demo')).rejects.toThrow('Còn 1 hóa đơn VAT chưa xử lý');
+      expect(mockInvoiceService.removeDraftInvoice).not.toHaveBeenCalled();
+      expect(mockOrderRepo.save).not.toHaveBeenCalled();
     });
 
     it('keeps quotation status during a general update', async () => {
@@ -331,31 +337,6 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
 
       await service.deleteQuote(31);
       expect(mockProductsService.update).toHaveBeenCalledWith(103, { booking_stock: 0 });
-      expect(mockItemRepo.delete).toHaveBeenCalled();
-    });
-  });
-
-  describe('deleteOrder', () => {
-    it('releases booked stock before deleting pending order', async () => {
-      const mockProduct = { id: 104, sku: 'TEST-SKU-04', booking_stock: 4 };
-      const mockOrder = {
-        id: 40,
-        order_code: 'SO-2611-0001',
-        status: SalesOrderStatus.SO_PENDING,
-        items: [
-          {
-            id: 4,
-            sku: 'TEST-SKU-04',
-            product: mockProduct,
-            booked_quantity: 4,
-            booking_status: BookingStatus.TEMPORARY,
-          },
-        ],
-      };
-      mockOrderRepo.findOne.mockResolvedValueOnce(mockOrder);
-
-      await service.deleteOrder(40);
-      expect(mockProductsService.update).toHaveBeenCalledWith(104, { booking_stock: 0 });
       expect(mockItemRepo.delete).toHaveBeenCalled();
     });
   });

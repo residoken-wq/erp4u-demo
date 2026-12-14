@@ -2,8 +2,11 @@ jest.mock('sanitize-html', () => jest.fn((html: string) => html));
 
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { SalesService } from '../sales.service';
-import { SalesOrderStatus } from '../sales-order.entity';
-import { BookingStatus } from '../sales-order-item.entity';
+import { SalesOrder, SalesOrderStatus } from '../sales-order.entity';
+import { BookingStatus, SalesOrderItem } from '../sales-order-item.entity';
+import { SalesChecklist } from '../sales-checklist.entity';
+import { SalesChecklistItem } from '../sales-checklist-item.entity';
+import { SalesComment } from '../sales-comment.entity';
 
 describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
   let service: SalesService;
@@ -15,6 +18,10 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
   let mockSystemService: any;
   let mockVersionRepo: any;
   let mockProductsService: any;
+  let mockVoucherRepo: any;
+  let mockProductRepo: any;
+  let bookingUpdate: any;
+  let manager: any;
 
   beforeEach(() => {
     mockOrderRepo = {
@@ -25,6 +32,7 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
       },
     };
     mockItemRepo = {
+      find: jest.fn().mockResolvedValue([]),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
       save: jest.fn(async (item) => item),
     };
@@ -49,6 +57,30 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
       update: jest.fn().mockResolvedValue({}),
       getComboComponents: jest.fn().mockResolvedValue([]),
     };
+    mockVoucherRepo = { findOne: jest.fn().mockResolvedValue(null) };
+    mockProductRepo = { findOne: jest.fn().mockResolvedValue({ id: 60 }) };
+    bookingUpdate = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+    const repositories = new Map<string, any>([
+      [SalesOrder.name, mockOrderRepo],
+      [SalesOrderItem.name, mockItemRepo],
+      [SalesChecklist.name, mockChecklistRepo],
+      [SalesChecklistItem.name, mockChecklistItemRepo],
+      [SalesComment.name, mockCommentRepo],
+      ['Transaction', mockVoucherRepo],
+      ['Product', mockProductRepo],
+    ]);
+    manager = {
+      getRepository: jest.fn(entity => repositories.get(typeof entity === 'string' ? entity : entity.name)),
+      createQueryBuilder: jest.fn(() => bookingUpdate),
+      query: mockOrderRepo.manager.query,
+      transaction: jest.fn(async callback => callback(manager)),
+    };
+    mockOrderRepo.manager.transaction = manager.transaction;
 
     service = new SalesService(
       mockOrderRepo,
@@ -213,7 +245,7 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
       expect(mockOrderRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('cho phép xóa đơn hàng ở trạng thái SO_PENDING và giải phóng giữ chỗ đã duyệt', async () => {
+    it('giữ khóa đơn và hàng giữ chỗ đến khi transaction xóa đơn và ghi audit hoàn tất', async () => {
       const product = {
         id: 60,
         sku: 'SKU-TEST-02',
@@ -225,25 +257,31 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
         id: 21,
         order_code: 'SO-TEST-02',
         status: SalesOrderStatus.SO_PENDING,
-        items: [
-          {
-            id: 201,
-            sku: 'SKU-TEST-02',
-            product,
-            booked_quantity: 4,
-            booking_status: BookingStatus.CONFIRMED,
-          },
-        ],
       });
+      mockItemRepo.find.mockResolvedValue([{
+        id: 201,
+        sku: 'SKU-TEST-02',
+        product,
+        booked_quantity: 4,
+        booking_status: BookingStatus.CONFIRMED,
+      }]);
       mockChecklistRepo.findOne.mockResolvedValue({ id: 88, order_id: 21 });
 
       const res = await service.deleteOrder(21, false);
 
       expect(res).toEqual({ affected: 1 });
-      expect(mockProductsService.update).toHaveBeenCalledWith(60, {
-        booking_stock: 6,
-        approved_booking_stock: 0,
+      expect(manager.transaction).toHaveBeenCalledTimes(1);
+      expect(mockOrderRepo.findOne).toHaveBeenCalledWith({ where: { id: 21 }, lock: { mode: 'pessimistic_write' } });
+      expect(mockItemRepo.find).toHaveBeenCalledWith({ where: { order_id: 21 }, relations: ['product'] });
+      expect(mockProductRepo.findOne).toHaveBeenCalledWith({ where: { id: 60 }, lock: { mode: 'pessimistic_write' } });
+      expect(bookingUpdate.set).toHaveBeenCalledWith({
+        booking_stock: expect.any(Function),
+        approved_booking_stock: expect.any(Function),
       });
+      expect(bookingUpdate.where).toHaveBeenCalledWith('id = :id', { id: 60, quantity: 4 });
+      expect(mockOrderRepo.findOne.mock.invocationCallOrder[0]).toBeLessThan(mockProductRepo.findOne.mock.invocationCallOrder[0]);
+      expect(bookingUpdate.execute.mock.invocationCallOrder[0]).toBeLessThan(mockOrderRepo.delete.mock.invocationCallOrder[0]);
+      expect(mockProductsService.update).not.toHaveBeenCalled();
       expect(mockItemRepo.delete).toHaveBeenCalledWith({ order: { id: 21 } });
       expect(mockChecklistItemRepo.delete).toHaveBeenCalledWith({ checklist: { id: 88 } });
       expect(mockChecklistRepo.delete).toHaveBeenCalledWith(88);
@@ -255,20 +293,39 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
         null,
         null,
         'SO-TEST-02',
+        undefined,
+        undefined,
+        undefined,
+        manager,
       );
       expect(mockOrderRepo.delete).toHaveBeenCalledWith(21);
     });
 
-    it('khi cascade = true chạy các câu lệnh xóa liên kết ngoài khi xóa SO_PENDING', async () => {
+    it.each(['INCOME', 'EXPENSE'])('chặn xóa trước khi thay đổi giữ chỗ nếu có chứng từ %s đã hoàn tất', async type => {
+      mockOrderRepo.findOne.mockResolvedValue({ id: 21, order_code: 'SO-TEST-02', status: SalesOrderStatus.SO_PENDING });
+      mockVoucherRepo.findOne.mockResolvedValue({ id: 501, type, status: 'COMPLETED' });
+
+      await expect(service.deleteOrder(21)).rejects.toThrow('đã có phiếu thu hoặc phiếu chi có hiệu lực');
+      const [query] = mockVoucherRepo.findOne.mock.calls[0];
+      expect(query.where[0]).toMatchObject({ status: 'COMPLETED', reference_code: 'SO-TEST-02' });
+      expect(query.where[0].type.value).toEqual(['INCOME', 'EXPENSE']);
+      expect(query.where[1].allocations.objectLiteralParameters).toEqual({ orderCodes: ['SO-TEST-02'] });
+      expect(mockItemRepo.find).not.toHaveBeenCalled();
+      expect(mockOrderRepo.delete).not.toHaveBeenCalled();
+    });
+
+    it('chạy dọn liên kết qua savepoint khi cascade và tiếp tục nếu một câu lệnh phụ lỗi', async () => {
       mockOrderRepo.findOne.mockResolvedValue({
         id: 22,
         order_code: 'SO-TEST-03',
         status: SalesOrderStatus.SO_PENDING,
         items: [],
       });
+      mockOrderRepo.manager.query.mockRejectedValueOnce(new Error('DB link error'));
 
       await expect(service.deleteOrder(22, true)).resolves.toEqual({ affected: 1 });
       expect(mockOrderRepo.manager.query).toHaveBeenCalledTimes(4);
+      expect(manager.transaction).toHaveBeenCalledTimes(5);
       expect(mockOrderRepo.delete).toHaveBeenCalledWith(22);
     });
 
@@ -285,8 +342,6 @@ describe('SalesService deleteOrder & deleteQuote (TEST-COV10)', () => {
     });
 
     it.skip('BUG: phải kiểm tra trực tiếp phiếu thu/hoàn tiền, hóa đơn VAT và tình trạng phiếu giao trước khi cho phép xóa SO/báo giá', () => {});
-
-    it.skip('BUG: phải thực hiện giải phóng giữ chỗ, xóa dữ liệu con, xóa cha và ghi audit kèm actor trong cùng một transaction', () => {});
 
     it.skip('BUG: không được nuốt lỗi khi cascade xóa dự án, công việc, phiếu giao hoặc liên kết MXH trong deleteOrder/deleteQuote', () => {});
   });

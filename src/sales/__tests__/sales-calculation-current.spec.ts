@@ -329,6 +329,7 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
     it('tổng POS dòng lưu subtotal làm tròn từng dòng nhưng header tính từ tích thô rồi mới làm tròn', async () => {
       // Ví dụ GAP-CHECK11: hai dòng 1 x 100,49 -> subtotal mỗi dòng lưu 100 (tổng dòng 200), header tính từ 200,98 -> 201
       const order = await service.posCheckout({
+        client_request_id: 'REQ-CALC-1',
         items: [
           { product_id: 1, quantity: 1 },
           { product_id: 2, quantity: 1 },
@@ -356,6 +357,7 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
       });
 
       const order = await service.posCheckout({
+        client_request_id: 'REQ-CALC-2',
         items: [{ product_id: 3, quantity: 0.001 }],
         payments: [{ method: 'CASH', amount: 1 }],
       });
@@ -518,6 +520,7 @@ describe('Sales Calculation Current Behavior (TEST-COV12)', () => {
 
     it.skip('BUG: tổng header POS phải bằng tổng subtotal các dòng đã lưu (200 thay vì 201) và chặn SL dưới scale 2', async () => {
       const order = await service.posCheckout({
+        client_request_id: 'REQ-CALC-3',
         items: [
           { product_id: 1, quantity: 1 },
           { product_id: 2, quantity: 1 },

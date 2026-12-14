@@ -529,6 +529,7 @@ describe('SalesReturnSourceService & Issue Snapshots (RETURN-IMPL-S1)', () => {
 
       const order = await salesService.posCheckout(
         {
+          client_request_id: 'REQ-RETURN-SOURCE',
           customer_name: 'Khách hàng Demo 01',
           items: [{ product_id: 301, sku: 'POS-COMBO', quantity: 2 }],
           payments: [{ method: 'CASH', amount: 400000 }],

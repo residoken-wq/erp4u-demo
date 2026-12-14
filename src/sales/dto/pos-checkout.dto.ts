@@ -74,8 +74,9 @@ export class PosCheckoutDto {
   @IsNumber()
   shipping_fee?: number;
 
+  // The checkout service requires this field or the x-client-request-id header.
   @IsOptional()
-  @IsString()
+  @IsString({ message: 'Mã yêu cầu chống lặp phải là chuỗi ký tự' })
   @Matches(/^[A-Za-z0-9_-]{1,64}$/, { message: 'client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])' })
   client_request_id?: string;
 

@@ -305,6 +305,7 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
       // Khả dụng = 5 - 3 = 2, cần 3 -> bị chặn
       await expect(
         service.posCheckout({
+          client_request_id: 'REQ-BOOKING-1',
           customer_name: 'Khách hàng Test 01',
           items: [{ product_id: 201, sku: 'SP-POS-01', quantity: 3 }],
           payments: [{ method: 'CASH', amount: 150000 }],
@@ -334,6 +335,7 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
 
       // Khả dụng = 6 - 2 - 1 = 3, cần đúng 3 -> thành công
       const order = await service.posCheckout({
+        client_request_id: 'REQ-BOOKING-2',
         customer_name: 'Khách hàng Test 01',
         items: [{ product_id: 201, sku: 'SP-POS-01', quantity: 3 }],
         payments: [{ method: 'CASH', amount: 150000 }],
@@ -361,6 +363,7 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
       });
 
       const order = await service.posCheckout({
+        client_request_id: 'REQ-BOOKING-3',
         customer_name: 'Khách hàng Test 01',
         items: [{ product_id: 201, sku: 'SP-POS-01', quantity: 5 }],
         payments: [{ method: 'CASH', amount: 250000 }],
@@ -389,6 +392,7 @@ describe('TEST-COV11: Hành vi giữ chỗ (bookItems) và kiểm khả dụng P
 
       await expect(
         service.posCheckout({
+          client_request_id: 'REQ-BOOKING-4',
           customer_name: 'Khách hàng Test 01',
           items: [{ product_id: 201, sku: 'SP-POS-01', quantity: 1 }],
           payments: [{ method: 'CASH', amount: 50000 }],

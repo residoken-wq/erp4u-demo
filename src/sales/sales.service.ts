@@ -35,7 +35,6 @@ import { User } from '../users/entities/user.entity';
 import { v4 as uuidv4 } from 'uuid';
 import { SalesOrderVersion } from './sales-order-version.entity';
 import { SystemService } from '../system/system.service';
-import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SalesTarget } from './sales-target.entity';
 import { Customer } from '../customers/customer.entity';
@@ -62,7 +61,6 @@ import { SalesReturnService } from './sales-return.service';
 import { PosShift } from './pos-shifts/pos-shift.entity';
 import { assertCatalogActiveForNewDocument } from '../common/utils/catalog-delete.util';
 
-export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
 export const POS_SHIFT_REQUIRED_KEY = 'POS_SHIFT_REQUIRED';
 export const POS_SHIFT_REQUIRE_SAME_DAY_KEY = 'POS_SHIFT_REQUIRE_SAME_DAY';
 export const POS_CLIENT_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
@@ -282,6 +280,9 @@ export class SalesService {
         // --- AUTO GENERATE CODE IF NEEDED ---
         let orderCode = data.order_code;
         const isWebOrder = data.order_source === 'WEBSITE';
+        const usesCatalogPrice = isWebOrder || data.order_source === 'B2B_PORTAL' || data.order_source === 'B2B_PORTAL_PROMO';
+        // Custom portal quotes already carry a server-calculated configuration price.
+        const orderSource = usesCatalogPrice || data.order_source === 'B2B_PORTAL_CUSTOM' ? data.order_source : 'ERP';
 
         if (!orderCode || orderCode.startsWith('AUTO-')) {
             // Use SO_WEB for website orders, QUOTE for quotations, SO for regular
@@ -324,19 +325,26 @@ export class SalesService {
             assigned_to: data.assigned_to_id ? { id: data.assigned_to_id } as any : null,
             paid_amount: 0,
             payment_status: PaymentStatus.UNPAID,
-            order_source: data.order_source === 'WEBSITE' ? 'WEBSITE' : 'ERP'
+            order_source: orderSource,
         });
 
         const validItems = (data.items || []).filter((i: any) => i.sku);
 
         const orderItems = await Promise.all(validItems.map(async (itemData: any) => {
             const qty = Number(itemData.quantity);
-            const rawPrice = itemData.unit_price !== undefined ? itemData.unit_price : itemData.price;
-            const price = rawPrice === undefined || rawPrice === null ? 0 : Number(rawPrice);
-            const sub = qty * price;
-
             const product = await this.productsService.findOneBySku(itemData.sku);
             assertCatalogActiveForNewDocument(product as any, `Sản phẩm ${itemData.sku}`);
+            if (usesCatalogPrice && !product) {
+                throw new BadRequestException(`Không tìm thấy sản phẩm ${itemData.sku}`);
+            }
+
+            const requestedPrice = itemData.unit_price !== undefined ? itemData.unit_price : itemData.price;
+            // Đơn WEBSITE tính đúng giá storefront hiển thị: giá KM web → giá web → giá gốc.
+            const catalogPrice = isWebOrder
+                ? (Number(product?.website_sale_price) || Number(product?.website_price) || Number(product?.base_price) || 0)
+                : product?.base_price;
+            const price = Number((usesCatalogPrice ? catalogPrice : requestedPrice) ?? 0);
+            const sub = qty * price;
 
             return itemManager.create(SalesOrderItem, {
                 sku: itemData.sku,
@@ -524,26 +532,24 @@ export class SalesService {
     async posCheckout(dto: PosCheckoutDto, actor?: any, clientRequestIdHeader?: string) {
         const rawRequestId = clientRequestIdHeader || dto.client_request_id;
         const clientRequestId = rawRequestId ? String(rawRequestId).trim() : '';
+        if (!clientRequestId) {
+            throw new BadRequestException('Thiếu mã yêu cầu chống lặp khi thanh toán POS (client_request_id)');
+        }
+        if (!POS_CLIENT_REQUEST_ID_REGEX.test(clientRequestId)) {
+            throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
+        }
+
         const tenantKey = this.resolvePosTenantKey();
         const userKey = this.resolvePosUserKey(actor);
-        const posCacheKey = clientRequestId && tenantKey
-            ? `${tenantKey}:${userKey}:${clientRequestId}`
-            : null;
+        const posCacheKey = tenantKey ? `${tenantKey}:${userKey}:${clientRequestId}` : null;
 
-        // 1. Validate client_request_id and check in-memory cache
-        if (clientRequestId) {
-            if (!POS_CLIENT_REQUEST_ID_REGEX.test(clientRequestId)) {
-                throw new BadRequestException('client_request_id không hợp lệ (tối đa 64 ký tự, chỉ gồm [A-Za-z0-9_-])');
-            }
-
-            if (posCacheKey) {
-                const cached = this.posIdempotencyCache.get(posCacheKey);
-                if (cached) {
-                    if (Date.now() < cached.expiresAt) {
-                        return cached.order;
-                    }
-                    this.posIdempotencyCache.delete(posCacheKey);
+        if (posCacheKey) {
+            const cached = this.posIdempotencyCache.get(posCacheKey);
+            if (cached) {
+                if (Date.now() < cached.expiresAt) {
+                    return cached.order;
                 }
+                this.posIdempotencyCache.delete(posCacheKey);
             }
         }
 
@@ -656,30 +662,26 @@ export class SalesService {
         // 7. Execute transaction
         const executeInTransaction = async (manager: EntityManager) => {
             // Idempotency within transaction: acquire advisory lock on postgres and verify existing order
-            if (clientRequestId) {
-                const dbType = this.dataSource?.options?.type || manager.connection?.options?.type;
-                if (dbType === 'postgres') {
-                    await manager.query(
-                        "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
-                        [POS_CHECKOUT_LOCK_NAMESPACE, clientRequestId],
-                    );
-                }
+            const dbType = this.dataSource?.options?.type || manager.connection?.options?.type;
+            if (dbType === 'postgres') {
+                await manager.query(
+                    "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+                    [POS_CHECKOUT_LOCK_NAMESPACE, clientRequestId],
+                );
+            }
 
-                const escapedClientRequestId = escapeSqlLikePattern(clientRequestId);
-                const existingOrder = await manager.getRepository(SalesOrder).findOne({
-                    where: [
-                        {
-                            payment_note: Raw(
-                                (column) => `${column} LIKE :clientRequestPattern ESCAPE '\\'`,
-                                { clientRequestPattern: `%[client_request_id:${escapedClientRequestId}]%` },
-                            ),
-                        },
-                    ],
-                    relations: ['items', 'items.product']
-                });
-                if (existingOrder) {
-                    return { order: existingOrder, isExisting: true };
-                }
+            const escapedClientRequestId = escapeSqlLikePattern(clientRequestId);
+            const existingOrder = await manager.getRepository(SalesOrder).findOne({
+                where: [{
+                    payment_note: Raw(
+                        (column) => `${column} LIKE :clientRequestPattern ESCAPE '\\'`,
+                        { clientRequestPattern: `%[client_request_id:${escapedClientRequestId}]%` },
+                    ),
+                }],
+                relations: ['items', 'items.product']
+            });
+            if (existingOrder) {
+                return { order: existingOrder, isExisting: true };
             }
 
             // Lock POS shift row (pessimistic_write) BEFORE Warehouse -> Product -> InventoryStock locks
@@ -818,8 +820,8 @@ export class SalesService {
                 total_amount: finalTotal,
                 paid_amount: finalTotal,
                 note: dto.notes || 'Đơn bán lẻ POS',
-                payment_note: clientRequestId ? `[client_request_id:${clientRequestId}] ${dto.notes || ''}` : (dto.notes || ''),
-                contract_variables: clientRequestId ? { client_request_id: clientRequestId } : null,
+                payment_note: `[client_request_id:${clientRequestId}] ${dto.notes || ''}`,
+                contract_variables: { client_request_id: clientRequestId },
                 require_invoice: false,
                 pos_shift_id: posShiftId,
                 ...(Number.isSafeInteger(cashierId) && cashierId > 0 ? { assigned_to_id: cashierId } : {}),
@@ -1145,10 +1147,6 @@ export class SalesService {
         }).where('id = :id', { id, quantity }).execute();
     }
 
-    async isCancelReversalGuardEnabled(): Promise<boolean> {
-        return isSystemFlagEnabled(this.systemService, SALES_CANCEL_REQUIRE_REVERSAL_KEY, true);
-    }
-
     async getSalesReversalBalance(orderId: number, manager?: EntityManager) {
         if (!this.salesReturnService || typeof this.salesReturnService.getSalesReversalBalance !== 'function') {
             throw new BadRequestException('SalesReturnService chưa sẵn sàng để kiểm tra số dư đảo');
@@ -1190,16 +1188,10 @@ export class SalesService {
             if (order.status === SalesOrderStatus.COMPLETED || order.status === SalesOrderStatus.DELIVERED) {
                 throw new BadRequestException('Không thể hủy đơn hàng đã hoàn thành hoặc đã giao hàng');
             }
-            if (await this.isCancelReversalGuardEnabled()) {
-                const balance = await this.getSalesReversalBalance(order.id, manager);
-                if (!balance.can_cancel_after_reversal) {
-                    throw new BadRequestException(
-                        `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
-                    );
-                }
-            } else if (await this.findExportedDeliveryForOrder(order.id, manager)) {
+            const balance = await this.getSalesReversalBalance(order.id, manager);
+            if (!balance.can_cancel_after_reversal) {
                 throw new BadRequestException(
-                    'Đơn đã xuất kho một phần, cần lập phiếu trả hàng/hoàn kho trước khi huỷ',
+                    `Không thể hủy đơn ${order.order_code} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
                 );
             }
             const invoices = this.normalizeVatInvoices(order.vat_invoice_data);
@@ -1221,13 +1213,13 @@ export class SalesService {
         return this.summarizePaymentsWithReturns(orderCode, payments, returns);
     }
 
-    private async loadPaymentsByOrderCode(codes: string[]) {
+    private async loadPaymentsByOrderCode(codes: string[], dateRange?: { start: string; end: string }) {
         const orderCodes = [...new Set(codes)];
         const paymentsByCode = new Map<string, Transaction[]>();
         for (let offset = 0; offset < orderCodes.length; offset += 1000) {
             const codes = orderCodes.slice(offset, offset + 1000);
             const batch = new Set(codes);
-            for (const payment of await findOrderPayments(this.transRepo, codes)) {
+            for (const payment of await findOrderPayments(this.transRepo, codes, false, dateRange)) {
                 for (const code of receiptCodes(payment)) {
                     if (!batch.has(code)) continue;
                     const payments = paymentsByCode.get(code) ?? [];
@@ -2354,47 +2346,71 @@ export class SalesService {
 
     // --- DELETE ORDER (Only SO_PENDING status allowed) ---
     async deleteOrder(id: number, cascade: boolean = false) {
-        const order = await this.orderRepo.findOne({
-            where: { id },
-            relations: ['items', 'items.product']
+        const transactionHost = this.dataSource ?? this.orderRepo.manager;
+        return transactionHost.transaction(async manager => {
+            const orders = manager.getRepository(SalesOrder);
+            const order = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+            if (!order) throw new NotFoundException('Order not found');
+
+            if (order.status !== SalesOrderStatus.SO_PENDING) {
+                throw new BadRequestException('Chỉ có thể xóa đơn hàng ở trạng thái "Mới"');
+            }
+
+            const vouchers = manager.getRepository<Transaction>('Transaction');
+            const effectiveVoucher = { status: 'COMPLETED' as const, type: In(['INCOME', 'EXPENSE']) };
+            const payment = await vouchers.findOne({
+                where: [
+                    { ...effectiveVoucher, reference_code: order.order_code },
+                    { ...effectiveVoucher, allocations: matchOrderAllocation([order.order_code]) },
+                ],
+            });
+            if (payment) {
+                throw new BadRequestException('Không thể xóa đơn hàng đã có phiếu thu hoặc phiếu chi có hiệu lực');
+            }
+
+            const items = manager.getRepository(SalesOrderItem);
+            order.items = await items.find({ where: { order_id: id }, relations: ['product'] });
+            await this.releaseOrderBookings(order, manager);
+            await items.delete({ order: { id } });
+
+            const checklists = manager.getRepository(SalesChecklist);
+            const checklist = await checklists.findOne({ where: { order_id: id } });
+            if (checklist) {
+                await manager.getRepository(SalesChecklistItem).delete({ checklist: { id: checklist.id } });
+                await checklists.delete(checklist.id);
+            }
+
+            await manager.getRepository(SalesComment).delete({ order: { id } });
+
+            if (cascade) {
+                const cleanup: Array<[string, number | string]> = [
+                    ['UPDATE social_orders SET sales_order_id = NULL WHERE sales_order_id = $1', id],
+                    ['DELETE FROM projects WHERE sales_order_id = $1', id],
+                    ["DELETE FROM tasks WHERE reference_code = $1 AND reference_type = 'SALES'", order.order_code],
+                    ['DELETE FROM sales_deliveries WHERE order_id = $1', id],
+                ];
+                for (const [sql, value] of cleanup) {
+                    try {
+                        // A savepoint keeps optional cleanup failures from aborting the outer transaction.
+                        await manager.transaction(nested => nested.query(sql, [value]));
+                    } catch {
+                        // The final delete still enforces foreign keys.
+                    }
+                }
+            }
+
+            let result;
+            try {
+                result = await orders.delete(id);
+            } catch {
+                throw new BadRequestException('Không thể xóa Đơn hàng. Vui lòng kiểm tra các dữ liệu liên kết (Dự án, Giao hàng, Lịch sử MXH...)');
+            }
+            await this.systemService.logAction(
+                'SALES', 'DELETE_ORDER', `Deleted Order ${order.order_code}`, null, null, order.order_code,
+                undefined, undefined, undefined, manager,
+            );
+            return result;
         });
-        if (!order) throw new NotFoundException('Order not found');
-
-        // Chỉ cho phép xóa SO ở trạng thái "Mới" (SO_PENDING)
-        if (order.status !== SalesOrderStatus.SO_PENDING) {
-            throw new BadRequestException('Chỉ có thể xóa đơn hàng ở trạng thái "Mới"');
-        }
-
-        // Release any booked inventory before deleting items
-        await this.releaseOrderBookings(order);
-
-        // Xóa các items liên quan
-        await this.itemRepo.delete({ order: { id } });
-
-        // Xóa checklist nếu có
-        const checklist = await this.checklistRepo.findOne({ where: { order_id: id } });
-        if (checklist) {
-            await this.checklistItemRepo.delete({ checklist: { id: checklist.id } });
-            await this.checklistRepo.delete(checklist.id);
-        }
-
-        // Xóa comments nếu có
-        await this.commentRepo.delete({ order: { id } });
-
-        if (cascade) {
-            try { await this.orderRepo.manager.query(`UPDATE social_orders SET sales_order_id = NULL WHERE sales_order_id = $1`, [id]); } catch (e) {}
-            try { await this.orderRepo.manager.query(`DELETE FROM projects WHERE sales_order_id = $1`, [id]); } catch (e) {}
-            try { await this.orderRepo.manager.query(`DELETE FROM tasks WHERE reference_code = $1 AND reference_type = 'SALES'`, [order.order_code]); } catch (e) {}
-            try { await this.orderRepo.manager.query(`DELETE FROM sales_deliveries WHERE order_id = $1`, [id]); } catch (e) {}
-        }
-
-        // Xóa đơn hàng
-        await this.systemService.logAction('SALES', 'DELETE_ORDER', `Deleted Order ${order.order_code}`, null, null, order.order_code);
-        try {
-            return await this.orderRepo.delete(id);
-        } catch (error: any) {
-            throw new BadRequestException('Không thể xóa Đơn hàng. Vui lòng kiểm tra các dữ liệu liên kết (Dự án, Giao hàng, Lịch sử MXH...)');
-        }
     }
     async getQuoteByUuid(uuid: string) {
         let order: SalesOrder | null = null;
@@ -3712,36 +3728,19 @@ export class SalesService {
     private async sumOrderPaidRevenueInRange(start: Date, end: Date, assignedToId?: number): Promise<number> {
         const startStr = toBusinessDate(start);
         const endStr = toBusinessDate(end);
-
-        if (assignedToId) {
-            const assignedOrders = await this.orderRepo.find({
-                where: { assigned_to_id: assignedToId },
-                select: ['order_code', 'status'],
-            });
-            const orderCodes = assignedOrders
-                .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED)
-                .map(o => o.order_code);
-            if (orderCodes.length === 0) return 0;
-            const receipts = await findOrderPayments(this.transRepo, orderCodes);
-            const inRange = receipts.filter(t => {
-                const d = String(t.date || '').slice(0, 10);
-                return d >= startStr && d <= endStr;
-            });
-            let totalCents = 0;
-            for (const code of orderCodes) {
-                totalCents += Math.round(summarizeOrderPayments(inRange, code).paid_amount * 100);
-            }
-            return totalCents / 100;
+        const orders = await this.orderRepo.find({
+            where: assignedToId ? { assigned_to_id: assignedToId } : {},
+            select: ['order_code', 'status'],
+        });
+        const orderCodes = orders
+            .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED)
+            .map(o => o.order_code);
+        const paymentsByCode = await this.loadPaymentsByOrderCode(orderCodes, { start: startStr, end: endStr });
+        let totalCents = 0;
+        for (const code of orderCodes) {
+            totalCents += Math.round(summarizeOrderPayments(paymentsByCode.get(code) ?? [], code).paid_amount * 100);
         }
-
-        const raw = await this.transRepo.createQueryBuilder('t')
-            .select('COALESCE(SUM(t.amount), 0)', 'total')
-            .where('t.type = :txType', { txType: 'INCOME' })
-            .andWhere('t.status = :status', { status: 'COMPLETED' })
-            .andWhere('t.reference_type IN (:...types)', { types: ['SALES', 'CUSTOMER_CREDIT_OFFSET', 'CUSTOMER_CREDIT_OFFSET_REVERSAL'] })
-            .andWhere('t.date BETWEEN :start AND :end', { start: startStr, end: endStr })
-            .getRawOne();
-        return Number(raw?.total || 0);
+        return totalCents / 100;
     }
 
     private async calculateFunnelData(start: Date, end: Date, assignedToId?: number) {

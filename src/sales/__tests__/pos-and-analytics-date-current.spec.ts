@@ -3,7 +3,7 @@ jest.mock('sanitize-html', () => jest.fn((s: string) => s));
 import { SalesService } from '../sales.service';
 import { Customer } from '../../customers/customer.entity';
 import { InventoryStock } from '../../inventory/inventory-stock.entity';
-import { SalesOrder } from '../sales-order.entity';
+import { SalesOrder, SalesOrderStatus } from '../sales-order.entity';
 import { SalesOrderItem } from '../sales-order-item.entity';
 import { Transaction } from '../../finance/transaction.entity';
 import { dateBoundsVN, todayVN } from '../../common/business-date';
@@ -166,6 +166,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
 
         await service.posCheckout(
           {
+            client_request_id: 'REQ-DATE-1',
             customer_id: 10,
             items: [{ product_id: 1, quantity: 1, unit_price: 50000 }],
             payments: [{ method: 'CASH', amount: 50000 }],
@@ -190,6 +191,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
 
       await service.posCheckout(
         {
+          client_request_id: 'REQ-DATE-2',
           customer_id: 10,
           items: [{ product_id: 1, quantity: 1, unit_price: 50000 }],
           payments: [{ method: 'CASH', amount: 50000 }],
@@ -249,6 +251,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
     };
     const transRepo: any = {
       createQueryBuilder: jest.fn((alias: string) => makeQb(alias)),
+      find: jest.fn().mockResolvedValue([]),
     };
     const userRepo: any = {
       find: jest.fn().mockResolvedValue([]),
@@ -283,7 +286,7 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       {} as any,
     );
 
-    return { service, capturedBetween };
+    return { service, capturedBetween, orderRepo, transRepo };
   }
 
   describe('getAnalyticsDashboard date range boundaries', () => {
@@ -301,7 +304,8 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
       'truyền startDate/endDate thuần (2026-12-01..2026-12-31) dựng biên giờ VN và lọc đúng t.date trên TZ=%s',
       async (tz) => {
         process.env.TZ = tz;
-        const { service, capturedBetween } = createAnalyticsHarness();
+        const { service, capturedBetween, orderRepo, transRepo } = createAnalyticsHarness();
+        orderRepo.find.mockResolvedValue([{ order_code: 'SO-DEMO-01', status: SalesOrderStatus.SO_PENDING }]);
         const bounds = dateBoundsVN('2026-12-01', '2026-12-31');
 
         await service.getAnalyticsDashboard({
@@ -316,14 +320,11 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
         expect(actualRevenueFilter!.params.start.toISOString()).toBe(bounds.start.toISOString());
         expect(actualRevenueFilter!.params.end.toISOString()).toBe(bounds.end.toISOString());
 
-        const paidRevenueFilter = capturedBetween.find(
-          (c) => c.alias === 't' && c.clause === 't.date BETWEEN :start AND :end' && typeof c.params?.start === 'string',
-        );
-        expect(paidRevenueFilter).toBeDefined();
-        expect(paidRevenueFilter!.params).toEqual({
-          start: '2026-12-01',
-          end: '2026-12-31',
-        });
+        const [paymentQuery] = transRepo.find.mock.calls[0];
+        expect(paymentQuery.where).toHaveLength(4);
+        for (const condition of paymentQuery.where) {
+          expect(condition.date.value).toEqual(['2026-12-01', '2026-12-31']);
+        }
       },
     );
 
@@ -356,5 +357,25 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
         expect(orderFilter!.params.end.toISOString()).toBe(expectedEndIso);
       },
     );
+  });
+
+  it('subtracts completed refunds and respects allocations in both paid-revenue scopes', async () => {
+    const { service, orderRepo, transRepo } = createAnalyticsHarness();
+    orderRepo.find.mockResolvedValue([
+      { order_code: 'SO-DEMO-01', status: SalesOrderStatus.SO_PENDING },
+      { order_code: 'SO-DEMO-02', status: SalesOrderStatus.SO_PENDING },
+    ]);
+    transRepo.find.mockResolvedValue([
+      {
+        type: 'INCOME', status: 'COMPLETED', amount: 170,
+        allocations: [{ refCode: 'SO-DEMO-01', amount: 100 }, { refCode: 'SO-DEMO-02', amount: 70 }],
+      },
+      { type: 'EXPENSE', reference_type: 'SALES_REFUND', status: 'COMPLETED', reference_code: 'SO-DEMO-01', amount: 30 },
+    ]);
+    const { start, end } = dateBoundsVN('2026-12-01', '2026-12-31');
+
+    await expect(service['sumOrderPaidRevenueInRange'](start, end)).resolves.toBe(140);
+    await expect(service['sumOrderPaidRevenueInRange'](start, end, 11)).resolves.toBe(140);
+    expect(orderRepo.find).toHaveBeenLastCalledWith(expect.objectContaining({ where: { assigned_to_id: 11 } }));
   });
 });
