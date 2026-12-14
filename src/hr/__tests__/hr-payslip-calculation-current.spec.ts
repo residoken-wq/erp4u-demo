@@ -1,5 +1,6 @@
 import { HrService } from '../hr.service';
 import { AttendanceCalcType } from '../entities/work-shift.entity';
+import { Employee } from '../entities/employee.entity';
 
 describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV12)', () => {
   let service: HrService;
@@ -18,6 +19,12 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
   beforeEach(() => {
     mockEmployeeRepo = makeRepo();
     mockPayslipRepo = makeRepo();
+    const manager = {
+      query: jest.fn(),
+      getRepository: entity => entity === Employee ? mockEmployeeRepo : mockPayslipRepo,
+      transaction: async callback => callback(manager),
+    };
+    mockPayslipRepo.manager = manager;
 
     service = new HrService(
       mockEmployeeRepo,
@@ -42,36 +49,28 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
     );
   });
 
-  it('mặc định standard_work_days về 26 khi gửi 0 và chấp nhận actual_work_days âm ở ca ngày', async () => {
-    // Ví dụ GAP-CHECK11: lương 2.600.000, chuẩn 0, thực 1 -> 100.000; chuẩn 26, thực -1 -> -100.000
-    mockEmployeeRepo.findOne.mockResolvedValue({
-      id: 1,
-      work_shift: { calc_type: AttendanceCalcType.DAILY },
-    });
+  it.each([
+    [{ standard_work_days: 0 }, 'Cấu hình công chuẩn phải lớn hơn 0.'],
+    [{ standard_work_days: -1 }, 'Cấu hình công chuẩn phải lớn hơn 0.'],
+    [{ actual_work_days: -1 }, 'Công thực tế và lương cơ bản phải là số không âm.'],
+    [{ base_salary: -1 }, 'Công thực tế và lương cơ bản phải là số không âm.'],
+  ])('rejects invalid payroll inputs %o on creation and recalculation', async (changes, message) => {
+    const draft = {
+      employee_id: 1, month: 12, year: 2026, base_salary: 2600000,
+      standard_work_days: 26, actual_work_days: 1,
+    };
+    await expect(service.createPayslip({ ...draft, ...changes })).rejects.toThrow(message);
 
-    const zeroStandard = await service.createPayslip({
-      employee_id: 1,
-      month: 12,
-      year: 2026,
-      base_salary: 2600000,
-      standard_work_days: 0,
-      actual_work_days: 1,
-      include_insurance: false,
-    });
-    expect(zeroStandard.actual_salary).toBe(100000);
-    expect(zeroStandard.gross_income).toBe(100000);
+    mockPayslipRepo.findOne.mockResolvedValueOnce({ id: 1, ...draft });
+    await expect(service.updatePayslip(1, changes)).rejects.toThrow(message);
+    expect(mockPayslipRepo.save).not.toHaveBeenCalled();
+  });
 
-    const negativeActual = await service.createPayslip({
-      employee_id: 1,
-      month: 12,
-      year: 2026,
-      base_salary: 2600000,
-      standard_work_days: 26,
-      actual_work_days: -1,
-      include_insurance: false,
+  it('uses 26 standard days when the field is omitted for a daily shift', async () => {
+    const payslip = await service.createPayslip({
+      employee_id: 1, month: 12, year: 2026, base_salary: 2600000, actual_work_days: 1,
     });
-    expect(negativeActual.actual_salary).toBe(-100000);
-    expect(negativeActual.gross_income).toBe(-100000);
+    expect(payslip.actual_salary).toBe(100000);
   });
 
   it('ca ngày làm tròn lương thực tế về 1.000 nhưng tính bảo hiểm trên base_salary gốc', async () => {
@@ -122,24 +121,6 @@ describe('HrService Payslip Daily/Hourly & Insurance Current Behavior (TEST-COV1
     expect(payslip.gross_income).toBe(151000);
     expect(payslip.bhxh_employee).toBe(8080);
     expect(payslip.bhxh_company).toBe(Math.round(101000 * 0.175));
-  });
-
-  it.skip('BUG: từ chối standard_work_days <= 0 hoặc actual_work_days < 0 khi tạo phiếu lương', async () => {
-    mockEmployeeRepo.findOne.mockResolvedValueOnce({
-      id: 1,
-      work_shift: { calc_type: AttendanceCalcType.DAILY },
-    });
-
-    await expect(
-      service.createPayslip({
-        employee_id: 1,
-        month: 12,
-        year: 2026,
-        base_salary: 2600000,
-        standard_work_days: 0,
-        actual_work_days: -1,
-      }),
-    ).rejects.toThrow();
   });
 
   it.skip('BUG: thống nhất cơ sở bảo hiểm ca giờ trên lương thô (8.040 với 100.500đ) hoặc đồng bộ quy tắc làm tròn với ca ngày', async () => {

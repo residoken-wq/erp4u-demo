@@ -1,7 +1,10 @@
-import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn, Index } from 'typeorm';
 import { Employee } from './employee.entity';
 
+export const PAYSLIP_PERIOD_UNIQUE_INDEX = 'UQ_payslips_employee_year_month';
+
 @Entity('payslips')
+@Index(PAYSLIP_PERIOD_UNIQUE_INDEX, ['employee_id', 'year', 'month'], { unique: true })
 export class Payslip {
     @PrimaryGeneratedColumn()
     id: number;
@@ -97,7 +100,7 @@ export class Payslip {
     is_paid: boolean;
 
     @Column({ type: 'timestamp', nullable: true })
-    paid_date: Date;
+    paid_date: Date | null;
 
     @CreateDateColumn()
     created_at: Date;

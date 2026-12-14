@@ -1,5 +1,5 @@
 import { Controller, Get, Header, Post, Put, Delete, Body, Param, Query, UseGuards, UseInterceptors, Request, ParseIntPipe } from '@nestjs/common';
-import { HrSensitiveInterceptor, SkipHrSensitive } from './hr-sensitive.interceptor';
+import { EmployeeDirectory, HrSensitiveInterceptor, SkipHrSensitive } from './hr-sensitive.interceptor';
 import { assertPermission, hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { HrService } from './hr.service';
@@ -50,6 +50,7 @@ export class HrController {
     // ==================== EMPLOYEE ====================
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
+    @EmployeeDirectory()
     @Get('employees')
     findAllEmployees() {
         return this.hrService.findAllEmployees();
@@ -57,6 +58,7 @@ export class HrController {
 
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
+    @EmployeeDirectory()
     @Get('employees/by-user/:userId')
     findEmployeeByUserId(@Param('userId') userId: string) {
         return this.hrService.findEmployeeByUserId(+userId);
@@ -64,6 +66,7 @@ export class HrController {
 
     @RequirePermission('HR', 'can_view')
     @Perm('HR', 'view')
+    @EmployeeDirectory()
     @Get('employees/:id')
     findOneEmployee(@Param('id') id: string) {
         return this.hrService.findOneEmployee(+id);
