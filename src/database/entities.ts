@@ -68,6 +68,11 @@ import { OutsourcingAssignment } from '../production/entities/outsourcing-assign
 
 import { QualityInspection } from '../qc/quality-inspection.entity';
 import { QCDefectItem } from '../qc/qc-defect-item.entity';
+import { QcTemplate } from '../qc/entities/qc-template.entity';
+import { QcTemplateCriterion } from '../qc/entities/qc-template-criterion.entity';
+import { QcTemplateAssignment } from '../qc/entities/qc-template-assignment.entity';
+import { QualityInspectionLine } from '../qc/entities/quality-inspection-line.entity';
+import { QualityInspectionCheck } from '../qc/entities/quality-inspection-check.entity';
 
 import { Transaction } from '../finance/transaction.entity';
 import { TransactionCategory } from '../finance/transaction-category.entity';
@@ -187,6 +192,7 @@ export const CORE_ENTITIES = [
   CostFormulaDefinition, CostFormulaVersion,
   ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
+  QcTemplate, QcTemplateCriterion, QcTemplateAssignment, QualityInspectionLine, QualityInspectionCheck,
   Transaction, TransactionCategory, CashAccount, AccountingPeriod, AccountingPeriodReconciliation,
   Task, TaskTimeLog, Notification,
   Project, Milestone, Discussion, DiscussionComment, DiscussionRead,

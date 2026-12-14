@@ -2,6 +2,7 @@ import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateCol
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { Supplier } from '../suppliers/supplier.entity';
 import { QCDefectItem } from './qc-defect-item.entity';
+import { QcInspectionLevel, QcSamplingMethod } from './entities/qc-template.entity';
 
 export enum QCStatus {
   PENDING = 'PENDING',     // Chờ kiểm tra
@@ -94,4 +95,52 @@ export class QualityInspection {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Column({ type: 'int', nullable: true })
+  goods_receipt_id: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  template_id: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  sampling_method: QcSamplingMethod | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  inspection_level: QcInspectionLevel | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  switch_state: string | null;
+
+  @Column('numeric', { precision: 6, scale: 3, nullable: true })
+  aql_critical: number | null;
+
+  @Column('numeric', { precision: 6, scale: 3, nullable: true })
+  aql_major: number | null;
+
+  @Column('numeric', { precision: 6, scale: 3, nullable: true })
+  aql_minor: number | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  code_letter: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  sample_size: number | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  sampling_plan: Record<string, unknown> | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  suggested_result: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  suggested_reason: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  confirmed_by: number | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  confirmed_at: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  override_reason: string | null;
 }
