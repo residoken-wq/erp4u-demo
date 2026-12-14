@@ -80,6 +80,10 @@ export function toBusinessDate(input: string | Date): BusinessDate {
   return businessDateAt(wallTime - offsetMinutes * MINUTE_MS);
 }
 
+export function shiftBusinessDate(date: BusinessDate, days: number): BusinessDate {
+  return new Date(utcMidnight(date) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 export function dateRangeVN(start: BusinessDate, nextStart: BusinessDate): BusinessDateRange {
   const startMs = utcMidnight(start);
   const nextStartMs = utcMidnight(nextStart);

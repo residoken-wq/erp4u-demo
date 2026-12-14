@@ -1,12 +1,13 @@
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { dayBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
-import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, matchOrderAllocation, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, matchOrderAllocation, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { loadOrderReceivables, netPaidAfterReturns } from '../finance/order-receivable';
 import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull, FindManyOptions } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull, FindManyOptions, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -133,7 +134,7 @@ export class SalesService {
         @InjectRepository(Customer) private customerRepo: Repository<Customer>,
         private productsService: ProductsService,
         private inventoryService: InventoryService,
-        private customersService: CustomersService,
+        @Inject(forwardRef(() => CustomersService)) private customersService: CustomersService,
         private notificationsService: NotificationsService,
         private projectsService: ProjectsService,
         @InjectRepository(Promotion) private promotionRepo: Repository<Promotion>,
@@ -1248,10 +1249,9 @@ export class SalesService {
         const gross = summarizeOrderPayments(paymentRows.filter(row => row.type !== 'EXPENSE'), orderCode);
         const refunded = Number(returns.refunded_amount || 0);
         const credited = Number(returns.credited_amount || 0);
-        const netCents = Math.round(payment.paid_amount * 100) - Math.round(refunded * 100) - Math.round(credited * 100);
         return {
             ...payment,
-            paid_amount: Math.max(0, netCents) / 100,
+            paid_amount: netPaidAfterReturns(payment.paid_amount, 0, returns),
             gross_paid_amount: gross.paid_amount,
             returned_amount: Number(returns.returned_amount || 0),
             refunded_amount: refunded,
@@ -3584,7 +3584,7 @@ export class SalesService {
 
         // === 8. ACCOUNTS RECEIVABLE AGING ===
         const accountsReceivable = canViewFinance
-            ? await this.calculateAccountsReceivableData(scopedFilter, ownerScopeEnabled)
+            ? await this.calculateAccountsReceivableData(scopedFilter)
             : undefined;
 
         // === 9. MONTHLY TREND (12 months) ===
@@ -3603,6 +3603,48 @@ export class SalesService {
         const regionData = await this.calculateRegionData(start, end, assignedToId);
 
         return { kpi, funnelData, velocityData, scorecardData, forecastData, topProducts, lostReasons, ...(canViewFinance ? { accountsReceivable } : {}), monthlyTrend, topCustomers, highValueLeads, topCategories, regionData };
+    }
+
+    async getNetSalesRevenue(start: Date, end: Date, assignedToId?: number): Promise<number> {
+        const query = this.orderRepo.createQueryBuilder('o').select([]);
+        this.addNetSalesRevenue(query, start, end, assignedToId, 'total');
+        return Number((await query.getRawOne())?.total ?? 0);
+    }
+
+    private addNetSalesRevenue<T extends ObjectLiteral>(
+        query: SelectQueryBuilder<T>,
+        start: Date,
+        end: Date,
+        assignedToId: number | undefined,
+        revenueAlias: string,
+        byItem = false,
+    ) {
+        const saleInPeriod = 'o.order_date BETWEEN :netSalesStart AND :netSalesEnd';
+        const saleAmount = byItem ? 'i.subtotal' : 'o.total_amount';
+        const returnKey = byItem ? 'ri.sales_order_item_id' : 'sr.sales_order_id';
+        // Item rankings use pre-tax subtotals. Order totals use the received value including tax.
+        const returnAmount = byItem ? 'ri.pre_tax_amount' : 'sr.total_received_amount';
+
+        query.leftJoin(subquery => {
+            const returns = subquery.select(returnKey, 'source_id')
+                .addSelect(`SUM(${returnAmount})`, 'amount')
+                .from('SalesReturn', 'sr')
+                .where('sr.status IN (:...revenueReturnStatuses)')
+                .andWhere('COALESCE(sr.received_at, sr.completed_at) BETWEEN :netSalesStart AND :netSalesEnd')
+                .groupBy(returnKey);
+            if (byItem) returns.innerJoin('SalesReturnItem', 'ri', 'ri.sales_return_id = sr.id');
+            return returns;
+        }, 'returned', `returned.source_id = ${byItem ? 'i.id' : 'o.id'}`)
+            .addSelect(`COALESCE(SUM(CASE WHEN ${saleInPeriod} THEN ${saleAmount} ELSE 0 END), 0) - COALESCE(SUM(returned.amount), 0)`, revenueAlias)
+            .where('o.status NOT IN (:...revenueExcludedStatuses)', {
+                revenueExcludedStatuses: [SalesOrderStatus.QUOTATION, SalesOrderStatus.CANCELLED],
+                revenueReturnStatuses: ['RECEIVED', 'COMPLETED'],
+                netSalesStart: start,
+                netSalesEnd: end,
+            })
+            .andWhere(`(${saleInPeriod} OR returned.source_id IS NOT NULL)`);
+        if (assignedToId !== undefined) query.andWhere('o.assigned_to_id = :revenueOwnerId', { revenueOwnerId: assignedToId });
+        return saleInPeriod;
     }
 
     private async calculateKPIs(
@@ -3643,13 +3685,7 @@ export class SalesService {
         if (assignedToId) expectedResult.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
         const expectedRevenue = Number((await expectedResult.getRawOne())?.total || 0);
 
-        // Actual Revenue (All confirmed SOs - not requiring transactions to exist)
-        const actualQuery = this.orderRepo.createQueryBuilder('o')
-            .select('COALESCE(SUM(o.total_amount), 0)', 'total')
-            .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-            .andWhere('o.order_date BETWEEN :start AND :end', { start, end });
-        if (assignedToId) actualQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-        const actualRevenue = Number((await actualQuery.getRawOne())?.total || 0);
+        const actualRevenue = await this.getNetSalesRevenue(start, end, assignedToId);
 
         // Paid Revenue (Sum of all completed SO receipts + credit offsets/reversals)
         const paidRevenue = await this.sumOrderPaidRevenueInRange(start, end, assignedToId);
@@ -3669,12 +3705,7 @@ export class SalesService {
         if (assignedToId) prevPipelineQuery.andWhere('c.assigned_to_id = :uid', { uid: assignedToId });
         const prevPipelineValue = Number((await prevPipelineQuery.getRawOne())?.total || 0);
 
-        const prevActualQuery = this.orderRepo.createQueryBuilder('o')
-            .select('COALESCE(SUM(o.total_amount), 0)', 'total')
-            .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-            .andWhere('o.order_date BETWEEN :start AND :end', { start: prevStart, end: prevEnd });
-        if (assignedToId) prevActualQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-        const prevActual = Number((await prevActualQuery.getRawOne())?.total || 0);
+        const prevActual = await this.getNetSalesRevenue(prevStart, prevEnd, assignedToId);
 
         const prevExpectedQuery = this.orderRepo.createQueryBuilder('o')
             .select('COALESCE(SUM(o.total_amount), 0)', 'total')
@@ -3858,15 +3889,10 @@ export class SalesService {
         const targetMap = new Map(targets.map(t => [t.user_id, t]));
 
         // Aggregate actual revenue by user
-        const revResultQuery = this.orderRepo.createQueryBuilder('o')
-            .select('o.assigned_to_id', 'uid')
-            .addSelect('COALESCE(SUM(o.total_amount), 0)', 'total')
-            .where('o.status NOT IN (:...s)', { s: ['QUOTATION', 'CANCELLED'] })
-            .andWhere('o.order_date BETWEEN :start AND :end', { start, end })
-            .andWhere('o.assigned_to_id IS NOT NULL')
-            .groupBy('o.assigned_to_id');
-        if (assignedToId) revResultQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-        const revResult = await revResultQuery.getRawMany();
+        const revResultQuery = this.orderRepo.createQueryBuilder('o').select('o.assigned_to_id', 'uid');
+        this.addNetSalesRevenue(revResultQuery, start, end, assignedToId, 'total');
+        const revResult = await revResultQuery.andWhere('o.assigned_to_id IS NOT NULL')
+            .groupBy('o.assigned_to_id').getRawMany();
         const revMap = new Map(revResult.map(r => [r.uid, Number(r.total)]));
 
         // Aggregate new leads by user
@@ -3950,35 +3976,29 @@ export class SalesService {
     private async calculateForecastData(assignedToId?: number) {
         const now = new Date();
         const months = [];
+        const currentMonth = new Date(todayVN(now).slice(0, 7) + '-01T00:00:00Z');
 
         // Past 3 months actual
         for (let i = 3; i >= 1; i--) {
-            const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
+            const month = new Date(currentMonth);
+            month.setUTCMonth(month.getUTCMonth() - i);
+            const monthKey = month.toISOString().slice(0, 7);
+            const { start: monthStart, end: monthEnd } = monthBoundsVN(monthKey);
 
-            const resultQuery = this.orderRepo.createQueryBuilder('o')
-                .select('COALESCE(SUM(o.total_amount), 0)', 'total')
-                .where('o.status NOT IN (:...s)', { s: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.order_date BETWEEN :start AND :end', { start: monthStart, end: monthEnd });
-            if (assignedToId) resultQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-            const result = await resultQuery.getRawOne();
+            const actualRevenue = await this.getNetSalesRevenue(monthStart, monthEnd, assignedToId);
 
             months.push({
-                month: `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}`,
-                label: `T${monthStart.getMonth() + 1}`,
-                actualRevenue: Number(result?.total || 0),
-                forecastRevenue: Number(result?.total || 0), // Past = actual
+                month: monthKey,
+                label: `T${month.getUTCMonth() + 1}`,
+                actualRevenue,
+                forecastRevenue: actualRevenue,
             });
         }
 
         // Current month (partial actual + forecast)
-        const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const currentResultQuery = this.orderRepo.createQueryBuilder('o')
-            .select('COALESCE(SUM(o.total_amount), 0)', 'total')
-            .where('o.status NOT IN (:...s)', { s: ['QUOTATION', 'CANCELLED'] })
-            .andWhere('o.order_date BETWEEN :start AND :end', { start: currentMonthStart, end: now });
-        if (assignedToId) currentResultQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-        const currentResult = await currentResultQuery.getRawOne();
+        const currentMonthKey = currentMonth.toISOString().slice(0, 7);
+        const { start: currentMonthStart } = monthBoundsVN(currentMonthKey);
+        const actualRevenue = await this.getNetSalesRevenue(currentMonthStart, now, assignedToId);
 
         // Forecast from open deals
         const openLeads = await this.customerRepo.find({
@@ -3991,21 +4011,22 @@ export class SalesService {
         }, 0);
 
         months.push({
-            month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
-            label: `T${now.getMonth() + 1} (hiện tại)`,
-            actualRevenue: Number(currentResult?.total || 0),
-            forecastRevenue: Number(currentResult?.total || 0) + currentForecast,
+            month: currentMonthKey,
+            label: `T${currentMonth.getUTCMonth() + 1} (hiện tại)`,
+            actualRevenue,
+            forecastRevenue: actualRevenue + currentForecast,
         });
 
         // Next 2 months forecast
         for (let i = 1; i <= 2; i++) {
-            const futureMonth = new Date(now.getFullYear(), now.getMonth() + i, 1);
+            const futureMonth = new Date(currentMonth);
+            futureMonth.setUTCMonth(futureMonth.getUTCMonth() + i);
             // Distribute forecast across future months (60% next, 40% after)
             const monthForecast = currentForecast * (i === 1 ? 0.6 : 0.4);
 
             months.push({
-                month: `${futureMonth.getFullYear()}-${String(futureMonth.getMonth() + 1).padStart(2, '0')}`,
-                label: `T${futureMonth.getMonth() + 1} (dự báo)`,
+                month: futureMonth.toISOString().slice(0, 7),
+                label: `T${futureMonth.getUTCMonth() + 1} (dự báo)`,
                 actualRevenue: 0,
                 forecastRevenue: Math.round(monthForecast),
             });
@@ -4021,14 +4042,11 @@ export class SalesService {
                 .select('i.sku', 'sku')
                 .addSelect('p.name', 'productName')
                 .addSelect('p.category', 'category')
-                .addSelect('SUM(i.quantity)', 'totalQuantity')
-                .addSelect('SUM(i.subtotal)', 'totalRevenue')
-                .addSelect('COUNT(DISTINCT i.order_id)', 'orderCount')
                 .innerJoin('i.order', 'o')
-                .leftJoin('i.product', 'p')
-                .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.order_date BETWEEN :start AND :end', { start, end });
-            if (assignedToId) query.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
+                .leftJoin('i.product', 'p');
+            const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
+            query.addSelect(`SUM(CASE WHEN ${salesInPeriod} THEN i.quantity ELSE 0 END)`, 'totalQuantity')
+                .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
             query.groupBy('i.sku')
                 .addGroupBy('p.name')
                 .addGroupBy('p.category')
@@ -4053,17 +4071,13 @@ export class SalesService {
     private async calculateTopCategoriesData(start: Date, end: Date, assignedToId?: number) {
         try {
             const query = this.itemRepo.createQueryBuilder('i')
-                .select('COALESCE(p.category, \'Chưa phân loại\')', 'category')
-                .addSelect('SUM(i.quantity)', 'totalQuantity')
-                .addSelect('SUM(i.subtotal)', 'totalRevenue')
-                .addSelect('COUNT(DISTINCT i.order_id)', 'orderCount')
+                .select("COALESCE(p.category, 'Chưa phân loại')", 'category')
                 .innerJoin('i.order', 'o')
-                .leftJoin('i.product', 'p')
-                .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.order_date BETWEEN :start AND :end', { start, end });
-            
-            if (assignedToId) query.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-            
+                .leftJoin('i.product', 'p');
+            const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
+            query.addSelect(`SUM(CASE WHEN ${salesInPeriod} THEN i.quantity ELSE 0 END)`, 'totalQuantity')
+                .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
+
             query.groupBy('p.category')
                 .orderBy('"totalRevenue"', 'DESC')
                 .limit(10);
@@ -4084,17 +4098,13 @@ export class SalesService {
     private async calculateRegionData(start: Date, end: Date, assignedToId?: number) {
         try {
             const query = this.orderRepo.createQueryBuilder('o')
-                .select('COALESCE(c.province, \'Chưa cập nhật\')', 'province')
-                .addSelect('COALESCE(c.district, \'Chưa cập nhật\')', 'district')
-                .addSelect('SUM(o.total_amount)', 'totalRevenue')
-                .addSelect('COUNT(DISTINCT c.id)', 'customerCount')
-                .addSelect('COUNT(o.id)', 'orderCount')
-                .innerJoin('o.customer', 'c')
-                .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.order_date BETWEEN :start AND :end', { start, end });
-            
-            if (assignedToId) query.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-            
+                .select("COALESCE(c.province, 'Chưa cập nhật')", 'province')
+                .addSelect("COALESCE(c.district, 'Chưa cập nhật')", 'district')
+                .innerJoin('o.customer', 'c');
+            const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue');
+            query.addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN c.id END)`, 'customerCount')
+                .addSelect(`COUNT(CASE WHEN ${salesInPeriod} THEN o.id END)`, 'orderCount');
+
             query.groupBy('c.province')
                 .addGroupBy('c.district')
                 .orderBy('"totalRevenue"', 'DESC');
@@ -4157,35 +4167,22 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: ACCOUNTS RECEIVABLE AGING =====================
-    private async calculateAccountsReceivableData(assignedToId?: number, includeReturns = false) {
+    private async calculateAccountsReceivableData(assignedToId?: number) {
         try {
             const ordersQuery = this.orderRepo.createQueryBuilder('o')
                 .leftJoinAndSelect('o.customer', 'c')
                 .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
                 .orderBy('o.order_date', 'ASC');
-            if (!includeReturns) ordersQuery.andWhere('o.payment_status != :paid', { paid: 'PAID' });
             if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             const orders = await ordersQuery.getMany();
 
-            const orderCodes = orders.map(o => o.order_code);
-            const paymentsByCode = includeReturns ? await this.loadPaymentsByOrderCode(orderCodes) : undefined;
-            const summaryMap = includeReturns || orderCodes.length === 0
-                ? undefined
-                : await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
-
-            const returnsByOrder = includeReturns
-                ? await this.salesReturnService?.getOrderReturnFinancialSummaryMap(orders.map(order => order.id))
-                : undefined;
+            const balances = await loadOrderReceivables(orders, this.transRepo,
+                this.salesReturnService?.getOrderReturnFinancialSummaryMap?.bind(this.salesReturnService));
             const now = new Date();
             const arData: any[] = [];
 
             for (const order of orders) {
-                const payment = paymentsByCode && this.summarizePaymentsWithReturns(
-                    order.order_code, paymentsByCode.get(order.order_code) ?? [], returnsByOrder?.get(order.id),
-                );
-                const paidAmount = payment?.paid_amount ?? summaryMap?.get(order.order_code)?.paid_amount ?? 0;
-                const netAmount = Math.max(0, Number(order.total_amount) - (payment?.returned_amount ?? 0));
-                const remaining = netAmount - paidAmount;
+                const { paidAmount, netAmount, remaining } = balances.get(order)!;
                 if (remaining <= 0) continue;
 
                 const orderDate = new Date(order.order_date);
@@ -4202,7 +4199,7 @@ export class SalesService {
                     daysPast,
                     agingBucket,
                     orderDate: orderDate.toISOString(),
-                    paymentStatus: includeReturns ? paymentStatus(paidAmount, netAmount) : order.payment_status,
+                    paymentStatus: paymentStatus(paidAmount, netAmount),
                 });
             }
 
@@ -4254,9 +4251,11 @@ export class SalesService {
     // ===================== NEW ANALYTICS: MONTHLY TREND 12 MONTHS =====================
     private async calculateMonthlyTrendData(assignedToId?: number) {
         try {
-            const now = new Date();
-            const startDate = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-            const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+            const currentMonth = new Date(todayVN().slice(0, 7) + '-01T00:00:00Z');
+            const firstMonth = new Date(currentMonth);
+            firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 11);
+            const startDate = monthBoundsVN(firstMonth.toISOString().slice(0, 7)).start;
+            const endDate = monthBoundsVN(currentMonth.toISOString().slice(0, 7)).end;
 
             const ordersQuery = this.orderRepo.createQueryBuilder('o')
                 .select('o.order_date', 'date')
@@ -4272,23 +4271,21 @@ export class SalesService {
                 .where('t.type = :txType', { txType: 'INCOME' })
                 .andWhere('t.reference_type IN (:...types)', { types: ['SALES', 'CUSTOMER_CREDIT_OFFSET', 'CUSTOMER_CREDIT_OFFSET_REVERSAL'] })
                 .andWhere('t.status = :status', { status: 'COMPLETED' })
-                .andWhere('t.date BETWEEN :start AND :end', { start: startDate, end: endDate })
+                .andWhere('t.date BETWEEN :start AND :end', { start: toBusinessDate(startDate), end: toBusinessDate(endDate) })
                 .getRawMany();
 
             const months = [];
             for (let i = 11; i >= 0; i--) {
-                const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
-                const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
-
+                const month = new Date(currentMonth);
+                month.setUTCMonth(month.getUTCMonth() - i);
+                const monthKey = month.toISOString().slice(0, 7);
+                const period = monthBoundsVN(monthKey);
                 const monthOrders = orders.filter(o => {
-                    const d = new Date(o.date);
-                    return d >= monthStart && d <= monthEnd;
+                    const date = toBusinessDate(o.date);
+                    return date >= period.startDate && date <= period.endDate;
                 });
-                
-                const actualRevenue = monthOrders
-                    .filter(o => !['QUOTATION', 'CANCELLED'].includes(o.status))
-                    .reduce((sum, o) => sum + Number(o.amount || 0), 0);
-                    
+                const actualRevenue = await this.getNetSalesRevenue(period.start, period.end, assignedToId);
+
                 const expectedRevenue = monthOrders
                     .filter(o => o.status === 'QUOTATION')
                     .reduce((sum, o) => sum + Number(o.amount || 0), 0);
@@ -4297,15 +4294,14 @@ export class SalesService {
                     .filter(o => !['QUOTATION', 'CANCELLED'].includes(o.status)).length;
 
                 const paidRevenue = assignedToId
-                    ? await this.sumOrderPaidRevenueInRange(monthStart, monthEnd, assignedToId)
+                    ? await this.sumOrderPaidRevenueInRange(period.start, period.end, assignedToId)
                     : trans.filter(t => {
-                    const d = new Date(t.date);
-                    return d >= monthStart && d <= monthEnd;
+                    return t.date >= period.startDate && t.date <= period.endDate;
                 }).reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
                 months.push({
-                    month: `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}`,
-                    label: `T${monthStart.getMonth() + 1}/${String(monthStart.getFullYear()).slice(2)}`,
+                    month: monthKey,
+                    label: `T${month.getUTCMonth() + 1}/${monthKey.slice(2, 4)}`,
                     actualRevenue,
                     expectedRevenue,
                     paidRevenue,
@@ -4327,15 +4323,9 @@ export class SalesService {
                 .select('o.customer_id', 'customerId')
                 .addSelect('c.name', 'customerName')
                 .addSelect(phone, 'phone')
-                .addSelect('SUM(o.total_amount)', 'totalRevenue')
-                .addSelect('COUNT(o.id)', 'orderCount')
-                .innerJoin('o.customer', 'c')
-                .where('o.status NOT IN (:...statuses)', { statuses: ['QUOTATION', 'CANCELLED'] })
-                .andWhere('o.order_date BETWEEN :start AND :end', { start, end });
-            
-            if (assignedToId) {
-                query.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
-            }
+                .innerJoin('o.customer', 'c');
+            const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue');
+            query.addSelect(`COUNT(CASE WHEN ${salesInPeriod} THEN o.id END)`, 'orderCount');
 
             if (ownerId) query.setParameter('customerOwnerId', ownerId);
             const results = await query

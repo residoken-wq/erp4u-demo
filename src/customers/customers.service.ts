@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In } from 'typeorm';
@@ -15,6 +15,8 @@ import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
 import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
+import { loadOrderReceivables } from '../finance/order-receivable';
+import { SalesReturnService } from '../sales/sales-return.service';
 import { loadCustomerOpeningOutstanding } from './customer-opening-balance.util';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import { customerPhoneHash, normalizeCustomerPhone } from './customer-phone-hash';
@@ -51,6 +53,7 @@ export class CustomersService {
         @Optional()
         private systemService?: SystemService,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
+        @Optional() @Inject(forwardRef(() => SalesReturnService)) private readonly salesReturns?: SalesReturnService,
     ) { }
 
     async create(data: any, actor?: ScopeActor | null) {
@@ -223,44 +226,30 @@ export class CustomersService {
     }
 
     private async summarizeCustomers(customers: Customer[]) {
-        // Batch load payments for all relevant orders to avoid N+1 queries
-        const orderCodes: string[] = [];
-        for (const c of customers) {
-            if (c.orders && c.orders.length > 0) {
-                for (const order of c.orders) {
-                    if (order.status !== 'CANCELLED' && order.status !== 'QUOTATION' && order.order_code) {
-                        orderCodes.push(order.order_code);
-                    }
-                }
-            }
-        }
+        const orders = customers.flatMap(customer => (customer.orders ?? [])
+            .filter(order => order.status !== 'CANCELLED' && order.status !== 'QUOTATION'));
+        const [balances, openingMap] = await Promise.all([
+            this.loadReceivables(orders),
+            loadCustomerOpeningOutstanding(this.customerRepo.manager, customers.map(customer => customer.id)),
+        ]);
 
-        const paymentsMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
-        // Công nợ đầu kỳ chuyển đổi (còn phải thu) cộng vào công nợ hiện tại
-        const openingMap = await loadCustomerOpeningOutstanding(this.customerRepo.manager, customers.map(c => c.id));
-
-        // Fast in-memory calculation
-        return customers.map((c) => {
-            let revenue = 0;
-            let paid = 0;
-
-            if (c.orders && c.orders.length > 0) {
-                for (const order of c.orders) {
-                    if (order.status !== 'CANCELLED' && order.status !== 'QUOTATION') {
-                        revenue += Number(order.total_amount || 0);
-                        paid += paymentsMap.get(order.order_code)?.paid_amount || 0;
-                    }
-                }
-            }
-
-            const openingRemaining = openingMap.get(c.id)?.remaining_amount || 0;
+        return customers.map(customer => {
+            const validOrders = (customer.orders ?? []).filter(order => balances.has(order));
+            const openingRemaining = openingMap.get(customer.id)?.remaining_amount ?? 0;
+            const currentDebt = validOrders.reduce((sum, order) =>
+                sum + (balances.get(order)?.remaining ?? 0), openingRemaining);
             return {
-                ...c,
-                total_revenue: revenue,
+                ...customer,
+                total_revenue: validOrders.reduce((sum, order) => sum + Number(order.total_amount || 0), 0),
                 opening_debt: openingRemaining,
-                current_debt: revenue - paid + openingRemaining
+                current_debt: Math.round(currentDebt * 100) / 100,
             };
         });
+    }
+
+    private loadReceivables(orders: SalesOrder[]) {
+        return loadOrderReceivables(orders, this.transRepo,
+            this.salesReturns?.getOrderReturnFinancialSummaryMap?.bind(this.salesReturns));
     }
 
     // --- ADVANCED SEARCH FOR AI (VỚI THUẬT TOÁN TÍNH ĐIỂM RELEVANCE SCORE) ---
@@ -794,26 +783,18 @@ export class CustomersService {
         const quotations: any[] = [];
         const salesOrders: any[] = [];
 
-        // Fetch payments for all orders
-        const orderIds = allOrders.map(o => o.id);
-        const orderCodes = allOrders.map(o => o.order_code).filter(Boolean);
-
-        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
-        if (orderCodes.length > 0) {
-            try {
-                paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
-            } catch (e) {
-                paymentMap = new Map();
-            }
-        }
+        const orderIds = allOrders.map(order => order.id);
+        const balances = await this.loadReceivables(allOrders
+            .filter(order => order.status !== 'CANCELLED' && order.status !== 'QUOTATION'));
 
         // Tally products purchased
         const productStatsMap = new Map<string, { product_id: number; name: string; sku: string; quantity: number; subtotal: number }>();
 
         allOrders.forEach(o => {
             const totalAmount = Number(o.total_amount || 0);
-            const paidAmount = paymentMap.get(o.order_code)?.paid_amount || 0;
-            const remainingDebt = Math.max(0, totalAmount - paidAmount);
+            const balance = balances.get(o);
+            const paidAmount = balance?.paidAmount ?? 0;
+            const remainingDebt = balance?.remaining ?? 0;
 
             const enrichedOrder = {
                 id: o.id,
@@ -898,7 +879,7 @@ export class CustomersService {
         const totalPaid = salesOrders.filter(s => s.status !== 'CANCELLED').reduce((sum, s) => sum + s.paid_amount, 0);
         const openingBalance = (await loadCustomerOpeningOutstanding(this.customerRepo.manager, [customer.id])).get(customer.id) ?? null;
         const openingRemaining = openingBalance?.remaining_amount || 0;
-        const totalDebt = Math.max(0, totalRevenue - totalPaid) + openingRemaining;
+        const totalDebt = Math.round((salesOrders.reduce((sum, order) => sum + order.remaining_debt, openingRemaining)) * 100) / 100;
 
         const winRate = (totalQuotationCount + totalOrdersCount) > 0 
             ? Math.round((totalOrdersCount / (totalQuotationCount + totalOrdersCount)) * 100) 

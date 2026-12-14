@@ -1,3 +1,4 @@
+import { netPaidAfterReturns, orderReceivable } from './order-receivable';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { createHash } from 'node:crypto';
 import { lockFinanceRow, lockFinanceRows } from './finance-locks';
@@ -5,7 +6,7 @@ import { BadRequestException, ConflictException, Injectable, Inject, NotFoundExc
 import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, In, Not, EntityManager, IsNull } from 'typeorm';
+import { Repository, Between, In, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
 import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
@@ -1299,16 +1300,18 @@ export class FinanceService {
             settledRefundAmount = Number(summary.refunded_amount || 0);
         }
 
-        const extraReturnDeduction = Math.max(directReturnRefunds, settledRefundAmount) + creditedAmount;
-        const paid_amount = Math.max(0, Number((basePaidAmount - extraReturnDeduction).toFixed(2)));
-        const netOrderTotal = Math.max(0, Number(order.total_amount || 0) - returnedAmount);
+        const paid_amount = netPaidAfterReturns(basePaidAmount, directReturnRefunds, {
+            refunded_amount: settledRefundAmount,
+            credited_amount: creditedAmount,
+        });
+        const { netAmount, remaining } = orderReceivable(order.total_amount, paid_amount, returnedAmount);
 
-        return { paid_amount, netOrderTotal, basePaidAmount };
+        return { paid_amount, netOrderTotal: netAmount, basePaidAmount, remaining };
     }
 
     async getOrderRemainingReceivable(order: SalesOrder, manager?: EntityManager): Promise<number> {
-        const { paid_amount, netOrderTotal } = await this.computeNetOrderPayment(order, order.order_code, manager);
-        return Math.max(0, Number((netOrderTotal - paid_amount).toFixed(2)));
+        const { remaining } = await this.computeNetOrderPayment(order, order.order_code, manager);
+        return remaining;
     }
 
     async createCodReconciliationDraftReceipt(
@@ -1503,7 +1506,7 @@ export class FinanceService {
     }
 
     async getFinancialReport(month?: string, year?: string, actor?: ScopeActor | null) {
-        let where: any = { is_accounting: true };
+        const where: FindOptionsWhere<Transaction> = { is_accounting: true, status: 'COMPLETED' };
 
         if (month) {
             const [y, m] = month.split('-');
@@ -1516,7 +1519,7 @@ export class FinanceService {
 
         const scope = await this.ownerScope?.predicate(actor, 'owner');
         const actorId = scope?.parameters.salesOwnerScopeActorId;
-        const rows = scope && !actorId ? [] : await this.transRepo.find({ where, order: { date: 'ASC' } });
+        const rows = scope && !actorId ? [] : await this.transRepo.find({ where, relations: ['category'], order: { date: 'ASC' } });
         const transactions = actorId ? await this.visibleTransactions(rows, actorId) : rows;
 
         const income = transactions.filter(t => t.type === 'INCOME').reduce((s, t) => s + Number(t.amount), 0);

@@ -1,3 +1,4 @@
+import { inventoryStockValue } from '../utils/inventoryStockValue';
 import usePendingActions from '../hooks/usePendingActions';
 import { createPaymentRequestId, resolveStableRequestId } from '../utils/paymentRequestId';
 import React, { useEffect, useState, useMemo } from 'react';
@@ -1011,7 +1012,7 @@ const InventoryPage: React.FC = () => {
                     ) : (
                         <Space>
                             <Tag color="gold" style={{ fontSize: 14, padding: '5px 10px' }}>
-                                Tổng giá trị: <b>{canViewCost ? `${filteredMasterData.reduce((sum, item) => sum + (Number(item.quantity_in_stock || 0) * Number(item.cost_price || item.cost_per_unit || 0)), 0).toLocaleString()} ₫` : '—'}</b>
+                                Tổng giá trị: <b>{canViewCost ? `${filteredMasterData.reduce((sum, item) => sum + inventoryStockValue(item), 0).toLocaleString()} ₫` : '—'}</b>
                             </Tag>
                             <Divider type="vertical" />
                             <Input.Search

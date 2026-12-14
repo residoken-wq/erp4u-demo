@@ -163,6 +163,33 @@ describe('CashFlowService (Receivables, Payables, Alerts)', () => {
     });
   });
 
+  it('uses the Vietnam business day for cash flow and delivery cutoffs at 23:30 UTC', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-30T23:30:00Z'));
+    try {
+      const service = createService({
+        salesOrders: [
+          { order_code: 'SO-TEST-PREV', customer_id: 1, total_amount: 100, delivery_date: '2026-11-30' },
+          { order_code: 'SO-TEST-TODAY', customer_id: 1, total_amount: 500, delivery_date: '2026-12-01' },
+          { order_code: 'SO-TEST-NEXT', customer_id: 1, total_amount: 300, delivery_date: '2026-12-08' },
+        ],
+      });
+      const { transRepo, purchaseReturns } = service as any;
+      transRepo.find = jest.fn().mockResolvedValue([]);
+
+      expect(await service.getCashFlowSummary()).toMatchObject({ forecast7Days: 800, receivablesTotal: 900 });
+      expect(transRepo.createQueryBuilder.mock.results[1].value.where).toHaveBeenCalledWith(
+        't.date = :today', { today: '2026-12-01' },
+      );
+      expect(purchaseReturns.getSupplierPurchaseBalances).toHaveBeenCalledWith({
+        start: '2026-12-01', end: '2026-12-08',
+      });
+      expect((await service.getReceivables())[0].overdue_count).toBe(1);
+      expect((await service.getCashFlowChart(1)).map(point => point.date)).toEqual(['2026-11-30', '2026-12-01']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   describe('getAlerts', () => {
     it('returns no alerts when balance >= threshold, forecast >= 0, and no overdue/urgent debts', async () => {
       const service = createService({

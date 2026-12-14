@@ -2,12 +2,14 @@ import { SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.
 import { Injectable, Inject, Optional, forwardRef } from '@nestjs/common';
 import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, LessThan, MoreThan, Not, In } from 'typeorm';
+import { Repository, Between, Not, In } from 'typeorm';
 import { Transaction } from './transaction.entity';
 import { SalesOrder, PaymentStatus, SalesOrderStatus } from '../sales/sales-order.entity';
 import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { SystemService } from '../system/system.service';
 import { CashAccountsService } from './cash-accounts.service';
+import { shiftBusinessDate, toBusinessDate, todayVN } from '../common/business-date';
+import { loadOrderReceivables } from './order-receivable';
 import { SalesReturnService } from '../sales/sales-return.service';
 import {
     buildCashFlowSqlCondition,
@@ -38,7 +40,7 @@ export interface Receivable {
     paid_amount: number;
     remaining: number;
     overdue_count: number;
-    orders: { order_code: string; amount: number; remaining: number; delivery_date: Date }[];
+    orders: { order_code: string; amount: number; remaining: number; delivery_date: Date | string; is_opening_balance?: true }[];
 }
 
 export interface Payable {
@@ -72,12 +74,6 @@ export class CashFlowService {
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
-    private buildSoReceivableRemainingSql(alias = 'so'): string {
-        const returnedSql =
-            `COALESCE((SELECT SUM(sr.total_received_amount) FROM sales_returns sr WHERE sr.sales_order_id = ${alias}.id AND sr.status IN ('RECEIVED', 'COMPLETED')), 0)`;
-        return `GREATEST(0, GREATEST(0, ${alias}.total_amount - ${returnedSql}) - COALESCE(${alias}.paid_amount, 0))`;
-    }
-
     // --- Lấy ngưỡng cảnh báo từ Settings ---
     private async getThreshold(): Promise<number> {
         try {
@@ -101,7 +97,7 @@ export class CashFlowService {
                 payablesTotal: payables.reduce((sum, row) => sum + row.remaining, 0),
             };
         }
-        const today = new Date().toISOString().split('T')[0];
+        const today = todayVN();
 
         // 1. Tổng Thu/Chi tất cả thời gian (chỉ giao dịch dòng tiền COMPLETED)
         const totalRaw = await this.transRepo.createQueryBuilder('t')
@@ -127,35 +123,21 @@ export class CashFlowService {
         const todayExpense = Number(todayRaw?.todayExpense || 0);
 
         // 3. Dự báo 7 ngày (SO sắp đến hạn - PO sắp đến hạn)
-        const next7Days = new Date();
-        next7Days.setDate(next7Days.getDate() + 7);
-        const next7Str = next7Days.toISOString().split('T')[0];
-
-        const soRemainingSql = this.buildSoReceivableRemainingSql('so');
-        const expectedIncomeRaw = await this.salesRepo.createQueryBuilder('so')
-            .select(`SUM(${soRemainingSql})`, 'expectedIncome')
-            .where('so.payment_status IN (:...statuses)', { statuses: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID] })
-            .andWhere('so.status NOT IN (:...cancelled)', { cancelled: [SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION] })
-            .andWhere('so.delivery_date BETWEEN :start AND :end', { start: today, end: next7Str })
-            .getRawOne();
-        const expectedIncome = Number(expectedIncomeRaw?.expectedIncome || 0);
-
-        const committedOrders = await this.purchaseReturns.getSupplierPurchaseBalances({ start: today, end: next7Str });
+        const next7Str = shiftBusinessDate(today, 7);
+        const [receivables, committedOrders] = await Promise.all([
+            this.getReceivables(actor),
+            this.purchaseReturns.getSupplierPurchaseBalances({ start: today, end: next7Str }),
+        ]);
+        const expectedIncome = receivables.flatMap(customer => customer.orders)
+            .filter(order => {
+                if (order.is_opening_balance || !order.delivery_date) return false;
+                const date = toBusinessDate(order.delivery_date);
+                return date >= today && date <= next7Str;
+            })
+            .reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
         const expectedExpense = committedOrders.reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
-
         const forecast7Days = expectedIncome - expectedExpense;
-
-        // 4. Tổng công nợ phải thu/trả
-        const receivablesRaw = await this.salesRepo.createQueryBuilder('so')
-            .select(`SUM(${soRemainingSql})`, 'receivablesTotal')
-            .where('so.payment_status IN (:...statuses)', { statuses: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID] })
-            .andWhere('so.status NOT IN (:...cancelled)', { cancelled: [SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION] })
-            .getRawOne();
-        // Cộng công nợ đầu kỳ chuyển đổi còn phải thu của khách
-        const openingOutstanding = await loadCustomerOpeningOutstanding(this.salesRepo?.manager);
-        const openingReceivable = Array.from(openingOutstanding.values())
-            .reduce((sum, ob) => sum + ob.remaining_amount, 0);
-        const receivablesTotal = Number(receivablesRaw?.receivablesTotal || 0) + openingReceivable;
+        const receivablesTotal = receivables.reduce((sum, row) => sum + Math.round(row.remaining * 100), 0) / 100;
 
         const payableOrders = await this.purchaseReturns.getSupplierPurchaseBalances();
         const payablesTotal = payableOrders.reduce((sum, order) => sum + Math.round(order.remaining * 100), 0) / 100;
@@ -173,12 +155,8 @@ export class CashFlowService {
     // --- CHART: Dữ liệu 30 ngày gần nhất ---
     async getCashFlowChart(days: number = 30, actor?: ScopeActor | null): Promise<CashFlowChartPoint[]> {
         if (await this.ownerScope?.predicate(actor, 'so')) return [];
-        const endDate = new Date();
-        const startDate = new Date();
-        startDate.setDate(startDate.getDate() - days);
-
-        const startStr = startDate.toISOString().split('T')[0];
-        const endStr = endDate.toISOString().split('T')[0];
+        const endStr = todayVN();
+        const startStr = shiftBusinessDate(endStr, -days);
 
         const transactions = await this.transRepo.find({
             where: { date: Between(startStr, endStr), status: 'COMPLETED' },
@@ -189,8 +167,8 @@ export class CashFlowService {
         const dataMap = new Map<string, { income: number; expense: number }>();
 
         // Initialize all dates
-        for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
-            dataMap.set(d.toISOString().split('T')[0], { income: 0, expense: 0 });
+        for (let day = 0; day <= days; day++) {
+            dataMap.set(shiftBusinessDate(startStr, day), { income: 0, expense: 0 });
         }
 
         // Aggregate cash-flow transactions only
@@ -237,21 +215,18 @@ export class CashFlowService {
         const scope = await this.ownerScope?.predicate(actor, 'so');
         const actorId = scope?.parameters.salesOwnerScopeActorId;
         if (scope && !actorId) return [];
-        const today = new Date().toISOString().split('T')[0];
+        const today = todayVN();
 
         const orders = await this.salesRepo.find({
             where: {
                 ...(actorId ? { assigned_to_id: actorId } : {}),
-                payment_status: In([PaymentStatus.UNPAID, PaymentStatus.PARTIAL_PAID]),
                 status: Not(In([SalesOrderStatus.CANCELLED, SalesOrderStatus.QUOTATION]))
             },
             relations: ['customer']
         });
 
-        const returnFinancialMap =
-            this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummaryMap === 'function'
-                ? await this.salesReturnService.getOrderReturnFinancialSummaryMap(orders.map(o => o.id))
-                : new Map();
+        const balances = await loadOrderReceivables(orders, this.transRepo,
+            this.salesReturnService?.getOrderReturnFinancialSummaryMap?.bind(this.salesReturnService));
 
         // Group by customer
         const customerMap = new Map<number, Receivable>();
@@ -259,11 +234,9 @@ export class CashFlowService {
         orders.forEach(o => {
             const custId = o.customer_id || 0;
             const custName = o.customer?.name || o.customer_name || 'Khách lẻ';
-            const retSummary = returnFinancialMap.get(o.id);
-            const returnedAmount = Number(retSummary?.returned_amount ?? (o as any).returned_amount ?? 0);
-            const netOrderAmount = Math.max(0, Number(o.total_amount || 0) - returnedAmount);
-            const remaining = Math.max(0, netOrderAmount - Number(o.paid_amount || 0));
-            const isOverdue = o.delivery_date && new Date(o.delivery_date) < new Date(today);
+            const { netAmount, paidAmount, remaining } = balances.get(o)!;
+            if (o.payment_status === PaymentStatus.PAID && remaining === 0) return;
+            const isOverdue = remaining > 0 && o.delivery_date && toBusinessDate(o.delivery_date) < today;
 
             if (!customerMap.has(custId)) {
                 customerMap.set(custId, {
@@ -278,20 +251,26 @@ export class CashFlowService {
             }
 
             const cust = customerMap.get(custId)!;
-            cust.total_amount += netOrderAmount;
-            cust.paid_amount += Number(o.paid_amount || 0);
+            cust.total_amount += netAmount;
+            cust.paid_amount += paidAmount;
             cust.remaining += remaining;
             if (isOverdue) cust.overdue_count++;
             cust.orders.push({
                 order_code: o.order_code,
-                amount: netOrderAmount,
+                amount: netAmount,
                 remaining,
                 delivery_date: o.delivery_date
             });
         });
 
         // Công nợ đầu kỳ chuyển đổi: thêm như một dòng nợ của khách (không tính quá hạn vì không có hạn thanh toán)
-        const openingOutstanding = await loadCustomerOpeningOutstanding(this.salesRepo?.manager);
+        const manager = this.salesRepo.manager;
+        const customerIds = actorId
+            ? (await manager?.getRepository('Customer').find({
+                where: { assigned_to_id: actorId }, select: ['id'],
+            }) ?? []).map(customer => Number(customer.id))
+            : undefined;
+        const openingOutstanding = await loadCustomerOpeningOutstanding(manager, customerIds);
         for (const ob of openingOutstanding.values()) {
             if (!(ob.remaining_amount > 0)) continue;
             if (!customerMap.has(ob.customer_id)) {
@@ -313,11 +292,14 @@ export class CashFlowService {
                 order_code: ob.code,
                 amount: ob.amount,
                 remaining: ob.remaining_amount,
-                delivery_date: ob.as_of_date as any
+                delivery_date: ob.as_of_date,
+                is_opening_balance: true
             });
         }
 
-        return Array.from(customerMap.values()).sort((a, b) => b.remaining - a.remaining);
+        return Array.from(customerMap.values())
+            .map(customer => ({ ...customer, remaining: Math.round(customer.remaining * 100) / 100 }))
+            .sort((a, b) => b.remaining - a.remaining);
     }
 
     // --- PAYABLES: Công nợ phải trả ---
@@ -371,7 +353,6 @@ export class CashFlowService {
         const alerts: CashFlowAlert[] = [];
         const threshold = await this.getThreshold();
         const summary = await this.getCashFlowSummary(actor);
-        const today = new Date().toISOString().split('T')[0];
 
         // 1. Quỹ dưới ngưỡng
         if (summary.currentBalance !== null && summary.currentBalance < threshold) {

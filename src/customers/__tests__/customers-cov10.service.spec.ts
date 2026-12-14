@@ -7,6 +7,7 @@ import { CustomerType } from '../customer.entity';
 import { loadOrderPaymentSummaryMap } from '../../finance/order-payment';
 
 jest.mock('../../finance/order-payment', () => ({
+  ...jest.requireActual('../../finance/order-payment'),
   loadOrderPaymentSummaryMap: jest.fn(),
 }));
 
@@ -147,14 +148,10 @@ describe('CustomersService (TEST-COV10)', () => {
           orders: [{ order_code: 'SO-03', status: 'COMPLETED', total_amount: '500000' }],
         },
       ]);
-      (loadOrderPaymentSummaryMap as jest.Mock).mockResolvedValueOnce(
-        new Map([
-          ['SO-01', { paid_amount: 600000 }],
-          ['SO-CANCEL', { paid_amount: 900000 }],
-          ['BG-01', { paid_amount: 100000 }],
-          ['SO-03', { paid_amount: 700000 }],
-        ]),
-      );
+      mockTransRepo.find.mockResolvedValueOnce([
+        { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-01', amount: 600000 },
+        { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-03', amount: 700000 },
+      ]);
 
       const res: any[] = await service.findAll({ type: CustomerType.CUSTOMER, limit: 5 });
 
@@ -164,12 +161,11 @@ describe('CustomersService (TEST-COV10)', () => {
         where: { type: CustomerType.CUSTOMER, is_active: true },
         take: 5,
       });
-      expect(loadOrderPaymentSummaryMap).toHaveBeenCalledWith(mockTransRepo, ['SO-01', 'SO-02', 'SO-03']);
+      expect(mockTransRepo.find.mock.calls[0][0].where[0].reference_code.value).toEqual(['SO-01', 'SO-02', 'SO-03']);
       expect(res[0].total_revenue).toBe(1700000);
       expect(res[0].current_debt).toBe(1100000);
-      // Overpayment yields negative current_debt in findAll (current behavior)
       expect(res[1].total_revenue).toBe(500000);
-      expect(res[1].current_debt).toBe(-200000);
+      expect(res[1].current_debt).toBe(0);
     });
   });
 
@@ -406,9 +402,9 @@ describe('CustomersService (TEST-COV10)', () => {
           },
         ],
       });
-      (loadOrderPaymentSummaryMap as jest.Mock).mockResolvedValueOnce(
-        new Map([['SO-003', { paid_amount: 400000 }]]),
-      );
+      mockTransRepo.find.mockResolvedValueOnce([
+        { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-003', amount: 400000 },
+      ]);
 
       const res = await service.getPortrait360Data(21);
       expect(res.quotations).toHaveLength(1);
