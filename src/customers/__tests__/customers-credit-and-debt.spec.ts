@@ -5,6 +5,7 @@ import { CreditTransactionType } from '../customer-credit.entity';
 import { loadOrderPaymentSummaryMap } from '../../finance/order-payment';
 
 jest.mock('../../finance/order-payment', () => ({
+    ...jest.requireActual('../../finance/order-payment'),
     loadOrderPaymentSummaryMap: jest.fn(),
 }));
 
@@ -96,7 +97,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
             save: jest.fn(async (d) => ({ id: 501, ...d })),
         };
 
-        mockTransRepo = {};
+        mockTransRepo = { find: jest.fn().mockResolvedValue([]) };
         mockSessionRepo = {
             create: jest.fn((d) => ({ ...d })),
             save: jest.fn(async (d) => ({ id: 30, ...d })),
@@ -218,9 +219,9 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                     ],
                 },
             ]);
-            (loadOrderPaymentSummaryMap as jest.Mock).mockResolvedValueOnce(
-                new Map([['SO-01', { paid_amount: 350000, deposit_date: null }]]),
-            );
+            mockTransRepo.find.mockResolvedValueOnce([
+                { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-01', amount: 350000 },
+            ]);
 
             const res: any[] = await service.findAll({ type: CustomerType.CUSTOMER, limit: 10 });
             expect(res[0].total_revenue).toBe(1000000);
@@ -282,9 +283,9 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                     },
                 ],
             });
-            (loadOrderPaymentSummaryMap as jest.Mock).mockResolvedValueOnce(
-                new Map([['SO-001', { paid_amount: 600000, deposit_date: null }]]),
-            );
+            mockTransRepo.find.mockResolvedValueOnce([
+                { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-001', amount: 600000 },
+            ]);
             mockPfoRepo.createQueryBuilder.mockReturnValueOnce({
                 where: jest.fn().mockReturnThis(),
                 orderBy: jest.fn().mockReturnThis(),

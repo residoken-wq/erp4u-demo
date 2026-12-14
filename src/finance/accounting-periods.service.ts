@@ -1,3 +1,4 @@
+import { todayVN } from '../common/business-date';
 import { lockFinanceRow } from './finance-locks';
 import { ACCOUNTING_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { LessThanOrEqual } from 'typeorm';
@@ -59,7 +60,7 @@ export function parsePeriodKey(rawKey: string): ParsedPeriodKey {
 
 export function normalizeDateOnly(dateInput?: string | Date | null): string {
   if (dateInput == null || dateInput === '') {
-    return new Date().toISOString().split('T')[0];
+    return todayVN();
   }
   if (typeof dateInput === 'string') {
     const trimmed = dateInput.trim();
@@ -79,13 +80,13 @@ export function normalizeDateOnly(dateInput?: string | Date | null): string {
     if (Number.isNaN(parsed.getTime())) {
       throw new BadRequestException(`Ngày giao dịch không hợp lệ: ${trimmed}`);
     }
-    return parsed.toISOString().split('T')[0];
+    return todayVN(parsed);
   }
   if (dateInput instanceof Date) {
     if (Number.isNaN(dateInput.getTime())) {
       throw new BadRequestException('Ngày giao dịch không hợp lệ');
     }
-    return dateInput.toISOString().split('T')[0];
+    return todayVN(dateInput);
   }
   throw new BadRequestException('Ngày giao dịch không hợp lệ');
 }
@@ -347,7 +348,7 @@ export class AccountingPeriodService {
     const targetYear =
       year && Number.isInteger(Number(year)) && Number(year) >= 2000
         ? Number(year)
-        : new Date().getFullYear();
+        : Number(todayVN().slice(0, 4));
 
     const rows = await this.periodRepo.find({
       order: { period_key: 'DESC' },

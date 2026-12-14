@@ -1,3 +1,4 @@
+import { todayVN } from '../../common/business-date';
 import { BadRequestException } from '@nestjs/common';
 import { FinanceService } from '../finance.service';
 import { CashFlowService } from '../cash-flow.service';
@@ -295,7 +296,7 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
           payablesTotal: 0,
         }),
       };
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayVN();
       const transRepo: any = {
         createQueryBuilder: jest.fn(() => qb),
         find: jest.fn().mockResolvedValue([
@@ -304,9 +305,9 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
           { date: today, type: 'INCOME', status: 'COMPLETED', amount: 300000, reference_type: 'CUSTOMER_CREDIT_OFFSET' },
         ]),
       };
-      const salesRepo: any = { createQueryBuilder: jest.fn(() => qb) };
+      const salesRepo = { find: jest.fn().mockResolvedValue([]) };
       const purchaseReturns = { getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]) };
-      const cashFlow = new CashFlowService(transRepo, salesRepo, purchaseReturns, { getValue: jest.fn() } as any);
+      const cashFlow = new CashFlowService(transRepo, salesRepo as any, purchaseReturns, { getValue: jest.fn() } as any);
 
       await cashFlow.getCashFlowSummary();
       const chart = await cashFlow.getCashFlowChart(1);

@@ -1,8 +1,10 @@
 import { SalesOwnerScopeService } from './sales-owner-scope.service';
 import { Perm } from '../auth/permissions.decorator';
 import { Controller, Get, Req, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not } from 'typeorm';
+import { SalesService } from '../sales/sales.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../inventory/entities/goods-receipt.entity';
@@ -18,8 +20,16 @@ export class DashboardController {
         @InjectRepository(InventoryStock) private stockRepo: Repository<InventoryStock>,
         @InjectRepository(GoodsReceipt) private receiptRepo: Repository<GoodsReceipt>,
         @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        // SalesService lấy lười qua ModuleRef: SystemModule không import SalesModule (tránh vòng phụ thuộc).
+        private readonly moduleRef: ModuleRef,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
+
+    private get salesService(): SalesService {
+        const ref: any = this.moduleRef;
+        if (ref?.getNetSalesRevenue) return ref as SalesService; // test truyền thẳng service
+        return ref.get(SalesService, { strict: false });
+    }
 
     @Perm('DASHBOARD', 'view')
     @Get('stats')
@@ -41,12 +51,9 @@ export class DashboardController {
             }
         });
 
-        const revenueQuery = this.orderRepo.createQueryBuilder('order')
-            .select('SUM(order.total_amount)', 'total')
-            .where('order.order_date >= :start', { start: startOfMonth })
-            .andWhere('order.status NOT IN (:...excludedStatuses)', { excludedStatuses });
-        if (scope) revenueQuery.andWhere(scope.sql, scope.parameters);
-        const revenueMonth = await revenueQuery.getRawOne();
+        const revenueMonth = await this.salesService.getNetSalesRevenue(
+            startOfMonth, todayEnd, scope ? owner.assigned_to_id : undefined,
+        );
 
         const packingOrders = await this.orderRepo.count({ where: { ...owner, status: SalesOrderStatus.IN_PRODUCTION } });
 
@@ -67,7 +74,7 @@ export class DashboardController {
         return {
             sales: {
                 ordersToday,
-                revenueMonth: Number(revenueMonth?.total || 0),
+                revenueMonth,
                 packingOrders
             },
             inventory: {

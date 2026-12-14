@@ -13,50 +13,44 @@ describe('AccountingPeriods normalizeDateOnly — Current Behavior (TEST-COV13)'
   });
 
   it.each([
-    { label: '00:30 giờ VN', utcIso: '2026-11-30T17:30:00.000Z', expectedUtcDate: '2026-11-30', expectedVnDate: '2026-12-01' },
-    { label: '06:59 giờ VN', utcIso: '2026-11-30T23:59:00.000Z', expectedUtcDate: '2026-11-30', expectedVnDate: '2026-12-01' },
-    { label: '07:00 giờ VN', utcIso: '2026-12-01T00:00:00.000Z', expectedUtcDate: '2026-12-01', expectedVnDate: '2026-12-01' },
+    { label: '00:30 giờ VN', utcIso: '2026-11-30T17:30:00.000Z', expectedVnDate: '2026-12-01' },
+    { label: '06:30 giờ VN', utcIso: '2026-11-30T23:30:00.000Z', expectedVnDate: '2026-12-01' },
+    { label: '07:00 giờ VN', utcIso: '2026-12-01T00:00:00.000Z', expectedVnDate: '2026-12-01' },
   ])(
-    'giá trị thiếu (null/undefined/rỗng) lúc $label trả ngày UTC ($expectedUtcDate) thay vì ngày VN ($expectedVnDate)',
-    ({ utcIso, expectedUtcDate, expectedVnDate }) => {
+    'giá trị thiếu (null/undefined/rỗng) lúc $label trả ngày VN ($expectedVnDate)',
+    ({ utcIso, expectedVnDate }) => {
       jest.useFakeTimers().setSystemTime(new Date(utcIso));
 
-      expect(normalizeDateOnly(undefined)).toBe(expectedUtcDate);
-      expect(normalizeDateOnly(null)).toBe(expectedUtcDate);
-      expect(normalizeDateOnly('')).toBe(expectedUtcDate);
+      expect(normalizeDateOnly(undefined)).toBe(expectedVnDate);
+      expect(normalizeDateOnly(null)).toBe(expectedVnDate);
+      expect(normalizeDateOnly('')).toBe(expectedVnDate);
       expect(todayVN()).toBe(expectedVnDate);
     },
   );
 
   it.each([
-    { label: '00:30 giờ VN', utcIso: '2026-11-30T17:30:00.000Z', expectedUtcDate: '2026-11-30', expectedVnDate: '2026-12-01' },
-    { label: '06:59 giờ VN', utcIso: '2026-11-30T23:59:00.000Z', expectedUtcDate: '2026-11-30', expectedVnDate: '2026-12-01' },
-    { label: '07:00 giờ VN', utcIso: '2026-12-01T00:00:00.000Z', expectedUtcDate: '2026-12-01', expectedVnDate: '2026-12-01' },
+    { label: '00:30 giờ VN', utcIso: '2026-11-30T17:30:00.000Z', expectedVnDate: '2026-12-01' },
+    { label: '06:30 giờ VN', utcIso: '2026-11-30T23:30:00.000Z', expectedVnDate: '2026-12-01' },
+    { label: '07:00 giờ VN', utcIso: '2026-12-01T00:00:00.000Z', expectedVnDate: '2026-12-01' },
   ])(
-    'đối tượng Date ở $label bị lấy ngày UTC ($expectedUtcDate) thay vì ngày VN ($expectedVnDate)',
-    ({ utcIso, expectedUtcDate, expectedVnDate }) => {
+    'đối tượng Date ở $label trả ngày VN ($expectedVnDate)',
+    ({ utcIso, expectedVnDate }) => {
       const dateObj = new Date(utcIso);
-      expect(normalizeDateOnly(dateObj)).toBe(expectedUtcDate);
+      expect(normalizeDateOnly(dateObj)).toBe(expectedVnDate);
       expect(toBusinessDate(dateObj)).toBe(expectedVnDate);
     },
   );
 
   it.each([
-    { label: '00:30+07:00', iso: '2026-12-01T00:30:00+07:00', expectedUtcDate: '2026-11-30', expectedVnDate: '2026-12-01' },
-    { label: '06:59+07:00', iso: '2026-12-01T06:59:00+07:00', expectedUtcDate: '2026-11-30', expectedVnDate: '2026-12-01' },
-    { label: '07:00+07:00', iso: '2026-12-01T07:00:00+07:00', expectedUtcDate: '2026-12-01', expectedVnDate: '2026-12-01' },
+    { label: '00:30+07:00', iso: '2026-12-01T00:30:00+07:00', expectedVnDate: '2026-12-01' },
+    { label: '06:59+07:00', iso: '2026-12-01T06:59:00+07:00', expectedVnDate: '2026-12-01' },
+    { label: '07:00+07:00', iso: '2026-12-01T07:00:00+07:00', expectedVnDate: '2026-12-01' },
   ])(
-    'chuỗi ISO $label bị đổi sang ngày UTC ($expectedUtcDate) thay vì giữ ngày VN ($expectedVnDate)',
-    ({ iso, expectedUtcDate, expectedVnDate }) => {
-      expect(normalizeDateOnly(iso)).toBe(expectedUtcDate);
+    'chuỗi ISO $label trả ngày VN ($expectedVnDate)',
+    ({ iso, expectedVnDate }) => {
+      expect(normalizeDateOnly(iso)).toBe(expectedVnDate);
       expect(toBusinessDate(iso)).toBe(expectedVnDate);
     },
   );
 
-  it.skip('BUG: normalizeDateOnly với giá trị thiếu, Date hoặc ISO timestamp phải trả ngày lịch VN (todayVN / toBusinessDate)', () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-11-30T17:30:00.000Z')); // 00:30 giờ VN ngày 2026-12-01
-    expect(normalizeDateOnly(undefined)).toBe(todayVN());
-    expect(normalizeDateOnly(new Date('2026-11-30T23:59:00.000Z'))).toBe(toBusinessDate(new Date('2026-11-30T23:59:00.000Z')));
-    expect(normalizeDateOnly('2026-12-01T06:59:00+07:00')).toBe(toBusinessDate('2026-12-01T06:59:00+07:00'));
-  });
 });

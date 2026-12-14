@@ -1,7 +1,7 @@
 import { CashFlowService } from '../cash-flow.service';
 
 describe('CashFlowService Receivables Current Behavior (TEST-COV12)', () => {
-  function createService(salesOrders: any[]) {
+  function createService(salesOrders: any[], returns = new Map()) {
     const transRepo: any = { createQueryBuilder: jest.fn() };
     const salesRepo: any = {
       find: jest.fn().mockResolvedValue(salesOrders),
@@ -9,11 +9,12 @@ describe('CashFlowService Receivables Current Behavior (TEST-COV12)', () => {
     const poRepo: any = { find: jest.fn().mockResolvedValue([]) };
     const systemService: any = { getValue: jest.fn().mockResolvedValue(null) };
 
-    return new CashFlowService(transRepo, salesRepo, poRepo, systemService);
+    return new CashFlowService(transRepo, salesRepo, poRepo, systemService, undefined, {
+      getOrderReturnFinancialSummaryMap: async () => returns,
+    } as any);
   }
 
-  it('tính công nợ phải thu từ total_amount trừ paid_amount trên đơn bán, chưa trừ hàng trả', async () => {
-    // Ví dụ GAP-CHECK11: đơn chưa thu 1.000.000 (dù có hàng trả 200.000), báo cáo dòng tiền vẫn còn 1.000.000
+  it('tính công nợ phải thu khi đơn chưa có hàng trả', async () => {
     const service = createService([
       {
         order_code: 'SO-RET-01',
@@ -47,7 +48,7 @@ describe('CashFlowService Receivables Current Behavior (TEST-COV12)', () => {
     ]);
   });
 
-  it('cộng dồn công nợ phải thu bằng JS Number với chuỗi 0.10 và 0.20 cho 0.30000000000000004', async () => {
+  it('làm tròn tổng công nợ phải thu đến hai chữ số thập phân', async () => {
     // Ví dụ GAP-CHECK11: cộng số dư 0,10 và 0,20 cho 0,30000000000000004
     const service = createService([
       {
@@ -72,10 +73,10 @@ describe('CashFlowService Receivables Current Behavior (TEST-COV12)', () => {
 
     expect(receivables).toHaveLength(1);
     expect(receivables[0].total_amount).toBe(0.30000000000000004);
-    expect(receivables[0].remaining).toBe(0.30000000000000004);
+    expect(receivables[0].remaining).toBe(0.3);
   });
 
-  it.skip('BUG: báo cáo dòng tiền phải thu cần trừ giá trị hàng trả bán để khớp tổng thu ròng tài chính (800.000 thay vì 1.000.000)', async () => {
+  it('trừ giá trị hàng trả đã nhận khỏi công nợ', async () => {
     const service = createService([
       {
         order_code: 'SO-RET-01',
@@ -83,10 +84,10 @@ describe('CashFlowService Receivables Current Behavior (TEST-COV12)', () => {
         customer: { name: 'Khách hàng Test 01' },
         total_amount: 1000000,
         paid_amount: 0,
-        returned_amount: 200000,
+        id: 1,
         delivery_date: null,
       },
-    ]);
+    ], new Map([[1, { returned_amount: 200000 }]]));
 
     const receivables = await service.getReceivables();
     expect(receivables[0].remaining).toBe(800000);

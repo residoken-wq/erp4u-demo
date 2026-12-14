@@ -1,3 +1,4 @@
+import { shiftBusinessDate, todayVN } from '../../common/business-date';
 import { CashAccountsService } from '../cash-accounts.service';
 import { UNCLASSIFIED_ACCOUNT_CODE } from '../cash-account.utils';
 import { CashFlowService } from '../cash-flow.service';
@@ -7,9 +8,9 @@ import { PaymentStatus, SalesOrderStatus } from '../../sales/sales-order.entity'
 
 describe('FIX-RPT2: Cash balance parity with ledger, net receivables after returns, and 7-day PO forecast', () => {
   it('includes active cash_accounts.initial_balance in FinanceService.getSummary, CashFlowService summary & chart to match CashAccountsService.getLedger', async () => {
-    const today = new Date().toISOString().split('T')[0];
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-    const twoDaysAgo = new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0];
+    const today = todayVN();
+    const yesterday = shiftBusinessDate(today, -1);
+    const twoDaysAgo = shiftBusinessDate(today, -2);
 
     const accounts = [
       { id: 1, code: UNCLASSIFIED_ACCOUNT_CODE, name: 'Chưa phân loại', type: 'UNCLASSIFIED', initial_balance: 0, is_system: true, is_active: true, is_default: false, sort_order: 999 },
@@ -69,15 +70,13 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
         .mockReturnValueOnce(makeAggQb({ balance: 100000 })),
       find: jest.fn().mockResolvedValue(txs.filter((t) => t.date >= yesterday && t.date <= today && t.status === 'COMPLETED')),
     };
-    const cashFlowSalesRepo: any = {
-      createQueryBuilder: jest.fn(() => makeAggQb({ expectedIncome: 0, receivablesTotal: 0 })),
-    };
+    const cashFlowSalesRepo = { find: jest.fn().mockResolvedValue([]) };
     const cashFlowPoRepo: any = {
       getSupplierPurchaseBalances: jest.fn().mockResolvedValue([]),
     };
     const cashFlowService = new CashFlowService(
       cashFlowTransRepo,
-      cashFlowSalesRepo,
+      cashFlowSalesRepo as any,
       cashFlowPoRepo,
       { getValue: jest.fn().mockResolvedValue(null) } as any,
       cashAccountsService,
@@ -177,12 +176,10 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
   });
 
   it('filters forecast7Days PO expenses to expected_delivery_date within the next 7 days and excludes POs outside 7 days', async () => {
-    const today = new Date().toISOString().split('T')[0];
-    const in3Days = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
-    const in15Days = new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0];
-    const next7 = new Date();
-    next7.setDate(next7.getDate() + 7);
-    const next7Str = next7.toISOString().split('T')[0];
+    const today = todayVN();
+    const in3Days = shiftBusinessDate(today, 3);
+    const in15Days = shiftBusinessDate(today, 15);
+    const next7Str = shiftBusinessDate(today, 7);
 
     const pos = [
       { po_code: 'PO-DUE-SOON', status: POStatus.ORDERED, total_amount: 3000000, paid_amount: 1000000, expected_delivery_date: in3Days },
@@ -207,19 +204,15 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
       }),
     };
 
-    const salesExpectedQb = makeSimpleQb({ expectedIncome: 5000000 });
-    const salesReceivablesQb = makeSimpleQb({ receivablesTotal: 5000000 });
-
     const transRepo: any = {
       createQueryBuilder: jest.fn()
         .mockReturnValueOnce(makeSimpleQb({ totalIncome: 0, totalExpense: 0 }))
         .mockReturnValueOnce(makeSimpleQb({ todayIncome: 0, todayExpense: 0 })),
     };
-    const salesRepo: any = {
-      createQueryBuilder: jest.fn()
-        .mockReturnValueOnce(salesExpectedQb)
-        .mockReturnValueOnce(salesReceivablesQb),
-    };
+    const salesRepo: any = { find: jest.fn().mockResolvedValue([
+      { order_code: 'SO-TEST-DUE', customer_id: 1, total_amount: 5000000, delivery_date: in3Days },
+      { order_code: 'SO-TEST-LATER', customer_id: 1, total_amount: 1000000, delivery_date: in15Days },
+    ]) };
     const service = new CashFlowService(
       transRepo,
       salesRepo,
@@ -234,10 +227,6 @@ describe('FIX-RPT2: Cash balance parity with ledger, net receivables after retur
     expect(summary.forecast7Days).toBe(3000000);
     // Total open payables still includes all open POs = 2M + 8M + 4M = 14M
     expect(summary.payablesTotal).toBe(14000000);
-    // Sales query uses non-negative sales_returns expression
-    expect(salesExpectedQb.select.mock.calls[0][0]).toContain('sales_returns');
-    expect(salesExpectedQb.select.mock.calls[0][0]).toContain('GREATEST(0,');
-    expect(salesReceivablesQb.select.mock.calls[0][0]).toContain('sales_returns');
-    expect(salesReceivablesQb.select.mock.calls[0][0]).toContain('GREATEST(0,');
+    expect(summary.receivablesTotal).toBe(6000000);
   });
 });

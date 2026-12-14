@@ -61,7 +61,7 @@ describe('SalesService accounts receivable aging', () => {
         getValue.mockResolvedValue('false');
         const disabled = (await service.getAnalyticsDashboard({ assignedToId: 12 }, manager)).accountsReceivable;
         expect(disabled.details.map(order => order.orderCode)).toEqual(['DEMO-1', 'DEMO-2']);
-        expect(disabled.details[0]).toMatchObject({ paidAmount: 200, remainingAmount: 800 });
-        expect(getOrderReturnFinancialSummaryMap).not.toHaveBeenCalled();
+        expect(disabled.details[0]).toEqual(all.details[0]);
+        expect(getOrderReturnFinancialSummaryMap).toHaveBeenCalledWith([1, 2]);
     });
 });
