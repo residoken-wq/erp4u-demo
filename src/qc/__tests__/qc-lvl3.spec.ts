@@ -73,7 +73,7 @@ function fixtures() {
       { id: 43, quantity: '100.30', material_id: 73, material: { unit: 'm' } },
     ],
   };
-  const receipts = { findOne: jest.fn().mockResolvedValue(receipt) };
+  const receipts = { findOne: jest.fn().mockResolvedValue(receipt), find: jest.fn().mockResolvedValue([receipt]) };
   const repositories = new Map<unknown, unknown>([
     [QualityInspection, inspections], [QualityInspectionLine, lines], [QualityInspectionCheck, checks],
     [QcTemplate, templates], [QcTemplateCriterion, criteria], [QcTemplateAssignment, assignments],

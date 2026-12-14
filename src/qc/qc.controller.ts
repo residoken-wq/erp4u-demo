@@ -6,7 +6,7 @@ import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
 import { QcReceiptInspectionsService } from './qc-receipt-inspections.service';
-import { ConfirmQcInspectionDto, CreateQcInspectionFromReceiptDto, SaveQcInspectionResultsDto } from './qc.dto';
+import { ConfirmQcInspectionDto, CreateQcInspectionFromReceiptDto, QcReceiptOptionsQuery, SaveQcInspectionResultsDto } from './qc.dto';
 
 const qcBody = new ValidationPipe({ transform: true, whitelist: true });
 
@@ -52,6 +52,12 @@ export class QCController {
   @Get('supplier/:id/report')
   getSupplierReport(@Param('id') id: string) {
     return this.qcService.getSupplierQualityReport(Number(id));
+  }
+
+  @Perm('PRODUCTION', 'view')
+  @Get('receipt-options')
+  receiptOptions(@Query(qcBody) { search }: QcReceiptOptionsQuery) {
+    return this.receiptInspections.receiptOptions(search);
   }
 
   @Perm('PRODUCTION', 'view')
