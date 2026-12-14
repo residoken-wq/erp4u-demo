@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Table, Button, Tag, Space, Modal, Form, Input, InputNumber, Select, DatePicker, message, Card, Statistic, Row, Col, Divider, Popconfirm, Empty, Tabs, Descriptions, Upload, Image } from 'antd';
 import type { UploadProps, UploadFile } from 'antd';
-import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, DeleteOutlined, ExperimentOutlined, BarChartOutlined, BugOutlined, WarningOutlined, SearchOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import { PlusOutlined, CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, DeleteOutlined, ExperimentOutlined, BarChartOutlined, BugOutlined, WarningOutlined, SearchOutlined, ExclamationCircleOutlined, FileSearchOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import usePermission from '../hooks/usePermission';
 import dayjs from 'dayjs';
 import { API_URL } from '../config';
 import imageCompression from 'browser-image-compression';
+import ReceiptInspectionCreate from '../components/qc/ReceiptInspectionCreate';
+import ReceiptInspectionDetail from '../components/qc/ReceiptInspectionDetail';
+import type { QcReceiptInspection } from '../utils/qcInspection';
 
 const QCPage: React.FC = () => {
     const [inspections, setInspections] = useState<any[]>([]);
@@ -30,6 +33,9 @@ const QCPage: React.FC = () => {
     const [isDefectModalOpen, setIsDefectModalOpen] = useState(false);
     const [isCompleteOpen, setIsCompleteOpen] = useState(false);
     const canViewPO = usePermission('PURCHASE', 'view');
+    const { canCreate, canUpdate, canView } = usePermission('PRODUCTION');
+    const [receiptRequestId, setReceiptRequestId] = useState<string>();
+    const [receiptInspection, setReceiptInspection] = useState<QcReceiptInspection>();
     const [poError, setPOError] = useState('');
     const [activeTab, setActiveTab] = useState('po_gc');
     const [selectedPO, setSelectedPO] = useState<any>(null);
@@ -189,6 +195,10 @@ const QCPage: React.FC = () => {
     const viewDetail = async (id: number) => {
         try {
             const res = await api.get(`/qc/${id}`);
+            if (res.data.goods_receipt_id != null) {
+                setReceiptInspection(res.data);
+                return;
+            }
             setCurrentQC(res.data);
             setIsDetailOpen(true);
         } catch (e) { message.error('Lỗi tải chi tiết'); }
@@ -219,7 +229,11 @@ const QCPage: React.FC = () => {
         <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h2 style={{ margin: 0 }}>Kiểm Tra Chất Lượng (QC)</h2>
-                <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateQC}>Tạo Phiếu QC</Button>
+                <Space wrap>
+                    {canCreate && canView && <Button icon={<FileSearchOutlined />}
+                        onClick={() => setReceiptRequestId(crypto.randomUUID())}>Kiểm theo phiếu nhập</Button>}
+                    <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateQC}>Tạo Phiếu QC</Button>
+                </Space>
             </div>
 
             {/* SUMMARY CARDS */}
@@ -342,6 +356,18 @@ const QCPage: React.FC = () => {
                     )
                 }
             ]} />
+
+            {receiptRequestId && <ReceiptInspectionCreate key={receiptRequestId} requestId={receiptRequestId}
+                onClose={() => setReceiptRequestId(undefined)}
+                onCreated={inspection => {
+                    setReceiptRequestId(undefined);
+                    setReceiptInspection(inspection);
+                    setActiveTab('list');
+                    void fetchData();
+                }} />}
+            {receiptInspection && <ReceiptInspectionDetail key={receiptInspection.id} inspection={receiptInspection}
+                canSave={canCreate} canConfirm={canUpdate} onClose={() => setReceiptInspection(undefined)}
+                onChange={inspection => { setReceiptInspection(inspection); void fetchData(); }} />}
 
             {/* CREATE MODAL */}
             <Modal title="Tạo Phiếu Kiểm Tra Chất Lượng" open={isCreateOpen} onCancel={() => { setIsCreateOpen(false); setSelectedPO(null); }} onOk={() => form.submit()} okText="Tạo Phiếu">

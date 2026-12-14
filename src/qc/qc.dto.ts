@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber,
   IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
@@ -15,6 +15,54 @@ export const MAX_QC_INTEGER = 2_147_483_647;
 const MAX_LOT_QUANTITY = 99_999_999_999.999;
 const supplied = (_object: object, value: unknown) => value !== undefined;
 const supportedAql = [0, ...AQL_VALUES];
+const queryNumber = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && value.trim() ? Number(value) : value;
+const aqlRequired = (query: SamplingPlanPreviewQuery, value: unknown) =>
+  query.sampling_method === QcSamplingMethod.AQL || value !== undefined;
+
+export class SamplingPlanPreviewQuery {
+  @Transform(queryNumber)
+  @IsNumber()
+  @Min(Number.MIN_VALUE)
+  @Max(MAX_QC_INTEGER)
+  lot_qty: number;
+
+  @IsEnum(QcSamplingMethod)
+  sampling_method: QcSamplingMethod;
+
+  @IsIn(INSPECTION_LEVELS)
+  inspection_level: InspectionLevel;
+
+  @ValidateIf(aqlRequired)
+  @Transform(queryNumber)
+  @IsIn(supportedAql)
+  aql_critical?: number;
+
+  @ValidateIf(aqlRequired)
+  @Transform(queryNumber)
+  @IsIn(supportedAql)
+  aql_major?: number;
+
+  @ValidateIf(aqlRequired)
+  @Transform(queryNumber)
+  @IsIn(supportedAql)
+  aql_minor?: number;
+
+  @ValidateIf((query: SamplingPlanPreviewQuery, value) =>
+    query.sampling_method === QcSamplingMethod.FIXED_PERCENT || value !== undefined)
+  @Transform(queryNumber)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  fixed_percent?: number;
+}
+
+export class QcReceiptOptionsQuery {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}
 
 export class QcCriterionDto {
   @ValidateIf(supplied)
