@@ -44,10 +44,10 @@ export class QcTemplate {
   @Column('numeric', { precision: 6, scale: 3, default: 0 })
   aql_critical: number;
 
-  @Column('numeric', { precision: 6, scale: 3, default: () => '2.5' })
+  @Column('numeric', { precision: 6, scale: 3 })
   aql_major: number;
 
-  @Column('numeric', { precision: 6, scale: 3, default: () => '4.0' })
+  @Column('numeric', { precision: 6, scale: 3 })
   aql_minor: number;
 
   @Column('numeric', { precision: 5, scale: 2, nullable: true })
