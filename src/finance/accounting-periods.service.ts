@@ -189,6 +189,11 @@ export class AccountingPeriodService {
    * để tránh race condition giữa ghi giao dịch và khóa kỳ.
    */
   async assertPeriodsOpen(dates: (string | Date | null | undefined)[], manager?: EntityManager) {
+    const assertOpen = await this.lockPeriodsForDates(dates, manager);
+    assertOpen();
+  }
+
+  async lockPeriodsForDates(dates: (string | Date | null | undefined)[], manager?: EntityManager) {
     await this.acquirePeriodCoordinatorLock(manager, 'shared');
     const byMonth = new Map<string, string>();
     for (const input of dates) {
@@ -196,7 +201,9 @@ export class AccountingPeriodService {
       const date = normalizeDateOnly(input);
       byMonth.set(date.slice(0, 7), date);
     }
-    for (const date of [...byMonth.values()].sort()) await this.assertPeriodOpenForDate(date, manager);
+    const checks: Array<() => void> = [];
+    for (const date of [...byMonth.values()].sort()) checks.push(await this.lockPeriodForDate(date, manager));
+    return () => checks.forEach(check => check());
   }
 
   async lockPeriodForDate(date: string, manager?: EntityManager) {

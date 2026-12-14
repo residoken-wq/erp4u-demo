@@ -1,3 +1,5 @@
+import { SystemService } from '../system/system.service';
+import { calculatePurchaseAmountByVatBasis, getPurchaseVatBasis } from '../purchasing/purchase-vat-basis.util';
 import { Injectable, NotFoundException, BadRequestException, Inject, Optional, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
@@ -23,7 +25,8 @@ export class PfoSourcingService {
         @InjectRepository(PfoMilestone) private milestoneRepo: Repository<PfoMilestone>,
         @InjectRepository(GoodsIssue) private goodsIssueRepo: Repository<GoodsIssue>,
         @InjectRepository(GoodsIssueItem) private goodsIssueItemRepo: Repository<GoodsIssueItem>,
-        @Optional() @Inject(DESIGN_ORDER_HOOKS) private designsService?: DesignOrderHooks
+        @Optional() @Inject(DESIGN_ORDER_HOOKS) private designsService?: DesignOrderHooks,
+        @Optional() private systemService?: SystemService,
     ) { }
 
     /**
@@ -89,6 +92,7 @@ export class PfoSourcingService {
 
         if (!pfo) throw new NotFoundException('Lệnh SX (PFO) không tồn tại');
 
+        const vatBasis = await getPurchaseVatBasis(this.systemService);
         try {
             // 1. Lưu lại quan hệ PO Gộp (parent_po_id) & BTP (semi_finished_products) nếu PO cũ đã có
             const existingDraftPos = await this.poRepo.find({
@@ -236,6 +240,7 @@ export class PfoSourcingService {
                     const preservedParentId = draftParentPoMap.get(suppKey) || null;
 
                     const matPo = this.poRepo.create({
+                        vat_basis: vatBasis,
                         po_code: poCode,
                         type: POType.MATERIAL,
                         pfo_id: id,
@@ -279,7 +284,11 @@ export class PfoSourcingService {
                     });
                     await this.poItemRepo.save(matItems);
 
-                    matPo.total_amount = matItems.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+                    matPo.total_amount = calculatePurchaseAmountByVatBasis({
+                        preVatGoodsAmount: matItems.reduce((acc, item) => acc + Number(item.subtotal || 0), 0),
+                        vatRate: matPo.vat_rate,
+                        vatBasis,
+                    }).totalAmount;
                     await this.poRepo.save(matPo);
 
                     createdPos.push(matPo.po_code);
@@ -342,6 +351,7 @@ export class PfoSourcingService {
                     const stageDesc = uniqueSteps.length > 0 ? `(${uniqueSteps.join(', ')})` : '';
 
                     const gcPo = this.poRepo.create({
+                        vat_basis: vatBasis,
                         po_code: poCode,
                         type: POType.OUTSOURCING,
                         pfo_id: id,
@@ -381,7 +391,11 @@ export class PfoSourcingService {
                     });
                     await this.poItemRepo.save(gcItems);
 
-                    gcPo.total_amount = gcItems.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
+                    gcPo.total_amount = calculatePurchaseAmountByVatBasis({
+                        preVatGoodsAmount: gcItems.reduce((acc, item) => acc + Number(item.subtotal || 0), 0),
+                        vatRate: gcPo.vat_rate,
+                        vatBasis,
+                    }).totalAmount;
                     await this.poRepo.save(gcPo);
 
                     // --- MỚI: Tự động tạo Đơn thiết kế nếu là công đoạn In Ấn ---
@@ -431,6 +445,7 @@ export class PfoSourcingService {
                 const preservedBtp = draftBtpMap.get(gcKey) || null;
 
                 const gcPo = this.poRepo.create({
+                    vat_basis: vatBasis,
                     po_code: poCode,
                     type: POType.OUTSOURCING,
                     pfo_id: id,

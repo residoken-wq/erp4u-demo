@@ -79,7 +79,10 @@ describe('Supplier purchase balances', () => {
             },
             returnRepo: {
                 createQueryBuilder: () => returnQuery,
-                find: async ({ where }) => returns.filter(row => where.po_id.value.includes(row.po_id)),
+                // getPurchaseReversalBalance (#367) nạp lại phiếu trả của PO con theo id
+                find: async ({ where }) => returns.filter(row => where.po_id
+                    ? where.po_id.value.includes(row.po_id)
+                    : where.id.value.includes(row.id)),
             },
             returnItemRepo: {
                 find: async ({ where }) => returns.flatMap(ret => ret.items
