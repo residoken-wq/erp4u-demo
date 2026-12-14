@@ -976,6 +976,10 @@ export const HELP_TOPICS: HelpTopic[] = [
             'src/inventory/inventory.service.ts:1840',
             'src/inventory/inventory.service.ts:1912',
             'src/inventory/inventory.service.ts:2007',
+            'src/common/utils/production-bom.ts:8',
+            'src/production/production.service.ts:226',
+            'src/production/production.service.ts:468',
+            'src/production/production.service.ts:679',
         ],
         related: ['INV-009', 'INV-018', 'INV-022'],
         title: 'Xuất NPL cho sản xuất hoặc gia công',
@@ -984,7 +988,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Lập phiếu xuất nháp. Ghi nhận bàn giao.',
         estimatedReadTime: '4 phút',
-        updatedAt: '02/12/2026',
+        updatedAt: '14/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): INV-015-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
@@ -1006,7 +1010,8 @@ export const HELP_TOPICS: HelpTopic[] = [
             // TODO(KH-014 screenshot): INV-015-step-04-vi.png — /planning, nhân viên kế hoạch PRODUCTION:view/create
             {
                 title: '4. Tạo phiếu xuất từ nhu cầu của lệnh sản xuất',
-                description: 'Trong “Lập Kế Hoạch SX”, mở lệnh có nhu cầu dùng Vải Test 01 từ tồn kho. Vào “Nhu cầu NPL” và chọn “Tạo PO Vật Tư”. Nếu còn lượng NPL lấy từ kho chưa xuất, hệ thống tạo phiếu PRODUCTION ở trạng thái DRAFT. Lấy mã phiếu trong “PXK NPL” rồi xác nhận lượng thực cấp theo bước 2.',
+                description: 'Trong “Lập Kế Hoạch SX”, mở lệnh có nhu cầu dùng Vải Test 01 từ tồn kho. Vào “Nhu cầu NPL” và chọn “Tạo PO Vật Tư”. Nếu còn lượng NPL lấy từ kho chưa xuất, hệ thống tạo phiếu PRODUCTION ở trạng thái DRAFT. Định mức cấp phát cho lệnh được tính bằng công thức: SL × định mức × (1 + hao hụt %). Lấy mã phiếu trong “PXK NPL” rồi xác nhận lượng thực cấp theo bước 2.',
+                tip: 'BOM của lệnh sản xuất được chốt (snapshot) tại thời điểm tạo lệnh. Nếu sửa BOM sản phẩm sau khi lệnh đã tạo, các lệnh đã tạo vẫn giữ nguyên định mức BOM đã chốt.',
                 warning: 'Kiểm tra các phiếu nháp của lệnh trước khi tạo lại. Thao tác này còn có thể cập nhật chứng từ mua hoặc gia công của lệnh.',
             },
         ],

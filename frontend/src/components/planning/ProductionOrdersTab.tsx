@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Col,
   DatePicker,
   Descriptions,
@@ -22,6 +23,7 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd';
@@ -32,6 +34,7 @@ import {
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
@@ -49,6 +52,12 @@ import {
   getWorkOrderStatusMeta,
   summarizeWorkOrderSteps,
 } from '../../utils/productionOrderHelpers';
+import {
+  buildCancelProductionBody,
+  canCancelProductionOrder,
+  getCancelProductionValidationError,
+  getCancelledOrderReason,
+} from '../../utils/productionCancel';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -111,6 +120,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   const [completeIdemKey, setCompleteIdemKey] = useState<string>('');
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [completeForm] = Form.useForm();
+
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState<any>(null);
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelForm] = Form.useForm();
 
   const [form] = Form.useForm();
 
@@ -427,6 +442,60 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     }
   };
 
+  const handleOpenCancelModal = (order: any) => {
+    setCancelTargetOrder(order);
+    setCancelError(null);
+    cancelForm.resetFields();
+    cancelForm.setFieldsValue({
+      reason: '',
+      return_materials: true,
+    });
+    setCancelModalOpen(true);
+  };
+
+  const handleConfirmCancel = async (values: any) => {
+    if (!cancelTargetOrder?.id) return;
+    const validationErr = getCancelProductionValidationError({ reason: values.reason });
+    if (validationErr) {
+      setCancelError(validationErr);
+      return;
+    }
+
+    setCancelSubmitting(true);
+    setCancelError(null);
+    try {
+      const payload = buildCancelProductionBody({
+        reason: values.reason,
+        return_materials: values.return_materials,
+      });
+      const res = await api.post(`/production/orders/${cancelTargetOrder.id}/cancel`, payload);
+      message.success(`Đã huỷ lệnh sản xuất ${cancelTargetOrder.code}`);
+      setCancelModalOpen(false);
+      if (detailOrder?.id === cancelTargetOrder.id) {
+        setDetailOrder((prev: any) => (prev ? { ...prev, ...res.data } : res.data));
+      }
+      onRefresh();
+    } catch (err: any) {
+      const rawMsg = err?.response?.data?.message;
+      const errMsg = Array.isArray(rawMsg)
+        ? rawMsg.join('; ')
+        : rawMsg || 'Huỷ lệnh sản xuất thất bại';
+      setCancelError(errMsg);
+      message.error(errMsg);
+    } finally {
+      setCancelSubmitting(false);
+    }
+  };
+
+  const renderOrderStatusTag = (order: any) => {
+    const status = order?.status;
+    const meta = getProductionOrderStatusMeta(status);
+    const label = (status || '').toUpperCase() === 'CANCELLED' ? 'Đã huỷ' : meta.label;
+    const tag = <Tag color={meta.color}>{label}</Tag>;
+    const reason = getCancelledOrderReason(order);
+    return reason ? <Tooltip title={`Lý do huỷ: ${reason}`}>{tag}</Tooltip> : tag;
+  };
+
   const columns = [
     {
       title: 'Lệnh SX (ProductionOrder)',
@@ -529,15 +598,12 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       title: 'Trạng thái',
       dataIndex: 'status',
       width: 140,
-      render: (s: string) => {
-        const meta = getProductionOrderStatusMeta(s);
-        return <Tag color={meta.color}>{meta.label}</Tag>;
-      },
+      render: (_: string, r: any) => renderOrderStatusTag(r),
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 240,
+      width: 280,
       render: (_: any, r: any) => (
         <Space wrap size={4}>
           <Button
@@ -574,6 +640,16 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
               onClick={() => handleOpenCompleteModal(r)}
             >
               Hoàn tất
+            </Button>
+          )}
+          {canCancelProductionOrder(r.status, canUpdate) && (
+            <Button
+              size="small"
+              danger
+              icon={<StopOutlined />}
+              onClick={() => handleOpenCancelModal(r)}
+            >
+              Huỷ lệnh
             </Button>
           )}
         </Space>
@@ -781,15 +857,28 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
         onClose={() => setDetailOpen(false)}
         width={isMobile ? '100%' : 860}
         extra={
-          detailOrder && canCreate && canCompleteProductionOrder(detailOrder.status) ? (
-            <Button
-              type="primary"
-              style={{ background: '#389e0d', borderColor: '#389e0d' }}
-              icon={<CheckCircleOutlined />}
-              onClick={() => handleOpenCompleteModal(detailOrder)}
-            >
-              Hoàn tất & Nhập TP
-            </Button>
+          detailOrder ? (
+            <Space>
+              {canCreate && canCompleteProductionOrder(detailOrder.status) && (
+                <Button
+                  type="primary"
+                  style={{ background: '#389e0d', borderColor: '#389e0d' }}
+                  icon={<CheckCircleOutlined />}
+                  onClick={() => handleOpenCompleteModal(detailOrder)}
+                >
+                  Hoàn tất & Nhập TP
+                </Button>
+              )}
+              {canCancelProductionOrder(detailOrder.status, canUpdate) && (
+                <Button
+                  danger
+                  icon={<StopOutlined />}
+                  onClick={() => handleOpenCancelModal(detailOrder)}
+                >
+                  Huỷ lệnh
+                </Button>
+              )}
+            </Space>
           ) : null
         }
       >
@@ -833,9 +922,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                         {detailOrder.due_date ? dayjs(detailOrder.due_date).format('DD/MM/YYYY') : '—'}
                       </Descriptions.Item>
                       <Descriptions.Item label="Trạng thái">
-                        <Tag color={getProductionOrderStatusMeta(detailOrder.status).color}>
-                          {getProductionOrderStatusMeta(detailOrder.status).label}
-                        </Tag>
+                        {renderOrderStatusTag(detailOrder)}
                       </Descriptions.Item>
                       <Descriptions.Item label="Hình thức">
                         {detailOrder.assigned_supplier_id ? (
@@ -866,6 +953,21 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                           <Descriptions.Item label="Thời điểm hoàn tất">
                             {detailOrder.completed_at
                               ? dayjs(detailOrder.completed_at).format('DD/MM/YYYY HH:mm')
+                              : '—'}
+                          </Descriptions.Item>
+                        </>
+                      )}
+                      {detailOrder.status === 'CANCELLED' && (
+                        <>
+                          <Descriptions.Item label="Lý do huỷ" span={2}>
+                            {detailOrder.cancellation_reason || '—'}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Người huỷ">
+                            {detailOrder.cancelled_by || '—'}
+                          </Descriptions.Item>
+                          <Descriptions.Item label="Thời điểm huỷ">
+                            {detailOrder.cancelled_at
+                              ? dayjs(detailOrder.cancelled_at).format('DD/MM/YYYY HH:mm')
                               : '—'}
                           </Descriptions.Item>
                         </>
@@ -1328,6 +1430,73 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
             </Space>
           )}
         </Spin>
+      </Modal>
+
+      {/* Modal Huỷ Lệnh Sản Xuất */}
+      <Modal
+        title={
+          cancelTargetOrder
+            ? `Huỷ Lệnh Sản Xuất: ${cancelTargetOrder.code}`
+            : 'Huỷ Lệnh Sản Xuất'
+        }
+        open={cancelModalOpen}
+        onCancel={() => {
+          if (!cancelSubmitting) setCancelModalOpen(false);
+        }}
+        onOk={() => cancelForm.submit()}
+        confirmLoading={cancelSubmitting}
+        okText="Xác nhận huỷ lệnh"
+        okButtonProps={{ danger: true }}
+        cancelText="Đóng"
+        width={520}
+        destroyOnClose
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            message="Lưu ý khi huỷ lệnh sản xuất"
+            description="Lệnh sẽ chuyển sang trạng thái Đã huỷ. Nếu là lệnh sản xuất nội bộ chưa nhập thành phẩm, lượng NPL đã xuất chưa tiêu hao sẽ được hoàn về KHO_NPL."
+          />
+
+          {cancelError && (
+            <Alert
+              type="error"
+              showIcon
+              message="Không thể huỷ lệnh sản xuất"
+              description={cancelError}
+            />
+          )}
+
+          <Form
+            form={cancelForm}
+            layout="vertical"
+            onFinish={handleConfirmCancel}
+            initialValues={{ reason: '', return_materials: true }}
+          >
+            <Form.Item
+              name="reason"
+              label="Lý do huỷ lệnh"
+              rules={[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: 'Vui lòng nhập lý do huỷ lệnh sản xuất',
+                },
+              ]}
+            >
+              <Input.TextArea
+                rows={3}
+                placeholder="VD: Khách hàng huỷ đơn, thay đổi kế hoạch sản xuất..."
+                maxLength={500}
+              />
+            </Form.Item>
+
+            <Form.Item name="return_materials" valuePropName="checked">
+              <Checkbox>Hoàn NPL chưa dùng về kho</Checkbox>
+            </Form.Item>
+          </Form>
+        </Space>
       </Modal>
     </div>
   );
