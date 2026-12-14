@@ -56,7 +56,7 @@ describe('public route security', () => {
     it('rejects invalid quote actions before invoking a write', async () => {
         const customerAction = jest.fn();
         const controller = new PublicController(null, { customerAction } as any, null, null, undefined, null);
-        await expect(controller.portalQuoteAction('demo', { action: 'UNKNOWN' }, {}))
+        await expect(controller.portalQuoteAction('demo', { action: 'UNKNOWN' } as any, {}))
             .rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
         expect(customerAction).not.toHaveBeenCalled();
     });

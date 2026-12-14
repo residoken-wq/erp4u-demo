@@ -7,6 +7,7 @@ import ProductVisualizer from './ProductVisualizer';
 import DynamicPriceBar from './DynamicPriceBar';
 import PortalB2BOrderModal from './PortalB2BOrderModal';
 import SelectionSummary from './SelectionSummary';
+import { createPortalRequestId } from '../../utils/portalRequestId';
 
 interface Props {
     slug: string;
@@ -25,7 +26,7 @@ export default function PortalB2BCustomizer({ slug, token, onClose }: Props) {
     const [stepSelections, setStepSelections] = useState<Record<string, string>>({}); // stepId -> optionId
     const [skippedSteps, setSkippedSteps] = useState<Record<string, boolean>>({});
 
-    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [orderRequestId, setOrderRequestId] = useState<string | null>(null);
     const [imageSelections, setImageSelections] = useState<Record<string, number>>({}); // optionId -> image index
 
     useEffect(() => {
@@ -200,7 +201,7 @@ export default function PortalB2BCustomizer({ slug, token, onClose }: Props) {
                                 subcategory={currentL2}
                                 steps={currentL2.customization_steps || []}
                                 selections={stepSelections}
-                                onShowModal={() => setIsModalOpen(true)}
+                                onShowModal={() => setOrderRequestId(createPortalRequestId())}
                             />
                         </div>
                     </div>
@@ -291,8 +292,8 @@ export default function PortalB2BCustomizer({ slug, token, onClose }: Props) {
             {/* B2B Lead Modal */}
             {currentL1 && currentL2 && (
                 <PortalB2BOrderModal 
-                    isOpen={isModalOpen}
-                    onClose={() => setIsModalOpen(false)}
+                    requestId={orderRequestId}
+                    onClose={() => setOrderRequestId(null)}
                     onSuccess={onClose}
                     slug={slug}
                     token={token}

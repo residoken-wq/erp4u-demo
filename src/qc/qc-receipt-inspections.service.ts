@@ -6,6 +6,7 @@ import { QC_INSPECTION_REQUEST_LOCK_NAMESPACE } from '../common/advisory-lock-ke
 import {
   acquireClientRequestLock, canonicalClientRequestFingerprint, normalizeClientRequestId,
 } from '../common/utils/client-request-id.util';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { planReceiptSampling, receiptLotSize, ReceiptSamplingPlan } from './aql/receipt-sampling';
 import { suggestResult } from './aql/sampling.service';
 import { QcTemplateCriterion } from './entities/qc-template-criterion.entity';
@@ -64,11 +65,16 @@ const CONFIRMED_STATUSES: Record<QcFinalResult, QCStatus> = {
   SORTING: QCStatus.FAILED,
 };
 
+const RETURNABLE_RESULTS = new Set([
+  QcFinalResult.REJECT, QcFinalResult.CONDITIONAL_ACCEPT, QcFinalResult.SORTING,
+]);
+
 @Injectable()
 export class QcReceiptInspectionsService {
   constructor(
     @InjectRepository(QualityInspection) private readonly inspections: Repository<QualityInspection>,
     private readonly resolver: QcTemplateResolver,
+    private readonly purchaseReturns: PurchaseReturnsService,
   ) {}
 
   receiptOptions(search?: string) {
@@ -301,6 +307,40 @@ export class QcReceiptInspectionsService {
       await manager.getRepository(QualityInspection).save(inspection);
       return this.detail(inspection, manager);
     });
+  }
+
+  async createReturnDraft(inspectionId: number, user?: { full_name?: string; username?: string }) {
+    const inspection = await this.inspections.findOneBy({ id: inspectionId });
+    if (!inspection) throw new NotFoundException('Phiếu QC không tồn tại');
+    if (inspection.goods_receipt_id == null || !inspection.confirmed_at || !RETURNABLE_RESULTS.has(inspection.final_result)) {
+      throw new BadRequestException('Chỉ tạo nháp trả NCC từ phiếu QC theo phiếu nhập đã xác nhận loại, chấp nhận có điều kiện hoặc kiểm 100%');
+    }
+
+    const lines = await this.inspections.manager.getRepository(QualityInspectionLine).find({
+      where: { inspection_id: inspectionId },
+      order: { id: 'ASC' },
+    });
+    const plan = inspection.sampling_plan as unknown as ReceiptPlanSnapshot | null;
+    const items = lines.filter(line => Number(line.rejected_qty) > 0).map(line => {
+      const receiptItemId = plan?.lines?.[line.id]?.goods_receipt_item_id;
+      if (!receiptItemId) {
+        throw new BadRequestException(`Không xác định được dòng phiếu nhập cho dòng QC #${line.id}`);
+      }
+      return { goods_receipt_item_id: receiptItemId, quantity: Number(line.rejected_qty) };
+    });
+    if (!items.length) throw new BadRequestException('Phiếu QC không có số lượng bị loại để trả NCC');
+
+    // The return service locks and looks up this key before creating a draft.
+    const draft = await this.purchaseReturns.createDraft({
+      client_request_id: `qc-return-${inspection.id}`,
+      return_type: 'VENDOR_RETURN',
+      po_id: inspection.po_id,
+      goods_receipt_id: inspection.goods_receipt_id,
+      supplier_id: inspection.supplier_id,
+      reason: `Loại sau QC ${inspection.code}`,
+      items,
+    }, user);
+    return { purchase_return_id: draft.id };
   }
 
   private openSnapshot(inspection: QualityInspection): ReceiptPlanSnapshot {

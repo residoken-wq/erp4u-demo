@@ -4,6 +4,7 @@ import { EntityManager, FindOperator, Repository } from 'typeorm';
 import { RBAC_KEY } from '../../auth/permissions.decorator';
 import { PackageKey } from '../../common/packages/package.registry';
 import { REQUIRES_PACKAGE_KEY } from '../../common/packages/requires-package.decorator';
+import type { PurchaseReturnsService } from '../../inventory/purchase-returns.service';
 import { planSampling } from '../aql/sampling.service';
 import { QcTemplateAssignment, QcTemplateTargetType } from '../entities/qc-template-assignment.entity';
 import { QcCriterionCheckType, QcTemplateCriterion } from '../entities/qc-template-criterion.entity';
@@ -177,7 +178,7 @@ describe('QC templates API', () => {
   it.each([
     [QcTemplatesController, { list: 'view', resolve: 'view', detail: 'view', create: 'update', update: 'update', deactivate: 'update' }],
     [QcTemplateAssignmentsController, { list: 'view', create: 'update', delete: 'update' }],
-    [QCController, { createFromReceipt: 'create', saveResults: 'create', confirm: 'update' }],
+    [QCController, { createFromReceipt: 'create', saveResults: 'create', confirm: 'update', createReturnDraft: 'update' }],
   ] as const)('requires the production package and permission for new routes on %p', (controller, routes) => {
     expect(Reflect.getMetadata(REQUIRES_PACKAGE_KEY, controller)).toBe(PackageKey.PRODUCTION);
     for (const [method, action] of Object.entries(routes)) {
@@ -205,8 +206,11 @@ describe('QC receipt inspections API', () => {
         inspectionLevel: 'II',
       })),
     };
-    const service = new QcReceiptInspectionsService(data.inspectionRepo, resolver as unknown as QcTemplateResolver);
-    return { ...data, resolver, service };
+    const purchaseReturns = { createDraft: jest.fn().mockResolvedValue({ id: 101 }) };
+    const service = new QcReceiptInspectionsService(
+      data.inspectionRepo, resolver as unknown as QcTemplateResolver, purchaseReturns as unknown as PurchaseReturnsService,
+    );
+    return { ...data, resolver, service, purchaseReturns };
   }
 
   async function fillResults(service: QcReceiptInspectionsService) {
@@ -216,6 +220,62 @@ describe('QC receipt inspections API', () => {
     await service.saveResults(inspection.id, third.id, { ...counts, checks: [] });
     return service.saveResults(inspection.id, second.id, { ...counts, defects_critical: 1, checks: [] });
   }
+
+  it.each([QcFinalResult.REJECT, QcFinalResult.CONDITIONAL_ACCEPT, QcFinalResult.SORTING])(
+    'requests the same vendor return draft with only the rejected receipt quantities for %s',
+    async result => {
+      const { service, lines, purchaseReturns } = setup();
+      const inspection = await fillResults(service);
+      await expect(service.createReturnDraft(inspection.id)).rejects.toBeInstanceOf(BadRequestException);
+
+      const rejectedLine = inspection.lines[1];
+      await service.confirm(inspection.id, {
+        result,
+        override_reason: 'Kết quả kiểm tra mẫu',
+        lines: inspection.lines.map(line => ({
+          line_id: line.id,
+          accepted_qty: line.id === rejectedLine.id ? 98.85 : line.lot_qty,
+          rejected_qty: line.id === rejectedLine.id ? 1.25 : 0,
+        })),
+      }, 77);
+      // PostgreSQL returns numeric columns as strings.
+      lines.update({ id: rejectedLine.id }, { rejected_qty: '1.250' });
+
+      const actor = { username: 'qc-demo' };
+      await expect(service.createReturnDraft(inspection.id, actor)).resolves.toEqual({ purchase_return_id: 101 });
+      await expect(service.createReturnDraft(inspection.id, actor)).resolves.toEqual({ purchase_return_id: 101 });
+      const draftRequest = {
+        client_request_id: `qc-return-${inspection.id}`,
+        return_type: 'VENDOR_RETURN',
+        po_id: 25,
+        goods_receipt_id: 20,
+        supplier_id: 30,
+        reason: `Loại sau QC ${inspection.code}`,
+        items: [{ goods_receipt_item_id: 42, quantity: 1.25 }],
+      };
+      expect(purchaseReturns.createDraft.mock.calls).toEqual([[draftRequest, actor], [draftRequest, actor]]);
+    },
+  );
+
+  it.each([
+    [QcFinalResult.ACCEPT, 1],
+    [QcFinalResult.REJECT, 0],
+  ])(
+    'refuses a return for %s with %s rejected units per line',
+    async (result, rejected_qty) => {
+      const { service, purchaseReturns } = setup();
+      const inspection = await fillResults(service);
+      await service.confirm(inspection.id, {
+        result,
+        override_reason: 'Kết quả kiểm tra mẫu',
+        lines: inspection.lines.map(line => ({
+          line_id: line.id, accepted_qty: line.lot_qty - rejected_qty, rejected_qty,
+        })),
+      }, 77);
+      await expect(service.createReturnDraft(inspection.id)).rejects.toBeInstanceOf(BadRequestException);
+      expect(purchaseReturns.createDraft).not.toHaveBeenCalled();
+    },
+  );
 
   it('stores the received quantities, all three sample plans, and the largest plan on the header', async () => {
     const { service, resolver } = setup();

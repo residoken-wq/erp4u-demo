@@ -865,11 +865,11 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         category: 'PRODUCTION',
         categoryName: 'Sản xuất',
         tags: ['Sản xuất', 'Xử lý lỗi'],
-        summary: 'Hướng dẫn xử lý: phiếu QC cho kết quả không đạt.',
+        summary: 'Đối chiếu kết quả kiểm và xử lý số lượng bị loại trên phiếu QC từ phiếu nhập.',
         estimatedReadTime: '2 phút',
         updatedAt: '30/11/2026',
         packages: [PackageKey.PRODUCTION],
-        permissions: [{ module: 'PRODUCTION', action: 'create' }],
+        permissions: [{ module: 'PRODUCTION', action: 'create' }, { module: 'PRODUCTION', action: 'update' }],
         audience: ['Nhân viên kế hoạch / sản xuất'],
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
@@ -885,13 +885,17 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             'src/qc/qc.service.ts:130',
             'src/qc/qc.service.ts:134',
         ],
-        related: ['PRD-011', 'PRD-025', 'GLO-012'],
+        related: ['PRD-025', 'PRD-032', 'GLO-012'],
         deepLink: { label: 'Mở màn hình', path: '/qc' },
         steps: [
             // TODO(KH-014 screenshot): FAQ-024-step-01-vi.png — /qc, Nhân viên kế hoạch / sản xuất
             {
-                title: '1. Khi gặp “Không đạt”',
-                description: 'Mở phiếu QC, đối chiếu lượng kiểm tra và các dòng lỗi trước khi chọn “Hoàn thành”. Nếu kết quả không đạt, ghi nhận hướng xử lý trong phiếu và trao đổi với nhóm kho hoặc mua hàng trước khi nhận lô.',
+                title: '1. Đối chiếu kết quả kiểm',
+                description: 'Mở phiếu QC và kiểm tra lại cỡ mẫu, các lỗi đã ghi và tiêu chí áp dụng. Với kế hoạch AQL, đối chiếu số lỗi từng mức với Ac và Re trên phiếu. Người kiểm xác nhận kết quả cuối và ghi số lượng chấp nhận, số lượng loại của từng dòng.',
+            },
+            {
+                title: '2. Xử lý số lượng bị loại',
+                description: 'QC và nhập kho được xử lý độc lập. Với phiếu QC từ phiếu nhập đã xác nhận kết quả Loại, Chấp nhận có điều kiện hoặc Kiểm 100%, có thể tạo nháp trả nhà cung cấp cho các dòng có số lượng loại. Phiếu nhập phải hoàn tất và liên kết với đơn mua hàng. Mở phiếu trả để kiểm tra số lượng và gửi khi đã sẵn sàng.',
             },
         ],
     },

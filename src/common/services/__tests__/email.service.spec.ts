@@ -245,6 +245,29 @@ describe('EmailService (TEST-COV16)', () => {
   });
 
   describe('sendMail', () => {
+    it('simulates portal OTP delivery only when demo mode intercepts it', async () => {
+      process.env.NODE_ENV = 'test';
+      const service = new EmailService(configService, dataSource, demoModeService, tenantConfigService);
+      await expect(service.sendPortalOtp('client@example.com', 'OTP', '<p>Demo</p>')).resolves.toBe(false);
+
+      demoModeService.guard.mockReturnValueOnce(true);
+      await expect(service.sendPortalOtp('client@example.com', 'OTP', '<p>Demo</p>')).resolves.toBe(true);
+      expect(nodemailer.createTransport).not.toHaveBeenCalled();
+    });
+
+    it('requires a recipient accepted by SMTP for portal OTP delivery', async () => {
+      tenantConfigService.getMany.mockResolvedValue({
+        SMTP_HOST: 'smtp.example.com', SMTP_PORT: '587', SMTP_USER: 'mailer@example.com', SMTP_PASS: 'test-pass',
+      });
+      const sendMail = jest.fn().mockResolvedValueOnce({ accepted: [] })
+        .mockResolvedValueOnce({ accepted: ['client@example.com'] });
+      (nodemailer.createTransport as jest.Mock).mockReturnValue({ sendMail });
+      const service = new EmailService(configService, dataSource, demoModeService, tenantConfigService);
+
+      await expect(service.sendPortalOtp('client@example.com', 'OTP', '<p>Demo</p>')).resolves.toBe(false);
+      await expect(service.sendPortalOtp('client@example.com', 'OTP', '<p>Demo</p>')).resolves.toBe(true);
+    });
+
     it('returns true immediately when guarded by demo mode', async () => {
       demoModeService.guard.mockReturnValueOnce(true);
       const service = new EmailService(configService, dataSource, demoModeService, tenantConfigService);
