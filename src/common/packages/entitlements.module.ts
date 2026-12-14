@@ -25,6 +25,25 @@ export interface EntitlementsModuleOptions {
   entitlementProvider?: ProviderOverride<EntitlementProvider>;
 }
 
+export function resolveEntitlementsMode(rawMode?: string): 'all' | 'db' {
+  const mode = rawMode?.trim().toLowerCase();
+  if (mode === 'db' || mode === 'all') {
+    return mode;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('ENTITLEMENTS_MODE must be explicitly set to "db" or "all" in production.');
+  }
+  if (!hasWarnedEntitlementsMode) {
+    new Logger('EntitlementsModule').warn(
+      rawMode
+        ? `Invalid ENTITLEMENTS_MODE="${rawMode}", falling back to "all"`
+        : 'ENTITLEMENTS_MODE is not set, defaulting to "all"',
+    );
+    hasWarnedEntitlementsMode = true;
+  }
+  return 'all';
+}
+
 const DEFAULT_ENTITLEMENT_PROVIDER: Provider = {
   provide: ENTITLEMENT_PROVIDER,
   useFactory: (
@@ -32,30 +51,9 @@ const DEFAULT_ENTITLEMENT_PROVIDER: Provider = {
     allEnabled: AllEnabledProvider,
     dbEntitlement: DbEntitlementProvider,
   ) => {
-    const rawMode = configService.get<string>('ENTITLEMENTS_MODE');
-    if (!rawMode) {
-      if (!hasWarnedEntitlementsMode) {
-        new Logger('EntitlementsModule').warn(
-          'ENTITLEMENTS_MODE is not set, defaulting to "all"',
-        );
-        hasWarnedEntitlementsMode = true;
-      }
-      return allEnabled;
-    }
-
-    const mode = rawMode.trim().toLowerCase();
-    if (mode === 'db') {
-      return dbEntitlement;
-    }
-
-    if (mode !== 'all' && !hasWarnedEntitlementsMode) {
-      new Logger('EntitlementsModule').warn(
-        `Invalid ENTITLEMENTS_MODE="${rawMode}", falling back to "all"`,
-      );
-      hasWarnedEntitlementsMode = true;
-    }
-
-    return allEnabled;
+    return resolveEntitlementsMode(configService.get<string>('ENTITLEMENTS_MODE')) === 'db'
+      ? dbEntitlement
+      : allEnabled;
   },
   inject: [ConfigService, AllEnabledProvider, DbEntitlementProvider],
 };

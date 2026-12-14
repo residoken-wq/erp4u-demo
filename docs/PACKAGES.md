@@ -32,7 +32,7 @@ ERP4U được tổ chức theo kiến trúc **Modular Monolith + Entitlement**:
 
 Biến môi trường `ENTITLEMENTS_MODE` điều khiển cách backend kiểm tra quyền sử dụng gói:
 
-- **`ENTITLEMENTS_MODE=all`** *(mặc định — dùng cho bản demo & self-host)*:
+- **`ENTITLEMENTS_MODE=all`** *(mặc định ở dev/test, khai báo tường minh ở production)*:
   - Sử dụng `AllEnabledProvider`.
   - Mọi gói tính năng đều ở trạng thái bật; toàn bộ API, cron job và menu hoạt động bình thường.
 - **`ENTITLEMENTS_MODE=db`**:

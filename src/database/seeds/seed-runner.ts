@@ -13,6 +13,13 @@ import { seedSalesOrders } from './sales-orders.seed';
 import { seedInventory } from './inventory.seed';
 
 async function runSeeder() {
+  const isReset = process.argv.includes('--reset');
+  if (isReset && process.env.NODE_ENV === 'production' && process.env.DEMO_RESET_CONFIRM !== 'true') {
+    console.error('Refusing to reset the database without DEMO_RESET_CONFIRM=true. Demo databases only.');
+    process.exitCode = 1;
+    return;
+  }
+
   console.log('====================================================');
   console.log('Starting ERP4U Demo Database Seeder...');
   console.log('====================================================');
@@ -23,7 +30,6 @@ async function runSeeder() {
 
   const dataSource = app.get(DataSource);
 
-  const isReset = process.argv.includes('--reset');
   if (isReset) {
     console.log('--reset flag detected: Truncating existing tables...');
     try {

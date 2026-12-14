@@ -83,9 +83,12 @@ Chỉnh sửa `.env` và thiết lập các biến bắt buộc:
 1. `POSTGRES_PASSWORD`: Mật khẩu cơ sở dữ liệu ngẫu nhiên mạnh.
 2. `JWT_SECRET`: Khóa ký JWT (bắt buộc ở production, ≥32 ký tự, tạo bằng `openssl rand -hex 32`).
 3. `ENCRYPTION_KEY`: Khóa mã hóa AES-256 dữ liệu nhạy cảm PII (bắt buộc ở production, ≥32 ký tự, tạo bằng `openssl rand -hex 32`).
-4. `DEMO_MODE=true`: Bật chế độ demo để cô lập và bảo vệ dữ liệu.
+4. Với VPS demo công khai, đặt cả `DEMO_MODE=true` và `DEMO_MODE_ALLOW_PRODUCTION=true`. Với SaaS, đặt `DEMO_MODE=false`.
 5. `CORS_ORIGINS=https://erp4u-demo.conix.cloud`: Giới hạn origin được gọi API (SaaS hỗ trợ wildcard subdomain: `https://*.erp4u.conix.cloud`).
-6. `PUBLIC_APP_URL=https://erp4u-demo.conix.cloud`: URL truy cập công khai.
+6. `PUBLIC_APP_URL=https://erp4u-demo.conix.cloud` là ví dụ URL công khai cho VPS demo. Production yêu cầu URL của môi trường đang triển khai.
+7. `ENTITLEMENTS_MODE` phải được đặt ở production. Dùng `db` cho SaaS, hoặc đặt `all` tường minh khi muốn mở toàn bộ tính năng trên demo hay bản self-host.
+
+Production mặc định tắt seed lúc khởi động. Đặt `SEED_ON_BOOT=true` để chủ động chạy các tenant seeder lúc boot. Giới hạn body JSON và URL-encoded mặc định là 2 MB. Có thể đổi bằng `HTTP_BODY_LIMIT` (ví dụ `4mb`). Upload multipart theo giới hạn riêng của từng route.
 
 > **Cảnh báo bảo mật**: `JWT_SECRET` và `ENCRYPTION_KEY` bắt buộc ở production, ≥32 ký tự, tạo bằng `openssl rand -hex 32`. Sau khi cập nhật, mọi phiên đăng nhập cũ hết hiệu lực — người dùng đăng nhập lại.
 
@@ -113,9 +116,11 @@ Script sẽ tự động:
 4. Chờ healthcheck xác nhận dịch vụ sẵn sàng.
 
 ### 3.3. Nạp dữ liệu mẫu ban đầu (Seed Database)
+**Cảnh báo** — Reset xóa dữ liệu hiện có. Chỉ dùng cho cơ sở dữ liệu demo. Cấp xác nhận qua biến môi trường cho từng lệnh hoặc lịch demo.
+
 Sau khi container postgres và backend đã healthy, nạp bộ dữ liệu mẫu và phân quyền demo:
 ```bash
-./scripts/deploy.sh seed
+DEMO_RESET_CONFIRM=true ./scripts/deploy.sh seed
 ```
 Nhập `y` để xác nhận. Lệnh này sử dụng container phụ trợ `seed` (target build tools) để chạy `npm run seed:reset`.
 
@@ -133,8 +138,8 @@ Thêm 2 dòng sau:
 # Sao lưu dữ liệu định kỳ mỗi ngày lúc 03:15 sáng (giữ bản sao lưu trong 7 ngày)
 15 3 * * * cd /opt/erp4u-demo && ./scripts/backup.sh >> /var/log/erp4u-backup.log 2>&1
 
-# Reset làm sạch môi trường demo mỗi đêm lúc 02:30 sáng (backup -> seed:reset -> restart)
-30 2 * * * cd /opt/erp4u-demo && ./scripts/reset-demo.sh >> /var/log/erp4u-reset-demo.log 2>&1
+# Chỉ thêm lịch reset sau trên VPS demo (backup -> xóa DB -> seed:reset -> restart)
+30 2 * * * cd /opt/erp4u-demo && DEMO_RESET_CONFIRM=true ./scripts/reset-demo.sh >> /var/log/erp4u-reset-demo.log 2>&1
 ```
 
 ---

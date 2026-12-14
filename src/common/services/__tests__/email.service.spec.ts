@@ -1,4 +1,5 @@
 import * as nodemailer from 'nodemailer';
+import { Logger } from '@nestjs/common';
 import { EmailService } from '../email.service';
 import { TenantContext } from '../../tenancy/tenant-context';
 
@@ -248,6 +249,23 @@ describe('EmailService (TEST-COV16)', () => {
       demoModeService.guard.mockReturnValueOnce(true);
       const service = new EmailService(configService, dataSource, demoModeService, tenantConfigService);
       await expect(service.sendMail('a@example.com', 'Hi', '<p>Hi</p>')).resolves.toBe(true);
+    });
+
+    it('logs only a redacted recipient and subject for a production demo email', async () => {
+      process.env.NODE_ENV = 'production';
+      demoModeService.guard.mockReturnValueOnce(true);
+      const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+      const debug = jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => {});
+      try {
+        const service = new EmailService(configService, dataSource, demoModeService, tenantConfigService);
+        await expect(service.sendMail('a@example.com', 'Demo subject', '<p>Demo body</p>')).resolves.toBe(true);
+        expect(log.mock.calls).toEqual([['[MOCK EMAIL to [REDACTED]] Subject: Demo subject']]);
+        expect(debug).not.toHaveBeenCalled();
+        expect(nodemailer.createTransport).not.toHaveBeenCalled();
+      } finally {
+        log.mockRestore();
+        debug.mockRestore();
+      }
     });
 
     it('returns false in production and true in non-production when SMTP is not configured', async () => {
