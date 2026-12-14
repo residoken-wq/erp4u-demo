@@ -41,10 +41,10 @@ export class QcTemplate {
   @Column({ type: 'varchar', default: 'II' })
   inspection_level: QcInspectionLevel;
 
-  @Column('numeric', { precision: 6, scale: 3, default: () => '0' })
+  @Column('numeric', { precision: 6, scale: 3, default: 0 })
   aql_critical: number;
 
-  @Column('numeric', { precision: 6, scale: 3, default: 2.5 })
+  @Column('numeric', { precision: 6, scale: 3, default: () => '2.5' })
   aql_major: number;
 
   @Column('numeric', { precision: 6, scale: 3, default: () => '4.0' })
