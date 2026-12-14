@@ -1,51 +1,84 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ProductsService } from '../products.service';
 
-describe('ProductsService remove (TEST-COV10)', () => {
-  let service: ProductsService;
-  let mockProductRepo: any;
+/** Repo giả: manager.getRepository trả repo đếm tham chiếu theo tên entity + ActivityLog. */
+function makeCatalogRepo(row: any, counts: Record<string, number> = {}) {
+  const logRepo = { create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) };
+  const countRepos: Record<string, { count: jest.Mock }> = {};
+  const repo: any = {
+    target: 'CatalogTarget',
+    findOne: jest.fn().mockResolvedValue(row),
+    find: jest.fn().mockResolvedValue([]),
+    delete: jest.fn().mockResolvedValue({ affected: 1 }),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
+  };
+  const manager: any = {
+    getRepository: jest.fn((name: string) => {
+      if (name === 'ActivityLog') return logRepo;
+      if (name === 'CatalogTarget') return repo;
+      if (!countRepos[name]) countRepos[name] = { count: jest.fn().mockResolvedValue(counts[name] ?? 0) };
+      return countRepos[name];
+    }),
+  };
+  manager.transaction = jest.fn(async (cb: (m: any) => Promise<any>) => cb(manager));
+  repo.manager = manager;
+  return { repo, manager, logRepo, countRepos };
+}
 
-  beforeEach(() => {
-    mockProductRepo = {
-      delete: jest.fn().mockResolvedValue({ affected: 1 }),
-    };
+const actor = { id: 7, username: 'user.test01', full_name: 'Người dùng Test 01' };
 
-    service = new ProductsService(
-      mockProductRepo,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
+describe('ProductsService remove / setActive (DEL-SOFT)', () => {
+  const product = { id: 15, sku: 'SP-TEST-01', name: 'Sản phẩm Test 01', is_active: true };
+
+  function build(row: any, counts: Record<string, number> = {}) {
+    const h = makeCatalogRepo(row, counts);
+    const others = Array.from({ length: 9 }, () => ({}) as any);
+    const service = new (ProductsService as any)(h.repo, ...others) as ProductsService;
+    return { ...h, service };
+  }
+
+  it('ném NotFoundException khi sản phẩm không tồn tại', async () => {
+    const { service, repo } = build(null);
+    await expect(service.remove(999)).rejects.toThrow(NotFoundException);
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('xoá cứng khi chưa phát sinh chứng từ và ghi nhật ký', async () => {
+    const { service, repo, logRepo, countRepos } = build({ ...product });
+
+    const res = await service.remove(15, actor);
+
+    expect(countRepos.StockHistory.count).toHaveBeenCalledWith({ where: { item_type: 'PRODUCT', item_id: 15 } });
+    expect(countRepos.ProductComponent.count).toHaveBeenCalledWith({ where: { child_product: { id: 15 } } });
+    expect(repo.delete).toHaveBeenCalledWith(15);
+    expect(res).toEqual({ deleted: true, id: 15 });
+    expect(logRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'DELETE', module: 'PRODUCT', entity_id: '15', details: expect.objectContaining({ snapshot: { sku: 'SP-TEST-01' } }) }),
     );
   });
 
-  it('xóa cứng sản phẩm theo id trực tiếp qua productRepo.delete', async () => {
-    const res = await service.remove(15);
+  it.each([
+    ['SalesOrderItem', 'đơn bán/báo giá'],
+    ['InventoryStock', 'tồn kho'],
+    ['StockHistory', 'lịch sử tồn kho'],
+    ['ProductComponent', 'thành phần combo'],
+  ])('trả 409 khi đã có %s', async (entity, label) => {
+    const { service, repo } = build({ ...product }, { [entity]: 1 });
 
-    expect(mockProductRepo.delete).toHaveBeenCalledWith(15);
-    expect(res).toEqual({ affected: 1 });
+    const err: any = await service.remove(15).catch((e) => e);
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.message).toContain(label);
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 
-  it('hiện tại trả về { affected: 0 } khi sản phẩm không tồn tại mà không ném NotFoundException', async () => {
-    mockProductRepo.delete.mockResolvedValue({ affected: 0 });
+  it('ngừng sử dụng không ghi nhật ký lại khi đã ngừng', async () => {
+    const { service, repo, logRepo } = build({ ...product, is_active: false });
 
-    const res = await service.remove(999);
+    const res = await service.setActive(15, false, actor);
 
-    expect(mockProductRepo.delete).toHaveBeenCalledWith(999);
-    expect(res).toEqual({ affected: 0 });
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(logRepo.save).not.toHaveBeenCalled();
+    expect(res.is_active).toBe(false);
   });
-
-  it('truyền lỗi FK từ repository nếu sản phẩm còn dòng đơn bán hoặc phân bổ xuất', async () => {
-    mockProductRepo.delete.mockRejectedValue(new Error('RESTRICT sales_order_items'));
-
-    await expect(service.remove(16)).rejects.toThrow('RESTRICT sales_order_items');
-  });
-
-  it.skip('BUG: phải chặn xóa sản phẩm còn tồn kho hoặc đã phát sinh chứng từ/lịch sử theo SKU và chuyển sang ngừng sử dụng', () => {});
-
-  it.skip('BUG: phải kiểm tra tồn tại và ghi audit log gắn actor khi xóa sản phẩm', () => {});
 });

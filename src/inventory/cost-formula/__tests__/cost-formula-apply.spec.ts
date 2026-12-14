@@ -1,3 +1,5 @@
+jest.mock('../../inventory-lock.helper', () => require('../../__tests__/mock-warehouse-locks').mockWarehouseLockQueries());
+
 import { BadRequestException } from '@nestjs/common';
 import { GoodsReceipt, GoodsReceiptStatus } from '../../entities/goods-receipt.entity';
 import { GoodsReceiptItem } from '../../entities/goods-receipt-item.entity';

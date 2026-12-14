@@ -11,6 +11,7 @@ import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
 import { TransactionCategory } from './transaction-category.entity';
+import { calculatePurchasePayable, isPayablePurchaseOrder } from '../purchasing/purchase-payable.query';
 import { PurchasingService } from '../purchasing/purchasing.service';
 import { SuppliersService } from '../suppliers/suppliers.service';
 import { SalesOrder, SalesOrderStatus } from '../sales/sales-order.entity';
@@ -351,11 +352,12 @@ export class FinanceService {
         }
 
         return this.transRepo.manager.transaction(async manager => {
+            // Thứ tự khóa chung: NCC trước, sau đó PO (theo id tăng dần)
+            const suppliers = manager.getRepository(Supplier);
+            const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
             const order = applyCredit
                 ? await this.purchasingService.lockPaymentOrder({ id: data.po_id! }, manager)
                 : null;
-            const suppliers = manager.getRepository(Supplier);
-            const supplier = await suppliers.findOne({ where: { id: supplierId }, lock: { mode: 'pessimistic_write' } });
             if (!supplier) throw new BadRequestException('Nhà cung cấp không tồn tại');
             const referenceType = applyCredit ? 'SUPPLIER_CREDIT_APPLIED' : 'SUPPLIER_DEBT_ADJUSTMENT';
             const referenceCode = 'SUP-' + supplierId + '-' + key;
@@ -376,14 +378,15 @@ export class FinanceService {
             const debtAfter = Number((debtBefore + delta).toFixed(2));
             if (debtAfter < 0 || debtAfter >= 1e13) throw new BadRequestException('Số dư công nợ không hợp lệ');
             if (applyCredit) {
-                if (!order || order.supplier_id !== supplierId || order.type === 'POOLED' ||
-                    ['CANCELLED', 'DRAFT'].includes(order.status) || amount > creditBefore) {
+                if (!order || order.supplier_id !== supplierId || !isPayablePurchaseOrder(order) || amount > creditBefore) {
                     throw new BadRequestException('PO hoặc số dư tín dụng không hợp lệ');
                 }
                 const balance = await this.purchasingService.getPurchaseReversalBalance(order.id, manager);
-                const payable = Math.min(Number(order.total_amount || 0), balance.received_payable_amount ?? 0) -
-                    Number(order.paid_amount || 0) - balance.returned_payable_amount;
-                if (amount > Number(payable.toFixed(2))) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
+                const payable = calculatePurchasePayable(
+                    order.total_amount, order.paid_amount, balance.received_payable_amount,
+                    Number(balance.returned_payable_amount || 0) + Number(balance.debt_allocated_payable_amount || 0),
+                );
+                if (amount > payable) throw new BadRequestException('Tín dụng vượt số tiền còn phải trả của PO');
                 await this.purchasingService.updatePaymentById(order.id, amount, manager);
                 supplier.credit_balance = Number((creditBefore - amount).toFixed(2));
             }
@@ -535,6 +538,7 @@ export class FinanceService {
                 ...this.referenceCodes(data).map(code => ({ code })),
                 ...(Array.isArray(data.allocations) ? data.allocations.filter(split => split?.po_id).map(split => ({ id: Number(split.po_id) })) : []),
             ];
+            await this.lockSuppliersBeforeOrders([data.supplier_id], manager);
             await this.purchasingService.lockPaymentOrders(refs, manager);
         }
 
@@ -931,11 +935,6 @@ export class FinanceService {
                 throw new BadRequestException('Tổng tiền phân bổ các đơn mua phải bằng tổng số tiền phiếu chi');
             }
 
-            let savedSplits = splits;
-            if (status === 'COMPLETED') {
-                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
-            }
-
             let resolvedSupplierId = data.supplier_id || null;
             let resolvedPartnerName = data.partnerName || null;
             if (!resolvedSupplierId && this.purchasingService) {
@@ -952,6 +951,13 @@ export class FinanceService {
                         resolvedPartnerName = matchedPo.supplier.name;
                     }
                 }
+            }
+
+            let savedSplits = splits;
+            if (status === 'COMPLETED') {
+                // Thứ tự khóa chung: NCC trước, sau đó PO (theo id tăng dần)
+                await this.lockSuppliersBeforeOrders([resolvedSupplierId], manager);
+                savedSplits = await this.applyPurchasePaymentSplits(splits, manager);
             }
 
             if (status === 'COMPLETED' && resolvedSupplierId && typeof this.suppliersService?.adjustDebt === 'function') {
@@ -1077,6 +1083,12 @@ export class FinanceService {
         await this.accountingPeriodService?.assertPeriodsOpen(dates, manager);
     }
 
+    /** Thứ tự khóa chung: NCC trước, sau đó PO theo id tăng dần (xem SuppliersService.lockSuppliers). */
+    private async lockSuppliersBeforeOrders(supplierIds: Array<number | null | undefined>, manager?: EntityManager) {
+        if (!manager || typeof this.suppliersService?.lockSuppliers !== 'function') return;
+        await this.suppliersService.lockSuppliers(supplierIds, manager);
+    }
+
     private async assertTransactionWritable(
         trans: Transaction,
         changes?: Partial<Transaction>,
@@ -1104,6 +1116,9 @@ export class FinanceService {
         const orderRepo = manager?.getRepository(SalesOrder) ?? this.orderRepo;
         const salesOrders = await lockFinanceRows(orderRepo, [...codes].map(order_code => ({ order_code })), !!manager);
         const refs = [...Array.from(codes, code => ({ code })), ...Array.from(poIds, id => ({ id }))];
+        if (manager && refs.length) {
+            await this.lockSuppliersBeforeOrders([trans.supplier_id, changes?.supplier_id], manager);
+        }
         const purchase = this.purchasingService.lockPaymentOrders
             ? await this.purchasingService.lockPaymentOrders(refs, manager) : undefined;
         const purchaseOrders = purchase
@@ -1678,7 +1693,7 @@ export class FinanceService {
                     ? await this.purchasingService.getPOByCode(row.reference_code) : null;
                 let supplierId = po?.supplier_id;
                 if (!supplierId && row.partner_name) {
-                    suppliers ??= await this.suppliersService.findAll();
+                    suppliers ??= await this.suppliersService.findAll({ includeInactive: true });
                     const name = normalize(row.partner_name);
                     supplierId = suppliers.find(s => normalize(s.name) === name || normalize(s.legal_name) === name)?.id;
                 }

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Table, Button, message, Card, Modal, Form, Input, Select, Tag, Space, Popconfirm, Row, Col, Divider, Tabs, Drawer, List, DatePicker, InputNumber, Typography, Alert } from 'antd';
 import { PlusOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, ScissorOutlined, BankOutlined, DollarOutlined, ExperimentOutlined, AppstoreOutlined, TagsOutlined, CalendarOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../utils/api';
+import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import { fetchLookup } from '../utils/lookups';
 import usePermission from '../hooks/usePermission';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -117,7 +118,7 @@ const ManufacturersPage: React.FC = () => {
 
   const handleDelete = async (id: number) => {
       if (!canDelete) return;
-      try { await api.delete(`/suppliers/${id}`); fetchData(); } catch(e) { message.error('Lỗi xóa'); }
+      try { await api.delete(`/suppliers/${id}`); fetchData(); } catch(e: any) { message.error(catalogDeleteErrorMessage(e, 'Lỗi xóa')); }
   };
 
   // 3. Price List Logic

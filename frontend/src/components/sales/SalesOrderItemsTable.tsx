@@ -7,6 +7,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { getGoogleDriveImageUrl } from '../../utils/googleDrive';
 import { cleanComboDescription } from '../../utils/productDescription';
+import { withCurrentCatalogOption } from '../../utils/catalogLifecycle';
 import ImageLinkCell from './ImageLinkCell';
 import SafeHtml from '../common/SafeHtml';
 
@@ -53,7 +54,7 @@ interface OrderItem {
     total_price?: number;
     vat_content?: string;
     image_url?: string;
-    product?: { image_url?: string; product_type?: string; customer_description?: string };
+    product?: { image_url?: string; product_type?: string; customer_description?: string; name?: string; is_active?: boolean | null };
     _description?: string;
     _type?: string;
     booking_status?: string;
@@ -221,7 +222,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                             style={{ width: '100%' }}
                             value={record.sku}
                             onChange={(val) => onItemChange(index, 'sku', val)}
-                            options={products}
+                            options={withCurrentCatalogOption(products, record.sku, record.product)}
                         />
                         {(prodInfo || record.product) && (
                             <div style={{ marginTop: 4, lineHeight: '1.4' }}>
@@ -383,7 +384,7 @@ const SalesOrderItemsTable: React.FC<Props> = ({
                                         style={{ width: '100%' }}
                                         value={record.sku}
                                         onChange={(val) => onItemChange(index, 'sku', val)}
-                                        options={products}
+                                        options={withCurrentCatalogOption(products, record.sku, record.product)}
                                     />
                                     {(prodInfo || record.product) && (
                                         <div style={{ marginTop: 4, lineHeight: '1.4' }}>

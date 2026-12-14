@@ -7,6 +7,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import api from '../utils/api';
+import { catalogDeleteErrorMessage } from '../utils/catalogLifecycle';
 import { hasPermission } from '../utils/permissions';
 import DraggableRow from '../components/common/DraggableRow';
 import { buildComboSavePayload, calculateComboPreviewMetrics } from '../utils/comboCostHelper';
@@ -242,7 +243,7 @@ const CombosPage: React.FC = () => {
         try {
             await api.delete(`/products/${id}`);
             message.success('Đã xóa Combo'); fetchData();
-        } catch (e: any) { Modal.warning({ title: 'Không thể xóa', content: 'Combo này có thể đang được sử dụng.' }); }
+        } catch (e: any) { Modal.warning({ title: 'Không thể xóa', content: catalogDeleteErrorMessage(e, 'Combo này có thể đang được sử dụng.') }); }
     };
 
     const columns = [

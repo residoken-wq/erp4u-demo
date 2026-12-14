@@ -112,7 +112,7 @@ describe('CustomersService (TEST-COV10)', () => {
       const compactDefault = await service.findAll({ compact: true, type: CustomerType.LEAD });
       expect(compactDefault).toHaveLength(1);
       expect(mockCustomerRepo.find).toHaveBeenCalledWith({
-        where: { type: CustomerType.LEAD },
+        where: { type: CustomerType.LEAD, is_active: true },
         order: { id: 'DESC' },
         take: 10,
         relations: ['contacts'],
@@ -120,7 +120,7 @@ describe('CustomersService (TEST-COV10)', () => {
 
       await service.findAll({ compact: true, limit: 25 });
       expect(mockCustomerRepo.find).toHaveBeenLastCalledWith({
-        where: {},
+        where: { is_active: true },
         order: { id: 'DESC' },
         take: 25,
         relations: ['contacts'],
@@ -160,7 +160,7 @@ describe('CustomersService (TEST-COV10)', () => {
       expect(mockCustomerRepo.find).toHaveBeenCalledWith({
         order: { id: 'DESC' },
         relations: ['parent', 'contacts', 'assigned_to', 'orders'],
-        where: { type: CustomerType.CUSTOMER },
+        where: { type: CustomerType.CUSTOMER, is_active: true },
         take: 5,
       });
       expect(loadOrderPaymentSummaryMap).toHaveBeenCalledWith(mockTransRepo, ['SO-01', 'SO-02', 'SO-03']);

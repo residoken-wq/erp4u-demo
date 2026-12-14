@@ -19,6 +19,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ProductionFulfillmentOrder, PfoStatus } from '../planning/pfo.entity';
 import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
+import { assertCatalogIdsActiveForNewDocument } from '../common/utils/catalog-delete.util';
 import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
@@ -130,6 +131,7 @@ export class PurchasingService {
     }
 
     async createPO(data: any) {
+        await this.assertPoCatalogActive(data?.supplier_id, Array.isArray(data?.items) ? data.items : []);
         const vatRate =
             data.vat_rate !== undefined && data.vat_rate !== null
                 ? Number(data.vat_rate)
@@ -174,6 +176,14 @@ export class PurchasingService {
             vatBasis,
         }).totalAmount;
         return this.poRepo.save(po);
+    }
+
+    /** DEL-SOFT: chặn tạo PO mới với NCC / NPL / sản phẩm đã ngừng sử dụng. */
+    private async assertPoCatalogActive(supplierId: unknown, items: any[]) {
+        const manager = this.poRepo?.manager;
+        await assertCatalogIdsActiveForNewDocument(manager, 'Supplier', [supplierId as any], (s) => `Nhà cung cấp ${s.code || s.name || `#${s.id}`}`);
+        await assertCatalogIdsActiveForNewDocument(manager, 'Material', items.map((i) => i?.material_id), (m) => `Nguyên phụ liệu ${m.code || m.name || `#${m.id}`}`);
+        await assertCatalogIdsActiveForNewDocument(manager, 'Product', items.map((i) => i?.product_id), (p) => `Sản phẩm ${p.sku || p.name || `#${p.id}`}`);
     }
 
     async getAllPOs() {
@@ -1458,6 +1468,7 @@ export class PurchasingService {
         if (!dto.child_po_ids || dto.child_po_ids.length === 0) {
             throw new BadRequestException('Vui lòng chọn ít nhất 1 PO');
         }
+        await this.assertPoCatalogActive(dto.supplier_id, []);
 
         const childPos = await this.poRepo.find({
             where: { id: In(dto.child_po_ids) },
