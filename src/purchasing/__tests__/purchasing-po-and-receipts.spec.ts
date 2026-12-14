@@ -60,7 +60,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         if (entity === GoodsReceipt) return mockGrRepo;
         if (entity === GoodsIssue) return mockGiRepo;
         if (entity === GoodsIssueItem) return mockGiItemRepo;
-        if (entity === QualityInspection) return mockQcRepo;
+        if (entity === QualityInspection || entity === 'QualityInspection') return mockQcRepo;
         if (entity === QCDefectItem) return { find: jest.fn().mockResolvedValue([]) };
         if (entity === 'ProductionFulfillmentOrder' || entity?.name === 'ProductionFulfillmentOrder') return mockPlanRepo;
         return {};

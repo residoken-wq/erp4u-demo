@@ -22,7 +22,6 @@ import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 import { calculatePurchasePayable } from './purchase-payable.query';
 import { assertCatalogIdsActiveForNewDocument } from '../common/utils/catalog-delete.util';
-import { QualityInspection, QCStatus, QCType } from '../qc/quality-inspection.entity';
 import { assertInspectionQuantities, getInspectionCode } from '../qc/qc-inspection.util';
 import {
     PurchaseVatBasis,
@@ -1506,12 +1505,12 @@ export class PurchasingService {
                         : selected.reduce((sum, item) => sum + Math.round(Number(item.quantity) * 100), 0) / 100;
                     assertInspectionQuantities(totalQuantity, action.inspected_quantity, action.passed_quantity, action.defect_quantity);
 
-                    const qcRepo = manager.getRepository(QualityInspection);
+                    const qcRepo = manager.getRepository('QualityInspection');
                     const code = await getInspectionCode(manager, `QC-SUP-${timestamp.slice(2, 10).replace(/-/g, '')}-`);
                     await qcRepo.save(qcRepo.create({
                         code,
-                        type: QCType.OUTSOURCING,
-                        status: QCStatus.PENDING,
+                        type: 'OUTSOURCING',
+                        status: 'PENDING',
                         po_id: po.id,
                         supplier_id: po.supplier_id,
                         pfo_id: po.pfo_id,
