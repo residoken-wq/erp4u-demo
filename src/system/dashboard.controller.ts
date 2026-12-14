@@ -1,6 +1,7 @@
 import { SalesOwnerScopeService } from './sales-owner-scope.service';
 import { Perm } from '../auth/permissions.decorator';
-import { Controller, Get, Req, Optional, Inject, forwardRef } from '@nestjs/common';
+import { Controller, Get, Req, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not } from 'typeorm';
 import { SalesService } from '../sales/sales.service';
@@ -19,9 +20,16 @@ export class DashboardController {
         @InjectRepository(InventoryStock) private stockRepo: Repository<InventoryStock>,
         @InjectRepository(GoodsReceipt) private receiptRepo: Repository<GoodsReceipt>,
         @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
-        @Inject(forwardRef(() => SalesService)) private readonly salesService: SalesService,
+        // SalesService lấy lười qua ModuleRef: SystemModule không import SalesModule (tránh vòng phụ thuộc).
+        private readonly moduleRef: ModuleRef,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
+
+    private get salesService(): SalesService {
+        const ref: any = this.moduleRef;
+        if (ref?.getNetSalesRevenue) return ref as SalesService; // test truyền thẳng service
+        return ref.get(SalesService, { strict: false });
+    }
 
     @Perm('DASHBOARD', 'view')
     @Get('stats')

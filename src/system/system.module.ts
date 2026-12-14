@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SystemController } from './system.controller';
 import { SystemService } from './system.service';
@@ -13,7 +13,6 @@ import { ActivitySubscriber } from './subscribers/activity.subscriber';
 import { UserContextService } from '../common/services/user-context.service';
 import { AuthModule } from '../auth/auth.module';
 
-import { SalesModule } from '../sales/sales.module';
 import { DashboardController } from './dashboard.controller';
 import { SalesOrder } from '../sales/sales-order.entity';
 import { InventoryStock } from '../inventory/inventory-stock.entity';
@@ -51,7 +50,6 @@ import { SalesOwnerScopeService } from './sales-owner-scope.service';
         AuthModule,
         UsersModule,
         MaterialsModule,
-        forwardRef(() => SalesModule),
     ],
     controllers: [SystemController, SystemSubscriptionController, DashboardController, AgentApiController],
     providers: [SystemService, ActivitySubscriber, UserContextService, EmailService, AgentApiService, SalesOwnerScopeService, SalesOwnerScopeGuard],
