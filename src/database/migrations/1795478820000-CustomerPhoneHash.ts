@@ -2,8 +2,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import { EncryptionTransformer } from '../../common/encryption/encryption.transformer';
 import { customerPhoneHash } from '../../customers/customer-phone-hash';
 
-export class CustomerPhoneHash1795458820000 implements MigrationInterface {
-  name = 'CustomerPhoneHash1795458820000';
+export class CustomerPhoneHash1795478820000 implements MigrationInterface {
+  name = 'CustomerPhoneHash1795478820000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     // The migration runner sets search_path to the schema being migrated.
