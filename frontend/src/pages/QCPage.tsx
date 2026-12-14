@@ -10,6 +10,7 @@ import imageCompression from 'browser-image-compression';
 import ReceiptInspectionCreate from '../components/qc/ReceiptInspectionCreate';
 import ReceiptInspectionDetail from '../components/qc/ReceiptInspectionDetail';
 import type { QcReceiptInspection } from '../utils/qcInspection';
+import QcTemplatesTab from './QcTemplatesTab';
 
 const QCPage: React.FC = () => {
     const [inspections, setInspections] = useState<any[]>([]);
@@ -36,6 +37,7 @@ const QCPage: React.FC = () => {
     const { canCreate, canUpdate, canView } = usePermission('PRODUCTION');
     const [receiptRequestId, setReceiptRequestId] = useState<string>();
     const [receiptInspection, setReceiptInspection] = useState<QcReceiptInspection>();
+    const canViewTemplates = usePermission('PRODUCTION', 'view');
     const [poError, setPOError] = useState('');
     const [activeTab, setActiveTab] = useState('po_gc');
     const [selectedPO, setSelectedPO] = useState<any>(null);
@@ -249,7 +251,8 @@ const QCPage: React.FC = () => {
             )}
 
             {poUnavailable && <p>{poNotice}</p>}
-            <Tabs activeKey={poUnavailable && activeTab === "po_gc" ? "list" : activeTab} onChange={setActiveTab} items={[
+            <Tabs activeKey={(poUnavailable && activeTab === 'po_gc') || (!canViewTemplates && activeTab === 'templates') ? 'list' : activeTab}
+                onChange={setActiveTab} items={[
                 ...(!poUnavailable ? ([{
                     key: 'po_gc', label: 'Danh sách PO GC Cần QC', children: (
                         <Table
@@ -354,7 +357,8 @@ const QCPage: React.FC = () => {
                             )}
                         </div>
                     )
-                }
+                },
+                ...(canViewTemplates ? [{ key: 'templates', label: 'Bộ tiêu chí QC', children: <QcTemplatesTab /> }] : []),
             ]} />
 
             {receiptRequestId && <ReceiptInspectionCreate key={receiptRequestId} requestId={receiptRequestId}

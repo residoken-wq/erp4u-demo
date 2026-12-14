@@ -375,6 +375,18 @@ describe('PfoExecutionService (TEST-COV16)', () => {
       expect(saved).toMatchObject({ qc_stage: QcStage.MATERIAL_FIRST_ARTICLE, result: QcResult.REJECT });
     });
 
+    it.each([undefined, 0])('rejects conditional final QC with passed quantity %s before changing the PFO', async (passed) => {
+      await expect(service.submitQcRecord(10, {
+        stage: QcStage.FINAL_INCOMING,
+        result: QcResult.CONDITIONAL_PASS,
+        inspected: 50,
+        passed,
+        rejected: 50,
+      })).rejects.toMatchObject({ status: 400, message: expect.stringContaining('số lượng đạt') });
+      expect(qcRepo.save).not.toHaveBeenCalled();
+      expect(pfoRepo.save).not.toHaveBeenCalled();
+    });
+
     it('saves QC record and transitions PFO to RECEIVING in a single transaction on FINAL_INCOMING PASS/CONDITIONAL_PASS', async () => {
       const pfo = { id: 10, status: PfoStatus.QC };
       pfoRepo.findOne.mockResolvedValueOnce(pfo);
@@ -392,7 +404,7 @@ describe('PfoExecutionService (TEST-COV16)', () => {
       expect(qcRepo.save).toHaveBeenCalledTimes(1);
       expect(pfo.status).toBe(PfoStatus.RECEIVING);
       expect(pfoRepo.save).toHaveBeenCalledWith(pfo);
-      expect(saved).toMatchObject({ qc_stage: QcStage.FINAL_INCOMING, result: QcResult.CONDITIONAL_PASS });
+      expect(saved).toMatchObject({ qc_stage: QcStage.FINAL_INCOMING, result: QcResult.CONDITIONAL_PASS, passed_quantity: 48 });
 
       pfoRepo.save.mockClear();
       qcRepo.save.mockClear();
