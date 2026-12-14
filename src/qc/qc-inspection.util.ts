@@ -1,8 +1,18 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { EntityManager, Like } from 'typeorm';
 import { QC_CODE_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { acquireClientRequestLock } from '../common/utils/client-request-id.util';
 import { QualityInspection } from './quality-inspection.entity';
+
+export async function lockOpenInspection(manager: EntityManager, id: number) {
+  const inspection = await manager.getRepository(QualityInspection).findOne({
+    where: { id },
+    lock: { mode: 'pessimistic_write' },
+  });
+  if (!inspection) throw new NotFoundException('Phiếu QC không tồn tại');
+  if (inspection.confirmed_at != null) throw new BadRequestException('Phiếu QC đã xác nhận và không thể sửa');
+  return inspection;
+}
 
 export async function getInspectionCode(manager: EntityManager, prefix: string, requestedCode?: string) {
   await acquireClientRequestLock(manager, QC_CODE_LOCK_NAMESPACE, 'quality_inspections', manager.connection.options.type);

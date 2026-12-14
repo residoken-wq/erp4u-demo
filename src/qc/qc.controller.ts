@@ -1,15 +1,23 @@
 import { Perm } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Delete, Param, Body, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, ParseIntPipe, Req, ValidationPipe } from '@nestjs/common';
 import { QCService } from './qc.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
+import { extractClientRequestId } from '../common/utils/client-request-id.util';
+import { QcReceiptInspectionsService } from './qc-receipt-inspections.service';
+import { ConfirmQcInspectionDto, CreateQcInspectionFromReceiptDto, SaveQcInspectionResultsDto } from './qc.dto';
+
+const qcBody = new ValidationPipe({ transform: true, whitelist: true });
 
 @Controller('qc')
 @RequiresPackage(PackageKey.PRODUCTION)
 @CostVisible({ modules: ['PRODUCTION', 'PURCHASE', 'FINANCE'] })
 export class QCController {
-  constructor(private readonly qcService: QCService) { }
+  constructor(
+    private readonly qcService: QCService,
+    private readonly receiptInspections: QcReceiptInspectionsService,
+  ) { }
 
   // --- CRUD ---
   @Perm('PRODUCTION', 'create')
@@ -48,8 +56,35 @@ export class QCController {
 
   @Perm('PRODUCTION', 'view')
   @Get(':id')
-  getDetail(@Param('id') id: string) {
-    return this.qcService.getDetail(Number(id));
+  async getDetail(@Param('id') id: string) {
+    const inspection = await this.qcService.getDetail(Number(id));
+    return inspection.goods_receipt_id != null ? this.receiptInspections.detail(inspection) : inspection;
+  }
+
+  @Perm('PRODUCTION', 'create')
+  @Post('inspections/from-receipt')
+  createFromReceipt(@Body(qcBody) data: CreateQcInspectionFromReceiptDto, @Req() request: any) {
+    return this.receiptInspections.createFromReceipt(data, extractClientRequestId(data, request));
+  }
+
+  @Perm('PRODUCTION', 'create')
+  @Put('inspections/:id/lines/:lineId/results')
+  saveResults(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('lineId', ParseIntPipe) lineId: number,
+    @Body(qcBody) data: SaveQcInspectionResultsDto,
+  ) {
+    return this.receiptInspections.saveResults(id, lineId, data);
+  }
+
+  @Perm('PRODUCTION', 'update')
+  @Post('inspections/:id/confirm')
+  confirm(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(qcBody) data: ConfirmQcInspectionDto,
+    @Req() request: any,
+  ) {
+    return this.receiptInspections.confirm(id, data, request.user?.userId ?? request.user?.id);
   }
 
   // --- WORKFLOW ---

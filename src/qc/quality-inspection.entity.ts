@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
+import { Check, Entity, Column, Index, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
 import { Supplier } from '../suppliers/supplier.entity';
 import { QCDefectItem } from './qc-defect-item.entity';
@@ -18,7 +18,19 @@ export enum QCType {
   FINAL = 'FINAL'              // Kiểm thành phẩm
 }
 
+export enum QcFinalResult {
+  ACCEPT = 'ACCEPT',
+  CONDITIONAL_ACCEPT = 'CONDITIONAL_ACCEPT',
+  REJECT = 'REJECT',
+  SORTING = 'SORTING',
+}
+
 @Entity('quality_inspections')
+@Index('UQ_quality_inspections_client_request_id', ['client_request_id'], {
+  unique: true,
+  where: '"client_request_id" IS NOT NULL',
+})
+@Check('CHK_quality_inspections_final_result', `"final_result" IN ('ACCEPT', 'CONDITIONAL_ACCEPT', 'REJECT', 'SORTING')`)
 export class QualityInspection {
   @PrimaryGeneratedColumn()
   id: number;
@@ -143,4 +155,13 @@ export class QualityInspection {
 
   @Column({ type: 'text', nullable: true })
   override_reason: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_id: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_fingerprint: string | null;
+
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  final_result: QcFinalResult | null;
 }

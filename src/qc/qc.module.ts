@@ -11,6 +11,9 @@ import { QcTemplateAssignment } from './entities/qc-template-assignment.entity';
 import { QualityInspectionLine } from './entities/quality-inspection-line.entity';
 import { QualityInspectionCheck } from './entities/quality-inspection-check.entity';
 import { QcTemplateResolver } from './qc-template-resolver.service';
+import { QcTemplateAssignmentsController, QcTemplatesController } from './qc-templates.controller';
+import { QcTemplatesService } from './qc-templates.service';
+import { QcReceiptInspectionsService } from './qc-receipt-inspections.service';
 
 @Module({
   imports: [
@@ -19,8 +22,8 @@ import { QcTemplateResolver } from './qc-template-resolver.service';
       QcTemplateAssignment, QualityInspectionLine, QualityInspectionCheck,
     ]),
   ],
-  controllers: [QCController],
-  providers: [QCService, SamplingService, QcTemplateResolver],
+  controllers: [QcTemplatesController, QcTemplateAssignmentsController, QCController],
+  providers: [QCService, SamplingService, QcTemplateResolver, QcTemplatesService, QcReceiptInspectionsService],
   exports: [QCService, SamplingService, QcTemplateResolver],
 })
 export class QCModule { }
