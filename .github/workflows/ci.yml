@@ -215,6 +215,7 @@ jobs:
           JWT_SECRET: ci-dummy-jwt-secret-0123456789abcdef0123456789abcdef
           ENCRYPTION_KEY: ci-dummy-encryption-key-0123456789abcdef0123456789abcdef
           CORS_ORIGINS: http://localhost
+          PUBLIC_APP_URL: http://localhost:3000
         run: |
           set -euo pipefail
 
@@ -272,6 +273,8 @@ jobs:
           JWT_SECRET: ci-dummy-jwt-secret-0123456789abcdef0123456789abcdef
           ENCRYPTION_KEY: ci-dummy-encryption-key-0123456789abcdef0123456789abcdef
           CORS_ORIGINS: http://localhost
+          PUBLIC_APP_URL: http://localhost:3000
+          ENTITLEMENTS_MODE: all
           CORE_INCLUDE_PREMIUM: 'false'
         run: |
           set -euo pipefail

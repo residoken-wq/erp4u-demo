@@ -88,13 +88,16 @@ export class TenantSeedRunner implements OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    if (process.env.SEED_ON_BOOT !== 'false') {
+    const seedOnBoot = process.env.NODE_ENV === 'production'
+      ? process.env.SEED_ON_BOOT === 'true'
+      : process.env.SEED_ON_BOOT !== 'false';
+    if (seedOnBoot) {
       this.logger.log(
         'SEED_ON_BOOT enabled: executing tenant seeders on boot...',
       );
       await this.runForAllTenants();
     } else {
-      this.logger.log('SEED_ON_BOOT=false: skipping boot-time tenant seeders.');
+      this.logger.log('SEED_ON_BOOT disabled: skipping boot-time tenant seeders.');
     }
   }
 }

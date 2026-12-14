@@ -7,7 +7,16 @@ export const DEMO_USERNAMES = ['admin', 'sales01', 'warehouse01', 'accountant01'
 export class DemoModeService {
     private readonly logger = new Logger(DemoModeService.name);
 
-    constructor(private readonly configService: ConfigService) {}
+    constructor(private readonly configService: ConfigService) {
+        if (
+            process.env.NODE_ENV === 'production' &&
+            this.isDemoMode() &&
+            (this.configService.get<string>('DEMO_MODE_ALLOW_PRODUCTION') ??
+                process.env.DEMO_MODE_ALLOW_PRODUCTION) !== 'true'
+        ) {
+            throw new Error('DEMO_MODE=true in production requires DEMO_MODE_ALLOW_PRODUCTION=true.');
+        }
+    }
 
     /**
      * Checks if DEMO_MODE is enabled (via ConfigService or process.env).

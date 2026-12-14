@@ -3,6 +3,18 @@ import { join } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { validateSecurityConfig } from '../common/security/secrets';
 import { isCorsOriginAllowed } from '../common/utils/cors.util';
+import { getPublicAppUrl } from '../common/utils/url.util';
+
+export function resolveBodyLimit(override?: string): string {
+  if (override) return override;
+  if (process.env.NODE_ENV !== 'production') return '50mb';
+
+  const limit = process.env.HTTP_BODY_LIMIT?.trim() || '2mb';
+  if (!/^[1-9]\d{0,8}(?:b|kb|mb|gb)?$/i.test(limit)) {
+    throw new Error('HTTP_BODY_LIMIT must be a positive byte limit, such as 2mb.');
+  }
+  return limit;
+}
 
 export interface ConfigureCoreAppOptions {
   corsOrigins?: string[];
@@ -21,6 +33,8 @@ export async function configureCoreApp(
   app: NestExpressApplication,
   opts?: ConfigureCoreAppOptions,
 ): Promise<void> {
+  getPublicAppUrl();
+  const bodyLimit = resolveBodyLimit(opts?.bodyLimit);
   if (!opts?.skipSecurityValidation) {
     validateSecurityConfig();
   }
@@ -39,9 +53,8 @@ export async function configureCoreApp(
     prefix: '/uploads',
   });
 
-  // Increase body size limit
+  // Multipart uploads use their own limits in the upload controller.
   const bodyParser = await import('body-parser');
-  const bodyLimit = opts?.bodyLimit || '50mb';
   app.use(bodyParser.json({ limit: bodyLimit }));
   app.use(bodyParser.urlencoded({ limit: bodyLimit, extended: true }));
 

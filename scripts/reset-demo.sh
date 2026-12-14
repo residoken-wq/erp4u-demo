@@ -7,9 +7,14 @@
 # 5. Restart backend & verify health
 #
 # Crontab (02:30 every day):
-#   30 2 * * * cd /opt/erp4u-demo && ./scripts/reset-demo.sh >> /var/log/erp4u-reset-demo.log 2>&1
+#   30 2 * * * cd /opt/erp4u-demo && DEMO_RESET_CONFIRM=true ./scripts/reset-demo.sh >> /var/log/erp4u-reset-demo.log 2>&1
 set -euo pipefail
 trap 'echo "LỖI: dừng ở dòng $LINENO (lệnh: $BASH_COMMAND)" >&2' ERR
+
+if [ "${DEMO_RESET_CONFIRM:-false}" != "true" ]; then
+  echo "Từ chối reset cơ sở dữ liệu khi thiếu DEMO_RESET_CONFIRM=true. Chỉ dùng cho cơ sở dữ liệu demo." >&2
+  exit 1
+fi
 
 PROJECT="${PROJECT:-erp4u-demo}"
 COMPOSE_FILES="${COMPOSE_FILES:--f docker-compose.prod.yml}"
