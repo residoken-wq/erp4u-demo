@@ -17,6 +17,7 @@ import { ProductsService } from '../products/products.service';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 import { INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { acquireClientRequestLock, clientRequestFingerprint } from '../common/utils/client-request-id.util';
+import { ProductionBomLine, productionMaterialQuantity } from '../common/utils/production-bom';
 import {
   computeGoodStockBefore,
   EvaluatedItemCostResult,
@@ -45,6 +46,11 @@ const PFO_STATUS_RANK: Record<string, number> = {
 export interface ProductionActor {
   id?: number | null;
   name?: string;
+}
+
+export interface CancelProductionOrderDto {
+  reason: string;
+  return_materials: boolean;
 }
 
 export interface CreateConsumptionDto {
@@ -217,6 +223,7 @@ export class ProductionService {
         start_date: startDate,
         due_date: dueDate,
         status: 'PLANNED',
+        bom_snapshot: await this.snapshotBom(product.sku),
       });
       const saved = await prodRepo.save(order);
 
@@ -457,10 +464,12 @@ export class ProductionService {
         throw new BadRequestException('Sản phẩm của lệnh sản xuất không tồn tại');
       }
 
-      const boms = await this.productsService.getProductBOM(product.sku);
+      // Lệnh PLANNED có trước migration được chốt BOM khi phát lệnh.
+      order.bom_snapshot ??= await this.snapshotBom(product.sku);
+      const boms = order.bom_snapshot;
       const plannedItems: Array<{ material_id: number; quantity: number; note?: string | null }> = [];
       for (const bom of boms || []) {
-        const quantityToDeduct = round2(Number(bom.quantity) * Number(order.quantity));
+        const quantityToDeduct = round2(productionMaterialQuantity(order.quantity, bom));
         if (quantityToDeduct <= 0) continue;
         plannedItems.push({
           material_id: Number(bom.material_id),
@@ -483,13 +492,11 @@ export class ProductionService {
             Number(sib.product_id) === Number(product.id)
               ? product
               : await productRepo.findOne({ where: { id: sib.product_id } });
-          const sibBoms = sibProd?.sku
-            ? await this.productsService.getProductBOM(sibProd.sku)
-            : [];
+          const sibBoms = await this.getOrderBom(sib, sibProd?.sku);
           const sibNeeds = (sibBoms || [])
-            .map((sb: any) => ({
+            .map((sb) => ({
               material_id: Number(sb.material_id),
-              quantity: round2(Number(sb.quantity) * Number(sib.quantity)),
+              quantity: round2(productionMaterialQuantity(sib.quantity, sb)),
             }))
             .filter((x) => x.material_id > 0 && x.quantity > 0);
           if (sibNeeds.length > 0) {
@@ -563,12 +570,10 @@ export class ProductionService {
               Number(sib.product_id) === Number(product.id)
                 ? product
                 : await productRepo.findOne({ where: { id: sib.product_id } });
-            const sibBoms = sibProd?.sku
-              ? await this.productsService.getProductBOM(sibProd.sku)
-              : [];
+            const sibBoms = await this.getOrderBom(sib, sibProd?.sku);
             for (const sb of sibBoms || []) {
               const matId = Number(sb.material_id);
-              const sibQty = round2(Number(sb.quantity) * Number(sib.quantity));
+              const sibQty = round2(productionMaterialQuantity(sib.quantity, sb));
               const cur = alreadyIssuedPool.get(matId) || 0;
               if (cur > 0 && sibQty > 0) {
                 alreadyIssuedPool.set(matId, Math.max(0, round2(cur - sibQty)));
@@ -656,9 +661,83 @@ export class ProductionService {
     });
   }
 
-  // =============================================
-  // --- PRD-019: ACTUAL MATERIAL CONSUMPTION  ---
-  // =============================================
+  private async snapshotBom(sku: string | undefined): Promise<ProductionBomLine[]> {
+    const boms =
+      sku && typeof this.productsService?.getProductBOM === 'function'
+        ? await this.productsService.getProductBOM(sku)
+        : [];
+    return (boms || []).filter((bom) => bom.material_id != null).map((bom) => ({
+      material_id: Number(bom.material_id),
+      quantity: Number(bom.quantity),
+      waste_percent: Number(bom.waste_percent || 0),
+      ...(bom.material && {
+        material: { code: bom.material.code, name: bom.material.name, unit: bom.material.unit },
+      }),
+    }));
+  }
+
+  private async getOrderBom(order: ProductionOrder, sku?: string): Promise<ProductionBomLine[]> {
+    // Lệnh cũ chưa có snapshot tiếp tục dùng BOM hiện hành để đối chiếu.
+    return order.bom_snapshot ?? this.snapshotBom(sku);
+  }
+
+  async cancelProduction(id: number, dto: CancelProductionOrderDto, actor?: ProductionActor) {
+    const reason = typeof dto?.reason === 'string' ? dto.reason.trim() : '';
+    if (!reason || dto?.return_materials !== true) {
+      throw new BadRequestException('Cần nhập lý do hủy và xác nhận hoàn nguyên phụ liệu');
+    }
+
+    return this.prodRepo.manager.transaction(async (manager) => {
+      const prodRepo = manager.getRepository(ProductionOrder);
+      const reference = await prodRepo.findOne({ where: { id } });
+      if (!reference) throw new NotFoundException('Lệnh sản xuất không tồn tại');
+      await lockRowsByIdInOrder(ProductionFulfillmentOrder, [reference.pfo_id], manager);
+      const order = await prodRepo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!order) throw new NotFoundException('Lệnh sản xuất không tồn tại');
+      if (order.status === 'CANCELLED') return { ...order, idempotent: true };
+      if (order.assigned_supplier_id != null) {
+        throw new BadRequestException('Chỉ áp dụng hoàn NPL khi hủy lệnh sản xuất nội bộ');
+      }
+
+      const received = Number(order.actual_received_quantity || 0) ||
+        await this.inventoryService.getReceivedProductionQuantity(order, manager);
+      if (received > 0) {
+        throw new BadRequestException(`Không thể hủy lệnh đã nhập ${received} thành phẩm`);
+      }
+      if (!['PLANNED', 'IN_PROGRESS'].includes(order.status) ||
+          order.completed_at != null || order.completion_stock_history_id != null ||
+          order.completion_receipt_id != null) {
+        throw new BadRequestException('Trạng thái lệnh sản xuất không cho phép hủy');
+      }
+
+      const consumptions = await manager.getRepository(ProductionConsumption).find({
+        where: { production_order_id: order.id },
+        relations: ['items'],
+      });
+      const consumedByIssueItem = new Map<number, number>();
+      for (const voucher of consumptions) {
+        for (const item of voucher.items || []) {
+          const issueItemId = Number(item.goods_issue_item_id);
+          consumedByIssueItem.set(
+            issueItemId,
+            round2((consumedByIssueItem.get(issueItemId) || 0) + Number(item.quantity)),
+          );
+        }
+      }
+
+      await this.inventoryService.returnCancelledProductionMaterials(
+        order, consumedByIssueItem, actor?.name || 'System', manager,
+      );
+      order.status = 'CANCELLED';
+      order.cancellation_reason = reason;
+      order.cancelled_by = actor?.name || 'System';
+      order.cancelled_by_id = actor?.id ?? null;
+      order.cancelled_at = new Date();
+      return prodRepo.save(order);
+    });
+  }
+
+  // --- PRD-019: ACTUAL MATERIAL CONSUMPTION ---
 
   async getOrderConsumptions(
     orderId: number,
@@ -673,9 +752,7 @@ export class ProductionService {
     }
 
     const isInternal = order.assigned_supplier_id == null;
-    const boms = order.product?.sku
-      ? await this.productsService.getProductBOM(order.product.sku)
-      : [];
+    const boms = await this.getOrderBom(order, order.product?.sku);
 
     const confirmedIssues =
       typeof this.inventoryService?.getProductionOrderAllocatedIssues === 'function'
@@ -771,7 +848,7 @@ export class ProductionService {
       }
     }
 
-    const bomMap = new Map<number, any>();
+    const bomMap = new Map<number, ProductionBomLine>();
     for (const b of boms || []) {
       if (b.material_id != null) {
         bomMap.set(Number(b.material_id), b);
@@ -798,7 +875,7 @@ export class ProductionService {
       const issuedMeta = issuedByMaterial.get(matId);
       const bomPerUnit = bom ? Number(bom.quantity || 0) : 0;
       const wastePercent = bom ? Number(bom.waste_percent || 0) : 0;
-      const bomPlannedQty = round2(bomPerUnit * Number(order.quantity || 0));
+      const bomPlannedQty = bom ? round2(productionMaterialQuantity(order.quantity, bom)) : 0;
       const issuedQty = issuedMeta?.issued_quantity || 0;
       const consumedQty = consumedByMaterial.get(matId) || 0;
 
@@ -972,14 +1049,16 @@ export class ProductionService {
         }
       }
 
-      const product = await productRepo.findOne({ where: { id: order.product_id } });
-      const boms = product?.sku ? await this.productsService.getProductBOM(product.sku) : [];
+      const product = order.bom_snapshot == null
+        ? await productRepo.findOne({ where: { id: order.product_id } })
+        : null;
+      const boms = await this.getOrderBom(order, product?.sku);
       const bomQtyByMaterial = new Map<number, number>();
       for (const b of boms || []) {
         if (b.material_id != null) {
           bomQtyByMaterial.set(
             Number(b.material_id),
-            round2(Number(b.quantity || 0) * Number(order.quantity || 0)),
+            round2(productionMaterialQuantity(order.quantity, b)),
           );
         }
       }

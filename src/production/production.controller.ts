@@ -1,6 +1,6 @@
 import { Perm } from '../auth/permissions.decorator';
 import { Controller, Post, Get, Put, Delete, Body, Param, Query, Req, BadRequestException, ForbiddenException, Optional } from '@nestjs/common';
-import { ProductionService, CreateConsumptionDto, CompleteProductionOrderDto } from './production.service';
+import { ProductionService, CreateConsumptionDto, CompleteProductionOrderDto, CancelProductionOrderDto } from './production.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible } from '../auth/cost-visibility';
@@ -126,6 +126,12 @@ export class ProductionController {
       payload,
       this.extractActor(req),
     );
+  }
+
+  @Perm('PRODUCTION', 'update')
+  @Post('orders/:id/cancel')
+  cancelOrder(@Param('id') id: number, @Body() body: CancelProductionOrderDto, @Req() req?: any) {
+    return this.productionService.cancelProduction(Number(id), body, this.extractActor(req));
   }
 
   // --- WorkOrder APIs ---

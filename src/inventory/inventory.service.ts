@@ -7,7 +7,7 @@ import {
 import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, Between, EntityManager, Not } from 'typeorm';
+import { Repository, In, IsNull, Between, EntityManager, Not, Raw } from 'typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
 import { getOpenDeliveryQuantities } from '../sales/delivery-quantities';
@@ -86,6 +86,7 @@ import {
   runWithNegativeStockOverride,
 } from './inventory-policy.service';
 import { isSystemFlagEnabled } from '../common/utils/system-flag.util';
+import { ProductionBomLine, productionMaterialQuantity } from '../common/utils/production-bom';
 import { SupplierMaterial } from '../suppliers/supplier-material.entity';
 import { CostFormulasService } from './cost-formula/cost-formulas.service';
 import {
@@ -100,6 +101,15 @@ import {
 } from './cost-formula/cost-formula-apply.helper';
 
 class GoodsIssueContextChanged extends Error {}
+
+interface ReceiptProductionOrder {
+  id: number;
+  product_id: number;
+  pfo_id: number | null;
+  assigned_supplier_id: number | null;
+  status: string;
+  bom_snapshot: ProductionBomLine[] | null;
+}
 
 export interface PurchaseReceiptDraftInput {
   items: {
@@ -1359,15 +1369,38 @@ export class InventoryService {
     const historyRepo = manager ? manager.getRepository(StockHistory) : this.historyRepo;
     const supplierRepo = manager ? manager.getRepository(Supplier) : this.supplierRepo;
 
+    const lockedProductionOrders = new Map<number, ReceiptProductionOrder>();
     if (manager) {
-      const refReceipt = await receiptRepo.findOne({ where: { id }, select: ['id', 'po_id'] });
+      const refReceipt = await receiptRepo.findOne({
+        where: { id },
+        select: ['id', 'po_id', 'pfo_id', 'production_order_id'],
+        relations: ['items'],
+      });
       if (!refReceipt) throw new BadRequestException('Phiếu nhập không tồn tại');
-
-      if (refReceipt.po_id) {
-        const refPo = await poRepo.findOne({ where: { id: refReceipt.po_id }, select: ['id', 'pfo_id', 'parent_po_id', 'supplier_id'] });
-        if (refPo?.pfo_id) {
-          await lockRowsByIdInOrder('ProductionFulfillmentOrder', [refPo.pfo_id], manager);
+      const orderIds = sortUniqueNumericIds([
+        refReceipt.production_order_id,
+        ...(refReceipt.items || []).map((item) => item.production_order_id),
+      ]);
+      const orderRefs = orderIds.length
+        ? await manager.getRepository<ReceiptProductionOrder>('ProductionOrder').find({ where: { id: In(orderIds) } })
+        : [];
+      const refPo = refReceipt.po_id
+        ? await poRepo.findOne({ where: { id: refReceipt.po_id }, select: ['id', 'pfo_id', 'parent_po_id', 'supplier_id'] })
+        : null;
+      await lockRowsByIdInOrder('ProductionFulfillmentOrder', [
+        refReceipt.pfo_id,
+        refPo?.pfo_id,
+        ...orderRefs.map((order) => order.pfo_id),
+      ], manager);
+      const lockedOrders = await lockRowsByIdInOrder<ReceiptProductionOrder>('ProductionOrder', orderIds, manager);
+      for (const orderId of orderIds) {
+        const order = lockedOrders.get(orderId);
+        if (!order || order.status === 'CANCELLED') {
+          throw new BadRequestException(`Không thể nhập kho cho lệnh sản xuất #${orderId} đã hủy hoặc không tồn tại`);
         }
+        lockedProductionOrders.set(orderId, order);
+      }
+      if (refReceipt.po_id) {
         if (refPo?.supplier_id) await lockFinanceRow(supplierRepo, { id: refPo.supplier_id });
         const poIds = [refReceipt.po_id, ...(refPo?.parent_po_id ? [refPo.parent_po_id] : [])];
         for (const poId of poIds.sort((a, b) => a - b)) {
@@ -1739,11 +1772,13 @@ export class InventoryService {
         if (supplierId) {
           const prodForBom = product ?? (await productRepo.findOne({ where: { id: item.product_id } }));
           if (prodForBom) {
-            const boms = await this.productsService.getProductBOM(prodForBom.sku);
+            const boms = await this.getReceiptMaterialBom(
+              receipt, item, poItem, linkedPo, supplierId, prodForBom.sku, lockedProductionOrders, manager,
+            );
             for (const bom of boms || []) {
               const materialId = Number(bom.material_id);
-              const qtyConsumed = Number(bom.quantity || 0) * Number(item.quantity);
-              if (qtyConsumed > 0) {
+              const qtyConsumed = Math.round(productionMaterialQuantity(item.quantity, bom) * 1000) / 1000;
+              if (materialId > 0 && qtyConsumed > 0) {
                 supplierConsumption.push({
                   materialId,
                   quantity: qtyConsumed,
@@ -1832,6 +1867,66 @@ export class InventoryService {
     }
 
     return { message: 'Đã nhập kho thành công', receipt };
+  }
+
+  private async getReceiptMaterialBom(
+    receipt: GoodsReceipt,
+    item: GoodsReceiptItem,
+    poItem: PurchaseOrderItem | null,
+    po: PurchaseOrder | null,
+    supplierId: number,
+    sku: string,
+    lockedOrders: Map<number, ReceiptProductionOrder>,
+    manager?: EntityManager,
+  ) {
+    const orderId = item.production_order_id ?? receipt.production_order_id;
+    const explicitOrder = orderId == null ? undefined : lockedOrders.get(orderId);
+    if (explicitOrder && Number(explicitOrder.product_id) !== Number(item.product_id)) {
+      throw new BadRequestException(`Sản phẩm trên dòng nhập không khớp lệnh sản xuất #${orderId}`);
+    }
+    if (explicitOrder?.bom_snapshot != null) return explicitOrder.bom_snapshot;
+
+    let candidates: ReceiptProductionOrder[] = [];
+    if (orderId == null && manager) {
+      const pfoId = poItem?.pfo_id ?? receipt.pfo_id ?? po?.pfo_id;
+      let pfoIds = sortUniqueNumericIds([pfoId]);
+      if (!pfoIds.length && po?.type === POType.POOLED) {
+        const children = await manager.getRepository(PurchaseOrder).find({
+          where: { parent_po_id: po.id, type: POType.OUTSOURCING, status: Not(POStatus.CANCELLED) },
+          relations: ['items'],
+        });
+        pfoIds = sortUniqueNumericIds(children
+          .filter((child) => child.items?.some((line) => Number(line.product_id) === Number(item.product_id)) ||
+            child.semi_finished_products?.some((line) => Number(line.product_id) === Number(item.product_id)))
+          .map((child) => child.pfo_id));
+      }
+      if (pfoIds.length) {
+        candidates = await manager.getRepository<ReceiptProductionOrder>('ProductionOrder').find({
+          where: {
+            pfo_id: In(pfoIds),
+            product_id: item.product_id,
+            assigned_supplier_id: supplierId,
+            status: Not('CANCELLED'),
+          },
+        });
+      }
+    }
+
+    const snapshots = candidates.map((order) => order.bom_snapshot);
+    if (snapshots.some((bom) => bom != null)) {
+      // Phiếu gộp dùng được cùng định mức. Khi định mức khác nhau cần gắn lệnh cho từng dòng nhập.
+      const bomKey = (bom: Array<{ material_id: number; quantity: number; waste_percent?: number }>) =>
+        bom.filter((line) => line.material_id != null)
+          .map((line) => `${line.material_id}:${productionMaterialQuantity(1, line)}`).sort().join('|');
+      const currentBom = snapshots.some((bom) => bom == null) ? await this.productsService.getProductBOM(sku) : [];
+      const effectiveBoms = snapshots.map((bom) => bom ?? currentBom);
+      if (new Set(effectiveBoms.map(bomKey)).size > 1) {
+        throw new BadRequestException(`Có nhiều lệnh sản xuất với BOM khác nhau cho ${sku}. Vui lòng gắn lệnh cho dòng nhập.`);
+      }
+      return effectiveBoms[0];
+    }
+    // Phiếu không gắn lệnh hoặc lệnh cũ chưa có snapshot tiếp tục dùng BOM hiện hành.
+    return this.productsService.getProductBOM(sku);
   }
 
   // --- MỚI: Kiểm tra và cập nhật PO delivery status (đã trừ hàng trả NCC) ---
@@ -2615,16 +2710,13 @@ export class InventoryService {
     for (const item of sortedItems) {
       if (item.material_id) {
         let unitCost = Number(item.material?.cost_price ?? 0);
-        if (!item.material && typeof materialRepo?.findOne === 'function') {
+        if (!manager && !item.material && typeof materialRepo?.findOne === 'function') {
           const mat = await materialRepo.findOne({ where: { id: item.material_id } });
           unitCost = Number(mat?.cost_price ?? 0);
         }
         const quantity = Number(item.quantity);
-        const amount = quantity * unitCost;
-        totalNplCost += amount;
-        issueCosts.push({ issueItemId: item.id, quantity, amount });
 
-        await this.adjustStock(
+        const history = await this.adjustStock(
           'EXPORT', 'MATERIAL', item.material_id,
           quantity, gi.code,
           `Xuất cho GC: ${gi.note || gi.code}`,
@@ -2632,6 +2724,27 @@ export class InventoryService {
           updated_by,
           manager,
         );
+        // Đọc lại cost_price sau khi Material đã được khoá theo thứ tự chuẩn trong adjustStock.
+        if (manager && typeof materialRepo?.findOne === 'function') {
+          const lockedMat = await materialRepo.findOne({ where: { id: item.material_id } });
+          if (lockedMat?.cost_price != null) {
+            unitCost = Number(lockedMat.cost_price);
+          }
+        }
+        const amount = quantity * unitCost;
+        totalNplCost += amount;
+        issueCosts.push({ issueItemId: item.id, quantity, amount });
+        if (history) {
+          await recordCostOnStockHistory(
+            manager ? manager.getRepository(StockHistory) : this.historyRepo, history, {
+              unitCost,
+              costBefore: unitCost,
+              costAfter: unitCost,
+              formulaVersionId: null,
+              snapshot: { goods_issue_item_id: item.id },
+            },
+          );
+        }
 
         // [MỚI] Tự động cộng Tồn kho NPL cho NCC khi xuất kho giao NCC
         const actualSupplierId = item.supplier_id || gi.supplier_id;
@@ -2738,6 +2851,13 @@ export class InventoryService {
     });
     if (!gi) throw new BadRequestException('Phiếu xuất kho không tồn tại');
     if (gi.status !== GoodsIssueStatus.DRAFT) throw new BadRequestException('Phiếu đã xử lý');
+    if (manager && gi.production_order_id != null) {
+      const order = await manager.getRepository<ReceiptProductionOrder>('ProductionOrder')
+        .findOne({ where: { id: gi.production_order_id } });
+      if (order?.status === 'CANCELLED') {
+        throw new BadRequestException('Không thể xuất NPL cho lệnh sản xuất đã hủy');
+      }
+    }
 
     // Kiểm tra trạng thái PFO & PO liên kết trước khi xuất kho / ghi dữ liệu
     const { po, effectivePfoId } = (await this.validateGoodsIssueParents(gi.pfo_id, gi.po_id, manager)) ?? {};
@@ -3367,15 +3487,185 @@ export class InventoryService {
 
   async getProductionOrderAllocatedIssues(
     params: { productionOrderId: number; pfoId?: number | null },
+    manager?: EntityManager,
   ): Promise<GoodsIssue[]> {
-    const issues = await this.getProductionOrderConfirmedIssues(params);
+    const issues = await this.getProductionOrderConfirmedIssues(params, manager);
     const itemIds = issues.flatMap((issue) => (issue.items || []).map((item) => item.id));
-    const quantities = await this.getIssueAllocationQuantities(itemIds, params.productionOrderId);
+    const quantities = await this.getIssueAllocationQuantities(itemIds, params.productionOrderId, manager);
     return issues.map((issue) => ({
       ...issue,
       items: (issue.items || []).filter((item) => quantities.has(item.id))
         .map((item) => ({ ...item, quantity: quantities.get(item.id)! })),
     }));
+  }
+
+  async getReceivedProductionQuantity(
+    order: { id: number; code: string; product_id: number; completion_receipt_id?: number | null },
+    manager: EntityManager,
+  ): Promise<number> {
+    const completed = { status: GoodsReceiptStatus.COMPLETED };
+    const pattern = this.exactOrderCodePattern(order.code);
+    const receipts = await manager.getRepository(GoodsReceipt).find({
+      where: [
+        { ...completed, production_order_id: order.id },
+        { ...completed, items: { production_order_id: order.id } },
+        ...(order.completion_receipt_id != null ? [{ ...completed, id: order.completion_receipt_id }] : []),
+        ...(pattern ? [{
+          ...completed, po_id: IsNull(), pfo_id: IsNull(), production_order_id: IsNull(),
+          note: Raw((alias) => `${alias} ~* :pattern`, { pattern }),
+        }] : []),
+      ],
+      relations: ['items'],
+    });
+    const allocations = await manager.getRepository(ProductionOrderReceiptAllocation).find({
+      where: { production_order_id: order.id, product_id: order.product_id },
+    });
+    const quantities = new Map(allocations.map((row) =>
+      [row.goods_receipt_item_id, Number(row.allocated_quantity)],
+    ));
+    for (const receipt of receipts) {
+      const legacyReceipt = receipt.id === order.completion_receipt_id ||
+        (receipt.pfo_id == null && receipt.po_id == null && receipt.production_order_id == null &&
+          this.noteContainsExactCode(receipt.note, order.code));
+      for (const item of receipt.items || []) {
+        if (Number(item.product_id) !== Number(order.product_id)) continue;
+        const linkedOrder = item.production_order_id ?? receipt.production_order_id;
+        if (linkedOrder === order.id ||
+            (legacyReceipt && linkedOrder == null && Number(item.allocated_quantity || 0) === 0)) {
+          quantities.set(item.id, Number(item.quantity));
+        }
+      }
+    }
+    const imports = await manager.getRepository(StockHistory).find({
+      where: { type: 'IMPORT', item_type: 'PRODUCT', item_id: order.product_id, reference_code: order.code },
+    });
+    return this.round2([...quantities.values(), ...imports.map((row) => Number(row.quantity))]
+      .reduce((sum, quantity) => sum + quantity, 0));
+  }
+
+  async returnCancelledProductionMaterials(
+    order: { id: number; code: string; pfo_id?: number | null },
+    consumedByIssueItem: ReadonlyMap<number, number>,
+    actor: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    const issues = await this.getProductionOrderAllocatedIssues(
+      { productionOrderId: order.id, pfoId: order.pfo_id }, manager,
+    );
+    // Giữ nguyên phân bổ nguồn để phần đã hoàn không quay lại pool NPL đã xuất của PFO.
+    const returns = issues.flatMap((issue) => (issue.items || [])
+      .filter((item) => item.material_id && this.isIssueItemEligibleForOrderSupplier(issue, item, null))
+      .map((item) => ({
+        issue,
+        item,
+        quantity: this.round2(Number(item.quantity) - (consumedByIssueItem.get(item.id) || 0)),
+      }))).filter((line) => line.quantity > 0)
+      .sort((a, b) => a.item.material_id - b.item.material_id || a.item.id - b.item.id);
+    if (!returns.length) return;
+    await lockRowsByIdInOrder(GoodsIssue, returns.map(({ issue }) => issue.id), manager);
+    await lockRowsByIdInOrder(GoodsIssueItem, returns.map(({ item }) => item.id), manager);
+
+    const issueCodes = [...new Set(returns.map(({ issue }) => issue.code))];
+    const historyRepo = manager.getRepository(StockHistory);
+    const exports = await historyRepo.find({
+      where: { reference_code: In(issueCodes), type: 'EXPORT', item_type: 'MATERIAL', warehouse: 'KHO_NPL' },
+    });
+    const historyByItem = new Map(exports
+      .filter((history) => history.unit_cost != null && history.cost_inputs_snapshot?.goods_issue_item_id != null)
+      .map((history) => [Number(history.cost_inputs_snapshot.goods_issue_item_id), history]));
+    const transactions =
+      typeof this.financeService?.getTransactionsByRefCodes === 'function'
+        ? await this.financeService.getTransactionsByRefCodes(issueCodes, manager)
+        : [];
+    const expenses = transactions
+      .filter((tx) => tx.reference_type === 'GOODS_ISSUE_NPL' && tx.status === 'COMPLETED' && tx.type === 'EXPENSE');
+
+    const reversalAmounts = new Map<number, number>();
+    const valuedReturns = returns.map((line) => {
+      const { issue, item, quantity } = line;
+      const sources = expenses.filter((tx) => tx.reference_code === issue.code);
+      if (sources.length > 1) {
+        throw new BadRequestException(`Cần đối chiếu các bút toán xuất NPL của phiếu ${issue.code}`);
+      }
+      const source = sources[0];
+      const sourceLine = source?.allocations?.flatMap((allocation) => allocation.issueCosts ?? [])
+        .find((cost) => Number(cost.issueItemId) === item.id);
+      const issueExport = historyByItem.get(item.id);
+      const issueLines = exports.filter((history) => history.reference_code === issue.code);
+      // Bút toán cũ chỉ có tổng vẫn xác định được đơn giá nếu phiếu chỉ xuất một dòng.
+      const sourceUnitCost = sourceLine && Number(sourceLine.quantity) > 0
+        ? Number(sourceLine.amount) / Number(sourceLine.quantity)
+        : source && issueLines.length === 1 && Number(issueLines[0].quantity) > 0
+          ? Number(source.amount) / Number(issueLines[0].quantity)
+          : undefined;
+      const unitCost = issueExport?.unit_cost ?? sourceUnitCost;
+      if (unitCost == null || !Number.isFinite(Number(unitCost)) || Number(unitCost) < 0) {
+        throw new BadRequestException(`Thiếu giá xuất gốc của phiếu ${issue.code}, dòng #${item.id}. Cần đối chiếu trước khi hủy.`);
+      }
+      if (source) {
+        reversalAmounts.set(source.id, (reversalAmounts.get(source.id) || 0) + quantity * (sourceUnitCost ?? Number(unitCost)));
+      }
+      return { ...line, unitCost: Number(unitCost), sourceHistoryId: issueExport?.id ?? null };
+    });
+
+    const targets: StockLockTarget[] = valuedReturns.map(({ item }) => ({
+      warehouseCode: 'KHO_NPL', itemType: 'MATERIAL', itemId: item.material_id,
+    }));
+    await this.assertWarehouseInTx('KHO_NPL', 'MATERIAL', manager);
+    await this.lockMastersInOrder(targets, manager);
+    await lockStocksInOrder(targets, manager);
+    const materialRepo = manager.getRepository(Material);
+    const stockRepo = manager.getRepository(InventoryStock);
+    for (const { item, issue, quantity, unitCost, sourceHistoryId } of valuedReturns) {
+      const material = await materialRepo.findOneByOrFail({ id: item.material_id });
+      const costBefore = Number(material.cost_price || 0);
+      const { stockBefore } = await computeGoodStockBefore(stockRepo, 'MATERIAL', item.material_id);
+      const positiveStock = Math.max(0, stockBefore);
+      const costAfter = this.round2((positiveStock * costBefore + quantity * unitCost) / (positiveStock + quantity));
+      const history = await this.adjustStock(
+        'IMPORT', 'MATERIAL', item.material_id, quantity, order.code,
+        `Hoàn NPL khi hủy lệnh ${order.code} (phiếu xuất ${issue.code})`, 'KHO_NPL', actor, manager,
+      );
+      await materialRepo.update(item.material_id, { cost_price: costAfter });
+      await recordCostOnStockHistory(historyRepo, history, {
+        unitCost,
+        costBefore,
+        costAfter,
+        formulaVersionId: null,
+        snapshot: { goods_issue_item_id: item.id, export_stock_history_id: sourceHistoryId, production_order_id: order.id },
+      });
+    }
+
+    const businessDate = dayjs().format('YYYY-MM-DD');
+    for (const source of expenses) {
+      const returnedAmount = transactions.filter((tx) => tx.reference_code === source.reference_code &&
+        tx.reference_type === 'GOODS_RETURN_NPL' && tx.status === 'COMPLETED')
+        .reduce((sum, tx) => sum + Number(tx.amount), 0);
+      const amount = this.round2(Math.min(Number(source.amount) - returnedAmount, reversalAmounts.get(source.id) || 0));
+      if (amount <= 0) continue;
+      const allocations = (source.allocations || []).filter((allocation) => allocation.refCode && Number(allocation.amount) > 0);
+      const shares = allocateShippingFee(amount, allocations.map((allocation) => ({ value: Number(allocation.amount), quantity: 0 })));
+      await this.financeService.createTransaction({
+        date: businessDate,
+        business_date: businessDate,
+        type: 'INCOME',
+        status: 'COMPLETED',
+        amount,
+        reference_code: source.reference_code,
+        reference_type: 'GOODS_RETURN_NPL',
+        description: `Hoàn chi phí NPL của lệnh ${order.code} (phiếu xuất ${source.reference_code})`,
+        allocations: allocations.map((allocation, index) => ({
+          refCode: allocation.refCode,
+          amount: shares[index],
+          goodsIssueCode: source.reference_code,
+          productionOrderId: order.id,
+          nonCash: true,
+        })),
+        partner_name: 'Kho Nội Bộ',
+        is_accounting: false,
+        _autoAdjustClosedPeriod: true,
+      }, manager);
+    }
   }
 
   private async getIssueAllocationQuantities(

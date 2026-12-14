@@ -360,7 +360,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
           type: 'PRODUCTION',
           supplierId: null,
           updatedBy: 'Planner Demo',
-          items: [expect.objectContaining({ material_id: 50, quantity: 120 })],
+          items: [expect.objectContaining({ material_id: 50, quantity: 126 })],
         }),
         expect.any(Object),
       );
@@ -381,7 +381,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
           supplierId: 5,
           pfoId: 5,
           updatedBy: 'Planner Demo',
-          items: [expect.objectContaining({ material_id: 50, quantity: 120 })],
+          items: [expect.objectContaining({ material_id: 50, quantity: 126 })],
         }),
         expect.any(Object),
       );
@@ -399,7 +399,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
             supplier_id: 5,
             pfo_id: 5,
             production_order_id: null,
-            items: [{ id: 310, material_id: 50, quantity: 120 }],
+            items: [{ id: 310, material_id: 50, quantity: 126 }],
           },
         ],
       });
@@ -431,7 +431,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
         goods_issue_item_id: 301,
         item_code: 'VAI-01',
         unit: 'Mét',
-        bom_quantity: 120,
+        bom_quantity: 126,
         issued_quantity: 120,
         quantity: 110,
       });
@@ -576,10 +576,10 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
       expect(summary.bom_summary[0]).toMatchObject({
         material_id: 50,
         item_code: 'VAI-01',
-        bom_planned_quantity: 120,
+        bom_planned_quantity: 126,
         issued_quantity: 120,
         consumed_quantity: 105,
-        variance_vs_bom: -15,
+        variance_vs_bom: -21,
         remaining_unconsumed_issued: 15,
       });
       expect(summary.source_issue_items[0]).toMatchObject({
