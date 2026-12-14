@@ -1,3 +1,5 @@
+jest.mock('../inventory-lock.helper', () => require('./mock-warehouse-locks').mockWarehouseLockQueries());
+
 import { In } from 'typeorm';
 import { InventoryService } from '../inventory.service';
 import { SalesOrder, SalesOrderStatus } from '../../sales/sales-order.entity';

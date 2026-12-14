@@ -1,5 +1,6 @@
 import { AuthOnly, Perm, AnyPerm } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Put, Delete, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req } from '@nestjs/common';
+import { catalogActorFromRequest, catalogReasonFrom, parseIncludeInactive } from '../common/utils/catalog-delete.util';
 import { MaterialsService } from './materials.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
@@ -16,7 +17,9 @@ export class MaterialsController {
 
   @AnyPerm(['INVENTORY', 'view'], ['PURCHASE', 'view'])
   @Get()
-  findAll() { return this.materialsService.findAll(); }
+  findAll(@Query('include_inactive') includeInactive?: string) {
+    return this.materialsService.findAll({ includeInactive: parseIncludeInactive(includeInactive) });
+  }
 
   @Perm('INVENTORY', 'create')
   @Post()
@@ -28,5 +31,19 @@ export class MaterialsController {
 
   @Perm('INVENTORY', 'delete')
   @Delete(':id')
-  remove(@Param('id') id: number) { return this.materialsService.remove(id); }
+  remove(@Param('id') id: number, @Req() req?: any, @Body() b?: any, @Query() q?: any) {
+    return this.materialsService.remove(id, catalogActorFromRequest(req), catalogReasonFrom(b, q));
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Post(':id/deactivate')
+  deactivate(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    return this.materialsService.setActive(id, false, catalogActorFromRequest(req), catalogReasonFrom(b));
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Post(':id/reactivate')
+  reactivate(@Param('id') id: number, @Body() b: any, @Req() req?: any) {
+    return this.materialsService.setActive(id, true, catalogActorFromRequest(req), catalogReasonFrom(b));
+  }
 }

@@ -46,7 +46,7 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
     };
   }
 
-  it('create, update and remove delegate to supplierRepo', async () => {
+  it('create and update delegate to supplierRepo', async () => {
     const { service, supplierRepo } = createHarness();
     const created = await service.create({ name: 'NCC Test 01', phone: '0900000001' });
     expect(created).toMatchObject({ id: 1, name: 'NCC Test 01' });
@@ -56,8 +56,7 @@ describe('SuppliersService unit tests (TEST-COV15)', () => {
     expect(supplierRepo.update).toHaveBeenCalledWith(1, { name: 'NCC Updated 01' });
     expect(updated).toEqual({ id: 1, name: 'NCC Updated 01' });
 
-    await expect(service.remove(1)).resolves.toEqual({ deleted: true });
-    expect(supplierRepo.delete).toHaveBeenCalledWith(1);
+    // remove: xem suppliers-delete.spec.ts (DEL-SOFT)
   });
 
   it('findOne throws NotFoundException when supplier does not exist', async () => {

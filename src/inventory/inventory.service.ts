@@ -44,7 +44,7 @@ import {
   lockMastersInOrder as lockMastersInOrderHelper,
   lockRowsByIdInOrder,
   lockStocksInOrder,
-  lockWarehousesInOrder,
+  lockWarehousesShared,
   MasterLockTarget,
   sortUniqueNumericIds,
   StockLockTarget,
@@ -350,8 +350,10 @@ export class InventoryService {
   }
 
   async getStockQuantity(itemType: 'PRODUCT' | 'MATERIAL', itemId: number, warehouseCode = 'KHO_TP', manager?: EntityManager): Promise<number> {
+    warehouseCode = warehouseCode.trim();
     const stockRepo = manager ? manager.getRepository(InventoryStock) : this.stockRepo;
     if (manager) {
+      await lockWarehousesShared([warehouseCode], manager);
       if (itemType === 'PRODUCT') {
         await manager.getRepository(Product).findOne({
           where: { id: itemId },

@@ -35,7 +35,7 @@ describe('MaterialsService', () => {
 
       const res = await service.findAll();
 
-      expect(mockMaterialRepo.find).toHaveBeenCalledWith({ order: { id: 'DESC' } });
+      expect(mockMaterialRepo.find).toHaveBeenCalledWith({ where: { is_active: true }, order: { id: 'DESC' } });
       expect(res).toEqual(items);
     });
 
@@ -77,13 +77,6 @@ describe('MaterialsService', () => {
       expect(mockMaterialRepo.findOne).toHaveBeenCalledWith({ where: { id: 5 } });
 
       expect(await service.update(999, { name: 'Missing' })).toBeNull();
-    });
-
-    it('removes a material by id', async () => {
-      const res = await service.remove(5);
-
-      expect(mockMaterialRepo.delete).toHaveBeenCalledWith(5);
-      expect(res).toEqual({ affected: 1 });
     });
 
     it('updates cost_per_unit via updatePriceAndStock including zero boundary', async () => {

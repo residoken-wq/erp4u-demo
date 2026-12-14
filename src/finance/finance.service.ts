@@ -1708,7 +1708,7 @@ export class FinanceService {
                     ? await this.purchasingService.getPOByCode(row.reference_code) : null;
                 let supplierId = po?.supplier_id;
                 if (!supplierId && row.partner_name) {
-                    suppliers ??= await this.suppliersService.findAll();
+                    suppliers ??= await this.suppliersService.findAll({ includeInactive: true });
                     const name = normalize(row.partner_name);
                     supplierId = suppliers.find(s => normalize(s.name) === name || normalize(s.legal_name) === name)?.id;
                 }

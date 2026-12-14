@@ -25,8 +25,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'src/sales/sales.controller.ts:330',
-            'src/products/products.controller.ts:164',
-            'src/products/products.controller.ts:234',
+            'src/products/products.controller.ts:177',
+            'src/products/products.controller.ts:247',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
             'src/qc/qc.controller.ts:63',
@@ -200,8 +200,8 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         audience: ["Kế hoạch sản xuất","Quản lý xưởng","Thủ kho"],
         verifiedAt: { sha: '4a4ed4f', date: '2026-12-04' },
         evidence: [
-            'src/products/products.controller.ts:234',
-            'src/products/products.controller.ts:181',
+            'src/products/products.controller.ts:247',
+            'src/products/products.controller.ts:194',
             'src/planning/planning.controller.ts:127',
             'src/planning/planning.controller.ts:133',
             'src/production/production.controller.ts:126',
@@ -518,7 +518,7 @@ export const INDUSTRY_ARTICLES: HelpTopic[] = [
         verifiedAt: { sha: '730bc11', date: '2026-12-07' },
         evidence: [
             'frontend/src/pages/WebsiteProductsPage.tsx:63',
-            'src/products/products.controller.ts:142',
+            'src/products/products.controller.ts:143',
             'src/sales/sales.controller.ts:174',
             'src/inventory/inventory.controller.ts:150',
             'src/inventory/inventory.controller.ts:46',

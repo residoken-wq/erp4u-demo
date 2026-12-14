@@ -1,4 +1,7 @@
 jest.mock('sanitize-html', () => jest.fn((html: string) => html));
+jest.mock('../../inventory/inventory-lock.helper', () =>
+  require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries(),
+);
 
 import { PurchasingService } from '../purchasing.service';
 import { PurchaseOrder, POStatus, POType } from '../entities/purchase-order.entity';

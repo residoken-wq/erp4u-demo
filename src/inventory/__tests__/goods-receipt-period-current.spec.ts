@@ -1,3 +1,5 @@
+jest.mock('../inventory-lock.helper', () => require('./mock-warehouse-locks').mockWarehouseLockQueries());
+
 jest.mock('sanitize-html', () => jest.fn((s: string) => s));
 
 import { BadRequestException } from '@nestjs/common';

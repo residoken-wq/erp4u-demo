@@ -26,6 +26,7 @@ import usePermission from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { PackageKey } from '../config/packages';
 import { canFetchOrderZnsLog } from '../utils/premiumGuards';
+import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
 import { cleanComboDescription } from '../utils/productDescription';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { confirmDraft } from './copilot/draftApi';
@@ -1503,7 +1504,12 @@ const SalesOrderDetail: React.FC<Props> = ({ open, onClose, onSuccess, initialDa
                                         optionFilterProp="label"
                                         options={[
                                             ...(initialData?.isInternal ? [{ label: 'NỘI BỘ', value: -1 }] : []),
-                                            ...customers.map((c: any) => ({ label: `${c.name} - ${c.phone}`, value: c.id }))
+                                            // Đơn cũ có khách đã ngừng dùng: vẫn hiện tên thay vì id
+                                            ...withCurrentCatalogOption(
+                                                customers.map((c: any) => ({ label: `${c.name} - ${c.phone}`, value: c.id })),
+                                                initialData?.customer?.id,
+                                                initialData?.customer,
+                                            )
                                         ]}
                                         disabled={initialData?.isInternal}
                                         onChange={handleCustomerChange}

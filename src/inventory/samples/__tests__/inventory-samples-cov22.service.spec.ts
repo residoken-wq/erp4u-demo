@@ -1,3 +1,5 @@
+jest.mock('../../inventory-lock.helper', () => require('../../__tests__/mock-warehouse-locks').mockWarehouseLockQueries());
+
 jest.mock('sanitize-html', () =>
   jest.fn((html: string) =>
     typeof html === 'string' ? html.replace(/<[^>]+>/g, '').trim() : '',

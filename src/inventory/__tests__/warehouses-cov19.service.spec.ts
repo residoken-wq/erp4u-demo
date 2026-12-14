@@ -20,7 +20,10 @@ describe('WarehousesService (cov19 rejection & query cases)', () => {
       save: jest.fn(async (d) => ({ id: d.id ?? 1, ...d })),
       delete: jest.fn(),
       createQueryBuilder: jest.fn(() => mockQb),
-      manager: { transaction: jest.fn() },
+      manager: {
+        transaction: jest.fn(),
+        getRepository: jest.fn(() => ({ create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) })),
+      },
     };
 
     service = new WarehousesService(
