@@ -144,9 +144,6 @@ export class PurchaseReturn {
   @Column({ type: 'varchar', length: 160, nullable: true, unique: true })
   request_key: string | null;
 
-  @Column({ type: 'varchar', length: 64, nullable: true })
-  client_request_fingerprint: string | null;
-
   @Column({ type: 'varchar', length: 160, nullable: true, unique: true })
   confirm_request_key: string | null;
 
@@ -194,4 +191,7 @@ export class PurchaseReturn {
   // Cơ sở VAT (POST_VAT/PRE_VAT) chốt lúc tạo phiếu trả
   @Column({ type: 'varchar', length: 10, nullable: true })
   vat_basis: 'POST_VAT' | 'PRE_VAT' | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  client_request_fingerprint: string | null;
 }

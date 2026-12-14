@@ -47,12 +47,6 @@ export class GoodsReceipt {
     @Column({ nullable: true })
     note: string;
 
-    @Column({ type: 'varchar', length: 64, nullable: true })
-    client_request_id: string | null;
-
-    @Column({ type: 'varchar', length: 64, nullable: true })
-    client_request_fingerprint: string | null;
-
     @OneToMany(() => GoodsReceiptItem, item => item.receipt, { cascade: true })
     items: GoodsReceiptItem[];
 
@@ -73,4 +67,10 @@ export class GoodsReceipt {
 
     @Column('decimal', { precision: 15, scale: 2, nullable: true })
     payable_amount: number | null;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    client_request_id: string | null;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    client_request_fingerprint: string | null;
 }

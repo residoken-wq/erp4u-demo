@@ -54,8 +54,8 @@ describe('Migration 1795318040000 (PurchaseReturns)', () => {
       const meta = ds.getMetadata(tableName);
       const table = Table.create(meta, ds.driver);
       if (tableName === 'purchase_returns') {
-        // vat_basis thêm sau ở migration 1795318820000
-        table.columns = table.columns.filter(column => column.name !== 'vat_basis');
+        // vat_basis thêm ở 1795318820000; client_request_fingerprint thêm ở 1795508820000
+        table.columns = table.columns.filter(column => !['vat_basis', 'client_request_fingerprint'].includes(column.name));
       }
       if (tableName === 'purchase_return_items') {
         table.columns = table.columns.filter(column => !['source_vat_rate', 'valuation_document'].includes(column.name));
