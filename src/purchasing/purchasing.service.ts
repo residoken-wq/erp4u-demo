@@ -22,6 +22,7 @@ import { Transaction } from '../finance/transaction.entity';
 import { toSafeCashAccountDto } from '../finance/cash-account.utils';
 import { calculatePurchasePayable } from './purchase-payable.query';
 import { assertCatalogIdsActiveForNewDocument } from '../common/utils/catalog-delete.util';
+import { assertInspectionQuantities, getInspectionCode } from '../qc/qc-inspection.util';
 import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
@@ -1487,15 +1488,33 @@ export class PurchasingService {
                     }
                     const selected = action.item_id === undefined ? items : items.filter(item => item.id === action.item_id);
                     if (!selected.length) throw new BadRequestException('Mặt hàng không hợp lệ');
+                    const receipts = await manager.getRepository(GoodsReceipt).find({
+                        where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED },
+                        relations: ['items'],
+                    });
+                    const receivedItems = receipts.flatMap(receipt => receipt.items ?? []).filter(line => {
+                        if (action.item_id === undefined) return true;
+                        if (line.po_item_id != null) return line.po_item_id === action.item_id;
+                        const matches = items.filter(item => line.material_id != null
+                            ? item.material_id === line.material_id
+                            : line.product_id != null && item.product_id === line.product_id);
+                        return matches.length === 1 && matches[0].id === action.item_id;
+                    });
+                    const totalQuantity = receivedItems.length
+                        ? receivedItems.reduce((sum, line) => sum + Math.round(Number(line.quantity) * 100), 0) / 100
+                        : selected.reduce((sum, item) => sum + Math.round(Number(item.quantity) * 100), 0) / 100;
+                    assertInspectionQuantities(totalQuantity, action.inspected_quantity, action.passed_quantity, action.defect_quantity);
+
                     const qcRepo = manager.getRepository('QualityInspection');
+                    const code = await getInspectionCode(manager, `QC-SUP-${timestamp.slice(2, 10).replace(/-/g, '')}-`);
                     await qcRepo.save(qcRepo.create({
-                        code: `QC-SUP-${timestamp.slice(2, 10).replace(/-/g, '')}-${Math.floor(Math.random() * 1000)}`,
+                        code,
                         type: 'OUTSOURCING',
                         status: 'PENDING',
                         po_id: po.id,
                         supplier_id: po.supplier_id,
                         pfo_id: po.pfo_id,
-                        total_quantity: selected.reduce((sum, item) => sum + Number(item.quantity), 0),
+                        total_quantity: totalQuantity,
                         inspected_quantity: action.inspected_quantity,
                         passed_quantity: action.passed_quantity,
                         defect_quantity: action.defect_quantity,

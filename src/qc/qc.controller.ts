@@ -73,9 +73,9 @@ export class QCController {
   }
 
   @Perm('PRODUCTION', 'delete')
-  @Delete('defects/:defectId')
-  removeDefect(@Param('defectId') defectId: string) {
-    return this.qcService.removeDefect(Number(defectId));
+  @Delete(':id/defects/:defectId')
+  removeDefect(@Param('id') id: string, @Param('defectId') defectId: string) {
+    return this.qcService.removeDefect(Number(id), Number(defectId));
   }
 
   @Perm('PRODUCTION', 'delete')

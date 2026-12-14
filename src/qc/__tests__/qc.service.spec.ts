@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as dayjs from 'dayjs';
@@ -44,6 +44,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
         if (where.status !== undefined) result = result.filter((i) => i.status === where.status);
         if (where.supplier_id !== undefined) result = result.filter((i) => i.supplier_id === where.supplier_id);
         if (where.po_id !== undefined) result = result.filter((i) => i.po_id === where.po_id);
+        if (where.code) result = result.filter((i) => i.code.startsWith(where.code.value.slice(0, -1)));
         return result.map((i) => ({
           ...i,
           defect_items: defects.filter((d) => d.inspection_id === i.id),
@@ -73,24 +74,28 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
         defects.push(saved);
         return saved;
       }),
-      findOne: jest.fn(async ({ where }: any) => {
-        const found = defects.find((d) => d.id === where?.id);
-        return found ? { ...found } : null;
-      }),
       find: jest.fn(async ({ where }: any) => {
         return defects.filter((d) => d.inspection_id === where?.inspection_id);
       }),
-      delete: jest.fn(async (id: number) => {
-        defects = defects.filter((d) => d.id !== id);
-        return { affected: 1 };
+      delete: jest.fn(async ({ id, inspection_id }) => {
+        const count = defects.length;
+        defects = defects.filter((d) => d.id !== id || d.inspection_id !== inspection_id);
+        return { affected: count - defects.length };
       }),
     };
+
+    const manager = {
+      connection: { options: { type: 'postgres' } },
+      query: jest.fn(),
+      getRepository: (entity: typeof QualityInspection | typeof QCDefectItem) =>
+        entity === QualityInspection ? mockQcRepo : mockDefectRepo,
+    };
+    mockQcRepo.manager = { transaction: jest.fn(async callback => callback(manager)) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         QCService,
         { provide: getRepositoryToken(QualityInspection), useValue: mockQcRepo },
-        { provide: getRepositoryToken(QCDefectItem), useValue: mockDefectRepo },
       ],
     }).compile();
 
@@ -145,6 +150,14 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
       expect(all).toHaveLength(2);
     });
 
+    it('generates successive codes above the highest legacy suffix for the day', async () => {
+      const prefix = `QC-${dayjs().format('YYMMDD')}-`;
+      await service.createInspection({ code: `${prefix}999` });
+      await service.createInspection({ code: `${prefix}020` });
+      await expect(service.createInspection({})).resolves.toMatchObject({ code: `${prefix}1000` });
+      await expect(service.createInspection({})).resolves.toMatchObject({ code: `${prefix}1001` });
+    });
+
     it('getDetail returns inspection or throws NotFoundException when missing', async () => {
       const created = await service.createInspection({ code: 'QC-DETAIL-01' });
       const detail = await service.getDetail(created.id);
@@ -168,7 +181,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
 
     it('adds and removes defects and recalculates defect_quantity & defect_rate safely', async () => {
       await expect(service.addDefect(999, { defect_type: 'Rach vai' })).rejects.toThrow(NotFoundException);
-      await expect(service.removeDefect(999)).rejects.toThrow(NotFoundException);
+      await expect(service.removeDefect(999, 999)).rejects.toThrow(NotFoundException);
 
       // Zero inspected_quantity -> defect_rate must remain 0 (no NaN / Infinity)
       const qcZero = await service.createInspection({ code: 'QC-DEF-00', total_quantity: 0 });
@@ -191,7 +204,9 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
       expect(updatedZero.defect_quantity).toBe(5);
       expect(updatedZero.defect_rate).toBe(2.5);
 
-      const removed = await service.removeDefect(d1.id);
+      const other = await service.createInspection({});
+      await expect(service.removeDefect(other.id, d1.id)).rejects.toThrow(NotFoundException);
+      const removed = await service.removeDefect(qcZero.id, d1.id);
       expect(removed).toEqual({ success: true });
       updatedZero = await service.getDetail(qcZero.id);
       expect(updatedZero.defect_quantity).toBe(1);
@@ -205,13 +220,17 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
     });
 
     it('marks PASSED when defect_rate <= 2% (including 0 inspected_quantity & exact 2% boundary)', async () => {
-      const qcZero = await service.createInspection({ code: 'QC-COMP-0', total_quantity: 0 });
-      const resZero = await service.completeInspection(qcZero.id, {});
+      const qcZero = await service.createInspection({ code: 'QC-COMP-0', total_quantity: 100 });
+      await service.startInspection(qcZero.id);
+      const resZero = await service.completeInspection(qcZero.id, { inspected_quantity: 0 });
+      expect(resZero.inspected_quantity).toBe(0);
+      expect(resZero.passed_quantity).toBe(0);
       expect(resZero.defect_rate).toBe(0);
       expect(resZero.status).toBe(QCStatus.PASSED);
       expect(resZero.completed_at).toBeInstanceOf(Date);
 
       const qcExact2 = await service.createInspection({ code: 'QC-COMP-2', total_quantity: 100 });
+      await service.startInspection(qcExact2.id);
       await service.addDefect(qcExact2.id, { defect_type: 'Loi nhe', quantity: 2 });
       const res2 = await service.completeInspection(qcExact2.id, {
         passed_quantity: 98,
@@ -225,6 +244,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
 
     it('marks CONDITIONAL when 2% < defect_rate <= 5% (including exact 5% boundary)', async () => {
       const qc = await service.createInspection({ code: 'QC-COMP-5', total_quantity: 100, note: 'Ghi chu cu' });
+      await service.startInspection(qc.id);
       await service.addDefect(qc.id, { defect_type: 'Loi trung binh', quantity: 5 });
 
       const res = await service.completeInspection(qc.id, {
@@ -240,6 +260,7 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
 
     it('marks FAILED when defect_rate > 5% and respects manual status override', async () => {
       const qcFail = await service.createInspection({ code: 'QC-COMP-FAIL', total_quantity: 100 });
+      await service.startInspection(qcFail.id);
       await service.addDefect(qcFail.id, { defect_type: 'Loi nghiem trong', quantity: 6 });
 
       const resFail = await service.completeInspection(qcFail.id, {
@@ -250,14 +271,73 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
       expect(resFail.status).toBe(QCStatus.FAILED);
       expect(resFail.corrective_action).toBe('Sua lai toan bo lo');
 
-      const qcOverride = await service.createInspection({ code: 'QC-OVERRIDE', total_quantity: 100 });
+      const qcOverride = await service.createInspection({ code: 'QC-OVERRIDE', total_quantity: 100, note: 'Ghi chú cũ' });
+      await service.startInspection(qcOverride.id);
+      await expect(service.completeInspection(qcOverride.id, {
+        status: QCStatus.FAILED,
+        note: ' ',
+      })).rejects.toThrow(BadRequestException);
       const resOverride = await service.completeInspection(qcOverride.id, {
         status: QCStatus.FAILED,
         note: 'Tu choi thu cong',
       });
       expect(resOverride.defect_rate).toBe(0);
       expect(resOverride.status).toBe(QCStatus.FAILED);
-      expect(resOverride.note).toBe('Tu choi thu cong');
+      expect(resOverride.note).toContain('Ghi chú cũ');
+      expect(resOverride.note).toContain('Tu choi thu cong');
+    });
+
+    it('requires an active inspection and blocks repeat completion and defect changes', async () => {
+      const qc = await service.createInspection({ total_quantity: 100 });
+      await expect(service.completeInspection(qc.id, {})).rejects.toThrow(ConflictException);
+      await service.startInspection(qc.id);
+      const defect = await service.addDefect(qc.id, { defect_type: 'Lỗi mẫu' });
+      await service.completeInspection(qc.id, {});
+      await expect(service.completeInspection(qc.id, { status: QCStatus.FAILED })).rejects.toThrow(ConflictException);
+      await expect(service.addDefect(qc.id, { defect_type: 'Lỗi mẫu 2' })).rejects.toThrow(ConflictException);
+      await expect(service.removeDefect(qc.id, defect.id)).rejects.toThrow(ConflictException);
+      await expect(service.getDetail(qc.id)).resolves.toMatchObject({ status: QCStatus.PASSED, defect_quantity: 1 });
+    });
+
+    it.each(['UNKNOWN', QCStatus.PENDING, QCStatus.IN_PROGRESS])('rejects %s as a completion result', async status => {
+      const qc = await service.createInspection({});
+      await service.startInspection(qc.id);
+      await expect(service.completeInspection(qc.id, { status })).rejects.toThrow(BadRequestException);
+    });
+
+    it('recommends FAILED for one critical defect out of 100', async () => {
+      const qc = await service.createInspection({ total_quantity: 100 });
+      await service.startInspection(qc.id);
+      await service.addDefect(qc.id, { defect_type: 'Lỗi mẫu nghiêm trọng', severity: DefectSeverity.CRITICAL });
+      await expect(service.completeInspection(qc.id, {})).resolves.toMatchObject({
+        status: QCStatus.FAILED, defect_rate: 1, passed_quantity: 99,
+      });
+    });
+
+    it('retains the supplier count when details exceed it and are then removed', async () => {
+      const qc = await service.createInspection({ code: 'QC-SUP-261214-001', total_quantity: 100, note: '[NGC tự kiểm]' });
+      inspections[0].defect_quantity = 30;
+      await service.startInspection(qc.id);
+
+      const defect = await service.addDefect(qc.id, { defect_type: 'Lỗi mẫu', quantity: 40 });
+      await expect(service.getDetail(qc.id)).resolves.toMatchObject({ defect_quantity: 40 });
+      await service.removeDefect(qc.id, defect.id);
+      await expect(service.completeInspection(qc.id, {})).resolves.toMatchObject({
+        defect_quantity: 30, passed_quantity: 70, status: QCStatus.FAILED,
+      });
+    });
+
+    it.each([
+      { inspected_quantity: 101 },
+      { inspected_quantity: 0 },
+      { inspected_quantity: 100, passed_quantity: 99 },
+      { inspected_quantity: 100, passed_quantity: -1 },
+      { inspected_quantity: 'invalid' },
+    ])('rejects inconsistent quantities %j', async quantities => {
+      const qc = await service.createInspection({ total_quantity: 100 });
+      await service.startInspection(qc.id);
+      await service.addDefect(qc.id, { defect_type: 'Lỗi mẫu', quantity: 2 });
+      await expect(service.completeInspection(qc.id, quantities)).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -384,18 +464,19 @@ describe('QCService (Unit Tests / TEST-COV5)', () => {
       ]);
     });
 
-    it('deletes PENDING or IN_PROGRESS inspections and blocks completed ones', async () => {
+    it('deletes only PENDING inspections', async () => {
       await expect(service.deleteInspection(999)).rejects.toThrow(NotFoundException);
 
       const pending = await service.createInspection({ code: 'QC-DEL-1' });
       const inProgress = await service.createInspection({ code: 'QC-DEL-2' });
       await service.startInspection(inProgress.id);
       const passed = await service.createInspection({ code: 'QC-DEL-3' });
+      await service.startInspection(passed.id);
       await service.completeInspection(passed.id, {});
 
       await expect(service.deleteInspection(passed.id)).rejects.toThrow(BadRequestException);
       expect(await service.deleteInspection(pending.id)).toEqual({ success: true });
-      expect(await service.deleteInspection(inProgress.id)).toEqual({ success: true });
+      await expect(service.deleteInspection(inProgress.id)).rejects.toThrow(BadRequestException);
     });
   });
 });

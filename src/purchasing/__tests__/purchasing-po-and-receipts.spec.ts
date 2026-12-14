@@ -5,6 +5,9 @@ import { PurchaseOrderItem } from '../entities/purchase-order-item.entity';
 import { GoodsReceipt, GoodsReceiptStatus } from '../../inventory/entities/goods-receipt.entity';
 import { GoodsIssue, GoodsIssueStatus } from '../../inventory/entities/goods-issue.entity';
 import { GoodsIssueItem } from '../../inventory/entities/goods-issue-item.entity';
+import { QualityInspection, QCStatus } from '../../qc/quality-inspection.entity';
+import { QCDefectItem } from '../../qc/qc-defect-item.entity';
+import { QCService } from '../../qc/qc.service';
 
 describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', () => {
   let service: PurchasingService;
@@ -40,6 +43,8 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
     mockQcRepo = {
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (d) => ({ id: 500, ...d })),
+      find: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn().mockResolvedValue(null),
     };
     mockPlanRepo = {
       find: jest.fn().mockResolvedValue([]),
@@ -47,18 +52,20 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
     };
 
     const manager: any = {
+      connection: { options: { type: 'postgres' } },
+      query: jest.fn(),
       getRepository: jest.fn((entity: any) => {
         if (entity === PurchaseOrder) return mockPoRepo;
         if (entity === PurchaseOrderItem) return mockPoItemRepo;
         if (entity === GoodsReceipt) return mockGrRepo;
         if (entity === GoodsIssue) return mockGiRepo;
         if (entity === GoodsIssueItem) return mockGiItemRepo;
-        if (entity === 'QualityInspection') return mockQcRepo;
+        if (entity === QualityInspection || entity === 'QualityInspection') return mockQcRepo;
+        if (entity === QCDefectItem) return { find: jest.fn().mockResolvedValue([]) };
         if (entity === 'ProductionFulfillmentOrder' || entity?.name === 'ProductionFulfillmentOrder') return mockPlanRepo;
         return {};
       }),
     };
-
     mockPoRepo = {
       create: jest.fn((d) => ({ ...d })),
       save: jest.fn(async (po) => ({ id: po.id ?? 1, ...po })),
@@ -71,6 +78,7 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
         transaction: jest.fn(async (cb: any) => cb(manager)),
       },
     };
+    mockQcRepo.manager = mockPoRepo.manager;
 
     mockInventoryService = {
       createPurchaseReceiptDraft: jest.fn().mockResolvedValue({ id: 801, code: 'PNK-DRAFT-1' }),
@@ -548,6 +556,42 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
           defect_quantity: 0,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('uses delivered quantities for the selected line and preserves 30 supplier defects through completion', async () => {
+      mockPoRepo.findOne.mockResolvedValue({
+        id: 63, status: POStatus.ORDERED, supplier_id: 4,
+      });
+      mockPoItemRepo.findBy.mockResolvedValue([
+        { id: 801, quantity: 200, product_id: 10 },
+        { id: 802, quantity: 100, product_id: 11 },
+      ]);
+      mockGrRepo.find.mockResolvedValue([{ items: [
+        { po_item_id: 801, quantity: '80.00' },
+        { po_item_id: null, product_id: 10, quantity: '20.00' },
+        { po_item_id: 802, quantity: '40.00' },
+      ] }]);
+      const action = { action: 'SUBMIT_QC' as const, item_id: 801, inspected_quantity: 100, passed_quantity: 70, defect_quantity: 30 };
+      await expect(service.supplierAction('uuid-63', {
+        ...action, inspected_quantity: 101,
+      })).rejects.toThrow(BadRequestException);
+      await service.supplierAction('uuid-63', action);
+
+      expect(mockGrRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+        where: { po_id: 63, status: GoodsReceiptStatus.COMPLETED },
+      }));
+      let inspection = await mockQcRepo.save.mock.results[0].value;
+      expect(inspection).toMatchObject({
+        code: expect.stringMatching(/^QC-SUP-\d{6}-001$/),
+        total_quantity: 100,
+        defect_quantity: 30,
+      });
+      mockQcRepo.findOne.mockImplementation(async () => ({ ...inspection }));
+      const qcService = new QCService(mockQcRepo);
+      inspection = await qcService.startInspection(inspection.id);
+      await expect(qcService.completeInspection(inspection.id, {})).resolves.toMatchObject({
+        status: QCStatus.FAILED, passed_quantity: 70, defect_quantity: 30, defect_rate: 30, defect_items: [],
+      });
     });
 
     it('throws BadRequestException if concurrent status change causes CAS update affected !== 1', async () => {
