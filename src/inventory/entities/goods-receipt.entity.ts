@@ -57,4 +57,10 @@ export class GoodsReceipt {
 
     @Column({ type: 'integer', nullable: true })
     production_order_id: number | null;
+
+    @Column({ type: 'varchar', length: 10, nullable: true })
+    vat_basis: 'POST_VAT' | 'PRE_VAT' | null;
+
+    @Column('decimal', { precision: 15, scale: 2, nullable: true })
+    payable_amount: number | null;
 }

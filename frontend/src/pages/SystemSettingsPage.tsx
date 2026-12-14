@@ -28,6 +28,7 @@ import { ChatbotConfigTab } from '../components/system/ChatbotConfigTab';
 import AlertAdminSettingsTab from '../components/settings/AlertAdminSettingsTab';
 import AiVoiceAdminSettingsTab from '../components/settings/AiVoiceAdminSettingsTab';
 import CostFormulaSettingsTab from '../components/settings/cost-formula/CostFormulaSettingsTab';
+import OpeningConversionDateCard from '../components/settings/OpeningConversionDateCard';
 import { generateShippingWebhookToken, shippingWebhookTokenError, shippingWebhookTokenPayload, shippingWebhookTokenStatus } from '../utils/shippingWebhookToken';
 import { usePermission } from '../hooks/usePermission';
 import { useEntitlements } from '../hooks/useEntitlements';
@@ -2750,6 +2751,13 @@ const OperationsConfigTab: React.FC = () => {
                     defaultValue={false}
                     helpText="Mặc định tắt: hệ thống chặn xuất kho, chuyển kho và xuất NVL khi số lượng vượt tồn hiện có. Khi bật, tồn kho có thể giảm xuống dưới 0 và cần kiểm kê bù trừ sau; cài đặt này không thay đổi quy tắc tồn âm riêng của POS."
                 />
+                <Divider style={{ margin: '16px 0' }} />
+                <SwitchConfigItem
+                    label="Duyệt điều chỉnh tồn kho"
+                    description="Mặc định tắt (điều chỉnh tồn ghi ngay như cũ). Khi bật, mỗi lần điều chỉnh tồn tạo phiếu chờ duyệt và bắt buộc nhập lý do; chốt phiếu kiểm kê cũng tạo phiếu chờ duyệt cho các dòng lệch. Người có quyền INVENTORY_ADJ_APPROVE (không phải người lập) duyệt thì tồn mới thay đổi, hoặc từ chối kèm lý do. Tắt cài đặt không huỷ phiếu đang chờ: phiếu đó vẫn duyệt hoặc từ chối được."
+                    configKey="INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL"
+                    defaultValue={false}
+                />
             </Card>
 
             <Card title="Cấu Hình Chính Sách Khách Trả Hàng" bordered={false} size="small" style={{ background: '#fafafa', marginBottom: 20 }}>
@@ -2773,6 +2781,8 @@ const OperationsConfigTab: React.FC = () => {
             </Card>
 
             <PurchaseVatBasisConfigCard />
+
+            <OpeningConversionDateCard />
 
             <Card title="Quản Lý Link Tài Nguyên" bordered={false} size="small" style={{ background: '#fafafa' }}>
                 <LinkConfigItem label="Folder Ảnh Sản Phẩm (Google Drive)" configKey="SALES_SHARED_DRIVE_LINK" placeholder="https://drive.google.com/..." />
@@ -3330,7 +3340,8 @@ const PurchaseVatBasisConfigCard: React.FC = () => {
                 type="warning"
                 showIcon
                 style={{ marginBottom: 12 }}
-                message="Lưu ý: Đổi giữa kỳ chỉ áp dụng cho chứng từ mới."
+                message="Lưu ý: Mỗi PO và phiếu trả NCC chốt cơ sở VAT tại lúc tạo; đổi cài đặt chỉ áp dụng cho chứng từ tạo sau đó."
+                description="Chứng từ tạo trước khi có cơ chế chốt (chưa lưu cơ sở VAT) sẽ dùng cài đặt hiện tại ở lần tính lại kế tiếp (nhập kho, sửa PO, trả hàng) và được chốt từ lần đó."
             />
             <Form.Item label="Cơ sở tính tổng PO, ghi nhận công nợ khi nhập và hoàn trả NCC" style={{ marginBottom: 12 }}>
                 <Radio.Group value={basis} onChange={e => setBasis(e.target.value)}>

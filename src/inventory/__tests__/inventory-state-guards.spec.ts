@@ -63,7 +63,7 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
         expect(receiptRepo.save).toHaveBeenCalledWith(result);
         expect(result).toEqual({
           code: expect.stringMatching(/^PNK-/), po_id: 55, status: GoodsReceiptStatus.DRAFT,
-          note: 'Demo 01', pfo_id: null, production_order_id: null,
+          note: 'Demo 01', pfo_id: null, production_order_id: null, vat_basis: 'POST_VAT',
         });
         expect(receiptItemRepo.save).toHaveBeenCalledWith({
           receipt: result, po_item_id: 1, material_id: 11, product_id: undefined,

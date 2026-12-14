@@ -549,7 +549,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Đơn Mua Hàng & GC'],
         summary: 'Tạo phiếu nhập nháp từ PO. Xác nhận nhập kho và theo dõi phần còn lại.',
         estimatedReadTime: '3 phút',
-        updatedAt: '04/12/2026',
+        updatedAt: '12/12/2026',
         deepLink: { label: 'Đơn Mua Hàng & GC', path: '/purchasing' },
         steps: [
             // TODO(KH-014 screenshot): INV-013-step-01-vi.png — /purchasing, Nhân viên mua hàng và kho
@@ -564,7 +564,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Xác nhận nhập kho và theo dõi phần còn lại',
-                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO đạt ngưỡng giao đủ khi lượng nhập ròng của mỗi dòng đạt ít nhất 95% số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 95 m và đã xuất trả 5 m thì còn 90 m nhập ròng, dưới ngưỡng 95%. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác. Khi xác nhận, công nợ nhà cung cấp tăng theo giá trị lượng nhận cộng phí vận chuyển; có cộng VAT hay không theo lựa chọn “Tính tổng PO và công nợ NCC” trong Cài đặt (mặc định sau VAT).',
+                description: 'Chọn “Xác nhận Nhập Kho”. Phiếu chuyển COMPLETED và lượng nhận được cộng vào kho NPL. Kiểm tra “Giao 1 phần” trên PO sau đợt 40 m. PO đạt ngưỡng giao đủ khi lượng nhập ròng của mỗi dòng đạt ít nhất 95% số lượng đặt. Lượng nhập ròng là tổng lượng đã nhập trừ lượng đã xác nhận xuất trả nhà cung cấp trên cùng dòng, tối thiểu là 0. Ví dụ, một dòng trên PO-DEMO-01 đặt 100 m, đã nhập 95 m và đã xuất trả 5 m thì còn 90 m nhập ròng, dưới ngưỡng 95%. Tạo phiếu tiếp theo cho phần còn lại và kiểm tra thực nhận trước khi xác nhận. Nếu báo “Phiếu đã xử lý”, tải lại danh sách trước khi thao tác. Khi xác nhận, công nợ nhà cung cấp tăng theo giá trị lượng nhận cộng phí vận chuyển; có cộng VAT hay không theo cơ sở VAT đã chốt trên PO lúc tạo PO (lấy từ lựa chọn “Tính tổng PO và công nợ NCC” trong Cài đặt, mặc định sau VAT). Đổi cài đặt sau đó không tính lại PO và phiếu trả NCC đã tạo.',
                 warning: 'Vì sao nút Nhập Kho bị khóa hoặc báo lỗi? Kho chỉ xác nhận nhập được khi PO đang ở CONFIRMED, ORDERED hoặc PARTIAL_DELIVERED (bị chặn nếu PO ở DRAFT, SENT, DELIVERED, COMPLETED hoặc CANCELLED). Riêng phiếu nhập nháp (DRAFT) chưa cộng tồn kho nên vẫn xóa/hủy được kể cả khi PO đã đóng hoặc hủy để dọn phiếu treo.',
             },
         ],
@@ -804,7 +804,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
         tags: ['Kho', 'Nhập xuất kho'],
         summary: 'Ghi lượng chênh lệch thực tế tại kho đang hoạt động, kể cả khi mã hàng tại kho đã có giao dịch và bị chặn chốt tồn đầu kỳ. Để chụp số sổ và ghi số đếm theo từng dòng, mở “Kiểm kê kho”.',
         estimatedReadTime: '2 phút',
-        updatedAt: '03/12/2026',
+        updatedAt: '12/12/2026',
         deepLink: { label: 'Nhập xuất kho', path: '/inventory' },
         steps: [
             // TODO(KH-014 screenshot): INV-022-step-01-vi.png — /inventory, Nhân viên kho
@@ -816,6 +816,11 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
                 title: '2. Ghi lượng chênh lệch và kiểm tra lại',
                 description: 'Chọn “Mã hàng”, nhập “Số lượng” chênh lệch và ghi “Mã tham chiếu” như DC-TEST-01 nếu có. Ví dụ tồn 20 và đếm thực tế 18 thì xuất 2. Chọn “Xác nhận” và đối chiếu “Tồn sau” trong “Nhật Ký GD”.',
                 warning: 'Số lượng nhập vào phải lớn hơn 0. Mặc định hệ thống chặn xuất vượt tồn; chỉ khi bật “Cho phép xuất kho khi không đủ tồn (tồn âm)” trong Cài đặt hệ thống mới cho phép tồn âm.',
+            },
+            {
+                title: '3. Khi điều chỉnh tồn cần duyệt',
+                description: 'Nếu Cài đặt hệ thống bật “Duyệt điều chỉnh tồn kho” (mặc định tắt), phải nhập “Lý do điều chỉnh”. Chọn “Xác nhận” chỉ tạo phiếu chờ duyệt, tồn kho chưa đổi. Người có quyền INVENTORY_ADJ_APPROVE:update mở tab “Điều chỉnh chờ duyệt”, chọn “Duyệt” để ghi tồn (mã phiếu DCT-… làm mã tham chiếu trong “Nhật Ký GD”) hoặc “Từ chối” kèm lý do.',
+                warning: 'Người lập phiếu không tự duyệt được phiếu của mình. Chốt phiếu kiểm kê khi bật cài đặt cũng tạo phiếu chờ duyệt cho từng dòng lệch. Khi tắt cài đặt, điều chỉnh tồn ghi ngay như trước; phiếu đang chờ vẫn duyệt hoặc từ chối được.',
             },
         ],
     },

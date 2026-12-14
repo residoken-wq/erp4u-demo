@@ -24,6 +24,8 @@ import {
     PurchaseVatBasis,
     calculatePurchaseAmountByVatBasis,
     getPurchaseVatBasis,
+    inferPurchaseVatBasis,
+    pickPurchaseVatBasis,
 } from './purchase-vat-basis.util';
 
 function legacyDistributePooledPayment(
@@ -164,7 +166,9 @@ export class PurchasingService {
                 po.items.push(item);
             }
         }
+        // Chốt cơ sở VAT tại lúc tạo PO; đổi cài đặt sau này không tính lại PO này
         const vatBasis = await this.getPurchaseVatBasis();
+        po.vat_basis = vatBasis;
         po.total_amount = calculatePurchaseAmountByVatBasis({
             preVatGoodsAmount: total,
             vatRate: po.vat_rate,
@@ -439,16 +443,11 @@ export class PurchasingService {
     }
 
     async isCancelReversalGuardEnabled(): Promise<boolean> {
-        if (!this.systemService || typeof this.systemService.getValue !== 'function') {
-            return false;
-        }
         try {
-            const raw = await this.systemService.getValue(PO_CANCEL_REQUIRE_REVERSAL_KEY);
-            if (raw === null || raw === undefined) return false;
-            const normalized = String(raw).trim().toLowerCase();
-            return normalized === 'true' || normalized === '1';
+            const raw = await this.systemService?.getValue(PO_CANCEL_REQUIRE_REVERSAL_KEY);
+            return !['false', '0', 'off'].includes(String(raw).trim().toLowerCase());
         } catch {
-            return false;
+            return true;
         }
     }
 
@@ -468,9 +467,11 @@ export class PurchasingService {
         if (!(await this.isCancelReversalGuardEnabled())) return;
         const balance = await this.getPurchaseReversalBalance(poId, manager);
         if (!balance.can_cancel_after_reversal) {
-            throw new BadRequestException(
-                `Không thể huỷ/xoá đơn ${poCode || balance.po_code || `#${poId}`} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
-            );
+            throw new BadRequestException({
+                code: 'PO_CANCEL_REVERSAL_REQUIRED',
+                message: `Không thể huỷ/xoá đơn ${poCode || balance.po_code || `#${poId}`} khi chưa đảo hết chứng từ: ${balance.blocking_reasons.join('; ')}`,
+                blocking_reasons: balance.blocking_reasons,
+            });
         }
     }
 
@@ -820,6 +821,8 @@ export class PurchasingService {
         const hasVatUpdate = data.vat_rate !== undefined;
         const hasShippingUpdate = data.shipping_fee !== undefined;
 
+        const previousItemsTotal = (po.items || []).reduce((sum, i) => sum + Number(i.subtotal || 0), 0);
+        const previousVatRate = po.vat_rate;
         this.applyPoUpdateFields(po, data);
         if (hasItemsUpdate) {
             this.applyPoItemsUpdate(po, data.items);
@@ -828,23 +831,29 @@ export class PurchasingService {
 
         if ((hasItemsUpdate || hasVatUpdate || hasShippingUpdate) && po.type !== POType.POOLED) {
             const itemsTotal = (po.items || []).reduce((sum, i) => sum + Number(i.subtotal || 0), 0);
-            let shippingFee = 0;
-            if (hasShippingUpdate) {
-                shippingFee = Number(data.shipping_fee || 0);
-            } else if (po.id && typeof grRepo?.find === 'function') {
+            let previousShippingFee = 0;
+            if ((!hasShippingUpdate || !po.vat_basis) && po.id && typeof grRepo?.find === 'function') {
                 const receipts = await grRepo.find({
                     where: { po_id: po.id, status: GoodsReceiptStatus.COMPLETED },
                 });
-                shippingFee = (receipts || []).reduce(
+                previousShippingFee = (receipts || []).reduce(
                     (sum, r) => sum + Number(r.shipping_fee || 0),
                     0,
                 );
             }
-            const vatBasis = await this.getPurchaseVatBasis();
+            const vatBasis = pickPurchaseVatBasis(
+                [po.vat_basis],
+                inferPurchaseVatBasis(
+                    po.total_amount,
+                    Math.round(previousItemsTotal) + Math.round(previousShippingFee),
+                    previousVatRate,
+                ),
+            );
+            if (!po.vat_basis) po.vat_basis = vatBasis;
             po.total_amount = calculatePurchaseAmountByVatBasis({
                 preVatGoodsAmount: itemsTotal,
                 vatRate: po.vat_rate,
-                shippingFee,
+                shippingFee: hasShippingUpdate ? Number(data.shipping_fee || 0) : previousShippingFee,
                 vatBasis,
             }).totalAmount;
         }
