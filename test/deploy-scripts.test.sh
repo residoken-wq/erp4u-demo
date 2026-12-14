@@ -248,7 +248,9 @@ trap - ERR
 set +e
 seed_err="$(./scripts/deploy.sh seed -y 2>&1)"
 seed_rc=$?
-reset_demo_err="$(./scripts/reset-demo.sh 2>&1)"
+reset_demo_noconfirm_err="$(./scripts/reset-demo.sh 2>&1)"
+reset_demo_noconfirm_rc=$?
+reset_demo_err="$(DEMO_RESET_CONFIRM=true ./scripts/reset-demo.sh 2>&1)"
 reset_demo_rc=$?
 backup_out="$(./scripts/backup.sh 2>&1)"
 backup_rc=$?
@@ -266,6 +268,12 @@ if [ "$reset_demo_rc" -eq 0 ] || ! echo "$reset_demo_err" | grep -q "chưa có s
   exit 1
 fi
 echo "PASS: reset-demo.sh guard"
+
+if [ "$reset_demo_noconfirm_rc" -eq 0 ] || ! echo "$reset_demo_noconfirm_err" | grep -q "DEMO_RESET_CONFIRM=true"; then
+  echo "LỖI: reset-demo.sh phải từ chối khi thiếu DEMO_RESET_CONFIRM: $reset_demo_noconfirm_err" >&2
+  exit 1
+fi
+echo "PASS: reset-demo.sh confirm guard"
 
 if [ "$backup_rc" -ne 0 ] || ! echo "$backup_out" | grep -q "chưa có stack đang chạy – bỏ qua backup"; then
   echo "LỖI: backup.sh phải bỏ qua nhẹ nhàng khi chưa có stack: $backup_out" >&2
@@ -320,7 +328,7 @@ fi
 echo "PASS: backup.sh (running stack)"
 
 echo "=== 7. Testing ./scripts/reset-demo.sh (stack running) ==="
-reset_demo_output="$(./scripts/reset-demo.sh)"
+reset_demo_output="$(DEMO_RESET_CONFIRM=true ./scripts/reset-demo.sh)"
 echo "$reset_demo_output"
 
 if ! echo "$reset_demo_output" | grep -q "RESET DEMO HOÀN TẤT THÀNH CÔNG"; then
