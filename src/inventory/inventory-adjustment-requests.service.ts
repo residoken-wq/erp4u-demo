@@ -215,6 +215,7 @@ export class InventoryAdjustmentRequestsService {
       ref?: string | null;
       note?: string | null;
       stockAtRequest?: number | null;
+      sourceStocktakeVoucherId?: number | null;
     },
     actor: AdjustActor,
   ): Promise<InventoryAdjustmentRequest> {
@@ -241,6 +242,7 @@ export class InventoryAdjustmentRequestsService {
       stock_at_request: input.stockAtRequest ?? null,
       client_request_id: null,
       client_request_fingerprint: null,
+      source_stocktake_voucher_id: input.sourceStocktakeVoucherId ?? null,
     });
     return repo.save(request);
   }
@@ -395,11 +397,13 @@ export class InventoryAdjustmentRequestsService {
     approvedAt: Date,
     manager: EntityManager,
   ) {
-    if (!this.financeService || !request.ref) return;
+    // Chỉ phiếu do chốt kiểm kê sinh ra (có source_stocktake_voucher_id); phiếu nhập tay ghi ref trùng mã kiểm kê thì bỏ qua.
+    const sourceVoucherId = Number(request.source_stocktake_voucher_id);
+    if (!this.financeService || !Number.isInteger(sourceVoucherId) || sourceVoucherId <= 0) return;
 
     const voucher = await manager.getRepository(InventoryVoucher).findOne({
       where: {
-        code: request.ref,
+        id: sourceVoucherId,
         voucher_type: InventoryVoucherType.COUNT,
         status: InventoryVoucherStatus.POSTED,
       },
@@ -417,6 +421,9 @@ export class InventoryAdjustmentRequestsService {
     if (!line) return;
 
     const variance = Number(line.quantity);
+    // Phiếu phải khớp đúng dòng lệch: chiều (thiếu → xuất, thừa → nhập) và số lượng.
+    const expectedType = variance < 0 ? 'EXPORT' : 'IMPORT';
+    if (request.adjust_type !== expectedType || Math.abs(Math.abs(variance) - Number(request.quantity)) > 1e-6) return;
     const unitCost = Number(line.unit_cost);
     const amount = Math.round(Math.abs(variance * unitCost) * 100) / 100;
     if (amount === 0) return;

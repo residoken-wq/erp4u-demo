@@ -172,7 +172,7 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
           stocktakeLines: [{ ...line, quantity }],
         });
         const request = await service.createPendingInTransaction(manager, {
-          ...input, type, ref: voucher.code, reason: 'Chênh lệch kiểm kê',
+          ...input, type, ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
         }, creator);
 
         const approved = await service.approve(request.id, approver);
@@ -206,6 +206,7 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
       ['điều chỉnh thường', input.ref, [line]],
       ['khác kho', voucher.code, [{ ...line, warehouse_code: 'KHO-DEMO-KHAC' }]],
       ['giá trị bằng 0', voucher.code, [{ ...line, unit_cost: '0.00' }]],
+      ['nhập tay ghi mã phiếu kiểm kê ở ô tham chiếu', voucher.code, [line]],
     ])('duyệt %s không lập bút toán kiểm kê', async (_name, ref, stocktakeLines) => {
       const { service, rows, transactionRepo } = createHarness({ flag: 'true', stocktakeVouchers: [voucher], stocktakeLines });
       await service.adjust({ ...input, ref, reason: 'Điều chỉnh Demo' }, creator);
@@ -214,10 +215,20 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
       expect(transactionRepo.save).not.toHaveBeenCalled();
     });
 
+    it('phiếu từ kiểm kê nhưng lệch chiều hoặc số lượng so với dòng kiểm kê thì không lập bút toán', async () => {
+      const { service, manager, transactionRepo } = createHarness({ stocktakeVouchers: [voucher], stocktakeLines: [line] });
+      const request = await service.createPendingInTransaction(manager, {
+        ...input, type: 'IMPORT', ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
+      }, creator);
+
+      await expect(service.approve(request.id, approver)).resolves.toMatchObject({ status: 'APPROVED' });
+      expect(transactionRepo.save).not.toHaveBeenCalled();
+    });
+
     it('từ chối phiếu điều chỉnh kiểm kê không lập bút toán', async () => {
       const { service, manager, transactionRepo } = createHarness({ stocktakeVouchers: [voucher], stocktakeLines: [line] });
       const request = await service.createPendingInTransaction(manager, {
-        ...input, ref: voucher.code, reason: 'Chênh lệch kiểm kê',
+        ...input, ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
       }, creator);
 
       await expect(service.reject(request.id, approver, 'Cần kiểm lại')).resolves.toMatchObject({ status: 'REJECTED' });
@@ -233,7 +244,7 @@ describe('InventoryAdjustmentRequestsService (duyệt điều chỉnh tồn)', (
         accountingPeriodService: { resolveOpenAccountingDate } as unknown as AccountingPeriodService,
       });
       const request = await service.createPendingInTransaction(manager, {
-        ...input, ref: voucher.code, reason: 'Chênh lệch kiểm kê',
+        ...input, ref: voucher.code, reason: 'Chênh lệch kiểm kê', sourceStocktakeVoucherId: voucher.id,
       }, creator);
 
       await expect(service.approve(request.id, approver)).rejects.toBe(error);

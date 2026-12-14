@@ -2150,6 +2150,7 @@ export class InventoryVouchersService {
                   ref: voucher.code,
                   note: noteText,
                   stockAtRequest: liveQty,
+                  sourceStocktakeVoucherId: voucher.id,
                 },
                 { id: actor.id ?? null, name: actorName },
               );
