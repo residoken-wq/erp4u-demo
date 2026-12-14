@@ -257,7 +257,7 @@ describe('Help Article Feedback Daily Integration Tests (KH-T4)', () => {
       // Revert lần lượt từ migration mới nhất cho tới khi bảng help bị xoá
       // (các PR sau có thể thêm migration mới hơn HelpArticleFeedbackDaily)
       await TenantContext.run({ tenantId: 'tenant_fb_a', schema: 'tenant_fb_a' }, async () => {
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 500; i++) {
           const exists = await adminDs.query(
             `SELECT to_regclass('"tenant_fb_a"."help_article_feedback_daily"') AS tbl`,
           );

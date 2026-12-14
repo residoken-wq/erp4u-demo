@@ -26,6 +26,41 @@ export async function getPurchaseVatBasis(
   }
 }
 
+/** Đọc cơ sở VAT đã lưu trên chứng từ; giá trị trống/không hợp lệ trả về null. */
+export function parseStoredPurchaseVatBasis(
+  raw: string | null | undefined,
+): PurchaseVatBasis | null {
+  const normalized = String(raw ?? '').trim().toUpperCase();
+  return normalized === 'PRE_VAT' || normalized === 'POST_VAT' ? normalized : null;
+}
+
+/** Chốt cơ sở của chứng từ mới, ưu tiên cơ sở đã lưu trên chứng từ nguồn. */
+export async function resolvePurchaseVatBasis(
+  stored: Array<string | null | undefined>,
+  systemService?: { getValue?: (key: string) => Promise<string | null> } | null,
+): Promise<PurchaseVatBasis> {
+  const picked = pickStoredPurchaseVatBasis(stored);
+  return picked ?? getPurchaseVatBasis(systemService);
+}
+
+/** Như resolvePurchaseVatBasis nhưng đồng bộ, với cơ sở dự phòng đã đọc sẵn. */
+export function pickPurchaseVatBasis(
+  stored: Array<string | null | undefined>,
+  fallback: PurchaseVatBasis,
+): PurchaseVatBasis {
+  return pickStoredPurchaseVatBasis(stored) ?? fallback;
+}
+
+function pickStoredPurchaseVatBasis(
+  stored: Array<string | null | undefined>,
+): PurchaseVatBasis | null {
+  for (const raw of stored) {
+    const basis = parseStoredPurchaseVatBasis(raw);
+    if (basis) return basis;
+  }
+  return null;
+}
+
 /**
  * Tính tổng tiền PO / công nợ NCC làm tròn theo đồng dựa trên cơ sở VAT.
  * - POST_VAT: tiền hàng làm tròn theo đồng + VAT làm tròn theo đồng + phí ship làm tròn theo đồng.
@@ -56,4 +91,14 @@ export function calculatePurchaseAmountByVatBasis(params: {
     shippingFee,
     totalAmount: preVatAmount + vatAmount + shippingFee,
   };
+}
+
+export function inferPurchaseVatBasis(
+  storedAmount: number,
+  preVatAmount: number,
+  vatRate: number,
+): PurchaseVatBasis {
+  return Number(vatRate) > 0 && Number(storedAmount) === preVatAmount
+    ? 'PRE_VAT'
+    : 'POST_VAT';
 }

@@ -13,6 +13,30 @@ describe('SalesService — POS Default Date & Analytics Date Range Current Behav
     jest.useRealTimers();
   });
 
+  it('uses the Vietnam calendar day for opening-balance aging at the 30-day boundary', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-31T23:30:00Z'));
+    const service = Object.create(SalesService.prototype);
+    service.orderRepo = {
+      createQueryBuilder: () => ({
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getMany: jest.fn().mockResolvedValue([]),
+      }),
+      manager: {
+        getRepository: (name: string) => ({
+          find: jest.fn().mockResolvedValue(name === 'CustomerOpeningBalance' ? [
+            { id: 1, customer_id: 1, code: 'DKKH-1', amount: 100, as_of_date: '2026-10-01' },
+          ] : []),
+        }),
+      },
+    };
+    const result = await service.calculateAccountsReceivableData();
+    expect(result.details).toEqual([expect.objectContaining({ daysPast: 31, agingBucket: '31-60', isOpeningBalance: true })]);
+    expect(result.summary['31-60']).toEqual({ count: 1, total: 100 });
+  });
+
   function createPosHarness() {
     const savedTransactions: any[] = [];
     const assertPeriodOpenForDate = jest.fn().mockResolvedValue(undefined);

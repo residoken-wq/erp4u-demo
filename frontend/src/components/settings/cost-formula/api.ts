@@ -13,6 +13,22 @@ import type {
   ZeroDivisionPolicy,
 } from './types';
 
+const COST_FORMULA_VAT_MODE = 'COST_FORMULA_VAT_MODE';
+export type CostFormulaVatMode = 'EXCLUDE' | 'INCLUDE';
+
+export async function fetchCostFormulaVatMode(): Promise<CostFormulaVatMode> {
+  const { data } = await api.get(`/system/config/${COST_FORMULA_VAT_MODE}`);
+  return data?.value === 'INCLUDE' ? 'INCLUDE' : 'EXCLUDE';
+}
+
+export async function saveCostFormulaVatMode(mode: CostFormulaVatMode): Promise<void> {
+  await api.post('/system/config', {
+    key: COST_FORMULA_VAT_MODE,
+    value: mode,
+    description: 'Tính VAT vào đơn giá nhập dùng trong công thức giá vốn',
+  });
+}
+
 export interface CreateCostFormulaDraftPayload {
   code: string;
   name: string;

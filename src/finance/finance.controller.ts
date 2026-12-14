@@ -58,6 +58,12 @@ export class FinanceController {
   @Perm('FINANCE', 'delete') @Delete('transactions/:id') @RequirePermission('FINANCE', 'can_delete') async deleteTransaction(@Param('id', ParseIntPipe) id: number, @Req() req?: any) {
     return this.s.deleteTransaction(id, req?.user ?? null);
   }
+  @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
+  @Post('opening-balances/:id/receipts')
+  createOpeningReceipt(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    return this.s.recordOpeningReceipt(id, body, extractClientRequestId(body, req), req?.user ?? null);
+  }
 
   @Perm('FINANCE', 'update')
   @Put('transactions/:id/approve')

@@ -77,6 +77,7 @@ describe('PfoSourcingService', () => {
             goodsIssueRepo,
             goodsIssueItemRepo,
             designsService,
+            { getValue: jest.fn().mockResolvedValue('PRE_VAT') } as any,
         );
     });
 
@@ -205,6 +206,7 @@ describe('PfoSourcingService', () => {
                 type: POType.MATERIAL,
                 supplier_id: 200,
                 status: POStatus.DRAFT,
+                vat_basis: 'PRE_VAT',
                 total_amount: 1000000, // 20 * 50000
             });
 
@@ -215,6 +217,7 @@ describe('PfoSourcingService', () => {
                 type: POType.OUTSOURCING,
                 supplier_id: 300,
                 status: POStatus.DRAFT,
+                vat_basis: 'PRE_VAT',
                 total_amount: 1850000, // 50*12000 + 50*25000
             });
 
