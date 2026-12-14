@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Typography, message } from 'antd';
-import { CheckCircleOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, EditOutlined, EyeOutlined, RollbackOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import {
-    defaultQcQuantities, formatAcRe, qcItemName, qcOverrideReasonRequired, qcQuantitiesMatchLot,
+    canCreateQcReturnDraft, defaultQcQuantities, formatAcRe, qcItemName,
+    qcOverrideReasonRequired, qcQuantitiesMatchLot, qcReturnDraftLines,
     QC_RESULTS, QC_SEVERITIES, QC_SEVERITY_LABELS,
 } from '../../utils/qcInspection';
-import type { QcInspectionLine, QcReceiptInspection, QcResult, QcSavedCheck } from '../../utils/qcInspection';
+import type { QcInspectionLine, QcReceiptInspection, QcResult, QcReturnDraftLine, QcSavedCheck } from '../../utils/qcInspection';
 import { qcApiError } from './qcApiError';
 
 const checkOptions = [
@@ -14,7 +16,16 @@ const checkOptions = [
 ];
 const resultOptions = Object.entries(QC_RESULTS).map(([value, label]) => ({ value, label }));
 const formatQuantity = (quantity: number | string) => Number(quantity).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
-const lotLabel = (line: QcInspectionLine) => [formatQuantity(line.lot_qty), line.uom].filter(Boolean).join(' ');
+const formatQtyWithUom = (quantity: number | string, uom: string | null) => [formatQuantity(quantity), uom].filter(Boolean).join(' ');
+const lotLabel = (line: QcInspectionLine) => formatQtyWithUom(line.lot_qty, line.uom);
+
+interface ReturnDraftResult {
+    purchase_return_id: number;
+    purchase_return_code?: string;
+}
+
+const formatReturnDraftLabel = (draft: ReturnDraftResult) =>
+    draft.purchase_return_code ? `${draft.purchase_return_code} (#${draft.purchase_return_id})` : `#${draft.purchase_return_id}`;
 
 interface LineForm {
     defects_critical: number;
@@ -140,6 +151,8 @@ export default function ReceiptInspectionDetail({ inspection, canSave, canConfir
 }) {
     const [lineId, setLineId] = useState<number>();
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [returnConfirmOpen, setReturnConfirmOpen] = useState(false);
+    const [returnDraft, setReturnDraft] = useState<ReturnDraftResult>();
     const [busy, setBusy] = useState(false);
     const requestInFlight = useRef(false);
     const activeLine = inspection.lines.find(line => line.id === lineId);
@@ -148,21 +161,44 @@ export default function ReceiptInspectionDetail({ inspection, canSave, canConfir
     const plan = inspection.sampling_plan;
     const itemName = (line: QcInspectionLine) => qcItemName(plan?.scope, line, line.material_name, line.product_name);
     const allScored = Boolean(inspection.lines.length) && inspection.lines.every(line => line.suggested_result != null);
+    const returnLines = qcReturnDraftLines(inspection);
+    const canCreateReturn = canCreateQcReturnDraft(inspection, canConfirm);
 
-    const update = async (submit: () => Promise<{ data: QcReceiptInspection }>, errorMessage: string, finish?: () => void) => {
+    const runRequest = async <T,>(
+        submit: () => Promise<{ data: T }>,
+        errorMessage: string,
+        onSuccess: (data: T) => void,
+    ) => {
         if (requestInFlight.current) return;
         requestInFlight.current = true;
         setBusy(true);
         try {
             const { data } = await submit();
-            onChange(data);
-            finish?.();
+            onSuccess(data);
         } catch (error) {
             message.error(qcApiError(error, errorMessage));
         } finally {
             requestInFlight.current = false;
             setBusy(false);
         }
+    };
+
+    const update = (submit: () => Promise<{ data: QcReceiptInspection }>, errorMessage: string, finish?: () => void) =>
+        runRequest(submit, errorMessage, data => {
+            onChange(data);
+            finish?.();
+        });
+
+    const handleCreateReturnDraft = () => {
+        void runRequest(
+            () => api.post<ReturnDraftResult>(`/qc/inspections/${inspection.id}/create-return-draft`),
+            'Không thể tạo nháp phiếu trả NCC',
+            data => {
+                setReturnConfirmOpen(false);
+                setReturnDraft(data);
+                message.success(`Đã tạo nháp phiếu trả NCC ${formatReturnDraftLabel(data)}`);
+            },
+        );
     };
 
     return <>
@@ -172,12 +208,18 @@ export default function ReceiptInspectionDetail({ inspection, canSave, canConfir
                 <Button disabled={busy} onClick={onClose}>Đóng</Button>
                 {open && canConfirm && <Button type="primary" icon={<CheckCircleOutlined />} disabled={!allScored || busy}
                     onClick={() => setConfirmOpen(true)}>Xác nhận kết quả</Button>}
+                {canCreateReturn && <Button type="primary" icon={<RollbackOutlined />} disabled={busy}
+                    onClick={() => setReturnConfirmOpen(true)}>Tạo nháp trả NCC</Button>}
             </Space>}>
             <Descriptions size="small" column={1}>
                 <Descriptions.Item label="Phiếu nhập">{inspection.goods_receipt_code ?? `#${inspection.goods_receipt_id}`}</Descriptions.Item>
                 {inspection.final_result && <Descriptions.Item label="Kết quả xác nhận">{QC_RESULTS[inspection.final_result]}</Descriptions.Item>}
                 {inspection.override_reason && <Descriptions.Item label="Lý do">{inspection.override_reason}</Descriptions.Item>}
             </Descriptions>
+            {returnDraft && <Alert showIcon type="success" style={{ marginBottom: 12 }}
+                message={`Đã tạo nháp phiếu trả NCC ${formatReturnDraftLabel(returnDraft)}`}
+                description="Kiểm tra lại thông tin phiếu trả nháp (lọc trạng thái Nháp hoặc Tất cả) rồi tự gửi phiếu khi sẵn sàng."
+                action={<Link to="/inventory?tab=PURCHASE_RETURNS" onClick={onClose}>Mở trang trả hàng NCC</Link>} />}
             {inspection.suggested_result && <Alert showIcon type={inspection.suggested_result === 'ACCEPT' ? 'success' : 'warning'}
                 message={`Gợi ý: ${QC_RESULTS[inspection.suggested_result]}`} style={{ marginBottom: 12 }} />}
             <Table<QcInspectionLine> size="small" rowKey="id" dataSource={inspection.lines} scroll={{ x: 820 }}
@@ -217,5 +259,18 @@ export default function ReceiptInspectionDetail({ inspection, canSave, canConfir
                     message.success('Đã xác nhận kết quả');
                 });
             }} />}
+        {returnConfirmOpen && canCreateReturn && <Modal open title="Xác nhận tạo nháp trả NCC" width={680}
+            onCancel={() => { if (!requestInFlight.current) setReturnConfirmOpen(false); }}
+            onOk={handleCreateReturnDraft} okText="Tạo nháp trả NCC" cancelText="Hủy" confirmLoading={busy}>
+            <Typography.Paragraph>
+                Hệ thống sẽ tạo phiếu trả hàng NCC ở trạng thái nháp cho các dòng có số lượng loại dưới đây:
+            </Typography.Paragraph>
+            <Table<QcReturnDraftLine> size="small" rowKey="line_id" pagination={false} dataSource={returnLines}
+                columns={[
+                    { title: 'Mặt hàng', dataIndex: 'item_name' },
+                    { title: 'Cỡ lô', align: 'right', render: (_, line) => formatQtyWithUom(line.lot_qty, line.uom) },
+                    { title: 'SL loại', align: 'right', render: (_, line) => formatQtyWithUom(line.rejected_qty, line.uom) },
+                ]} />
+        </Modal>}
     </>;
 }

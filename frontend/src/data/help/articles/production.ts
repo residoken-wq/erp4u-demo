@@ -14,6 +14,9 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         updatedAt: '14/12/2026',
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'update' }],
+        evidence: [
+            'frontend/src/components/qc/ReceiptInspectionDetail.tsx:211',
+        ],
         related: ['FAQ-024'],
         steps: [
             {
@@ -30,7 +33,11 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '4. Xác nhận và xử lý lô',
-                description: 'Hệ thống chỉ gợi ý kết quả. Người kiểm xác nhận kết quả cuối và ghi lý do nếu chọn khác gợi ý hoặc chấp nhận có điều kiện. Nếu có số lượng loại đủ điều kiện trả, tạo nháp trả nhà cung cấp để kiểm tra trước khi gửi.',
+                description: 'Hệ thống chỉ gợi ý kết quả. Người kiểm xác nhận kết quả cuối và ghi lý do nếu chọn khác gợi ý hoặc chấp nhận có điều kiện.',
+            },
+            {
+                title: '5. Tạo nháp trả nhà cung cấp',
+                description: 'Khi phiếu đã xác nhận với kết quả Loại, Chấp nhận có điều kiện hoặc Kiểm 100% và có dòng số lượng loại lớn hơn 0, bấm “Tạo nháp trả NCC” để xem danh sách dòng và số lượng loại rồi xác nhận tạo nháp. Hệ thống tạo phiếu trả hàng NCC ở trạng thái nháp; mở trang trả hàng NCC để kiểm tra lại thông tin và tự gửi phiếu khi sẵn sàng.',
             },
         ],
     },
