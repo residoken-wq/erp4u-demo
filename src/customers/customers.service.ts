@@ -17,7 +17,9 @@ import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
 import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
 import { loadOrderReceivables } from '../finance/order-receivable';
-import { SalesReturnService } from '../sales/sales-return.service';
+// Chỉ import kiểu: sales-return.service import ngược customers.service; import giá trị ở đây
+// tạo vòng nạp file làm SalesReturnService nhận CustomersService = undefined.
+import type { SalesReturnService } from '../sales/sales-return.service';
 import { loadCustomerOpeningOutstanding } from './customer-opening-balance.util';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import { customerPhoneHash, normalizeCustomerPhone } from './customer-phone-hash';
@@ -63,7 +65,9 @@ export class CustomersService {
         const ref: any = this.moduleRef;
         if (ref?.getOrderReturnFinancialSummaryMap) return ref as SalesReturnService; // test truyền thẳng service
         try {
-            return ref?.get?.(SalesReturnService, { strict: false });
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { SalesReturnService: token } = require('../sales/sales-return.service');
+            return ref?.get?.(token, { strict: false });
         } catch {
             return undefined;
         }
