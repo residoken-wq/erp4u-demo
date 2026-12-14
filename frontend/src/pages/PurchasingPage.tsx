@@ -22,6 +22,7 @@ import DocumentScanButton from '../components/documents/DocumentScanButton';
 import ScanReviewPurchaseOrderModal from '../components/documents/ScanReviewPurchaseOrderModal';
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
+import { withCurrentCatalogOption } from '../utils/catalogLifecycle';
 
 const { RangePicker } = DatePicker;
 
@@ -1290,8 +1291,12 @@ const PurchasingPage: React.FC = () => {
                             showSearch
                             style={{ width: 250 }}
                             value={currentPO?.supplier?.id}
-                            onChange={(id) => setCurrentPO({ ...currentPO, supplier: { ...currentPO.supplier, id: id, name: suppliers.find(s => s.id === id)?.name } })}
-                            options={suppliers.map((s: any) => ({ label: s.name, value: s.id }))}
+                            onChange={(id) => setCurrentPO({ ...currentPO, supplier: { ...currentPO.supplier, id: id, name: suppliers.find(s => s.id === id)?.name, is_active: suppliers.find(s => s.id === id)?.is_active } })}
+                            options={withCurrentCatalogOption(
+                                suppliers.map((s: any) => ({ label: s.name, value: s.id })),
+                                currentPO?.supplier?.id,
+                                currentPO?.supplier,
+                            )}
                             optionFilterProp="label"
                         />
                     </Descriptions.Item>

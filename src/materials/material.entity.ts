@@ -27,4 +27,8 @@ export class Material {
 
   @CreateDateColumn() created_at: Date;
   @UpdateDateColumn() updated_at: Date;
+
+  // DEL-SOFT: ngừng sử dụng thay vì xoá khi đã phát sinh chứng từ
+  @Column({ default: true })
+  is_active: boolean;
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { CategoriesService } from '../categories.service';
@@ -147,12 +147,64 @@ describe('CategoriesService (Unit Tests / TEST-COV6)', () => {
     });
   });
 
-  describe('remove', () => {
-    it('deletes category by id', async () => {
-      const res = await service.remove(12);
+  describe('remove (DEL-SOFT)', () => {
+    let productRepo: any;
+    let activityLogRepo: any;
 
+    beforeEach(() => {
+      productRepo = { count: jest.fn().mockResolvedValue(0) };
+      activityLogRepo = { create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) };
+      const txRepo = mockRepo;
+      const tx: any = {
+        getRepository: jest.fn((entity: any) => {
+          const name = entity?.name || entity;
+          if (name === 'Category') return txRepo;
+          if (name === 'Product') return productRepo;
+          if (name === 'ActivityLog') return activityLogRepo;
+          throw new Error(`Unexpected repo ${name}`);
+        }),
+      };
+      mockRepo.target = Category;
+      mockRepo.manager = { transaction: jest.fn(async (cb: (m: any) => Promise<any>) => cb(tx)) };
+    });
+
+    it('xoá danh mục chưa có sản phẩm và ghi nhật ký người xoá', async () => {
+      mockRepo.findOne.mockResolvedValue({ id: 12, code: 'CAT_TEST_12', name: 'Danh mục Test 12' });
+
+      const res = await service.remove(12, { id: 7, username: 'user.test01', full_name: 'Người dùng Test 01' }, 'Tạo nhầm');
+
+      expect(productRepo.count).toHaveBeenCalledWith({ where: { category_id: 12 } });
       expect(mockRepo.delete).toHaveBeenCalledWith(12);
-      expect(res).toEqual({ affected: 1 });
+      expect(res).toEqual({ deleted: true, id: 12 });
+      expect(activityLogRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: 7,
+          action: 'DELETE',
+          module: 'PRODUCT',
+          entity_id: '12',
+          description: expect.stringContaining('Lý do: Tạo nhầm'),
+        }),
+      );
+    });
+
+    it('chặn xoá (409) khi còn sản phẩm thuộc danh mục, không xoá và không ghi nhật ký', async () => {
+      mockRepo.findOne.mockResolvedValue({ id: 13, code: 'CAT_TEST_13', name: 'Danh mục Test 13' });
+      productRepo.count.mockResolvedValue(3);
+
+      const err: any = await service.remove(13).catch((e) => e);
+
+      expect(err).toBeInstanceOf(ConflictException);
+      expect(err.getResponse()).toMatchObject({ code: 'CATALOG_IN_USE' });
+      expect(err.message).toContain('sản phẩm');
+      expect(mockRepo.delete).not.toHaveBeenCalled();
+      expect(activityLogRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('ném NotFoundException khi danh mục không tồn tại', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.remove(404)).rejects.toThrow(NotFoundException);
+      expect(mockRepo.delete).not.toHaveBeenCalled();
     });
   });
 });

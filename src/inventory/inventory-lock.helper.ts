@@ -93,6 +93,28 @@ export async function lockWarehousesInOrder(
   return map;
 }
 
+export async function lockWarehousesShared(
+  codes: string[],
+  manager: EntityManager,
+): Promise<void> {
+  const sortedCodes = [...new Set(codes.map((code) => code.trim()))].sort();
+  if (sortedCodes.length === 0) return;
+
+  const rows = await manager.getRepository(Warehouse)
+    .createQueryBuilder('warehouse')
+    .select(['warehouse.id', 'warehouse.code'])
+    .where('warehouse.code = ANY(:codes)', { codes: sortedCodes })
+    .orderBy('warehouse.code', 'ASC')
+    .setLock('pessimistic_read')
+    .getMany();
+
+  const lockedCodes = new Set(rows.map(({ code }) => code));
+  const missingCode = sortedCodes.find((code) => !lockedCodes.has(code));
+  if (missingCode !== undefined) {
+    throw new BadRequestException(`Kho ${missingCode} không tồn tại hoặc đã bị xoá`);
+  }
+}
+
 export async function lockMastersInOrder(
   targets: MasterLockTarget[],
   manager: EntityManager,
@@ -142,6 +164,9 @@ export async function lockStocksInOrder(
   targets: StockLockTarget[],
   manager: EntityManager,
 ): Promise<Map<string, InventoryStock>> {
+  const sorted = sortStockTargets(targets);
+  await lockWarehousesShared(sorted.map(({ warehouseCode }) => warehouseCode), manager);
+
   const map = new Map<string, InventoryStock>();
   let stockRepo: any = null;
   try {
@@ -151,7 +176,6 @@ export async function lockStocksInOrder(
   }
   if (!stockRepo || typeof stockRepo.findOne !== 'function') return map;
 
-  const sorted = sortStockTargets(targets);
   for (const t of sorted) {
     const stock = await stockRepo.findOne({
       where: {

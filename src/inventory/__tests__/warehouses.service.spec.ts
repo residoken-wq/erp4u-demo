@@ -12,6 +12,7 @@ describe('WarehousesService (INV-001)', () => {
   beforeEach(() => {
     const txVoucherItemRepo = { count: jest.fn().mockResolvedValue(0) };
     const txProdOrderRepo = { count: jest.fn().mockResolvedValue(0) };
+    const activityLogRepo = { create: jest.fn((x: any) => x), save: jest.fn(async (x: any) => x) };
 
     const txManager: any = {
       getRepository: jest.fn((entity: any) => {
@@ -22,7 +23,9 @@ describe('WarehousesService (INV-001)', () => {
         if (name === 'InventoryVoucher') return mockVoucherRepo;
         if (name === 'InventoryVoucherItem') return txVoucherItemRepo;
         if (name === 'ProductionOrder') return txProdOrderRepo;
-        throw new Error(`Unexpected repo ${name}`);
+        if (name === 'ActivityLog') return activityLogRepo;
+        // Entity của module khác (trả hàng, phân bổ xuất bán) chưa đăng ký trong mock
+        throw Object.assign(new Error(`No metadata for "${name}" was found.`), { name: 'EntityMetadataNotFoundError' });
       }),
     };
 
@@ -34,6 +37,7 @@ describe('WarehousesService (INV-001)', () => {
       createQueryBuilder: jest.fn(),
       manager: {
         transaction: jest.fn(async (cb: (m: any) => Promise<any>) => cb(txManager)),
+        getRepository: txManager.getRepository,
       },
     };
     mockStockRepo = { count: jest.fn().mockResolvedValue(0) };
@@ -48,6 +52,7 @@ describe('WarehousesService (INV-001)', () => {
     );
     (service as any)._txVoucherItemRepo = txVoucherItemRepo;
     (service as any)._txProdOrderRepo = txProdOrderRepo;
+    (service as any)._activityLogRepo = activityLogRepo;
   });
 
   describe('create', () => {
@@ -175,6 +180,9 @@ describe('WarehousesService (INV-001)', () => {
       mockWarehouseRepo.findOne.mockResolvedValue({ ...customWh });
       const res = await service.update(20, { is_active: false }, 'admin');
       expect(res.is_active).toBe(false);
+      expect((service as any)._activityLogRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'DEACTIVATE', module: 'INVENTORY', entity_id: '20' }),
+      );
 
       await expect(
         service.update(20, { code: 'KHO_OTHER' }, 'admin'),
@@ -185,16 +193,16 @@ describe('WarehousesService (INV-001)', () => {
       mockWarehouseRepo.findOne.mockResolvedValue({ ...customWh });
       mockHistoryRepo.count.mockResolvedValue(3);
 
-      await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+      await expect(service.remove(20)).rejects.toThrow(ConflictException);
       expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
 
       mockHistoryRepo.count.mockResolvedValue(0);
       (service as any)._txVoucherItemRepo.count.mockResolvedValueOnce(1);
-      await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+      await expect(service.remove(20)).rejects.toThrow(ConflictException);
       expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
 
       (service as any)._txProdOrderRepo.count.mockResolvedValueOnce(1);
-      await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+      await expect(service.remove(20)).rejects.toThrow(ConflictException);
       expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
     });
 

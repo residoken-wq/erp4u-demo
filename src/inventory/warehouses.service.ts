@@ -15,6 +15,8 @@ import { InventoryStock } from './inventory-stock.entity';
 import { StockHistory } from './stock-history.entity';
 import { InventoryVoucher } from './entities/inventory-voucher.entity';
 import { InventoryVoucherItem } from './entities/inventory-voucher-item.entity';
+import { lockWarehousesShared } from './inventory-lock.helper';
+import { CatalogActor, findCatalogReferences, logCatalogAction } from '../common/utils/catalog-delete.util';
 
 export interface CreateWarehouseDto {
   code: string;
@@ -122,7 +124,10 @@ export class WarehousesService {
       throw new BadRequestException('Chưa chọn kho');
     }
     const normalized = code.trim();
-    const wh = await this.findByCode(normalized, manager, Boolean(manager));
+    if (manager) {
+      await lockWarehousesShared([normalized], manager);
+    }
+    const wh = await this.findByCode(normalized, manager);
     if (!wh) {
       throw new BadRequestException(`Kho "${normalized}" không tồn tại trong danh mục`);
     }
@@ -180,7 +185,12 @@ export class WarehousesService {
     return this.warehouseRepo.save(entity);
   }
 
-  async update(id: number, dto: UpdateWarehouseDto, actor: string = 'System'): Promise<Warehouse> {
+  async update(
+    id: number,
+    dto: UpdateWarehouseDto,
+    actor: string = 'System',
+    auditActor?: CatalogActor | null,
+  ): Promise<Warehouse> {
     const existing = await this.findOne(id);
 
     if (dto.code !== undefined) {
@@ -234,6 +244,8 @@ export class WarehousesService {
       existing.color = dto.color ? dto.color.trim() : null;
     }
 
+    const activeChanged =
+      dto.is_active !== undefined && !existing.is_system && Boolean(dto.is_active) !== Boolean(existing.is_active);
     if (dto.is_active !== undefined && !existing.is_system) {
       existing.is_active = Boolean(dto.is_active);
     }
@@ -247,10 +259,25 @@ export class WarehousesService {
     }
 
     existing.updated_by = actor;
-    return this.warehouseRepo.save(existing);
+    const saved = await this.warehouseRepo.save(existing);
+    if (activeChanged) {
+      // DEL-SOFT: ghi nhật ký ngừng dùng / kích hoạt lại kho
+      await logCatalogAction(this.warehouseRepo.manager, auditActor ?? { full_name: actor }, {
+        action: existing.is_active ? 'REACTIVATE' : 'DEACTIVATE',
+        module: 'INVENTORY',
+        entityId: existing.id,
+        description: `${existing.is_active ? 'Kích hoạt lại' : 'Ngừng sử dụng'} kho ${existing.code}`,
+        reason: (dto as any)?.reason ?? null,
+      });
+    }
+    return saved;
   }
 
-  async remove(id: number): Promise<{ success: boolean; message: string }> {
+  async remove(
+    id: number,
+    auditActor?: CatalogActor | null,
+    reason?: string | null,
+  ): Promise<{ success: boolean; message: string }> {
     return this.warehouseRepo.manager.transaction(async (manager) => {
       const whRepo = manager.getRepository(Warehouse);
       const stockRepo = manager.getRepository(InventoryStock);
@@ -289,19 +316,39 @@ export class WarehousesService {
         voucherItemRepo.count({ where: { warehouse_code: existing.code } }),
       ]);
 
+      // Chứng từ trả hàng / phân bổ xuất bán ghi mã kho (đếm qua tên entity, module không bật thì bỏ qua)
+      const documentRefs = await findCatalogReferences(manager, [
+        { entity: 'PurchaseReturn', where: { warehouse_code: existing.code }, label: 'phiếu trả hàng NCC' },
+        { entity: 'PurchaseReturnItem', where: { warehouse_code: existing.code }, label: 'phiếu trả hàng NCC' },
+        { entity: 'SalesReturn', where: { target_warehouse_code: existing.code }, label: 'phiếu trả hàng' },
+        { entity: 'SalesReturnItem', where: { target_warehouse_code: existing.code }, label: 'phiếu trả hàng' },
+        { entity: 'SalesReturnStockLine', where: { target_warehouse_code: existing.code }, label: 'phiếu trả hàng' },
+        { entity: 'SalesIssueAllocation', where: { warehouse_code: existing.code }, label: 'phân bổ xuất bán' },
+      ]);
+
       if (
         stockCount > 0 ||
         historyCount > 0 ||
         voucherCount > 0 ||
         voucherItemCount > 0 ||
-        completedOrderCount > 0
+        completedOrderCount > 0 ||
+        documentRefs.length > 0
       ) {
-        throw new BadRequestException(
-          'Kho đã phát sinh tồn kho, lịch sử giao dịch, chứng từ hoặc lệnh sản xuất — vui lòng ngừng sử dụng thay vì xóa',
-        );
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'CATALOG_IN_USE',
+          message: `Kho ${existing.code} đã phát sinh tồn kho, lịch sử giao dịch, chứng từ hoặc lệnh sản xuất nên không thể xoá. Hãy dùng "Ngừng sử dụng" để ẩn khỏi danh sách.`,
+        });
       }
 
       await whRepo.delete(id);
+      await logCatalogAction(manager, auditActor, {
+        action: 'DELETE',
+        module: 'INVENTORY',
+        entityId: id,
+        description: `Xoá kho ${existing.code}`,
+        reason,
+      });
       return { success: true, message: `Đã xóa kho ${existing.code}` };
     });
   }
