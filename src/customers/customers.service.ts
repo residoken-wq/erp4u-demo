@@ -17,19 +17,10 @@ import { SystemService } from '../system/system.service';
 import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
 import { loadCustomerOpeningOutstanding } from './customer-opening-balance.util';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
+import { customerPhoneHash, normalizeCustomerPhone } from './customer-phone-hash';
 import * as crypto from 'crypto';
 
-export function normalizeCustomerPhone(phone?: string | null): string | null {
-    if (!phone) return null;
-    let p = String(phone).replace(/[\s.\-()]/g, '').trim();
-    if (!p) return null;
-    if (p.startsWith('+84')) {
-        p = '0' + p.slice(3);
-    } else if (p.startsWith('84') && p.length >= 11) {
-        p = '0' + p.slice(2);
-    }
-    return p;
-}
+export { normalizeCustomerPhone } from './customer-phone-hash';
 
 export function normalizeCustomerEmail(email?: string | null): string | null {
     if (!email) return null;
@@ -74,16 +65,16 @@ export class CustomersService {
         const existing = await this.customerRepo.findOne({ where: { code: profile.code } });
         if (existing) throw new BadRequestException('Mã khách hàng đã tồn tại: ' + profile.code);
 
-        const normalizedPhone = normalizeCustomerPhone(profile.phone);
+        const phoneHash = customerPhoneHash(profile.phone);
         const normalizedEmail = normalizeCustomerEmail(profile.email);
-        if (profile.phone) profile.phone = normalizedPhone;
+        if (profile.phone !== undefined) profile.phone = normalizeCustomerPhone(profile.phone);
         if (profile.email) profile.email = normalizedEmail;
 
         const policy = await this.getDuplicatePolicy();
 
         let existingPhone: Customer | null = null;
-        if (normalizedPhone) {
-            existingPhone = await this.customerRepo.findOne({ where: { phone: normalizedPhone } });
+        if (phoneHash) {
+            existingPhone = await this.customerRepo.findOne({ where: { phone_hash: phoneHash } });
             if (existingPhone && policy === 'block') {
                 throw new BadRequestException(`Số điện thoại đã tồn tại ở khách hàng khác${matchesOwner(scope, existingPhone) ? `: ${existingPhone.code}` : ''}`);
             }
@@ -104,6 +95,7 @@ export class CustomersService {
 
         const customer = this.customerRepo.create({
             ...profile,
+            phone_hash: phoneHash,
             type: profile.type || CustomerType.LEAD,
             credit_limit: Number(profile.credit_limit) || 0,
             current_debt: 0,
@@ -112,6 +104,7 @@ export class CustomersService {
             contacts: safeContacts?.map((c) => this.contactRepo.create(c) as unknown as CustomerContact) || []
         });
         const saved = await this.customerRepo.save(customer);
+        delete saved.phone_hash;
 
         const warnings: string[] = [];
         if (existingPhone) {
@@ -279,7 +272,11 @@ export class CustomersService {
 
         // 1. Tìm kiếm tập hợp khách hàng ứng viên
         const query = this.customerRepo.createQueryBuilder('customer');
-        query.where('(LOWER(customer.name) LIKE LOWER(:q) OR LOWER(customer.phone) LIKE LOWER(:q) OR LOWER(customer.code) LIKE LOWER(:q))', { q: `%${strippedQuery}%` });
+        query.where('(LOWER(customer.name) LIKE LOWER(:q) OR LOWER(customer.code) LIKE LOWER(:q))', { q: `%${strippedQuery}%` });
+        const normalizedPhone = normalizeCustomerPhone(strippedQuery);
+        if (normalizedPhone && /^\+?\d+$/.test(normalizedPhone)) {
+            query.orWhere('customer.phone_hash = :ph', { ph: customerPhoneHash(strippedQuery) });
+        }
 
         if (tokens.length > 0) {
             tokens.forEach((token, idx) => {
@@ -420,10 +417,12 @@ export class CustomersService {
         }
 
         if (info.phone !== undefined) {
+            const phoneHash = customerPhoneHash(info.phone);
             info.phone = normalizeCustomerPhone(info.phone);
-            if (info.phone) {
+            customer.phone_hash = phoneHash;
+            if (phoneHash) {
                 const dupPhone = await customers.createQueryBuilder('c')
-                    .where('c.phone = :phone AND c.id != :id', { phone: info.phone, id })
+                    .where('c.phone_hash = :phoneHash AND c.id != :id', { phoneHash, id })
                     .getOne();
                 if (dupPhone) {
                     const policy = await this.getDuplicatePolicy();
@@ -451,6 +450,7 @@ export class CustomersService {
 
         Object.assign(customer, info);
         const saved = await customers.save(customer);
+        delete saved.phone_hash;
         return scope ? this.filterRelatedCustomers(saved, scope) : saved;
     }
 
@@ -485,11 +485,11 @@ export class CustomersService {
     }> {
         const scope = await this.customerScope(actor);
         if (scope && params.excludeId) await this.findOne(params.excludeId, actor);
-        const phone = normalizeCustomerPhone(params.phone);
+        const phoneHash = customerPhoneHash(params.phone);
         const email = normalizeCustomerEmail(params.email);
 
-        if (phone) {
-            const query = this.customerRepo.createQueryBuilder('c').where('c.phone = :phone', { phone });
+        if (phoneHash) {
+            const query = this.customerRepo.createQueryBuilder('c').where('c.phone_hash = :phoneHash', { phoneHash });
             if (params.excludeId) query.andWhere('c.id != :id', { id: params.excludeId });
             const existing = await query.getOne();
             if (existing) {

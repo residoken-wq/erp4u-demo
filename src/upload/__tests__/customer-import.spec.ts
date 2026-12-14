@@ -1,5 +1,6 @@
 import { UploadService } from '../upload.service';
 import * as ExcelJS from 'exceljs';
+import { customerPhoneHash } from '../../customers/customer-phone-hash';
 
 describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
   let service: UploadService;
@@ -49,10 +50,11 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
     mockConfigRepo.findOne.mockResolvedValueOnce({ key: 'CUSTOMER_DUPLICATE_POLICY', value: 'warn' });
 
     // Mock duplicate phone found for row 1
-    mockCustomerRepo.createQueryBuilder.mockReturnValueOnce({
+    const phoneLookup = {
       where: jest.fn().mockReturnThis(),
       getOne: jest.fn().mockResolvedValueOnce({ id: 99, code: 'KH-EXISTING' }),
-    });
+    };
+    mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(phoneLookup);
 
     const rows = [
       {
@@ -70,10 +72,16 @@ describe('Customer Import Duplicate Policy (TASK SALES-R1-r2)', () => {
     expect(result.errors.length).toBe(0);
     expect(result.warnings.length).toBe(1);
     expect(result.warnings[0].warning).toContain('KH-EXISTING');
+    const phoneHash = customerPhoneHash('0901234567');
+    expect(phoneLookup.where).toHaveBeenCalledWith('c.phone_hash = :phoneHash AND c.code != :code', {
+      phoneHash,
+      code: 'KH-IMPORT-01',
+    });
     expect(mockCustomerRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'KH-IMPORT-01',
         phone: '0901234567',
+        phone_hash: phoneHash,
         email: 'khach01@example.com',
       }),
     );

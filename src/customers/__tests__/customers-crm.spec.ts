@@ -1,4 +1,5 @@
 import { CustomersService, normalizeCustomerPhone, normalizeCustomerEmail } from '../customers.service';
+import { customerPhoneHash } from '../customer-phone-hash';
 import { CustomerType } from '../customer.entity';
 import { BadRequestException } from '@nestjs/common';
 
@@ -91,7 +92,13 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
 
       expect(res).toBeDefined();
       expect((res as any).warning).toContain('KH-001');
-      expect(mockCustomerRepo.save).toHaveBeenCalled();
+      const phoneHash = customerPhoneHash('0901234567');
+      expect(mockCustomerRepo.findOne).toHaveBeenCalledWith({ where: { phone_hash: phoneHash } });
+      expect(mockCustomerRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        phone: '0901234567',
+        phone_hash: phoneHash,
+      }));
+      expect(res).not.toHaveProperty('phone_hash');
     });
 
     it('under block mode, throws BadRequestException if phone already exists', async () => {
@@ -135,6 +142,9 @@ describe('Customers CRM & Duplicate Checks (TASK SALES-R1)', () => {
       mockCustomerRepo.createQueryBuilder.mockReturnValueOnce(qb);
 
       const res = await service.checkDuplicate({ phone: '+84 900 000 007' });
+      expect(qb.where).toHaveBeenCalledWith('c.phone_hash = :phoneHash', {
+        phoneHash: customerPhoneHash('0900000007'),
+      });
       expect(res.hasDuplicate).toBe(true);
       expect(res.duplicateType).toBe('phone');
       expect(res.customer).toEqual({ id: 7, code: 'KH-007' });

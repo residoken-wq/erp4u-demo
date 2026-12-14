@@ -17,7 +17,8 @@ import { Material } from '../materials/material.entity';
 import { BOM } from '../bom/bom.entity';
 import { ProductComponent } from '../products/product-component.entity';
 import { Customer, CustomerType } from '../customers/customer.entity';
-import { normalizeCustomerPhone, normalizeCustomerEmail } from '../customers/customers.service';
+import { customerPhoneHash, normalizeCustomerPhone } from '../customers/customer-phone-hash';
+import { normalizeCustomerEmail } from '../customers/customers.service';
 import { Supplier, SupplierType } from '../suppliers/supplier.entity';
 import { SystemConfig } from '../system/system-config.entity';
 import { FILE_STORAGE, FileStorage } from '../common/storage/file-storage.interface';
@@ -1148,13 +1149,14 @@ export class UploadService {
         const rawPhone = (row['phone'] || row['sdt'] || row['dienthoai'] || '').toString().trim() || null;
         const rawEmail = (row['email'] || '').toString().trim() || null;
         const normalizedPhone = normalizeCustomerPhone(rawPhone);
+        const phoneHash = customerPhoneHash(rawPhone);
         const normalizedEmail = normalizeCustomerEmail(rawEmail);
 
         // Kiểm tra duplicate phone / email với khách hàng khác (khác code)
         let dupPhone = null;
-        if (normalizedPhone) {
+        if (phoneHash) {
           dupPhone = await this.customerRepo.createQueryBuilder('c')
-            .where('c.phone = :phone AND c.code != :code', { phone: normalizedPhone, code })
+            .where('c.phone_hash = :phoneHash AND c.code != :code', { phoneHash, code })
             .getOne();
           if (dupPhone && duplicatePolicy === 'block') {
             errors.push({
@@ -1199,6 +1201,7 @@ export class UploadService {
           lead_status: (row['leadstatus'] || row['lead_status'] || row['trangthai'] || '').toString().trim() || null,
           lead_source: (row['leadsource'] || row['lead_source'] || row['nguon'] || '').toString().trim() || null,
           phone: normalizedPhone,
+          phone_hash: phoneHash,
           email: normalizedEmail,
           address: (row['address'] || row['diachi'] || '').toString().trim() || null,
           province: (row['province'] || row['tinh'] || row['thanhpho'] || row['tinhthanh'] || '').toString().trim() || null,

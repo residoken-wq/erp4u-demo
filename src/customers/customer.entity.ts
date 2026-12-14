@@ -132,4 +132,8 @@ export class Customer {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  @Index('IDX_customers_phone_hash')
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  phone_hash?: string | null;
 }
