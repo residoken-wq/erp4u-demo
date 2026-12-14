@@ -11,14 +11,14 @@ export class TransactionStocktakeVoucher1795368820000 implements MigrationInterf
           FOREIGN KEY ("stocktake_voucher_id") REFERENCES "inventory_vouchers" ("id") ON DELETE RESTRICT
     `);
     await queryRunner.query(`
-      CREATE UNIQUE INDEX "UQ_transactions_stocktake_voucher_type"
-        ON "transactions" ("stocktake_voucher_id", "reference_type")
+      CREATE UNIQUE INDEX "UQ_transactions_stocktake_voucher_type_code"
+        ON "transactions" ("stocktake_voucher_id", "reference_type", "reference_code")
         WHERE "stocktake_voucher_id" IS NOT NULL
     `);
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query('DROP INDEX "UQ_transactions_stocktake_voucher_type"');
+    await queryRunner.query('DROP INDEX "UQ_transactions_stocktake_voucher_type_code"');
     await queryRunner.query('ALTER TABLE "transactions" DROP COLUMN "stocktake_voucher_id"');
   }
 }

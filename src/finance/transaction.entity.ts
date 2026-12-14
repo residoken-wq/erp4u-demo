@@ -11,7 +11,7 @@ import { CashAccount } from './entities/cash-account.entity';
 })
 @Index('IDX_transactions_status_date', ['status', 'date'])
 @Index('IDX_transactions_reference_code', ['reference_code'])
-@Index('UQ_transactions_stocktake_voucher_type', ['stocktake_voucher_id', 'reference_type'], {
+@Index('UQ_transactions_stocktake_voucher_type_code', ['stocktake_voucher_id', 'reference_type', 'reference_code'], {
   unique: true,
   where: '"stocktake_voucher_id" IS NOT NULL',
 })

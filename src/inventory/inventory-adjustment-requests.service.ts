@@ -2,10 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
@@ -14,6 +16,12 @@ import {
   InventoryAdjustmentRequest,
   InventoryAdjustmentRequestStatus,
 } from './entities/inventory-adjustment-request.entity';
+import {
+  InventoryVoucher,
+  InventoryVoucherStatus,
+  InventoryVoucherType,
+} from './entities/inventory-voucher.entity';
+import { InventoryVoucherItem } from './entities/inventory-voucher-item.entity';
 import { InventoryStock } from './inventory-stock.entity';
 import { assertNotComboProduct } from './inventory-lock.helper';
 import { SystemService } from '../system/system.service';
@@ -23,6 +31,12 @@ import {
   normalizeClientRequestId,
 } from '../common/utils/client-request-id.util';
 import { INVENTORY_ADJUSTMENT_REQUEST_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { todayVN } from '../common/business-date';
+import { FinanceService } from '../finance/finance.service';
+import {
+  STOCKTAKE_SHORTAGE_REFERENCE_TYPE,
+  STOCKTAKE_SURPLUS_REFERENCE_TYPE,
+} from '../finance/cash-account.utils';
 
 export const INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL_KEY = 'INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL';
 
@@ -57,6 +71,8 @@ export class InventoryAdjustmentRequestsService {
     private readonly repo: Repository<InventoryAdjustmentRequest>,
     private readonly inventoryService: InventoryService,
     @Optional() private readonly systemService?: SystemService,
+    @Optional() @Inject(forwardRef(() => FinanceService))
+    private readonly financeService?: FinanceService,
   ) {}
 
   /**
@@ -354,10 +370,13 @@ export class InventoryAdjustmentRequestsService {
         { rejectCombo: true },
       );
 
+      const approvedAt = new Date();
+      await this.postStocktakeVariance(request, approvedAt, manager);
+
       request.status = 'APPROVED';
       request.decided_by_user_id = actor.id ?? null;
       request.decided_by = actor.name;
-      request.decided_at = new Date();
+      request.decided_at = approvedAt;
       request.decision_note = note ? String(note).trim() || null : null;
       const saved = await repo.save(request);
       return {
@@ -369,6 +388,57 @@ export class InventoryAdjustmentRequestsService {
         ),
       };
     });
+  }
+
+  private async postStocktakeVariance(
+    request: InventoryAdjustmentRequest,
+    approvedAt: Date,
+    manager: EntityManager,
+  ) {
+    if (!this.financeService || !request.ref) return;
+
+    const voucher = await manager.getRepository(InventoryVoucher).findOne({
+      where: {
+        code: request.ref,
+        voucher_type: InventoryVoucherType.COUNT,
+        status: InventoryVoucherStatus.POSTED,
+      },
+    });
+    if (!voucher) return;
+
+    const line = await manager.getRepository(InventoryVoucherItem).findOne({
+      where: {
+        voucher_id: voucher.id,
+        item_type: request.item_type,
+        item_id: request.item_id,
+        warehouse_code: request.warehouse_code,
+      },
+    });
+    if (!line) return;
+
+    const variance = Number(line.quantity);
+    const unitCost = Number(line.unit_cost);
+    const amount = Math.round(Math.abs(variance * unitCost) * 100) / 100;
+    if (amount === 0) return;
+
+    const isShortage = request.adjust_type === 'EXPORT';
+    await this.financeService.createStocktakeTransaction({
+      stocktake_voucher_id: voucher.id,
+      reference_code: request.code,
+      reference_type: isShortage ? STOCKTAKE_SHORTAGE_REFERENCE_TYPE : STOCKTAKE_SURPLUS_REFERENCE_TYPE,
+      date: todayVN(approvedAt),
+      amount,
+      description: `Giá trị hàng ${isShortage ? 'thiếu' : 'thừa'} khi kiểm kê ${voucher.code} (${voucher.effective_date})`,
+      allocations: [{
+        item_type: line.item_type,
+        item_id: line.item_id,
+        item_code: line.item_code || `#${line.item_id}`,
+        warehouse_code: line.warehouse_code,
+        variance,
+        unit_cost: unitCost,
+        value: amount,
+      }],
+    }, manager);
   }
 
   async reject(id: number, actor: AdjustActor, reason?: string | null) {

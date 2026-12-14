@@ -2174,8 +2174,7 @@ export class InventoryVouchersService {
         await itemRepo.save(items);
 
         // Phiếu giá trị chênh lệch kiểm kê (bút toán không dùng tiền): thiếu -> chi, thừa -> thu.
-        // Chỉ hạch toán khi tồn được ghi ngay. Chế độ chờ duyệt (INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL)
-        // chưa đổi tồn lúc chốt nên chưa hạch toán; hạch toán khi duyệt phiếu điều chỉnh là việc riêng.
+        // Hạch toán lúc chốt nếu ghi tồn ngay. Chế độ chờ duyệt hạch toán từng dòng khi duyệt phiếu điều chỉnh.
         if (this.financeService && !requireApproval) {
           const summary = summarizeStocktakeVarianceValue(valueLines);
           const common = {

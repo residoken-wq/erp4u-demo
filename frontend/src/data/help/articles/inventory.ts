@@ -1120,7 +1120,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             },
             {
                 title: '3. Đối chiếu chênh lệch và chốt',
-                description: 'Chênh lệch bằng số đếm trừ số sổ. Ví dụ SKU-DEMO-01 có số sổ 20 và đếm được 18 thì chênh lệch là -2. Kiểm tra các dòng chưa đếm, chênh lệch và biến động sau chụp. Khi đã lưu đủ số đếm và các dòng ổn định, chọn “Chốt kiểm kê” và xác nhận. Hệ thống ghi điều chỉnh tăng hoặc giảm tồn cho các dòng có chênh lệch, theo mã phiếu. Giá trị chênh lệch tính theo giá vốn hiện hành của mặt hàng lúc chốt. Hệ thống lập bút toán không dùng tiền mang mã phiếu kiểm kê: một bút toán chi cho tổng giá trị hàng thiếu và một bút toán thu cho tổng giá trị hàng thừa.',
+                description: 'Chênh lệch bằng số đếm trừ số sổ. Ví dụ SKU-DEMO-01 có số sổ 20 và đếm được 18 thì chênh lệch là -2. Kiểm tra các dòng chưa đếm, chênh lệch và biến động sau chụp. Khi đã lưu đủ số đếm và các dòng ổn định, chọn “Chốt kiểm kê” và xác nhận. Giá trị chênh lệch tính theo giá vốn hiện hành của mặt hàng lúc chốt. Khi tắt “Duyệt điều chỉnh tồn kho”, hệ thống điều chỉnh tồn lúc chốt và lập bút toán không dùng tiền theo mã phiếu kiểm kê, gồm một bút toán chi cho tổng giá trị hàng thiếu và một bút toán thu cho tổng giá trị hàng thừa. Khi bật “Duyệt điều chỉnh tồn kho”, mỗi dòng lệch tạo một phiếu điều chỉnh chờ duyệt và bút toán chênh lệch được ghi theo mã phiếu điều chỉnh khi duyệt.',
                 warning: 'Một dòng biến động sau lúc chụp sẽ chặn chốt cả phiếu. Chọn “Chụp lại số sổ dòng biến động”, đếm lại các dòng vừa được xóa số đếm, lưu rồi chốt lại. Nếu kỳ kế toán chứa ngày của phiếu đã khóa, hệ thống từ chối chốt và không ghi kho.',
             },
         ],
