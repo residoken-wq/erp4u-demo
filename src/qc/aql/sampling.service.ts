@@ -109,7 +109,7 @@ export function planSampling({
 }
 
 export function suggestResult(
-  plan: SamplingPlan,
+  plan: Pick<SamplingPlan, 'plans'>,
   defects: DefectCounts,
 ): { result: 'ACCEPT' | 'REJECT'; reasons: string[] } {
   // Đây là gợi ý. Người xác nhận chọn kết quả cuối cùng.

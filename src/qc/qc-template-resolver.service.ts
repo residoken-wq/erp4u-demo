@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { QcTemplateAssignment, QcTemplateTargetType } from './entities/qc-template-assignment.entity';
 import { QcInspectionLevel, QcSamplingMethod, QcTemplate, QcTemplateScope } from './entities/qc-template.entity';
 
@@ -40,7 +40,11 @@ export class QcTemplateResolver {
     private readonly assignments: Repository<QcTemplateAssignment>,
   ) {}
 
-  async resolve({ scope, materialId, productId, supplierId }: QcTemplateRequest): Promise<QcTemplateResolution> {
+  async resolve(
+    { scope, materialId, productId, supplierId }: QcTemplateRequest,
+    manager?: EntityManager,
+  ): Promise<QcTemplateResolution> {
+    const assignments = manager?.getRepository(QcTemplateAssignment) ?? this.assignments;
     const items: AssignmentTarget[] = [
       { type: QcTemplateTargetType.MATERIAL, id: materialId },
       { type: QcTemplateTargetType.PRODUCT, id: productId },
@@ -50,30 +54,30 @@ export class QcTemplateResolver {
 
     if (supplierId != null) {
       for (const item of items) {
-        const match = await this.findAssignment(item, 'SUPPLIER_ITEM', supplierId);
+        const match = await this.findAssignment(assignments, item, 'SUPPLIER_ITEM', supplierId);
         if (match) return match;
       }
     }
 
     for (const item of items) {
-      const match = await this.findAssignment(item, 'ITEM');
+      const match = await this.findAssignment(assignments, item, 'ITEM');
       if (match) return match;
     }
 
     for (const item of items) {
-      const category = await this.findCategory(item);
+      const category = await this.findCategory(assignments.manager, item);
       if (category) {
-        const match = await this.findAssignment(category, 'CATEGORY');
+        const match = await this.findAssignment(assignments, category, 'CATEGORY');
         if (match) return match;
       }
     }
 
     if (supplierId != null) {
-      const match = await this.findAssignment({ type: QcTemplateTargetType.SUPPLIER, id: supplierId }, 'SUPPLIER');
+      const match = await this.findAssignment(assignments, { type: QcTemplateTargetType.SUPPLIER, id: supplierId }, 'SUPPLIER');
       if (match) return match;
     }
 
-    const template = await this.assignments.manager.getRepository(QcTemplate).findOneBy({
+    const template = await assignments.manager.getRepository(QcTemplate).findOneBy({
       scope, is_default: true, is_active: true,
     });
     if (template) return { template, inspectionLevel: template.inspection_level, source: 'DEFAULT' };
@@ -86,11 +90,12 @@ export class QcTemplateResolver {
   }
 
   private async findAssignment(
+    assignments: Repository<QcTemplateAssignment>,
     target: AssignmentTarget,
     source: QcTemplateResolution['source'],
     supplierId?: number,
   ): Promise<QcTemplateResolution | null> {
-    const match = await this.assignments.findOne({
+    const match = await assignments.findOne({
       where: {
         target_type: target.type,
         target_id: target.id ?? 0,
@@ -109,8 +114,7 @@ export class QcTemplateResolver {
     };
   }
 
-  private async findCategory(item: AssignmentTarget): Promise<AssignmentTarget | null> {
-    const manager = this.assignments.manager;
+  private async findCategory(manager: EntityManager, item: AssignmentTarget): Promise<AssignmentTarget | null> {
     if (item.type === QcTemplateTargetType.MATERIAL) {
       const material = await manager.getRepository<{ id: number; category: string | null }>('Material').findOne({
         select: { category: true },

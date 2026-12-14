@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { QualityInspection, QCStatus, QCType } from './quality-inspection.entity';
 import { DefectSeverity, QCDefectItem } from './qc-defect-item.entity';
-import { assertInspectionQuantities, getInspectionCode } from './qc-inspection.util';
+import { assertInspectionQuantities, getInspectionCode, lockOpenInspection } from './qc-inspection.util';
 import * as dayjs from 'dayjs';
 
 const COMPLETION_STATUSES = [QCStatus.PASSED, QCStatus.FAILED, QCStatus.CONDITIONAL];
@@ -78,6 +78,7 @@ export class QCService {
 
   async addDefect(inspectionId: number, data: any) {
     return this.withLockedInspection(inspectionId, async (qc, inspections, defects) => {
+      this.assertLegacyWorkflow(qc);
       this.assertOpen(qc);
       const quantity = Number(data.quantity ?? 1);
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 2_147_483_647) {
@@ -99,6 +100,7 @@ export class QCService {
 
   async removeDefect(inspectionId: number, defectId: number) {
     return this.withLockedInspection(inspectionId, async (qc, inspections, defects) => {
+      this.assertLegacyWorkflow(qc);
       this.assertOpen(qc);
       const deleted = await defects.delete({ id: defectId, inspection_id: inspectionId });
       if (deleted.affected !== 1) throw new NotFoundException('Lỗi không thuộc phiếu QC này');
@@ -109,6 +111,7 @@ export class QCService {
 
   async completeInspection(id: number, data: any) {
     return this.withLockedInspection(id, async (qc, inspections, defects) => {
+      this.assertLegacyWorkflow(qc);
       this.assertOpen(qc);
       if (qc.status !== QCStatus.IN_PROGRESS) {
         throw new ConflictException('Phiếu QC phải bắt đầu kiểm tra trước khi hoàn thành');
@@ -228,10 +231,15 @@ export class QCService {
   ) {
     return this.qcRepo.manager.transaction(async manager => {
       const inspections = manager.getRepository(QualityInspection);
-      const qc = await inspections.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
-      if (!qc) throw new NotFoundException('Phiếu QC không tồn tại');
+      const qc = await lockOpenInspection(manager, id);
       return action(qc, inspections, manager.getRepository(QCDefectItem));
     });
+  }
+
+  private assertLegacyWorkflow(qc: QualityInspection) {
+    if (qc.goods_receipt_id != null && qc.sampling_plan?.lines != null) {
+      throw new BadRequestException('Phiếu QC từ phiếu nhập phải nhập và xác nhận kết quả theo từng dòng');
+    }
   }
 
   private assertOpen(qc: QualityInspection) {
