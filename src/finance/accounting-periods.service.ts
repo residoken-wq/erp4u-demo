@@ -189,6 +189,11 @@ export class AccountingPeriodService {
    * để tránh race condition giữa ghi giao dịch và khóa kỳ.
    */
   async assertPeriodsOpen(dates: (string | Date | null | undefined)[], manager?: EntityManager) {
+    const assertOpen = await this.lockPeriodsForDates(dates, manager);
+    assertOpen();
+  }
+
+  async lockPeriodsForDates(dates: (string | Date | null | undefined)[], manager?: EntityManager) {
     await this.acquirePeriodCoordinatorLock(manager, 'shared');
     const byMonth = new Map<string, string>();
     for (const input of dates) {
@@ -196,7 +201,29 @@ export class AccountingPeriodService {
       const date = normalizeDateOnly(input);
       byMonth.set(date.slice(0, 7), date);
     }
-    for (const date of [...byMonth.values()].sort()) await this.assertPeriodOpenForDate(date, manager);
+    const checks: Array<() => void> = [];
+    for (const date of [...byMonth.values()].sort()) checks.push(await this.lockPeriodForDate(date, manager));
+    return () => checks.forEach(check => check());
+  }
+
+  async preparePeriodReadCheck(manager?: EntityManager) {
+    // Acquire before locking the document. Finance writes lock period rows before document rows.
+    await this.acquirePeriodCoordinatorLock(manager, 'shared');
+    return async (dates: string[], contextLabel: string) => {
+      if (!dates.length) return;
+      const repo = manager?.getRepository(AccountingPeriod) ?? this.periodRepo;
+      const locked = await repo.find({ where: { status: 'LOCKED' }, order: { period_key: 'ASC' } });
+      for (const date of new Set(dates)) {
+        const dateStr = normalizeDateOnly(date);
+        const month = dateStr.slice(0, 7);
+        this.assertOpenPeriod(
+          locked.find(period => period.period_key === month) ?? null,
+          dateStr,
+          { contextLabel },
+          locked.find(period => period.period_key > month),
+        );
+      }
+    };
   }
 
   async lockPeriodForDate(date: string, manager?: EntityManager) {

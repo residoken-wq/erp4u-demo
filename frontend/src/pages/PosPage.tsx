@@ -972,7 +972,7 @@ const PosPage: React.FC = () => {
                         </thead>
                         <tbody>
                             {orderItems.map((item: any, idx: number) => {
-                                const productName = products.find(p => p.sku === item.sku)?.name || item.sku;
+                                const productName = products.find(p => p.sku === item.sku)?.name || item.product?.name || item.sku;
                                 return (
                                     <tr key={idx}>
                                         <td style={{ padding: '5px 0', verticalAlign: 'top' }}>

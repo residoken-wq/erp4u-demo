@@ -1,4 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { InventoryAdjustmentRequest } from './entities/inventory-adjustment-request.entity';
+import { InventoryAdjustmentRequestsService } from './inventory-adjustment-requests.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
@@ -26,6 +28,7 @@ import { SupplierStock } from './entities/supplier-stock.entity';
 import { SupplierTransaction } from './entities/supplier-transaction.entity';
 import { PurchaseReturn } from './entities/purchase-return.entity';
 import { PurchaseReturnItem } from './entities/purchase-return-item.entity';
+import { PurchaseReturnDebtAllocation } from './entities/purchase-return-debt-allocation.entity';
 import { PurchaseReturnsService } from './purchase-returns.service';
 import { PurchaseReturnsController } from './purchase-returns.controller';
 import { SystemModule } from '../system/system.module';
@@ -69,12 +72,14 @@ import { CostFormulasController } from './cost-formula/cost-formulas.controller'
       SupplierTransaction,
       PurchaseReturn,
       PurchaseReturnItem,
+      PurchaseReturnDebtAllocation,
       Warehouse,
       InventoryVoucher,
       InventoryVoucherItem,
       Category,
       CostFormulaDefinition,
       CostFormulaVersion,
+      InventoryAdjustmentRequest,
     ]),
     ProductsModule, // <--- Register ProductsModule
     AuthModule,
@@ -99,6 +104,7 @@ import { CostFormulasController } from './cost-formula/cost-formulas.controller'
     InventoryVouchersService,
     InventoryPolicyService,
     CostFormulasService,
+    InventoryAdjustmentRequestsService,
   ],
   exports: [
     InventoryService,

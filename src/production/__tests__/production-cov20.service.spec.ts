@@ -1,3 +1,6 @@
+jest.mock('../../inventory/inventory-lock.helper', () =>
+  require('../../inventory/__tests__/mock-warehouse-locks').mockWarehouseLockQueries(),
+);
 jest.mock('../../inventory/inventory.service', () => ({
   InventoryService: class {},
 }));
@@ -110,6 +113,10 @@ function createHarness(overrides?: {
   };
 
   const assignRepo: any = {
+    manager: {
+      transaction: async (fn: (manager: any) => Promise<unknown>) =>
+        fn({ getRepository: () => assignRepo }),
+    },
     create: jest.fn((d: any) => ({ ...d })),
     save: jest.fn(async (d: any) => {
       if (!d.id) {
@@ -394,6 +401,14 @@ describe('ProductionService (cov20 rejection & boundary cases)', () => {
     );
   });
 
+  it('requires an action and a valid source to change assignment status', async () => {
+    const { service, assignRepo } = createHarness();
+    assignRepo.findOne.mockResolvedValue({ id: 90, status: AssignmentStatus.PLANNED });
+    await expect(service.updateAssignment(90, { status: AssignmentStatus.COMPLETED })).rejects.toThrow(BadRequestException);
+    await expect(service.transitionAssignment(90, AssignmentStatus.COMPLETED)).rejects.toThrow(BadRequestException);
+    expect(assignRepo.save).not.toHaveBeenCalled();
+  });
+
   it('outsourcing assignments CRUD validates NotFoundException and PLANNED delete guard', async () => {
     const h = createHarness();
 
@@ -416,8 +431,9 @@ describe('ProductionService (cov20 rejection & boundary cases)', () => {
     await expect(h.service.updateAssignment(999, { status: AssignmentStatus.IN_PROGRESS })).rejects.toThrow(
       NotFoundException,
     );
+    await h.service.transitionAssignment(a1.id, AssignmentStatus.ASSIGNED);
+    await h.service.transitionAssignment(a1.id, AssignmentStatus.IN_PROGRESS);
     const updated = await h.service.updateAssignment(a1.id, {
-      status: AssignmentStatus.IN_PROGRESS,
       completed_quantity: 50,
       defect_quantity: 2,
       actual_completion_date: '2026-12-08',

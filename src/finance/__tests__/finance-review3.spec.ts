@@ -693,7 +693,12 @@ describe('FIN-REVIEW3 Regressions (Issues A–H)', () => {
         }),
         save: jest.fn(async (row: any) => row),
       };
-      const purchasing = Object.assign(Object.create(PurchasingService.prototype), { poRepo });
+      const purchasing = Object.assign(Object.create(PurchasingService.prototype), {
+        poRepo,
+        purchaseReturnsService: { getPurchaseReversalBalance: async (id: number) => ({
+          received_payable_amount: byId.get(id).total_amount, returned_payable_amount: 0,
+        }) },
+      });
       const transRepo: any = {
         create: jest.fn((d: any) => ({ ...d })),
         save: jest.fn(async (d: any) => {

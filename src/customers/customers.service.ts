@@ -1,5 +1,5 @@
+import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional } from '@nestjs/common';
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
-import { Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In } from 'typeorm';
 import { Customer, CustomerType } from './customer.entity';
@@ -15,8 +15,14 @@ import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
 import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
+import { loadCustomerOpeningOutstanding } from './customer-opening-balance.util';
 import { pickCustomerContacts, pickCustomerProfileFields } from './customer-profile.dto';
 import * as crypto from 'crypto';
+import {
+    CatalogActor,
+    removeCatalogRecord,
+    setCatalogActive,
+} from '../common/utils/catalog-delete.util';
 
 export function normalizeCustomerPhone(phone?: string | null): string | null {
     if (!phone) return null;
@@ -174,11 +180,20 @@ export class CustomersService {
         return customer;
     }
 
-    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean }, actor?: ScopeActor | null) {
+    async findAll(filter?: { type?: CustomerType; limit?: number; compact?: boolean; includeInactive?: boolean }, actor?: ScopeActor | null) {
+        const where: any = {};
+        if (filter?.type) {
+            where.type = filter.type;
+        }
+        // DEL-SOFT: mặc định ẩn khách hàng đã ngừng sử dụng
+        if (!filter?.includeInactive) {
+            where.is_active = true;
+        }
+
         const scope = await this.customerScope(actor);
         if (scope) {
             const qb = this.customerRepo.createQueryBuilder('customer').setFindOptions({
-                where: filter?.type ? { type: filter.type } : {},
+                where,
                 order: { id: 'DESC' },
                 take: filter?.compact ? filter.limit || 10 : filter?.limit,
                 relations: filter?.compact ? ['contacts'] : ['parent', 'contacts', 'assigned_to'],
@@ -190,10 +205,6 @@ export class CustomersService {
             const customers = await qb.getMany();
             if (filter?.compact) return customers;
             return this.summarizeCustomers(customers.map(customer => this.filterRelatedCustomers(customer, scope)));
-        }
-        const where: any = {};
-        if (filter?.type) {
-            where.type = filter.type;
         }
 
         // Fast path for compact preview (Dashboard, dropdowns, etc.)
@@ -210,9 +221,7 @@ export class CustomersService {
             order: { id: 'DESC' },
             relations: ['parent', 'contacts', 'assigned_to', 'orders']
         };
-        if (filter?.type) {
-            findOptions.where = where;
-        }
+        findOptions.where = where;
         if (filter?.limit) {
             findOptions.take = filter.limit;
         }
@@ -234,6 +243,8 @@ export class CustomersService {
         }
 
         const paymentsMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+        // Công nợ đầu kỳ chuyển đổi (còn phải thu) cộng vào công nợ hiện tại
+        const openingMap = await loadCustomerOpeningOutstanding(this.customerRepo.manager, customers.map(c => c.id));
 
         // Fast in-memory calculation
         return customers.map((c) => {
@@ -249,10 +260,12 @@ export class CustomersService {
                 }
             }
 
+            const openingRemaining = openingMap.get(c.id)?.remaining_amount || 0;
             return {
                 ...c,
                 total_revenue: revenue,
-                current_debt: revenue - paid
+                opening_debt: openingRemaining,
+                current_debt: revenue - paid + openingRemaining
             };
         });
     }
@@ -449,10 +462,54 @@ export class CustomersService {
         return scope ? this.filterRelatedCustomers(saved, scope) : saved;
     }
 
-    async remove(id: number) {
-        const customer = await this.findOne(id);
-        if (!customer) throw new NotFoundException('Khách hàng không tồn tại');
-        return this.customerRepo.remove(customer);
+    async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
+        return removeCatalogRecord<Customer>({
+            repo: this.customerRepo,
+            id: Number(id),
+            module: 'SALES',
+            notFoundMessage: 'Khách hàng không tồn tại',
+            subject: (c) => `Khách hàng ${c.code || `#${c.id}`}`,
+            guard: async (customer, manager) => {
+                const opening = await manager
+                    .getRepository('CustomerOpeningBalance')
+                    .findOne({ where: { customer_id: customer.id }, select: ['id', 'code'] });
+                if (opening) {
+                    throw new ConflictException(
+                        `Không thể xoá khách hàng vì đã có công nợ đầu kỳ ${opening.code}. Hãy ngừng sử dụng hồ sơ khách thay vì xoá.`,
+                    );
+                }
+            },
+            references: (c) => [
+                { entity: 'SalesOrder', where: { customer_id: c.id }, label: 'đơn bán/báo giá' },
+                { entity: 'SalesReturn', where: { customer_id: c.id }, label: 'phiếu trả hàng' },
+                { entity: 'CustomerCredit', where: { customer_id: c.id }, label: 'công nợ/credit' },
+                { entity: 'ProductSample', where: { customer_id: c.id }, label: 'phiếu mẫu' },
+                { entity: 'SampleTransaction', where: { customer_id: c.id }, label: 'phiếu mượn mẫu' },
+                { entity: 'DesignOrder', where: { customer_id: c.id }, label: 'đơn thiết kế' },
+                { entity: 'PrintDesign', where: { customer_id: c.id }, label: 'bản in thiết kế' },
+                { entity: 'CustomerLogo', where: { customer_id: c.id }, label: 'logo khách hàng' },
+                { entity: 'ChatbotConversation', where: { customer_id: c.id }, label: 'hội thoại chatbot' },
+                { entity: 'ChatbotRequest', where: { customer_id: c.id }, label: 'yêu cầu chatbot' },
+                { entity: 'PortalSession', where: { customer_id: c.id }, label: 'phiên cổng khách hàng' },
+                { entity: 'Customer', where: { parent: { id: c.id } }, label: 'chi nhánh/khách hàng con' },
+            ],
+            snapshot: (c) => ({ code: c.code, type: c.type }),
+            actor,
+            reason,
+        });
+    }
+
+    async setActive(id: number, active: boolean, actor?: CatalogActor | null, reason?: string | null) {
+        return setCatalogActive<Customer>({
+            repo: this.customerRepo,
+            id: Number(id),
+            active,
+            module: 'SALES',
+            notFoundMessage: 'Khách hàng không tồn tại',
+            subject: (c) => `khách hàng ${c.code || `#${c.id}`}`,
+            actor,
+            reason,
+        });
     }
 
     async addHistory(id: number, note: string) {
@@ -839,7 +896,9 @@ export class CustomersService {
         const totalOrdersCount = salesOrders.filter(s => s.status !== 'CANCELLED').length;
         const totalRevenue = salesOrders.filter(s => s.status !== 'CANCELLED').reduce((sum, s) => sum + s.total_amount, 0);
         const totalPaid = salesOrders.filter(s => s.status !== 'CANCELLED').reduce((sum, s) => sum + s.paid_amount, 0);
-        const totalDebt = Math.max(0, totalRevenue - totalPaid);
+        const openingBalance = (await loadCustomerOpeningOutstanding(this.customerRepo.manager, [customer.id])).get(customer.id) ?? null;
+        const openingRemaining = openingBalance?.remaining_amount || 0;
+        const totalDebt = Math.max(0, totalRevenue - totalPaid) + openingRemaining;
 
         const winRate = (totalQuotationCount + totalOrdersCount) > 0 
             ? Math.round((totalOrdersCount / (totalQuotationCount + totalOrdersCount)) * 100) 
@@ -888,6 +947,14 @@ export class CustomersService {
                 total_revenue: totalRevenue,
                 total_paid: totalPaid,
                 total_debt: totalDebt,
+                opening_debt: openingRemaining,
+                opening_balance: openingBalance ? {
+                    code: openingBalance.code,
+                    amount: openingBalance.amount,
+                    paid_amount: openingBalance.paid_amount,
+                    remaining_amount: openingBalance.remaining_amount,
+                    as_of_date: openingBalance.as_of_date,
+                } : null,
                 win_rate: winRate,
                 avg_order_value: avgOrderValue,
                 pfo_summary: pfoSummary,

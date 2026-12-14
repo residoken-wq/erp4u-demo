@@ -56,62 +56,35 @@ describe('FinanceService — Hành vi cập nhật status giao dịch qua PUT / 
     };
   });
 
-  it('PUT giao dịch chi thường nhận status COMPLETED từ payload từ DRAFT mà không qua approveTransaction', async () => {
-    (repo as any).__setCurrent(makeTx({ type: 'EXPENSE', status: 'DRAFT', reference_type: 'OPERATING' }));
-
-    const res = await service.updateTransaction(1, { status: 'COMPLETED' });
-
-    expect(res.status).toBe('COMPLETED');
-    expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'COMPLETED' }));
+  it.each([
+    ['DRAFT', 'COMPLETED'],
+    ['COMPLETED', 'DRAFT'],
+    ['CANCELLED', 'COMPLETED'],
+  ])('rejects changing transaction status from %s to %s in a general update', async (source, target) => {
+    (repo as any).__setCurrent(makeTx({ status: source, reference_type: 'OPERATING' }));
+    await expect(service.updateTransaction(1, { status: target })).rejects.toThrow(BadRequestException);
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
-  it('PUT giao dịch chi thường chưa hạch toán cho phép lùi status từ COMPLETED về DRAFT', async () => {
-    (repo as any).__setCurrent(
-      makeTx({ type: 'EXPENSE', status: 'COMPLETED', is_accounting: false, reference_type: 'OPERATING' }),
-    );
-
-    const res = await service.updateTransaction(1, { status: 'DRAFT' });
-
-    expect(res.status).toBe('DRAFT');
-    expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'DRAFT' }));
+  it('omits unchanged status from the update', async () => {
+    (repo as any).__setCurrent(makeTx({ status: 'DRAFT', reference_type: 'OPERATING' }));
+    await service.updateTransaction(1, { status: 'DRAFT', description: 'Demo' });
+    expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ description: 'Demo' }));
+    expect(repo.update.mock.calls[0][1]).not.toHaveProperty('status');
   });
 
-  it('PUT giao dịch thu thường cho phép mở lại status từ CANCELLED về COMPLETED', async () => {
-    (repo as any).__setCurrent(
-      makeTx({ type: 'INCOME', status: 'CANCELLED', is_accounting: false, reference_type: 'OTHER' }),
-    );
-
-    const res = await service.updateTransaction(1, { status: 'COMPLETED' });
-
-    expect(res.status).toBe('COMPLETED');
-    expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'COMPLETED' }));
+  it('requires the accounting action and a completed transaction', async () => {
+    (repo as any).__setCurrent(makeTx());
+    await expect(service.updateTransaction(1, { is_accounting: true })).rejects.toThrow(BadRequestException);
+    await expect(service.accountTransaction(1, { accounting_invoice_code: 'DEMO', accounting_note: '' }))
+      .rejects.toThrow(BadRequestException);
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
-  it('PUT giao dịch thu SO ở trạng thái DRAFT nhận status COMPLETED từ payload và đồng bộ SO nhưng không tự đánh dấu hạch toán', async () => {
-    const draftReceipt = makeTx({
-      type: 'INCOME',
-      status: 'DRAFT',
-      reference_type: 'SALES',
-      reference_code: 'SO-TEST-01',
-      amount: 200000,
-    });
-    (repo as any).__setCurrent(draftReceipt);
-    const salesOrder = {
-      id: 99,
-      order_code: 'SO-TEST-01',
-      status: SalesOrderStatus.SO_PENDING,
-      total_amount: 500000,
-      paid_amount: 0,
-      payment_status: 'UNPAID',
-    };
-    orders.findOne.mockResolvedValue(salesOrder);
-    repo.find.mockImplementation(async () => [{ ...draftReceipt, status: 'COMPLETED' }]);
-
-    const res = await service.updateTransaction(1, { status: 'COMPLETED' });
-
-    expect(res.status).toBe('COMPLETED');
-    expect(res.is_accounting).toBe(false);
-    expect(orders.save).toHaveBeenCalledWith(expect.objectContaining({ paid_amount: 200000 }));
+  it('rejects approval from a cancelled transaction', async () => {
+    (repo as any).__setCurrent(makeTx({ status: 'CANCELLED', reference_type: 'OPERATING' }));
+    await expect(service.approveTransaction(1, {})).rejects.toThrow(BadRequestException);
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
   it('PUT giao dịch vẫn chặn sửa status đối với phiếu thu SO đã COMPLETED hoặc phiếu chi đơn mua (PO)', async () => {
@@ -129,17 +102,46 @@ describe('FinanceService — Hành vi cập nhật status giao dịch qua PUT / 
     expect(repo.update).not.toHaveBeenCalled();
   });
 
-  it.skip('BUG: Không cho phép lùi trạng thái giao dịch thu/chi từ COMPLETED về DRAFT hoặc mở lại từ CANCELLED qua PUT', async () => {
+  it('accounts an approved SALES receipt through the account action', async () => {
     (repo as any).__setCurrent(
-      makeTx({ type: 'EXPENSE', status: 'COMPLETED', is_accounting: false, reference_type: 'OPERATING' }),
+      makeTx({ type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-TEST-02' }),
     );
-
-    await expect(service.updateTransaction(1, { status: 'DRAFT' })).rejects.toThrow(BadRequestException);
+    orders.findOne.mockResolvedValue({ id: 98, order_code: 'SO-TEST-02', status: SalesOrderStatus.COMPLETED });
+    const result: any = await service.accountTransaction(1, { accounting_invoice_code: 'HD-TEST-01', accounting_note: 'Ghi chú test' });
+    expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({
+      is_accounting: true,
+      accounting_invoice_code: 'HD-TEST-01',
+    }));
+    expect(result.is_accounting).toBe(true);
   });
 
-  it.skip('BUG: Không cho phép chuyển phiếu DRAFT sang COMPLETED qua PUT mà phải qua approveTransaction', async () => {
-    (repo as any).__setCurrent(makeTx({ type: 'INCOME', status: 'DRAFT', reference_type: 'SALES', reference_code: 'SO-TEST-01' }));
-
-    await expect(service.updateTransaction(1, { status: 'COMPLETED' })).rejects.toThrow(BadRequestException);
+  it('accounts an approved payment linked to a COMPLETED PO through the account action', async () => {
+    (repo as any).__setCurrent(
+      makeTx({ type: 'EXPENSE', status: 'COMPLETED', reference_type: 'PURCHASE', reference_code: 'PO-TEST-02' }),
+    );
+    purchasing.getPOByCode.mockResolvedValue({ id: 7, code: 'PO-TEST-02', status: 'COMPLETED' });
+    await service.accountTransaction(1, { accounting_invoice_code: 'HD-TEST-02', accounting_note: '' });
+    expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ is_accounting: true }));
   });
+
+  it('still rejects a general update changing the amount of an approved SALES receipt', async () => {
+    (repo as any).__setCurrent(
+      makeTx({ type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-TEST-03' }),
+    );
+    orders.findOne.mockResolvedValue({ id: 97, order_code: 'SO-TEST-03', status: SalesOrderStatus.COMPLETED });
+    await expect(service.updateTransaction(1, { amount: 1 })).rejects.toThrow(BadRequestException);
+    await expect(service.updateTransaction(1, { is_accounting: true, accounting_invoice_code: 'HD-TEST-03' }))
+      .rejects.toThrow(BadRequestException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects the account action on an already accounted transaction', async () => {
+    (repo as any).__setCurrent(
+      makeTx({ type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-TEST-04', is_accounting: true }),
+    );
+    await expect(service.accountTransaction(1, { accounting_invoice_code: 'HD-TEST-04', accounting_note: '' }))
+      .rejects.toThrow(BadRequestException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
 });

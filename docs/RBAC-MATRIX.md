@@ -23,6 +23,7 @@ ERP4U định nghĩa 7 nhóm người dùng chuẩn cho tenant mới theo nguyê
 | **PROJECTS** | Dự án | V,C,U,D,$ | **V,C,U,D** | - | - | - | - | - |
 | **INVENTORY** | Kho & Tồn kho | V,C,U,D,$ | - | **V,C,U,D** | - | **V** | - | - |
 | **PURCHASE** | Mua hàng (PO) | V,C,U,D,$ | - | - | **V,C,U,D** | - | **V,$** | - |
+| **DOC_STATUS_REVERT** | Lùi trạng thái chứng từ (đơn bán, đơn mua) | V,C,U,D,$ | - | - | - | - | - | - |
 | **PRODUCT** | Quản lý Sản phẩm | V,C,U,D,$ | - | - | **V** | **V** | - | - |
 | **PRODUCTION** | Sản xuất (MRP) | V,C,U,D,$ | - | - | - | **V,C,U,D** | - | - |
 | **FINANCE** | Tài chính (Thu/Chi) | V,C,U,D,$ | - | - | - | - | **V,C,U,D,$** | - |
@@ -37,6 +38,7 @@ ERP4U định nghĩa 7 nhóm người dùng chuẩn cho tenant mới theo nguyê
 
 > [!NOTE]
 > - Chỉ duy nhất nhóm **Quản trị** được phân quyền module `USERS` và `SYSTEM`.
+> - Chỉ nhóm mẫu **Quản trị** được cấp `DOC_STATUS_REVERT:update` theo mặc định. Quyền này cần cho thao tác chuyển đơn bán đã đặt cọc về chờ xử lý và chuyển đơn mua về nháp.
 > - Nhóm **Kinh doanh** có toàn quyền trên `SALES` và `PROJECTS`.
 > - Nhóm **Kho** quản lý tồn kho `INVENTORY`.
 > - Nhóm **Mua hàng** có quyền tạo PO (`PURCHASE`) và xem danh mục sản phẩm (`PRODUCT:view`).
@@ -225,7 +227,7 @@ Hệ thống bảo vệ dữ liệu giá vốn (`cost_price`, `cost_per_unit`), 
 
 5. **Sổ kế toán và quyền Tài chính (Owner quyết định 14/12/2026)**:
    - Quyền `FINANCE:view` **bao gồm** việc thấy bút toán giá vốn hàng bán và nguyên vật liệu trong sổ cái, sổ chi tiết, lịch sử chứng từ và báo cáo kế toán. Sổ kế toán phải đủ bút toán để cân đối, nên hệ thống không ẩn các dòng này.
-   - `@CostVisible` trên module Tài chính vẫn ẩn các trường giá vốn chi tiết (đơn giá vốn sản phẩm, biên lợi nhuận) với người thiếu `view_cost_price`, nhưng **không** ẩn số tiền của bút toán.
+   - `@CostVisible` trên module Tài chính vẫn ẩn các trường giá vốn chi tiết (đơn giá vốn sản phẩm, biên lợi nhuận) với người thiếu `view_cost_price`, nhưng **không** ẩn số tiền của bút toán. Ngoại lệ: bút toán chênh lệch kiểm kê (thiếu/thừa) ẩn số tiền và đơn giá vốn với người thiếu `view_cost_price`, vì giá trị này suy trực tiếp ra giá vốn từng mặt hàng.
    - Hệ quả khi cấu hình nhóm quyền: chỉ cấp `FINANCE:view` cho người được phép biết giá vốn. Các nhóm mặc định đã đúng: chỉ Quản trị và Kế toán có `FINANCE`, và cả hai đều có `view_cost_price`.
 
 ### 6.4. Quy Chuẩn Hiển Thị Trên Giao Diện (Frontend)

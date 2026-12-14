@@ -1,7 +1,8 @@
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
-import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, loadOrderPaymentSummaryMap, matchOrderAllocation, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -23,6 +24,7 @@ import { SalesComment } from './sales-comment.entity';
 import { SalesChecklist } from './sales-checklist.entity';
 import { SalesChecklistItem } from './sales-checklist-item.entity';
 import { Transaction } from '../finance/transaction.entity';
+import { AccountingPeriodService } from '../finance/accounting-periods.service';
 import { Product } from '../products/product.entity';
 import { ProductsService } from '../products/products.service';
 import { InventoryService } from '../inventory/inventory.service';
@@ -58,6 +60,7 @@ import {
 } from './sales-return-source.service';
 import { SalesReturnService } from './sales-return.service';
 import { PosShift } from './pos-shifts/pos-shift.entity';
+import { assertCatalogActiveForNewDocument } from '../common/utils/catalog-delete.util';
 
 export const SALES_CANCEL_REQUIRE_REVERSAL_KEY = 'SALES_CANCEL_REQUIRE_REVERSAL';
 export const POS_SHIFT_REQUIRED_KEY = 'POS_SHIFT_REQUIRED';
@@ -100,6 +103,14 @@ const CHECKLIST_TEMPLATES: Record<string, Array<{ code: string; name: string; so
         { code: 'POST_CROSSSELL', name: 'Nhắc đặt hàng lại (cross-sell, 30 ngày)', sort: 16 },
     ],
 };
+
+/** Nhóm tuổi nợ phải thu theo số ngày (dùng cho báo cáo aging). */
+export function agingBucketForDays(daysPast: number): '0-30' | '31-60' | '61-90' | '>90' {
+    if (daysPast > 90) return '>90';
+    if (daysPast > 60) return '61-90';
+    if (daysPast > 30) return '31-60';
+    return '0-30';
+}
 
 @Injectable()
 export class SalesService {
@@ -154,6 +165,7 @@ export class SalesService {
         @InjectRepository(PosShift)
         private readonly posShiftRepo?: Repository<PosShift>,
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
+        @Optional() private readonly accountingPeriodService?: AccountingPeriodService,
     ) { }
 
 
@@ -280,9 +292,11 @@ export class SalesService {
         let customerName = data.customer_name;
         if (data.customer_id === -1) {
             customerName = 'Sản Xuất Nội Bộ';
-        } else if (!customerName && data.customer_id) {
+        } else if (data.customer_id) {
             const cust = await customerRepo.findOne({ where: { id: data.customer_id } });
-            if (cust) customerName = cust.name;
+            // DEL-SOFT: không tạo đơn/báo giá mới cho khách đã ngừng sử dụng
+            assertCatalogActiveForNewDocument(cust, `Khách hàng ${cust?.code || cust?.name || `#${data.customer_id}`}`);
+            if (cust && !customerName) customerName = cust.name;
         }
 
         const vatRate = data.vat_rate !== undefined && data.vat_rate !== null ? Number(data.vat_rate) : 0;
@@ -322,6 +336,7 @@ export class SalesService {
             const sub = qty * price;
 
             const product = await this.productsService.findOneBySku(itemData.sku);
+            assertCatalogActiveForNewDocument(product as any, `Sản phẩm ${itemData.sku}`);
 
             return itemManager.create(SalesOrderItem, {
                 sku: itemData.sku,
@@ -681,6 +696,7 @@ export class SalesService {
             let customerId: number | null = dto.customer_id || null;
             if (customerId && customerId !== -1) {
                 const cust = await manager.getRepository(Customer).findOne({ where: { id: customerId } });
+                assertCatalogActiveForNewDocument(cust, `Khách hàng ${cust?.code || cust?.name || `#${customerId}`}`);
                 if (cust) customerName = cust.name;
             } else {
                 customerId = null;
@@ -1446,15 +1462,11 @@ export class SalesService {
 
     // --- UPDATE ---
     async update(id: number, data: any, actor?: ScopeActor | null) {
-        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'order') : null;
-        if (data.status === SalesOrderStatus.CANCELLED) {
-            const existing = await this.orderRepo.findOne({ where: { id } });
-            if (!existing || !matchesOwner(scope ?? null, existing)) throw new NotFoundException('Order Not Found');
-            if (existing.status !== SalesOrderStatus.CANCELLED) {
-                return this.cancelOrder(id, data.cancel_reason ?? data.reason);
-            }
-        }
+        return this.updateOrderFields(id, data, undefined, undefined, actor);
+    }
 
+    private async updateOrderFields(id: number, data: any, transition?: SalesOrderStatus, sampleApproval?: boolean, actor?: ScopeActor | null) {
+        const scope = actor !== undefined ? await this.ownerScope?.predicate(actor, 'order') : null;
         const runInTransaction = async <T>(fn: (manager?: EntityManager) => Promise<T>): Promise<T> => {
             if (typeof this.dataSource?.transaction === 'function') {
                 return this.dataSource.transaction(fn);
@@ -1478,6 +1490,23 @@ export class SalesService {
             if (!order || !matchesOwner(scope ?? null, order)) throw new NotFoundException('Order Not Found');
             if (data.customer_id && Number(data.customer_id) !== order.customer_id) {
                 await this.assertCustomerScope(actor, data.customer_id);
+                if (Number(data.customer_id) !== -1) {
+                    // DEL-SOFT: không đổi đơn sang khách đã ngừng sử dụng (giữ nguyên khách cũ thì vẫn sửa được)
+                    const nextCust = await customers.findOne({ where: { id: data.customer_id } });
+                    assertCatalogActiveForNewDocument(nextCust, `Khách hàng ${nextCust?.code || nextCust?.name || `#${data.customer_id}`}`);
+                }
+            }
+
+            if (data.status !== undefined && data.status !== order.status) {
+                throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái đơn hàng.');
+            }
+            if (data.is_production_sample_approved !== undefined &&
+                data.is_production_sample_approved !== (order.is_production_sample_approved ?? false)) {
+                throw new BadRequestException('Vui lòng dùng thao tác duyệt mẫu sản xuất riêng.');
+            }
+            if (sampleApproval !== undefined &&
+                ![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status)) {
+                throw new BadRequestException('Trạng thái hiện tại không cho phép thay đổi duyệt mẫu sản xuất.');
             }
 
             if (data.items) {
@@ -1497,12 +1526,21 @@ export class SalesService {
             }
 
             const oldOrder = { ...order, items: order.items?.map(i => ({ sku: i.sku, qty: i.quantity })) };
-            if (data.status && data.status !== order.status) {
-                if (data.status === SalesOrderStatus.PARTIAL_DELIVERY || data.status === SalesOrderStatus.DELIVERED) {
-                    throw new BadRequestException('Trạng thái giao hàng được cập nhật khi kho xác nhận xuất hàng.');
-                }
-                order.status = data.status;
+            if (transition && order.status === transition) return { saved: order, oldOrder };
+            if (transition === SalesOrderStatus.COMPLETED && order.status !== SalesOrderStatus.DELIVERED) {
+                throw new BadRequestException('Chỉ được hoàn tất đơn hàng đã giao đủ.');
             }
+            if (transition === SalesOrderStatus.DEPOSITED &&
+                (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED].includes(order.status) ||
+                    ![PaymentStatus.PARTIAL_PAID, PaymentStatus.PAID].includes(order.payment_status))) {
+                throw new BadRequestException('Chỉ được ghi nhận đặt cọc cho đơn đã có thanh toán và đang chờ hoặc đã duyệt mẫu.');
+            }
+            if (transition === SalesOrderStatus.IN_PRODUCTION &&
+                (![SalesOrderStatus.SO_PENDING, SalesOrderStatus.SAMPLE_APPROVED, SalesOrderStatus.DEPOSITED, SalesOrderStatus.PLANNED].includes(order.status) ||
+                    !order.is_production_sample_approved)) {
+                throw new BadRequestException('Chỉ được bắt đầu sản xuất đơn đã duyệt mẫu và ở trạng thái phù hợp.');
+            }
+            if (transition) order.status = transition;
 
             if (data.customer_id) {
                 if (data.customer_id === -1) {
@@ -1522,7 +1560,7 @@ export class SalesService {
             if (data.delivery_date) order.delivery_date = data.delivery_date;
             if (data.note !== undefined) order.note = data.note;
             if (data.terms_content !== undefined) order.terms_content = data.terms_content;
-            if (data.is_production_sample_approved !== undefined) order.is_production_sample_approved = data.is_production_sample_approved;
+            if (sampleApproval !== undefined) order.is_production_sample_approved = sampleApproval;
 
             // --- SAMPLE IMAGES ---
             if (data.approved_sample_images !== undefined) {
@@ -1638,6 +1676,10 @@ export class SalesService {
 
                     const matchedOld = matchedOldPerIndex[idx];
                     const product = (await this.productsService.findOneBySku(itemData.sku)) ?? matchedOld?.product ?? null;
+                    // DEL-SOFT: chỉ chặn dòng MỚI hoặc dòng đổi sang sản phẩm khác; dòng cũ có sản phẩm đã ngừng dùng vẫn sửa được
+                    if (!matchedOld || matchedOld.sku !== itemData.sku) {
+                        assertCatalogActiveForNewDocument(product as any, `Sản phẩm ${itemData.sku}`);
+                    }
 
                     const oldBookedQty = Number(matchedOld?.booked_quantity || 0);
                     const hasActiveBooking = Boolean(
@@ -1719,8 +1761,9 @@ export class SalesService {
         });
 
         // SYNC CHECKLIST IF STATUS CHANGED
-        if (data.status) {
-            await this.applyChecklistStage(saved.id, saved.status);
+        if (transition) {
+            await this.syncStatusChecklist(saved);
+            if (oldOrder.status === saved.status) return this.findOne(saved.id, actor);
         }
 
         // --- CALCULATE DIFF ---
@@ -1863,7 +1906,91 @@ export class SalesService {
 
     // ... (Các hàm phụ khác giữ nguyên) ...
     async completeOrder(id: number) {
-        return this.update(id, { status: SalesOrderStatus.COMPLETED });
+        return this.updateOrderFields(id, {}, SalesOrderStatus.COMPLETED);
+    }
+
+    async markOrderDeposited(id: number) {
+        return this.updateOrderFields(id, {}, SalesOrderStatus.DEPOSITED);
+    }
+
+    async setProductionSampleApproval(id: number, approved: boolean) {
+        if (typeof approved !== 'boolean') throw new BadRequestException('Giá trị duyệt mẫu phải là boolean.');
+        return this.updateOrderFields(id, {}, undefined, approved);
+    }
+
+    async startOrderProduction(id: number) {
+        return this.updateOrderFields(id, {}, SalesOrderStatus.IN_PRODUCTION);
+    }
+
+    /** Move a DEPOSITED order back to SO_PENDING; payments are kept as recorded. */
+    async revertOrderDeposit(id: number, reason: string, actor?: any) {
+        const text = typeof reason === 'string' ? reason.trim() : '';
+        const run = async (manager?: EntityManager) => {
+            const checkReceiptPeriods = await this.accountingPeriodService?.preparePeriodReadCheck(manager);
+            const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+            const order = await orders.findOne({ where: { id }, ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}) });
+            if (!order) throw new NotFoundException('Order Not Found');
+            if (order.status === SalesOrderStatus.SO_PENDING) return order;
+            if (!text) throw new BadRequestException('Vui lòng nhập lý do chuyển trạng thái đơn hàng.');
+            if (order.status !== SalesOrderStatus.DEPOSITED) {
+                throw new BadRequestException('Chỉ được chuyển về chờ xử lý đơn hàng đang ở trạng thái đã đặt cọc.');
+            }
+            const deliveries = manager?.getRepository(SalesDelivery) ?? this.deliveryRepo;
+            if (await deliveries.count({ where: { order_id: id } })) {
+                throw new BadRequestException('Không thể lùi trạng thái khi đơn bán đã có phiếu xuất kho.');
+            }
+            if (this.normalizeVatInvoices(order.vat_invoice_data).length) {
+                throw new BadRequestException('Không thể lùi trạng thái khi đơn bán đã có hóa đơn điện tử.');
+            }
+            const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
+            const receipts = await transactions.find({
+                where: [
+                    { type: 'INCOME', status: In(['DRAFT', 'COMPLETED']), reference_code: order.order_code },
+                    { type: 'INCOME', status: In(['DRAFT', 'COMPLETED']), allocations: matchOrderAllocation([order.order_code]) },
+                ],
+                select: ['date'],
+                order: { date: 'ASC' },
+            });
+            if (receipts.length) {
+                if (!checkReceiptPeriods) throw new BadRequestException('Không thể kiểm tra kỳ kế toán của phiếu thu.');
+                await checkReceiptPeriods(receipts.map(receipt => receipt.date), 'lùi trạng thái đơn bán có phiếu thu');
+            }
+            order.status = SalesOrderStatus.SO_PENDING;
+            const saved = await orders.save(order);
+            if (this.systemService && typeof this.systemService.logAction === 'function') {
+                await this.systemService.logAction(
+                    'SALES', 'REVERT_STATUS',
+                    `Chuyển đơn ${order.order_code} từ DEPOSITED về SO_PENDING: ${text}`,
+                    actor?.id ?? actor?.userId, actor?.username, order.order_code,
+                    { from: SalesOrderStatus.DEPOSITED, to: SalesOrderStatus.SO_PENDING, reason: text },
+                    undefined, actor?.full_name, manager,
+                );
+            }
+            return saved;
+        };
+        const saved = typeof this.dataSource?.transaction === 'function'
+            ? await this.dataSource.transaction(run)
+            : await run();
+        await this.syncStatusChecklist(saved);
+        return saved;
+    }
+
+    private async syncStatusChecklist(order: SalesOrder) {
+        try {
+            if (typeof this.dataSource?.transaction !== 'function') {
+                await this.applyChecklistStage(order.id, order.status);
+                return;
+            }
+            await this.dataSource.transaction(async manager => {
+                const current = await manager.getRepository(SalesOrder).findOne({
+                    where: { id: order.id },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (current) await this.applyChecklistStage(current.id, current.status, manager);
+            });
+        } catch (error) {
+            this.logger.error(`Lỗi đồng bộ checklist đơn bán #${order.id}`, error);
+        }
     }
     // --- CUSTOMER PORTAL COMMENTS (SECURED BY UUID & RATE LIMITED) ---
     async portalAddComment(uuid: string, body: any) {
@@ -2583,6 +2710,14 @@ export class SalesService {
     }
 
     async updateDelivery(deliveryId: number, data: any) {
+        return this.updateDeliveryFields(deliveryId, data);
+    }
+
+    async approveDelivery(deliveryId: number) {
+        return this.updateDeliveryFields(deliveryId, {}, true);
+    }
+
+    private async updateDeliveryFields(deliveryId: number, data: any, approveDraft = false) {
         return this.deliveryRepo.manager.transaction(async manager => {
             const repo = manager.getRepository(SalesDelivery);
             const locked = await repo.findOne({
@@ -2611,8 +2746,10 @@ export class SalesService {
             }
 
             const isExportedDelivery = isExportedDeliveryStatus(delivery.status);
-            const approveDraft = delivery.status === 'DRAFT' && data.status === 'PENDING_EXPORT';
-            if (data.status !== undefined && data.status !== delivery.status && !approveDraft) {
+            if (data.status !== undefined && data.status !== delivery.status) {
+                throw new BadRequestException('Vui lòng dùng thao tác riêng để đổi trạng thái phiếu giao hàng.');
+            }
+            if (approveDraft && delivery.status !== 'DRAFT') {
                 throw new BadRequestException('Chỉ được duyệt phiếu nháp sang trạng thái chờ xuất kho');
             }
             if (isExportedDelivery) {
@@ -3206,17 +3343,19 @@ export class SalesService {
     /**
      * Get checklist with all items for an order
      */
-    async getChecklist(orderId: number): Promise<any> {
-        const checklist = await this.checklistRepo.findOne({
+    async getChecklist(orderId: number, manager?: EntityManager): Promise<any> {
+        const checklists = manager?.getRepository(SalesChecklist) ?? this.checklistRepo;
+        const checklist = await checklists.findOne({
             where: { order_id: orderId },
             relations: ['items'],
         });
 
         if (!checklist) {
             // Auto-create if not exists, respecting current Order Status
-            const order = await this.orderRepo.findOne({ where: { id: orderId } });
+            const orders = manager?.getRepository(SalesOrder) ?? this.orderRepo;
+            const order = await orders.findOne({ where: { id: orderId } });
             if (!order) throw new NotFoundException('Sales order not found');
-            return this.applyChecklistStage(order.id, order.status);
+            return this.applyChecklistStage(order.id, order.status, manager);
         }
 
         // Sort items by sort_order
@@ -3298,17 +3437,17 @@ export class SalesService {
     /**
      * Add checklist items for a specific stage (internal helper)
      */
-    private async addChecklistItemsForStage(checklistId: number, stage: string): Promise<void> {
+    private async addChecklistItemsForStage(checklistId: number, stage: string, items = this.checklistItemRepo): Promise<void> {
         const templates = CHECKLIST_TEMPLATES[stage];
         if (!templates || templates.length === 0) return;
 
         // Check which items already exist
-        const existing = await this.checklistItemRepo.find({ where: { checklist_id: checklistId } });
+        const existing = await items.find({ where: { checklist_id: checklistId } });
         const existingCodes = existing.map(e => e.task_code);
 
         const newItems = templates
             .filter(t => !existingCodes.includes(t.code))
-            .map(t => this.checklistItemRepo.create({
+            .map(t => items.create({
                 checklist_id: checklistId,
                 task_code: t.code,
                 task_name: t.name,
@@ -3318,7 +3457,7 @@ export class SalesService {
             }));
 
         if (newItems.length > 0) {
-            await this.checklistItemRepo.save(newItems);
+            await items.save(newItems);
         }
     }
 
@@ -3334,16 +3473,17 @@ export class SalesService {
         return this.applyChecklistStage(orderId, stage);
     }
 
-    private async applyChecklistStage(orderId: number, stage: SalesOrderStatus): Promise<SalesChecklist> {
-        let checklist = await this.checklistRepo.findOne({ where: { order_id: orderId } });
+    private async applyChecklistStage(orderId: number, stage: SalesOrderStatus, manager?: EntityManager): Promise<SalesChecklist> {
+        const checklists = manager?.getRepository(SalesChecklist) ?? this.checklistRepo;
+        let checklist = await checklists.findOne({ where: { order_id: orderId } });
         if (!checklist) {
-            checklist = await this.checklistRepo.save(this.checklistRepo.create({ order_id: orderId, items: [] }));
+            checklist = await checklists.save(checklists.create({ order_id: orderId, items: [] }));
         }
 
         // Add items for new stage
-        await this.addChecklistItemsForStage(checklist.id, stage);
+        await this.addChecklistItemsForStage(checklist.id, stage, manager?.getRepository(SalesChecklistItem));
 
-        return this.getChecklist(orderId);
+        return this.getChecklist(orderId, manager);
     }
 
     /**
@@ -4028,22 +4168,17 @@ export class SalesService {
             if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             const orders = await ordersQuery.getMany();
 
-            if (orders.length === 0) {
-                return {
-                    summary: { '0-30': { count: 0, total: 0 }, '31-60': { count: 0, total: 0 }, '61-90': { count: 0, total: 0 }, '>90': { count: 0, total: 0 } },
-                    details: []
-                };
-            }
-
             const orderCodes = orders.map(o => o.order_code);
             const paymentsByCode = includeReturns ? await this.loadPaymentsByOrderCode(orderCodes) : undefined;
-            const summaryMap = includeReturns ? undefined : await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+            const summaryMap = includeReturns || orderCodes.length === 0
+                ? undefined
+                : await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
 
             const returnsByOrder = includeReturns
                 ? await this.salesReturnService?.getOrderReturnFinancialSummaryMap(orders.map(order => order.id))
                 : undefined;
             const now = new Date();
-            const arData = [];
+            const arData: any[] = [];
 
             for (const order of orders) {
                 const payment = paymentsByCode && this.summarizePaymentsWithReturns(
@@ -4057,10 +4192,7 @@ export class SalesService {
                 const orderDate = new Date(order.order_date);
                 const daysPast = Math.floor((now.getTime() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
 
-                let agingBucket = '0-30';
-                if (daysPast > 90) agingBucket = '>90';
-                else if (daysPast > 60) agingBucket = '61-90';
-                else if (daysPast > 30) agingBucket = '31-60';
+                const agingBucket = agingBucketForDays(daysPast);
 
                 arData.push({
                     orderCode: order.order_code,
@@ -4074,6 +4206,32 @@ export class SalesService {
                     paymentStatus: includeReturns ? paymentStatus(paidAmount, netAmount) : order.payment_status,
                 });
             }
+
+            // Công nợ đầu kỳ chuyển đổi: tuổi nợ tính từ ngày chuyển đổi
+            const openingCustomerIds = assignedToId == null ? undefined : (await this.customerRepo.find({
+                where: { assigned_to_id: assignedToId },
+                select: ['id'],
+            })).map(customer => customer.id);
+            const openingOutstanding = await loadCustomerOpeningOutstanding(this.orderRepo?.manager, openingCustomerIds);
+            const today = Date.parse(todayVN(now));
+            for (const ob of openingOutstanding.values()) {
+                if (!(ob.remaining_amount > 0)) continue;
+                const asOf = new Date(ob.as_of_date);
+                const daysPast = Math.max(0, (today - asOf.getTime()) / 86_400_000);
+                arData.push({
+                    orderCode: ob.code,
+                    customerName: ob.customer_name || 'Khách hàng',
+                    totalAmount: ob.amount,
+                    paidAmount: ob.paid_amount,
+                    remainingAmount: ob.remaining_amount,
+                    daysPast,
+                    agingBucket: agingBucketForDays(daysPast),
+                    orderDate: asOf.toISOString(),
+                    paymentStatus: ob.paid_amount > 0 ? 'PARTIAL_PAID' : 'UNPAID',
+                    isOpeningBalance: true,
+                });
+            }
+            arData.sort((a, b) => String(a.orderDate).localeCompare(String(b.orderDate)));
 
             // Summary by bucket
             const summary = {

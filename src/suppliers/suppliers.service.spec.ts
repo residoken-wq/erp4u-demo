@@ -1,7 +1,7 @@
 import { SuppliersService } from './suppliers.service';
 
 describe('SuppliersService.findAll', () => {
-    it('keeps entity order, payment normalization, strict IDs and missing aggregate defaults', async () => {
+    it('keeps entity order, payment normalization, normalized debt IDs and missing aggregate defaults', async () => {
         const entities = [{ id: 3, name: 'Demo 03' }, { id: 2, name: 'Demo 02' }, { id: 1, name: 'Demo 01' }];
         const suppliers = {
             leftJoin: jest.fn().mockReturnThis(),
@@ -9,6 +9,7 @@ describe('SuppliersService.findAll', () => {
             addSelect: jest.fn().mockReturnThis(),
             groupBy: jest.fn().mockReturnThis(),
             orderBy: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
             setParameter: jest.fn().mockReturnThis(),
             getRawAndEntities: jest.fn().mockResolvedValue({
                 entities,
@@ -16,20 +17,20 @@ describe('SuppliersService.findAll', () => {
             }),
         };
         const orders = {
-            select: jest.fn().mockReturnThis(),
-            addSelect: jest.fn().mockReturnThis(),
-            where: jest.fn().mockReturnThis(),
-            groupBy: jest.fn().mockReturnThis(),
-            getRawMany: jest.fn().mockResolvedValue([{ supplier_id: '2', debt: '9' }, { supplier_id: 3, debt: '-5.50' }]),
+            getSupplierPurchaseBalances: jest.fn().mockResolvedValue([
+                { supplier_id: '2', remaining: 9 },
+                { supplier_id: 3, remaining: 300 },
+                { supplier_id: 3, remaining: 5.5 },
+            ]),
         };
         const service = new SuppliersService(
             { createQueryBuilder: () => suppliers } as any,
-            null, null, null, { createQueryBuilder: () => orders } as any,
+            null, null, null, orders,
         );
 
         expect(await service.findAll()).toEqual([
-            { ...entities[0], debt: -5.5, paid_po: 0, paid_other: 12 },
-            { ...entities[1], debt: 0, paid_po: 0, paid_other: 0 },
+            { ...entities[0], debt: 305.5, paid_po: 0, paid_other: 12 },
+            { ...entities[1], debt: 9, paid_po: 0, paid_other: 0 },
             { ...entities[2], debt: 0, paid_po: 25, paid_other: 0 },
         ]);
     });

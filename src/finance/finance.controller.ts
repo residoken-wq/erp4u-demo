@@ -10,6 +10,14 @@ import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import { SalesReturnService } from '../sales/sales-return.service';
 import { extractClientRequestId } from '../common/utils/client-request-id.util';
 import { HandleSalesReturnVatDto, SettleSalesReturnDto } from '../sales/dto/sales-return.dto';
+import { isStocktakeReferenceType } from './cash-account.utils';
+
+/** Bỏ các trường chỉ hệ thống được ghi (vd mã vận đơn COD do webhook ghi) khỏi body người dùng. */
+function stripSystemOnlyTransactionFields(body: any) {
+  if (!body || typeof body !== 'object') return body;
+  const { cod_tracking_code: _codTrackingCode, ...rest } = body;
+  return rest;
+}
 
 const FINANCE_COST_KEYS = [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reversed_cost_amount', 'reversed_cogs'];
 
@@ -19,6 +27,17 @@ const FINANCE_COST_KEYS = [...DEFAULT_COST_KEYS, 'total_reversed_cost', 'reverse
 @CostVisible({
   modules: ['FINANCE'],
   keys: FINANCE_COST_KEYS,
+  redactCostFields: (record) => {
+    if (!isStocktakeReferenceType(record.reference_type)) return;
+    delete record.amount;
+    if (Array.isArray(record.allocations)) {
+      for (const allocation of record.allocations) {
+        if (!allocation || typeof allocation !== 'object') continue;
+        delete allocation.unit_cost;
+        delete allocation.value;
+      }
+    }
+  },
 })
 export class FinanceController {
   constructor(
@@ -46,12 +65,25 @@ export class FinanceController {
   ) {
     return this.s.getAllTransactions(month, type, status, accountId, req?.user ?? null);
   }
-  @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create') createTransaction(@Body() b: any, @Req() req?: any) { return this.s.createTransaction(b, undefined, req?.user ?? null); }
+  @Perm('FINANCE', 'create') @Post('transactions') @RequirePermission('FINANCE', 'can_create') createTransaction(@Body() b: any, @Req() req?: any) { return this.s.createTransaction(stripSystemOnlyTransactionFields(b), undefined, req?.user ?? null); }
   @Perm('FINANCE', 'update') @Put('transactions/:id') @RequirePermission('FINANCE', 'can_update') async updateTransaction(@Param('id', ParseIntPipe) id: number, @Body() b: any, @Req() req?: any) {
-    return this.s.updateTransaction(id, b, req?.user ?? null);
+    return this.s.updateTransaction(id, stripSystemOnlyTransactionFields(b), req?.user ?? null);
   }
   @Perm('FINANCE', 'delete') @Delete('transactions/:id') @RequirePermission('FINANCE', 'can_delete') async deleteTransaction(@Param('id', ParseIntPipe) id: number, @Req() req?: any) {
     return this.s.deleteTransaction(id, req?.user ?? null);
+  }
+  @Perm('FINANCE', 'create')
+  @RequirePermission('FINANCE', 'can_create')
+  @Post('opening-balances/:id/receipts')
+  createOpeningReceipt(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    return this.s.recordOpeningReceipt(id, body, extractClientRequestId(body, req), req?.user ?? null);
+  }
+
+  @Perm('FINANCE', 'update')
+  @RequirePermission('FINANCE', 'can_update')
+  @Post('transactions/:id/account')
+  accountTransaction(@Param('id') id: string, @Body() body: Parameters<FinanceService['accountTransaction']>[1], @Req() req?: any) {
+    return this.s.accountTransaction(Number(id), body, req?.user ?? null);
   }
 
   @Perm('FINANCE', 'update')
@@ -59,7 +91,7 @@ export class FinanceController {
   @RequirePermission('FINANCE', 'can_update')
   async approveTransaction(
     @Param('id') id: string,
-    @Body() body: { paymentMethod?: string; date?: string; note?: string; accountingInvoiceCode?: string; cash_account_id?: number },
+    @Body() body: Parameters<FinanceService['approveTransaction']>[1],
     @Req() req?: any,
   ) {
     return this.s.approveTransaction(Number(id), body, req?.user ?? null);

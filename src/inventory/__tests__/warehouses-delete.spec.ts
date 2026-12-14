@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { WarehousesService } from '../warehouses.service';
 import { WarehouseType } from '../entities/warehouse.entity';
 
@@ -10,6 +10,8 @@ describe('WarehousesService remove (TEST-COV10)', () => {
   let mockVoucherRepo: any;
   let mockVoucherItemRepo: any;
   let mockProdOrderRepo: any;
+  let mockActivityLogRepo: any;
+  let docRepos: Record<string, { count: jest.Mock }>;
 
   const customWarehouse = {
     id: 20,
@@ -27,6 +29,19 @@ describe('WarehousesService remove (TEST-COV10)', () => {
     mockStockRepo = { count: jest.fn().mockResolvedValue(0) };
     mockHistoryRepo = { count: jest.fn().mockResolvedValue(0) };
     mockVoucherRepo = { count: jest.fn().mockResolvedValue(0) };
+    mockActivityLogRepo = {
+      create: jest.fn((x: any) => x),
+      save: jest.fn(async (x: any) => x),
+    };
+
+    docRepos = {
+      PurchaseReturn: { count: jest.fn().mockResolvedValue(0) },
+      PurchaseReturnItem: { count: jest.fn().mockResolvedValue(0) },
+      SalesReturn: { count: jest.fn().mockResolvedValue(0) },
+      SalesReturnItem: { count: jest.fn().mockResolvedValue(0) },
+      SalesReturnStockLine: { count: jest.fn().mockResolvedValue(0) },
+      SalesIssueAllocation: { count: jest.fn().mockResolvedValue(0) },
+    };
 
     const txManager: any = {
       getRepository: jest.fn((entity: any) => {
@@ -37,7 +52,9 @@ describe('WarehousesService remove (TEST-COV10)', () => {
         if (name === 'InventoryVoucher') return mockVoucherRepo;
         if (name === 'InventoryVoucherItem') return mockVoucherItemRepo;
         if (name === 'ProductionOrder') return mockProdOrderRepo;
-        throw new Error(`Unexpected repo ${name}`);
+        if (name === 'ActivityLog') return mockActivityLogRepo;
+        if (docRepos[name]) return docRepos[name];
+        throw Object.assign(new Error(`No metadata for "${name}" was found.`), { name: 'EntityMetadataNotFoundError' });
       }),
     };
 
@@ -81,7 +98,7 @@ describe('WarehousesService remove (TEST-COV10)', () => {
     mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
     mockStockRepo.count.mockResolvedValue(1);
 
-    await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+    await expect(service.remove(20)).rejects.toThrow(ConflictException);
     expect(mockStockRepo.count).toHaveBeenCalledWith({ where: { warehouse_code: 'KHO_TEST_01' } });
     expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
   });
@@ -90,7 +107,7 @@ describe('WarehousesService remove (TEST-COV10)', () => {
     mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
     mockHistoryRepo.count.mockResolvedValue(2);
 
-    await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+    await expect(service.remove(20)).rejects.toThrow(ConflictException);
     expect(mockHistoryRepo.count).toHaveBeenCalledWith({ where: { warehouse: 'KHO_TEST_01' } });
     expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
   });
@@ -99,7 +116,7 @@ describe('WarehousesService remove (TEST-COV10)', () => {
     mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
     mockVoucherRepo.count.mockResolvedValue(1);
 
-    await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+    await expect(service.remove(20)).rejects.toThrow(ConflictException);
     expect(mockVoucherRepo.count).toHaveBeenCalledWith({ where: { warehouse_code: 'KHO_TEST_01' } });
     expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
   });
@@ -108,7 +125,7 @@ describe('WarehousesService remove (TEST-COV10)', () => {
     mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
     mockVoucherItemRepo.count.mockResolvedValue(1);
 
-    await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+    await expect(service.remove(20)).rejects.toThrow(ConflictException);
     expect(mockVoucherItemRepo.count).toHaveBeenCalledWith({
       where: { warehouse_code: 'KHO_TEST_01' },
     });
@@ -119,7 +136,7 @@ describe('WarehousesService remove (TEST-COV10)', () => {
     mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
     mockProdOrderRepo.count.mockResolvedValue(1);
 
-    await expect(service.remove(20)).rejects.toThrow(BadRequestException);
+    await expect(service.remove(20)).rejects.toThrow(ConflictException);
     expect(mockProdOrderRepo.count).toHaveBeenCalledWith({
       where: { completed_warehouse_code: 'KHO_TEST_01' },
     });
@@ -146,6 +163,62 @@ describe('WarehousesService remove (TEST-COV10)', () => {
       lock: { mode: 'pessimistic_write' },
     });
     expect(mockWarehouseRepo.delete).toHaveBeenCalledWith(20);
+    expect(res).toEqual({ success: true, message: 'Đã xóa kho KHO_TEST_01' });
+  });
+
+  it('DEL-SOFT: lỗi 409 mang mã CATALOG_IN_USE và gợi ý Ngừng sử dụng', async () => {
+    mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
+    mockHistoryRepo.count.mockResolvedValue(3);
+
+    const err: any = await service.remove(20).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getStatus()).toBe(409);
+    expect(err.getResponse()).toMatchObject({ code: 'CATALOG_IN_USE' });
+    expect(err.message).toContain('Ngừng sử dụng');
+    expect(mockActivityLogRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('DEL-SOFT: ghi nhật ký người xoá kèm lý do khi xoá kho chưa phát sinh', async () => {
+    mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
+
+    await service.remove(20, { id: 7, username: 'user.test01', full_name: 'Người dùng Test 01' }, 'Tạo nhầm');
+
+    expect(mockActivityLogRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_id: 7,
+        username: 'user.test01',
+        action: 'DELETE',
+        entity_id: '20',
+        description: expect.stringContaining('Lý do: Tạo nhầm'),
+      }),
+    );
+  });
+
+  it.each([
+    ['PurchaseReturn', { warehouse_code: 'KHO_TEST_01' }],
+    ['PurchaseReturnItem', { warehouse_code: 'KHO_TEST_01' }],
+    ['SalesReturn', { target_warehouse_code: 'KHO_TEST_01' }],
+    ['SalesReturnItem', { target_warehouse_code: 'KHO_TEST_01' }],
+    ['SalesReturnStockLine', { target_warehouse_code: 'KHO_TEST_01' }],
+    ['SalesIssueAllocation', { warehouse_code: 'KHO_TEST_01' }],
+  ])('DEL-SOFT: chặn xoá kho khi %s tham chiếu mã kho', async (entity, where) => {
+    mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
+    docRepos[entity].count.mockResolvedValue(1);
+
+    const err: any = await service.remove(20).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err.getResponse()).toMatchObject({ code: 'CATALOG_IN_USE' });
+    expect(docRepos[entity].count).toHaveBeenCalledWith({ where });
+    expect(mockWarehouseRepo.delete).not.toHaveBeenCalled();
+    expect(mockActivityLogRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('DEL-SOFT: module trả hàng không bật (entity chưa đăng ký) thì bỏ qua và vẫn xoá được', async () => {
+    mockWarehouseRepo.findOne.mockResolvedValue({ ...customWarehouse });
+    delete (docRepos as any).SalesReturn;
+    delete (docRepos as any).PurchaseReturn;
+
+    const res = await service.remove(20);
     expect(res).toEqual({ success: true, message: 'Đã xóa kho KHO_TEST_01' });
   });
 

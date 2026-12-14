@@ -282,6 +282,20 @@ describe('Sales Delivery State Guards (STATE-FIX-A S1)', () => {
   });
 
   describe('updateDelivery', () => {
+    it('requires the approval action for a draft delivery', async () => {
+      const delivery = {
+        id: 10, status: 'DRAFT', items: [],
+        sales_order: { id: 1, status: SalesOrderStatus.SO_PENDING },
+      };
+      mockDeliveryRepo.findOne.mockResolvedValue(delivery);
+
+      await expect(service.updateDelivery(10, { status: 'PENDING_EXPORT' })).rejects.toThrow(BadRequestException);
+      expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
+      await expect(service.approveDelivery(10)).resolves.toMatchObject({ status: 'PENDING_EXPORT' });
+      await expect(service.approveDelivery(10)).rejects.toThrow(BadRequestException);
+      expect(mockDeliveryRepo.save).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
       [SalesOrderStatus.CANCELLED],
       [SalesOrderStatus.COMPLETED],
@@ -340,7 +354,7 @@ describe('Sales Delivery State Guards (STATE-FIX-A S1)', () => {
       expect(mockDeliveryRepo.save).not.toHaveBeenCalled();
     });
 
-    it('allows full item and status update on PENDING_EXPORT delivery when SO is PLANNED', async () => {
+    it('allows editing items while a delivery is still draft and SO is planned', async () => {
       mockDeliveryRepo.findOne.mockResolvedValue({
         id: 13,
         status: 'DRAFT',
@@ -349,12 +363,11 @@ describe('Sales Delivery State Guards (STATE-FIX-A S1)', () => {
       });
 
       const saved = await service.updateDelivery(13, {
-        status: 'PENDING_EXPORT',
         note: 'Xuất đợt 1',
         items: [{ sku: 'SKU-01', quantity: 4 }],
       });
 
-      expect(saved.status).toBe('PENDING_EXPORT');
+      expect(saved.status).toBe('DRAFT');
       expect(saved.note).toBe('Xuất đợt 1');
       expect(mockDeliveryRepo.manager.delete).toHaveBeenCalledWith('SalesDeliveryItem', { delivery: { id: 13 } });
       expect(mockDeliveryRepo.save).toHaveBeenCalled();

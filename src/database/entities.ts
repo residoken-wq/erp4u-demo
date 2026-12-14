@@ -1,3 +1,4 @@
+import { CustomerOpeningRequest } from '../customers/customer-opening-request.entity';
 import { CHATBOT_ENTITIES } from '../chatbot/entities';
 import { TenantEntitlement } from '../common/packages/tenant-entitlement.entity';
 import { UsageCounter } from '../common/packages/usage-counter.entity';
@@ -37,6 +38,7 @@ import { InventoryStock } from '../inventory/inventory-stock.entity';
 import { ShippingCarrier } from '../inventory/entities/shipping-carrier.entity';
 import { Warehouse } from '../inventory/entities/warehouse.entity';
 import { InventoryVoucher } from '../inventory/entities/inventory-voucher.entity';
+import { InventoryAdjustmentRequest } from '../inventory/entities/inventory-adjustment-request.entity';
 import { InventoryVoucherItem } from '../inventory/entities/inventory-voucher-item.entity';
 
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
@@ -53,6 +55,7 @@ import { SupplierStock } from '../inventory/entities/supplier-stock.entity';
 import { SupplierTransaction } from '../inventory/entities/supplier-transaction.entity';
 import { PurchaseReturn } from '../inventory/entities/purchase-return.entity';
 import { PurchaseReturnItem } from '../inventory/entities/purchase-return-item.entity';
+import { PurchaseReturnDebtAllocation } from '../inventory/entities/purchase-return-debt-allocation.entity';
 import { CostFormulaDefinition } from '../inventory/cost-formula/entities/cost-formula-definition.entity';
 import { CostFormulaVersion } from '../inventory/cost-formula/entities/cost-formula-version.entity';
 
@@ -89,6 +92,7 @@ import { Customer } from '../customers/customer.entity';
 import { CustomerContact } from '../customers/customer-contact.entity';
 import { CustomerComment } from '../customers/customer-comment.entity';
 import { CustomerCredit } from '../customers/customer-credit.entity';
+import { CustomerOpeningBalance } from '../customers/customer-opening-balance.entity';
 import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PfoMaterialRequirement } from '../planning/pfo-material-requirement.entity';
 import { PfoMilestone } from '../planning/pfo-milestone.entity';
@@ -177,9 +181,9 @@ export const CORE_ENTITIES = [
   SalesIssueAllocation, SalesReturnStockLine, SalesReturn, SalesReturnItem, SalesReturnSettlement, SalesReturnVatLink,
   PosShift, PosShiftCashMovement,
   PurchaseOrder, PurchaseOrderItem, GoodsReceipt, GoodsReceiptItem,
-  StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, SampleTransaction, SampleTransactionItem,
+  StockHistory, InventoryStock, ShippingCarrier, Warehouse, InventoryVoucher, InventoryVoucherItem, InventoryAdjustmentRequest, SampleTransaction, SampleTransactionItem,
   GoodsIssue, GoodsIssueItem, ProductionOrderReceiptAllocation, ProductionOrderIssueAllocation, SupplierStock, SupplierTransaction,
-  PurchaseReturn, PurchaseReturnItem,
+  PurchaseReturn, PurchaseReturnItem, PurchaseReturnDebtAllocation,
   CostFormulaDefinition, CostFormulaVersion,
   ProductionOrder, ProductionConsumption, ProductionConsumptionItem, WorkOrder, WorkOrderStep, OutsourcingAssignment,
   QualityInspection, QCDefectItem,
@@ -187,7 +191,7 @@ export const CORE_ENTITIES = [
   Task, TaskTimeLog, Notification,
   Project, Milestone, Discussion, DiscussionComment, DiscussionRead,
   Supplier, SupplierMaterial, SupplierContact,
-  Customer, CustomerContact, CustomerComment, CustomerCredit,
+  Customer, CustomerContact, CustomerComment, CustomerCredit, CustomerOpeningBalance, CustomerOpeningRequest,
   ProductionFulfillmentOrder, PfoMaterialRequirement, PfoMilestone, PfoQcRecord, Process, Category,
   User, UserGroup, GroupPermission, RbacAccessLog,
   SystemConfig, ActivityLog, ApiToken,

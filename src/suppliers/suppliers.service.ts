@@ -6,6 +6,8 @@ import { SupplierMaterial } from './supplier-material.entity';
 import { ProductRouting } from '../products/product-routing.entity';
 import { Material } from '../materials/material.entity';
 import { PurchaseOrder } from '../purchasing/entities/purchase-order.entity';
+import { CatalogActor, removeCatalogRecord, setCatalogActive, stripCatalogActiveFlag } from '../common/utils/catalog-delete.util';
+import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.service';
 
 @Injectable()
@@ -15,42 +17,43 @@ export class SuppliersService {
         @InjectRepository(SupplierMaterial) private supplierMaterialRepo: Repository<SupplierMaterial>,
         @InjectRepository(ProductRouting) private routingRepo: Repository<ProductRouting>,
         @InjectRepository(Material) private materialRepo: Repository<Material>,
-        @InjectRepository(PurchaseOrder) private poRepo: Repository<PurchaseOrder>,
+        @Inject(forwardRef(() => PurchaseReturnsService)) private purchaseReturns: Pick<PurchaseReturnsService, 'getSupplierPurchaseBalances'>,
         @Optional() @Inject(forwardRef(() => CostFormulasService)) private costFormulasService?: CostFormulasService,
     ) { }
 
     // --- HÀM CRUD CƠ BẢN (KHÔNG THỂ THIẾU) ---
 
     async create(data: any) { return this.supplierRepo.save(this.supplierRepo.create(data)); }
-    async findAll() {
+    async findAll(options?: { includeInactive?: boolean }) {
         const qb = this.supplierRepo.createQueryBuilder('s')
             .leftJoin('s.transactions', 't', 't.type = :type', { type: 'EXPENSE' })
-            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid'])
+            .select(['s.id', 's.code', 's.name', 's.type', 's.phone', 's.email', 's.address', 's.note', 's.created_at', 's.uuid', 's.is_active'])
             .addSelect('SUM(CASE WHEN t.reference_code LIKE :poPrefix OR t.reference_code LIKE :bulkPrefix THEN t.amount ELSE 0 END)', 'paid_po')
             .addSelect('SUM(CASE WHEN t.reference_code IS NULL OR (t.reference_code NOT LIKE :poPrefix AND t.reference_code NOT LIKE :bulkPrefix) THEN t.amount ELSE 0 END)', 'paid_other')
             .groupBy('s.id')
             .orderBy('s.created_at', 'DESC') // Note: Order by in group by might require s.created_at in select
             .setParameter('poPrefix', 'PO-%')
             .setParameter('bulkPrefix', 'BULK-PO-%');
+        // DEL-SOFT: mặc định ẩn nhà cung cấp đã ngừng sử dụng
+        if (!options?.includeInactive) {
+            qb.where('s.is_active = :active', { active: true });
+        }
 
         const { entities, raw } = await qb.getRawAndEntities();
 
-        // Calculate Debt separately to avoid cartesian product
-        const debtData = await this.poRepo.createQueryBuilder('po')
-            .select('po.supplier_id', 'supplier_id')
-            .addSelect('SUM(po.total_amount - COALESCE(po.paid_amount, 0))', 'debt')
-            .where('po.status != :cancelled', { cancelled: 'CANCELLED' })
-            .groupBy('po.supplier_id')
-            .getRawMany();
-
+        const balances = await this.purchaseReturns.getSupplierPurchaseBalances();
+        const debtBySupplier = new Map<number, number>();
+        for (const order of balances) {
+            if (order.supplier_id == null) continue;
+            const id = Number(order.supplier_id);
+            debtBySupplier.set(id, (debtBySupplier.get(id) ?? 0) + Math.round(order.remaining * 100));
+        }
         const paymentsBySupplier = new Map(raw.map(row => [row.s_id, row]));
-        const debtBySupplier = new Map(debtData.map(row => [row.supplier_id, row]));
         return entities.map(e => {
             const r = paymentsBySupplier.get(e.id);
-            const d = debtBySupplier.get(e.id);
             return {
                 ...e,
-                debt: d ? Number(d.debt) : 0,
+                debt: (debtBySupplier.get(e.id) ?? 0) / 100,
                 paid_po: r ? Math.abs(Number(r.paid_po)) : 0,
                 paid_other: r ? Math.abs(Number(r.paid_other)) : 0
             };
@@ -64,8 +67,68 @@ export class SuppliersService {
         if (!supplier) throw new NotFoundException('Not found');
         return supplier;
     }
-    async update(id: number, data: any) { await this.supplierRepo.update(id, data); return this.findOne(id); }
-    async remove(id: number) { await this.supplierRepo.delete(id); return { deleted: true }; }
+    async update(id: number, data: any) {
+        // DEL-SOFT: is_active chỉ đổi qua deactivate/reactivate (có ghi nhật ký)
+        const clean = stripCatalogActiveFlag(data);
+        if (Object.keys(clean).length > 0) await this.supplierRepo.update(id, clean);
+        return this.findOne(id);
+    }
+    async remove(id: number, actor?: CatalogActor | null, reason?: string | null) {
+        return removeCatalogRecord<Supplier>({
+            repo: this.supplierRepo,
+            id: Number(id),
+            module: 'PURCHASE',
+            notFoundMessage: 'Nhà cung cấp không tồn tại',
+            subject: (s) => `Nhà cung cấp ${s.code || `#${s.id}`}`,
+            references: (s) => [
+                { entity: 'PurchaseOrder', where: { supplier_id: s.id }, label: 'đơn mua hàng' },
+                { entity: 'PurchaseReturn', where: { supplier_id: s.id }, label: 'phiếu trả hàng NCC' },
+                { entity: 'Transaction', where: { supplier_id: s.id }, label: 'phiếu thu/chi' },
+                { entity: 'SupplierTransaction', where: { supplier_id: s.id }, label: 'giao dịch công nợ NCC' },
+                { entity: 'GoodsIssue', where: { supplier_id: s.id }, label: 'phiếu xuất gia công' },
+                { entity: 'SupplierStock', where: { supplier_id: s.id }, label: 'tồn gửi NCC' },
+                { entity: 'OutsourcingAssignment', where: { supplier_id: s.id }, label: 'giao việc gia công' },
+                { entity: 'GoodsIssueItem', where: { supplier_id: s.id }, label: 'phiếu xuất gia công' },
+                { entity: 'ProductionOrderIssueAllocation', where: { supplier_id: s.id }, label: 'cấp phát sản xuất' },
+                { entity: 'QualityInspection', where: { supplier_id: s.id }, label: 'phiếu kiểm tra chất lượng' },
+                { entity: 'PrintSample', where: { supplier_id: s.id }, label: 'mẫu in' },
+                { entity: 'ProductionFulfillmentOrder', where: { vendor_id: s.id }, label: 'lệnh PFO' },
+                { entity: 'PfoMilestone', where: { vendor_id: s.id }, label: 'lệnh PFO' },
+                { entity: 'PfoMaterialRequirement', where: { supplier_id: s.id }, label: 'lệnh PFO' },
+                { entity: 'WorkOrderStep', where: { supplier_id: s.id }, label: 'công đoạn lệnh sản xuất' },
+                { entity: 'ProductRouting', where: { supplier_id: s.id }, label: 'quy trình gia công sản phẩm' },
+            ],
+            snapshot: (s) => ({ code: s.code }),
+            actor,
+            reason,
+        });
+    }
+
+    async setActive(id: number, active: boolean, actor?: CatalogActor | null, reason?: string | null) {
+        return setCatalogActive<Supplier>({
+            repo: this.supplierRepo,
+            id: Number(id),
+            active,
+            module: 'PURCHASE',
+            notFoundMessage: 'Nhà cung cấp không tồn tại',
+            subject: (s) => `nhà cung cấp ${s.code || `#${s.id}`}`,
+            actor,
+            reason,
+        });
+    }
+
+    /**
+     * Khóa các dòng NCC theo id tăng dần. Thứ tự khóa chung khi giao dịch chạm cả NCC và PO:
+     * NCC trước, sau đó PO theo id tăng dần — gọi hàm này trước khi khóa PO.
+     */
+    async lockSuppliers(supplierIds: Array<number | null | undefined>, manager: EntityManager) {
+        const ids = [...new Set(supplierIds.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+            .sort((a, b) => a - b);
+        const repo = manager.getRepository(Supplier);
+        for (const id of ids) {
+            await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        }
+    }
 
     async adjustDebt(supplierId: number, delta: number, manager?: EntityManager) {
         if (!supplierId || !Number.isFinite(Number(delta))) return null;

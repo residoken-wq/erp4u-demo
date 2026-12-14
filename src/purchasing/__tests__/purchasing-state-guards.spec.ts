@@ -81,6 +81,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       {} as any,
       mockPlanningService,
       {} as any,
+      { getValue: jest.fn().mockResolvedValue('false') } as any,
     );
   });
 
@@ -120,6 +121,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         items: [{ id: 20, material_id: 7, product_id: null, quantity: 10 }],
       };
       mockPoRepo.findOne
+        .mockResolvedValueOnce(po)
         .mockResolvedValueOnce(po)
         .mockResolvedValueOnce({ ...po, status: POStatus.DELIVERED });
 
@@ -188,7 +190,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
         : [{ id: 92, status: GoodsIssueStatus.CONFIRMED }]);
       mockTxRepo.find.mockResolvedValue([{ id: 50, reference_code: 'PO-15' }]);
 
-      const saved = await service.updatePO(15, { status: POStatus.CANCELLED });
+      const saved = await service.transitionPO(15, POStatus.CANCELLED);
 
       expect(saved.status).toBe(POStatus.CANCELLED);
       expect(mockGrRepo.update).toHaveBeenCalledWith(
