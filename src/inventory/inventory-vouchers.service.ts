@@ -23,6 +23,7 @@ import { Product } from '../products/product.entity';
 import { Material } from '../materials/material.entity';
 import { Category } from '../categories/category.entity';
 import { InventoryService } from './inventory.service';
+import { InventoryAdjustmentRequestsService } from './inventory-adjustment-requests.service';
 import { WarehousesService } from './warehouses.service';
 import { assertNotComboProduct, lockMastersInOrder } from './inventory-lock.helper';
 import { FinanceService } from '../finance/finance.service';
@@ -591,6 +592,7 @@ export class InventoryVouchersService {
     private readonly warehousesService: WarehousesService,
     @Optional() @Inject(forwardRef(() => FinanceService))
     private readonly financeService?: FinanceService,
+    @Optional() private readonly adjustmentRequests?: InventoryAdjustmentRequestsService,
   ) {}
 
   private normalizeDate(input?: string): string {
@@ -1864,8 +1866,12 @@ export class InventoryVouchersService {
     message: string;
     voucher: InventoryVoucher;
     reconciliation: OpeningReconciliationResult | StocktakeReconciliationResult;
+    pending_approval?: boolean;
+    adjustment_request_codes?: string[];
   }> {
     const actorName = actor.name || 'System';
+    // Mã phiếu điều chỉnh chờ duyệt sinh ra khi chốt kiểm kê lúc bật cài đặt duyệt
+    let pendingAdjustmentCodes: string[] = [];
 
     const postedVoucher = await this.voucherRepo.manager.transaction(async (manager) => {
       const vRepo = manager.getRepository(InventoryVoucher);
@@ -2007,6 +2013,7 @@ export class InventoryVouchersService {
           variance: number;
           bookQty: number;
           countedQty: number;
+          liveQty: number;
         }> = [];
 
         for (const item of items) {
@@ -2074,7 +2081,7 @@ export class InventoryVouchersService {
             changedLines.push(`${masterCode} (Sổ chụp: ${bookQty}, Hiện tại: ${liveQty})`);
           } else {
             const variance = round2(countedQty - bookQty);
-            adjustments.push({ item, lineWh, variance, bookQty, countedQty });
+            adjustments.push({ item, lineWh, variance, bookQty, countedQty, liveQty });
           }
         }
 
@@ -2084,9 +2091,16 @@ export class InventoryVouchersService {
           );
         }
 
+        // Cài đặt INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL bật: dòng lệch tạo phiếu điều chỉnh chờ duyệt,
+        // tồn chỉ đổi khi phiếu được duyệt. Tắt: ghi tồn ngay như cũ.
+        const requireApproval = this.adjustmentRequests
+          ? await this.adjustmentRequests.isApprovalRequired()
+          : false;
+        const createdPendingCodes: string[] = [];
+
         const valueLines: StocktakeVarianceValueLine[] = [];
         for (const adj of adjustments) {
-          const { item, lineWh, variance, bookQty, countedQty } = adj;
+          const { item, lineWh, variance, bookQty, countedQty, liveQty } = adj;
           item.quantity = variance;
           // Giá trị chênh lệch theo giá vốn hiện hành của mặt hàng tại lúc chốt
           const currentCost = resolveCurrentUnitCost(
@@ -2120,24 +2134,49 @@ export class InventoryVouchersService {
             const baseNote = `Kiểm kê kho (${voucher.effective_date}) — Sổ: ${bookQty}, Đếm: ${countedQty}, Lệch: ${variance > 0 ? '+' : ''}${variance}${countedInfo}`;
             const noteText = item.note ? `${baseNote} — ${item.note}` : baseNote;
 
-            await this.inventoryService.adjustStock(
-              adjustType,
-              item.item_type,
-              item.item_id,
-              adjustQty,
-              voucher.code,
-              noteText,
-              lineWh,
-              actorName,
-              manager,
-            );
+            // Điểm hạch toán chênh lệch kiểm kê: nhánh ghi tồn trực tiếp hạch toán tại đây.
+            // Nhánh chờ duyệt chưa đổi tồn; hạch toán phải chạy khi duyệt phiếu điều chỉnh
+            // (InventoryAdjustmentRequestsService.approve, ref = mã phiếu kiểm kê).
+            if (requireApproval && this.adjustmentRequests) {
+              const pending = await this.adjustmentRequests.createPendingInTransaction(
+                manager,
+                {
+                  type: adjustType,
+                  itemType: item.item_type as 'PRODUCT' | 'MATERIAL',
+                  itemId: Number(item.item_id),
+                  quantity: adjustQty,
+                  warehouse: lineWh,
+                  reason: `Chênh lệch kiểm kê phiếu ${voucher.code}`,
+                  ref: voucher.code,
+                  note: noteText,
+                  stockAtRequest: liveQty,
+                },
+                { id: actor.id ?? null, name: actorName },
+              );
+              createdPendingCodes.push(pending.code);
+            } else {
+              await this.inventoryService.adjustStock(
+                adjustType,
+                item.item_type,
+                item.item_id,
+                adjustQty,
+                voucher.code,
+                noteText,
+                lineWh,
+                actorName,
+                manager,
+              );
+            }
           }
         }
+        pendingAdjustmentCodes = createdPendingCodes;
 
         await itemRepo.save(items);
 
-        // Phiếu giá trị chênh lệch kiểm kê (bút toán không dùng tiền): thiếu -> chi, thừa -> thu
-        if (this.financeService) {
+        // Phiếu giá trị chênh lệch kiểm kê (bút toán không dùng tiền): thiếu -> chi, thừa -> thu.
+        // Chỉ hạch toán khi tồn được ghi ngay. Chế độ chờ duyệt (INVENTORY_ADJUSTMENT_REQUIRE_APPROVAL)
+        // chưa đổi tồn lúc chốt nên chưa hạch toán; hạch toán khi duyệt phiếu điều chỉnh là việc riêng.
+        if (this.financeService && !requireApproval) {
           const summary = summarizeStocktakeVarianceValue(valueLines);
           const common = {
             date: voucher.effective_date,
@@ -2276,6 +2315,15 @@ export class InventoryVouchersService {
       postedVoucher.voucher_type === InventoryVoucherType.COUNT
         ? 'kiểm kê kho'
         : 'tồn đầu kỳ';
+    if (pendingAdjustmentCodes.length > 0) {
+      return {
+        message: `Đã chốt phiếu ${label} ${postedVoucher.code}: ${pendingAdjustmentCodes.length} dòng lệch đã tạo phiếu điều chỉnh chờ duyệt, tồn kho thay đổi khi phiếu được duyệt`,
+        voucher: postedVoucher,
+        reconciliation: preview.reconciliation,
+        pending_approval: true,
+        adjustment_request_codes: pendingAdjustmentCodes,
+      };
+    }
     return {
       message: `Đã chốt phiếu ${label} ${postedVoucher.code} thành công`,
       voucher: postedVoucher,

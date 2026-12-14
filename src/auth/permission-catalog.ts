@@ -28,6 +28,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'PROJECTS', name: 'Dự án', group: 'Nghiệp vụ' },
   { code: 'MARKETING', name: 'Marketing & Kênh bán (Social/TikTok)', group: 'Nghiệp vụ' },
   { code: 'INVENTORY', name: 'Kho & Tồn kho', group: 'Nghiệp vụ' },
+  { code: 'INVENTORY_ADJ_APPROVE', name: 'Duyệt phiếu điều chỉnh tồn (Quản lý kho)', group: 'Nghiệp vụ' },
   { code: 'PURCHASE', name: 'Mua hàng (PO)', group: 'Nghiệp vụ' },
   { code: 'PRODUCTION', name: 'Sản xuất (MRP)', group: 'Nghiệp vụ' },
   { code: 'FINANCE', name: 'Tài chính (Thu/Chi)', group: 'Nghiệp vụ' },

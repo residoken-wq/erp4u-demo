@@ -58,6 +58,18 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
     expect(projects?.can_view).toBe(true);
     expect(projects?.can_create).toBe(true);
 
+    // Quyết định 13/12/2026: Kinh doanh xem/mở/đóng ca thu ngân POS, không xoá
+    const pos = group.permissions.find((p) => p.module_code === 'POS_SHIFT');
+    expect(pos?.can_view).toBe(true);
+    expect(pos?.can_create).toBe(true);
+    expect(pos?.can_update).toBe(true);
+    expect(pos?.can_delete).toBe(false);
+
+    // Trả hàng tại quầy cho đơn mình phụ trách; không có POS_RETURN_OTHER
+    const ret = group.permissions.find((p) => p.module_code === 'POS_RETURN');
+    expect(ret?.can_create).toBe(true);
+    expect(group.permissions.some((p) => p.module_code === 'POS_RETURN_OTHER')).toBe(false);
+
     // No inventory or finance or hr
     expect(group.permissions.some((p) => p.module_code === 'INVENTORY')).toBe(false);
     expect(group.permissions.some((p) => p.module_code === 'FINANCE')).toBe(false);
@@ -117,6 +129,13 @@ describe('Default Group Templates Unit Tests (P12b2 D3)', () => {
     expect(sales?.can_create).toBe(false);
     expect(po?.can_view).toBe(true);
     expect(po?.can_create).toBe(false);
+
+    // Quyết định 12/12/2026: Kế toán xem/sửa công thức giá vốn
+    const cf = group.permissions.find((p) => p.module_code === 'COST_FORMULA');
+    expect(cf?.can_view).toBe(true);
+    expect(cf?.can_create).toBe(false);
+    expect(cf?.can_update).toBe(true);
+    expect(cf?.can_delete).toBe(false);
   });
 
   it('Nhân sự has HR', () => {

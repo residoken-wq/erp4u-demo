@@ -81,6 +81,7 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       {} as any,
       mockPlanningService,
       {} as any,
+      { getValue: jest.fn().mockResolvedValue('false') } as any,
     );
   });
 

@@ -200,7 +200,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
   });
 
   describe('Stocktake lifecycle: snapshot, count, Q5 reject, resnapshot & atomic post', () => {
-    function setupStocktakeHarness(financeService?: any, snapshotAt?: Date) {
+    function setupStocktakeHarness(financeService?: any, snapshotAt?: Date, adjustmentRequests?: any) {
       const t0 = new Date(Date.now() - 60_000);
       const state = {
         vouchers: [] as any[],
@@ -416,6 +416,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         inventoryService,
         warehousesService,
         financeService,
+        adjustmentRequests,
       );
 
       return { service, state, manager, inventoryService };
@@ -450,6 +451,71 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         book_quantity: 5,
         counted_quantity: null,
         snapshot_history_id: 12,
+      });
+    });
+
+    describe('cài đặt duyệt điều chỉnh tồn', () => {
+      async function countAndPost(adjustmentRequests?: any, financeService?: any) {
+        const h = setupStocktakeHarness(financeService, undefined, adjustmentRequests);
+        const created = await h.service.create(
+          { voucher_type: InventoryVoucherType.COUNT, warehouse_code: 'KHO_TP', scope_type: 'CATEGORY', scope_category: 'Ao' },
+          { id: 5, name: 'Thủ kho Test 01' },
+        );
+        await h.service.updateCounts(
+          created.id,
+          {
+            items: [
+              { item_type: 'PRODUCT', item_id: 1, counted_quantity: 12 },
+              { item_type: 'PRODUCT', item_id: 3, counted_quantity: 5 },
+            ],
+          },
+          { id: 6, name: 'Nhân viên Test 01' },
+        );
+        const posted = await h.service.post(created.id, { id: 7, name: 'Trưởng kho Test 01' });
+        return { ...h, created, posted };
+      }
+
+      it('BẬT: chốt kiểm kê tạo phiếu chờ duyệt cho dòng lệch, không ghi tồn trực tiếp', async () => {
+        const adjustmentRequests = {
+          isApprovalRequired: jest.fn(async () => true),
+          createPendingInTransaction: jest.fn(async () => ({ code: 'DCT-TEST-01' })),
+        };
+        const financeService = {
+          assertPeriodOpenForDate: jest.fn(async () => undefined),
+          createStocktakeTransaction: jest.fn(async (data: any) => ({ id: 1, ...data })),
+        };
+        const { posted, created, manager, inventoryService } = await countAndPost(adjustmentRequests, financeService);
+        expect(inventoryService.adjustStock).not.toHaveBeenCalled();
+        // Tồn chưa đổi khi chờ duyệt nên chưa hạch toán chênh lệch kiểm kê
+        expect(financeService.createStocktakeTransaction).not.toHaveBeenCalled();
+        expect(adjustmentRequests.createPendingInTransaction).toHaveBeenCalledTimes(1);
+        expect(adjustmentRequests.createPendingInTransaction).toHaveBeenCalledWith(
+          manager,
+          expect.objectContaining({
+            type: 'IMPORT',
+            itemType: 'PRODUCT',
+            itemId: 1,
+            quantity: 2,
+            warehouse: 'KHO_TP',
+            ref: created.code,
+            stockAtRequest: 10,
+          }),
+          { id: 7, name: 'Trưởng kho Test 01' },
+        );
+        expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+        expect(posted.pending_approval).toBe(true);
+        expect(posted.adjustment_request_codes).toEqual(['DCT-TEST-01']);
+      });
+
+      it('TẮT: chốt kiểm kê ghi tồn ngay như cũ', async () => {
+        const adjustmentRequests = {
+          isApprovalRequired: jest.fn(async () => false),
+          createPendingInTransaction: jest.fn(),
+        };
+        const { posted, inventoryService } = await countAndPost(adjustmentRequests);
+        expect(adjustmentRequests.createPendingInTransaction).not.toHaveBeenCalled();
+        expect(inventoryService.adjustStock).toHaveBeenCalledTimes(1);
+        expect(posted.pending_approval).toBeUndefined();
       });
     });
 

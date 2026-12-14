@@ -1,4 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { InventoryAdjustmentRequest } from './entities/inventory-adjustment-request.entity';
+import { InventoryAdjustmentRequestsService } from './inventory-adjustment-requests.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { StockHistory } from './stock-history.entity';
 import { InventoryStock } from './inventory-stock.entity';
@@ -75,6 +77,7 @@ import { CostFormulasController } from './cost-formula/cost-formulas.controller'
       Category,
       CostFormulaDefinition,
       CostFormulaVersion,
+      InventoryAdjustmentRequest,
     ]),
     ProductsModule, // <--- Register ProductsModule
     AuthModule,
@@ -99,6 +102,7 @@ import { CostFormulasController } from './cost-formula/cost-formulas.controller'
     InventoryVouchersService,
     InventoryPolicyService,
     CostFormulasService,
+    InventoryAdjustmentRequestsService,
   ],
   exports: [
     InventoryService,
