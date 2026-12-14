@@ -8,6 +8,7 @@ import { Watermark, Modal, Spin } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, InboxOutlined, WarningOutlined } from '@ant-design/icons';
 import PortalB2BCustomizer from '../components/b2b/PortalB2BCustomizer';
 import PackageLockedPage from './PackageLockedPage';
+import { createPortalRequestId } from '../utils/portalRequestId';
 
 // ============================================================
 // B2B PORTAL DASHBOARD
@@ -142,6 +143,7 @@ const PortalDashboardPage: React.FC = () => {
 
     // ===== REORDER MODAL STATE =====
     const [reorderModalOrder, setReorderModalOrder] = useState<Order | null>(null);
+    const [reorderRequestId, setReorderRequestId] = useState('');
     const [reorderItems, setReorderItems] = useState<Record<string, number>>({});
     const [reorderNote, setReorderNote] = useState('');
     const [allowLessQuantity, setAllowLessQuantity] = useState(false);
@@ -232,6 +234,7 @@ const PortalDashboardPage: React.FC = () => {
     useEffect(() => { fetchDashboard(); }, [fetchDashboard]);
 
     const openReorderModal = (order: Order) => {
+        setReorderRequestId(createPortalRequestId());
         setReorderModalOrder(order);
         const initialItems: Record<string, number> = {};
         order.items.forEach(item => {
@@ -249,10 +252,7 @@ const PortalDashboardPage: React.FC = () => {
         try {
             const items = Object.entries(reorderItems)
                 .filter(([, qty]) => qty > 0)
-                .map(([sku, qty]) => {
-                    const item = reorderModalOrder.items.find(x => x.sku === sku);
-                    return { sku, quantity: qty, unit_price: item?.unit_price || 0 };
-                });
+                .map(([sku, quantity]) => ({ sku, quantity }));
             
             if (items.length === 0) {
                 setReorderResult({ success: false, message: 'Vui lòng chọn ít nhất 1 sản phẩm' });
@@ -271,7 +271,7 @@ const PortalDashboardPage: React.FC = () => {
                     items,
                     note: reorderNote 
                 },
-                { headers: { Authorization: `Bearer ${token}` } }
+                { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': reorderRequestId } }
             );
             setReorderResult({ success: true, message: res.data.message || 'Đã tạo báo giá mới!' });
             setReorderModalOrder(null);
@@ -291,7 +291,7 @@ const PortalDashboardPage: React.FC = () => {
     const fmt = (n: number) => Number(n).toLocaleString('vi-VN');
 
     // ===== PROMOTION MODAL STATE =====
-    const [promoModal, setPromoModal] = useState<{ promo: PromotionInfo; products: PromotionProduct[] } | null>(null);
+    const [promoModal, setPromoModal] = useState<{ promo: PromotionInfo; products: PromotionProduct[]; requestId: string } | null>(null);
     const [promoLoading, setPromoLoading] = useState(false);
     const [promoCart, setPromoCart] = useState<Record<string, number>>({});
     const [promoOrderLoading, setPromoOrderLoading] = useState(false);
@@ -304,7 +304,7 @@ const PortalDashboardPage: React.FC = () => {
             const res = await axios.get(`${API_URL}/public/portal/promotion/${slug}/${promo.id}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            setPromoModal({ promo: res.data.promotion, products: res.data.products });
+            setPromoModal({ promo: res.data.promotion, products: res.data.products, requestId: createPortalRequestId() });
             setPromoCart({});
             setPromoError('');
         } catch (err: any) {
@@ -362,8 +362,8 @@ const PortalDashboardPage: React.FC = () => {
         try {
             const res = await axios.post(
                 `${API_URL}/public/portal/promotion/${slug}/${promoModal.promo.id}/order`,
-                { items },
-                { headers: { Authorization: `Bearer ${token}` } }
+                { items: items.map(({ sku, quantity }) => ({ sku, quantity })) },
+                { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': promoModal.requestId } }
             );
             setReorderResult({ success: true, message: res.data.message || 'Đã tạo báo giá!' });
             setPromoModal(null);

@@ -111,7 +111,7 @@ describe('Public portal contracts', () => {
     });
 
     it('returns a uniform response for OTP dispatch regardless of account existence', async () => {
-        const emailService = { sendMail: jest.fn() };
+        const emailService = { sendPortalOtp: jest.fn().mockResolvedValue(true) };
         const otpRepo = { create: jest.fn((dto) => dto), save: jest.fn() };
         const customerRepo = {
             findOne: jest.fn(async ({ where }) => where.email === 'registered@example.com' ? { id: 1, name: 'Demo Customer' } : null),
@@ -137,7 +137,7 @@ describe('Public portal contracts', () => {
 
         expect(registeredResult).toEqual({ success: true, message: 'Mã OTP đã được gửi đến email của bạn' });
         expect(unregisteredResult).toEqual(registeredResult);
-        expect(emailService.sendMail).toHaveBeenCalledTimes(1);
+        expect(emailService.sendPortalOtp).toHaveBeenCalledTimes(1);
         expect(otpRepo.save).toHaveBeenCalledTimes(1);
     });
 

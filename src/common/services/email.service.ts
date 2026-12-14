@@ -208,6 +208,16 @@ export class EmailService {
         }
     }
 
+    async sendPortalOtp(to: string, subject: string, html: string): Promise<boolean> {
+        if (this.demoModeService.guard('EMAIL', '[REDACTED]')) return true;
+        try {
+            await this.sendRequiredHtmlMail(to, subject, html, await this.getResolvedSmtpConfig());
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
     async sendMail(to: string, subject: string, html: string, attachments?: any[], cc?: string, fromOverride?: string): Promise<boolean> {
         if (this.demoModeService.guard('EMAIL', '[REDACTED]')) {
             if (process.env.NODE_ENV === 'production') {

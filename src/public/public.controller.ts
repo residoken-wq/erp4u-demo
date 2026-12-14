@@ -1,6 +1,6 @@
 import { Public } from '../auth/public.decorator';
 import { AuthOnly } from '../auth/permissions.decorator';
-import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, Query, HttpException, HttpStatus, Req, Res, Inject, Optional, Logger, UseGuards, Headers } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Response } from 'express';
@@ -19,6 +19,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
 import { toSafePortalPaymentDto } from '../finance/order-payment';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
+import { PortalQuoteActionDto, portalWritePipe } from './portal-write.dto';
+import { runPortalWrite } from './portal-write-request';
 
 function publicJob(job: JobPost) {
     const { id, slug, title, department, location, description, salary_range, job_type, expires_at } = job;
@@ -358,7 +360,10 @@ export class PublicController {
     @UseGuards(RateLimitGuard)
     @RateLimit({ prefix: 'quote:action:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('portal/quote/:uuid/action')
-    async portalQuoteAction(@Param('uuid') uuid: string, @Body() body: any, @Req() req: any) {
+    async portalQuoteAction(
+        @Param('uuid') uuid: string, @Body(portalWritePipe) body: PortalQuoteActionDto, @Req() req: any,
+        @Headers('idempotency-key') requestKey?: string,
+    ) {
         if (body?.action !== 'ACCEPT' && body?.action !== 'REJECT') {
             throw new HttpException('Invalid quote action', HttpStatus.BAD_REQUEST);
         }
@@ -366,19 +371,16 @@ export class PublicController {
         const userAgent = req.headers['user-agent'];
         const metadata = { ip, userAgent };
 
-        // Check if design order
-        if (this.designsService) {
-            const designOrder = await this.designsService.getDesignOrderByUuid(uuid);
-            if (designOrder) {
-                 if (body.action === 'ACCEPT') {
-                     return this.designsService.updateDesignOrderStatus(designOrder.id, 'DEMO_APPROVED');
-                 } else if (body.action === 'REJECT') {
-                     return this.designsService.updateDesignOrderStatus(designOrder.id, 'DEMO_REJECTED');
-                 }
+        return runPortalWrite(this.configRepo?.manager, ['quote-action', uuid.toLowerCase()], body, requestKey, async manager => {
+            if (this.designsService) {
+                const designOrder = await this.designsService.getDesignOrderByUuid(uuid);
+                if (designOrder) {
+                    const status = body.action === 'ACCEPT' ? 'DEMO_APPROVED' : 'DEMO_REJECTED';
+                    return this.designsService.updateDesignOrderStatus(designOrder.id, status, manager);
+                }
             }
-        }
-
-        return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata));
+            return this.toPublicQuote(await this.salesService.customerAction(uuid, body.action, metadata, manager));
+        });
     }
 
     @Public()

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Inject, forwardRef, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindManyOptions, Repository, In } from 'typeorm';
+import { EntityManager, FindManyOptions, Repository, In } from 'typeorm';
 import { Project, ProjectStatus, ProjectType } from './entities/project.entity';
 import { Milestone } from './entities/milestone.entity';
 import { SalesOrder } from '../sales/sales-order.entity';
@@ -65,8 +65,9 @@ export class ProjectsService {
         ).getMany();
     }
 
-    async findOne(id: number, user?: any) {
-        const project = await this.repo.findOne({
+    async findOne(id: number, user?: any, manager?: EntityManager) {
+        const projects = manager?.getRepository(Project) ?? this.repo;
+        const project = await projects.findOne({
             where: { id },
             relations: ['manager', 'milestones', 'milestones.owner', 'milestones.tasks', 'milestones.tasks.assignee',
                 'members', 'tasks', 'tasks.assignee',
@@ -136,12 +137,18 @@ export class ProjectsService {
     // ============================
     // SO PROJECT: Auto-create
     // ============================
-    async createSOProject(salesOrderId: number) {
+    async createSOProject(salesOrderId: number, manager?: EntityManager) {
+        const projects = manager?.getRepository(Project) ?? this.repo;
+        const orders = manager?.getRepository(SalesOrder) ?? this.soRepo;
+        const configs = manager?.getRepository(SystemConfig) ?? this.configRepo;
+        const milestones = manager?.getRepository(Milestone) ?? this.milestoneRepo;
+        const tasks = manager?.getRepository(Task) ?? this.taskRepo;
+
         // Check if project already exists for this SO
-        const existing = await this.repo.findOne({ where: { sales_order_id: salesOrderId } });
+        const existing = await projects.findOne({ where: { sales_order_id: salesOrderId } });
         if (existing) return existing;
 
-        const so = await this.soRepo.findOne({
+        const so = await orders.findOne({
             where: { id: salesOrderId },
             relations: ['customer', 'items']
         });
@@ -153,7 +160,7 @@ export class ProjectsService {
             subtotal += Number(item.quantity || 0) * Number(item.unit_price || 0);
         });
 
-        const project = this.repo.create({
+        const project = projects.create({
             title: `[${so.order_code}] ${so.customer?.name || 'Đơn hàng'}`,
             description: `Dự án đơn hàng ${so.order_code} - Khách hàng: ${so.customer?.name || ''}`,
             project_type: ProjectType.SO_PROJECT,
@@ -164,10 +171,10 @@ export class ProjectsService {
             start_date: new Date(),
         });
 
-        const savedProject = await this.repo.save(project);
+        const savedProject = await projects.save(project);
 
         // Fetch template from SystemConfig
-        const config = await this.configRepo.findOne({ where: { key: 'SO_PROJECT_TEMPLATE' } });
+        const config = await configs.findOne({ where: { key: 'SO_PROJECT_TEMPLATE' } });
         let templateMilestones = DEFAULT_SO_PROJECT_TEMPLATE;
         if (config && config.value) {
             try {
@@ -179,7 +186,7 @@ export class ProjectsService {
 
         // Create milestones + default tasks from template
         for (const tmpl of templateMilestones) {
-            const ms = this.milestoneRepo.create({
+            const ms = milestones.create({
                 project_id: savedProject.id,
                 title: tmpl.title,
                 department: tmpl.department,
@@ -187,11 +194,11 @@ export class ProjectsService {
                 status: 'PLANNING',
                 is_active: true,
             });
-            const savedMs = await this.milestoneRepo.save(ms);
+            const savedMs = await milestones.save(ms);
 
             // Create default tasks for this milestone
             for (const taskTitle of tmpl.tasks) {
-                await this.taskRepo.save(this.taskRepo.create({
+                await tasks.save(tasks.create({
                     title: taskTitle,
                     project_id: savedProject.id,
                     milestone_id: savedMs.id,
@@ -204,15 +211,16 @@ export class ProjectsService {
             }
         }
 
-        return this.findOne(savedProject.id);
+        return this.findOne(savedProject.id, undefined, manager);
     }
 
     // Cancel project when SO is cancelled
-    async cancelSOProject(salesOrderId: number) {
-        const project = await this.repo.findOne({ where: { sales_order_id: salesOrderId } });
+    async cancelSOProject(salesOrderId: number, manager?: EntityManager) {
+        const projects = manager?.getRepository(Project) ?? this.repo;
+        const project = await projects.findOne({ where: { sales_order_id: salesOrderId } });
         if (project) {
             project.status = ProjectStatus.CANCELLED;
-            await this.repo.save(project);
+            await projects.save(project);
         }
     }
 

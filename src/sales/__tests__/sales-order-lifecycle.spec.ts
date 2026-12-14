@@ -3,7 +3,9 @@ import { SalesService } from '../sales.service';
 import { SalesOrder, SalesOrderStatus, PaymentStatus } from '../sales-order.entity';
 import { BookingStatus, SalesOrderItem } from '../sales-order-item.entity';
 import { Product } from '../../products/product.entity';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { SalesChecklist } from '../sales-checklist.entity';
+import { SalesChecklistItem } from '../sales-checklist-item.entity';
 
 describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
   let service: SalesService;
@@ -260,14 +262,33 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
   });
 
   describe('convertQuoteToSo', () => {
+    let manager: any;
+
+    beforeEach(() => {
+      mockItemRepo.find = jest.fn().mockResolvedValue([]);
+      mockOrderRepo.update.mockResolvedValue({ affected: 1 });
+      const repos = new Map<Function, any>([
+        [SalesOrder, mockOrderRepo], [SalesOrderItem, mockItemRepo],
+        [SalesChecklist, (service as any).checklistRepo], [SalesChecklistItem, (service as any).checklistItemRepo],
+      ]);
+      manager = { getRepository: (entity: any) => repos.get(entity) };
+      mockOrderRepo.manager.transaction = jest.fn(callback => callback(manager));
+    });
+
     it('only allows converting from QUOTATION status', async () => {
       mockOrderRepo.findOne.mockResolvedValueOnce({
         id: 20,
         status: SalesOrderStatus.SO_PENDING,
-        items: [],
       });
+      mockOrderRepo.update.mockResolvedValueOnce({ affected: 0 });
 
-      await expect(service.convertQuoteToSo(20, true)).rejects.toThrow(BadRequestException);
+      await expect(service.convertQuoteToSo(20, true)).rejects.toThrow(ConflictException);
+      expect(mockOrderRepo.findOne).toHaveBeenCalledWith({ where: { id: 20 }, lock: { mode: 'pessimistic_write' } });
+      expect(mockOrderRepo.update).toHaveBeenCalledWith(
+        { id: 20, status: SalesOrderStatus.QUOTATION }, { status: SalesOrderStatus.SO_PENDING, updated_at: expect.any(Date) },
+      );
+      expect(mockCustomersService.convertToCustomer).not.toHaveBeenCalled();
+      expect((service as any).projectsService.createSOProject).not.toHaveBeenCalled();
     });
 
     it('converts customer from LEAD to CUSTOMER when quote is accepted', async () => {
@@ -281,29 +302,20 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
 
       const res = await service.convertQuoteToSo(21, true);
       expect(res.status).toBe(SalesOrderStatus.SO_PENDING);
-      expect(mockCustomersService.convertToCustomer).toHaveBeenCalledWith(99);
+      expect(mockCustomersService.convertToCustomer).toHaveBeenCalledWith(99, manager);
+      expect((service as any).projectsService.createSOProject).toHaveBeenCalledWith(21, manager);
     });
 
-    it('reverts booking stock when quote is rejected (accepted=false)', async () => {
-      const mockProduct = { id: 102, sku: 'TEST-SKU-02', booking_stock: 3 };
-      const mockQuote = {
-        id: 22,
-        status: SalesOrderStatus.QUOTATION,
-        items: [
-          {
-            id: 2,
-            sku: 'TEST-SKU-02',
-            product: mockProduct,
-            booked_quantity: 3,
-            booking_status: BookingStatus.TEMPORARY,
-          },
-        ],
-      };
-      mockOrderRepo.findOne.mockResolvedValueOnce(mockQuote);
+    it('propagates a task creation failure so the quote transaction can roll back', async () => {
+      const quote = { id: 22, uuid: 'demo-quote', status: SalesOrderStatus.QUOTATION };
+      mockOrderRepo.findOne.mockResolvedValueOnce({ ...quote });
+      const projects = (service as any).projectsService;
+      projects.createSOProject.mockRejectedValueOnce(new Error('Failed to save task'));
 
-      const res = await service.convertQuoteToSo(22, false);
-      expect(res.status).toBe(SalesOrderStatus.CANCELLED);
-      expect(mockProductsService.update).toHaveBeenCalledWith(102, { booking_stock: 0 });
+      await expect(service.customerAction(quote.uuid, 'ACCEPT', {})).rejects.toThrow('Failed to save task');
+      expect(mockOrderRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(projects.createSOProject).toHaveBeenCalledWith(quote.id, manager);
+      expect(mockSystemService.logAction).not.toHaveBeenCalled();
     });
   });
 
@@ -395,6 +407,11 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
           return orderState;
         }),
         save: jest.fn(async (o: any) => Object.assign(orderState, o)),
+        update: jest.fn(async ({ status }, changes) => {
+          if (status !== orderState.status) return { affected: 0 };
+          Object.assign(orderState, changes);
+          return { affected: 1 };
+        }),
       };
       const txItemRepo = {
         find: jest.fn(async () => orderState.items.filter(i => i.booking_status === BookingStatus.TEMPORARY)),
@@ -484,8 +501,7 @@ describe('Sales Order Lifecycle & Booking Stock Tests (TASK SALES-R1)', () => {
     it('rejecting a quote locks the order and releases freshly confirmed bookings', async () => {
       const { svc, events, products, orderState, txItemRepo } = createTxSalesService();
       const currentItems = orderState.items;
-      const quote = { ...orderState, status: SalesOrderStatus.QUOTATION, items: [] };
-      jest.spyOn((svc as any).orderRepo, 'findOne').mockResolvedValueOnce(quote);
+      orderState.status = SalesOrderStatus.QUOTATION;
       products.get(20).approved_booking_stock = 5;
       txItemRepo.find.mockImplementationOnce(async () => {
         events.push('readItems');
