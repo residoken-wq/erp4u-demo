@@ -156,7 +156,7 @@ const QCPage: React.FC = () => {
 
     const handleRemoveDefect = async (defectId: number) => {
         try {
-            await api.delete(`/qc/defects/${defectId}`);
+            await api.delete(`/qc/${currentQC.id}/defects/${defectId}`);
             message.success('Đã xóa');
             viewDetail(currentQC.id);
         } catch (e) { message.error('Lỗi xóa'); }
