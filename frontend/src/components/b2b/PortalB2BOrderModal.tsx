@@ -3,7 +3,7 @@ import { API_URL } from '../../config';
 import { WizardCategoryL1, WizardCategoryL2, WizardCustomizationStep, WizardOption } from './types';
 
 interface Props {
-    isOpen: boolean;
+    requestId: string | null;
     onClose: () => void;
     category: WizardCategoryL1;
     subcategory: WizardCategoryL2;
@@ -15,7 +15,7 @@ interface Props {
     onSuccess?: () => void;
 }
 
-export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, token, category, subcategory, steps, selections, zaloUrl }: Props) {
+export default function PortalB2BOrderModal({ requestId, onClose, onSuccess, slug, token, category, subcategory, steps, selections, zaloUrl }: Props) {
     const [quantity, setQuantity] = useState<number>(50);
     const [formData, setFormData] = useState({
         customer_name: '',
@@ -76,6 +76,7 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!requestId) return;
 
         setIsSubmitting(true);
         setServerQuote(null);
@@ -84,7 +85,8 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
                 method: 'POST',
                 headers: { 
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Authorization': `Bearer ${token}`,
+                    'Idempotency-Key': requestId
                 },
                 body: JSON.stringify({
                     category_id: category.id,
@@ -118,8 +120,7 @@ export default function PortalB2BOrderModal({ isOpen, onClose, onSuccess, slug, 
             setIsSubmitting(false);
         }
     };
-
-    if (!isOpen) return null;
+    if (!requestId) return null;
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">

@@ -7,7 +7,7 @@ import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-ba
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull, FindManyOptions, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull, FindManyOptions, FindOptionsWhere, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -224,11 +224,17 @@ export class SalesService {
         return `${codePrefix}${String(sequence).padStart(4, '0')}`;
     }
 
-    async createOrder(data: any, actor?: ScopeActor | null) {
+    async createOrder(data: any, actor?: ScopeActor | null, manager?: EntityManager) {
         if (actor !== undefined && this.ownerScope) {
             await this.assertCustomerScope(actor, data.customer_id);
             data = { ...data, assigned_to_id: await this.ownerScope.initialOwner(actor, data.assigned_to_id) };
         }
+        if (manager) {
+            const saved = await this.createOrderCore(data, manager);
+            await this.runPostCreateOrderEffects(saved, data, manager);
+            return saved;
+        }
+
         // Sinh mã + lưu đơn trong cùng transaction để khoá theo tiền tố mã có hiệu lực
         const saved = this.dataSource
             ? await this.dataSource.transaction((manager) => this.createOrderCore(data, manager))
@@ -247,7 +253,7 @@ export class SalesService {
         if (!visible) throw new NotFoundException();
     }
 
-    async createOrderFromPromotion(promotionId: number, orderData: any) {
+    async createOrderFromPromotion(promotionId: number, orderData: any, manager?: EntityManager) {
         const runInTx = async (manager?: EntityManager) => {
             const promoRepo = manager ? manager.getRepository(Promotion) : this.promotionRepo;
             const result = await promoRepo
@@ -264,6 +270,12 @@ export class SalesService {
 
             return this.createOrderCore(orderData, manager);
         };
+
+        if (manager) {
+            const saved = await runInTx(manager);
+            await this.runPostCreateOrderEffects(saved, orderData, manager);
+            return saved;
+        }
 
         const saved = this.dataSource
             ? await this.dataSource.transaction((manager) => runInTx(manager))
@@ -382,11 +394,12 @@ export class SalesService {
         return orderRepo.save(order);
     }
 
-    private async runPostCreateOrderEffects(saved: SalesOrder, data: any) {
+    private async runPostCreateOrderEffects(saved: SalesOrder, data: any, manager?: EntityManager) {
         // AUTO-INIT CHECKLIST
-        await this.applyChecklistStage(saved.id, saved.status);
+        await this.applyChecklistStage(saved.id, saved.status, manager);
 
-        await this.systemService.logAction('SALES', 'CREATE_ORDER', `Created Order/Quote ${saved.order_code}`, data.user_id, data.username, saved.order_code);
+        await this.systemService.logAction('SALES', 'CREATE_ORDER', `Created Order/Quote ${saved.order_code}`,
+            data.user_id, data.username, saved.order_code, undefined, undefined, undefined, manager);
 
         // --- NOTIFICATION: Assignee ---
         if (saved.assigned_to) {
@@ -2235,46 +2248,45 @@ export class SalesService {
     }
     
     async convertQuoteToSo(id: number, accepted: boolean) {
-        const order = await this.orderRepo.findOne({
-            where: { id },
-            relations: ['items', 'items.product']
-        });
-        if (!order) throw new NotFoundException('Order not found');
-        if (order.status !== SalesOrderStatus.QUOTATION) {
-            throw new BadRequestException('Chỉ có thể chuyển đổi khi ở trạng thái Báo giá (QUOTATION)');
+        const transactionHost = this.dataSource ?? this.orderRepo.manager;
+        return transactionHost.transaction(manager => this.transitionQuote({ id }, accepted, manager));
+    }
+
+    private async transitionQuote(
+        where: FindOptionsWhere<SalesOrder>, accepted: boolean, manager: EntityManager, customerMetadata?: unknown,
+    ) {
+        const orders = manager.getRepository(SalesOrder);
+        const order = await orders.findOne({ where, lock: { mode: 'pessimistic_write' } });
+        if (!order) throw new NotFoundException(where.uuid ? 'Quote not found' : 'Order not found');
+
+        const status = accepted ? SalesOrderStatus.SO_PENDING : SalesOrderStatus.CANCELLED;
+        const changes: Partial<SalesOrder> = { status, updated_at: new Date() };
+        const updated = await orders.update({ id: order.id, status: SalesOrderStatus.QUOTATION }, changes);
+        if (updated.affected !== 1) {
+            throw new ConflictException('Báo giá đã được xử lý hoặc đã thay đổi trạng thái.');
         }
 
-        order.status = accepted ? SalesOrderStatus.SO_PENDING : SalesOrderStatus.CANCELLED;
-        // A rejected quote only changes the header before its current bookings are released.
-        const saved = accepted
-            ? await this.orderRepo.save(order)
-            : Object.assign(order, await this.orderRepo.save({ id: order.id, status: order.status }));
+        Object.assign(order, changes);
+        order.items = await manager.getRepository(SalesOrderItem).find({
+            where: { order_id: order.id }, relations: ['product'],
+        });
         if (accepted) {
-            await this.applyChecklistStage(saved.id, saved.status);
-            // Convert customer from LEAD to CUSTOMER if applicable
-            if (saved.customer_id) {
-                try {
-                    await this.customersService.convertToCustomer(saved.customer_id);
-                } catch (e: any) {
-                    this.logger.warn(`Could not convert customer ${saved.customer_id} to CUSTOMER: ${e.message}`);
-                }
+            await this.applyChecklistStage(order.id, status, manager);
+            if (order.customer_id) {
+                await this.customersService.convertToCustomer(order.customer_id, manager);
             }
-            // Auto-create SO Project template
-            try {
-                await this.projectsService.createSOProject(saved.id);
-            } catch (error) {
-                this.logger.error(`Failed to auto-create SO_PROJECT for SO ${saved.id}`, error);
+            await this.projectsService.createSOProject(order.id, manager);
+            if (where.uuid) {
+                await this.systemService.logAction(
+                    'SALES', 'CUSTOMER_ACCEPT', `Khách hàng xác nhận đơn ${order.order_code}`,
+                    null, 'Customer', order.order_code, null, customerMetadata, undefined, manager,
+                );
             }
         } else {
-            // Cancel project if SO is rejected/cancelled
-            await this.releaseOrderBookings(order);
-            try {
-                await this.projectsService.cancelSOProject(saved.id);
-            } catch (error) {
-                this.logger.error(`Failed to cancel SO_PROJECT for SO ${saved.id}`, error);
-            }
+            await this.releaseOrderBookings(order, manager);
+            await this.projectsService.cancelSOProject(order.id, manager);
         }
-        return saved;
+        return order;
     }
     async approveAllSamples(id: number) {
         const order = await this.orderRepo.findOne({ where: { id }, relations: ['items'] });
@@ -2496,23 +2508,15 @@ export class SalesService {
             deposit_date: info.deposit_date,
         };
     }
-    async customerAction(uuid: string, action: 'ACCEPT' | 'REJECT', metadata?: any) {
-        const q = await this.getQuoteByUuid(uuid);
-        if (q) {
-            if (action === 'ACCEPT') {
-                // Log with metadata
-                await this.systemService.logAction(
-                    'SALES',
-                    'CUSTOMER_ACCEPT',
-                    `Khách hàng xác nhận đơn ${q.order_code}`,
-                    null,
-                    'Customer',
-                    q.order_code,
-                    null,
-                    metadata
-                );
+    async customerAction(uuid: string, action: 'ACCEPT' | 'REJECT', metadata?: unknown, manager?: EntityManager) {
+        const run = (tx: EntityManager) => this.transitionQuote({ uuid }, action === 'ACCEPT', tx, metadata);
+        try {
+            return await (manager ? run(manager) : (this.dataSource ?? this.orderRepo.manager).transaction(run));
+        } catch (error) {
+            if (error?.code === '22P02' && String(error.message).includes('uuid')) {
+                throw new NotFoundException('Quote not found');
             }
-            return this.convertQuoteToSo(q.id, action === 'ACCEPT');
+            throw error;
         }
     }
 

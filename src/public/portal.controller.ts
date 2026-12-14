@@ -1,7 +1,7 @@
 import { Public } from '../auth/public.decorator';
-import { BadRequestException, Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards, Logger, Optional, Inject } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Get, Body, Param, HttpException, HttpStatus, Headers, Query, Req, UseGuards, Logger, Optional, Inject, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThan } from 'typeorm';
+import { EntityManager, Repository, MoreThan } from 'typeorm';
 import { Customer } from '../customers/customer.entity';
 import { CustomerContact } from '../customers/customer-contact.entity';
 import { PortalOtp } from './entities/portal-otp.entity';
@@ -17,10 +17,12 @@ import { RateLimit, RateLimitGuard, RateLimitService } from '../common/security/
 import { WEBSITE_SERVICE, WebsiteWizardConfigBridge } from '../common/extension-points';
 import {
     CustomOrderPricingResult,
-    CustomOrderSelectionInput,
+    MAX_CUSTOM_ORDER_QUANTITY,
     resolveCustomOrderPricing,
     validateCustomOrderQuantity,
 } from './custom-order-price.util';
+import { MAX_PORTAL_ITEMS, PortalCustomOrderDto, PortalPromotionOrderDto, PortalReorderDto, portalWritePipe } from './portal-write.dto';
+import { runPortalWrite } from './portal-write-request';
 
 @Controller('public/portal')
 @UseGuards(RateLimitGuard)
@@ -143,17 +145,7 @@ export class PortalController {
             const otpCode = String(crypto.randomInt(100000, 1000000));
             const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
-            // Save OTP
             try {
-                const otp = this.otpRepo.create({
-                    email,
-                    otp_code: otpCode,
-                    customer_id: customer.id,
-                    is_used: false,
-                    expires_at: expiresAt,
-                });
-                await this.otpRepo.save(otp);
-
                 // Send OTP email
                 const htmlContent = `
             <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 460px; margin: 0 auto; padding: 30px; background: #fff;">
@@ -180,13 +172,22 @@ export class PortalController {
             </div>
         `;
 
-                await this.emailService.sendMail(
+                const sent = await this.emailService.sendPortalOtp(
                     email,
                     '[ERP4U] Mã xác thực đăng nhập Cổng Đối Tác',
                     htmlContent
                 );
-            } catch (error) {
-                console.error('Error saving or sending OTP:', error);
+                if (!sent) throw new Error('OTP delivery failed');
+                await this.otpRepo.save(this.otpRepo.create({
+                    email,
+                    otp_code: otpCode,
+                    customer_id: customer.id,
+                    is_used: false,
+                    expires_at: expiresAt,
+                }));
+            } catch {
+                this.logger.warn('Không thể hoàn tất yêu cầu gửi OTP portal');
+                throw new ServiceUnavailableException('Hiện không thể gửi mã OTP. Vui lòng thử lại sau.');
             }
         }
 
@@ -434,7 +435,8 @@ export class PortalController {
     async reorder(
         @Param('slug') slug: string,
         @Headers('authorization') authHeader: string,
-        @Body() body: { order_id: number; items?: Array<{ sku?: string; product_id?: number; quantity: number }>; note?: string },
+        @Body(portalWritePipe) body: PortalReorderDto,
+        @Headers('idempotency-key') requestKey?: string,
     ) {
         const session = await this.validateSession(authHeader);
         if (session.slug !== slug) {
@@ -446,9 +448,18 @@ export class PortalController {
             throw new BadRequestException('order_id không hợp lệ');
         }
 
+        return runPortalWrite(
+            this.salesOrderRepo.manager, ['reorder', session.customer_id], body, requestKey,
+            manager => this.executeReorder(session, orderId, body, manager),
+        );
+    }
+
+    private async executeReorder(session: PortalSession, orderId: number, body: PortalReorderDto, manager?: EntityManager) {
+        const orders = manager?.getRepository(SalesOrder) ?? this.salesOrderRepo;
+        const customers = manager?.getRepository(Customer) ?? this.customerRepo;
         try {
             // Fetch original order
-            const originalOrder = await this.salesOrderRepo.findOne({
+            const originalOrder = await orders.findOne({
                 where: { id: orderId, customer_id: session.customer_id },
                 relations: ['items', 'customer'],
             });
@@ -497,6 +508,12 @@ export class PortalController {
                 }));
             }
 
+            if (items.length > MAX_PORTAL_ITEMS || items.some(item =>
+                !Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > MAX_CUSTOM_ORDER_QUANTITY,
+            )) {
+                throw new BadRequestException('Số dòng hoặc số lượng sản phẩm vượt giới hạn cho phép');
+            }
+
             const noteText = typeof body?.note === 'string' ? body.note.trim() : '';
 
             // SalesService prices the quotation from the current product catalog.
@@ -511,11 +528,14 @@ export class PortalController {
                 discount_amount: 0,
                 note: noteText ? `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)\nKhách ghi chú: ${noteText}` : `Đặt lại từ đơn ${originalOrder.order_code} (Portal B2B)`,
                 order_source: 'B2B_PORTAL',
-            });
+            }, undefined, manager);
 
             // Update lead history
             if (originalOrder.customer) {
-                const customer = await this.customerRepo.findOne({ where: { id: originalOrder.customer_id } });
+                const customer = await customers.findOne({
+                    where: { id: originalOrder.customer_id },
+                    ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
+                });
                 if (customer) {
                     const history = customer.history || [];
                     history.push({
@@ -527,7 +547,7 @@ export class PortalController {
                         },
                     });
                     customer.history = history;
-                    await this.customerRepo.save(customer);
+                    await customers.save(customer);
                 }
             }
 
@@ -602,7 +622,8 @@ export class PortalController {
         @Param('slug') slug: string,
         @Param('id') id: string,
         @Headers('authorization') authHeader: string,
-        @Body() body: { items: Array<{ sku?: string; product_id?: number; quantity: number }>; note?: string },
+        @Body(portalWritePipe) body: PortalPromotionOrderDto,
+        @Headers('idempotency-key') requestKey?: string,
     ) {
         const session = await this.validateSession(authHeader);
         if (session.slug !== slug) {
@@ -630,6 +651,14 @@ export class PortalController {
             }
         }
 
+        return runPortalWrite(
+            this.salesOrderRepo.manager, ['promotion', session.customer_id, promotionId], body, requestKey,
+            manager => this.executePromotionOrder(session, promotionId, body, manager),
+        );
+    }
+
+    private async executePromotionOrder(session: PortalSession, promotionId: number, body: PortalPromotionOrderDto, manager?: EntityManager) {
+        const customers = manager?.getRepository(Customer) ?? this.customerRepo;
         try {
             // Verify promotion exists, is active, within dates, under max_uses, and eligible for this customer
             const { promotion, products } = await this.salesService.getPromotionWithProducts(
@@ -718,7 +747,7 @@ export class PortalController {
                 : `Đặt hàng từ chương trình KM: ${promotion.name} (Portal B2B)`;
 
             // Create quotation and increment used_count atomically in transaction
-            const customer = await this.customerRepo.findOne({ where: { id: session.customer_id } });
+            const customer = await customers.findOne({ where: { id: session.customer_id } });
             const newOrder = await this.salesService.createOrderFromPromotion(promotion.id, {
                 customer_id: session.customer_id,
                 customer_name: customer?.name || '',
@@ -730,11 +759,13 @@ export class PortalController {
                 shipping_fee: 0,
                 note: fullNote,
                 order_source: 'B2B_PORTAL_PROMO',
-            });
+            }, manager);
 
-            // Log to customer history
-            if (customer) {
-                const history = customer.history || [];
+            const historyCustomer = manager && customer
+                ? await customers.findOne({ where: { id: customer.id }, lock: { mode: 'pessimistic_write' } })
+                : customer;
+            if (historyCustomer) {
+                const history = historyCustomer.history || [];
                 history.push({
                     action: 'ORDER_FROM_PROMOTION',
                     timestamp: new Date(),
@@ -743,8 +774,8 @@ export class PortalController {
                         order_code: newOrder.order_code,
                     },
                 });
-                customer.history = history;
-                await this.customerRepo.save(customer);
+                historyCustomer.history = history;
+                await customers.save(historyCustomer);
             }
 
             return {
@@ -834,17 +865,8 @@ export class PortalController {
     async createCustomOrder(
         @Param('slug') slug: string,
         @Headers('authorization') authHeader: string,
-        @Body() body: {
-            category?: string;
-            subcategory?: string;
-            quantity: number;
-            category_id?: string;
-            subcategory_id?: string;
-            total_price?: number;
-            selections?: CustomOrderSelectionInput[];
-            notes?: string;
-            note?: string;
-        },
+        @Body(portalWritePipe) body: PortalCustomOrderDto,
+        @Headers('idempotency-key') requestKey?: string,
     ) {
         const session = await this.validateSession(authHeader);
         if (session.slug !== slug) {
@@ -858,6 +880,14 @@ export class PortalController {
 
         validateCustomOrderQuantity(qty);
 
+        return runPortalWrite(
+            this.salesOrderRepo.manager, ['custom-order', session.customer_id], body, requestKey,
+            manager => this.executeCustomOrder(session, qty, body, manager),
+        );
+    }
+
+    private async executeCustomOrder(session: PortalSession, qty: number, body: PortalCustomOrderDto, manager?: EntityManager) {
+        const customers = manager?.getRepository(Customer) ?? this.customerRepo;
         try {
             let pricing: CustomOrderPricingResult | undefined;
             if (typeof this.websiteService?.getWizardProducts === 'function') {
@@ -880,11 +910,11 @@ export class PortalController {
                 const clientTotalPrice = Number(body.total_price);
                 if (!Number.isFinite(clientTotalPrice) || Math.round(clientTotalPrice) !== serverTotalPrice) {
                     this.logger.warn(
-                        `Custom order total_price mismatch for slug=${slug} customer_id=${session.customer_id}`,
+                        `Custom order total_price mismatch for slug=${session.slug} customer_id=${session.customer_id}`,
                     );
                 }
             }
-            const customer = await this.customerRepo.findOne({ where: { id: session.customer_id } });
+            const customer = await customers.findOne({ where: { id: session.customer_id } });
 
             // Build description from selections (ignore any client price/modifier)
             const selections = Array.isArray(body?.selections) ? body.selections : [];
@@ -914,11 +944,13 @@ export class PortalController {
                 discount_amount: 0,
                 note: fullNote,
                 order_source: 'B2B_PORTAL_CUSTOM',
-            });
+            }, undefined, manager);
 
-            // Log to customer history
-            if (customer) {
-                const history = customer.history || [];
+            const historyCustomer = manager && customer
+                ? await customers.findOne({ where: { id: customer.id }, lock: { mode: 'pessimistic_write' } })
+                : customer;
+            if (historyCustomer) {
+                const history = historyCustomer.history || [];
                 history.push({
                     action: 'CUSTOM_ORDER_FROM_PORTAL',
                     timestamp: new Date(),
@@ -927,8 +959,8 @@ export class PortalController {
                         order_code: newOrder.order_code,
                     },
                 });
-                customer.history = history;
-                await this.customerRepo.save(customer);
+                historyCustomer.history = history;
+                await customers.save(historyCustomer);
             }
 
             const resolvedTotalAmount = Number(newOrder?.total_amount ?? serverTotalPrice);

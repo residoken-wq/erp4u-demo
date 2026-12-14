@@ -556,11 +556,14 @@ export class CustomersService {
         return { hasDuplicate: false };
     }
 
-    async convertToCustomer(id: number) {
-        const customer = await this.customerRepo.findOne({ where: { id } });
+    async convertToCustomer(id: number, manager?: EntityManager) {
+        const customers = manager?.getRepository(Customer) ?? this.customerRepo;
+        const customer = await customers.findOne({
+            where: { id }, ...(manager ? { lock: { mode: 'pessimistic_write' } } : {}),
+        });
         if (!customer) throw new NotFoundException('Customer not found');
         customer.type = CustomerType.CUSTOMER;
-        return this.customerRepo.save(customer);
+        return customers.save(customer);
     }
 
     async updateBodFollowUp(id: number, bodData: any) {
