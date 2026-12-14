@@ -62,7 +62,12 @@ export default function QcTemplateAssignments({ templateId, canUpdate }: { templ
     const loadLookups = useCallback(async (signal?: AbortSignal) => {
         setLookupLoading(true);
         setLookupError(false);
-        const results = await Promise.allSettled(lookupNames.map(name => api.get<LookupRow[]>(`/lookups/${name}`, { signal })));
+        const results = await Promise.allSettled([
+            api.get<LookupRow[]>('/lookups/materials', { signal }),
+            api.get<LookupRow[]>('/lookups/products', { signal }),
+            api.get<LookupRow[]>('/lookups/categories', { signal }),
+            api.get<LookupRow[]>('/lookups/suppliers', { signal }),
+        ]);
         if (signal?.aborted) return;
         setLookups(current => {
             const next = { ...current };
