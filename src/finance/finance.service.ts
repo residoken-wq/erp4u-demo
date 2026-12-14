@@ -1197,6 +1197,7 @@ export class FinanceService {
         await this.assertTransactionVisible(locked?.row ?? null, actor, manager);
         if (locked) {
             const trans = locked.row;
+            const payslip = await this.lockPayslipForVoucher(trans, manager);
             if (trans.type === 'EXPENSE' && trans.status !== 'DRAFT') {
                 const rawSplits = Array.isArray(trans.allocations) ? trans.allocations : [];
                 const splits = rawSplits.length
@@ -1208,8 +1209,11 @@ export class FinanceService {
                 }
             }
 
-            // Delete
             await transactions.delete(id);
+
+            if (payslip?.is_paid && !await this.findActiveTransactionByReference('PAYSLIP', trans.reference_code, manager)) {
+                await manager.getRepository<{ id: number; is_paid: boolean; paid_date: Date | null }>('Payslip').update(payslip.id, { is_paid: false, paid_date: null });
+            }
 
             // Rollback SO payment_status nếu là Thu hoặc Hoàn tiền của SO
             if (trans.type === 'INCOME' || isOrderRefundTransaction(trans)) {
@@ -1217,6 +1221,16 @@ export class FinanceService {
             }
         }
         return { deleted: true };
+    }
+
+    private async lockPayslipForVoucher(trans: Transaction, manager: EntityManager) {
+        if (trans.type !== 'EXPENSE' || normalizeReferenceType(trans.reference_type) !== 'PAYSLIP') {
+            return null;
+        }
+        const match = /^PAYSLIP-([1-9]\d*)$/.exec(trans.reference_code);
+        const id = Number(match?.[1]);
+        if (!Number.isInteger(id) || id > 2147483647) return null;
+        return lockFinanceRow(manager.getRepository<{ id: number; is_paid: boolean; paid_date: Date | null }>('Payslip'), { id });
     }
 
     // --- Helper Đồng bộ Payment Status cho SO ---

@@ -1,8 +1,12 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { HrService } from '../hr.service';
-import { AttendanceStatus } from '../entities/attendance.entity';
+import { Attendance, AttendanceStatus } from '../entities/attendance.entity';
 import { LeaveStatus, LeaveType } from '../entities/leave-request.entity';
 import { AttendanceCalcType } from '../entities/work-shift.entity';
+import { Employee } from '../entities/employee.entity';
+import { PAYSLIP_PERIOD_UNIQUE_INDEX } from '../entities/payslip.entity';
+import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../../common/advisory-lock-keys';
 
 describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () => {
   let service: HrService;
@@ -12,6 +16,7 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
   let mockEntitlementRepo: any;
   let mockPayslipRepo: any;
   let mockShiftRepo: any;
+  let payrollLock: jest.Mock;
 
   const makeRepo = () => ({
     find: jest.fn().mockResolvedValue([]),
@@ -28,9 +33,18 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
     mockLeaveRepo = makeRepo();
     mockEntitlementRepo = makeRepo();
     mockPayslipRepo = makeRepo();
-    mockPayslipRepo.manager = {
-      transaction: (callback: any) => callback({ getRepository: () => mockPayslipRepo }),
+    payrollLock = jest.fn();
+    const manager = {
+      query: payrollLock,
+      getRepository: entity => {
+        if (entity === Attendance) return mockAttendanceRepo;
+        if (entity === Employee) return mockEmployeeRepo;
+        return mockPayslipRepo;
+      },
+      transaction: async callback => callback(manager),
     };
+    mockPayslipRepo.manager = manager;
+    mockAttendanceRepo.manager = manager;
     mockShiftRepo = makeRepo();
 
     service = new HrService(
@@ -97,6 +111,34 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
   });
 
   describe('Attendance (checkIn, checkOut, CRUD)', () => {
+    it('blocks new check-in and manual records for a paid employee and month', async () => {
+      jest.useFakeTimers().setSystemTime(new Date(2026, 5, 10, 8, 10));
+      mockPayslipRepo.find.mockResolvedValue([{ is_paid: false }, { is_paid: true }]);
+
+      await expect(service.checkIn(1)).rejects.toThrow(ConflictException);
+      const juneDate = '2026-06-10' as unknown as Date;
+      await expect(service.createAttendance({ employee_id: 1, date: juneDate })).rejects.toThrow(ConflictException);
+      expect(mockPayslipRepo.find).toHaveBeenCalledTimes(2);
+      expect(mockPayslipRepo.find).toHaveBeenCalledWith({
+        where: { employee_id: 1, month: 6, year: 2026 },
+        lock: { mode: 'pessimistic_write' },
+        order: { id: 'ASC' },
+      });
+      expect(mockAttendanceRepo.save).not.toHaveBeenCalled();
+
+      mockPayslipRepo.find.mockResolvedValue([{ is_paid: false }]);
+      const julyDate = '2026-07-01' as unknown as Date;
+      await expect(service.createAttendance({ employee_id: 1, date: julyDate })).resolves.toMatchObject({
+        employee_id: 1,
+        date: julyDate,
+      });
+      expect(mockPayslipRepo.find).toHaveBeenLastCalledWith({
+        where: { employee_id: 1, month: 7, year: 2026 },
+        lock: { mode: 'pessimistic_write' },
+        order: { id: 'ASC' },
+      });
+    });
+
     it('returns active session message if employee already checked in today without checkout', async () => {
       const active = { id: 10, employee_id: 1, check_in: new Date(), check_out: null };
       mockAttendanceRepo.findOne.mockResolvedValue(active);
@@ -315,6 +357,30 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
   });
 
   describe('Payslip calculation & updates', () => {
+    it('locks the employee and period before checking for a duplicate payslip', async () => {
+      mockPayslipRepo.findOne.mockResolvedValue({ id: 20, is_approved: false, is_paid: false });
+
+      await expect(service.createPayslip({ employee_id: 1, month: 6, year: 2026 }))
+        .rejects.toThrow(ConflictException);
+
+      expect(payrollLock).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock'), [
+        HR_PAYROLL_PERIOD_LOCK_NAMESPACE, '1:2026:6',
+      ]);
+      expect(mockPayslipRepo.findOne).toHaveBeenCalledWith({ where: { employee_id: 1, month: 6, year: 2026 } });
+      expect(payrollLock.mock.invocationCallOrder[0]).toBeLessThan(mockPayslipRepo.findOne.mock.invocationCallOrder[0]);
+      expect(mockPayslipRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('returns a conflict if the database rejects a concurrent edit to an occupied period', async () => {
+      mockPayslipRepo.findOne.mockResolvedValue({ id: 20, employee_id: 1, month: 6, year: 2026 });
+      const duplicate = Object.assign(new Error('duplicate payslip'), {
+        code: '23505', constraint: PAYSLIP_PERIOD_UNIQUE_INDEX,
+      });
+      mockPayslipRepo.update.mockRejectedValue(new QueryFailedError('UPDATE payslips', [], duplicate));
+
+      await expect(service.updatePayslip(20, { month: 7 })).rejects.toThrow(ConflictException);
+    });
+
     it('calculates DAILY payslip with rounding to 1000, insurance on base_salary, and net_salary', async () => {
       mockEmployeeRepo.findOne.mockResolvedValue({
         id: 1,
@@ -373,6 +439,9 @@ describe('HrService Payroll, Leave & Attendance (Unit Tests / TEST-COV6)', () =>
 
     it('sets all insurance fields to 0 when include_insurance is false and handles 0 work days', async () => {
       const payslip = await service.createPayslip({
+        employee_id: 1,
+        month: 6,
+        year: 2026,
         base_salary: 0,
         actual_work_days: 0,
         include_insurance: false,

@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit, Inject, Optional, Logger, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, EntityManager } from 'typeorm';
+import { Repository, Between, EntityManager, QueryFailedError } from 'typeorm';
 import { Employee } from './entities/employee.entity';
 import { Attendance, AttendanceStatus } from './entities/attendance.entity';
 import { LeaveRequest, LeaveStatus, LeaveType } from './entities/leave-request.entity';
 import { LeaveEntitlement } from './entities/leave-entitlement.entity';
 import { AssetAssignment } from './entities/asset-assignment.entity';
-import { Payslip } from './entities/payslip.entity';
+import { Payslip, PAYSLIP_PERIOD_UNIQUE_INDEX } from './entities/payslip.entity';
 import { TrainingPlan } from './entities/training-plan.entity';
 import { WorkShift, AttendanceCalcType } from './entities/work-shift.entity';
 import { JobPost, JobPostStatus } from './entities/job-post.entity';
@@ -27,6 +27,8 @@ import { isEmail } from 'class-validator';
 import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
+import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { toBusinessDate } from '../common/business-date';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -60,6 +62,18 @@ const PAYSLIP_CALC_INPUT_FIELDS: ReadonlyArray<keyof Payslip> = [
     'tax_income',
     'other_deductions',
 ];
+
+type PayrollPeriod = Pick<Payslip, 'employee_id' | 'month' | 'year'>;
+const DUPLICATE_PAYSLIP_MESSAGE = 'Nhân viên đã có phiếu lương trong kỳ này.';
+
+function rethrowPayslipPeriodConflict(error: unknown): never {
+    if (error instanceof QueryFailedError
+        && error.driverError?.code === '23505'
+        && error.driverError?.constraint === PAYSLIP_PERIOD_UNIQUE_INDEX) {
+        throw new ConflictException(DUPLICATE_PAYSLIP_MESSAGE);
+    }
+    throw error;
+}
 
 @Injectable()
 export class HrService {
@@ -169,46 +183,49 @@ export class HrService {
     }
 
     async checkIn(employeeId: number) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        // Find the latest attendance record for today
-        const attendance = await this.attendanceRepo.findOne({
-            where: { employee_id: employeeId, date: today },
-            order: { check_in: 'DESC' }
-        });
-
-        // If the latest record has no check_out, then employee is currently checked in
-        if (attendance && !attendance.check_out) {
-            return { message: 'Đang trong ca làm việc (chưa check-out)', attendance };
+        employeeId = Number(employeeId);
+        if (!Number.isInteger(employeeId) || employeeId <= 0) {
+            throw new BadRequestException('Nhân viên chấm công không hợp lệ.');
         }
-
-        const employee = await this.employeeRepo.findOne({
-            where: { id: employeeId },
-            relations: ['work_shift']
-        });
-
         const now = new Date();
-        let isLate = now.getHours() >= 9; // Late if after 9 AM fallback
+        const today = new Date(now);
+        today.setHours(0, 0, 0, 0);
+        const period = { employee_id: employeeId, month: today.getMonth() + 1, year: today.getFullYear() };
 
-        if (employee && employee.work_shift && employee.work_shift.start_time) {
-            const [hours, minutes] = employee.work_shift.start_time.split(':').map(Number);
-            const tolerance = employee.work_shift.late_tolerance_minutes || 0;
-            
-            const shiftStart = new Date();
-            shiftStart.setHours(hours, minutes + tolerance, 0, 0);
+        return this.attendanceRepo.manager.transaction(async (manager) => {
+            await this.lockPayrollPeriod(manager, period);
+            const repo = manager.getRepository(Attendance);
+            const attendance = await repo.findOne({
+                where: { employee_id: employeeId, date: today },
+                order: { check_in: 'DESC' },
+            });
 
-            isLate = now.getTime() > shiftStart.getTime();
-        }
+            if (attendance && !attendance.check_out) {
+                return { message: 'Đang trong ca làm việc (chưa check-out)', attendance };
+            }
 
-        const newAttendance = this.attendanceRepo.create({
-            employee_id: employeeId,
-            date: today,
-            check_in: now,
-            status: isLate ? AttendanceStatus.LATE : AttendanceStatus.PRESENT
+            await this.assertAttendanceCreationOpen(manager, period);
+            const employee = await manager.getRepository(Employee).findOne({
+                where: { id: employeeId },
+                relations: ['work_shift'],
+            });
+            let isLate = now.getHours() >= 9;
+
+            if (employee?.work_shift?.start_time) {
+                const [hours, minutes] = employee.work_shift.start_time.split(':').map(Number);
+                const tolerance = employee.work_shift.late_tolerance_minutes || 0;
+                const shiftStart = new Date(today);
+                shiftStart.setHours(hours, minutes + tolerance, 0, 0);
+                isLate = now.getTime() > shiftStart.getTime();
+            }
+
+            return repo.save(repo.create({
+                employee_id: employeeId,
+                date: today,
+                check_in: now,
+                status: isLate ? AttendanceStatus.LATE : AttendanceStatus.PRESENT,
+            }));
         });
-
-        return this.attendanceRepo.save(newAttendance);
     }
 
     async checkOut(employeeId: number) {
@@ -256,9 +273,46 @@ export class HrService {
     }
 
     async createAttendance(data: Partial<Attendance>) {
-        const { id, ...fields } = data;
-        const attendance = this.attendanceRepo.create(fields);
-        return this.attendanceRepo.save(attendance);
+        const { id, employee, ...fields } = data;
+        const employeeId = Number(fields.employee_id ?? employee?.id);
+        if (!Number.isInteger(employeeId) || employeeId <= 0) {
+            throw new BadRequestException('Nhân viên chấm công không hợp lệ.');
+        }
+
+        const date: Date | string = fields.date;
+        let year: number;
+        let month: number;
+        try {
+            if (date instanceof Date && Number.isFinite(date.getTime())) {
+                year = date.getFullYear();
+                month = date.getMonth() + 1;
+            } else {
+                // PostgreSQL stores the calendar date from date strings.
+                [year, month] = toBusinessDate(String(date).slice(0, 10)).split('-').map(Number);
+            }
+        } catch {
+            throw new BadRequestException('Ngày chấm công không hợp lệ.');
+        }
+
+        const period = { employee_id: employeeId, month, year };
+        return this.attendanceRepo.manager.transaction(async (manager) => {
+            await this.lockPayrollPeriod(manager, period);
+            await this.assertAttendanceCreationOpen(manager, period);
+            const repo = manager.getRepository(Attendance);
+            return repo.save(repo.create({ ...fields, employee_id: employeeId }));
+        });
+    }
+
+    private async assertAttendanceCreationOpen(manager: EntityManager, period: PayrollPeriod) {
+        // Lock unpaid rows too, so payment and attendance cannot overlap.
+        const payslips = await manager.getRepository(Payslip).find({
+            where: period,
+            lock: { mode: 'pessimistic_write' },
+            order: { id: 'ASC' },
+        });
+        if (payslips.some(payslip => payslip.is_paid)) {
+            throw new ConflictException('Kỳ lương đã được thanh toán.');
+        }
     }
 
     async findOneAttendance(id: number) {
@@ -461,16 +515,37 @@ export class HrService {
     }
 
     async createPayslip(data: Partial<Payslip>) {
-        const { id, is_approved, is_paid, paid_date, ...draft } = data;
+        const { id, is_approved, is_paid, paid_date, employee, ...draft } = data;
         if (id != null) throw new BadRequestException('Không được chỉ định ID khi tạo phiếu lương.');
-        return this.saveCalculatedPayslip(draft, this.payslipRepo);
+        const period = {
+            employee_id: Number(draft.employee_id ?? employee?.id),
+            month: Number(draft.month),
+            year: Number(draft.year),
+        };
+        if (Object.values(period).some(value => !Number.isInteger(value) || value <= 0) || period.month > 12) {
+            throw new BadRequestException('Nhân viên hoặc kỳ lương không hợp lệ.');
+        }
+
+        return this.payslipRepo.manager.transaction(async (manager) => {
+            await this.lockPayrollPeriod(manager, period);
+            const repo = manager.getRepository(Payslip);
+            if (await repo.findOne({ where: period })) throw new ConflictException(DUPLICATE_PAYSLIP_MESSAGE);
+            return this.saveCalculatedPayslip({ ...draft, ...period }, repo);
+        }).catch(rethrowPayslipPeriodConflict);
+    }
+
+    private async lockPayrollPeriod(manager: EntityManager, { employee_id, month, year }: PayrollPeriod) {
+        await manager.query(
+            "SELECT pg_advisory_xact_lock($1::int4, hashtext(current_schema() || ':' || $2))",
+            [HR_PAYROLL_PERIOD_LOCK_NAMESPACE, `${employee_id}:${year}:${month}`],
+        );
     }
 
     private async saveCalculatedPayslip(data: Partial<Payslip>, repo: Repository<Payslip>) {
         // Fetch employee to check work shift type
         let calcType = AttendanceCalcType.DAILY;
         if (data.employee_id) {
-            const employee = await this.employeeRepo.findOne({
+            const employee = await repo.manager.getRepository(Employee).findOne({
                 where: { id: data.employee_id },
                 relations: ['work_shift']
             });
@@ -480,9 +555,15 @@ export class HrService {
         }
 
         // Calculate derived values
-        const actual = Number(data.actual_work_days) || 0;
-        const standard = Number(data.standard_work_days) || 26;
-        const base = Number(data.base_salary) || 0;
+        const actual = Number(data.actual_work_days ?? 0);
+        const standard = Number(data.standard_work_days ?? 26);
+        const base = Number(data.base_salary ?? 0);
+        if (!Number.isFinite(standard) || standard <= 0) {
+            throw new BadRequestException('Cấu hình công chuẩn phải lớn hơn 0.');
+        }
+        if (!Number.isFinite(actual) || actual < 0 || !Number.isFinite(base) || base < 0) {
+            throw new BadRequestException('Công thực tế và lương cơ bản phải là số không âm.');
+        }
 
         if (calcType === AttendanceCalcType.HOURLY) {
             // For hourly employees, actual_work_days represents total hours worked
@@ -569,7 +650,7 @@ export class HrService {
             }
             if (Object.keys(changes).length) await repo.update(id, changes);
             return repo.findOne({ where: { id }, relations: ['employee'] });
-        });
+        }).catch(rethrowPayslipPeriodConflict);
     }
 
     async approvePayslip(id: number) {
@@ -623,6 +704,8 @@ export class HrService {
                 : paidDate.toISOString().split('T')[0];
 
         return this.payslipRepo.manager.transaction(async (manager) => {
+            // Finance also locks the accounting period before locking the payslip.
+            await this.financeService!.lockTransactionPeriod(txDate, manager);
             const payslipRepo = manager.getRepository(Payslip);
             const payslip = await payslipRepo.findOne({
                 where: { id },

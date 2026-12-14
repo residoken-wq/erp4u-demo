@@ -103,6 +103,7 @@ describe('HrService.payPayslip & HrController.payPayslip (FIX-HR2)', () => {
     };
 
     const mockFinanceService: any = {
+      lockTransactionPeriod: jest.fn(),
       findActiveTransactionByReference: jest.fn(
         async (referenceType: string, referenceCode: string, manager?: any) => {
           expect(manager).toBeDefined();
