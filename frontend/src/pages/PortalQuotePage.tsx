@@ -13,6 +13,7 @@ import { resolveOrderDisplayTotals } from '../utils/orderMoneyDisplay';
 import { formatInvoiceDate } from '../utils/dateUtils';
 import { isSystemAdmin } from '../utils/permissions';
 import PackageLockedPage from './PackageLockedPage';
+import { createPortalRequestId } from '../utils/portalRequestId';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 
@@ -115,6 +116,7 @@ const PortalQuotePage: React.FC = () => {
     const [previewImage, setPreviewImage] = useState<string | null>(null);
     const [previewVisible, setPreviewVisible] = useState(false);
     const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+    const [acceptRequestId, setAcceptRequestId] = useState('');
     const [verifyInput, setVerifyInput] = useState('');
     const [isPasswordCorrect, setIsPasswordCorrect] = useState(false);
     const [passwordInput, setPasswordInput] = useState('');
@@ -169,10 +171,12 @@ const PortalQuotePage: React.FC = () => {
 
     const handleAction = async (action: 'ACCEPT' | 'REJECT') => {
         if (action === 'ACCEPT') {
+            setAcceptRequestId(createPortalRequestId());
             setIsVerifyModalOpen(true);
             return;
         }
 
+        const requestId = createPortalRequestId();
         Modal.confirm({
             title: (isOrder || data.is_design_order) ? 'Từ chối đơn hàng?' : 'Từ chối báo giá?',
             content: data.is_design_order ? 'Bạn muốn từ chối bản Demo thiết kế này?' : (isOrder ? 'Bạn muốn từ chối đơn hàng này?' : 'Bạn muốn từ chối báo giá này?'),
@@ -180,7 +184,9 @@ const PortalQuotePage: React.FC = () => {
             cancelText: 'Hủy',
             okType: 'danger',
             onOk: async () => {
-                await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action });
+                await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action }, {
+                    headers: { 'Idempotency-Key': requestId },
+                });
                 message.success('Thành công!'); window.location.reload();
             }
         });
@@ -212,7 +218,9 @@ const PortalQuotePage: React.FC = () => {
         }
 
         try {
-            await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action: 'ACCEPT' });
+            await axios.post(`${API_URL}/public/portal/quote/${uuid}/action`, { action: 'ACCEPT' }, {
+                headers: { 'Idempotency-Key': acceptRequestId },
+            });
             message.success(data.is_design_order ? 'Đã duyệt bản Demo thiết kế thành công!' : (isOrder ? 'Xác nhận đơn hàng thành công!' : 'Xác nhận báo giá thành công!'));
             setIsVerifyModalOpen(false);
             window.location.reload();

@@ -1,10 +1,35 @@
 import { Perm } from '../auth/permissions.decorator';
 import { Public } from '../auth/public.decorator';
-import { Controller, Post, Get, Body, Req } from '@nestjs/common';
+import { Controller, Post, Get, Body, Req, UseGuards, ValidationPipe } from '@nestjs/common';
+import { IsIn, IsIP, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AnalyticsService } from './analytics.service';
 import { Request } from 'express';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import { RateLimit, RateLimitGuard } from '../common/security/rate-limit';
+
+const MAX_USER_AGENT_LENGTH = 500;
+const pingBody = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true });
+
+export class AnalyticsPingDto {
+    @IsString() @IsNotEmpty() @MaxLength(255)
+    session_id: string;
+
+    @IsOptional() @IsIP()
+    client_ip?: string;
+
+    @IsOptional() @IsString() @MaxLength(MAX_USER_AGENT_LENGTH)
+    user_agent?: string;
+
+    @IsOptional() @IsString() @MaxLength(2048)
+    path?: string;
+
+    @IsOptional() @IsString() @MaxLength(2048)
+    referrer?: string;
+
+    @IsOptional() @IsIn(['ping', 'page_view'])
+    event_type?: string;
+}
 
 function isPrivateOrLocalIp(ip?: string): boolean {
     if (!ip) return true;
@@ -28,9 +53,11 @@ export class AnalyticsController {
     constructor(private readonly analyticsService: AnalyticsService) { }
 
     @Public()
+    @UseGuards(RateLimitGuard)
+    @RateLimit({ prefix: 'analytics:ping:ip', maxGetter: () => 60, windowMsGetter: () => 60000 })
     @Post('ping')
     async ping(
-        @Body() body: { session_id: string; client_ip?: string; user_agent?: string },
+        @Body(pingBody) body: AnalyticsPingDto,
         @Req() req: Request
     ) {
         if (!body.session_id) {
@@ -65,7 +92,7 @@ export class AnalyticsController {
             ip_address = body.client_ip.trim();
         }
 
-        const user_agent = body.user_agent || (req.headers['user-agent'] as string) || '';
+        const user_agent = (body.user_agent || req.headers['user-agent'] || '').slice(0, MAX_USER_AGENT_LENGTH);
 
         return this.analyticsService.ping({
             session_id: body.session_id,

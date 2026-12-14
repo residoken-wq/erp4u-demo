@@ -220,6 +220,7 @@ describe('PortalController.createCustomOrder', () => {
                     }),
                 ],
             }),
+            undefined, undefined,
         );
         expect(res).toMatchObject({
             success: true,
@@ -276,7 +277,7 @@ describe('PortalController.createCustomOrder', () => {
 
         expect(salesService.createOrder).toHaveBeenCalledWith(expect.objectContaining({
             items: [{ sku: 'CUSTOM-B2B', quantity: 50, unit_price: 0 }],
-        }));
+        }), undefined, undefined);
     });
 
     it('returns 400 when quantity is 0 or negative', async () => {

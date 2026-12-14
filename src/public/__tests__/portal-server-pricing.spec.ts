@@ -96,6 +96,7 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
           discount_amount: 0,
           order_source: 'B2B_PORTAL',
         }),
+        undefined, undefined,
       );
     });
 
@@ -187,6 +188,7 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
           shipping_fee: 0,
           order_source: 'B2B_PORTAL_PROMO',
         }),
+        undefined,
       );
     });
 
@@ -277,6 +279,7 @@ describe('Portal server-side pricing & promotion validation (FIX-PUB1)', () => {
           discount_amount: 0,
           order_source: 'B2B_PORTAL_CUSTOM',
         }),
+        undefined, undefined,
       );
 
       await expect(
