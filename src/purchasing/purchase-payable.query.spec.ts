@@ -13,7 +13,7 @@ describe('Supplier purchase balances', () => {
             total_amount: total, paid_amount: paid, created_at: new Date(),
             expected_delivery_date: new Date().toISOString().slice(0, 10),
         });
-        const partial = order(1, 1000);
+        const partial = { ...order(1, 1000), vat_rate: 10 };
         const child = { ...order(2, 600), parent_po_id: 5, items: [{ id: 2 }] };
         const cancelled = order(3, 400, 'CANCELLED');
         const refunded = order(4, 1000, 'DELIVERED', 'MATERIAL', refundStatus === 'COMPLETED' ? 800 : 1000);
@@ -26,7 +26,7 @@ describe('Supplier purchase balances', () => {
         });
         const pooledReceipt = receipt(5, 600);
         pooledReceipt.items[0].po_item_id = 2;
-        const receipts = [receipt(1, 350, 10, 15), { ...pooledReceipt, payable_amount: 600 },
+        const receipts = [receipt(1, 350, 8, 15), { ...pooledReceipt, payable_amount: 600 },
             receipt(3, 400), receipt(4, 1000), receipt(6, 300)];
         const line = (id: number, subtotal: number, source_vat_rate = 0, child_po_id?: number) => ({
             id, subtotal, source_vat_rate, child_po_id, quantity: 1,

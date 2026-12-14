@@ -378,17 +378,39 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
     ).rejects.toThrow('FinanceService chưa sẵn sàng');
   });
 
+  it.each([
+    { receiptBasis: null, shipping: 0, expected: 1_100_000 },
+    { receiptBasis: 'PRE_VAT', shipping: 25_000, expected: 1_025_000 },
+  ])('recalculates a legacy direct receipt using PO VAT and the stored basis ($receiptBasis)', async ({
+    receiptBasis, shipping, expected,
+  }) => {
+    const { service, poRepo, receiptRepo } = makeService();
+    poRepo.findOne.mockResolvedValueOnce({
+      id: 101, po_code: 'PO-TEST-01', type: POType.MATERIAL, vat_rate: 10, vat_basis: 'POST_VAT',
+    });
+    receiptRepo.find.mockResolvedValueOnce([{
+      po_id: 101, status: GoodsReceiptStatus.COMPLETED, payable_amount: null,
+      vat_basis: receiptBasis, shipping_fee: shipping,
+      items: [{ po_item_id: 201, quantity: 1, return_snapshot: { unit_price: 1_000_000, vat_rate: 8 } }],
+    }]);
+
+    await expect(service.getPurchaseReversalBalance(101)).resolves.toMatchObject({
+      received_payable_amount: expected,
+    });
+  });
+
   it('attributes pooled receipt value, shipping and returns to the linked child items', async () => {
     const { service, poRepo, receiptRepo, returnRepo } = makeService();
     poRepo.findOne.mockResolvedValueOnce({
-      id: 101, parent_po_id: 100, po_code: 'PO-C1', type: POType.MATERIAL,
+      id: 101, parent_po_id: 100, po_code: 'PO-C1', type: POType.MATERIAL, vat_rate: 10,
       items: [{ id: 201 }],
     });
     receiptRepo.find.mockResolvedValueOnce([{
       po_id: 100, status: GoodsReceiptStatus.COMPLETED, shipping_fee: 30,
+      purchase_order: { id: 100, type: POType.POOLED, vat_rate: 12 },
       items: [
-        { po_item_id: 201, quantity: 2, return_snapshot: { unit_price: 100, vat_rate: 0 } },
-        { po_item_id: 202, quantity: 1, return_snapshot: { unit_price: 100, vat_rate: 0 } },
+        { po_item_id: 201, quantity: 2, return_snapshot: { unit_price: 100, vat_rate: 8 } },
+        { po_item_id: 202, quantity: 1, return_snapshot: { unit_price: 100, vat_rate: 8 } },
       ],
     }]);
     returnRepo.find.mockResolvedValueOnce([{
@@ -397,8 +419,37 @@ describe('PurchaseReturnsService (cov20 rejection & boundary cases)', () => {
     }]);
 
     await expect(service.getPurchaseReversalBalance(101, undefined, true)).resolves.toMatchObject({
-      received_payable_amount: 220,
+      received_payable_amount: 236,
       returned_payable_amount: 100,
+    });
+  });
+
+  it('counts only NPL return lines attributable to the requested child PO', async () => {
+    const { service, poRepo, issueRepo, returnRepo } = makeService();
+    poRepo.findOne.mockResolvedValueOnce({
+      id: 101, parent_po_id: 100, po_code: 'PO-C1', type: POType.OUTSOURCING, items: [],
+    });
+    issueRepo.find.mockResolvedValueOnce([{
+      po_id: 101, status: GoodsIssueStatus.CONFIRMED, items: [{ quantity: 10 }],
+    }]);
+    returnRepo.find.mockResolvedValueOnce([
+      {
+        id: 51, po_id: 100, status: 'COMPLETED', return_type: 'OUTSOURCING_MATERIAL_RETURN',
+        items: [
+          { child_po_id: null, quantity: 6 },
+          { child_po_id: 102, quantity: 5 },
+          { child_po_id: 101, quantity: 2 },
+        ],
+      },
+      {
+        id: 52, po_id: 101, status: 'COMPLETED', return_type: 'OUTSOURCING_MATERIAL_RETURN',
+        items: [{ child_po_id: null, quantity: 1 }],
+      },
+    ]);
+
+    await expect(service.getPurchaseReversalBalance(101, undefined, true)).resolves.toMatchObject({
+      total_returned_npl_quantity: 3,
+      unreturned_npl_quantity: 7,
     });
   });
 

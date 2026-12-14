@@ -475,16 +475,20 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         return { ...h, created, posted };
       }
 
-      it('BẬT: chốt kiểm kê tạo phiếu chờ duyệt cho dòng lệch, không ghi tồn trực tiếp', async () => {
+      it('BẬT: chốt kiểm kê trong kỳ đã khóa và tạo phiếu chờ duyệt', async () => {
         const adjustmentRequests = {
           isApprovalRequired: jest.fn(async () => true),
           createPendingInTransaction: jest.fn(async () => ({ code: 'DCT-TEST-01' })),
         };
         const financeService = {
-          assertPeriodOpenForDate: jest.fn(async () => undefined),
+          assertPeriodOpenForDate: jest.fn(async () => {
+            throw new BadRequestException('Kỳ kế toán đã khóa');
+          }),
           createStocktakeTransaction: jest.fn(async (data: any) => ({ id: 1, ...data })),
         };
         const { posted, created, manager, inventoryService } = await countAndPost(adjustmentRequests, financeService);
+        expect(adjustmentRequests.isApprovalRequired).toHaveBeenCalledTimes(1);
+        expect(financeService.assertPeriodOpenForDate).not.toHaveBeenCalled();
         expect(inventoryService.adjustStock).not.toHaveBeenCalled();
         // Tồn chưa đổi khi chờ duyệt nên chưa hạch toán chênh lệch kiểm kê
         expect(financeService.createStocktakeTransaction).not.toHaveBeenCalled();
@@ -711,18 +715,24 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       expect(sp03.total_value).toBe(-420000);
     });
 
-    it('STOCKTAKE-ACCT: chặn chốt khi kỳ kế toán của ngày hiệu lực đã khoá, không ghi kho', async () => {
+    it('TẮT: chặn chốt kiểm kê khi kỳ kế toán của ngày hiệu lực đã khóa', async () => {
       const financeService = {
         assertPeriodOpenForDate: jest.fn(async () => {
           throw new BadRequestException('Kỳ kế toán đã khóa');
         }),
         createStocktakeTransaction: jest.fn(),
       };
-      const { service, state, inventoryService } = setupStocktakeHarness(financeService);
+      const adjustmentRequests = {
+        isApprovalRequired: jest.fn(async () => false),
+        createPendingInTransaction: jest.fn(),
+      };
+      const { service, state, inventoryService } = setupStocktakeHarness(financeService, undefined, adjustmentRequests);
       const created = await prepareCountedVoucher(service);
       await expect(
         service.post(created.id, { id: 7, name: 'Trưởng kho Test 03' }),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow('Kỳ kế toán đã khóa');
+      expect(adjustmentRequests.isApprovalRequired).toHaveBeenCalledTimes(1);
+      expect(adjustmentRequests.createPendingInTransaction).not.toHaveBeenCalled();
       expect(inventoryService.adjustStock).not.toHaveBeenCalled();
       expect(financeService.createStocktakeTransaction).not.toHaveBeenCalled();
       expect(state.vouchers[0].status).toBe(InventoryVoucherStatus.DRAFT);

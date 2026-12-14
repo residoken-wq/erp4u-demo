@@ -125,6 +125,33 @@ describe('PurchasingService — close short-shipped PO, revert to draft, net pay
       expect(poRepo.save).toHaveBeenCalledTimes(1);
       expect(systemService.logAction).toHaveBeenCalledTimes(1);
     });
+
+    it('closes at the displayed net payable when the received amount is unknown', async () => {
+      balance.received_payable_amount = null;
+      const netPayable = await service.getPoNetPayable(po);
+      expect(netPayable).toBe(0);
+
+      const saved = await service.closeShortPO(10, 'NCC hết hàng', actor);
+      expect(saved.remaining_amount).toBe(netPayable);
+      expect(saved.delivery_info.short_close.received_payable_amount).toBe(0);
+      expect(await service.getPoNetPayable(saved)).toBe(netPayable);
+    });
+
+    it('accounts for pooled shipping in the received value cap and net payable', async () => {
+      po.paid_amount = 100;
+      balance = {
+        received_payable_amount: 1200,
+        returned_payable_amount: 50,
+        debt_allocated_payable_amount: 25,
+        pooled_receipt_shipping_amount: 80,
+      };
+      const netPayable = await service.getPoNetPayable(po);
+      expect(netPayable).toBe(905);
+
+      const saved = await service.closeShortPO(10, 'NCC hết hàng', actor);
+      expect(saved.remaining_amount).toBe(netPayable);
+      expect(saved.delivery_info.short_close.received_payable_amount).toBe(1080);
+    });
   });
 
   describe('transitionPO COMPLETED uses net payable', () => {
