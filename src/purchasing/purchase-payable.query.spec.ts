@@ -106,7 +106,7 @@ describe('Supplier purchase balances', () => {
         const supplierService = new SuppliersService(
             { createQueryBuilder: () => supplierQuery } as any, null, null, null, inventory,
         );
-        const aggregates = { createQueryBuilder: query } as any;
+        const aggregates = { createQueryBuilder: query, find: async () => [] } as any;
         const cashFlow = new CashFlowService(aggregates, aggregates, inventory, null);
         const summary = await cashFlow.getCashFlowSummary();
         expect(summary).toMatchObject({ payablesTotal: 796, forecast7Days: -1396 });
