@@ -1419,7 +1419,10 @@ export class PurchasingService {
                 })
                 : [];
 
-            const validatedItems = validatePoReceiptItems(po, poItems, existingReceipts, rawItems);
+            const returnedItems = typeof this.inventoryService.loadConfirmedReturnedPoItems === 'function'
+                ? await this.inventoryService.loadConfirmedReturnedPoItems(poItems, manager)
+                : [];
+            const validatedItems = validatePoReceiptItems(po, poItems, existingReceipts, rawItems, returnedItems);
             const receiptItems = validatedItems.map((item) => ({
                 ...(item.po_item_id !== undefined ? { po_item_id: item.po_item_id } : {}),
                 material_id: item.material_id ?? null,
@@ -1513,7 +1516,9 @@ export class PurchasingService {
                 }
                 case 'MARK_COMPLETED':
                     if (!inProgress) throw new BadRequestException('Trạng thái đơn hàng không hợp lệ');
-                    po.status = POStatus.DELIVERED;
+                    if (info.completed_at) {
+                        throw new BadRequestException('Đơn hàng đã được báo hoàn thành trước đó');
+                    }
                     info.completed_at = timestamp;
                     info.completion_note = action.note || '';
                     info.completion_photos = action.photos ?? [];

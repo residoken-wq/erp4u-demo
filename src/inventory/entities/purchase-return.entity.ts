@@ -38,6 +38,10 @@ export type PurchaseReturnSettlementMethod =
 @Index(['goods_issue_id'])
 @Index(['supplier_id', 'status'])
 @Index(['status', 'created_at'])
+@Index('UQ_purchase_returns_settle_request_key', ['settle_request_key'], {
+  unique: true,
+  where: '"settle_request_key" IS NOT NULL',
+})
 @Check(
   `"return_type" IN ('VENDOR_RETURN', 'OUTSOURCING_MATERIAL_RETURN')`,
 )
@@ -194,4 +198,7 @@ export class PurchaseReturn {
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   client_request_fingerprint: string | null;
+
+  @Column({ type: 'varchar', length: 160, nullable: true })
+  settle_request_key: string | null;
 }
