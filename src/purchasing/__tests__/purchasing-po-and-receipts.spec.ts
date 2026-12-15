@@ -532,13 +532,23 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('transitions in-progress PO to DELIVERED on MARK_COMPLETED and rejects SENT PO', async () => {
+    it('records MARK_COMPLETED delivery info without changing PO status to DELIVERED and rejects SENT/duplicate PO', async () => {
       mockPoRepo.findOne.mockResolvedValueOnce({ id: 62, status: POStatus.ORDERED });
-      const delivered = await service.supplierAction('uuid-62', {
+      const marked = await service.supplierAction('uuid-62', {
         action: 'MARK_COMPLETED',
         note: 'Đã giao đủ',
       });
-      expect(delivered.status).toBe(POStatus.DELIVERED);
+      expect(marked.status).toBe(POStatus.ORDERED);
+      expect(marked.outsourcing_delivery_info?.completed_at).toBeTruthy();
+
+      mockPoRepo.findOne.mockResolvedValueOnce({
+        id: 62,
+        status: POStatus.ORDERED,
+        outsourcing_delivery_info: { completed_at: '2026-12-15T00:00:00.000Z' },
+      });
+      await expect(service.supplierAction('uuid-62', { action: 'MARK_COMPLETED' })).rejects.toThrow(
+        BadRequestException,
+      );
 
       mockPoRepo.findOne.mockResolvedValueOnce({ id: 62, status: POStatus.SENT });
       await expect(service.supplierAction('uuid-62', { action: 'MARK_COMPLETED' })).rejects.toThrow(
@@ -630,6 +640,42 @@ describe('PurchasingService PO Lifecycle, Status & Goods Receipts (TEST-COV8)', 
       mockPoRepo.update.mockResolvedValueOnce({ affected: 0 });
 
       await expect(service.supplierAction('uuid-64', { action: 'CONFIRM' })).rejects.toThrow(BadRequestException);
+    });
+
+    it('32-02: createGoodsReceipt allows replacement up to returned qty and blocks exceeding net remaining', async () => {
+      const po = {
+        id: 65,
+        po_code: 'PO-65',
+        status: POStatus.PARTIAL_DELIVERED,
+        parent_po_id: null,
+        items: [{ id: 651, material_id: 11, product_id: null, quantity: 10 }],
+      };
+      mockPoRepo.findOne.mockResolvedValue(po);
+      mockGrRepo.find.mockResolvedValue([
+        { id: 700, po_id: 65, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 651, material_id: 11, quantity: 10 }] },
+      ]);
+      mockInventoryService.loadConfirmedReturnedPoItems = jest.fn().mockResolvedValue([
+        { po_item_id: 651, material_id: 11, quantity: 4, purchase_return: { return_type: 'VENDOR_RETURN', status: 'STOCK_CONFIRMED' } },
+      ]);
+
+      await service.createGoodsReceipt(65, {
+        client_request_id: 'recv-repl-4',
+        items: [{ po_item_id: 651, material_id: 11, quantity: 4 }],
+      });
+      expect(mockInventoryService.createDraftReceipt).toHaveBeenCalledWith(
+        expect.objectContaining({
+          po_id: 65,
+          items: [expect.objectContaining({ po_item_id: 651, quantity: 4 })],
+        }),
+        expect.anything(),
+      );
+
+      await expect(
+        service.createGoodsReceipt(65, {
+          client_request_id: 'recv-repl-5',
+          items: [{ po_item_id: 651, material_id: 11, quantity: 5 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

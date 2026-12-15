@@ -4,6 +4,7 @@ import { ENTITIES } from '../entities';
 import { PurchaseReturnValuation1795318460000 } from '../migrations/1795318460000-PurchaseReturnValuation';
 import { PurchaseReturns1795318040000 } from '../migrations/1795318040000-PurchaseReturns';
 import { BackfillPurchaseVatBasis1795388820000 } from '../migrations/1795388820000-BackfillPurchaseVatBasis';
+import { PurchaseReturnSettleRequestKey1795598820000 } from '../migrations/1795598820000-PurchaseReturnSettleRequestKey';
 
 describe('Migration 1795318040000 (PurchaseReturns)', () => {
   it.each(['PRE_VAT', 'POST_VAT'])('uses %s for NULL VAT snapshots across purchase documents', async (basis) => {
@@ -32,6 +33,20 @@ describe('Migration 1795318040000 (PurchaseReturns)', () => {
     ]);
   });
 
+  it('adds and reverts settle_request_key on purchase_returns in 1795598820000', async () => {
+    const queries: string[] = [];
+    const runner = { query: async (sql: string) => { queries.push(sql.replace(/\s+/g, ' ').trim()); } };
+    const migration = new PurchaseReturnSettleRequestKey1795598820000();
+    await migration.up(runner as any);
+    await migration.down(runner as any);
+    expect(queries).toEqual([
+      'ALTER TABLE "purchase_returns" ADD COLUMN "settle_request_key" character varying(160)',
+      'CREATE UNIQUE INDEX "UQ_purchase_returns_settle_request_key" ON "purchase_returns" ("settle_request_key") WHERE "settle_request_key" IS NOT NULL',
+      'DROP INDEX "UQ_purchase_returns_settle_request_key"',
+      'ALTER TABLE "purchase_returns" DROP COLUMN "settle_request_key"',
+    ]);
+  });
+
   it('matches TypeORM Postgres DDL parity for purchase_returns and purchase_return_items and reverts cleanly', async () => {
     const ds = new DataSource({
       type: 'postgres',
@@ -54,8 +69,9 @@ describe('Migration 1795318040000 (PurchaseReturns)', () => {
       const meta = ds.getMetadata(tableName);
       const table = Table.create(meta, ds.driver);
       if (tableName === 'purchase_returns') {
-        // vat_basis thêm ở 1795318820000; client_request_fingerprint thêm ở 1795508820000
-        table.columns = table.columns.filter(column => !['vat_basis', 'client_request_fingerprint'].includes(column.name));
+        // vat_basis thêm ở 1795318820000; client_request_fingerprint thêm ở 1795508820000; settle_request_key thêm ở 1795598820000
+        table.columns = table.columns.filter(column => !['vat_basis', 'client_request_fingerprint', 'settle_request_key'].includes(column.name));
+        table.indices = table.indices.filter(index => index.name !== 'UQ_purchase_returns_settle_request_key');
       }
       if (tableName === 'purchase_return_items') {
         table.columns = table.columns.filter(column => !['source_vat_rate', 'valuation_document'].includes(column.name));

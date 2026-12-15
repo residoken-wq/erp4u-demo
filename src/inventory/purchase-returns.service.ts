@@ -10,7 +10,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
-import { PURCHASE_RETURN_CREATE_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import {
+  PURCHASE_RETURN_CREATE_LOCK_NAMESPACE,
+  PURCHASE_RETURN_SETTLE_LOCK_NAMESPACE,
+} from '../common/advisory-lock-keys';
 import { acquireClientRequestLock, canonicalClientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { Material } from '../materials/material.entity';
 import { FinanceService } from '../finance/finance.service';
@@ -2149,6 +2152,25 @@ export class PurchaseReturnsService {
         manager,
       );
 
+      // Đồng bộ toàn bộ thông tin đã resolve (giá, lô nhập/xuất, kho) vào từng dòng trước khi kiểm kho và lưu DB
+      items.forEach((item, idx) => {
+        const resolvedItem = resolved.items[idx];
+        if (!resolvedItem) return;
+        item.child_po_id = resolvedItem.child_po_id;
+        item.po_item_id = resolvedItem.po_item_id;
+        item.goods_receipt_item_id = resolvedItem.goods_receipt_item_id;
+        item.goods_issue_item_id = resolvedItem.goods_issue_item_id;
+        item.material_id = resolvedItem.material_id;
+        item.product_id = resolvedItem.product_id;
+        item.warehouse_code = resolvedItem.warehouse_code;
+        item.quantity = resolvedItem.quantity;
+        item.unit_price = resolvedItem.unit_price;
+        item.source_vat_rate = resolvedItem.source_vat_rate ?? null;
+        item.subtotal = resolvedItem.subtotal;
+        item.packing_data = resolvedItem.packing_data;
+        item.note = resolvedItem.note;
+      });
+
       if (ret.return_type === 'VENDOR_RETURN') {
         const stockPlan = await this.collectVendorReturnStockPlan(
           ret,
@@ -3033,6 +3055,14 @@ export class PurchaseReturnsService {
     user?: any,
   ) {
     const actorName = this.extractActorName(user);
+    const rawRequestKey = dto?.request_key ?? dto?.client_request_id;
+    const settleRequestKey =
+      typeof rawRequestKey === 'string' && rawRequestKey.trim()
+        ? rawRequestKey.trim()
+        : null;
+    if (settleRequestKey && settleRequestKey.length > 160) {
+      throw new BadRequestException('request_key không được vượt quá 160 ký tự');
+    }
     const txDate = dto?.date
       ? new Date(dto.date).toISOString().split('T')[0]
       : new Date().toISOString().split('T')[0];
@@ -3047,6 +3077,15 @@ export class PurchaseReturnsService {
       const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
       const supplierRepo = this.getRepo(Supplier, this.supplierRepo, manager);
 
+      if (settleRequestKey) {
+        await acquireClientRequestLock(
+          manager,
+          PURCHASE_RETURN_SETTLE_LOCK_NAMESPACE,
+          settleRequestKey,
+          manager.connection?.options?.type,
+        );
+      }
+
       const snapshot = await retRepo.findOne({
         where: { id },
         relations: ['items'],
@@ -3055,19 +3094,23 @@ export class PurchaseReturnsService {
         throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
       }
 
-      if (snapshot.status === 'COMPLETED' && dto?.request_key) {
-        const txs = snapshot.po_id
-          ? await this.loadPoTransactions([snapshot.po_id], [], manager)
-          : [];
-        const matched = txs.find(
-          (t: any) =>
-            t.id === snapshot.finance_transaction_id &&
-            Array.isArray(t.allocations) &&
-            t.allocations.some((a: any) => a?.settleRequestKey === dto.request_key),
-        );
-        if (matched) {
-          return;
+      if (settleRequestKey && typeof retRepo.count === 'function') {
+        const usedByOther = await retRepo.count({
+          where: { settle_request_key: settleRequestKey, id: Not(id) },
+        });
+        if (usedByOther > 0) {
+          throw new ConflictException(
+            'request_key đã được sử dụng cho phiếu trả hàng khác',
+          );
         }
+      }
+
+      if (
+        snapshot.status === 'COMPLETED' &&
+        settleRequestKey &&
+        snapshot.settle_request_key === settleRequestKey
+      ) {
+        return;
       }
 
       const settleChildPoIds = (snapshot.items || [])
@@ -3098,6 +3141,13 @@ export class PurchaseReturnsService {
       });
       if (!ret) {
         throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (
+        ret.status === 'COMPLETED' &&
+        settleRequestKey &&
+        ret.settle_request_key === settleRequestKey
+      ) {
+        return;
       }
       if (ret.supplier_id !== snapshot.supplier_id) {
         throw new BadRequestException('Nhà cung cấp của phiếu trả hàng vừa thay đổi. Vui lòng thử lại.');
@@ -3194,8 +3244,8 @@ export class PurchaseReturnsService {
                 returnCode: ret.code,
                 goodsIssueCode: plan.goods_issue_code,
                 nonCash: true,
-                ...(idx === 0 && dto?.request_key
-                  ? { settleRequestKey: dto.request_key }
+                ...(idx === 0 && settleRequestKey
+                  ? { settleRequestKey }
                   : {}),
               })),
               is_accounting: false,
@@ -3328,8 +3378,8 @@ export class PurchaseReturnsService {
                   overpaidOffset: b.overpaid_amount,
                   nonCash: true,
                   ...(idx === 0 && supplierCredit > EPSILON ? { supplierCredit } : {}),
-                  ...(idx === 0 && dto?.request_key
-                    ? { settleRequestKey: dto.request_key }
+                  ...(idx === 0 && settleRequestKey
+                    ? { settleRequestKey }
                     : {}),
                 })),
                 is_accounting: false,
@@ -3383,8 +3433,8 @@ export class PurchaseReturnsService {
                 returnId: ret.id,
                 returnCode: ret.code,
                 amount: b.overpaid_amount,
-                ...(idx === 0 && dto?.request_key
-                  ? { settleRequestKey: dto.request_key }
+                ...(idx === 0 && settleRequestKey
+                  ? { settleRequestKey }
                   : {}),
               })),
               is_accounting: false,
@@ -3398,10 +3448,22 @@ export class PurchaseReturnsService {
       ret.status = 'COMPLETED';
       ret.completed_by = actorName;
       ret.completed_at = new Date();
+      if (settleRequestKey) {
+        ret.settle_request_key = settleRequestKey;
+      }
       if (dto?.note !== undefined && dto?.note !== null) {
         ret.note = dto.note;
       }
-      await retRepo.save(ret);
+      try {
+        await retRepo.save(ret);
+      } catch (err: any) {
+        if (err?.code === '23505') {
+          throw new ConflictException(
+            'request_key đã được sử dụng cho phiếu trả hàng khác',
+          );
+        }
+        throw err;
+      }
     });
 
     return this.getDetail(id);

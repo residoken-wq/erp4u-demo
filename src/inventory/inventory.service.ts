@@ -165,6 +165,7 @@ export function validatePoReceiptItems(
     packing_data?: Record<string, number> | null;
     production_order_id?: number | null;
   }>,
+  returnedItems: PurchaseReturnItem[] = [],
 ): ValidatedPoReceiptItem[] {
   const outputLimits = new Map<number, number>();
   if (po.type === 'OUTSOURCING' && Array.isArray(po.semi_finished_products)) {
@@ -200,6 +201,39 @@ export function validatePoReceiptItems(
       }
       used.set(itemId, (used.get(itemId) ?? 0) + Math.round(Number(line.quantity) * 100));
     }
+  }
+
+  // Subtract confirmed/completed vendor return quantities so replacement receipts can be created.
+  const returned = new Map<number, number>();
+  for (const retItem of returnedItems) {
+    const parent = retItem.purchase_return;
+    if (
+      parent &&
+      (parent.return_type !== 'VENDOR_RETURN' ||
+        !['STOCK_CONFIRMED', 'COMPLETED'].includes(parent.status))
+    ) {
+      continue;
+    }
+    const retUnits = Math.round(Number(retItem.quantity || 0) * 100);
+    if (!Number.isSafeInteger(retUnits) || retUnits <= 0) continue;
+
+    let itemId = retItem.po_item_id;
+    if (!itemId && !retItem.material_id && retItem.product_id && outputLimits.has(retItem.product_id)) {
+      outputLimits.set(retItem.product_id, outputLimits.get(retItem.product_id)! + retUnits);
+      continue;
+    }
+    if (!itemId) {
+      const matches = poItems.filter((item) => retItem.material_id
+        ? item.material_id === retItem.material_id
+        : retItem.product_id && item.product_id === retItem.product_id);
+      if (matches.length !== 1) continue;
+      itemId = matches[0].id;
+    }
+    returned.set(itemId, (returned.get(itemId) ?? 0) + retUnits);
+  }
+
+  for (const [itemId, retUnits] of returned.entries()) {
+    used.set(itemId, Math.max(0, (used.get(itemId) ?? 0) - retUnits));
   }
 
   return lines.map((line) => {
@@ -1161,6 +1195,23 @@ export class InventoryService {
 
   // --- GOODS RECEIPT FLOW ---
 
+  async loadConfirmedReturnedPoItems(
+    poItems: PurchaseOrderItem[],
+    manager?: EntityManager,
+  ): Promise<PurchaseReturnItem[]> {
+    const returnItemRepo = manager
+      ? manager.getRepository(PurchaseReturnItem)
+      : this.purchaseReturnItemRepo;
+    const poItemIds = poItems.map((item) => item.id).filter(Boolean);
+    if (typeof returnItemRepo?.find !== 'function' || poItemIds.length === 0) {
+      return [];
+    }
+    return returnItemRepo.find({
+      where: { po_item_id: In(poItemIds) },
+      relations: ['purchase_return'],
+    });
+  }
+
   async createPurchaseReceiptDraft(poId: number, input: PurchaseReceiptDraftInput) {
     if (!Array.isArray(input?.items) || input.items.length === 0) {
       throw new BadRequestException('Phiếu nhập phải có ít nhất một dòng hàng');
@@ -1192,7 +1243,8 @@ export class InventoryService {
         where: { po_id: poId, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
         relations: ['items'],
       });
-      const items = validatePoReceiptItems(po, poItems, receipts, input.items);
+      const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager);
+      const items = validatePoReceiptItems(po, poItems, receipts, input.items, returnedItems);
 
       return this.createDraftReceipt({
         code: `PNK-${Date.now()}-${randomUUID().slice(0, 4).toUpperCase()}`,
@@ -1244,7 +1296,8 @@ export class InventoryService {
             relations: ['items'],
           })
         : [];
-      itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items);
+      const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager);
+      itemsToSave = validatePoReceiptItems(po, poItems, existingReceipts, data.items, returnedItems);
       vatBasis = await resolvePurchaseVatBasis([po.vat_basis], this.systemService);
     }
 
@@ -1494,7 +1547,8 @@ export class InventoryService {
           product_id: item.product_id,
           quantity: overrideById.has(Number(item.id)) ? overrideById.get(Number(item.id)) : Number(item.quantity),
         }));
-        validatePoReceiptItems(linkedPo, poItems, completedReceipts, effectiveItems);
+        const returnedItems = await this.loadConfirmedReturnedPoItems(poItems, manager);
+        validatePoReceiptItems(linkedPo, poItems, completedReceipts, effectiveItems, returnedItems);
       }
     }
 
@@ -1870,8 +1924,35 @@ export class InventoryService {
     if (receipt.po_id) {
       const po = await poRepo.findOne({ where: { id: receipt.po_id } });
       if (po) {
-        po.total_amount = Math.round(Number(po.total_amount || 0) + Number(receipt.shipping_fee || 0));
+        const shippingFee = Number(receipt.shipping_fee || 0);
+        po.total_amount = Math.round(Number(po.total_amount || 0) + shippingFee);
         await poRepo.save(po);
+        if (po.parent_po_id && shippingFee !== 0) {
+          const parentPo = await poRepo.findOne({
+            where: { id: po.parent_po_id },
+            relations: ['child_pos'],
+          });
+          if (parentPo) {
+            const children = Array.isArray(parentPo.child_pos) && parentPo.child_pos.length > 0
+              ? parentPo.child_pos
+              : typeof poRepo.find === 'function'
+                ? await poRepo.find({ where: { parent_po_id: parentPo.id } })
+                : [];
+            if (children.length > 0) {
+              parentPo.total_amount = Math.round(
+                children
+                  .filter((child) => child.status !== POStatus.CANCELLED)
+                  .reduce(
+                    (sum, child) => sum + Number(child.id === po.id ? po.total_amount : child.total_amount || 0),
+                    0,
+                  ),
+              );
+            } else {
+              parentPo.total_amount = Math.round(Number(parentPo.total_amount || 0) + shippingFee);
+            }
+            await poRepo.save(parentPo);
+          }
+        }
       }
     }
 
@@ -2025,22 +2106,26 @@ export class InventoryService {
         const received = totalReceived.get(poItem.id) || 0;
         const returned = totalReturned.get(poItem.id) || 0;
         const netReceived = Math.max(0, received - returned);
-        if (netReceived > 0) anyDelivered = true;
-        if (netReceived < Number(poItem.quantity) * 0.95) allDelivered = false; // Tolerance 5%
+        const netUnits = Math.round(netReceived * 1000);
+        const orderedUnits = Math.round(Number(poItem.quantity) * 1000);
+        if (netUnits > 0) anyDelivered = true;
+        if (netUnits < orderedUnits) allDelivered = false;
       }
 
       // Update PO status
       if (allDelivered) {
-        po.status = 'DELIVERED' as any;
+        po.status = POStatus.DELIVERED;
       } else if (anyDelivered) {
-        po.status = 'PARTIAL_DELIVERED' as any;
+        po.status = POStatus.PARTIAL_DELIVERED;
+      } else if ([POStatus.DELIVERED, POStatus.PARTIAL_DELIVERED].includes(po.status)) {
+        po.status = POStatus.ORDERED;
       }
-      // Nếu chưa giao gì thì giữ nguyên status
+      // Nếu chưa giao gì và chưa ở trạng thái giao hàng thì giữ nguyên status
 
       await poRepo.save(po);
     } catch (e) {
       console.error('Auto-update PO delivery status failed:', e);
-      // Không throw — không block nhập kho
+      if (manager) throw e;
     }
   }
 

@@ -24,18 +24,25 @@ describe('Public portal contracts', () => {
         expect(supplierAction).toHaveBeenCalledWith('demo', { action: 'CONFIRM', note: 'Accepted' });
     });
 
-    it('moves an eligible order to delivered when the conditional update succeeds', async () => {
-        const order = { id: 4, status: POStatus.ORDERED };
-        const orders = { findOne: jest.fn().mockResolvedValue(order), update: jest.fn().mockResolvedValue({ affected: 1 }) };
+    it('records supplier completion metadata without moving order to DELIVERED and rejects duplicate calls', async () => {
+        const order: any = { id: 4, status: POStatus.ORDERED, outsourcing_delivery_info: null };
+        const orders = {
+            findOne: jest.fn().mockImplementation(async () => order),
+            update: jest.fn().mockImplementation(async (_where, patch) => {
+                Object.assign(order, patch);
+                return { affected: 1 };
+            }),
+        };
         const manager = { getRepository: (entity: any) => entity === PurchaseOrder ? orders : { findBy: async () => [] } };
         const repository = { manager: { transaction: (work: any) => work(manager) } };
         const service = new PurchasingService(repository as any, null, null, null, null, null, null, null);
 
-        await expect(service.supplierAction('demo', { action: 'MARK_COMPLETED' })).resolves.toMatchObject({
-            status: POStatus.DELIVERED,
-        });
+        const res = await service.supplierAction('demo', { action: 'MARK_COMPLETED' });
+        expect(res.status).toBe(POStatus.ORDERED);
+        expect(res.outsourcing_delivery_info?.completed_at).toBeTruthy();
         expect(orders.update).toHaveBeenCalledWith({ id: 4, status: POStatus.ORDERED }, expect.objectContaining({
-            status: POStatus.DELIVERED,
+            status: POStatus.ORDERED,
+            outsourcing_delivery_info: expect.objectContaining({ completed_at: expect.any(String) }),
         }));
         await expect(service.supplierAction('demo', { action: 'MARK_COMPLETED' })).rejects.toMatchObject({
             status: HttpStatus.BAD_REQUEST,
