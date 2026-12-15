@@ -25,7 +25,8 @@ export class DashboardController {
         @Optional() private readonly ownerScope?: SalesOwnerScopeService,
     ) { }
 
-    private get salesService(): SalesService {
+    // Phương thức (không dùng getter): công cụ quét route đọc thuộc tính trên prototype sẽ kích hoạt getter.
+    private salesService(): SalesService {
         const ref: any = this.moduleRef;
         if (ref?.getNetSalesRevenue) return ref as SalesService; // test truyền thẳng service
         return ref.get(SalesService, { strict: false });
@@ -51,7 +52,7 @@ export class DashboardController {
             }
         });
 
-        const revenueMonth = await this.salesService.getNetSalesRevenue(
+        const revenueMonth = await this.salesService().getNetSalesRevenue(
             startOfMonth, todayEnd, scope ? owner.assigned_to_id : undefined,
         );
 
