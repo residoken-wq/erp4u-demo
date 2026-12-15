@@ -1094,7 +1094,7 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
             { module: 'INVENTORY', action: 'update' },
         ],
         audience: ['Nhân viên kho'],
-        verifiedAt: { sha: 'da1a4ef', date: '2026-12-15' },
+        verifiedAt: { sha: 'ca761fbf', date: '2026-12-15' },
         evidence: [
             'frontend/src/App.tsx:601',
             'frontend/src/pages/inventory/StocktakePage.tsx:844',
@@ -1132,6 +1132,11 @@ export const INVENTORY_ARTICLES: HelpTopic[] = [
                 title: '3. Đối chiếu chênh lệch và chốt',
                 description: 'Chênh lệch bằng số đếm trừ số sổ. Ví dụ SKU-DEMO-01 có số sổ 20 và đếm được 18 thì chênh lệch là -2. Kiểm tra các dòng chưa đếm, chênh lệch và biến động sau chụp. Khi đã lưu đủ số đếm và các dòng ổn định, chọn “Chốt kiểm kê” và xác nhận. Giá trị chênh lệch tính theo giá vốn hiện hành của mặt hàng lúc chốt. Khi tắt “Duyệt điều chỉnh tồn kho”, hệ thống điều chỉnh tồn lúc chốt và lập bút toán không dùng tiền theo mã phiếu kiểm kê, gồm một bút toán chi cho tổng giá trị hàng thiếu và một bút toán thu cho tổng giá trị hàng thừa. Khi bật “Duyệt điều chỉnh tồn kho”, mỗi dòng lệch tạo một phiếu điều chỉnh chờ duyệt và bút toán chênh lệch được ghi theo mã phiếu điều chỉnh khi duyệt. Đơn giá trên phiếu lấy theo giá vốn hiện hành của mặt hàng; người không có quyền xem giá vốn không sửa được đơn giá. Sau khi chốt, nếu tồn mới của mặt hàng thấp hơn lượng đang giữ chỗ cho đơn, hệ thống hiện cảnh báo kèm danh sách mặt hàng và kho; phiếu vẫn được chốt, giữ chỗ không tự huỷ, cần kiểm tra lại các đơn liên quan.',
                 warning: 'Một dòng biến động sau lúc chụp sẽ chặn chốt cả phiếu. Chọn “Chụp lại số sổ dòng biến động”, đếm lại các dòng vừa được xóa số đếm, lưu rồi chốt lại. Nếu kỳ kế toán chứa ngày của phiếu đã khóa, hệ thống từ chối chốt và không ghi kho.',
+            },
+            {
+                title: '4. Đảo phiếu đã chốt nhầm',
+                description: 'Nếu phiếu đã chốt có số đếm sai, mở phiếu và chọn “Đảo”, rồi xác nhận “Đảo phiếu”. Hệ thống tạo phiếu đảo liên kết với phiếu gốc, đưa tồn về như trước khi chốt và ghi nhật ký người đảo. Phiếu gốc hiện nhãn “Đã đảo” kèm mã phiếu đảo. Mỗi phiếu chỉ đảo được một lần. Sau đó lập phiếu kiểm kê mới để ghi số đúng.',
+                warning: 'Hệ thống từ chối đảo khi kỳ kế toán chứa ngày của phiếu đã khóa, hoặc khi đảo làm tồn của một mặt hàng bị âm. Thông báo lỗi nêu rõ mặt hàng đó.',
             },
         ],
     },

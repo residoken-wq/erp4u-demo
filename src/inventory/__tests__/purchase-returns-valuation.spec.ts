@@ -150,9 +150,9 @@ describe('PurchaseReturnsService — Valuation, Proportional Split, Cancel & Ope
   });
 
   describe('cancelReturn & hasOpenReturnsForPos', () => {
-    it('throws NotFoundException when missing and BadRequestException after stock confirmation', async () => {
+    it('throws NotFoundException when missing and BadRequestException after settlement completion', async () => {
       const { service } = createHarness({
-        returns: [{ id: 1, status: 'STOCK_CONFIRMED' }],
+        returns: [{ id: 1, status: 'COMPLETED' }],
       });
 
       await expect(service.cancelReturn(999)).rejects.toThrow(NotFoundException);

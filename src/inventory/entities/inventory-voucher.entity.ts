@@ -15,6 +15,7 @@ import { InventoryVoucherItem } from './inventory-voucher-item.entity';
 export enum InventoryVoucherType {
   OPENING = 'OPENING',
   COUNT = 'COUNT',
+  COUNT_REVERSAL = 'COUNT_REVERSAL',
 }
 
 export enum InventoryVoucherStatus {
@@ -26,10 +27,16 @@ export enum InventoryVoucherStatus {
 @Entity('inventory_vouchers')
 @Unique('UQ_inventory_vouchers_code', ['code'])
 @Unique('UQ_inventory_vouchers_batch_key', ['import_batch_key'])
-@Check('CHK_inventory_vouchers_type', `"voucher_type" IN ('OPENING', 'COUNT')`)
+@Unique('UQ_inventory_vouchers_reversal_of_id', ['reversal_of_id'])
+@Check('CHK_inventory_vouchers_type', `"voucher_type" IN ('OPENING', 'COUNT', 'COUNT_REVERSAL')`)
 @Check('CHK_inventory_vouchers_status', `"status" IN ('DRAFT', 'POSTED', 'CANCELLED')`)
 @ForeignKey('Warehouse', ['warehouse_code'], ['code'], {
   name: 'FK_inventory_vouchers_warehouse',
+  onDelete: 'RESTRICT',
+  onUpdate: 'CASCADE',
+})
+@ForeignKey('InventoryVoucher', ['reversal_of_id'], ['id'], {
+  name: 'FK_inventory_vouchers_reversal_of',
   onDelete: 'RESTRICT',
   onUpdate: 'CASCADE',
 })
@@ -104,4 +111,22 @@ export class InventoryVoucher {
 
   @Column({ type: 'timestamp', nullable: true })
   counted_at: Date | null;
+
+  @Column({ type: 'integer', nullable: true })
+  reversal_of_id: number | null;
+
+  @Column({ type: 'boolean', default: false })
+  is_reversed: boolean;
+
+  @Column({ type: 'varchar', nullable: true })
+  reversed_by: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  reversed_by_id: number | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  reversed_at: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  reversal_reason: string | null;
 }

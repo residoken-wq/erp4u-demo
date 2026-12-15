@@ -325,7 +325,7 @@ export function getPurchaseReturnAvailableActions(
     canSubmit: status === 'DRAFT' && canSubmitPerm,
     canConfirmStock: status === 'PENDING_STOCK' && canConfirmStockPerm,
     canSettle: status === 'STOCK_CONFIRMED' && canSettlePerm,
-    canCancel: (status === 'DRAFT' || status === 'PENDING_STOCK') && canCancelPerm,
+    canCancel: (status === 'DRAFT' || status === 'PENDING_STOCK' || status === 'STOCK_CONFIRMED') && canCancelPerm,
     canDeleteDraft: status === 'DRAFT' && canDeletePerm,
   };
 }

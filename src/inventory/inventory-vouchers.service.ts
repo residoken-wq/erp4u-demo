@@ -33,6 +33,16 @@ import {
 } from '../finance/cash-account.utils';
 import { todayVN, toBusinessDate } from '../common/business-date';
 import { resolveMaterialUnitCost } from './material-unit-cost';
+import { SystemService } from '../system/system.service';
+import { InventoryAdjustmentRequest } from './entities/inventory-adjustment-request.entity';
+import { INVENTORY_REVERSAL_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
+import { acquireClientRequestLock } from '../common/utils/client-request-id.util';
+
+export interface ReverseInventoryVoucherDto {
+  reason?: string | null;
+  note?: string | null;
+  effective_date?: string;
+}
 
 export type StocktakeScopeType = 'ALL' | 'PRODUCT' | 'MATERIAL' | 'CATEGORY' | 'CUSTOM';
 
@@ -655,6 +665,7 @@ export class InventoryVouchersService {
     @Optional() @Inject(forwardRef(() => FinanceService))
     private readonly financeService?: FinanceService,
     @Optional() private readonly adjustmentRequests?: InventoryAdjustmentRequestsService,
+    @Optional() private readonly systemService?: SystemService,
   ) {}
 
   private normalizeDate(input?: string): string {
@@ -666,7 +677,12 @@ export class InventoryVouchersService {
   }
 
   private generateCode(voucherType: string): string {
-    const prefix = voucherType === InventoryVoucherType.COUNT ? 'KK' : 'TDK';
+    const prefix =
+      voucherType === InventoryVoucherType.COUNT_REVERSAL
+        ? 'KKD'
+        : voucherType === InventoryVoucherType.COUNT
+          ? 'KK'
+          : 'TDK';
     const stamp = dayjs().format('YYYYMMDD');
     const rand = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
     return `${prefix}-${stamp}-${rand}`;
@@ -1149,6 +1165,64 @@ export class InventoryVouchersService {
     return { stockMap, latestHistoryMap };
   }
 
+  private async attachReversalLinks(
+    vouchers: InventoryVoucher[],
+  ): Promise<InventoryVoucher[]> {
+    if (!vouchers.length || typeof this.voucherRepo.find !== 'function') {
+      return vouchers;
+    }
+    const ids = vouchers.map((v) => v.id).filter((id) => Number.isInteger(id) && id > 0);
+    const parentIds = vouchers
+      .map((v) => v.reversal_of_id)
+      .filter((id): id is number => Number.isInteger(id) && id > 0);
+
+    const [children, parents] = await Promise.all([
+      ids.length
+        ? this.voucherRepo.find({
+            where: { reversal_of_id: In(ids) },
+            select: ['id', 'code', 'effective_date', 'posted_at', 'posted_by', 'reversal_of_id'],
+          })
+        : Promise.resolve([]),
+      parentIds.length
+        ? this.voucherRepo.find({
+            where: { id: In(parentIds) },
+            select: ['id', 'code', 'effective_date'],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const childByOriginId = new Map<number, InventoryVoucher>();
+    for (const ch of children || []) {
+      if (ch.reversal_of_id) childByOriginId.set(ch.reversal_of_id, ch);
+    }
+    const parentById = new Map<number, InventoryVoucher>();
+    for (const p of parents || []) {
+      parentById.set(p.id, p);
+    }
+
+    for (const v of vouchers) {
+      const reversedBy = childByOriginId.get(v.id);
+      const reversalOf = v.reversal_of_id ? parentById.get(v.reversal_of_id) : undefined;
+      (v as any).reversed_by_voucher = reversedBy
+        ? {
+            id: reversedBy.id,
+            code: reversedBy.code,
+            effective_date: reversedBy.effective_date,
+            posted_at: reversedBy.posted_at,
+            posted_by: reversedBy.posted_by,
+          }
+        : null;
+      (v as any).reversal_of_voucher = reversalOf
+        ? {
+            id: reversalOf.id,
+            code: reversalOf.code,
+            effective_date: reversalOf.effective_date,
+          }
+        : null;
+    }
+    return vouchers;
+  }
+
   async list(query?: {
     type?: string;
     status?: string;
@@ -1161,7 +1235,15 @@ export class InventoryVouchersService {
       .addOrderBy('items.line_no', 'ASC');
 
     if (query?.type) {
-      qb.andWhere('v.voucher_type = :type', { type: query.type });
+      const types = query.type
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      if (types.length === 1) {
+        qb.andWhere('v.voucher_type = :type', { type: types[0] });
+      } else if (types.length > 1) {
+        qb.andWhere('v.voucher_type IN (:...types)', { types });
+      }
     }
     if (query?.status) {
       qb.andWhere('v.status = :status', { status: query.status });
@@ -1172,7 +1254,8 @@ export class InventoryVouchersService {
       });
     }
 
-    return qb.getMany();
+    const rows = await qb.getMany();
+    return this.attachReversalLinks(rows);
   }
 
   async getById(id: number): Promise<InventoryVoucher> {
@@ -1184,6 +1267,7 @@ export class InventoryVouchersService {
     if (!voucher) {
       throw new NotFoundException('Phiếu kho không tồn tại');
     }
+    await this.attachReversalLinks([voucher]);
     return voucher;
   }
 
@@ -1971,7 +2055,10 @@ export class InventoryVouchersService {
     reconciliation: OpeningReconciliationResult | StocktakeReconciliationResult;
   }> {
     const voucher = await this.getById(id);
-    if (voucher.voucher_type === InventoryVoucherType.COUNT) {
+    if (
+      voucher.voucher_type === InventoryVoucherType.COUNT ||
+      voucher.voucher_type === InventoryVoucherType.COUNT_REVERSAL
+    ) {
       const stocktakeLines: StocktakeLineInput[] = (voucher.items || []).map((item) => ({
         id: item.id,
         warehouse_code: item.warehouse_code || voucher.warehouse_code,
@@ -2578,6 +2665,434 @@ export class InventoryVouchersService {
       voucher: postedVoucher,
       reconciliation: preview.reconciliation,
       ...(bookingWarnings.length > 0 ? { warnings: bookingWarnings } : {}),
+    };
+  }
+
+  /**
+   * 40-06: Đảo phiếu kiểm kê (COUNT) đã POSTED:
+   * - Khoá advisory + pessimistic_write trên phiếu gốc (idempotent: lần 2 trả lại phiếu đảo đã có)
+   * - Chặn nếu kỳ kho gốc hoặc kỳ đảo đã khoá, hoặc nếu có phiếu điều chỉnh chờ duyệt
+   * - Chặn nếu đảo làm âm tồn kho bất kỳ mặt hàng nào (báo rõ mặt hàng)
+   * - Tạo phiếu COUNT_REVERSAL liên kết `reversal_of_id`, đánh dấu phiếu gốc `is_reversed = true` (giữ `status = POSTED`)
+   */
+  async reverse(
+    id: number,
+    dto: ReverseInventoryVoucherDto = {},
+    actor: VoucherActor = {},
+  ): Promise<{
+    message: string;
+    voucher: InventoryVoucher;
+    reversal_voucher: InventoryVoucher;
+    idempotent: boolean;
+  }> {
+    const actorName = actor.name || 'System';
+    const reason = dto?.reason ? String(dto.reason).trim() || null : null;
+    const reversalEffectiveDate = this.normalizeDate(dto?.effective_date);
+
+    const txResult = await this.voucherRepo.manager.transaction(async (manager) => {
+      const vRepo = manager.getRepository(InventoryVoucher);
+      const itemRepo = manager.getRepository(InventoryVoucherItem);
+      const stockRepo = manager.getRepository(InventoryStock);
+
+      await acquireClientRequestLock(
+        manager,
+        INVENTORY_REVERSAL_LOCK_NAMESPACE,
+        `STOCKTAKE_REVERSAL:${id}`,
+        manager?.connection?.options?.type,
+      );
+
+      const voucher = await vRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!voucher) {
+        throw new NotFoundException('Phiếu kho không tồn tại');
+      }
+      if (voucher.voucher_type !== InventoryVoucherType.COUNT) {
+        throw new BadRequestException('Chỉ hỗ trợ đảo phiếu kiểm kê (COUNT)');
+      }
+
+      const existingReversal = await vRepo.findOne({
+        where: { reversal_of_id: voucher.id },
+        relations: ['items'],
+        order: { items: { line_no: 'ASC' } },
+      });
+      if (existingReversal) {
+        const origWithItems = await vRepo.findOne({
+          where: { id: voucher.id },
+          relations: ['items'],
+          order: { items: { line_no: 'ASC' } },
+        });
+        return {
+          voucher: origWithItems || voucher,
+          reversal_voucher: existingReversal,
+          idempotent: true,
+        };
+      }
+
+      if (voucher.status !== InventoryVoucherStatus.POSTED) {
+        throw new BadRequestException(
+          `Chỉ có thể đảo phiếu kiểm kê đã chốt (trạng thái hiện tại: ${voucher.status})`,
+        );
+      }
+      if (voucher.is_reversed) {
+        throw new ConflictException(`Phiếu ${voucher.code} đã được đánh dấu đã đảo`);
+      }
+
+      if (this.financeService && typeof this.financeService.assertPeriodOpenForDate === 'function') {
+        await this.financeService.assertPeriodOpenForDate(voucher.effective_date, manager, {
+          contextLabel: 'đảo phiếu kiểm kê (kỳ phiếu gốc)',
+        });
+        if (reversalEffectiveDate !== voucher.effective_date) {
+          await this.financeService.assertPeriodOpenForDate(reversalEffectiveDate, manager, {
+            contextLabel: 'đảo phiếu kiểm kê',
+          });
+        }
+      }
+
+      const rawItems = await itemRepo.find({
+        where: { voucher_id: voucher.id },
+        order: {
+          warehouse_code: 'ASC',
+          item_type: 'ASC',
+          item_id: 'ASC',
+        },
+      });
+      if (!rawItems || rawItems.length === 0) {
+        throw new BadRequestException('Phiếu kiểm kê chưa có dòng hàng hóa nào để đảo');
+      }
+
+      const adjRepo =
+        typeof manager.getRepository === 'function'
+          ? manager.getRepository(InventoryAdjustmentRequest)
+          : null;
+      const adjRequests =
+        adjRepo && typeof adjRepo.find === 'function'
+          ? await adjRepo.find({
+              where: { source_stocktake_voucher_id: voucher.id },
+              lock: { mode: 'pessimistic_write' },
+            })
+          : [];
+      if (adjRequests.some((r) => r.status === 'PENDING')) {
+        throw new ConflictException(
+          `Phiếu ${voucher.code} đang có phiếu điều chỉnh chờ duyệt — vui lòng duyệt hoặc từ chối hết trước khi đảo`,
+        );
+      }
+      const hasApprovalRequests = adjRequests.length > 0;
+      const approvedLineKeys = new Set<string>();
+      for (const reqRow of adjRequests) {
+        if (reqRow.status === 'APPROVED') {
+          approvedLineKeys.add(
+            buildStockKey(reqRow.warehouse_code, reqRow.item_type, Number(reqRow.item_id)),
+          );
+        }
+      }
+
+      const items = [...rawItems].sort((a, b) => {
+        const whA = (a.warehouse_code || voucher.warehouse_code).trim();
+        const whB = (b.warehouse_code || voucher.warehouse_code).trim();
+        if (whA !== whB) return whA < whB ? -1 : 1;
+        if (a.item_type !== b.item_type) return a.item_type < b.item_type ? -1 : 1;
+        return Number(a.item_id) - Number(b.item_id);
+      });
+
+      const distinctWarehouses = Array.from(
+        new Set([
+          voucher.warehouse_code.trim(),
+          ...items.map((i) => (i.warehouse_code || voucher.warehouse_code).trim()),
+        ]),
+      ).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+      for (const whCode of distinctWarehouses) {
+        await this.warehousesService.assertActiveWarehouse(whCode, manager);
+      }
+
+      const masterTargets = items.map((i) => ({
+        itemType: i.item_type as 'PRODUCT' | 'MATERIAL',
+        itemId: Number(i.item_id),
+      }));
+      let lockedProducts = new Map<number, Product>();
+      let lockedMaterials = new Map<number, Material>();
+      if (typeof this.inventoryService?.lockMastersInOrder === 'function') {
+        const locked = await this.inventoryService.lockMastersInOrder(masterTargets, manager);
+        lockedProducts = locked.products;
+        lockedMaterials = locked.materials;
+      } else {
+        const locked = await lockMastersInOrder(masterTargets, manager);
+        lockedProducts = locked.products;
+        lockedMaterials = locked.materials;
+      }
+
+      const masterCodeByKey = new Map<string, string>();
+      for (const item of items) {
+        const itemId = Number(item.item_id);
+        if (item.item_type === 'PRODUCT') {
+          const prod = lockedProducts.get(itemId);
+          if (!prod) {
+            throw new BadRequestException(`Sản phẩm #${item.item_id} không tồn tại`);
+          }
+          assertNotComboProduct(prod);
+          masterCodeByKey.set(buildMasterKey('PRODUCT', itemId), prod.sku);
+        } else {
+          const mat = lockedMaterials.get(itemId);
+          if (!mat) {
+            throw new BadRequestException(`Nguyên phụ liệu #${item.item_id} không tồn tại`);
+          }
+          masterCodeByKey.set(buildMasterKey('MATERIAL', itemId), mat.code);
+        }
+      }
+
+      const negativeLines: string[] = [];
+      const planLines: Array<{
+        origItem: InventoryVoucherItem;
+        lineWh: string;
+        masterCode: string;
+        liveQty: number;
+        reverseVariance: number;
+        unitCost: number;
+        totalValue: number;
+      }> = [];
+
+      for (const item of items) {
+        const lineWh = (item.warehouse_code || voucher.warehouse_code).trim();
+        const masterCode =
+          masterCodeByKey.get(buildMasterKey(item.item_type, Number(item.item_id))) ||
+          item.item_code ||
+          `#${item.item_id}`;
+
+        const existingStock = await stockRepo.findOne({
+          where: {
+            item_type: item.item_type,
+            item_id: item.item_id,
+            warehouse_code: lineWh,
+          },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const liveQty = round2(existingStock ? Number(existingStock.quantity) : 0);
+
+        const origVariance = round2(
+          item.quantity !== null && item.quantity !== undefined
+            ? Number(item.quantity)
+            : item.counted_quantity !== null &&
+                item.counted_quantity !== undefined &&
+                item.book_quantity !== null &&
+                item.book_quantity !== undefined
+              ? Number(item.counted_quantity) - Number(item.book_quantity)
+              : 0,
+        );
+
+        const lineKey = buildStockKey(lineWh, item.item_type, Number(item.item_id));
+        const wasApplied = !hasApprovalRequests || approvedLineKeys.has(lineKey);
+        const reverseVariance = wasApplied && origVariance !== 0 ? round2(-origVariance) : 0;
+
+        if (reverseVariance < 0) {
+          const afterQty = round2(liveQty + reverseVariance);
+          if (afterQty < 0) {
+            negativeLines.push(
+              `${masterCode} tại kho ${lineWh} (tồn hiện có: ${liveQty}, cần xuất đảo: ${Math.abs(reverseVariance)})`,
+            );
+          }
+        }
+
+        const unitCost = Number(item.unit_cost || 0);
+        planLines.push({
+          origItem: item,
+          lineWh,
+          masterCode,
+          liveQty,
+          reverseVariance,
+          unitCost,
+          totalValue: round2(reverseVariance * unitCost),
+        });
+      }
+
+      if (negativeLines.length > 0) {
+        throw new BadRequestException(
+          `Không thể đảo phiếu kiểm kê vì làm âm tồn kho: ${negativeLines.join('; ')}`,
+        );
+      }
+
+      const now = new Date();
+      const reversalCode = this.generateCode(InventoryVoucherType.COUNT_REVERSAL);
+      const reversalNote =
+        (dto?.note ? String(dto.note).trim() : '') ||
+        `Đảo phiếu kiểm kê ${voucher.code}${reason ? ` — ${reason}` : ''}`;
+
+      const reversalEntity = vRepo.create({
+        code: reversalCode,
+        voucher_type: InventoryVoucherType.COUNT_REVERSAL,
+        status: InventoryVoucherStatus.POSTED,
+        warehouse_code: voucher.warehouse_code,
+        effective_date: reversalEffectiveDate,
+        scope_type: voucher.scope_type,
+        scope_category: voucher.scope_category,
+        note: reversalNote,
+        created_by: actorName,
+        created_by_id: actor.id ?? null,
+        updated_by: actorName,
+        posted_by: actorName,
+        posted_by_id: actor.id ?? null,
+        posted_at: now,
+        reversal_of_id: voucher.id,
+        is_reversed: false,
+      });
+      const savedReversal = await vRepo.save(reversalEntity);
+
+      const reversalValueLines: StocktakeVarianceValueLine[] = [];
+      const reversalItemsToSave: InventoryVoucherItem[] = [];
+
+      for (let idx = 0; idx < planLines.length; idx++) {
+        const line = planLines[idx];
+        const { origItem, lineWh, masterCode, liveQty, reverseVariance, unitCost, totalValue } =
+          line;
+
+        if (reverseVariance !== 0) {
+          const adjustType = reverseVariance > 0 ? 'IMPORT' : 'EXPORT';
+          const adjustQty = Math.abs(reverseVariance);
+          const noteText = `Đảo kiểm kê ${voucher.code} (${voucher.effective_date}) — Đảo lệch: ${reverseVariance > 0 ? '+' : ''}${reverseVariance}${reason ? ` — ${reason}` : ''}`;
+
+          await this.inventoryService.adjustStock(
+            adjustType,
+            origItem.item_type,
+            origItem.item_id,
+            adjustQty,
+            savedReversal.code,
+            noteText,
+            lineWh,
+            actorName,
+            manager,
+          );
+
+          reversalValueLines.push({
+            item_type: origItem.item_type as 'PRODUCT' | 'MATERIAL',
+            item_id: Number(origItem.item_id),
+            item_code: masterCode,
+            warehouse_code: lineWh,
+            variance: reverseVariance,
+            unit_cost: unitCost,
+            value: totalValue,
+          });
+        }
+
+        reversalItemsToSave.push(
+          itemRepo.create({
+            voucher_id: savedReversal.id,
+            warehouse_code: lineWh,
+            item_type: origItem.item_type,
+            item_id: origItem.item_id,
+            item_code: origItem.item_code || masterCode,
+            item_name: origItem.item_name,
+            unit: origItem.unit,
+            quantity: reverseVariance,
+            unit_cost: unitCost,
+            total_value: totalValue,
+            book_quantity: liveQty,
+            counted_quantity: round2(liveQty + reverseVariance),
+            snapshot_at: now,
+            note: origItem.note,
+            line_no: origItem.line_no ?? idx + 1,
+          }),
+        );
+      }
+
+      if (reversalItemsToSave.length > 0) {
+        await itemRepo.save(reversalItemsToSave);
+      }
+
+      if (
+        this.financeService &&
+        typeof this.financeService.createStocktakeTransaction === 'function' &&
+        reversalValueLines.length > 0
+      ) {
+        const summary = summarizeStocktakeVarianceValue(reversalValueLines);
+        const common = {
+          date: reversalEffectiveDate,
+          reference_code: savedReversal.code,
+          stocktake_voucher_id: savedReversal.id,
+        };
+        if (summary.shortage_value > 0) {
+          await this.financeService.createStocktakeTransaction(
+            {
+              ...common,
+              amount: summary.shortage_value,
+              reference_type: STOCKTAKE_SHORTAGE_REFERENCE_TYPE,
+              description: `Đảo giá trị chênh lệch kiểm kê ${voucher.code} (${savedReversal.code})`,
+              allocations: summary.shortage_lines,
+            },
+            manager,
+          );
+        }
+        if (summary.surplus_value > 0) {
+          await this.financeService.createStocktakeTransaction(
+            {
+              ...common,
+              amount: summary.surplus_value,
+              reference_type: STOCKTAKE_SURPLUS_REFERENCE_TYPE,
+              description: `Đảo giá trị chênh lệch kiểm kê ${voucher.code} (${savedReversal.code})`,
+              allocations: summary.surplus_lines,
+            },
+            manager,
+          );
+        }
+      }
+
+      voucher.is_reversed = true;
+      voucher.reversed_by = actorName;
+      voucher.reversed_by_id = actor.id ?? null;
+      voucher.reversed_at = now;
+      voucher.reversal_reason = reason;
+      voucher.updated_by = actorName;
+      await vRepo.save(voucher);
+
+      if (this.systemService && typeof this.systemService.logAction === 'function') {
+        await this.systemService.logAction(
+          'INVENTORY',
+          'REVERSE_STOCKTAKE',
+          `Đảo phiếu kiểm kê ${voucher.code} -> ${savedReversal.code}`,
+          actor.id ?? undefined,
+          actorName,
+          String(voucher.id),
+          {
+            original_voucher_id: voucher.id,
+            original_code: voucher.code,
+            reversal_voucher_id: savedReversal.id,
+            reversal_code: savedReversal.code,
+            reason,
+          },
+          null,
+          actorName,
+          manager,
+        );
+      }
+
+      const [reloadedOriginal, reloadedReversal] = await Promise.all([
+        vRepo.findOneOrFail({
+          where: { id: voucher.id },
+          relations: ['items'],
+          order: { items: { line_no: 'ASC' } },
+        }),
+        vRepo.findOneOrFail({
+          where: { id: savedReversal.id },
+          relations: ['items'],
+          order: { items: { line_no: 'ASC' } },
+        }),
+      ]);
+
+      return {
+        voucher: reloadedOriginal,
+        reversal_voucher: reloadedReversal,
+        idempotent: false,
+      };
+    });
+
+    await this.attachReversalLinks([txResult.voucher, txResult.reversal_voucher]);
+    return {
+      message: txResult.idempotent
+        ? `Phiếu ${txResult.voucher.code} đã được đảo trước đó (${txResult.reversal_voucher.code})`
+        : `Đã đảo phiếu kiểm kê ${txResult.voucher.code} -> ${txResult.reversal_voucher.code}`,
+      voucher: txResult.voucher,
+      reversal_voucher: txResult.reversal_voucher,
+      idempotent: txResult.idempotent,
     };
   }
 }

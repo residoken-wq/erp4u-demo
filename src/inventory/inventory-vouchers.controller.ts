@@ -23,6 +23,7 @@ import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
 import {
   CreateInventoryVoucherDto,
   InventoryVouchersService,
+  ReverseInventoryVoucherDto,
   UpdateInventoryVoucherDto,
   UpdateVoucherCountsDto,
   VoucherItemInput,
@@ -150,6 +151,17 @@ export class InventoryVouchersController {
   @RequirePermission('INVENTORY', 'can_update')
   async post(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.vouchersService.post(id, await this.buildActor(req));
+  }
+
+  @Perm('INVENTORY', 'update')
+  @Post(':id/reverse')
+  @RequirePermission('INVENTORY', 'can_update')
+  async reverse(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReverseInventoryVoucherDto,
+    @Req() req: any,
+  ) {
+    return this.vouchersService.reverse(id, body || {}, await this.buildActor(req));
   }
 
   @Perm('INVENTORY', 'delete')

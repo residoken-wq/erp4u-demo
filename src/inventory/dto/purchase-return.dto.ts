@@ -73,3 +73,9 @@ export interface SettlePurchaseReturnDto {
   request_key?: string | null;
   client_request_id?: string | null;
 }
+
+export interface ConvertPurchaseReturnToDebtOffsetDto {
+  supplier_vat_adjust_code?: string | null;
+  note?: string | null;
+  date?: string | null;
+}
