@@ -490,8 +490,68 @@ export class PlanningService {
             }
         }
 
+        if (targetStatus === PfoStatus.CLOSED) {
+            await this.assertPfoClosable(planId, plan);
+        }
+
         plan.status = targetStatus;
         return this.planRepo.save(plan);
+    }
+
+    private async assertPfoClosable(planId: number, plan: ProductionFulfillmentOrder): Promise<void> {
+        const manager = this.planRepo?.manager;
+        const getSafeRepo = (entityName: string) => {
+            try {
+                const repo = manager?.getRepository?.<any>(entityName);
+                return repo && typeof repo.find === 'function' ? repo : null;
+            } catch {
+                return null;
+            }
+        };
+
+        const prodRepo = getSafeRepo('ProductionOrder');
+        const prodOrders: any[] = prodRepo ? (await prodRepo.find({ where: { pfo_id: planId } })) || [] : [];
+        const openProductionOrders = prodOrders
+            .filter(o => o.status !== 'COMPLETED' && o.status !== 'CANCELLED')
+            .map(o => `${o.code || `LSX#${o.id}`} (${o.status})`);
+
+        const woRepo = typeof this.woRepo?.find === 'function' ? this.woRepo : getSafeRepo('WorkOrder');
+        const woMap = new Map<number, WorkOrder>();
+        if (woRepo && typeof woRepo.find === 'function') {
+            const byPfo = (await woRepo.find({ where: { pfo_id: planId } })) || [];
+            for (const wo of byPfo) {
+                if (wo?.id != null) woMap.set(Number(wo.id), wo);
+            }
+            const prodIds = prodOrders.map(o => o.id).filter(id => id != null);
+            if (prodIds.length > 0) {
+                const byOrders = (await woRepo.find({ where: { production_order_id: In(prodIds) } })) || [];
+                for (const wo of byOrders) {
+                    if (wo?.id != null) woMap.set(Number(wo.id), wo);
+                }
+            }
+        }
+        const openWorkOrders = Array.from(woMap.values())
+            .filter(wo => wo.status !== WorkOrderStatus.COMPLETED && wo.status !== WorkOrderStatus.CANCELLED)
+            .map(wo => `${wo.code || `WO#${wo.id}`} (${wo.status})`);
+
+        const milestoneRepo = getSafeRepo('PfoMilestone');
+        const milestones: any[] = milestoneRepo
+            ? (await milestoneRepo.find({ where: { pfo_id: planId } })) || []
+            : (plan.milestones || []);
+        const openMilestones = milestones
+            .filter(m => m.status !== 'COMPLETED' && m.status !== 'CANCELLED')
+            .map(m => `${m.step_name || m.milestone_type || `Mốc #${m.id}`} (${m.status})`);
+
+        const openParts: string[] = [];
+        if (openWorkOrders.length > 0) openParts.push(`Công việc: ${openWorkOrders.join(', ')}`);
+        if (openMilestones.length > 0) openParts.push(`Mốc sản xuất: ${openMilestones.join(', ')}`);
+        if (openProductionOrders.length > 0) openParts.push(`Lệnh sản xuất: ${openProductionOrders.join(', ')}`);
+
+        if (openParts.length > 0) {
+            throw new BadRequestException(
+                `Không thể đóng Lệnh SX (PFO) vì còn mục chưa hoàn thành hoặc hủy: ${openParts.join('; ')}`,
+            );
+        }
     }
 
     async updatePfoQuantity(id: number, quantity: number) {

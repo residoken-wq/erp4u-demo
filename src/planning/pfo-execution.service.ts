@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { ProductionFulfillmentOrder, PfoStatus } from './pfo.entity';
 import { PfoMilestone, PfoMilestoneType, MilestoneStatus } from './pfo-milestone.entity';
 import { PfoMaterialRequirement } from './pfo-material-requirement.entity';
 import { PfoQcRecord, QcResult, QcStage } from './pfo-qc-record.entity';
+import { InventoryService } from '../inventory/inventory.service';
 
 @Injectable()
 export class PfoExecutionService {
@@ -12,45 +13,35 @@ export class PfoExecutionService {
         @InjectRepository(ProductionFulfillmentOrder) private pfoRepo: Repository<ProductionFulfillmentOrder>,
         @InjectRepository(PfoMilestone) private milestoneRepo: Repository<PfoMilestone>,
         @InjectRepository(PfoMaterialRequirement) private reqRepo: Repository<PfoMaterialRequirement>,
-        @InjectRepository(PfoQcRecord) private qcRepo: Repository<PfoQcRecord>
+        @InjectRepository(PfoQcRecord) private qcRepo: Repository<PfoQcRecord>,
+        @Optional() @Inject(forwardRef(() => InventoryService)) private inventoryService?: InventoryService,
     ) { }
 
     /**
-     * Gate 6: Kiểm soát Xuất kho NPL cho Nhà gia công
+     * Gate 6: Gộp đường cập nhật lượng đã xuất NPL vào luồng lập & xác nhận PXK trong cùng transaction
      */
-    async updateMaterialIssue(reqId: number, issueQty: number) {
-        const req = await this.reqRepo.findOne({ where: { id: reqId }, relations: ['pfo'] });
-        if (!req) throw new NotFoundException('Yêu cầu vật tư không tồn tại');
-
-        const newTotal = Number(req.issued_quantity) + issueQty;
-
-        // Hard stop: Ngăn chặn cấp vượt định mức
-        if (newTotal > req.planned_quantity) {
-            // Có thể bỏ qua nếu có quyền Waive/Duyệt vượt định mức
-            throw new BadRequestException('Số lượng xuất kho vượt quá định mức BOM. Yêu cầu phê duyệt đặc biệt.');
+    async updateMaterialIssue(
+        reqId: number,
+        issueQty: number,
+        options?: { client_request_id?: string | null; updated_by?: string; supplier_id?: number | null; note?: string | null },
+    ) {
+        const qty = Number(issueQty);
+        if (!Number.isFinite(qty) || qty <= 0) {
+            throw new BadRequestException('Số lượng xuất kho phải lớn hơn 0');
         }
-
-        req.issued_quantity = newTotal;
-        await this.reqRepo.save(req);
-
-        // Check if all materials are issued to transition PFO to IN_PRODUCTION
-        const allReqs = await this.reqRepo.find({ where: { pfo_id: req.pfo_id } });
-        const allIssued = allReqs.every(r => r.issued_quantity >= r.planned_quantity);
-
-        if (allIssued && req.pfo.status === PfoStatus.MATERIAL_PREP) {
-            req.pfo.status = PfoStatus.IN_PRODUCTION;
-            await this.pfoRepo.save(req.pfo);
-        }
-
-        // Tự động chốt (confirm) các booking tạm thời của đơn hàng liên quan khi KHSX bắt đầu xuất kho/sản xuất
-        if (req.pfo.sales_order_id) {
-            await this.reqRepo.manager.update('SalesOrderItem', 
-                { order_id: req.pfo.sales_order_id, booking_status: 'TEMPORARY' }, 
-                { booking_status: 'CONFIRMED', booking_expires_at: null }
+        if (!this.inventoryService || typeof this.inventoryService.issueMaterialForPfoRequirement !== 'function') {
+            throw new BadRequestException(
+                'Không thể cập nhật lượng đã xuất độc lập; vui lòng lập và xác nhận phiếu xuất kho NPL (/inventory/goods-issue)',
             );
         }
-
-        return req;
+        return this.inventoryService.issueMaterialForPfoRequirement({
+            reqId,
+            issueQty: qty,
+            client_request_id: options?.client_request_id,
+            updated_by: options?.updated_by,
+            supplier_id: options?.supplier_id ?? null,
+            note: options?.note ?? null,
+        });
     }
 
     /**

@@ -18,6 +18,7 @@ import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.ser
 import { INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { acquireClientRequestLock, clientRequestFingerprint } from '../common/utils/client-request-id.util';
 import { ProductionBomLine, productionMaterialQuantity } from '../common/utils/production-bom';
+import { recalculateProductionOrderStatus } from '../common/utils/production-order-status.util';
 import {
   computeGoodStockBefore,
   EvaluatedItemCostResult,
@@ -394,10 +395,108 @@ export class ProductionService {
   }
 
   async deleteStep(stepId: number) {
-      const step = await this.stepRepo.findOne({ where: { id: stepId } });
-      if (!step) throw new NotFoundException('Step not found');
-      await this.stepRepo.delete(stepId);
-      return { success: true };
+      const txSource =
+        typeof this.stepRepo?.manager?.transaction === 'function'
+          ? this.stepRepo.manager
+          : typeof this.prodRepo?.manager?.transaction === 'function'
+            ? this.prodRepo.manager
+            : null;
+
+      const runDelete = async (manager?: EntityManager) => {
+          const stepRepo = manager ? manager.getRepository(WorkOrderStep) : this.stepRepo;
+          const woRepo = manager ? manager.getRepository(WorkOrder) : this.woRepo;
+          const prodRepo = manager ? manager.getRepository(ProductionOrder) : this.prodRepo;
+          const assignRepo = manager ? manager.getRepository(OutsourcingAssignment) : this.assignRepo;
+
+          const stepRef = await stepRepo.findOne({ where: { id: stepId }, relations: ['work_order'] });
+          if (!stepRef) throw new NotFoundException('Step not found');
+
+          const woId = stepRef.work_order?.id ?? (stepRef as any).work_order_id ?? null;
+          let prodOrderId = stepRef.work_order?.production_order_id ?? null;
+          if (prodOrderId == null && woId != null && typeof woRepo?.findOne === 'function') {
+              const woRef = await woRepo.findOne({ where: { id: woId } });
+              prodOrderId = woRef?.production_order_id ?? null;
+          }
+
+          // Khoá ProductionOrder trước WorkOrder để đồng bộ thứ tự khoá toàn hệ thống
+          if (prodOrderId != null && typeof prodRepo?.findOne === 'function') {
+              const prodOrder = await prodRepo.findOne({
+                  where: { id: prodOrderId },
+                  ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+              });
+              if (prodOrder?.status === 'COMPLETED') {
+                  throw new BadRequestException('Không thể xóa công đoạn khi lệnh sản xuất đã hoàn tất (COMPLETED)');
+              }
+              if (prodOrder?.status === 'CANCELLED') {
+                  throw new BadRequestException('Không thể xóa công đoạn khi lệnh sản xuất đã hủy (CANCELLED)');
+              }
+          }
+
+          if (woId != null && typeof woRepo?.findOne === 'function') {
+              const wo = await woRepo.findOne({
+                  where: { id: woId },
+                  ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+              });
+              if (wo?.status === WorkOrderStatus.CANCELLED) {
+                  throw new BadRequestException('Không thể xóa công đoạn của WorkOrder đã hủy');
+              }
+              if (wo?.status === WorkOrderStatus.COMPLETED) {
+                  throw new BadRequestException('Không thể xóa công đoạn của WorkOrder đã hoàn tất');
+              }
+          }
+
+          const step = await stepRepo.findOne({ where: { id: stepId } });
+          if (!step) throw new NotFoundException('Step not found');
+          if (step.status !== 'PENDING') {
+              throw new BadRequestException('Không thể xóa công đoạn đã bắt đầu hoặc hoàn thành');
+          }
+          if (step.actual_start != null || step.actual_end != null) {
+              throw new BadRequestException('Không thể xóa công đoạn đã có ghi nhận thời gian thực hiện');
+          }
+
+          if (assignRepo && typeof assignRepo.find === 'function') {
+              const linkedAssignments = await assignRepo.find({ where: { step_id: stepId } });
+              const recorded = (linkedAssignments || []).find(
+                  (a) =>
+                      a.status !== AssignmentStatus.CANCELLED ||
+                      Number(a.completed_quantity || 0) > 0 ||
+                      Number(a.defect_quantity || 0) > 0 ||
+                      a.actual_completion_date != null,
+              );
+              if (recorded) {
+                  throw new BadRequestException('Không thể xóa công đoạn đã có phân bổ/ghi nhận gia công');
+              }
+          }
+
+          await stepRepo.delete(stepId);
+
+          if (woId != null && typeof woRepo?.findOne === 'function' && typeof woRepo?.save === 'function') {
+              const woWithSteps = await woRepo.findOne({
+                  where: { id: woId },
+                  relations: ['steps'],
+              });
+              if (woWithSteps && woWithSteps.status !== WorkOrderStatus.CANCELLED) {
+                  const remainingSteps = (woWithSteps.steps || []).filter((s) => Number(s.id) !== Number(stepId));
+                  const allCompleted =
+                      remainingSteps.length > 0 && remainingSteps.every((s) => s.status === 'COMPLETED');
+                  const anyInProgress = remainingSteps.some(
+                      (s) => s.status === 'IN_PROGRESS' || s.status === 'COMPLETED',
+                  );
+                  if (allCompleted) {
+                      woWithSteps.status = WorkOrderStatus.COMPLETED;
+                  } else if (anyInProgress) {
+                      woWithSteps.status = WorkOrderStatus.IN_PROGRESS;
+                  } else {
+                      woWithSteps.status = WorkOrderStatus.PENDING;
+                  }
+                  await woRepo.save(woWithSteps);
+              }
+          }
+
+          return { success: true };
+      };
+
+      return txSource ? txSource.transaction(runDelete) : runDelete(undefined);
   }
 
   async startProduction(id: number, actor?: ProductionActor) {
@@ -456,7 +555,25 @@ export class ProductionService {
         }
       }
       if (order.status !== 'PLANNED') {
-        throw new BadRequestException('Chỉ có thể bắt đầu lệnh sản xuất ở trạng thái PLANNED');
+        let canResumeDirectIssuedOrder = false;
+        if (
+          order.status === 'IN_PROGRESS' &&
+          order.bom_snapshot == null &&
+          typeof this.inventoryService?.getProductionOrderConfirmedIssues === 'function'
+        ) {
+          const directIssues = await this.inventoryService.getProductionOrderConfirmedIssues(
+            { productionOrderId: order.id, pfoId: order.pfo_id ?? null },
+            manager,
+          );
+          canResumeDirectIssuedOrder = (directIssues || []).some(
+            (gi: any) =>
+              gi?.production_order_id != null &&
+              Number(gi.production_order_id) === Number(order.id),
+          );
+        }
+        if (!canResumeDirectIssuedOrder) {
+          throw new BadRequestException('Chỉ có thể bắt đầu lệnh sản xuất ở trạng thái PLANNED');
+        }
       }
 
       const product = await productRepo.findOne({ where: { id: order.product_id } });
@@ -640,7 +757,8 @@ export class ProductionService {
       }
 
       order.status = 'IN_PROGRESS';
-      const saved = await prodRepo.save(order);
+      const saved = (await prodRepo.save(order)) || order;
+      await recalculateProductionOrderStatus(saved.id, manager);
 
       if (order.pfo_id != null) {
         const pfo = lockedPfo || (await pfoRepo.findOne({
@@ -1107,6 +1225,7 @@ export class ProductionService {
         });
       });
       savedVoucher.items = await consItemRepo.save(itemsToSave);
+      await recalculateProductionOrderStatus(order.id, manager);
 
       return savedVoucher;
     });
@@ -1718,6 +1837,7 @@ export class ProductionService {
       order.completion_idempotency_key = idempotencyKey;
       if (requestedReceiptId == null && finalReceivedQty < check.plannedRemaining) {
         await prodRepo.save(order);
+        await recalculateProductionOrderStatus(order.id, manager);
         return (await prodRepo.findOne({
           where: { id: order.id },
           relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
@@ -1733,6 +1853,7 @@ export class ProductionService {
       order.completion_receipt_id = completionReceiptId;
       order.completion_note = dto?.note ? String(dto.note).trim() : null;
       await prodRepo.save(order);
+      await recalculateProductionOrderStatus(order.id, manager);
 
       for (const wo of check.workOrders || []) {
         if (
@@ -1764,7 +1885,41 @@ export class ProductionService {
               typeof this.inventoryService?.hasOpenPurchaseOrdersForPfo === 'function'
                 ? await this.inventoryService.hasOpenPurchaseOrdersForPfo(pfo.id, manager)
                 : false;
-            targetPfoStatus = hasOpenPos ? PfoStatus.RECEIVING : PfoStatus.CLOSED;
+            if (hasOpenPos) {
+              targetPfoStatus = PfoStatus.RECEIVING;
+            } else {
+              const pfoWorkOrders = typeof woRepo?.find === 'function'
+                ? await woRepo.find({ where: { pfo_id: pfo.id } })
+                : [];
+              const siblingIds = (siblingOrders || []).map((o) => o.id).filter((oid) => oid != null);
+              const orderWorkOrders = typeof woRepo?.find === 'function' && siblingIds.length > 0
+                ? await woRepo.find({ where: { production_order_id: In(siblingIds) } })
+                : [];
+              const woById = new Map<number, WorkOrder>();
+              for (const w of [...(pfoWorkOrders || []), ...(orderWorkOrders || [])]) {
+                if (w?.id != null) woById.set(Number(w.id), w);
+              }
+              const hasOpenWo = Array.from(woById.values()).some(
+                (w) => w.status !== WorkOrderStatus.COMPLETED && w.status !== WorkOrderStatus.CANCELLED,
+              );
+              let hasOpenMilestones = false;
+              try {
+                const milestoneRepo = typeof manager.getRepository === 'function'
+                  ? manager.getRepository<any>('PfoMilestone')
+                  : null;
+                if (milestoneRepo && typeof milestoneRepo.find === 'function') {
+                  const milestones = await milestoneRepo.find({ where: { pfo_id: pfo.id } });
+                  hasOpenMilestones = (milestones || []).some(
+                    (m: any) => m.status !== 'COMPLETED' && m.status !== 'CANCELLED',
+                  );
+                }
+              } catch {
+                // Ignore in isolated tests without PfoMilestone metadata
+              }
+              targetPfoStatus = hasOpenWo || hasOpenMilestones
+                ? PfoStatus.RECONCILIATION
+                : PfoStatus.CLOSED;
+            }
           }
 
           const currentRank = PFO_STATUS_RANK[pfo.status] ?? 0;

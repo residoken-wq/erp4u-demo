@@ -22,6 +22,10 @@ export enum GoodsIssueStatus {
 
 @Entity('goods_issues')
 @Index('IDX_goods_issues_production_order_id', ['production_order_id'])
+@Index('UQ_goods_issues_client_request_id', ['client_request_id'], {
+    unique: true,
+    where: '"client_request_id" IS NOT NULL',
+})
 export class GoodsIssue {
     @PrimaryGeneratedColumn()
     id: number;
@@ -74,4 +78,10 @@ export class GoodsIssue {
 
     @Column({ type: 'integer', nullable: true })
     production_order_id: number | null;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    client_request_id: string | null;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    client_request_fingerprint: string | null;
 }

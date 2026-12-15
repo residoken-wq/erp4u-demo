@@ -887,6 +887,7 @@ describe('RBAC ENFORCE Cross-Role Business Flows (Integration - ENFORCE-FLOW1)',
         '/api/inventory/goods-issue',
       ).send({
         code: 'PXK-FLOW3-01',
+        client_request_id: 'flow3-pxk-01',
         type: 'PRODUCTION',
         pfo_id: pfoId,
         production_order_id: prodOrderId,

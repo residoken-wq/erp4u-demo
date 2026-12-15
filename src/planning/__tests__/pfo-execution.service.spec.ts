@@ -51,78 +51,49 @@ describe('PfoExecutionService (TEST-COV16)', () => {
     service = new PfoExecutionService(pfoRepo, milestoneRepo, reqRepo, qcRepo);
   });
 
-  describe('updateMaterialIssue', () => {
-    it('throws NotFoundException when material requirement does not exist', async () => {
-      reqRepo.findOne.mockResolvedValueOnce(null);
-      await expect(service.updateMaterialIssue(999, 5)).rejects.toThrow(NotFoundException);
-      expect(reqRepo.save).not.toHaveBeenCalled();
-    });
-
-    it('throws BadRequestException when newTotal exceeds planned_quantity', async () => {
-      reqRepo.findOne.mockResolvedValueOnce({
-        id: 1,
-        pfo_id: 10,
-        planned_quantity: 10,
-        issued_quantity: 8,
-        pfo: { id: 10, status: PfoStatus.MATERIAL_PREP },
-      });
-
-      await expect(service.updateMaterialIssue(1, 3)).rejects.toThrow(BadRequestException);
-      expect(reqRepo.save).not.toHaveBeenCalled();
-    });
-
-    it.skip('rejects non-positive issueQty (0 or negative)', async () => {
-      // BUG: updateMaterialIssue chấp nhận issueQty <= 0 làm giảm issued_quantity thay vì throw BadRequestException
-      reqRepo.findOne.mockResolvedValueOnce({
-        id: 1,
-        pfo_id: 10,
-        planned_quantity: 10,
-        issued_quantity: 5,
-        pfo: { id: 10, status: PfoStatus.MATERIAL_PREP },
-      });
+  describe('updateMaterialIssue (merged into GoodsIssue flow - 33-08)', () => {
+    it('rejects non-positive or NaN issueQty with BadRequestException', async () => {
+      await expect(service.updateMaterialIssue(1, 0)).rejects.toThrow(BadRequestException);
       await expect(service.updateMaterialIssue(1, -2)).rejects.toThrow(BadRequestException);
+      await expect(service.updateMaterialIssue(1, NaN)).rejects.toThrow(BadRequestException);
+      expect(reqRepo.save).not.toHaveBeenCalled();
     });
 
-    it('transitions PFO from MATERIAL_PREP to IN_PRODUCTION and confirms temporary bookings when all issued', async () => {
-      const pfo = { id: 10, status: PfoStatus.MATERIAL_PREP, sales_order_id: 55 };
-      const req = {
+    it('blocks standalone issued_quantity updates when InventoryService is unavailable', async () => {
+      await expect(service.updateMaterialIssue(1, 5)).rejects.toThrow(BadRequestException);
+      expect(reqRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('delegates to InventoryService.issueMaterialForPfoRequirement in a single transaction', async () => {
+      const issueMaterialForPfoRequirement = jest.fn().mockResolvedValue({
         id: 1,
-        pfo_id: 10,
-        planned_quantity: 10,
-        issued_quantity: 6,
-        pfo,
-      };
-      reqRepo.findOne.mockResolvedValueOnce(req);
-      reqRepo.find.mockResolvedValueOnce([
-        { id: 1, planned_quantity: 10, issued_quantity: 10 },
-        { id: 2, planned_quantity: 5, issued_quantity: 5 },
-      ]);
-
-      const saved = await service.updateMaterialIssue(1, 4);
-
-      expect(saved.issued_quantity).toBe(10);
-      expect(pfo.status).toBe(PfoStatus.IN_PRODUCTION);
-      expect(pfoRepo.save).toHaveBeenCalledWith(pfo);
-      expect(reqRepo.manager.update).toHaveBeenCalledWith(
-        'SalesOrderItem',
-        { order_id: 55, booking_status: 'TEMPORARY' },
-        { booking_status: 'CONFIRMED', booking_expires_at: null },
+        issued_quantity: 10,
+        goods_issue_id: 77,
+        goods_issue_code: 'PXK-REQ-1',
+      });
+      const wired = new PfoExecutionService(
+        pfoRepo,
+        milestoneRepo,
+        reqRepo,
+        qcRepo,
+        { issueMaterialForPfoRequirement } as any,
       );
-    });
 
-    it('keeps PFO in MATERIAL_PREP when another material is not yet fully issued and skips booking update without sales_order_id', async () => {
-      const pfo = { id: 11, status: PfoStatus.MATERIAL_PREP, sales_order_id: null };
-      const req = { id: 3, pfo_id: 11, planned_quantity: 10, issued_quantity: 0, pfo };
-      reqRepo.findOne.mockResolvedValueOnce(req);
-      reqRepo.find.mockResolvedValueOnce([
-        { id: 3, planned_quantity: 10, issued_quantity: 5 },
-      ]);
+      const res = await wired.updateMaterialIssue(1, 4, {
+        client_request_id: 'req-mat-1',
+        updated_by: 'Kho Demo',
+      });
 
-      await service.updateMaterialIssue(3, 5);
-
-      expect(pfo.status).toBe(PfoStatus.MATERIAL_PREP);
-      expect(pfoRepo.save).not.toHaveBeenCalled();
-      expect(reqRepo.manager.update).not.toHaveBeenCalled();
+      expect(issueMaterialForPfoRequirement).toHaveBeenCalledWith({
+        reqId: 1,
+        issueQty: 4,
+        client_request_id: 'req-mat-1',
+        updated_by: 'Kho Demo',
+        supplier_id: null,
+        note: null,
+      });
+      expect(res.issued_quantity).toBe(10);
+      expect(res.goods_issue_id).toBe(77);
     });
   });
 
