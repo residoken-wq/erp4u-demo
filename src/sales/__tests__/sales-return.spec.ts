@@ -500,6 +500,30 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
       h.dataSource as any,
     );
 
+    // Reject missing or blank request_key
+    await expect(
+      service.createDraft(
+        1,
+        {
+          reason: 'Khách đổi ý',
+          items: [{ issue_group_key: 'DELIVERY:21:ITEM:31:SOI:11', requested_quantity: 2 }],
+        },
+        { id: 5, username: 'sales_user' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.createDraft(
+        1,
+        {
+          reason: 'Khách đổi ý',
+          request_key: '   ',
+          items: [{ issue_group_key: 'DELIVERY:21:ITEM:31:SOI:11', requested_quantity: 2 }],
+        },
+        { id: 5, username: 'sales_user' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+
     const draft = await service.createDraft(
       1,
       {
@@ -660,15 +684,15 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     );
 
     await expect(
-      service.createDraft(10, { reason: 'Test', items: [{ issue_group_key: 'X', requested_quantity: 1 }] }),
+      service.createDraft(10, { request_key: 'rk-ord-10', reason: 'Test', items: [{ issue_group_key: 'X', requested_quantity: 1 }] }),
     ).rejects.toThrow(BadRequestException);
 
     await expect(
-      service.createDraft(11, { reason: 'Test', items: [{ issue_group_key: 'X', requested_quantity: 1 }] }),
+      service.createDraft(11, { request_key: 'rk-ord-11', reason: 'Test', items: [{ issue_group_key: 'X', requested_quantity: 1 }] }),
     ).rejects.toThrow(BadRequestException);
 
     await expect(
-      service.createDraft(12, { reason: 'Test', items: [{ issue_group_key: 'X', requested_quantity: 1 }] }),
+      service.createDraft(12, { request_key: 'rk-ord-12', reason: 'Test', items: [{ issue_group_key: 'X', requested_quantity: 1 }] }),
     ).rejects.toThrow(BadRequestException);
 
     const info = await service.getReturnableForOrder(12);
@@ -762,6 +786,7 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     // Reject fractional combo qty
     await expect(
       service.createDraft(2, {
+        request_key: 'rk-combo-frac',
         reason: 'Trả lẻ bộ',
         items: [{ issue_group_key: 'POS:2:SOI:21', requested_quantity: 1.5 }],
       }),
@@ -770,6 +795,7 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     // Reject mismatched lot code
     await expect(
       service.createDraft(2, {
+        request_key: 'rk-combo-lot',
         reason: 'Sai lô',
         items: [{ issue_group_key: 'POS:2:SOI:21', requested_quantity: 1, lot_code: 'LOT-WRONG' }],
       }),
@@ -777,6 +803,7 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
 
     // Full return of 2 combo sets into DEFECTIVE -> defaults to KHO_LOI
     const ret = await service.createDraft(2, {
+      request_key: 'rk-combo-full',
       reason: 'Hàng lỗi từ quầy POS',
       submit: true,
       items: [{ issue_group_key: 'POS:2:SOI:21', requested_quantity: 2 }],
@@ -891,6 +918,7 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     );
 
     const ret = await service.createDraft(3, {
+      request_key: 'rk-overdue-3',
       reason: 'Khách báo lỗi trễ',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:32:ITEM:1:SOI:31', requested_quantity: 1 }],
@@ -972,11 +1000,13 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     );
 
     const r1 = await service.createDraft(4, {
+      request_key: 'rk-conc-1',
       reason: 'Phiếu 1',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:40:ITEM:1:SOI:41', requested_quantity: 3 }],
     });
     const r2 = await service.createDraft(4, {
+      request_key: 'rk-conc-2',
       reason: 'Phiếu 2',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:40:ITEM:1:SOI:41', requested_quantity: 3 }],
@@ -1054,6 +1084,7 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
 
     // 1. Delete draft works, non-draft fails
     const d1 = await service.createDraft(5, {
+      request_key: 'rk-del-1',
       reason: 'Nháp xóa',
       items: [{ issue_group_key: 'DELIVERY:50:ITEM:1:SOI:51', requested_quantity: 1 }],
     });
@@ -1062,6 +1093,7 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
 
     // 2. Reject returns to DRAFT; re-submit -> approve -> simulate adjustStock failure -> rollback
     const d2 = await service.createDraft(5, {
+      request_key: 'rk-rej-2',
       reason: 'Trả lỗi',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:50:ITEM:1:SOI:51', requested_quantity: 2 }],
@@ -1277,6 +1309,7 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
     );
 
     const draft = await service.createDraft(99, {
+      request_key: 'rk-lock-order-99',
       reason: 'Kiểm tra thứ tự khoá',
       items: [
         { issue_group_key: 'DELIVERY:990:SOI:991', requested_quantity: 2, quality_status: 'GOOD' },
@@ -1325,5 +1358,112 @@ describe('SalesReturnService & RBAC (RETURN-IMPL-S2)', () => {
       'adjustStock:KHO_TP:20',
       'adjustStock:KHO_LOI:10',
     ]);
+  });
+
+  it('locks SalesOrder on createDraft and deduplicates concurrent double-click with same request_key (34-09)', async () => {
+    const h = createTransactionalHarness();
+    h.state.products.push({ id: 801, sku: 'SKU-DBL', name: 'SP Double', cost_price: 50000 });
+    h.state.orders.push({
+      id: 80,
+      order_code: 'SO-DBL-80',
+      status: SalesOrderStatus.DELIVERED,
+      order_source: 'ERP',
+      order_date: new Date(),
+    });
+    h.state.orderItems.push({
+      id: 801,
+      order_id: 80,
+      sku: 'SKU-DBL',
+      product_id: 801,
+      quantity: 3,
+      unit_price: 100000,
+    });
+    h.state.deliveries.push({
+      id: 800,
+      order_id: 80,
+      code: 'DO-800',
+      status: 'SHIPPED',
+      delivery_date: new Date(),
+    });
+    h.state.allocations.push({
+      id: 801,
+      allocation_key: 'DELIVERY:800:ITEM:1:SOI:801:COMP:801',
+      issue_group_key: 'DELIVERY:800:ITEM:1:SOI:801',
+      sales_order_id: 80,
+      sales_order_item_id: 801,
+      sales_delivery_id: 800,
+      source_type: 'DELIVERY',
+      sold_sku: 'SKU-DBL',
+      sold_product_id: 801,
+      component_product_id: 801,
+      component_sku: 'SKU-DBL',
+      is_combo_component: false,
+      combo_ratio: 1,
+      sold_quantity: 3,
+      component_quantity: 3,
+      warehouse_code: 'KHO_TP',
+      allocated_cost_total: 150000,
+      reconciliation_status: 'MATCHED',
+    });
+
+    const lockSpy = jest.fn();
+    const origTx = h.dataSource.transaction.bind(h.dataSource);
+    h.dataSource.transaction = jest.fn(async (work: any) =>
+      origTx(async (txManager: any) => {
+        const origGetRepo = txManager.getRepository.bind(txManager);
+        txManager.getRepository = (entity: any) => {
+          const repo = origGetRepo(entity);
+          if (repo === h.rootRepos.orderRepo || entity?.name === 'SalesOrder') {
+            const origFindOne = repo.findOne;
+            return {
+              ...repo,
+              findOne: async (opts: any) => {
+                if (opts?.lock) lockSpy(opts.lock);
+                return origFindOne(opts);
+              },
+            };
+          }
+          return repo;
+        };
+        return work(txManager);
+      }),
+    );
+
+    const service = new SalesReturnService(
+      h.rootRepos.returnRepo as any,
+      h.rootRepos.returnItemRepo as any,
+      h.rootRepos.orderRepo as any,
+      h.rootRepos.orderItemRepo as any,
+      h.rootRepos.deliveryRepo as any,
+      h.rootRepos.allocRepo as any,
+      h.rootRepos.lineRepo as any,
+      h.rootRepos.productRepo as any,
+      h.sourceService,
+      h.inventoryService as any,
+      h.systemService as any,
+      h.notificationsService as any,
+      undefined,
+      undefined,
+      undefined,
+      h.dataSource as any,
+    );
+
+    const deliveryGroup = ['DELIVERY', 800, 'ITEM', 1, 'SOI', 801].join(':');
+    const [first, second] = await Promise.all([
+      service.createDraft(80, {
+        request_key: 'rk-dc-80',
+        reason: 'Bấm đúp trả hàng',
+        items: [{ issue_group_key: deliveryGroup, requested_quantity: 2 }],
+      }),
+      service.createDraft(80, {
+        request_key: 'rk-dc-80',
+        reason: 'Bấm đúp trả hàng',
+        items: [{ issue_group_key: deliveryGroup, requested_quantity: 2 }],
+      }),
+    ]);
+
+    expect(h.state.returns).toHaveLength(1);
+    expect(first.id).toBe(second.id);
+    expect(lockSpy.mock.calls.flat()).toContainEqual({ mode: 'pessimistic_write' });
   });
 });
