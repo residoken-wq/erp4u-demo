@@ -69,6 +69,19 @@ interface CountSheetLine {
   conflict_reason?: string | null;
 }
 
+interface StocktakeBookingWarning {
+  warehouse_code: string;
+  item_type: 'PRODUCT' | 'MATERIAL';
+  item_id: number;
+  item_code: string;
+  item_name: string;
+  new_quantity: number;
+  total_stock_after: number;
+  reserved_quantity: number;
+  shortage_vs_reserved: number;
+  message: string;
+}
+
 const SCOPE_OPTIONS = [
   { value: 'ALL', label: 'Toàn bộ hàng hóa hợp lệ của kho' },
   { value: 'PRODUCT', label: 'Chỉ Sản phẩm (SKU)' },
@@ -106,6 +119,7 @@ const StocktakePage: React.FC = () => {
   const [savingCounts, setSavingCounts] = useState(false);
   const [resnapshotting, setResnapshotting] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [postWarnings, setPostWarnings] = useState<StocktakeBookingWarning[]>([]);
   const [csvErrors, setCsvErrors] = useState<string[]>([]);
   const [dirtyCounts, setDirtyCounts] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -211,10 +225,16 @@ const StocktakePage: React.FC = () => {
     setCreateOpen(true);
   };
 
-  const openVoucherSheet = async (voucherId: number) => {
+  const openVoucherSheet = async (
+    voucherId: number,
+    options?: { preserveWarnings?: boolean },
+  ) => {
     setSheetOpen(true);
     setSheetLoading(true);
     setCsvErrors([]);
+    if (!options?.preserveWarnings) {
+      setPostWarnings([]);
+    }
     setDirtyCounts(false);
     setLineFilter('ALL');
     try {
@@ -383,8 +403,17 @@ const StocktakePage: React.FC = () => {
     setPosting(true);
     try {
       const res = await api.post(`/inventory/vouchers/${activeVoucher.id}/post`);
+      const warnings: StocktakeBookingWarning[] = Array.isArray(res.data?.warnings)
+        ? res.data.warnings
+        : [];
+      setPostWarnings(warnings);
       message.success(res.data?.message || 'Đã chốt phiếu kiểm kê thành công');
-      await openVoucherSheet(activeVoucher.id);
+      if (warnings.length > 0) {
+        message.warning(
+          `Cảnh báo: ${warnings.length} mặt hàng có tồn mới thấp hơn lượng đang giữ chỗ (giữ chỗ không tự động hủy)`,
+        );
+      }
+      await openVoucherSheet(activeVoucher.id, { preserveWarnings: true });
       await fetchAll();
     } catch (err: any) {
       message.error(
@@ -694,6 +723,27 @@ const StocktakePage: React.FC = () => {
     ...(canViewCost
       ? [
           {
+            title: 'Đơn giá vốn',
+            dataIndex: 'unit_cost',
+            key: 'unit_cost',
+            width: 130,
+            align: 'right' as const,
+            render: (val: number) => (
+              <Input
+                size="small"
+                readOnly
+                value={`${Number(val ?? 0).toLocaleString()} ₫`}
+                aria-label="Đơn giá vốn (chỉ đọc)"
+                style={{
+                  textAlign: 'right',
+                  backgroundColor: '#fafafa',
+                  color: 'rgba(0, 0, 0, 0.85)',
+                  cursor: 'default',
+                }}
+              />
+            ),
+          },
+          {
             title: 'Giá trị lệch',
             key: 'variance_value',
             width: 125,
@@ -933,7 +983,10 @@ const StocktakePage: React.FC = () => {
           </Space>
         }
         open={sheetOpen}
-        onCancel={() => setSheetOpen(false)}
+        onCancel={() => {
+          setSheetOpen(false);
+          setPostWarnings([]);
+        }}
         width={1180}
         footer={null}
         destroyOnClose
@@ -1051,6 +1104,38 @@ const StocktakePage: React.FC = () => {
                       Chụp lại số sổ dòng biến động
                     </Button>
                   )
+                }
+              />
+            )}
+
+            {postWarnings.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                closable
+                onClose={() => setPostWarnings([])}
+                style={{ marginBottom: 12 }}
+                message={`Cảnh báo tồn mới thấp hơn lượng đang giữ chỗ (${postWarnings.length} mặt hàng)`}
+                description={
+                  <div>
+                    <div style={{ marginBottom: 6 }}>
+                      Phiếu kiểm kê đã được chốt và hệ thống không tự động hủy giữ chỗ. Vui lòng rà soát các đơn giữ chỗ liên quan:
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {postWarnings.map((w) => (
+                        <li key={`${w.warehouse_code}_${w.item_type}_${w.item_id}`}>
+                          <b>{w.item_code}</b>
+                          {w.item_name ? ` — ${w.item_name}` : ''} (Kho <b>{w.warehouse_code}</b>): Tồn mới tại kho{' '}
+                          <b>{Number(w.new_quantity).toLocaleString()}</b>
+                          {w.total_stock_after !== w.new_quantity
+                            ? ` (Tổng tồn hệ thống: ${Number(w.total_stock_after).toLocaleString()})`
+                            : ''}
+                          {' '}&lt; Đang giữ chỗ <b>{Number(w.reserved_quantity).toLocaleString()}</b> (thiếu{' '}
+                          <b>{Number(w.shortage_vs_reserved).toLocaleString()}</b>)
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 }
               />
             )}
