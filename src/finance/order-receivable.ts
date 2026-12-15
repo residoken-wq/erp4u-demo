@@ -1,5 +1,5 @@
 import { Repository } from 'typeorm';
-import { findOrderPayments, receiptCodes, summarizeOrderPayments } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, receiptCodes, summarizeOrderPayments } from './order-payment';
 import { Transaction } from './transaction.entity';
 
 interface ReceivableOrder {
@@ -13,6 +13,7 @@ interface ReturnAmounts {
     returned_amount: number;
     refunded_amount: number;
     credited_amount: number;
+    refund_transaction_ids?: number[];
 }
 
 type LoadReturns = (ids: number[]) => Promise<ReadonlyMap<number, ReturnAmounts>>;
@@ -28,8 +29,10 @@ export function orderReceivable(
 }
 
 export function netPaidAfterReturns(basePaid: number, directRefund: number, summary?: Partial<ReturnAmounts>) {
-    const deducted = Math.max(directRefund, Number(summary?.refunded_amount || 0)) +
-        Number(summary?.credited_amount || 0);
+    const refunded = Array.isArray(summary?.refund_transaction_ids)
+        ? directRefund + Number(summary?.refunded_amount || 0)
+        : Math.max(directRefund, Number(summary?.refunded_amount || 0));
+    const deducted = refunded + Number(summary?.credited_amount || 0);
     return Math.max(0, Math.round((basePaid - deducted) * 100) / 100);
 }
 
@@ -65,10 +68,22 @@ export async function loadOrderReceivables<T extends ReceivableOrder>(
         let paid = Number(order.paid_amount || 0);
         if (rows) {
             const basePaid = summarizeOrderPayments(rows, order.order_code).paid_amount;
-            const directRefund = rows.reduce((sum, row) =>
-                row.type === 'EXPENSE' && row.reference_type === 'SALES_RETURN_REFUND' &&
-                row.reference_code === order.order_code && (!row.status || row.status === 'COMPLETED')
-                    ? sum + Number(row.amount || 0) : sum, 0);
+            const linkedIds = Array.isArray(summary?.refund_transaction_ids)
+                ? new Set(summary.refund_transaction_ids.map(id => Number(id)).filter(Number.isFinite))
+                : null;
+            const directRefund = Math.round(
+                rows.reduce((sum, row) => {
+                    if (
+                        row.type === 'EXPENSE' &&
+                        String(row.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND' &&
+                        (!row.status || row.status === 'COMPLETED') &&
+                        !(linkedIds && row.id != null && linkedIds.has(Number(row.id)))
+                    ) {
+                        return sum + getOrderAllocatedAmount(row, order.order_code);
+                    }
+                    return sum;
+                }, 0) * 100,
+            ) / 100;
             paid = netPaidAfterReturns(basePaid, directRefund, summary);
         }
         balances.set(order, orderReceivable(order.total_amount, paid, summary?.returned_amount));

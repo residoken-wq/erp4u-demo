@@ -144,9 +144,23 @@ export interface StocktakeReconciliationResult {
   };
 }
 
+export interface StocktakeBookingWarning {
+  warehouse_code: string;
+  item_type: 'PRODUCT' | 'MATERIAL';
+  item_id: number;
+  item_code: string;
+  item_name: string;
+  new_quantity: number;
+  total_stock_after: number;
+  reserved_quantity: number;
+  shortage_vs_reserved: number;
+  message: string;
+}
+
 export interface VoucherActor {
   id?: number | null;
   name?: string;
+  can_view_cost?: boolean;
 }
 
 export interface ReconciliationLineInput {
@@ -219,6 +233,54 @@ export function buildMasterKey(
   itemId: number,
 ): string {
   return `${itemType}::${Number(itemId)}`;
+}
+
+export function buildLatestHistoryMapFromRows(
+  rows: Array<{
+    warehouse: string;
+    item_type: 'PRODUCT' | 'MATERIAL';
+    item_id: number;
+    id?: number;
+    created_at?: Date | string | null;
+  }>,
+): Map<string, { max_id: number; latest_at: Date | null }> {
+  const latestHistoryMap = new Map<string, { max_id: number; latest_at: Date | null }>();
+  for (const h of rows) {
+    const key = buildStockKey(h.warehouse, h.item_type, h.item_id);
+    const prev = latestHistoryMap.get(key);
+    const hId = Number(h.id || 0);
+    const hAt = h.created_at ? new Date(h.created_at) : null;
+    if (!prev) {
+      latestHistoryMap.set(key, { max_id: hId, latest_at: hAt });
+    } else {
+      const nextMaxId = Math.max(prev.max_id, hId);
+      const nextLatestAt =
+        hAt && (!prev.latest_at || hAt.getTime() > prev.latest_at.getTime()) ? hAt : prev.latest_at;
+      latestHistoryMap.set(key, { max_id: nextMaxId, latest_at: nextLatestAt });
+    }
+  }
+  return latestHistoryMap;
+}
+
+export function buildLatestHistoryMapFromAggregated(
+  rows: Array<{
+    warehouse: string;
+    item_type: 'PRODUCT' | 'MATERIAL';
+    item_id: number | string;
+    max_id: number | string | null;
+    latest_at: Date | string | null;
+  }>,
+): Map<string, { max_id: number; latest_at: Date | null }> {
+  const latestHistoryMap = new Map<string, { max_id: number; latest_at: Date | null }>();
+  for (const r of rows) {
+    if (!r?.warehouse || !r?.item_type || r?.item_id === undefined || r?.item_id === null) continue;
+    const key = buildStockKey(r.warehouse, r.item_type, Number(r.item_id));
+    latestHistoryMap.set(key, {
+      max_id: Number(r.max_id || 0),
+      latest_at: r.latest_at ? new Date(r.latest_at) : null,
+    });
+  }
+  return latestHistoryMap;
 }
 
 /**
@@ -650,6 +712,7 @@ export class InventoryVouchersService {
       isCount?: boolean;
       headerWarehouse?: Warehouse;
       existingCostMap?: Map<string, number>;
+      canEditCost?: boolean;
     },
   ): Promise<Partial<InventoryVoucherItem>[]> {
     const isCount = Boolean(options?.isCount);
@@ -751,7 +814,7 @@ export class InventoryVouchersService {
         itemCode = prod.sku;
         itemName = prod.name;
         unit = prod.unit || '';
-        defaultCost = Number(prod.cost_price || 0);
+        defaultCost = resolveCurrentUnitCost(prod) ?? 0;
       } else {
         const mat = materialMap.get(itemId);
         if (!mat) {
@@ -760,18 +823,21 @@ export class InventoryVouchersService {
         itemCode = mat.code;
         itemName = mat.name;
         unit = mat.unit || '';
-        defaultCost = resolveMaterialUnitCost(mat);
+        defaultCost = resolveCurrentUnitCost(mat) ?? 0;
       }
 
       const existingCost = options?.existingCostMap?.get(lineKey);
+      const canEditCountCost = Boolean(options?.canEditCost);
       const unitCost =
-        raw.unit_cost !== undefined
-          ? Number(raw.unit_cost)
-          : existingCost !== undefined
-            ? existingCost
-            : isCount
-              ? defaultCost
-              : 0;
+        isCount && !canEditCountCost
+          ? defaultCost
+          : raw.unit_cost !== undefined
+            ? Number(raw.unit_cost)
+            : existingCost !== undefined
+              ? existingCost
+              : isCount
+                ? defaultCost
+                : 0;
       if (!Number.isFinite(unitCost) || unitCost < 0) {
         throw new BadRequestException(`Dòng ${i + 1}: đơn giá vốn phải >= 0`);
       }
@@ -917,9 +983,157 @@ export class InventoryVouchersService {
     return collected;
   }
 
+  private applyItemTargetsFilter(
+    qb: any,
+    alias: string,
+    targets?: Array<{ item_type: 'PRODUCT' | 'MATERIAL'; item_id: number }>,
+  ): void {
+    if (!targets || targets.length === 0) return;
+    const productIds = Array.from(
+      new Set(targets.filter((t) => t.item_type === 'PRODUCT').map((t) => Number(t.item_id))),
+    );
+    const materialIds = Array.from(
+      new Set(targets.filter((t) => t.item_type === 'MATERIAL').map((t) => Number(t.item_id))),
+    );
+    if (productIds.length > 0 && materialIds.length > 0) {
+      qb.andWhere(
+        `((${alias}.item_type = :targetPt AND ${alias}.item_id IN (:...targetProductIds)) OR (${alias}.item_type = :targetMt AND ${alias}.item_id IN (:...targetMaterialIds)))`,
+        {
+          targetPt: 'PRODUCT',
+          targetProductIds: productIds,
+          targetMt: 'MATERIAL',
+          targetMaterialIds: materialIds,
+        },
+      );
+    } else if (productIds.length > 0) {
+      qb.andWhere(`${alias}.item_type = :targetPt AND ${alias}.item_id IN (:...targetProductIds)`, {
+        targetPt: 'PRODUCT',
+        targetProductIds: productIds,
+      });
+    } else if (materialIds.length > 0) {
+      qb.andWhere(`${alias}.item_type = :targetMt AND ${alias}.item_id IN (:...targetMaterialIds)`, {
+        targetMt: 'MATERIAL',
+        targetMaterialIds: materialIds,
+      });
+    }
+  }
+
+  private async fetchWarehouseStockMap(
+    stockRepo: Repository<InventoryStock>,
+    whCodes: string[],
+    targets?: Array<{ item_type: 'PRODUCT' | 'MATERIAL'; item_id: number }>,
+  ): Promise<Map<string, number>> {
+    const stockMap = new Map<string, number>();
+    if (whCodes.length === 0) return stockMap;
+
+    if (
+      targets &&
+      targets.length > 0 &&
+      typeof (stockRepo as any).createQueryBuilder === 'function'
+    ) {
+      const qb = stockRepo
+        .createQueryBuilder('s')
+        .select('s.warehouse_code', 'warehouse_code')
+        .addSelect('s.item_type', 'item_type')
+        .addSelect('s.item_id', 'item_id')
+        .addSelect('COALESCE(SUM(s.quantity), 0)', 'quantity')
+        .where('s.warehouse_code IN (:...whCodes)', { whCodes });
+      this.applyItemTargetsFilter(qb, 's', targets);
+      qb.groupBy('s.warehouse_code').addGroupBy('s.item_type').addGroupBy('s.item_id');
+      const rows = await qb.getRawMany();
+      for (const r of rows) {
+        stockMap.set(
+          buildStockKey(r.warehouse_code, r.item_type, Number(r.item_id)),
+          round2(Number(r.quantity || 0)),
+        );
+      }
+      return stockMap;
+    }
+
+    const stocks = await stockRepo.find({ where: { warehouse_code: In(whCodes) } });
+    for (const s of stocks) {
+      stockMap.set(
+        buildStockKey(s.warehouse_code, s.item_type, s.item_id),
+        round2(Number(s.quantity || 0)),
+      );
+    }
+    return stockMap;
+  }
+
+  private async fetchLatestHistoryMap(
+    historyRepo: Repository<StockHistory>,
+    whCodes: string[],
+    targets?: Array<{ item_type: 'PRODUCT' | 'MATERIAL'; item_id: number }>,
+  ): Promise<Map<string, { max_id: number; latest_at: Date | null }>> {
+    if (whCodes.length === 0) return new Map();
+
+    if (typeof (historyRepo as any).createQueryBuilder === 'function') {
+      const qb = historyRepo
+        .createQueryBuilder('h')
+        .select('h.warehouse', 'warehouse')
+        .addSelect('h.item_type', 'item_type')
+        .addSelect('h.item_id', 'item_id')
+        .addSelect('MAX(h.id)', 'max_id')
+        .addSelect('MAX(h.created_at)', 'latest_at')
+        .where('h.warehouse IN (:...whCodes)', { whCodes });
+      this.applyItemTargetsFilter(qb, 'h', targets);
+      qb.groupBy('h.warehouse').addGroupBy('h.item_type').addGroupBy('h.item_id');
+      const rawRows = await qb.getRawMany();
+      return buildLatestHistoryMapFromAggregated(rawRows);
+    }
+
+    // Fallback for unit-test repository mocks without createQueryBuilder
+    const historyRows = await historyRepo.find({ where: { warehouse: In(whCodes) } });
+    const targetSet =
+      targets && targets.length > 0
+        ? new Set(targets.map((t) => buildMasterKey(t.item_type, t.item_id)))
+        : null;
+    const filtered = targetSet
+      ? historyRows.filter((h) => targetSet.has(buildMasterKey(h.item_type, h.item_id)))
+      : historyRows;
+    return buildLatestHistoryMapFromRows(filtered);
+  }
+
+  private async fetchHistoryCountMap(
+    historyRepo: Repository<StockHistory>,
+    whCodes: string[],
+    targets?: Array<{ item_type: 'PRODUCT' | 'MATERIAL'; item_id: number }>,
+  ): Promise<Map<string, number>> {
+    const historyCountMap = new Map<string, number>();
+    if (whCodes.length === 0) return historyCountMap;
+
+    if (typeof (historyRepo as any).createQueryBuilder === 'function') {
+      const qb = historyRepo
+        .createQueryBuilder('h')
+        .select('h.warehouse', 'warehouse')
+        .addSelect('h.item_type', 'item_type')
+        .addSelect('h.item_id', 'item_id')
+        .addSelect('COUNT(*)', 'history_count')
+        .where('h.warehouse IN (:...whCodes)', { whCodes });
+      this.applyItemTargetsFilter(qb, 'h', targets);
+      qb.groupBy('h.warehouse').addGroupBy('h.item_type').addGroupBy('h.item_id');
+      const rawRows = await qb.getRawMany();
+      for (const r of rawRows) {
+        historyCountMap.set(
+          buildStockKey(r.warehouse, r.item_type, Number(r.item_id)),
+          Number(r.history_count || 0),
+        );
+      }
+      return historyCountMap;
+    }
+
+    const historyRows = await historyRepo.find({ where: { warehouse: In(whCodes) } });
+    for (const h of historyRows) {
+      const key = buildStockKey(h.warehouse, h.item_type, h.item_id);
+      historyCountMap.set(key, (historyCountMap.get(key) || 0) + 1);
+    }
+    return historyCountMap;
+  }
+
   private async getSnapshotContextMap(
     whCodes: string[],
     manager: EntityManager,
+    targets?: Array<{ item_type: 'PRODUCT' | 'MATERIAL'; item_id: number }>,
   ): Promise<{
     stockMap: Map<string, number>;
     latestHistoryMap: Map<string, { max_id: number; latest_at: Date | null }>;
@@ -927,31 +1141,10 @@ export class InventoryVouchersService {
     const stockRepo = manager.getRepository(InventoryStock);
     const historyRepo = manager.getRepository(StockHistory);
 
-    const [stocks, historyRows] = await Promise.all([
-      whCodes.length > 0 ? stockRepo.find({ where: { warehouse_code: In(whCodes) } }) : Promise.resolve([]),
-      whCodes.length > 0 ? historyRepo.find({ where: { warehouse: In(whCodes) } }) : Promise.resolve([]),
+    const [stockMap, latestHistoryMap] = await Promise.all([
+      this.fetchWarehouseStockMap(stockRepo, whCodes, targets),
+      this.fetchLatestHistoryMap(historyRepo, whCodes, targets),
     ]);
-
-    const stockMap = new Map<string, number>();
-    for (const s of stocks) {
-      stockMap.set(buildStockKey(s.warehouse_code, s.item_type, s.item_id), round2(Number(s.quantity || 0)));
-    }
-
-    const latestHistoryMap = new Map<string, { max_id: number; latest_at: Date | null }>();
-    for (const h of historyRows) {
-      const key = buildStockKey(h.warehouse, h.item_type, h.item_id);
-      const prev = latestHistoryMap.get(key);
-      const hId = Number(h.id || 0);
-      const hAt = h.created_at ? new Date(h.created_at) : null;
-      if (!prev) {
-        latestHistoryMap.set(key, { max_id: hId, latest_at: hAt });
-      } else {
-        const nextMaxId = Math.max(prev.max_id, hId);
-        const nextLatestAt =
-          hAt && (!prev.latest_at || hAt.getTime() > prev.latest_at.getTime()) ? hAt : prev.latest_at;
-        latestHistoryMap.set(key, { max_id: nextMaxId, latest_at: nextLatestAt });
-      }
-    }
 
     return { stockMap, latestHistoryMap };
   }
@@ -1073,7 +1266,11 @@ export class InventoryVouchersService {
         wh.code,
         rawItems,
         manager,
-        { isCount, headerWarehouse: wh },
+        {
+          isCount,
+          headerWarehouse: wh,
+          canEditCost: Boolean(actor?.can_view_cost),
+        },
       );
 
       let snapshotAt: Date | null = null;
@@ -1083,7 +1280,15 @@ export class InventoryVouchersService {
         const whCodes = Array.from(
           new Set(normalizedItems.map((i) => i.warehouse_code || wh.code)),
         );
-        const { stockMap, latestHistoryMap } = await this.getSnapshotContextMap(whCodes, manager);
+        const targets = normalizedItems.map((i) => ({
+          item_type: i.item_type as 'PRODUCT' | 'MATERIAL',
+          item_id: Number(i.item_id),
+        }));
+        const { stockMap, latestHistoryMap } = await this.getSnapshotContextMap(
+          whCodes,
+          manager,
+          targets,
+        );
         snapshotAt = await this.resolveDbNow(manager);
 
         for (const item of normalizedItems) {
@@ -1231,7 +1436,12 @@ export class InventoryVouchersService {
           voucher.warehouse_code,
           dto.items,
           manager,
-          { isCount, headerWarehouse: headerWh, existingCostMap },
+          {
+            isCount,
+            headerWarehouse: headerWh,
+            existingCostMap,
+            canEditCost: Boolean(actor?.can_view_cost),
+          },
         );
 
         if (isCount) {
@@ -1253,7 +1463,11 @@ export class InventoryVouchersService {
             const whCodes = Array.from(
               new Set(newLineKeys.map((i) => i.warehouse_code || voucher.warehouse_code)),
             );
-            snapshotCtx = await this.getSnapshotContextMap(whCodes, manager);
+            const targets = newLineKeys.map((i) => ({
+              item_type: i.item_type as 'PRODUCT' | 'MATERIAL',
+              item_id: Number(i.item_id),
+            }));
+            snapshotCtx = await this.getSnapshotContextMap(whCodes, manager, targets);
           }
 
           const now = await this.resolveDbNow(manager);
@@ -1469,7 +1683,15 @@ export class InventoryVouchersService {
       const whCodes = Array.from(
         new Set(items.map((i) => i.warehouse_code || voucher.warehouse_code)),
       );
-      const { stockMap, latestHistoryMap } = await this.getSnapshotContextMap(whCodes, manager);
+      const targets = items.map((i) => ({
+        item_type: i.item_type as 'PRODUCT' | 'MATERIAL',
+        item_id: Number(i.item_id),
+      }));
+      const { stockMap, latestHistoryMap } = await this.getSnapshotContextMap(
+        whCodes,
+        manager,
+        targets,
+      );
       const now = await this.resolveDbNow(manager);
 
       const productRepo = manager.getRepository(Product);
@@ -1617,29 +1839,21 @@ export class InventoryVouchersService {
       new Set(lines.filter((l) => l.item_type === 'MATERIAL').map((l) => Number(l.item_id))),
     );
 
-    const [warehouses, stocks, products, materials] = await Promise.all([
+    const targets = lines.map((l) => ({
+      item_type: l.item_type,
+      item_id: Number(l.item_id),
+    }));
+    const [warehouses, warehouseStockMap, products, materials, historyCountMap] = await Promise.all([
       whCodes.length > 0 ? whRepo.find({ where: { code: In(whCodes) } }) : Promise.resolve([]),
-      whCodes.length > 0 ? stockRepo.find({ where: { warehouse_code: In(whCodes) } }) : Promise.resolve([]),
+      this.fetchWarehouseStockMap(stockRepo, whCodes, targets),
       productIds.length > 0 ? productRepo.find({ where: { id: In(productIds) } }) : Promise.resolve([]),
       materialIds.length > 0 ? materialRepo.find({ where: { id: In(materialIds) } }) : Promise.resolve([]),
+      this.fetchHistoryCountMap(historyRepo, whCodes, targets),
     ]);
-
-    const historyRows =
-      whCodes.length > 0
-        ? await historyRepo.find({ where: { warehouse: In(whCodes) } })
-        : [];
 
     const warehouseMap = new Map<string, { name: string; is_active: boolean }>(
       warehouses.map((w) => [w.code, { name: w.name, is_active: w.is_active }]),
     );
-
-    const warehouseStockMap = new Map<string, number>();
-    for (const s of stocks) {
-      warehouseStockMap.set(
-        buildStockKey(s.warehouse_code, s.item_type, s.item_id),
-        Number(s.quantity || 0),
-      );
-    }
 
     const masterStockMap = new Map<
       string,
@@ -1660,12 +1874,6 @@ export class InventoryVouchersService {
         unit: m.unit || '',
         quantity_in_stock: Number(m.quantity_in_stock || 0),
       });
-    }
-
-    const historyCountMap = new Map<string, number>();
-    for (const h of historyRows) {
-      const key = buildStockKey(h.warehouse, h.item_type, h.item_id);
-      historyCountMap.set(key, (historyCountMap.get(key) || 0) + 1);
     }
 
     return computeOpeningReconciliation({
@@ -1710,25 +1918,21 @@ export class InventoryVouchersService {
       new Set(lines.filter((l) => l.item_type === 'MATERIAL').map((l) => Number(l.item_id))),
     );
 
-    const [warehouses, stocks, products, materials, historyRows] = await Promise.all([
+    const targets = lines.map((l) => ({
+      item_type: l.item_type,
+      item_id: Number(l.item_id),
+    }));
+    const [warehouses, warehouseStockMap, products, materials, latestHistoryMap] = await Promise.all([
       whCodes.length > 0 ? whRepo.find({ where: { code: In(whCodes) } }) : Promise.resolve([]),
-      whCodes.length > 0 ? stockRepo.find({ where: { warehouse_code: In(whCodes) } }) : Promise.resolve([]),
+      this.fetchWarehouseStockMap(stockRepo, whCodes, targets),
       productIds.length > 0 ? productRepo.find({ where: { id: In(productIds) } }) : Promise.resolve([]),
       materialIds.length > 0 ? materialRepo.find({ where: { id: In(materialIds) } }) : Promise.resolve([]),
-      whCodes.length > 0 ? historyRepo.find({ where: { warehouse: In(whCodes) } }) : Promise.resolve([]),
+      this.fetchLatestHistoryMap(historyRepo, whCodes, targets),
     ]);
 
     const warehouseMap = new Map<string, { name: string; is_active: boolean }>(
       warehouses.map((w) => [w.code, { name: w.name, is_active: w.is_active }]),
     );
-
-    const warehouseStockMap = new Map<string, number>();
-    for (const s of stocks) {
-      warehouseStockMap.set(
-        buildStockKey(s.warehouse_code, s.item_type, s.item_id),
-        Number(s.quantity || 0),
-      );
-    }
 
     const masterStockMap = new Map<
       string,
@@ -1749,22 +1953,6 @@ export class InventoryVouchersService {
         unit: m.unit || '',
         quantity_in_stock: Number(m.quantity_in_stock || 0),
       });
-    }
-
-    const latestHistoryMap = new Map<string, { max_id: number; latest_at: Date | string | null }>();
-    for (const h of historyRows) {
-      const key = buildStockKey(h.warehouse, h.item_type, h.item_id);
-      const prev = latestHistoryMap.get(key);
-      const hId = Number(h.id || 0);
-      const hAt = h.created_at ? new Date(h.created_at) : null;
-      if (!prev) {
-        latestHistoryMap.set(key, { max_id: hId, latest_at: hAt });
-      } else {
-        const nextMaxId = Math.max(prev.max_id, hId);
-        const prevTime = prev.latest_at ? new Date(prev.latest_at).getTime() : 0;
-        const nextLatestAt = hAt && hAt.getTime() > prevTime ? hAt : prev.latest_at;
-        latestHistoryMap.set(key, { max_id: nextMaxId, latest_at: nextLatestAt });
-      }
     }
 
     return computeStocktakeReconciliation({
@@ -1868,10 +2056,12 @@ export class InventoryVouchersService {
     reconciliation: OpeningReconciliationResult | StocktakeReconciliationResult;
     pending_approval?: boolean;
     adjustment_request_codes?: string[];
+    warnings?: StocktakeBookingWarning[];
   }> {
     const actorName = actor.name || 'System';
     // Mã phiếu điều chỉnh chờ duyệt sinh ra khi chốt kiểm kê lúc bật cài đặt duyệt
     let pendingAdjustmentCodes: string[] = [];
+    let bookingWarnings: StocktakeBookingWarning[] = [];
 
     const postedVoucher = await this.voucherRepo.manager.transaction(async (manager) => {
       const vRepo = manager.getRepository(InventoryVoucher);
@@ -2171,6 +2361,66 @@ export class InventoryVouchersService {
         }
         pendingAdjustmentCodes = createdPendingCodes;
 
+        if (!requireApproval) {
+          const totalVarianceByMaster = new Map<string, number>();
+          for (const adj of adjustments) {
+            if (adj.lineWh === 'KHO_MAU') continue;
+            const mKey = buildMasterKey(adj.item.item_type as 'PRODUCT' | 'MATERIAL', Number(adj.item.item_id));
+            totalVarianceByMaster.set(mKey, round2((totalVarianceByMaster.get(mKey) || 0) + adj.variance));
+          }
+
+          const collectedWarnings: StocktakeBookingWarning[] = [];
+          for (const adj of adjustments) {
+            if (adj.lineWh === 'KHO_MAU') continue;
+            const itemId = Number(adj.item.item_id);
+            const mKey = buildMasterKey(adj.item.item_type as 'PRODUCT' | 'MATERIAL', itemId);
+            let reservedQty = 0;
+            let itemCode = adj.item.item_code || `#${itemId}`;
+            let itemName = adj.item.item_name || '';
+            let masterStockBefore: number = adj.liveQty;
+
+            if (adj.item.item_type === 'PRODUCT') {
+              const prod = lockedProducts.get(itemId);
+              reservedQty = round2(
+                Math.max(Number(prod?.booking_stock || 0), Number(prod?.approved_booking_stock || 0)),
+              );
+              itemCode = prod?.sku || itemCode;
+              itemName = prod?.name || itemName;
+              if (prod?.quantity_in_stock !== undefined && prod?.quantity_in_stock !== null) {
+                masterStockBefore = Number(prod.quantity_in_stock);
+              }
+            } else {
+              const mat = lockedMaterials.get(itemId);
+              reservedQty = round2(Number(mat?.reserved_stock || 0));
+              itemCode = mat?.code || itemCode;
+              itemName = mat?.name || itemName;
+              if (mat?.quantity_in_stock !== undefined && mat?.quantity_in_stock !== null) {
+                masterStockBefore = Number(mat.quantity_in_stock);
+              }
+            }
+
+            if (reservedQty <= 0) continue;
+
+            const baseStock = Math.max(round2(masterStockBefore), adj.liveQty);
+            const totalStockAfter = round2(baseStock + (totalVarianceByMaster.get(mKey) ?? 0));
+            if (totalStockAfter < reservedQty) {
+              collectedWarnings.push({
+                warehouse_code: adj.lineWh,
+                item_type: adj.item.item_type as 'PRODUCT' | 'MATERIAL',
+                item_id: itemId,
+                item_code: itemCode,
+                item_name: itemName,
+                new_quantity: adj.countedQty,
+                total_stock_after: totalStockAfter,
+                reserved_quantity: reservedQty,
+                shortage_vs_reserved: round2(reservedQty - totalStockAfter),
+                message: `Tồn mới của ${itemCode} tại kho ${adj.lineWh} (${totalStockAfter}) thấp hơn lượng đang giữ chỗ (${reservedQty})`,
+              });
+            }
+          }
+          bookingWarnings = collectedWarnings;
+        }
+
         await itemRepo.save(items);
 
         // Phiếu giá trị chênh lệch kiểm kê (bút toán không dùng tiền): thiếu -> chi, thừa -> thu.
@@ -2327,6 +2577,7 @@ export class InventoryVouchersService {
       message: `Đã chốt phiếu ${label} ${postedVoucher.code} thành công`,
       voucher: postedVoucher,
       reconciliation: preview.reconciliation,
+      ...(bookingWarnings.length > 0 ? { warnings: bookingWarnings } : {}),
     };
   }
 }

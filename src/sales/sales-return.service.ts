@@ -467,6 +467,7 @@ export class SalesReturnService {
   private async ensureOrderAndSummary(
     salesOrderId: number,
     manager?: EntityManager,
+    lockOrder = false,
   ): Promise<{
     order: SalesOrder;
     orderItems: SalesOrderItem[];
@@ -477,7 +478,9 @@ export class SalesReturnService {
 
     const order = await orderRepo.findOne({
       where: { id: salesOrderId },
-      relations: ['customer'],
+      ...(lockOrder && manager
+        ? { lock: { mode: 'pessimistic_write' } }
+        : { relations: ['customer'] }),
     });
     if (!order) {
       throw new NotFoundException(`Đơn hàng #${salesOrderId} không tồn tại`);
@@ -1177,9 +1180,18 @@ export class SalesReturnService {
     actor?: any,
   ): Promise<SalesReturn> {
     const requestKey = dto.request_key?.trim() || null;
+    if (!requestKey) {
+      throw new BadRequestException(
+        'Cần khóa yêu cầu (request_key) khi tạo phiếu trả hàng',
+      );
+    }
+    if (requestKey.length > 160) {
+      throw new BadRequestException(
+        'Khóa yêu cầu (request_key) không được vượt quá 160 ký tự',
+      );
+    }
 
     const findExistingDraft = async (repo: Repository<SalesReturn>) => {
-      if (!requestKey) return null;
       const existing = await repo.findOne({
         where: { request_key: requestKey },
         relations: ['items'],
@@ -1218,7 +1230,7 @@ export class SalesReturnService {
 
     const { created, replay } = await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(SalesReturn, this.returnRepo, manager);
-      if (requestKey && manager?.connection?.options?.type === 'postgres') {
+      if (manager?.connection?.options?.type === 'postgres') {
         await this.lockSalesReturnKey(manager, 'return-request:' + requestKey);
         const existing = await findExistingDraft(retRepo);
         if (existing) return { created: existing, replay: true };
@@ -1226,7 +1238,12 @@ export class SalesReturnService {
       const { order, orderItems, summary } = await this.ensureOrderAndSummary(
         salesOrderId,
         manager,
+        true,
       );
+      const existingAfterOrderLock = await findExistingDraft(retRepo);
+      if (existingAfterOrderLock) {
+        return { created: existingAfterOrderLock, replay: true };
+      }
       this.assertOrderEligibleForReturn(order);
 
       if (!summary.has_issue_snapshots || summary.total_issued_quantity <= 0) {
@@ -3724,7 +3741,7 @@ export class SalesReturnService {
     return result;
   }
 
-  async getOrderReturnFinancialSummaryMap(
+  private async loadOrderReturnFinancialMap(
     orderIds: number[],
     manager?: EntityManager,
   ): Promise<
@@ -3735,6 +3752,7 @@ export class SalesReturnService {
         refunded_amount: number;
         credited_amount: number;
         reversed_cogs: number;
+        refund_transaction_ids: number[];
       }
     >
   > {
@@ -3745,6 +3763,7 @@ export class SalesReturnService {
         refunded_amount: number;
         credited_amount: number;
         reversed_cogs: number;
+        refund_transaction_ids: number[];
       }
     >();
     const uniqueIds = Array.from(
@@ -3782,6 +3801,7 @@ export class SalesReturnService {
         refunded_amount: 0,
         credited_amount: 0,
         reversed_cogs: 0,
+        refund_transaction_ids: [],
       };
       cur.returned_amount = round2(
         cur.returned_amount + Number(r.total_received_amount || 0),
@@ -3798,11 +3818,18 @@ export class SalesReturnService {
         refunded_amount: 0,
         credited_amount: 0,
         reversed_cogs: 0,
+        refund_transaction_ids: [],
       };
       if (s.settlement_type === 'REFUND') {
         cur.refunded_amount = round2(
           cur.refunded_amount + Number(s.amount || 0),
         );
+        if (
+          s.refund_transaction_id != null &&
+          Number.isFinite(Number(s.refund_transaction_id))
+        ) {
+          cur.refund_transaction_ids.push(Number(s.refund_transaction_id));
+        }
       } else if (s.settlement_type === 'CREDIT') {
         cur.credited_amount = round2(
           cur.credited_amount + Number(s.amount || 0),
@@ -3812,6 +3839,73 @@ export class SalesReturnService {
     }
 
     return result;
+  }
+
+  async getOrderReturnFinancialSummaryMap(
+    orderIds: number[],
+    manager?: EntityManager,
+  ): Promise<
+    Map<
+      number,
+      {
+        returned_amount: number;
+        refunded_amount: number;
+        credited_amount: number;
+        reversed_cogs: number;
+      }
+    >
+  > {
+    const fullMap = await this.loadOrderReturnFinancialMap(orderIds, manager);
+    const result = new Map<
+      number,
+      {
+        returned_amount: number;
+        refunded_amount: number;
+        credited_amount: number;
+        reversed_cogs: number;
+      }
+    >();
+    for (const [orderId, entry] of fullMap.entries()) {
+      result.set(orderId, {
+        returned_amount: entry.returned_amount,
+        refunded_amount: entry.refunded_amount,
+        credited_amount: entry.credited_amount,
+        reversed_cogs: entry.reversed_cogs,
+      });
+    }
+    return result;
+  }
+
+  async getOrderReturnFinancialSummaryWithLinks(
+    orderIdOrCode: number | string,
+    manager?: EntityManager,
+  ) {
+    const orderRepo = this.getRepo(SalesOrder, this.orderRepo, manager);
+    const order =
+      typeof orderIdOrCode === 'number'
+        ? await orderRepo.findOne({ where: { id: orderIdOrCode } })
+        : await orderRepo.findOne({
+            where: { order_code: String(orderIdOrCode) },
+          });
+    if (!order) {
+      return {
+        returned_amount: 0,
+        refunded_amount: 0,
+        credited_amount: 0,
+        reversed_cogs: 0,
+        refund_transaction_ids: [] as number[],
+      };
+    }
+    const map = await this.loadOrderReturnFinancialMap([order.id], manager);
+    return (
+      map.get(order.id) || {
+        returned_amount: 0,
+        refunded_amount: 0,
+        credited_amount: 0,
+        reversed_cogs: 0,
+        refund_transaction_ids: [] as number[],
+      }
+    );
   }
 
   async getOrderReturnFinancialSummary(

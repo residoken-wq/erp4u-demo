@@ -472,7 +472,7 @@ export class FinanceService {
         if (!manager && ['SUPPLIER_DEBT_ADJUSTMENT', 'SUPPLIER_CREDIT_APPLIED'].includes(data?.reference_type)) {
             throw new BadRequestException('Hãy sử dụng chức năng điều chỉnh hoặc phân bổ tín dụng NCC');
         }
-        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || this.isPurchasePayment(data) || this.accountingPeriodService)) {
+        if (!manager && (data.type === 'INCOME' || data.reference_type === 'SALES' || isOrderRefundTransaction(data) || this.isPurchasePayment(data) || this.accountingPeriodService)) {
             return this.runInTransaction(tx => this.saveNewTransaction(data, tx, actor));
         }
         return this.saveNewTransaction(data, manager, actor);
@@ -543,6 +543,9 @@ export class FinanceService {
         if ((data.type === 'INCOME' && !isNonSalesIncomeReturnEntry) || refTypeNorm === 'SALES') {
             this.assertReceiptAllocationTotal(data);
             await this.assertSalesReceiptParent(data, manager ?? this.transRepo.manager);
+        } else if (isOrderRefundTransaction(data)) {
+            this.assertReceiptAllocationTotal(data);
+            await this.assertSalesRefundWithinNetPaid(data, manager);
         } else if (this.isPurchasePayment(data)) {
             const splits = Array.isArray(data.allocations) ? data.allocations : [];
             const refs = splits.length ? this.purchasePaymentRefs(splits) : this.referenceCodes(data).map(code => ({ code }));
@@ -718,13 +721,20 @@ export class FinanceService {
         });
     }
 
-    private assertReceiptAllocationTotal({ type, amount, allocations }: Partial<Transaction>) {
-        if (type !== 'INCOME' || !Array.isArray(allocations) || allocations.length < 2) return;
+    private assertReceiptAllocationTotal({ type, reference_type, amount, allocations }: Partial<Transaction>) {
+        const isSalesRefund = isOrderRefundTransaction({ type, reference_type });
+        if ((type !== 'INCOME' && !isSalesRefund) || !Array.isArray(allocations)) return;
+        if (type === 'INCOME' && allocations.length < 2) return;
+        if (isSalesRefund && allocations.length === 0) return;
 
         const total = allocations.reduce((sum, allocation) => sum + Number(allocation?.amount), 0);
         const receiptAmount = Number(amount);
         if (!Number.isFinite(total) || !Number.isFinite(receiptAmount) || Math.round(total) !== Math.round(receiptAmount)) {
-            throw new BadRequestException('Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).');
+            throw new BadRequestException(
+                isSalesRefund
+                    ? 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu hoàn tiền (làm tròn đến đồng).'
+                    : 'Tổng số tiền phân bổ cho các đơn hàng phải bằng số tiền phiếu thu (làm tròn đến đồng).',
+            );
         }
     }
 
@@ -820,6 +830,61 @@ export class FinanceService {
         const parents = await lockFinanceRows(orders, keys);
         if (parents.some(order => order.status === SalesOrderStatus.CANCELLED)) {
             throw new BadRequestException('Không thể tạo phiếu thu cho đơn hàng đã hủy');
+        }
+    }
+
+    private async assertSalesRefundWithinNetPaid(
+        trans: Partial<Transaction>,
+        manager?: EntityManager,
+        excludeTransactionId?: number,
+    ) {
+        this.assertNoOpeningReference(trans);
+        const allocations = Array.isArray(trans.allocations) ? trans.allocations : [];
+        if (allocations.some((a: any) => !String(a?.refCode || '').trim())) {
+            throw new BadRequestException('Phân bổ phiếu hoàn tiền phải có mã đơn hàng hợp lệ (refCode)');
+        }
+        const codes = allocations.length > 0
+            ? [...new Set(allocations.map((a: any) => String(a.refCode).trim()))]
+            : [...new Set(this.referenceCodes(trans))];
+        if (codes.length === 0) {
+            throw new BadRequestException('Phiếu hoàn tiền đơn bán phải tham chiếu mã đơn hàng hợp lệ');
+        }
+        if (allocations.length === 0 && codes.length > 1) {
+            throw new BadRequestException('Phiếu hoàn tiền nhiều đơn hàng phải sử dụng phân bổ (allocations)');
+        }
+
+        const ordersRepo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        const keys = codes.map(order_code => ({ order_code }));
+        const parents = await lockFinanceRows(ordersRepo, keys, Boolean(manager));
+        const parentByCode = new Map(parents.map(order => [order.order_code, order]));
+        for (const order of parents) {
+            if (order.status === SalesOrderStatus.CANCELLED) {
+                throw new BadRequestException('Không thể tạo phiếu hoàn tiền cho đơn hàng đã hủy');
+            }
+        }
+        if (trans.status === 'CANCELLED') {
+            return;
+        }
+        for (const code of codes) {
+            const order = parentByCode.get(code);
+            if (!order) continue;
+            const refundAmount = getOrderAllocatedAmount(trans, code);
+            const refundCents = Math.round(refundAmount * 100);
+            if (!Number.isFinite(refundAmount) || refundCents <= 0) {
+                throw new BadRequestException(`Số tiền hoàn cho đơn ${code} phải lớn hơn 0`);
+            }
+            const { paid_amount: netPaid } = await this.computeNetOrderPayment(
+                order,
+                code,
+                manager,
+                excludeTransactionId,
+            );
+            const netPaidCents = Math.round(netPaid * 100);
+            if (refundCents > netPaidCents) {
+                throw new BadRequestException(
+                    `Số tiền hoàn (${refundAmount.toLocaleString()}đ) cho đơn ${code} vượt quá số tiền đã thu ròng (${netPaid.toLocaleString()}đ)`,
+                );
+            }
         }
     }
 
@@ -1175,7 +1240,7 @@ export class FinanceService {
             throw new BadRequestException('Không thể thay đổi giao dịch của chứng từ đã hủy');
         }
         const salesReceipt = trans.type === 'INCOME' && (trans.reference_type === 'SALES' || salesOrders.length > 0);
-        const approvingSalesDraft = approving && salesReceipt && trans.status === 'DRAFT';
+        const approvingSalesDraft = approving && (salesReceipt || isOrderRefundTransaction(trans)) && trans.status === 'DRAFT';
         const isApprovingDraftPurchaseRefund =
             approving &&
             trans.reference_type === 'PURCHASE_RETURN_REFUND' &&
@@ -1273,36 +1338,60 @@ export class FinanceService {
         return order;
     }
 
-    private async computeNetOrderPayment(order: SalesOrder, orderCode: string, manager?: EntityManager) {
+    private async computeNetOrderPayment(
+        order: SalesOrder,
+        orderCode: string,
+        manager?: EntityManager,
+        excludeTransactionId?: number,
+    ) {
         const transactions = manager?.getRepository(Transaction) ?? this.transRepo;
-        const orderPayments = await findOrderPayments(transactions, [orderCode]);
-        const receiptTxs = orderPayments.filter(t => t.reference_type !== 'SALES_RETURN_COGS_REVERSAL');
+        const orderPayments = (await findOrderPayments(transactions, [orderCode], true)).filter(
+            t => excludeTransactionId == null || Number(t.id) !== Number(excludeTransactionId),
+        );
+        const receiptTxs = orderPayments.filter(
+            t => t.reference_type !== 'SALES_RETURN_COGS_REVERSAL' &&
+                String(t.reference_type || '').trim().toUpperCase() !== 'SALES_RETURN_REFUND',
+        );
         const { paid_amount: basePaidAmount } = summarizeOrderPayments(receiptTxs, orderCode);
-        const directReturnRefundTxs = await transactions.find({
-            where: { reference_code: orderCode, status: 'COMPLETED', type: 'EXPENSE', reference_type: 'SALES_RETURN_REFUND' },
-        });
-        const directReturnRefunds = directReturnRefundTxs
-            .filter(p =>
-                p.type === 'EXPENSE' &&
-                p.reference_type === 'SALES_RETURN_REFUND' &&
-                (!p.status || p.status === 'COMPLETED') &&
-                p.reference_code === orderCode,
-            )
-            .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        const directReturnRefundTxs = orderPayments.filter(p =>
+            p.type === 'EXPENSE' &&
+            String(p.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND' &&
+            (!p.status || p.status === 'COMPLETED'),
+        );
 
         let returnedAmount = 0;
         let creditedAmount = 0;
         let settledRefundAmount = 0;
-        if (this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummary === 'function') {
+        let linkedRefundTxIds: number[] | undefined = this.salesReturnService ? undefined : [];
+        if (this.salesReturnService && typeof (this.salesReturnService as any).getOrderReturnFinancialSummaryWithLinks === 'function') {
+            const summary = await (this.salesReturnService as any).getOrderReturnFinancialSummaryWithLinks(order.id, manager);
+            returnedAmount = Number(summary.returned_amount || 0);
+            creditedAmount = Number(summary.credited_amount || 0);
+            settledRefundAmount = Number(summary.refunded_amount || 0);
+            linkedRefundTxIds = Array.isArray(summary.refund_transaction_ids) ? summary.refund_transaction_ids : [];
+        } else if (this.salesReturnService && typeof this.salesReturnService.getOrderReturnFinancialSummary === 'function') {
             const summary = await this.salesReturnService.getOrderReturnFinancialSummary(order.id, manager);
             returnedAmount = Number(summary.returned_amount || 0);
             creditedAmount = Number(summary.credited_amount || 0);
             settledRefundAmount = Number(summary.refunded_amount || 0);
+            if (Array.isArray((summary as any).refund_transaction_ids)) {
+                linkedRefundTxIds = (summary as any).refund_transaction_ids;
+            }
         }
+
+        const linkedSet = linkedRefundTxIds
+            ? new Set(linkedRefundTxIds.map(id => Number(id)).filter(Number.isFinite))
+            : null;
+        const directReturnRefunds = Math.round(
+            directReturnRefundTxs
+                .filter(p => !(linkedSet && p.id != null && linkedSet.has(Number(p.id))))
+                .reduce((sum, p) => sum + getOrderAllocatedAmount(p, orderCode), 0) * 100,
+        ) / 100;
 
         const paid_amount = netPaidAfterReturns(basePaidAmount, directReturnRefunds, {
             refunded_amount: settledRefundAmount,
             credited_amount: creditedAmount,
+            ...(linkedRefundTxIds !== undefined ? { refund_transaction_ids: linkedRefundTxIds } : {}),
         });
         const { netAmount, remaining } = orderReceivable(order.total_amount, paid_amount, returnedAmount);
 
@@ -1470,9 +1559,19 @@ export class FinanceService {
         }
 
         const nextReferenceType = data.reference_type !== undefined ? data.reference_type : trans.reference_type;
+        const nextType = data.type !== undefined ? data.type : trans.type;
+        const nextMerged = { ...trans, ...data, type: nextType, reference_type: nextReferenceType };
         const isCashFlow = isCashFlowReferenceType(nextReferenceType);
         if (!metadataOnly && isCashFlow) {
-            this.assertReceiptAllocationTotal({ ...trans, ...data });
+            this.assertReceiptAllocationTotal(nextMerged);
+        }
+        if (!metadataOnly && isOrderRefundTransaction(nextMerged) && nextMerged.status !== 'CANCELLED') {
+            this.assertReceiptAllocationTotal(nextMerged);
+            await this.assertSalesRefundWithinNetPaid(
+                nextMerged,
+                manager,
+                trans.status === 'COMPLETED' ? trans.id : undefined,
+            );
         }
         const rawAccountId = data.cash_account_id !== undefined ? data.cash_account_id : data.account_id;
         const updatePayload: any = { ...data };
@@ -2066,6 +2165,10 @@ export class FinanceService {
                 if (trans.supplier_id && typeof this.suppliersService?.adjustDebt === 'function') {
                     await this.suppliersService.adjustDebt(trans.supplier_id, -Number(trans.amount || 0), manager);
                 }
+            }
+            if (isOrderRefundTransaction(trans)) {
+                this.assertReceiptAllocationTotal(trans);
+                await this.assertSalesRefundWithinNetPaid(trans, manager, trans.id);
             }
             const saved = await repo.save(trans);
             if (saved.reference_type === 'PURCHASE_RETURN_REFUND' && this.purchasingService) {

@@ -1004,7 +1004,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'create' }],
         audience: ['Nhân viên kế toán'],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: 'eeb5783', date: '2026-12-15' },
         evidence: [
             'frontend/src/App.tsx:614',
             'frontend/src/components/SalesOrderDetail.tsx:2048',
@@ -1041,7 +1041,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-027-step-01-vi.png — /orders, Nhân viên kế toán
             {
                 title: '1. Khi gặp “Lỗi lưu thanh toán”',
-                description: 'Trong “Lịch sử thanh toán”, kiểm tra giao dịch thu và khoản hoàn đã được ghi riêng chưa. Hệ thống lưu giao dịch thu trước khi lưu khoản hoàn. Nếu đã có khoản thu, chuyển mã SO và số tiền cho kế toán đối chiếu trước khi tạo giao dịch khác.',
+                description: 'Trong “Lịch sử thanh toán”, kiểm tra giao dịch thu và khoản hoàn đã được ghi riêng chưa. Hệ thống lưu giao dịch thu trước khi lưu khoản hoàn. Nếu đã có khoản thu, chuyển mã SO và số tiền cho kế toán đối chiếu trước khi tạo giao dịch khác. Khoản hoàn không được vượt số đã thu ròng của đơn (đã thu trừ các khoản đã hoàn, kể cả hoàn qua phiếu trả hàng); nếu báo vượt, kiểm tra lịch sử hoàn của đơn trước khi nhập lại số tiền.',
             },
         ],
     },

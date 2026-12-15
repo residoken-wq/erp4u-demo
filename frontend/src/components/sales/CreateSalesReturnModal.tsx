@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -16,6 +16,7 @@ import {
 import { RollbackOutlined, WarningOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../../utils/api';
+import { createPortalRequestId } from '../../utils/portalRequestId';
 import {
   RETURN_QUALITY_OPTIONS,
   RETURN_WAREHOUSE_OPTIONS,
@@ -75,8 +76,11 @@ const CreateSalesReturnModal: React.FC<Props> = ({
   const [rows, setRows] = useState<IssueGroupRow[]>([]);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
+  const submittingRef = useRef(false);
+  const requestKeyRef = useRef<{ signature: string; key: string } | null>(null);
 
   useEffect(() => {
+    requestKeyRef.current = null;
     if (!open || !salesOrderId) {
       setReturnableInfo(null);
       setRows([]);
@@ -143,7 +147,7 @@ const CreateSalesReturnModal: React.FC<Props> = ({
   };
 
   const handleSubmit = async (submitImmediately: boolean) => {
-    if (!salesOrderId) return;
+    if (!salesOrderId || submittingRef.current) return;
     const validationErr = validateReturnDraftSelection(rows, reason);
     if (validationErr) {
       message.warning(validationErr);
@@ -161,11 +165,24 @@ const CreateSalesReturnModal: React.FC<Props> = ({
         reason: r.line_reason?.trim() || undefined,
       }));
 
+    const payloadSignature = JSON.stringify({
+      salesOrderId,
+      reason: reason.trim(),
+      note: note.trim(),
+      submitImmediately,
+      selectedItems,
+    });
+    if (!requestKeyRef.current || requestKeyRef.current.signature !== payloadSignature) {
+      requestKeyRef.current = {
+        signature: payloadSignature,
+        key: createPortalRequestId(),
+      };
+    }
+    const requestKey = requestKeyRef.current.key;
+
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      const requestKey = `ret_${salesOrderId}_${Date.now()}_${Math.random()
-        .toString(36)
-        .slice(2, 8)}`;
       await api.post(
         `/sales/${salesOrderId}/returns`,
         {
@@ -177,6 +194,7 @@ const CreateSalesReturnModal: React.FC<Props> = ({
         },
         { headers: { 'x-client-request-id': requestKey } },
       );
+      requestKeyRef.current = null;
       message.success(
         submitImmediately
           ? 'Đã lập và gửi duyệt phiếu trả hàng!'
@@ -189,6 +207,7 @@ const CreateSalesReturnModal: React.FC<Props> = ({
         err?.response?.data?.message || 'Lỗi khi tạo phiếu trả hàng',
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
