@@ -232,7 +232,9 @@ export class PurchaseReturnsController {
     @Req() req: any,
   ) {
     const requestKey =
-      (req?.headers?.['x-client-request-id'] as string) || body?.request_key;
+      (req?.headers?.['x-client-request-id'] as string) ||
+      body?.request_key ||
+      body?.client_request_id;
     return this.service.settleReturn(
       id,
       { ...(body || {}), request_key: requestKey },

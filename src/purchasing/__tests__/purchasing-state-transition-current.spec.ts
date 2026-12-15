@@ -104,7 +104,7 @@ describe('PurchasingService — Hành vi chuyển trạng thái hiện tại qua
     expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(88);
   });
 
-  it('Cổng NCC báo xong (MARK_COMPLETED) đặt PO sang DELIVERED dù chưa có phiếu nhập kho', async () => {
+  it('Cổng NCC MARK_COMPLETED ghi nhận completed_at nhưng không đặt PO thành DELIVERED khi chưa nhập kho', async () => {
     mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.ORDERED, pfo_id: 88 }));
 
     const res = await service.supplierAction('uuid-po-test-01', {
@@ -112,18 +112,34 @@ describe('PurchasingService — Hành vi chuyển trạng thái hiện tại qua
       note: 'NCC Test 01 báo xong',
     });
 
-    expect(res.status).toBe(POStatus.DELIVERED);
+    expect(res.status).toBe(POStatus.ORDERED);
+    expect(res.status).not.toBe(POStatus.DELIVERED);
+    expect(res.outsourcing_delivery_info?.completed_at).toBeTruthy();
+    expect(res.outsourcing_delivery_info?.completion_note).toBe('NCC Test 01 báo xong');
     expect(mockPoRepo.update).toHaveBeenCalledWith(
       { id: 10, status: POStatus.ORDERED },
-      expect.objectContaining({ status: POStatus.DELIVERED }),
+      expect.objectContaining({
+        status: POStatus.ORDERED,
+        outsourcing_delivery_info: expect.objectContaining({
+          completed_at: expect.any(String),
+          completion_note: 'NCC Test 01 báo xong',
+        }),
+      }),
     );
     expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(88);
   });
 
-  it.skip('BUG: Cổng NCC MARK_COMPLETED không nên đặt PO thành DELIVERED dùng chung với trạng thái đã nhập đủ kho', async () => {
-    mockPoRepo.findOne.mockResolvedValue(makePo({ status: POStatus.ORDERED }));
+  it('Cổng NCC MARK_COMPLETED từ chối báo hoàn thành lần 2 nếu đã completed_at', async () => {
+    mockPoRepo.findOne.mockResolvedValue(
+      makePo({
+        status: POStatus.ORDERED,
+        outsourcing_delivery_info: { completed_at: '2026-12-15T00:00:00.000Z' },
+      }),
+    );
 
-    const res = await service.supplierAction('uuid-po-test-01', { action: 'MARK_COMPLETED' });
-    expect(res.status).not.toBe(POStatus.DELIVERED);
+    await expect(
+      service.supplierAction('uuid-po-test-01', { action: 'MARK_COMPLETED' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockPoRepo.update).not.toHaveBeenCalled();
   });
 });
