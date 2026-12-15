@@ -23,6 +23,7 @@ import {
 } from './custom-order-price.util';
 import { MAX_PORTAL_ITEMS, PortalCustomOrderDto, PortalPromotionOrderDto, PortalReorderDto, portalWritePipe } from './portal-write.dto';
 import { runPortalWrite } from './portal-write-request';
+import { getPortalSessionTtlMs } from '../common/security/session-ttl.util';
 
 @Controller('public/portal')
 @UseGuards(RateLimitGuard)
@@ -285,7 +286,8 @@ export class PortalController {
             // Generate portal session token
             const token = crypto.randomUUID() + '-' + crypto.randomBytes(16).toString('hex');
             const slug = this.generateSlug(customer.name, customer.id);
-            const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+            const ttlMs = getPortalSessionTtlMs((msg) => this.logger.warn(msg));
+            const expiresAt = new Date(Date.now() + ttlMs);
 
             const session = this.sessionRepo.create({
                 customer_id: customer.id,

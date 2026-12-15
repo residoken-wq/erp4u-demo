@@ -197,4 +197,22 @@ export class SalesOrder {
   @Index('IDX_sales_orders_pos_shift_id')
   @Column({ type: 'int', nullable: true })
   pos_shift_id: number | null;
+
+  @Index('IDX_sales_orders_post_create_status')
+  @Column({ type: 'varchar', length: 20, default: 'COMPLETED' })
+  post_create_status: string;
+
+  @Column('jsonb', { nullable: true })
+  post_create_state: {
+    checklist_done?: boolean;
+    log_done?: boolean;
+    notification_done?: boolean;
+    actor_user_id?: number | null;
+    actor_username?: string | null;
+    attempts?: number;
+    last_attempt_at?: string | null;
+  } | null;
+
+  @Column({ type: 'text', nullable: true })
+  post_create_error: string | null;
 }

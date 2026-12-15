@@ -22,6 +22,7 @@ import { SystemConfig } from '../system/system-config.entity';
 import { RbacAccessLog } from './entities/rbac-access-log.entity';
 import { ActivityLog } from '../system/entities/activity-log.entity';
 import { getJwtSecret } from '../common/security/secrets';
+import { getAuthSessionTtlSeconds } from '../common/security/session-ttl.util';
 import { CostVisibilityInterceptor } from './cost-visibility';
 import { PasswordResetController } from './password-reset.controller';
 import { PasswordResetService } from './password-reset.service';
@@ -35,7 +36,7 @@ import { DemoModeService } from '../common/services/demo-mode.service';
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: getJwtSecret(),
-        signOptions: { expiresIn: '1d' }, // Token hết hạn sau 1 ngày
+        signOptions: { expiresIn: getAuthSessionTtlSeconds() }, // Đọc AUTH_SESSION_TTL, mặc định 1 ngày
       }),
     }),
     TypeOrmModule.forFeature([
