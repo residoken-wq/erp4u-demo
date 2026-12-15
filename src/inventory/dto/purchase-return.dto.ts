@@ -71,4 +71,5 @@ export interface SettlePurchaseReturnDto {
   date?: string | null;
   payment_method?: string | null;
   request_key?: string | null;
+  client_request_id?: string | null;
 }

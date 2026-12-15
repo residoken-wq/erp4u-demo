@@ -160,6 +160,9 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
     findBy: jest.fn(async (where: any) => {
       return filterByWhere(getter(), where).map((r) => hydrateRelations(name, r));
     }),
+    count: jest.fn(async (opts?: any) => {
+      return filterByWhere(getter(), opts?.where).length;
+    }),
     create: jest.fn((data: any) => {
       if (Array.isArray(data)) return data.map((d) => ({ ...d }));
       return { ...data };
@@ -1291,6 +1294,172 @@ describe('PurchaseReturns P2 — Finance, Supplier Debt, NPL Cost, S2 & R2', () 
       expect(summary.po_breakdown[0].prior_returned_amount).toBe(40);
       expect(summary.po_breakdown[0].net_po_total_after_return).toBe(20);
       expect(summary.po_breakdown[0].overpaid_amount).toBe(40);
+    });
+  });
+
+  describe('GOLIVE-FIX9: 42-04 & 42-05', () => {
+    it('42-04: confirmStock saves resolved goods_receipt_item_id, unit_price, source_vat_rate, subtotal, and warehouse_code', async () => {
+      store.suppliers.push({ id: 1, name: 'NCC Demo 01', debt: 500000, credit_balance: 0 });
+      store.materials.push({ id: 10, code: 'NPL-10', name: 'Vai Demo 01', quantity_in_stock: 20 });
+      store.stocks.push({ id: 1, item_type: 'MATERIAL', item_id: 10, warehouse_code: 'KHO_LOI', quantity: 20 });
+      store.pos.push({
+        id: 100,
+        po_code: 'PO-4204',
+        type: POType.MATERIAL,
+        status: POStatus.DELIVERED,
+        supplier_id: 1,
+        vat_rate: 10,
+        vat_basis: 'POST_VAT',
+      });
+      store.poItems.push({ id: 101, po_id: 100, material_id: 10, quantity: 10, unit_price: 50000 });
+      store.receipts.push({
+        id: 200,
+        code: 'PNK-4204',
+        po_id: 100,
+        status: GoodsReceiptStatus.COMPLETED,
+        vat_basis: 'POST_VAT',
+      });
+      store.receiptItems.push({
+        id: 201,
+        receipt_id: 200,
+        po_item_id: 101,
+        material_id: 10,
+        quantity: 10,
+        return_snapshot: { unit_price: 50000, vat_rate: 10 },
+      });
+
+      // Simulate a PENDING_STOCK return whose DB item still had stale/unlinked price & batch fields
+      store.returns.push({
+        id: 300,
+        code: 'PTN-4204',
+        return_type: 'VENDOR_RETURN',
+        status: 'PENDING_STOCK',
+        po_id: 100,
+        goods_receipt_id: 200,
+        supplier_id: 1,
+        warehouse_code: 'KHO_NPL',
+        settlement_method: 'DEBT_OFFSET',
+        vat_basis: 'POST_VAT',
+        total_goods_amount: 0,
+        total_amount: 0,
+      });
+      store.returnItems.push({
+        id: 301,
+        return_id: 300,
+        child_po_id: 100,
+        po_item_id: 101,
+        goods_receipt_item_id: null,
+        material_id: 10,
+        warehouse_code: 'KHO_NPL',
+        quantity: 3,
+        unit_price: 0,
+        source_vat_rate: null,
+        subtotal: 0,
+      });
+
+      const confirmed = await service.confirmStock(
+        300,
+        { warehouse_code: 'KHO_LOI', confirm_request_key: 'ck-4204' },
+        { username: 'kho.demo' },
+      );
+
+      expect(confirmed.status).toBe('STOCK_CONFIRMED');
+      const adjustCalls = (service as any).inventoryService.adjustStock.mock.calls;
+      expect(adjustCalls[adjustCalls.length - 1]).toEqual([
+        'EXPORT',
+        'MATERIAL',
+        10,
+        3,
+        'PTN-4204',
+        expect.any(String),
+        'KHO_LOI',
+        'kho.demo',
+        expect.anything(),
+      ]);
+      const savedItem = store.returnItems[0];
+      expect(savedItem.goods_receipt_item_id).toBe(201);
+      expect(Number(savedItem.unit_price)).toBe(50000);
+      expect(Number(savedItem.source_vat_rate)).toBe(10);
+      expect(Number(savedItem.subtotal)).toBe(150000);
+      expect(savedItem.warehouse_code).toBe('KHO_LOI');
+    });
+
+    it('42-05: settleReturn replay is idempotent on PurchaseReturn without PO and 0-value return', async () => {
+      store.suppliers.push({ id: 2, name: 'Xuong Demo 02', debt: 0, credit_balance: 0 });
+      store.materials.push({ id: 20, code: 'NPL-20', name: 'Chi Demo 02', quantity_in_stock: 50 });
+      store.issues.push({
+        id: 400,
+        code: 'PXK-4205',
+        type: GoodsIssueType.OUTSOURCING,
+        status: GoodsIssueStatus.CONFIRMED,
+        po_id: null,
+        pfo_id: null,
+        supplier_id: 2,
+      });
+      store.issueItems.push({ id: 401, issue_id: 400, material_id: 20, quantity: 10 });
+      store.returns.push({
+        id: 500,
+        code: 'PHN-4205',
+        return_type: 'OUTSOURCING_MATERIAL_RETURN',
+        status: 'STOCK_CONFIRMED',
+        po_id: null,
+        goods_issue_id: 400,
+        supplier_id: 2,
+        warehouse_code: 'KHO_NPL',
+        settlement_method: 'NPL_RETURN_ONLY',
+        total_goods_amount: 0,
+        total_amount: 0,
+        finance_transaction_id: null,
+      });
+      store.returnItems.push({
+        id: 501,
+        return_id: 500,
+        goods_issue_item_id: 401,
+        material_id: 20,
+        warehouse_code: 'KHO_NPL',
+        quantity: 2,
+        unit_price: 0,
+        subtotal: 0,
+      });
+
+      const first = await service.settleReturn(
+        500,
+        { settlement_method: 'NPL_RETURN_ONLY', request_key: 'settle-no-po-1' },
+        { full_name: 'Kế toán Demo' },
+      );
+      expect(first.status).toBe('COMPLETED');
+      expect(first.settle_request_key).toBe('settle-no-po-1');
+      expect(store.transactions).toHaveLength(0);
+
+      // Replay with same key succeeds idempotently even with po_id = null and finance_transaction_id = null
+      const replay = await service.settleReturn(
+        500,
+        { settlement_method: 'NPL_RETURN_ONLY', request_key: 'settle-no-po-1' },
+        { full_name: 'Kế toán Demo' },
+      );
+      expect(replay.id).toBe(500);
+      expect(replay.status).toBe('COMPLETED');
+
+      // Replay with a different key is rejected
+      await expect(
+        service.settleReturn(500, { settlement_method: 'NPL_RETURN_ONLY', request_key: 'settle-other-key' }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Reusing the same key on a different return is rejected as ConflictException
+      store.returns.push({
+        id: 502,
+        code: 'PHN-4205-B',
+        return_type: 'OUTSOURCING_MATERIAL_RETURN',
+        status: 'STOCK_CONFIRMED',
+        po_id: null,
+        goods_issue_id: 400,
+        supplier_id: 2,
+        warehouse_code: 'KHO_NPL',
+        settlement_method: 'NPL_RETURN_ONLY',
+      });
+      await expect(
+        service.settleReturn(502, { settlement_method: 'NPL_RETURN_ONLY', request_key: 'settle-no-po-1' }),
+      ).rejects.toThrow('request_key đã được sử dụng cho phiếu trả hàng khác');
     });
   });
 });

@@ -3,7 +3,8 @@ import { InventoryService } from '../inventory.service';
 import { GoodsReceipt, GoodsReceiptStatus } from '../entities/goods-receipt.entity';
 import { GoodsReceiptItem } from '../entities/goods-receipt-item.entity';
 import { GoodsIssueStatus, GoodsIssueType } from '../entities/goods-issue.entity';
-import { PurchaseOrder, POStatus } from '../../purchasing/entities/purchase-order.entity';
+import { PurchaseReturnItem } from '../entities/purchase-return-item.entity';
+import { PurchaseOrder, POStatus, POType } from '../../purchasing/entities/purchase-order.entity';
 import { PurchaseOrderItem } from '../../purchasing/entities/purchase-order-item.entity';
 import { PfoStatus } from '../../planning/pfo.entity';
 import { BookingStatus } from '../../sales/sales-order-item.entity';
@@ -792,6 +793,163 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       expect(qb.andWhere.mock.calls[0][1]).toEqual({
         productionOrderId: 3, legacyOrderCodePattern: '(^|[^A-Za-z0-9_-])LSX-01([^A-Za-z0-9_-]|$)',
       });
+    });
+  });
+
+  describe('GOLIVE-FIX9: 32-02, 32-06A, 32-09', () => {
+    it('32-02: createPurchaseReceiptDraft subtracts STOCK_CONFIRMED/COMPLETED vendor returns (10 received - 4 returned => max 4 replacement)', async () => {
+      const poRepo = { findOne: jest.fn().mockResolvedValue({ id: 55, status: POStatus.PARTIAL_DELIVERED, supplier_id: 31 }) };
+      const line = { id: 1, material_id: 11, quantity: '10.00', material: { code: 'DEMO-11' } };
+      const receiptRepo = {
+        find: jest.fn().mockResolvedValue([
+          { id: 101, po_id: 55, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 1, material_id: 11, quantity: '10.00' }] },
+        ]),
+        create: jest.fn((data) => data),
+        save: jest.fn(),
+      };
+      const receiptItemRepo = { create: jest.fn((data) => data), save: jest.fn() };
+      const returnItemRepo = {
+        find: jest.fn().mockResolvedValue([
+          { id: 201, po_item_id: 1, quantity: '4.00', purchase_return: { return_type: 'VENDOR_RETURN', status: 'STOCK_CONFIRMED' } },
+          // DRAFT return must NOT free up receipt capacity
+          { id: 202, po_item_id: 1, quantity: '2.00', purchase_return: { return_type: 'VENDOR_RETURN', status: 'DRAFT' } },
+        ]),
+      };
+      const repositories = new Map<Function, object>([
+        [PurchaseOrder, poRepo],
+        [PurchaseOrderItem, { find: jest.fn().mockResolvedValue([line]) }],
+        [GoodsReceipt, receiptRepo],
+        [GoodsReceiptItem, receiptItemRepo],
+        [PurchaseReturnItem, returnItemRepo],
+      ]);
+      mockPoRepo.manager = {
+        transaction: jest.fn((run) => run({ getRepository: (entity) => repositories.get(entity) })),
+      };
+
+      await expect(
+        service.createPurchaseReceiptDraft(55, { items: [{ po_item_id: 1, quantity: 4.01 }] }),
+      ).rejects.toThrow(BadRequestException);
+      expect(receiptRepo.save).not.toHaveBeenCalled();
+
+      const draft = await service.createPurchaseReceiptDraft(55, {
+        items: [{ po_item_id: 1, quantity: 4 }],
+        note: 'Nhập bù hàng trả NCC',
+      });
+      expect(receiptRepo.save).toHaveBeenCalledWith(draft);
+      expect(receiptItemRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ po_item_id: 1, material_id: 11, quantity: 4 }),
+      );
+    });
+
+    it('32-06A: confirmReceipt on a child PO with shipping_fee updates parent pooled PO total_amount', async () => {
+      const childPo = {
+        id: 201,
+        po_code: 'PO-CHILD-1',
+        status: POStatus.ORDERED,
+        supplier_id: 1,
+        parent_po_id: 200,
+        total_amount: 100000,
+        vat_rate: 0,
+        vat_basis: 'POST_VAT',
+        items: [{ id: 1, material_id: 10, quantity: 10, unit_price: 10000 }],
+      };
+      const siblingPo = { id: 202, po_code: 'PO-CHILD-2', status: POStatus.ORDERED, parent_po_id: 200, total_amount: 200000 };
+      const parentPo = {
+        id: 200,
+        po_code: 'PO-POOL-200',
+        type: POType.POOLED,
+        status: POStatus.ORDERED,
+        total_amount: 300000,
+        child_pos: [childPo, siblingPo],
+      };
+      const receipt = {
+        id: 500,
+        code: 'PNK-500',
+        po_id: 201,
+        status: GoodsReceiptStatus.DRAFT,
+        shipping_fee: 0,
+        purchase_order: childPo,
+        items: [{ id: 501, po_item_id: 1, material_id: 10, quantity: 10 }],
+      };
+
+      const savedPos: any[] = [];
+      mockReceiptRepo.findOne.mockResolvedValue(receipt);
+      mockPoRepo.findOne.mockImplementation(async ({ where }: any) => {
+        if (where?.id === 201) return childPo;
+        if (where?.id === 200) return parentPo;
+        return null;
+      });
+      mockPoRepo.save.mockImplementation(async (po: any) => {
+        savedPos.push({ id: po.id, total_amount: po.total_amount });
+        return po;
+      });
+      mockPoItemRepo.findOne.mockResolvedValue({ id: 1, material_id: 10, quantity: 10, unit_price: 10000 });
+      (service as any).updatePODeliveryStatus = jest.fn().mockResolvedValue(undefined);
+
+      await service.confirmReceipt(500, { shipping_fee: 25000 }, 'KHO_NPL', 'kho01');
+
+      expect(childPo.total_amount).toBe(125000);
+      expect(parentPo.total_amount).toBe(325000);
+      expect(savedPos).toEqual(
+        expect.arrayContaining([
+          { id: 201, total_amount: 125000 },
+          { id: 200, total_amount: 325000 },
+        ]),
+      );
+    });
+
+    it('32-09: updatePODeliveryStatus drops 95% tolerance and reverts to ORDERED when netReceived becomes 0', async () => {
+      const po = { id: 60, status: POStatus.ORDERED, items: [{ id: 601, quantity: 100 }] };
+      let currentReceived = 96;
+      let currentReturned = 0;
+
+      mockPoRepo.findOne.mockImplementation(async () => po);
+      mockReceiptRepo.find.mockImplementation(async () => [
+        { id: 1, po_id: 60, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: 601, quantity: currentReceived }] },
+      ]);
+      const mockReturnItemRepo = {
+        find: jest.fn(async () =>
+          currentReturned > 0
+            ? [{ po_item_id: 601, quantity: currentReturned, purchase_return: { return_type: 'VENDOR_RETURN', status: 'STOCK_CONFIRMED' } }]
+            : [],
+        ),
+      };
+      (service as any).purchaseReturnItemRepo = mockReturnItemRepo;
+
+      // 96 / 100 must be PARTIAL_DELIVERED (no 95% tolerance)
+      await service.updatePODeliveryStatus(60);
+      expect(po.status).toBe(POStatus.PARTIAL_DELIVERED);
+
+      // 100 / 100 => DELIVERED
+      currentReceived = 100;
+      await service.updatePODeliveryStatus(60);
+      expect(po.status).toBe(POStatus.DELIVERED);
+
+      // 100 received - 100 returned = 0 => reverts from DELIVERED to ORDERED
+      currentReturned = 100;
+      await service.updatePODeliveryStatus(60);
+      expect(po.status).toBe(POStatus.ORDERED);
+
+      // 40 received - 40 returned from PARTIAL_DELIVERED => reverts to ORDERED
+      po.status = POStatus.PARTIAL_DELIVERED;
+      currentReceived = 40;
+      currentReturned = 40;
+      await service.updatePODeliveryStatus(60);
+      expect(po.status).toBe(POStatus.ORDERED);
+
+      // CONFIRMED with 0 received keeps CONFIRMED
+      po.status = POStatus.CONFIRMED;
+      currentReceived = 0;
+      currentReturned = 0;
+      await service.updatePODeliveryStatus(60);
+      expect(po.status).toBe(POStatus.CONFIRMED);
+
+      // CANCELLED is never overwritten
+      po.status = POStatus.CANCELLED;
+      currentReceived = 100;
+      currentReturned = 0;
+      await service.updatePODeliveryStatus(60);
+      expect(po.status).toBe(POStatus.CANCELLED);
     });
   });
 });
