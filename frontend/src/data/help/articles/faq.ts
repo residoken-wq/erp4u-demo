@@ -1275,7 +1275,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.HR],
         permissions: [{ module: "HR", action: "view" }, { module: "HR", action: "create" }],
         audience: ["Nhân sự"],
-        verifiedAt: { sha: '730bc11', date: '2026-12-07' },
+        verifiedAt: { sha: 'ca761fbf', date: '2026-12-15' },
         evidence: [
             "frontend/src/App.tsx:665",
             "frontend/src/pages/HRPage.tsx:139",
@@ -1292,7 +1292,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-031-step-01-vi.png — /hr, Nhân sự
             {
                 title: "1. Kiểm tra số công trong biểu mẫu và trạng thái đã trả",
-                description: "Trong “Lương”, mở “Tạo phiếu lương” và chọn đúng nhân viên, tháng, năm. Đối chiếu ô “Thực tế” với dữ liệu chấm công. Ca tính theo giờ nạp tổng giờ chấm công của kỳ và có thể hiện 0 khi tải lỗi. Ca tính theo ngày điền số công chuẩn ban đầu. Kiểm tra số thực tế và tiền “THỰC NHẬN” trước khi xác nhận. Vì sao không sửa hoặc xóa được phiếu lương? Phiếu lương đã chuyển sang trạng thái đã trả (Đã thanh toán) bị khóa hoàn toàn sửa và xóa, đồng thời khóa luôn chấm công và duyệt/xóa đơn nghỉ của nhân viên trong tháng đó.",
+                description: "Trong “Lương”, mở “Tạo phiếu lương” và chọn đúng nhân viên, tháng, năm. Đối chiếu ô “Thực tế” với dữ liệu chấm công. Ca tính theo giờ nạp tổng giờ chấm công của kỳ (đã trừ khoảng nghỉ giữa ca) và có thể hiện 0 khi tải lỗi. Ca tính theo ngày lấy số ngày có chấm công trong kỳ; nếu chưa có chấm công nào thì lấy công chuẩn trừ số ngày nghỉ không lương đã duyệt. Mục “Nguồn số công” trong chi tiết phiếu cho biết số công lấy từ đâu. Kiểm tra số thực tế và tiền “THỰC NHẬN” trước khi xác nhận. Vì sao không sửa hoặc xóa được phiếu lương? Phiếu lương đã chuyển sang trạng thái đã trả (Đã thanh toán) bị khóa hoàn toàn sửa và xóa, đồng thời khóa luôn chấm công và duyệt/xóa đơn nghỉ của nhân viên trong tháng đó.",
             },
         ],
     },
