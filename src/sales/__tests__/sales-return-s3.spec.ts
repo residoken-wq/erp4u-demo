@@ -605,6 +605,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
 
     for (let i = 1; i <= 3; i++) {
       const draft = await h.returnService.createDraft(1, {
+        request_key: `rk-s3-vat-${i}`,
         reason: `Trả lần ${i}`,
         submit: true,
         items: [{ issue_group_key: 'DELIVERY:1:ITEM:1:SOI:11', requested_quantity: 1 }],
@@ -679,6 +680,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
 
     // Return 1: 3 units = 300,000 -> reduces unpaid receivable (600k -> 300k), refundable = 0
     const r1 = await h.returnService.createDraft(2, {
+      request_key: 'rk-s3-partial-1',
       reason: 'Trả 3 sp',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:2:ITEM:1:SOI:21', requested_quantity: 3 }],
@@ -703,6 +705,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
 
     // Return 2: 5 units = 500,000 -> reduces remaining receivable 300,000, excess refundable = 200,000!
     const r2 = await h.returnService.createDraft(2, {
+      request_key: 'rk-s3-partial-2',
       reason: 'Trả thêm 5 sp',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:2:ITEM:1:SOI:21', requested_quantity: 5 }],
@@ -812,6 +815,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     );
 
     const retWalkin = await h.returnService.createDraft(3, {
+      request_key: 'rk-s3-walkin',
       reason: 'Đổi trả POS',
       submit: true,
       items: [{ issue_group_key: 'POS:3:SOI:31', requested_quantity: 4 }], // 400,000
@@ -916,6 +920,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     });
 
     const retCust = await h.returnService.createDraft(4, {
+      request_key: 'rk-s3-cust',
       reason: 'Ghi có',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:4:ITEM:1:SOI:41', requested_quantity: 1 }],
@@ -1013,6 +1018,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     );
 
     const ret = await h.returnService.createDraft(5, {
+      request_key: 'rk-s3-cogs',
       reason: 'Trả 1 sản phẩm',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:5:ITEM:1:SOI:51', requested_quantity: 1 }],
@@ -1110,6 +1116,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     });
 
     const retVat = await h.returnService.createDraft(6, {
+      request_key: 'rk-s3-vat-issued',
       reason: 'Trả hàng có HĐ VAT',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:6:ITEM:1:SOI:61', requested_quantity: 1 }],
@@ -1207,6 +1214,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     });
 
     const retDraftVat = await h.returnService.createDraft(7, {
+      request_key: 'rk-s3-vat-draft',
       reason: 'Trả 1 SP còn 1 SP',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:7:ITEM:1:SOI:71', requested_quantity: 1 }],
@@ -1300,6 +1308,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
 
     // Reverse everything: return 2, refund 150k, resolve VAT
     const r = await h.returnService.createDraft(8, {
+      request_key: 'rk-s3-r1',
       reason: 'Trả hết để hủy',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:8:ITEM:1:SOI:81', requested_quantity: 2 }],
@@ -1467,6 +1476,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     });
 
     const ret = await h.returnService.createDraft(60, {
+      request_key: 'rk-s3-vat-lock',
       reason: 'Trả 1 SP trong kỳ đã khóa',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:60:ITEM:1:SOI:601', requested_quantity: 1 }],
@@ -1599,6 +1609,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
     // SO-GRP-01 returns 10 units (1,000,000). Since only 300,000 was allocated to SO-GRP-01,
     // receivable_offset_amount = 700,000 and max_refundable_amount MUST be 300,000 (not 1,000,000).
     const r1 = await h.returnService.createDraft(71, {
+      request_key: 'rk-s3-grp-1',
       reason: 'Trả toàn bộ đơn 1',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:71:ITEM:1:SOI:711', requested_quantity: 10 }],
@@ -1630,6 +1641,7 @@ describe('RETURN-IMPL-S3: Accounting Settlement, COGS Reversal, VAT & R1 Foundat
 
     // SO-GRP-02 (second order in allocations) must also see its 700,000 allocated amount
     const r2 = await h.returnService.createDraft(72, {
+      request_key: 'rk-s3-grp-2',
       reason: 'Trả toàn bộ đơn 2',
       submit: true,
       items: [{ issue_group_key: 'DELIVERY:72:ITEM:1:SOI:721', requested_quantity: 7 }],
