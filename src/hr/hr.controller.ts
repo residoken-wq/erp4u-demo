@@ -278,6 +278,23 @@ export class HrController {
         );
     }
 
+    @RequirePermission('HR', 'can_view')
+    @Perm('HR', 'view')
+    @Get('payslips/work-summary')
+    getPayslipWorkSummary(
+        @Query('employee_id') employeeId: string,
+        @Query('month') month: string,
+        @Query('year') year: string,
+        @Query('standard_work_days') standardWorkDays?: string,
+    ) {
+        return this.hrService.getPayslipWorkSummary(
+            +employeeId,
+            +month,
+            +year,
+            standardWorkDays !== undefined ? +standardWorkDays : undefined,
+        );
+    }
+
     @RequirePermission('HR', 'can_create')
     @Perm('HR', 'create')
     @Post('payslips')

@@ -12,6 +12,7 @@ import {
     WalletOutlined, RiseOutlined, FallOutlined, FormOutlined, BellOutlined
 } from '@ant-design/icons';
 import api from '../utils/api';
+import { formatWorkDaysSourceLabel } from '../utils/payslipHelpers';
 import dayjs from 'dayjs';
 import { isPayrollLocked } from '../components/hr/payrollLock';
 import EmployeeReviewTab from '../components/hr/EmployeeReviewTab';
@@ -529,6 +530,13 @@ const ProfilePage: React.FC = () => {
                                     
                                     <Descriptions.Item label="Ngày công chuẩn">{viewPayslip.standard_work_days}</Descriptions.Item>
                                     <Descriptions.Item label="Ngày công thực tế">{viewPayslip.actual_work_days}</Descriptions.Item>
+
+                                    {viewPayslip.work_days_source && (
+                                        <Descriptions.Item label="Nguồn số công">{formatWorkDaysSourceLabel(viewPayslip.work_days_source)}</Descriptions.Item>
+                                    )}
+                                    {Number(viewPayslip.overtime_hours) > 0 && (
+                                        <Descriptions.Item label="Giờ làm thêm (OT - tham khảo)">{viewPayslip.overtime_hours} giờ</Descriptions.Item>
+                                    )}
                                     
                                     <Descriptions.Item label="Phụ cấp ăn trưa">{formatMoney(viewPayslip.allowance_meal)}</Descriptions.Item>
                                     <Descriptions.Item label="Phụ cấp đi lại">{formatMoney(viewPayslip.allowance_transport)}</Descriptions.Item>

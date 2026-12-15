@@ -110,4 +110,10 @@ export class Payslip {
 
     @Column({ default: false })
     is_approved: boolean;
+
+    @Column({ type: 'varchar', length: 50, nullable: true })
+    work_days_source: string | null;
+
+    @Column({ type: 'decimal', precision: 6, scale: 2, default: 0 })
+    overtime_hours: number;
 }

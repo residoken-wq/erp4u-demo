@@ -1,0 +1,70 @@
+export function calcStandardWorkDays(
+    year: number,
+    month: number,
+    daysPerWeek = 6,
+): number {
+    if (!Number.isInteger(year) || year <= 0 || !Number.isInteger(month) || month < 1 || month > 12) {
+        return 0;
+    }
+    const daysInMonth = new Date(year, month, 0).getDate();
+    let workDays = 0;
+    for (let day = 1; day <= daysInMonth; day++) {
+        const dow = new Date(year, month - 1, day).getDay(); // 0=Sun, 6=Sat
+        if (daysPerWeek === 5) {
+            if (dow >= 1 && dow <= 5) workDays++;
+        } else {
+            if (dow >= 1 && dow <= 6) workDays++;
+        }
+    }
+    return workDays;
+}
+
+const WORK_DAYS_SOURCE_LABELS: Record<string, string> = {
+    ATTENDANCE: 'Chấm công & nghỉ không lương',
+    STANDARD_FALLBACK: 'Công chuẩn (chưa có chấm công)',
+    HOURLY_ATTENDANCE: 'Chấm công theo giờ',
+    HOURLY_NO_ATTENDANCE: 'Chưa có chấm công theo giờ',
+    MANUAL: 'Nhập thủ công',
+};
+
+export function formatWorkDaysSourceLabel(source?: string | null): string {
+    if (!source) return 'Chưa xác định';
+    return WORK_DAYS_SOURCE_LABELS[source] || source;
+}
+
+function nonNegativeNumber(value: unknown): number {
+    const num = Number(value);
+    if (!Number.isFinite(num) || num < 0) return 0;
+    return num;
+}
+
+export interface PayslipDeductionInput {
+    gross_income?: number | string | null;
+    bhxh_employee?: number | string | null;
+    bhyt_employee?: number | string | null;
+    bhtn_employee?: number | string | null;
+    union_fee?: number | string | null;
+    tax_income?: number | string | null;
+    other_deductions?: number | string | null;
+}
+
+export function calcPayslipDeductionsSummary(input: PayslipDeductionInput) {
+    const insuranceTotal =
+        nonNegativeNumber(input.bhxh_employee) +
+        nonNegativeNumber(input.bhyt_employee) +
+        nonNegativeNumber(input.bhtn_employee);
+    const unionFee = nonNegativeNumber(input.union_fee);
+    const taxIncome = nonNegativeNumber(input.tax_income);
+    const otherDeductions = nonNegativeNumber(input.other_deductions);
+    const totalDeductions = insuranceTotal + unionFee + taxIncome + otherDeductions;
+    const grossIncome = nonNegativeNumber(input.gross_income);
+
+    return {
+        insuranceTotal,
+        unionFee,
+        taxIncome,
+        otherDeductions,
+        totalDeductions,
+        netSalary: grossIncome - totalDeductions,
+    };
+}
