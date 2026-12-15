@@ -1,12 +1,14 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
   InventoryVouchersService,
+  buildLatestHistoryMapFromRows,
   buildMasterKey,
   buildStockKey,
   computeStocktakeReconciliation,
   resolveCurrentUnitCost,
   summarizeStocktakeVarianceValue,
 } from '../inventory-vouchers.service';
+import { InventoryVouchersController } from '../inventory-vouchers.controller';
 import {
   InventoryVoucherStatus,
   InventoryVoucherType,
@@ -314,7 +316,11 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         }),
       };
 
-      const txHistoryRepo = {
+      const txHistoryRepo: {
+        find: jest.Mock;
+        findOne: jest.Mock;
+        createQueryBuilder?: jest.Mock;
+      } = {
         find: jest.fn(async () => state.histories.map((h) => ({ ...h }))),
         findOne: jest.fn(async ({ where }: any) => {
           const matching = state.histories
@@ -350,7 +356,10 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       };
 
       const txWarehouseRepo = {
-        find: jest.fn(async () => [{ code: 'KHO_TP', name: 'Kho Thành Phẩm', is_active: true, allowed_types: ['PRODUCT'] }]),
+        find: jest.fn(async () => [
+          { code: 'KHO_TP', name: 'Kho Thành Phẩm', is_active: true, allowed_types: ['PRODUCT'] },
+          { code: 'KHO_NPL', name: 'Kho Nguyên Phụ Liệu', is_active: true, allowed_types: ['MATERIAL'] },
+        ]),
       };
 
       const manager: any = {
@@ -397,11 +406,11 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       };
       const warehousesService: any = {
         assertActiveWarehouse: jest.fn(async (code: string) => ({
-          id: 1,
+          id: code === 'KHO_NPL' ? 2 : 1,
           code,
-          name: 'Kho Thành Phẩm',
+          name: code === 'KHO_NPL' ? 'Kho Nguyên Phụ Liệu' : 'Kho Thành Phẩm',
           is_active: true,
-          allowed_types: ['PRODUCT'],
+          allowed_types: code === 'KHO_NPL' ? ['MATERIAL'] : ['PRODUCT'],
         })),
       };
 
@@ -419,7 +428,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
         adjustmentRequests,
       );
 
-      return { service, state, manager, inventoryService };
+      return { service, state, manager, inventoryService, txHistoryRepo, txStockRepo };
     }
 
     it('creates a COUNT voucher by CATEGORY scope and captures book_quantity + snapshot_at + snapshot_history_id', async () => {
@@ -776,7 +785,7 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       );
     });
 
-    it('preserves prev.unit_cost on COUNT update when omitted and refreshes unit_cost from master on resnapshot', async () => {
+    it('preserves prev.unit_cost on COUNT update when omitted for cost-privileged actor and refreshes unit_cost from master on resnapshot', async () => {
       const { service, state } = setupStocktakeHarness();
       const created = await service.create(
         {
@@ -785,20 +794,20 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
           scope_type: 'CUSTOM',
           items: [{ warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1 }],
         },
-        { id: 5, name: 'Thủ kho Lan' },
+        { id: 5, name: 'Kế toán kho', can_view_cost: true },
       );
       expect(created.items[0].unit_cost).toBe(50000);
 
       // Master cost_price changes AFTER snapshot
       state.products[0].cost_price = 75000;
 
-      // Update COUNT without unit_cost -> preserves snapshotted unit_cost (50000)
+      // Update COUNT without unit_cost by cost-privileged actor -> preserves snapshotted unit_cost (50000)
       const updated = await service.update(
         created.id,
         {
           items: [{ warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, counted_quantity: 9 }],
         },
-        { id: 5, name: 'Thủ kho Lan' },
+        { id: 5, name: 'Kế toán kho', can_view_cost: true },
       );
       expect(updated.items[0].unit_cost).toBe(50000);
       expect(updated.items[0].total_value).toBe(-50000);
@@ -807,10 +816,315 @@ describe('InventoryVouchersService — Stocktake (INV-021)', () => {
       const resnapped = await service.resnapshot(
         created.id,
         { only_changed: false },
-        { id: 5, name: 'Thủ kho Lan' },
+        { id: 5, name: 'Kế toán kho', can_view_cost: true },
       );
       expect(resnapped.refreshed_count).toBe(1);
       expect(resnapped.voucher.items[0].unit_cost).toBe(75000);
+    });
+
+    it('40-04: warns on post when new stock drops below booking/reserved without blocking post or cancelling bookings', async () => {
+      const { service, state, inventoryService } = setupStocktakeHarness();
+      (state.products[0] as any).booking_stock = 7;
+      (state.products[0] as any).approved_booking_stock = 6;
+      (state.products[2] as any).booking_stock = 2;
+      (state.products[2] as any).approved_booking_stock = 2;
+      state.stocks.set(buildStockKey('KHO_NPL', 'MATERIAL', 10), 20);
+      (state.materials[0] as any).quantity_in_stock = 20;
+      (state.materials[0] as any).reserved_stock = 15;
+
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CUSTOM',
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, counted_quantity: 4 },
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 3, counted_quantity: 3 },
+          ],
+        },
+        { id: 5, name: 'Thủ kho Test' },
+      );
+
+      const posted = await service.post(created.id, { id: 7, name: 'Trưởng kho Test' });
+      expect(posted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      expect(inventoryService.adjustStock).toHaveBeenCalledTimes(2);
+      // Booking fields on product are NOT cancelled or modified
+      expect((state.products[0] as any).booking_stock).toBe(7);
+      expect((state.products[0] as any).approved_booking_stock).toBe(6);
+      // Only SP-01 (new=4 < reserved=7) triggers warning; SP-03 (new=3 >= reserved=2) does not
+      expect(posted.warnings).toHaveLength(1);
+      expect(posted.warnings?.[0]).toMatchObject({
+        warehouse_code: 'KHO_TP',
+        item_type: 'PRODUCT',
+        item_id: 1,
+        item_code: 'SP-01',
+        new_quantity: 4,
+        total_stock_after: 4,
+        reserved_quantity: 7,
+        shortage_vs_reserved: 3,
+      });
+
+      // Material reserved_stock warning check
+      const matVoucher = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_NPL',
+          scope_type: 'CUSTOM',
+          items: [
+            { warehouse_code: 'KHO_NPL', item_type: 'MATERIAL', item_id: 10, counted_quantity: 10 },
+          ],
+        },
+        { id: 5, name: 'Thủ kho Test' },
+      );
+      // Mock warehousesService.assertActiveWarehouse allows MATERIAL in setupStocktakeHarness
+      const matPosted = await service.post(matVoucher.id, { id: 7, name: 'Trưởng kho Test' });
+      expect(matPosted.voucher.status).toBe(InventoryVoucherStatus.POSTED);
+      expect((state.materials[0] as any).reserved_stock).toBe(15);
+      expect(matPosted.warnings).toHaveLength(1);
+      expect(matPosted.warnings?.[0]).toMatchObject({
+        warehouse_code: 'KHO_NPL',
+        item_type: 'MATERIAL',
+        item_id: 10,
+        item_code: 'NPL-01',
+        new_quantity: 10,
+        total_stock_after: 10,
+        reserved_quantity: 15,
+        shortage_vs_reserved: 5,
+      });
+
+      // No warning when stock >= reserved
+      (state.products[1] as any).booking_stock = 5;
+      const okVoucher = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CUSTOM',
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 2, counted_quantity: 6 },
+          ],
+        },
+        { id: 5, name: 'Thủ kho Test' },
+      );
+      const okPosted = await service.post(okVoucher.id, { id: 7, name: 'Trưởng kho Test' });
+      expect(okPosted.warnings).toBeUndefined();
+    });
+
+    it('40-05: ignores client unit_cost on COUNT create/update for normal warehouse user and fills current master cost', async () => {
+      const { service, state } = setupStocktakeHarness();
+      const warehouseActor = { id: 5, name: 'Nhân viên kho Demo', can_view_cost: false };
+
+      const created = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_TP',
+          scope_type: 'CUSTOM',
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, unit_cost: 999999, counted_quantity: 9 },
+          ],
+        },
+        warehouseActor,
+      );
+
+      expect(created.items[0].unit_cost).toBe(50000);
+      expect(created.items[0].total_value).toBe(-50000);
+
+      const createdMat = await service.create(
+        {
+          voucher_type: InventoryVoucherType.COUNT,
+          warehouse_code: 'KHO_NPL',
+          scope_type: 'CUSTOM',
+          items: [
+            { warehouse_code: 'KHO_NPL', item_type: 'MATERIAL', item_id: 10, unit_cost: 1, counted_quantity: 0 },
+          ],
+        },
+        warehouseActor,
+      );
+      expect(createdMat.items[0].unit_cost).toBe(30000);
+
+      // Master cost updates -> draft update by normal warehouse user ignores client unit_cost and fills current master cost
+      state.products[0].cost_price = 65000;
+      state.materials[0].cost_price = 38000;
+
+      const updated = await service.update(
+        created.id,
+        {
+          items: [
+            { warehouse_code: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, unit_cost: 123, counted_quantity: 8 },
+          ],
+        },
+        warehouseActor,
+      );
+
+      expect(updated.items[0].unit_cost).toBe(65000);
+      expect(updated.items[0].total_value).toBe(-130000);
+
+      const updatedMat = await service.update(
+        createdMat.id,
+        {
+          items: [
+            { warehouse_code: 'KHO_NPL', item_type: 'MATERIAL', item_id: 10, unit_cost: 456, counted_quantity: 1 },
+          ],
+        },
+        warehouseActor,
+      );
+      expect(updatedMat.items[0].unit_cost).toBe(38000);
+      expect(updatedMat.items[0].total_value).toBe(38000);
+
+      // Controller passes can_view_cost from PermissionCacheService
+      const mockService = {
+        create: jest.fn(async (_dto: any, actor: any) => actor),
+        update: jest.fn(async (_id: number, _dto: any, actor: any) => actor),
+      };
+      const permCache = {
+        canViewCostPrice: jest
+          .fn()
+          .mockResolvedValueOnce(false)
+          .mockResolvedValueOnce(true),
+      };
+      const controller = new InventoryVouchersController(mockService as any, permCache as any);
+      const actorNoCost = await controller.create(
+        { voucher_type: InventoryVoucherType.COUNT, warehouse_code: 'KHO_TP', items: [] },
+        { user: { id: 10, username: 'kho01' } },
+      );
+      expect(actorNoCost).toMatchObject({ id: 10, name: 'kho01', can_view_cost: false });
+
+      const actorWithCost = await controller.updatePut(
+        1,
+        { note: 'ok' },
+        { user: { id: 1, full_name: 'Kế toán' } },
+      );
+      expect(actorWithCost).toMatchObject({ id: 1, name: 'Kế toán', can_view_cost: true });
+    });
+
+    it('40-07: uses DB GROUP BY aggregation instead of loading full stock_history and produces identical snapshot & reconciliation results', async () => {
+      const legacyHarness = setupStocktakeHarness();
+      const aggHarness = setupStocktakeHarness();
+
+      const t1 = new Date('2026-12-01T08:00:00Z');
+      const t2 = new Date('2026-12-02T09:30:00Z');
+      const t3 = new Date('2026-12-03T10:15:00Z');
+      const fakeHistories = [
+        { id: 10, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, created_at: t1 },
+        { id: 15, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, created_at: t2 },
+        { id: 22, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, created_at: t3 },
+        { id: 11, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 2, created_at: t1 },
+        { id: 19, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 2, created_at: t2 },
+        { id: 12, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 3, created_at: t1 },
+        // Noise rows from other warehouse / unselected items
+        { id: 99, warehouse: 'KHO_KHAC', item_type: 'PRODUCT', item_id: 1, created_at: t3 },
+        { id: 100, warehouse: 'KHO_TP', item_type: 'MATERIAL', item_id: 10, created_at: t3 },
+      ];
+      legacyHarness.state.histories = fakeHistories.map((h) => ({ ...h }));
+      aggHarness.state.histories = fakeHistories.map((h) => ({ ...h }));
+
+      // Attach SQL GROUP BY mock createQueryBuilder ONLY to aggHarness.txHistoryRepo
+      const attachGroupByQb = (repo: any, stateObj: any) => {
+        repo.createQueryBuilder = jest.fn(() => {
+          let whFilter: string[] | null = null;
+          let targetPtIds: number[] | null = null;
+          let targetMtIds: number[] | null = null;
+          const qb: any = {
+            select: jest.fn(() => qb),
+            addSelect: jest.fn(() => qb),
+            where: jest.fn((_sql: string, params: any) => {
+              if (params?.whCodes) whFilter = params.whCodes;
+              return qb;
+            }),
+            andWhere: jest.fn((_sql: string, params: any) => {
+              if (params?.targetProductIds) targetPtIds = params.targetProductIds;
+              if (params?.targetMaterialIds) targetMtIds = params.targetMaterialIds;
+              return qb;
+            }),
+            groupBy: jest.fn(() => qb),
+            addGroupBy: jest.fn(() => qb),
+            getRawMany: jest.fn(async () => {
+              const filtered = stateObj.histories.filter((h: any) => {
+                if (whFilter && !whFilter.includes(h.warehouse)) return false;
+                if (targetPtIds || targetMtIds) {
+                  if (h.item_type === 'PRODUCT') return Boolean(targetPtIds?.includes(h.item_id));
+                  if (h.item_type === 'MATERIAL') return Boolean(targetMtIds?.includes(h.item_id));
+                }
+                return true;
+              });
+              const map = buildLatestHistoryMapFromRows(filtered);
+              return Array.from(map.entries()).map(([key, val]) => {
+                const [warehouse, item_type, item_id] = key.split('::');
+                return {
+                  warehouse,
+                  item_type,
+                  item_id: Number(item_id),
+                  max_id: val.max_id,
+                  latest_at: val.latest_at,
+                };
+              });
+            }),
+          };
+          return qb;
+        });
+      };
+      attachGroupByQb(aggHarness.txHistoryRepo, aggHarness.state);
+
+      const createDto = {
+        voucher_type: InventoryVoucherType.COUNT,
+        warehouse_code: 'KHO_TP',
+        effective_date: '2026-12-03',
+        scope_type: 'CATEGORY' as const,
+        scope_category: 'Ao',
+      };
+
+      const legacyVoucher = await legacyHarness.service.create(createDto, { id: 5, name: 'Test' });
+      const aggVoucher = await aggHarness.service.create(createDto, { id: 5, name: 'Test' });
+
+      expect(aggHarness.txHistoryRepo.createQueryBuilder).toHaveBeenCalled();
+      expect(aggHarness.txHistoryRepo.find).not.toHaveBeenCalled();
+
+      expect(aggVoucher.items.map((i) => ({
+        item_id: i.item_id,
+        book_quantity: i.book_quantity,
+        snapshot_history_id: i.snapshot_history_id,
+      }))).toEqual(
+        legacyVoucher.items.map((i) => ({
+          item_id: i.item_id,
+          book_quantity: i.book_quantity,
+          snapshot_history_id: i.snapshot_history_id,
+        })),
+      );
+      expect(aggVoucher.items[0].snapshot_history_id).toBe(22);
+
+      // Simulate stock movement on SP-01 and compare reconciliation + resnapshot
+      const t4 = new Date('2026-12-04T08:00:00Z');
+      legacyHarness.state.stocks.set(buildStockKey('KHO_TP', 'PRODUCT', 1), 14);
+      aggHarness.state.stocks.set(buildStockKey('KHO_TP', 'PRODUCT', 1), 14);
+      legacyHarness.state.histories.push({ id: 105, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, created_at: t4 });
+      aggHarness.state.histories.push({ id: 105, warehouse: 'KHO_TP', item_type: 'PRODUCT', item_id: 1, created_at: t4 });
+
+      const legacyPreview = await legacyHarness.service.previewSavedVoucher(legacyVoucher.id);
+      const aggPreview = await aggHarness.service.previewSavedVoucher(aggVoucher.id);
+
+      expect(aggHarness.txHistoryRepo.find).not.toHaveBeenCalled();
+      expect((aggPreview.reconciliation as any).summary).toEqual(
+        (legacyPreview.reconciliation as any).summary,
+      );
+      expect((aggPreview.reconciliation as any).lines.map((l: any) => ({
+        item_id: l.item_id,
+        book_quantity: l.book_quantity,
+        latest_history_id: l.latest_history_id,
+        has_moved_after_snapshot: l.has_moved_after_snapshot,
+      }))).toEqual(
+        (legacyPreview.reconciliation as any).lines.map((l: any) => ({
+          item_id: l.item_id,
+          book_quantity: l.book_quantity,
+          latest_history_id: l.latest_history_id,
+          has_moved_after_snapshot: l.has_moved_after_snapshot,
+        })),
+      );
+
+      const legacyResnap = await legacyHarness.service.resnapshot(legacyVoucher.id, { only_changed: true });
+      const aggResnap = await aggHarness.service.resnapshot(aggVoucher.id, { only_changed: true });
+      expect(aggHarness.txHistoryRepo.find).not.toHaveBeenCalled();
+      expect(aggResnap.refreshed_count).toBe(legacyResnap.refreshed_count);
+      expect(aggResnap.voucher.items[0].book_quantity).toBe(legacyResnap.voucher.items[0].book_quantity);
+      expect(aggResnap.voucher.items[0].snapshot_history_id).toBe(105);
     });
   });
 });
