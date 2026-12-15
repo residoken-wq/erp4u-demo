@@ -474,10 +474,7 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
         expect.anything(),
       );
 
-      // Không cho huỷ hay xoá sau khi đã STOCK_CONFIRMED
-      await expect(
-        service.cancelReturn(first.id, { cancel_reason: 'Đổi ý' }),
-      ).rejects.toThrow(BadRequestException);
+      // Không cho xoá nháp sau khi đã STOCK_CONFIRMED
       await expect(service.deleteDraft(first.id)).rejects.toThrow(BadRequestException);
 
       // Phiếu nháp thứ 2 có thể gửi Kho và huỷ khi chưa xác nhận kho
@@ -916,9 +913,9 @@ describe('PurchaseReturnsService (RETURN-IMPL-P1)', () => {
 
       await service.confirmStock(draft.id);
       lockCalls = [];
-      await expect(service.cancelReturn(draft.id)).rejects.toThrow(BadRequestException);
+      const cancelledAfterStock = await service.cancelReturn(draft.id, { cancel_reason: 'Huỷ sau xuất kho' });
       expect(lockCalls).toContainEqual(headerLock);
-      expect((await service.getDetail(draft.id)).status).toBe('STOCK_CONFIRMED');
+      expect(cancelledAfterStock.status).toBe('CANCELLED');
     });
 
     it('acquires pessimistic_write locks on source parents & return header, and prevents 2 drafts racing past the cap', async () => {

@@ -30,6 +30,7 @@ import {
   EyeOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RollbackOutlined,
   SaveOutlined,
   SyncOutlined,
   UploadOutlined,
@@ -119,6 +120,7 @@ const StocktakePage: React.FC = () => {
   const [savingCounts, setSavingCounts] = useState(false);
   const [resnapshotting, setResnapshotting] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [reversingId, setReversingId] = useState<number | null>(null);
   const [postWarnings, setPostWarnings] = useState<StocktakeBookingWarning[]>([]);
   const [csvErrors, setCsvErrors] = useState<string[]>([]);
   const [dirtyCounts, setDirtyCounts] = useState(false);
@@ -128,7 +130,7 @@ const StocktakePage: React.FC = () => {
     setLoading(true);
     try {
       const [vRes, wRes, pRes, mRes, cRes] = await Promise.all([
-        api.get('/inventory/vouchers?type=COUNT'),
+        api.get('/inventory/vouchers?type=COUNT,COUNT_REVERSAL'),
         api.get('/lookups/warehouses?includeInactive=true').catch(() => ({ data: [] })),
         api.get('/lookups/products').catch(() => ({ data: [] })),
         api.get('/lookups/materials').catch(() => ({ data: [] })),
@@ -435,6 +437,22 @@ const StocktakePage: React.FC = () => {
     }
   };
 
+  const handleReverseVoucher = async (voucherId: number) => {
+    setReversingId(voucherId);
+    try {
+      const res = await api.post(`/inventory/vouchers/${voucherId}/reverse`, {});
+      message.success(res.data?.message || 'Đã đảo phiếu kiểm kê');
+      await fetchAll();
+      if (sheetOpen && activeVoucher?.id === voucherId) {
+        await openVoucherSheet(voucherId);
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'Đảo phiếu kiểm kê thất bại');
+    } finally {
+      setReversingId(null);
+    }
+  };
+
   const handleDownloadCsvSheet = () => {
     if (!activeVoucher) return;
     const csv = buildStocktakeCsvSheet(sheetLines);
@@ -532,7 +550,26 @@ const StocktakePage: React.FC = () => {
     {
       title: 'Mã phiếu',
       dataIndex: 'code',
-      render: (t: string) => <b style={{ color: '#1d39c4' }}>{t}</b>,
+      render: (t: string, r: any) => (
+        <div>
+          <b style={{ color: '#1d39c4' }}>{t}</b>
+          {r.voucher_type === 'COUNT_REVERSAL' && (
+            <div style={{ marginTop: 2 }}>
+              <Tag color="purple">Phiếu đảo</Tag>
+              {r.reversal_of_voucher && (
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                  onClick={() => openVoucherSheet(r.reversal_of_voucher.id)}
+                >
+                  Đảo của {r.reversal_of_voucher.code}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       title: 'Kho kiểm kê',
@@ -598,14 +635,30 @@ const StocktakePage: React.FC = () => {
     {
       title: 'Trạng thái',
       dataIndex: 'status',
-      render: (s: string) =>
-        s === 'POSTED' ? (
-          <Tag color="green" icon={<CheckCircleOutlined />}>Đã chốt</Tag>
-        ) : s === 'CANCELLED' ? (
-          <Tag color="default">Đã hủy</Tag>
-        ) : (
-          <Tag color="gold">Đang kiểm kê (Nháp)</Tag>
-        ),
+      render: (s: string, r: any) => (
+        <Space direction="vertical" size={2}>
+          {s === 'POSTED' ? (
+            <Space size={4} wrap>
+              <Tag color="green" icon={<CheckCircleOutlined />}>Đã chốt</Tag>
+              {r.is_reversed && <Tag color="volcano">Đã đảo</Tag>}
+            </Space>
+          ) : s === 'CANCELLED' ? (
+            <Tag color="default">Đã hủy</Tag>
+          ) : (
+            <Tag color="gold">Đang kiểm kê (Nháp)</Tag>
+          )}
+          {r.is_reversed && r.reversed_by_voucher && (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto', fontSize: 12 }}
+              onClick={() => openVoucherSheet(r.reversed_by_voucher.id)}
+            >
+              Phiếu đảo: {r.reversed_by_voucher.code}
+            </Button>
+          )}
+        </Space>
+      ),
     },
     {
       title: 'Thao tác',
@@ -620,6 +673,24 @@ const StocktakePage: React.FC = () => {
           >
             {r.status === 'DRAFT' ? 'Nhập đếm & Chốt' : 'Xem phiếu'}
           </Button>
+          {r.status === 'POSTED' && r.voucher_type === 'COUNT' && !r.is_reversed && canUpdate && (
+            <Popconfirm
+              title={`Đảo phiếu kiểm kê ${r.code}?`}
+              description="Tạo phiếu điều chỉnh đảo ngược toàn bộ chênh lệch tồn kho đã chốt của phiếu này."
+              okText="Đảo phiếu"
+              cancelText="Hủy"
+              onConfirm={() => handleReverseVoucher(r.id)}
+            >
+              <Button
+                size="small"
+                danger
+                icon={<RollbackOutlined />}
+                loading={reversingId === r.id}
+              >
+                Đảo
+              </Button>
+            </Popconfirm>
+          )}
           {r.status === 'DRAFT' && canDelete && (
             <Popconfirm
               title={`Xóa phiếu kiểm kê nháp ${r.code}?`}
@@ -1084,6 +1155,47 @@ const StocktakePage: React.FC = () => {
               </Space>
             </div>
 
+            {activeVoucher.voucher_type === 'COUNT_REVERSAL' && activeVoucher.reversal_of_voucher && (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message={`Phiếu điều chỉnh đảo của phiếu kiểm kê ${activeVoucher.reversal_of_voucher.code}`}
+                action={
+                  <Button
+                    size="small"
+                    type="link"
+                    onClick={() => openVoucherSheet(activeVoucher.reversal_of_voucher.id)}
+                  >
+                    Xem phiếu gốc {activeVoucher.reversal_of_voucher.code}
+                  </Button>
+                }
+              />
+            )}
+
+            {activeVoucher.is_reversed && activeVoucher.reversed_by_voucher && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message={`Phiếu kiểm kê này đã bị đảo (${activeVoucher.reversed_by_voucher.code})`}
+                description={
+                  activeVoucher.reversed_by
+                    ? `Người đảo: ${activeVoucher.reversed_by}${activeVoucher.reversed_at ? ` (${dayjs(activeVoucher.reversed_at).format('DD/MM/YYYY HH:mm')})` : ''}${activeVoucher.reversal_reason ? ` — Lý do: ${activeVoucher.reversal_reason}` : ''}`
+                    : undefined
+                }
+                action={
+                  <Button
+                    size="small"
+                    type="link"
+                    onClick={() => openVoucherSheet(activeVoucher.reversed_by_voucher.id)}
+                  >
+                    Xem phiếu đảo {activeVoucher.reversed_by_voucher.code}
+                  </Button>
+                }
+              />
+            )}
+
             {changedCount > 0 && isDraft && (
               <Alert
                 type="error"
@@ -1230,6 +1342,26 @@ const StocktakePage: React.FC = () => {
                   </Tooltip>
                 </Space>
               )}
+              {activeVoucher.status === 'POSTED' &&
+                activeVoucher.voucher_type === 'COUNT' &&
+                !activeVoucher.is_reversed &&
+                canUpdate && (
+                  <Popconfirm
+                    title={`Đảo phiếu kiểm kê ${activeVoucher.code}?`}
+                    description="Tạo phiếu điều chỉnh đảo ngược toàn bộ chênh lệch tồn kho đã chốt của phiếu này."
+                    okText="Đảo phiếu"
+                    cancelText="Hủy"
+                    onConfirm={() => handleReverseVoucher(activeVoucher.id)}
+                  >
+                    <Button
+                      danger
+                      icon={<RollbackOutlined />}
+                      loading={reversingId === activeVoucher.id}
+                    >
+                      Đảo phiếu kiểm kê
+                    </Button>
+                  </Popconfirm>
+                )}
             </div>
           </div>
         )}

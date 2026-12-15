@@ -25,6 +25,7 @@ import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import {
   CancelPurchaseReturnDto,
   ConfirmPurchaseReturnStockDto,
+  ConvertPurchaseReturnToDebtOffsetDto,
   CreatePurchaseReturnDto,
   SettlePurchaseReturnDto,
   UpdatePurchaseReturnDto,
@@ -240,6 +241,17 @@ export class PurchaseReturnsController {
       { ...(body || {}), request_key: requestKey },
       req?.user,
     );
+  }
+
+  @AnyPerm(['FINANCE', 'create'], ['FINANCE', 'update'])
+  @RequireAnyPermission(['FINANCE', 'can_create'], ['FINANCE', 'can_update'])
+  @Post(':id/convert-to-debt-offset')
+  convertToDebtOffset(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ConvertPurchaseReturnToDebtOffsetDto,
+    @Req() req: any,
+  ) {
+    return this.service.convertRefundToDebtOffset(id, body || {}, req?.user);
   }
 
   @AnyPerm(

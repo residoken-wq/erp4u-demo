@@ -11,6 +11,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
 import {
+  INVENTORY_REVERSAL_LOCK_NAMESPACE,
   PURCHASE_RETURN_CREATE_LOCK_NAMESPACE,
   PURCHASE_RETURN_SETTLE_LOCK_NAMESPACE,
 } from '../common/advisory-lock-keys';
@@ -31,6 +32,7 @@ import { SystemService } from '../system/system.service';
 import {
   CancelPurchaseReturnDto,
   ConfirmPurchaseReturnStockDto,
+  ConvertPurchaseReturnToDebtOffsetDto,
   CreatePurchaseReturnDto,
   PurchaseReturnItemInput,
   SettlePurchaseReturnDto,
@@ -357,10 +359,6 @@ export class PurchaseReturnsService {
     },
     manager: EntityManager,
   ): Promise<void> {
-    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
-    const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
-    const issueRepo = this.getRepo(GoodsIssue, this.issueRepo, manager);
-
     const poIdsToLock = Array.from(
       new Set(
         [params.poId, ...(params.childPoIds || [])].filter(
@@ -369,14 +367,18 @@ export class PurchaseReturnsService {
       ),
     ).sort((a, b) => a - b);
 
-    for (const pid of poIdsToLock) {
-      await poRepo.findOne({
-        where: { id: pid },
-        lock: { mode: 'pessimistic_write' },
-      });
+    if (poIdsToLock.length > 0) {
+      const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+      for (const pid of poIdsToLock) {
+        await poRepo.findOne({
+          where: { id: pid },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
     }
 
     if (params.goodsReceiptId) {
+      const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
       await receiptRepo.findOne({
         where: { id: params.goodsReceiptId },
         lock: { mode: 'pessimistic_write' },
@@ -384,6 +386,7 @@ export class PurchaseReturnsService {
     }
 
     if (params.goodsIssueId) {
+      const issueRepo = this.getRepo(GoodsIssue, this.issueRepo, manager);
       await issueRepo.findOne({
         where: { id: params.goodsIssueId },
         lock: { mode: 'pessimistic_write' },
@@ -2427,6 +2430,104 @@ export class PurchaseReturnsService {
     return this.getDetail(id);
   }
 
+  private async resolveLinkedFinanceTransaction(
+    ret: PurchaseReturn,
+    manager: EntityManager,
+  ): Promise<{ txRepo: any; linkedTx: any } | null> {
+    if (!ret.finance_transaction_id || typeof manager?.getRepository !== 'function') {
+      return null;
+    }
+    let txRepo: any;
+    try {
+      txRepo = manager.getRepository<any>('Transaction');
+    } catch {
+      return null;
+    }
+    if (!txRepo || typeof txRepo.findOne !== 'function') {
+      return null;
+    }
+    const linkedTx = await txRepo.findOne({
+      where: { id: ret.finance_transaction_id },
+      lock: { mode: 'pessimistic_write' },
+    });
+    return { txRepo, linkedTx };
+  }
+
+  private async applyOverpaidPoPaidReductions(
+    plan: {
+      is_pooled: boolean;
+      po_id: number | null;
+      total_overpaid_amount: number;
+      po_breakdown: Array<{ po_id: number; overpaid_amount: number }>;
+    },
+    manager: EntityManager,
+  ): Promise<Map<number, number>> {
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const paidReducedByPo = new Map<number, number>();
+    let totalPaidReduction = 0;
+    const parentIdsToReduce = new Map<number, number>();
+
+    for (const b of plan.po_breakdown) {
+      if (b.overpaid_amount > EPSILON) {
+        const targetPo = await poRepo.findOne({
+          where: { id: b.po_id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (targetPo) {
+          const actualReduce = Math.min(
+            Number(targetPo.paid_amount || 0),
+            b.overpaid_amount,
+          );
+          if (actualReduce > EPSILON) {
+            targetPo.paid_amount = Math.max(
+              0,
+              round2(Number(targetPo.paid_amount || 0) - actualReduce),
+            );
+            await poRepo.save(targetPo);
+            paidReducedByPo.set(
+              targetPo.id,
+              round2((paidReducedByPo.get(targetPo.id) || 0) + actualReduce),
+            );
+            totalPaidReduction = round2(totalPaidReduction + actualReduce);
+            if (targetPo.parent_po_id) {
+              parentIdsToReduce.set(
+                targetPo.parent_po_id,
+                round2(
+                  (parentIdsToReduce.get(targetPo.parent_po_id) || 0) +
+                    actualReduce,
+                ),
+              );
+            }
+          }
+        }
+      }
+    }
+
+    if (plan.is_pooled && plan.po_id && !parentIdsToReduce.has(plan.po_id)) {
+      if (totalPaidReduction > EPSILON) {
+        parentIdsToReduce.set(plan.po_id, totalPaidReduction);
+      } else if (plan.total_overpaid_amount > EPSILON) {
+        parentIdsToReduce.set(plan.po_id, plan.total_overpaid_amount);
+      }
+    }
+
+    for (const [parentId, reduceAmt] of parentIdsToReduce.entries()) {
+      const parentPo = await poRepo.findOne({
+        where: { id: parentId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (parentPo && reduceAmt > EPSILON) {
+        parentPo.paid_amount = Math.max(
+          0,
+          round2(Number(parentPo.paid_amount || 0) - reduceAmt),
+        );
+        await poRepo.save(parentPo);
+      }
+    }
+
+    return paidReducedByPo;
+  }
+
   async cancelReturn(
     id: number,
     dto: CancelPurchaseReturnDto = {},
@@ -2435,6 +2536,38 @@ export class PurchaseReturnsService {
     const actorName = this.extractActorName(user);
     await this.runInTransaction(async (manager) => {
       const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+
+      await acquireClientRequestLock(
+        manager,
+        INVENTORY_REVERSAL_LOCK_NAMESPACE,
+        `PURCHASE_RETURN_CANCEL:${id}`,
+        manager?.connection?.options?.type,
+      );
+
+      const snapshot = await retRepo.findOne({
+        where: { id },
+        relations: ['items'],
+      });
+      if (!snapshot) {
+        throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (snapshot.status === 'CANCELLED') {
+        return;
+      }
+
+      const childPoIds = (snapshot.items || [])
+        .map((i) => i.child_po_id)
+        .filter((cid): cid is number => Boolean(cid));
+      await this.lockSourceParents(
+        {
+          poId: snapshot.po_id,
+          childPoIds,
+          goodsReceiptId: snapshot.goods_receipt_id,
+          goodsIssueId: snapshot.goods_issue_id,
+        },
+        manager,
+      );
+
       const ret = await retRepo.findOne({
         where: { id },
         lock: { mode: 'pessimistic_write' },
@@ -2442,16 +2575,306 @@ export class PurchaseReturnsService {
       if (!ret) {
         throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
       }
-      if (!['DRAFT', 'PENDING_STOCK'].includes(ret.status)) {
+      if (ret.status === 'CANCELLED') {
+        return;
+      }
+
+      const linkedTxCtx = await this.resolveLinkedFinanceTransaction(ret, manager);
+      const linkedTx = linkedTxCtx?.linkedTx;
+      if (
+        linkedTx &&
+        linkedTx.reference_type === 'PURCHASE_RETURN_REFUND' &&
+        linkedTx.status === 'COMPLETED'
+      ) {
         throw new BadRequestException(
-          `Không thể huỷ phiếu đã qua xác nhận kho (trạng thái hiện tại: ${ret.status})`,
+          'Không thể huỷ phiếu trả hàng vì phiếu thu hoàn tiền NCC đã hoàn tất (COMPLETED)',
         );
       }
+
+      if (ret.status === 'COMPLETED') {
+        throw new BadRequestException(
+          `Không thể huỷ phiếu trả hàng đã tất toán (trạng thái hiện tại: ${ret.status})`,
+        );
+      }
+      if (!['DRAFT', 'PENDING_STOCK', 'STOCK_CONFIRMED'].includes(ret.status)) {
+        throw new BadRequestException(
+          `Không thể huỷ phiếu ở trạng thái ${ret.status}`,
+        );
+      }
+
+      const wasStockConfirmed = ret.status === 'STOCK_CONFIRMED';
+      const retItemRepo = wasStockConfirmed
+        ? this.getRepo(PurchaseReturnItem, this.returnItemRepo, manager)
+        : null;
+      const loadedItems =
+        wasStockConfirmed && typeof retItemRepo?.find === 'function'
+          ? await retItemRepo.find({
+              where: { return_id: ret.id },
+              order: { id: 'ASC' },
+            })
+          : null;
+      const items = (loadedItems && loadedItems.length > 0 ? loadedItems : snapshot.items) || [];
+
+      if (
+        linkedTx &&
+        linkedTx.reference_type === 'PURCHASE_RETURN_REFUND' &&
+        linkedTx.status === 'DRAFT'
+      ) {
+        linkedTx.status = 'CANCELLED';
+        linkedTx.description = [
+          linkedTx.description,
+          `[HUỶ PHIẾU TRẢ ${ret.code}${dto?.cancel_reason ? `: ${dto.cancel_reason}` : ''}]`,
+        ]
+          .filter(Boolean)
+          .join(' | ');
+        await linkedTxCtx!.txRepo.save(linkedTx);
+      }
+
+      if (wasStockConfirmed) {
+        const historyRepo = this.getRepo(StockHistory, this.historyRepo, manager);
+        const productRepo = this.getRepo(Product, this.productRepo, manager);
+        const stockRepo = this.getRepo(InventoryStock, this.stockRepo, manager);
+        const issueRepo = this.getRepo(GoodsIssue, this.issueRepo, manager);
+        const issueItemRepo = this.getRepo(
+          GoodsIssueItem,
+          this.issueItemRepo,
+          manager,
+        );
+        const supplierStockRepo = this.getRepo(
+          SupplierStock,
+          this.supplierStockRepo,
+          manager,
+        );
+        const cancelNoteSuffix = dto?.cancel_reason ? `: ${dto.cancel_reason}` : '';
+        if (ret.return_type === 'VENDOR_RETURN') {
+          const exportHistories =
+            typeof historyRepo?.find === 'function'
+              ? (await historyRepo.find({
+                  where: { reference_code: ret.code, type: 'EXPORT' },
+                  order: { id: 'ASC' },
+                })) || []
+              : [];
+
+          const restoreEntries: Array<{
+            itemType: 'PRODUCT' | 'MATERIAL';
+            itemId: number;
+            warehouse: string;
+            qty: number;
+            note: string;
+          }> = [];
+
+          if (exportHistories.length > 0) {
+            for (const h of exportHistories) {
+              const qty = Number(h.quantity || 0);
+              if (qty <= EPSILON) continue;
+              restoreEntries.push({
+                itemType: h.item_type as 'PRODUCT' | 'MATERIAL',
+                itemId: Number(h.item_id),
+                warehouse: h.warehouse || ret.warehouse_code || 'KHO_NPL',
+                qty,
+                note: `[HUỶ TRẢ NCC] Nhập hoàn kho từ ${ret.code}${cancelNoteSuffix}`,
+              });
+            }
+          } else {
+            for (const item of items) {
+              const targetWh = item.warehouse_code || ret.warehouse_code || 'KHO_NPL';
+              const qty = Number(item.quantity || 0);
+              if (qty <= EPSILON) continue;
+              if (item.material_id) {
+                restoreEntries.push({
+                  itemType: 'MATERIAL',
+                  itemId: Number(item.material_id),
+                  warehouse: targetWh,
+                  qty,
+                  note: `[HUỶ TRẢ NCC] Nhập hoàn kho từ ${ret.code}${cancelNoteSuffix}`,
+                });
+              } else if (item.product_id) {
+                const product =
+                  typeof productRepo?.findOne === 'function'
+                    ? await productRepo.findOne({
+                        where: { id: item.product_id },
+                        relations: ['components', 'components.child_product'],
+                      })
+                    : null;
+                const comboDecision = product
+                  ? await this.shouldExportComboAsComponents(
+                      product,
+                      product.product_type === 'COMBO'
+                        ? await this.getComboReturnSource(
+                            item.goods_receipt_item_id,
+                            ret.goods_receipt_id,
+                            manager,
+                          )
+                        : null,
+                      { stockRepo, historyRepo },
+                    )
+                  : { asComponents: false, components: [] };
+                if (comboDecision.asComponents) {
+                  for (const comp of comboDecision.components) {
+                    if (!comp.child_product?.id) continue;
+                    const compQty = round3(qty * Number(comp.quantity));
+                    if (compQty <= EPSILON) continue;
+                    restoreEntries.push({
+                      itemType: 'PRODUCT',
+                      itemId: Number(comp.child_product.id),
+                      warehouse: targetWh,
+                      qty: compQty,
+                      note: `[HUỶ TRẢ NCC] Nhập hoàn kho từ ${ret.code} (Thành phần combo ${product?.sku || item.product_id})${cancelNoteSuffix}`,
+                    });
+                  }
+                } else {
+                  restoreEntries.push({
+                    itemType: 'PRODUCT',
+                    itemId: Number(item.product_id),
+                    warehouse: targetWh,
+                    qty,
+                    note: `[HUỶ TRẢ NCC] Nhập hoàn kho từ ${ret.code}${cancelNoteSuffix}`,
+                  });
+                }
+              }
+            }
+          }
+
+          if (restoreEntries.length > 0) {
+            const masterTargets: MasterLockTarget[] = restoreEntries.map((e) => ({
+              itemType: e.itemType,
+              itemId: e.itemId,
+            }));
+            const stockTargets: StockLockTarget[] = restoreEntries.map((e) => ({
+              warehouseCode: e.warehouse,
+              itemType: e.itemType,
+              itemId: e.itemId,
+            }));
+            await this.preLockInventoryTargets(masterTargets, stockTargets, manager);
+
+            for (const entry of restoreEntries) {
+              await this.inventoryService.adjustStock(
+                'IMPORT',
+                entry.itemType,
+                entry.itemId,
+                entry.qty,
+                ret.code,
+                entry.note,
+                entry.warehouse,
+                actorName,
+                manager,
+              );
+            }
+          }
+        } else {
+          const gi = ret.goods_issue_id && typeof issueRepo?.findOne === 'function'
+            ? await issueRepo.findOne({ where: { id: ret.goods_issue_id } })
+            : null;
+          const outsourcingEntries: Array<{
+            materialId: number;
+            targetWh: string;
+            qty: number;
+            actualSupplierId: number;
+          }> = [];
+          const masterTargets: MasterLockTarget[] = [];
+          const stockTargets: StockLockTarget[] = [];
+          const supplierTargetMap = new Map<string, { supplierId: number; materialId: number }>();
+
+          for (const item of items) {
+            if (!item.material_id) continue;
+            const targetWh = item.warehouse_code || ret.warehouse_code || 'KHO_NPL';
+            const qty = Number(item.quantity || 0);
+            if (qty <= EPSILON) continue;
+            const gii =
+              item.goods_issue_item_id && typeof issueItemRepo?.findOne === 'function'
+                ? await issueItemRepo.findOne({ where: { id: item.goods_issue_item_id } })
+                : null;
+            const actualSupplierId =
+              gii?.supplier_id || gi?.supplier_id || ret.supplier_id;
+            outsourcingEntries.push({
+              materialId: Number(item.material_id),
+              targetWh,
+              qty,
+              actualSupplierId,
+            });
+            masterTargets.push({ itemType: 'MATERIAL', itemId: Number(item.material_id) });
+            stockTargets.push({
+              warehouseCode: targetWh,
+              itemType: 'MATERIAL',
+              itemId: Number(item.material_id),
+            });
+            const supKey = `${actualSupplierId}::${item.material_id}`;
+            if (!supplierTargetMap.has(supKey)) {
+              supplierTargetMap.set(supKey, {
+                supplierId: actualSupplierId,
+                materialId: Number(item.material_id),
+              });
+            }
+          }
+
+          if (outsourcingEntries.length > 0) {
+            await this.preLockInventoryTargets(masterTargets, stockTargets, manager);
+            const sortedSupTargets = Array.from(supplierTargetMap.values()).sort(
+              (a, b) => a.supplierId - b.supplierId || a.materialId - b.materialId,
+            );
+            for (const target of sortedSupTargets) {
+              if (typeof supplierStockRepo?.findOne === 'function') {
+                await supplierStockRepo.findOne({
+                  where: {
+                    supplier_id: target.supplierId,
+                    material_id: target.materialId,
+                  },
+                  lock: { mode: 'pessimistic_write' },
+                });
+              }
+            }
+            for (const entry of outsourcingEntries) {
+              await this.inventoryService.adjustStock(
+                'EXPORT',
+                'MATERIAL',
+                entry.materialId,
+                entry.qty,
+                ret.code,
+                `[HUỶ HOÀN NPL] Đảo nhập hoàn từ ${ret.code}${cancelNoteSuffix}`,
+                entry.targetWh,
+                actorName,
+                manager,
+              );
+              await this.inventoryService.adjustSupplierStock(
+                entry.actualSupplierId,
+                entry.materialId,
+                entry.qty,
+                SupplierTransactionType.ADJUSTMENT,
+                ret.code,
+                `[HUỶ HOÀN NPL] Đảo hoàn về ${entry.targetWh} (${ret.code})${cancelNoteSuffix}`,
+                manager,
+              );
+              if (ret.pfo_id && this.pfoExecutionService) {
+                await this.pfoExecutionService.adjustIssuedQuantityOnMaterialReturn(
+                  ret.pfo_id,
+                  entry.materialId,
+                  -entry.qty,
+                  manager,
+                );
+              }
+            }
+          }
+        }
+      }
+
       ret.status = 'CANCELLED';
       ret.cancelled_by = actorName;
       ret.cancelled_at = new Date();
       ret.cancel_reason = dto?.cancel_reason || null;
       await retRepo.save(ret);
+
+      if (wasStockConfirmed && ret.return_type === 'VENDOR_RETURN') {
+        const affectedPoIds = Array.from(
+          new Set(
+            [ret.po_id, ...items.map((i) => i.child_po_id)].filter(
+              (pid): pid is number => Number.isInteger(pid) && pid > 0,
+            ),
+          ),
+        ).sort((a, b) => a - b);
+        for (const pid of affectedPoIds) {
+          await this.inventoryService.updatePODeliveryStatus(pid, manager);
+        }
+      }
     });
 
     return this.getDetail(id);
@@ -3273,7 +3696,6 @@ export class PurchaseReturnsService {
             supplier && offsetAmount > EPSILON && Number(supplier.debt || 0) > EPSILON
             ? await this.loadDebtAllocationInputs(ret, plan, manager)
             : null;
-          const paidReducedByPo = new Map<number, number>();
 
           let supplierCredit = 0;
           if (supplier && offsetAmount > EPSILON) {
@@ -3287,63 +3709,7 @@ export class PurchaseReturnsService {
           }
 
           // Đồng bộ PO.paid_amount khi PO đã thanh toán vượt giá trị còn lại (chuyển phần dư sang cấn trừ NCC)
-          let totalPaidReduction = 0;
-          const parentIdsToReduce = new Map<number, number>();
-          for (const b of plan.po_breakdown) {
-            if (b.overpaid_amount > EPSILON) {
-              const targetPo = await poRepo.findOne({
-                where: { id: b.po_id },
-                lock: { mode: 'pessimistic_write' },
-              });
-              if (targetPo) {
-                const actualReduce = Math.min(
-                  Number(targetPo.paid_amount || 0),
-                  b.overpaid_amount,
-                );
-                if (actualReduce > EPSILON) {
-                  targetPo.paid_amount = Math.max(
-                    0,
-                    round2(Number(targetPo.paid_amount || 0) - actualReduce),
-                  );
-                  await poRepo.save(targetPo);
-                  paidReducedByPo.set(
-                    targetPo.id,
-                    round2((paidReducedByPo.get(targetPo.id) || 0) + actualReduce),
-                  );
-                  totalPaidReduction = round2(totalPaidReduction + actualReduce);
-                  if (targetPo.parent_po_id) {
-                    parentIdsToReduce.set(
-                      targetPo.parent_po_id,
-                      round2(
-                        (parentIdsToReduce.get(targetPo.parent_po_id) || 0) +
-                          actualReduce,
-                      ),
-                    );
-                  }
-                }
-              }
-            }
-          }
-          if (plan.is_pooled && plan.po_id && !parentIdsToReduce.has(plan.po_id)) {
-            if (totalPaidReduction > EPSILON) {
-              parentIdsToReduce.set(plan.po_id, totalPaidReduction);
-            } else if (plan.total_overpaid_amount > EPSILON) {
-              parentIdsToReduce.set(plan.po_id, plan.total_overpaid_amount);
-            }
-          }
-          for (const [parentId, reduceAmt] of parentIdsToReduce.entries()) {
-            const parentPo = await poRepo.findOne({
-              where: { id: parentId },
-              lock: { mode: 'pessimistic_write' },
-            });
-            if (parentPo && reduceAmt > EPSILON) {
-              parentPo.paid_amount = Math.max(
-                0,
-                round2(Number(parentPo.paid_amount || 0) - reduceAmt),
-              );
-              await poRepo.save(parentPo);
-            }
-          }
+          const paidReducedByPo = await this.applyOverpaidPoPaidReductions(plan, manager);
 
           if (debtAllocationInputs) {
             await this.persistDebtAllocations(
@@ -3464,6 +3830,209 @@ export class PurchaseReturnsService {
         }
         throw err;
       }
+    });
+
+    return this.getDetail(id);
+  }
+
+  /**
+   * 42-06: Chuyển phiếu thu hoàn tiền mặt còn DRAFT sang cấn trừ công nợ (DEBT_OFFSET).
+   * Huỷ phiếu thu PURCHASE_RETURN_REFUND còn DRAFT qua repo trong purchase-returns (không nới assertTransactionWritable chung),
+   * cập nhật công nợ / paid_amount PO / bút toán PURCHASE_RETURN_DEBT_OFFSET.
+   */
+  async convertRefundToDebtOffset(
+    id: number,
+    dto: ConvertPurchaseReturnToDebtOffsetDto = {},
+    user?: any,
+  ) {
+    const txDate = dto?.date
+      ? new Date(dto.date).toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0];
+
+    await this.runInTransaction(async (manager) => {
+      const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+      const retItemRepo = this.getRepo(
+        PurchaseReturnItem,
+        this.returnItemRepo,
+        manager,
+      );
+      const supplierRepo = this.getRepo(Supplier, this.supplierRepo, manager);
+
+      await acquireClientRequestLock(
+        manager,
+        INVENTORY_REVERSAL_LOCK_NAMESPACE,
+        `PURCHASE_RETURN_CONVERT_DEBT:${id}`,
+        manager?.connection?.options?.type,
+      );
+
+      const snapshot = await retRepo.findOne({
+        where: { id },
+        relations: ['items'],
+      });
+      if (!snapshot) {
+        throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (snapshot.status === 'COMPLETED' && snapshot.settlement_method === 'DEBT_OFFSET') {
+        return;
+      }
+
+      const childPoIds = (snapshot.items || [])
+        .map((i) => i.child_po_id)
+        .filter((cid): cid is number => Boolean(cid));
+      const supplier = await this.lockSupplierThenPurchaseOrders(
+        {
+          supplierId: snapshot.supplier_id,
+          poIds: [snapshot.po_id, ...childPoIds],
+          includeSupplierOrders: true,
+        },
+        manager,
+      );
+      await this.lockSourceParents(
+        {
+          poId: snapshot.po_id,
+          childPoIds,
+          goodsReceiptId: snapshot.goods_receipt_id,
+          goodsIssueId: snapshot.goods_issue_id,
+        },
+        manager,
+      );
+
+      const ret = await retRepo.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!ret) {
+        throw new NotFoundException(`Không tìm thấy phiếu trả hàng #${id}`);
+      }
+      if (ret.status === 'COMPLETED' && ret.settlement_method === 'DEBT_OFFSET') {
+        return;
+      }
+      if (ret.status !== 'COMPLETED') {
+        throw new BadRequestException(
+          `Chỉ chuyển sang DEBT_OFFSET được với phiếu đã tất toán hoàn tiền (trạng thái hiện tại: ${ret.status})`,
+        );
+      }
+      if (ret.settlement_method !== 'CASH_REFUND') {
+        throw new BadRequestException(
+          `Chỉ hỗ trợ chuyển đổi từ phương thức CASH_REFUND sang DEBT_OFFSET (hiện tại: ${ret.settlement_method})`,
+        );
+      }
+
+      const linkedTxCtx = await this.resolveLinkedFinanceTransaction(ret, manager);
+      const linkedTx = linkedTxCtx?.linkedTx;
+      if (!linkedTx || linkedTx.reference_type !== 'PURCHASE_RETURN_REFUND') {
+        throw new BadRequestException(
+          'Không tìm thấy phiếu thu hoàn tiền NCC liên kết để chuyển đổi',
+        );
+      }
+      if (linkedTx.status === 'COMPLETED') {
+        throw new BadRequestException(
+          'Phiếu thu hoàn tiền NCC đã hoàn tất (COMPLETED), không thể chuyển sang cấn trừ công nợ',
+        );
+      }
+      if (linkedTx.status !== 'DRAFT') {
+        throw new BadRequestException(
+          `Phiếu thu hoàn tiền NCC ở trạng thái ${linkedTx.status}, không thể chuyển sang cấn trừ công nợ`,
+        );
+      }
+
+      const items = await retItemRepo.find({ where: { return_id: ret.id } });
+      ret.items = items;
+
+      if (dto?.supplier_vat_adjust_code !== undefined) {
+        ret.supplier_vat_adjust_code = dto.supplier_vat_adjust_code;
+      }
+
+      linkedTx.status = 'CANCELLED';
+      linkedTx.description = [
+        linkedTx.description,
+        `[CHUYỂN SANG CẤN TRỪ CÔNG NỢ] Phiếu ${ret.code}`,
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      await linkedTxCtx!.txRepo.save(linkedTx);
+
+      const plan = await this.computeSettlementPlan(
+        ret,
+        Number(ret.shipping_fee_refund || 0),
+        manager,
+      );
+
+      const remainingRefund = round2(Number(ret.refund_amount || linkedTx.amount || 0));
+      let extraDebtReduction = 0;
+      let supplierCredit = 0;
+      if (supplier && remainingRefund > EPSILON) {
+        const currentDebt = Math.max(0, Number(supplier.debt || 0));
+        extraDebtReduction = Math.min(currentDebt, remainingRefund);
+        supplierCredit = round2(remainingRefund - extraDebtReduction);
+        supplier.debt = round2(currentDebt - extraDebtReduction);
+        supplier.credit_balance = round2(
+          Number(supplier.credit_balance || 0) + supplierCredit,
+        );
+        await supplierRepo.save(supplier);
+      }
+
+      const paidReducedByPo = await this.applyOverpaidPoPaidReductions(plan, manager);
+
+      ret.debt_reduced_amount = round2(
+        Number(ret.debt_reduced_amount || 0) + extraDebtReduction,
+      );
+      ret.refund_amount = 0;
+      ret.settlement_method = 'DEBT_OFFSET';
+
+      if (supplier && Number(ret.debt_reduced_amount || 0) > EPSILON) {
+        const debtAllocationInputs = await this.loadDebtAllocationInputs(
+          ret,
+          plan,
+          manager,
+        );
+        await this.persistDebtAllocations(
+          ret,
+          plan.po_breakdown,
+          Number(ret.debt_reduced_amount || 0),
+          debtAllocationInputs,
+          paidReducedByPo,
+          manager,
+        );
+      }
+
+      const offsetAmount = round2(
+        plan.total_goods_amount + plan.shipping_fee_refund,
+      );
+      if (this.financeService && offsetAmount > EPSILON) {
+        const offsetTx = await this.financeService.createTransaction(
+          {
+            date: txDate,
+            type: 'INCOME',
+            status: 'COMPLETED',
+            amount: offsetAmount,
+            supplier_id: ret.supplier_id,
+            partner_name: supplier?.name || null,
+            reference_code: plan.po_code,
+            reference_type: 'PURCHASE_RETURN_DEBT_OFFSET',
+            description: `[CẤN TRỪ CÔNG NỢ TRẢ NCC] Chuyển từ hoàn tiền nháp — Phiếu ${ret.code} (${plan.po_code})${dto?.note ? ` | ${dto.note}` : ''}`,
+            vat_invoice_code: ret.supplier_vat_adjust_code || undefined,
+            allocations: plan.po_breakdown.map((b, idx) => ({
+              po_id: b.po_id,
+              poCode: b.po_code,
+              returnId: ret.id,
+              returnCode: ret.code,
+              amount: b.return_amount,
+              overpaidOffset: b.overpaid_amount,
+              nonCash: true,
+              ...(idx === 0 && supplierCredit > EPSILON ? { supplierCredit } : {}),
+            })),
+            is_accounting: false,
+          },
+          manager,
+        );
+        ret.finance_transaction_id = (offsetTx as any)?.id ?? null;
+      }
+
+      if (dto?.note !== undefined && dto?.note !== null) {
+        ret.note = dto.note;
+      }
+      await retRepo.save(ret);
     });
 
     return this.getDetail(id);

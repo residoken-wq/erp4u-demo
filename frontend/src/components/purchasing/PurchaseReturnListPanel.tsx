@@ -573,8 +573,14 @@ const PurchaseReturnListPanel: React.FC<Props> = ({
         okButtonProps={{ danger: true }}
       >
         <div style={{ marginBottom: 8 }}>
-          Nhập lý do hủy phiếu (chỉ hủy được khi Kho chưa xác nhận xuất/nhập):
+          Nhập lý do hủy phiếu:
         </div>
+        {cancelTarget?.status === 'STOCK_CONFIRMED' && (
+          <div style={{ marginBottom: 8, color: '#d46b08' }}>
+            Kho đã xuất hàng trả. Khi hủy, hệ thống nhập lại tồn kho đúng số đã xuất và hủy phiếu thu hoàn tiền còn nháp.
+            Không hủy được nếu phiếu thu hoàn tiền đã hoàn tất.
+          </div>
+        )}
         <Input.TextArea
           rows={3}
           value={cancelReason}

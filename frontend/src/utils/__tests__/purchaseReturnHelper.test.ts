@@ -227,6 +227,11 @@ test('getPurchaseReturnAvailableActions enforces status and RBAC gates for Purch
     canDeleteDraft: false,
   });
 
+  const confirmedPurchase = getPurchaseReturnAvailableActions('STOCK_CONFIRMED', {
+    canUpdatePurchase: true,
+  });
+  assert.equal(confirmedPurchase.canCancel, true);
+
   const completedAll = getPurchaseReturnAvailableActions('COMPLETED', {
     canUpdatePurchase: true,
     canCreateInventory: true,
