@@ -633,7 +633,7 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       expect(dbSummary).toEqual(expectedSummary);
     });
 
-    it('getSOProfitList filters transactions by order codes in DB, avoids double-counting linked return refunds, and skips query when empty', async () => {
+    it('getSOProfitList avoids double-counting linked return refunds, ignores unrelated orders, and skips query when empty', async () => {
       const sos = [
         { id: 1, order_code: 'SO-M1', status: SalesOrderStatus.DELIVERED, total_amount: 500000, items: [] },
       ];
@@ -645,25 +645,8 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
         { id: 5, type: 'INCOME', status: 'COMPLETED', reference_type: 'SALES', reference_code: 'SO-UNRELATED', amount: 900000, date: '2026-12-02' },
       ];
 
-      const wheres: string[] = [];
-      const qb: any = {
-        leftJoinAndSelect: jest.fn().mockReturnThis(),
-        where: jest.fn((clause: string) => {
-          wheres.push(clause);
-          return qb;
-        }),
-        andWhere: jest.fn((clause: string) => {
-          wheres.push(clause);
-          return qb;
-        }),
-        getMany: jest.fn(async () =>
-          allTxs.filter(t => t.reference_code === 'SO-M1' || t.allocations?.some((a: any) => a.refCode === 'SO-M1')),
-        ),
-      };
-
       const transRepo: any = {
-        createQueryBuilder: jest.fn(() => qb),
-        find: jest.fn(),
+        find: jest.fn(async ({ where }: any) => allTxs.filter(t => !where?.status || t.status === where.status)),
       };
       const orderRepo: any = {
         find: jest.fn().mockResolvedValue(sos),
@@ -690,8 +673,6 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       );
 
       const result = await finance.getSOProfitList();
-      expect(transRepo.find).not.toHaveBeenCalled();
-      expect(wheres.join(' ')).toContain('t.reference_code IN (:...orderCodes)');
       expect(result).toHaveLength(1);
       // real_income = 400000 - (60000 linked tx #3 + 40000 unlinked tx #4) = 300000
       expect(result[0]).toMatchObject({
@@ -706,7 +687,7 @@ describe('GOLIVE-FIX13: Financial consistency, receipt allocations, product rank
       // Empty SO list skips transaction query altogether
       orderRepo.find.mockResolvedValueOnce([]);
       expect(await finance.getSOProfitList()).toEqual([]);
-      expect(transRepo.createQueryBuilder).toHaveBeenCalledTimes(1);
+      expect(transRepo.find).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -7,7 +7,7 @@ import { PAYMENT_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys
 import { acquireClientRequestLock, clientRequestFingerprint, normalizeClientRequestId } from '../common/utils/client-request-id.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In, Not, EntityManager, IsNull, FindOptionsWhere } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, receiptCodes, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isOrderRefundTransaction, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from './order-payment';
 import { Supplier } from '../suppliers/supplier.entity';
 import { PaymentStatus } from '../sales/payment-status';
 import { Transaction } from './transaction.entity';
@@ -1778,45 +1778,6 @@ export class FinanceService {
         return { income, expense, balance: scope ? null : initialBalance + income - expense };
     }
 
-    private async loadCompletedTransactionsForOrders(orderCodes: string[]): Promise<Transaction[]> {
-        const cleanCodes = [...new Set(orderCodes.filter(Boolean))];
-        if (cleanCodes.length === 0) return [];
-        const byId = new Map<number, Transaction>();
-        const anonymous: Transaction[] = [];
-        const collect = (rows: Transaction[]) => {
-            for (const row of rows) {
-                if (row?.status && row.status !== 'COMPLETED') continue;
-                if (row?.id != null) byId.set(row.id, row);
-                else anonymous.push(row);
-            }
-        };
-
-        for (let offset = 0; offset < cleanCodes.length; offset += 1000) {
-            const batch = cleanCodes.slice(offset, offset + 1000);
-            if (typeof this.transRepo?.createQueryBuilder === 'function') {
-                const rows = await this.transRepo.createQueryBuilder('t')
-                    .leftJoinAndSelect('t.category', 'category')
-                    .where('t.status = :status', { status: 'COMPLETED' })
-                    .andWhere(
-                        "(t.reference_code IN (:...orderCodes) OR jsonb_path_query_array(t.allocations, '$[*].refCode') ?| CAST(:orderCodes AS text[]))",
-                        { orderCodes: batch },
-                    )
-                    .getMany();
-                collect(rows);
-            } else {
-                const rows = await this.transRepo.find({
-                    where: [
-                        { status: 'COMPLETED', reference_code: In(batch) },
-                        { status: 'COMPLETED', allocations: matchOrderAllocation(batch) },
-                    ],
-                    relations: ['category'],
-                });
-                collect(rows);
-            }
-        }
-        return [...byId.values(), ...anonymous];
-    }
-
     // --- PHÂN TÍCH LỢI NHUẬN SO (NÂNG CẤP: trả thêm chi tiết transactions) ---
     async getSOProfitList(month?: string, actor?: ScopeActor | null) {
         const scope = await this.ownerScope?.predicate(actor, 'owner');
@@ -1837,9 +1798,9 @@ export class FinanceService {
         });
         if (sos.length === 0) return [];
 
-        const orderCodes = sos.map(so => so.order_code).filter(Boolean);
-        // Chỉ tải các transaction COMPLETED gắn với tập SO đang xét
-        const transactions = await this.loadCompletedTransactionsForOrders(orderCodes);
+        // Giữ tải toàn bộ giao dịch COMPLETED: giao dịch gắn SO qua nhiều cách (mã gộp, phân bổ, chi NPL)
+        // nên lọc sớm theo mã đơn có thể bỏ sót chi phí (GOLIVE-FIX13: chỉ getSummary chuyển sang SQL).
+        const transactions = await this.transRepo.find({ where: { status: 'COMPLETED' }, relations: ['category'] });
 
         // Lấy Cost Breakdowns cho tất cả productIds
         const productIds = new Set<number>();
@@ -1856,15 +1817,6 @@ export class FinanceService {
 
         const visibility = actorId ? await this.classifyTransactions(transactions, actorId) : [];
         const accessByTransaction = new Map(transactions.map((row, i) => [row, visibility[i] ?? 'full']));
-        const txsByOrderCode = new Map<string, Transaction[]>();
-        for (const tx of transactions) {
-            const codes = new Set([...receiptCodes(tx), ...this.referenceCodes(tx)]);
-            for (const code of codes) {
-                const list = txsByOrderCode.get(code) ?? [];
-                list.push(tx);
-                txsByOrderCode.set(code, list);
-            }
-        }
         const results = sos.map(so => {
             let grossExpense = 0;
             let reversedCogsFromTx = 0;
@@ -1876,7 +1828,7 @@ export class FinanceService {
             const returnRefundTxs: Transaction[] = [];
             const relatedTransactions: any[] = [];
 
-            for (const t of txsByOrderCode.get(so.order_code) ?? []) {
+            for (const t of transactions) {
                 if (accessByTransaction.get(t) === 'hidden') continue;
                 // Tính thu/chi cho SO này qua hàm dùng chung
                 const allocatedAmount = getOrderAllocatedAmount(t, so.order_code);
