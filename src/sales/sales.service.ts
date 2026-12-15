@@ -66,6 +66,117 @@ export const POS_SHIFT_REQUIRED_KEY = 'POS_SHIFT_REQUIRED';
 export const POS_SHIFT_REQUIRE_SAME_DAY_KEY = 'POS_SHIFT_REQUIRE_SAME_DAY';
 export const POS_CLIENT_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{1,64}$/;
 
+export interface ResolvedPosPaymentLine {
+    method: string;
+    isCash: boolean;
+    requestedAmount: number;
+    tenderedAmount: number;
+    recordedAmount: number;
+    cash_account_id?: number;
+    note?: string;
+}
+
+export interface PosPaymentResolution {
+    finalTotal: number;
+    nonCashTotal: number;
+    cashTenderedTotal: number;
+    totalTendered: number;
+    cashRequired: number;
+    changeAmount: number;
+    recordedLines: ResolvedPosPaymentLine[];
+}
+
+export function resolvePosPayments(
+    payments: Array<{ method?: string; amount?: number; tendered_amount?: number; cash_account_id?: number; note?: string }>,
+    finalTotalInput: number,
+): PosPaymentResolution {
+    if (!Array.isArray(payments) || payments.length === 0) {
+        throw new BadRequestException('Chưa nhập thông tin thanh toán');
+    }
+
+    const finalTotal = Math.max(0, Math.round(Number(finalTotalInput) || 0));
+    const parsed = payments.map((p) => {
+        const method = String(p?.method || '').trim().toUpperCase();
+        if (!method) {
+            throw new BadRequestException('Phương thức thanh toán không được để trống');
+        }
+        const isCash = method === 'CASH';
+        const rawAmount = Number(p?.amount);
+        if (!Number.isFinite(rawAmount) || rawAmount < 0) {
+            throw new BadRequestException('Số tiền thanh toán phải lớn hơn hoặc bằng 0');
+        }
+        const requestedAmount = Math.round(rawAmount);
+
+        let tenderedAmount = requestedAmount;
+        if (p?.tendered_amount !== undefined && p?.tendered_amount !== null) {
+            if (!isCash) {
+                throw new BadRequestException('Tiền khách đưa chỉ áp dụng cho phương thức tiền mặt (CASH)');
+            }
+            const rawTendered = Number(p.tendered_amount);
+            if (!Number.isFinite(rawTendered) || rawTendered < 0) {
+                throw new BadRequestException('Tiền khách đưa phải lớn hơn hoặc bằng 0');
+            }
+            tenderedAmount = Math.round(rawTendered);
+            if (tenderedAmount < requestedAmount) {
+                throw new BadRequestException('Tiền khách đưa không được nhỏ hơn số tiền thanh toán tiền mặt');
+            }
+        }
+
+        return {
+            method,
+            isCash,
+            requestedAmount,
+            tenderedAmount,
+            cash_account_id: p?.cash_account_id,
+            note: p?.note,
+        };
+    });
+
+    const nonCashTotal = parsed.filter((p) => !p.isCash).reduce((sum, p) => sum + p.requestedAmount, 0);
+    if (nonCashTotal > finalTotal) {
+        throw new BadRequestException(
+            `Tổng các dòng không tiền mặt (${nonCashTotal.toLocaleString('vi-VN')}đ) vượt quá tổng đơn hàng (${finalTotal.toLocaleString('vi-VN')}đ)`,
+        );
+    }
+
+    const cashTenderedTotal = parsed.filter((p) => p.isCash).reduce((sum, p) => sum + p.tenderedAmount, 0);
+    const totalTendered = nonCashTotal + cashTenderedTotal;
+    if (totalTendered < finalTotal) {
+        throw new BadRequestException(
+            `Số tiền thanh toán không đủ (Tổng đơn: ${finalTotal.toLocaleString('vi-VN')}đ, Đã thanh toán: ${totalTendered.toLocaleString('vi-VN')}đ)`,
+        );
+    }
+
+    const cashRequired = Math.max(0, finalTotal - nonCashTotal);
+    const changeAmount = Math.max(0, cashTenderedTotal - cashRequired);
+
+    let remainingCashToRecord = cashRequired;
+    const recordedLines: ResolvedPosPaymentLine[] = parsed.map((line) => {
+        if (!line.isCash) {
+            return {
+                ...line,
+                recordedAmount: line.requestedAmount,
+            };
+        }
+        const recordedAmount = Math.min(line.tenderedAmount, remainingCashToRecord);
+        remainingCashToRecord -= recordedAmount;
+        return {
+            ...line,
+            recordedAmount,
+        };
+    });
+
+    return {
+        finalTotal,
+        nonCashTotal,
+        cashTenderedTotal,
+        totalTendered,
+        cashRequired,
+        changeAmount,
+        recordedLines,
+    };
+}
+
 export function escapeSqlLikePattern(value: string): string {
     return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
@@ -586,6 +697,7 @@ export class SalesService {
             canOverridePrice = await this.permCache.hasAny(actorGroupId, [{ module: 'SALES', action: 'update' }]);
         }
         const orderItemsData: any[] = [];
+        const priceOverrides: Array<{ product_id: number; sku: string; base_price: number; unit_price: number }> = [];
 
         for (let idx = 0; idx < rawItems.length; idx++) {
             const item = rawItems[idx];
@@ -602,8 +714,20 @@ export class SalesService {
 
             const serverBasePrice = Number(product.base_price || 0);
             let unitPrice = serverBasePrice;
-            if (canOverridePrice && item.unit_price !== undefined) {
-                unitPrice = Number(item.unit_price);
+            if (canOverridePrice && item.unit_price !== undefined && item.unit_price !== null) {
+                const requestedPrice = Number(item.unit_price);
+                if (!Number.isFinite(requestedPrice) || requestedPrice < 0) {
+                    throw new BadRequestException(`Đơn giá không hợp lệ cho sản phẩm ${product.sku}`);
+                }
+                if (requestedPrice !== serverBasePrice) {
+                    priceOverrides.push({
+                        product_id: product.id,
+                        sku: product.sku,
+                        base_price: serverBasePrice,
+                        unit_price: requestedPrice,
+                    });
+                }
+                unitPrice = requestedPrice;
             }
 
             const qty = Number(item.quantity);
@@ -619,22 +743,23 @@ export class SalesService {
             });
         }
 
-        // 4. Validate discounts and calculate total amounts
+        // 4. Validate manual discounts and calculate base totals
         const discountRateInput = Number(dto.discount_rate) || 0;
         const discountAmountInput = Number(dto.discount_amount) || 0;
         if (discountRateInput < 0 || discountAmountInput < 0) {
             throw new BadRequestException('Chiết khấu không được âm');
         }
 
-        const calc = calculateOrderTotals({
+        const manualCalc = calculateOrderTotals({
             items: orderItemsData,
             discount_rate: discountRateInput,
             discount_amount: discountAmountInput,
             vat_rate: Number(dto.vat_rate) || 0,
             shipping_fee: Number(dto.shipping_fee) || 0,
         });
+        const manualDiscountAmount = manualCalc.discountAmount;
 
-        // Enforce POS max discount limit unless user has permission to override price/discount
+        // Enforce POS max discount limit on manual discount unless user has permission to override price/discount
         if (!canOverridePrice) {
             const maxDiscountConfig = await this.systemService.getValue('POS_MAX_DISCOUNT_RATE');
             const maxDiscountRate = maxDiscountConfig !== null && !isNaN(Number(maxDiscountConfig))
@@ -645,28 +770,24 @@ export class SalesService {
                 throw new BadRequestException(`Tỷ lệ chiết khấu (${discountRateInput}%) vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
             }
 
-            const itemsSubtotal = calc.itemsSubtotal;
+            const itemsSubtotal = manualCalc.itemsSubtotal;
             if (itemsSubtotal > 0) {
-                const effectiveDiscountRate = (calc.discountAmount / itemsSubtotal) * 100;
+                const effectiveDiscountRate = (manualDiscountAmount / itemsSubtotal) * 100;
                 if (effectiveDiscountRate > maxDiscountRate + 0.0001) {
-                    throw new BadRequestException(`Chiết khấu (${calc.discountAmount.toLocaleString('vi-VN')}đ ~ ${effectiveDiscountRate.toFixed(1)}%) vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
+                    throw new BadRequestException(`Chiết khấu (${manualDiscountAmount.toLocaleString('vi-VN')}đ ~ ${effectiveDiscountRate.toFixed(1)}%) vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
                 }
-            } else if (calc.discountAmount > 0) {
+            } else if (manualDiscountAmount > 0) {
                 throw new BadRequestException(`Chiết khấu vượt quá hạn mức cho phép (${maxDiscountRate}%)`);
             }
         }
 
-        const finalTotal = calc.totalAmount;
-
-        // 5. Validate payments
+        // 5. Validate payments basic shape (and full amounts when no server-side promotion is attached)
         const payments = dto.payments || [];
-        if (!payments || payments.length === 0) {
+        const hasPromotion = dto.promotion_id !== undefined && dto.promotion_id !== null;
+        if (!hasPromotion) {
+            resolvePosPayments(payments, manualCalc.totalAmount);
+        } else if (!Array.isArray(payments) || payments.length === 0) {
             throw new BadRequestException('Chưa nhập thông tin thanh toán');
-        }
-
-        const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-        if (totalPaid < finalTotal) {
-            throw new BadRequestException(`Số tiền thanh toán không đủ (Tổng đơn: ${finalTotal.toLocaleString('vi-VN')}đ, Đã thanh toán: ${totalPaid.toLocaleString('vi-VN')}đ)`);
         }
 
         // 6. Check negative stock policy
@@ -698,7 +819,7 @@ export class SalesService {
                 return { order: existingOrder, isExisting: true };
             }
 
-            // Lock POS shift row (pessimistic_write) BEFORE Warehouse -> Product -> InventoryStock locks
+            // Lock POS shift row (pessimistic_write) BEFORE Promotion -> Warehouse -> Product -> InventoryStock locks
             const posShiftId = await this.resolvePosShiftForCheckoutInTx(manager, dto, actor);
 
             const nowStr = new Date().toISOString().split('T')[0];
@@ -717,6 +838,112 @@ export class SalesService {
             } else {
                 customerId = null;
             }
+
+            // Lock and validate promotion server-side (never trust client discount values)
+            let lockedPromotion: Promotion | null = null;
+            let promoDiscountAmount = 0;
+            let appliedPromotionInfo: { id: number; name: string; discount_type: string; discount_amount: number } | null = null;
+            const promoRepo = manager.getRepository(Promotion) ?? this.promotionRepo;
+            if (hasPromotion) {
+                const promotionId = Number(dto.promotion_id);
+                if (!Number.isInteger(promotionId) || promotionId <= 0) {
+                    throw new BadRequestException('promotion_id không hợp lệ');
+                }
+                lockedPromotion = await promoRepo.findOne({
+                    where: { id: promotionId },
+                    lock: { mode: 'pessimistic_write' },
+                });
+                if (!lockedPromotion) {
+                    throw new BadRequestException(`Chương trình khuyến mãi #${promotionId} không tồn tại`);
+                }
+                const toYmd = (d: Date | string) =>
+                    d instanceof Date ? d.toISOString().split('T')[0] : String(d).slice(0, 10);
+                if (!lockedPromotion.is_active) {
+                    throw new BadRequestException(`Chương trình khuyến mãi "${lockedPromotion.name}" đã ngừng kích hoạt`);
+                }
+                if (toYmd(lockedPromotion.start_date) > nowStr || toYmd(lockedPromotion.end_date) < nowStr) {
+                    throw new BadRequestException(`Chương trình khuyến mãi "${lockedPromotion.name}" chưa bắt đầu hoặc đã hết hạn`);
+                }
+                if (
+                    lockedPromotion.max_uses !== null &&
+                    lockedPromotion.max_uses !== undefined &&
+                    Number(lockedPromotion.used_count || 0) >= Number(lockedPromotion.max_uses)
+                ) {
+                    throw new BadRequestException(`Chương trình khuyến mãi "${lockedPromotion.name}" đã hết lượt sử dụng`);
+                }
+
+                const applicableCustomerIds = Array.isArray(lockedPromotion.applicable_customer_ids)
+                    ? lockedPromotion.applicable_customer_ids.map(Number)
+                    : [];
+                if (applicableCustomerIds.length > 0 && (!customerId || !applicableCustomerIds.includes(Number(customerId)))) {
+                    throw new BadRequestException(`Chương trình khuyến mãi "${lockedPromotion.name}" không áp dụng cho khách hàng này`);
+                }
+
+                const applicableProductIds = Array.isArray(lockedPromotion.applicable_product_ids)
+                    ? lockedPromotion.applicable_product_ids.map(Number)
+                    : [];
+                const eligibleItems = applicableProductIds.length > 0
+                    ? orderItemsData.filter((i) => applicableProductIds.includes(Number(i.product.id)))
+                    : orderItemsData;
+                if (applicableProductIds.length > 0 && eligibleItems.length === 0) {
+                    throw new BadRequestException(`Giỏ hàng không có sản phẩm thuộc chương trình khuyến mãi "${lockedPromotion.name}"`);
+                }
+
+                const eligibleQty = eligibleItems.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+                const eligibleSubtotal = Math.round(
+                    eligibleItems.reduce((sum, i) => sum + Number(i.quantity || 0) * Number(i.unit_price || 0), 0),
+                );
+                if (
+                    lockedPromotion.min_quantity !== null &&
+                    lockedPromotion.min_quantity !== undefined &&
+                    eligibleQty < Number(lockedPromotion.min_quantity)
+                ) {
+                    throw new BadRequestException(
+                        `Số lượng tối thiểu để áp dụng khuyến mãi "${lockedPromotion.name}" là ${lockedPromotion.min_quantity}`,
+                    );
+                }
+                if (
+                    lockedPromotion.min_order_value !== null &&
+                    lockedPromotion.min_order_value !== undefined &&
+                    manualCalc.itemsSubtotal < Number(lockedPromotion.min_order_value)
+                ) {
+                    throw new BadRequestException(
+                        `Giá trị đơn hàng tối thiểu để áp dụng khuyến mãi "${lockedPromotion.name}" là ${Number(lockedPromotion.min_order_value).toLocaleString('vi-VN')}đ`,
+                    );
+                }
+
+                if (lockedPromotion.discount_type === 'PERCENTAGE') {
+                    const pct = Math.max(0, Math.min(100, Number(lockedPromotion.discount_value || 0)));
+                    promoDiscountAmount = Math.min(eligibleSubtotal, Math.round((eligibleSubtotal * pct) / 100));
+                } else if (lockedPromotion.discount_type === 'FIXED_AMOUNT') {
+                    promoDiscountAmount = Math.min(eligibleSubtotal, Math.max(0, Math.round(Number(lockedPromotion.discount_value || 0))));
+                } else {
+                    throw new BadRequestException(`Loại khuyến mãi ${lockedPromotion.discount_type} chưa hỗ trợ áp dụng tự động tại POS`);
+                }
+
+                appliedPromotionInfo = {
+                    id: lockedPromotion.id,
+                    name: lockedPromotion.name,
+                    discount_type: lockedPromotion.discount_type,
+                    discount_amount: promoDiscountAmount,
+                };
+            }
+
+            const totalDiscountAmount = Math.min(manualCalc.itemsSubtotal, manualDiscountAmount + promoDiscountAmount);
+            const finalCalc = calculateOrderTotals({
+                items: orderItemsData,
+                discount_rate: 0,
+                discount_amount: totalDiscountAmount,
+                vat_rate: Number(dto.vat_rate) || 0,
+                shipping_fee: Number(dto.shipping_fee) || 0,
+            });
+            const normalizedDiscountAmount = finalCalc.discountAmount;
+            const normalizedDiscountRate = finalCalc.itemsSubtotal > 0 && normalizedDiscountAmount > 0
+                ? Math.round(((normalizedDiscountAmount / finalCalc.itemsSubtotal) * 100) * 100) / 100
+                : 0;
+            const finalTotal = finalCalc.totalAmount;
+
+            const paymentResolution = resolvePosPayments(payments, finalTotal);
 
             const comboComponents = new Map<string, Awaited<ReturnType<ProductsService['getComboComponents']>>>();
             const stockProductIds = new Set<number>();
@@ -815,8 +1042,18 @@ export class SalesService {
                 posExportComponentsByIdx.push(capturedComponents);
             }
 
+            if (lockedPromotion) {
+                lockedPromotion.used_count = Number(lockedPromotion.used_count || 0) + 1;
+                await promoRepo.save(lockedPromotion);
+            }
+
             const orderCode = await this.generateOrderCode('SO', manager);
             const cashierId = Number(actor?.id ?? actor?.userId);
+            const contractVariables: Record<string, any> = {
+                client_request_id: clientRequestId,
+                ...(appliedPromotionInfo ? { promotion_id: appliedPromotionInfo.id, promotion_name: appliedPromotionInfo.name, promotion_discount_amount: appliedPromotionInfo.discount_amount } : {}),
+                ...(priceOverrides.length > 0 ? { price_overridden: true } : {}),
+            };
 
             const order = manager.getRepository(SalesOrder).create({
                 order_code: orderCode,
@@ -828,14 +1065,16 @@ export class SalesService {
                 order_source: 'POS',
                 uuid: uuidv4(),
                 vat_rate: Number(dto.vat_rate) || 0,
-                discount_rate: Number(dto.discount_rate) || 0,
-                discount_amount: calc.discountAmount,
+                discount_rate: normalizedDiscountRate,
+                discount_amount: normalizedDiscountAmount,
                 shipping_fee: Number(dto.shipping_fee) || 0,
                 total_amount: finalTotal,
                 paid_amount: finalTotal,
+                tendered_amount: paymentResolution.totalTendered,
+                change_amount: paymentResolution.changeAmount,
                 note: dto.notes || 'Đơn bán lẻ POS',
                 payment_note: `[client_request_id:${clientRequestId}] ${dto.notes || ''}`,
-                contract_variables: { client_request_id: clientRequestId },
+                contract_variables: contractVariables,
                 require_invoice: false,
                 pos_shift_id: posShiftId,
                 ...(Number.isSafeInteger(cashierId) && cashierId > 0 ? { assigned_to_id: cashierId } : {}),
@@ -877,17 +1116,15 @@ export class SalesService {
                 }
             }
 
-            // Transactions
-            let remainingToRecord = finalTotal;
+            // Transactions (non-CASH lines record full amount; change is deducted only from CASH)
             const receipts: Transaction[] = [];
 
-            for (const p of payments) {
-                if (remainingToRecord <= 0) break;
-                const payAmount = Math.min(Number(p.amount), remainingToRecord);
+            for (const line of paymentResolution.recordedLines) {
+                const payAmount = line.recordedAmount;
                 if (payAmount > 0) {
                     const resolvedAccountId = this.financeService
-                        ? await this.financeService.resolvePosAccountId(p.cash_account_id, p.method, manager)
-                        : p.cash_account_id;
+                        ? await this.financeService.resolvePosAccountId(line.cash_account_id, line.method, manager)
+                        : line.cash_account_id;
                     const trans = manager.getRepository(Transaction).create({
                         type: 'INCOME',
                         status: 'COMPLETED',
@@ -896,14 +1133,13 @@ export class SalesService {
                         amount: payAmount,
                         date: nowStr,
                         partner_name: savedOrder.customer_name || 'Khách lẻ',
-                        description: `Thanh toán POS đơn ${savedOrder.order_code} (${p.method || 'CASH'})`,
-                        payment_method: p.method?.trim().toUpperCase() || null,
+                        description: `Thanh toán POS đơn ${savedOrder.order_code} (${line.method || 'CASH'})`,
+                        payment_method: line.method || null,
                         pos_shift_id: posShiftId,
                         ...(resolvedAccountId !== undefined ? { cash_account_id: resolvedAccountId } : {}),
                     });
                     await manager.getRepository(Transaction).save(trans);
                     receipts.push(trans);
-                    remainingToRecord -= payAmount;
                 }
             }
 
@@ -933,10 +1169,30 @@ export class SalesService {
                 savedOrder.payment_status = status;
                 await manager.getRepository(SalesOrder).save(savedOrder);
             }
-            return { order: savedOrder, isExisting: false };
+            return {
+                order: savedOrder,
+                isExisting: false,
+                auditInfo: {
+                    itemsSubtotal: finalCalc.itemsSubtotal,
+                    discountRate: normalizedDiscountRate,
+                    discountAmount: normalizedDiscountAmount,
+                    manualDiscountAmount,
+                    promotion: appliedPromotionInfo,
+                    priceOverrides,
+                    totalAmount: finalTotal,
+                    tenderedAmount: paymentResolution.totalTendered,
+                    changeAmount: paymentResolution.changeAmount,
+                    recordedPayments: paymentResolution.recordedLines.map((l) => ({
+                        method: l.method,
+                        recorded_amount: l.recordedAmount,
+                        tendered_amount: l.tenderedAmount,
+                        cash_account_id: l.cash_account_id ?? null,
+                    })),
+                },
+            };
         };
 
-        let result: { order: SalesOrder; isExisting: boolean };
+        let result: { order: SalesOrder; isExisting: boolean; auditInfo?: any };
         try {
             const runPosTx = () => (
                 this.dataSource?.transaction
@@ -966,7 +1222,52 @@ export class SalesService {
         if (!result.isExisting) {
             try {
                 await this.applyChecklistStage(resultOrder.id, resultOrder.status);
-                await this.systemService.logAction('SALES', 'POS_CHECKOUT', `POS Checkout ${resultOrder.order_code}`, actor?.id, actor?.username, resultOrder.order_code);
+                const audit = result.auditInfo;
+                const operatorId = Number(actor?.id ?? actor?.userId);
+                const operatorUsername = actor?.username || actor?.email || 'POS';
+                const operatorFullName = actor?.full_name || actor?.fullName || actor?.name || operatorUsername;
+                const auditDescParts = [`POS Checkout ${resultOrder.order_code}`];
+                if (audit?.discountAmount > 0) {
+                    auditDescParts.push(
+                        `Giảm: ${Number(audit.discountAmount).toLocaleString('vi-VN')}đ (${audit.discountRate}%)`,
+                    );
+                }
+                if (audit?.promotion) {
+                    auditDescParts.push(`KM: ${audit.promotion.name}`);
+                }
+                if (audit?.priceOverrides?.length > 0) {
+                    auditDescParts.push(`Sửa đơn giá ${audit.priceOverrides.length} SP`);
+                }
+                await this.systemService.logAction(
+                    'SALES',
+                    'POS_CHECKOUT',
+                    auditDescParts.join(' | '),
+                    Number.isFinite(operatorId) && operatorId > 0 ? operatorId : actor?.id,
+                    operatorUsername,
+                    resultOrder.order_code,
+                    {
+                        order_code: resultOrder.order_code,
+                        operator_id: Number.isFinite(operatorId) && operatorId > 0 ? operatorId : null,
+                        operator_username: operatorUsername,
+                        items_subtotal: audit?.itemsSubtotal ?? 0,
+                        discount_rate: audit?.discountRate ?? 0,
+                        discount_amount: audit?.discountAmount ?? 0,
+                        manual_discount_amount: audit?.manualDiscountAmount ?? 0,
+                        promotion_id: audit?.promotion?.id ?? null,
+                        promotion_name: audit?.promotion?.name ?? null,
+                        promotion_discount_amount: audit?.promotion?.discount_amount ?? 0,
+                        price_overridden: (audit?.priceOverrides?.length ?? 0) > 0,
+                        price_overrides: audit?.priceOverrides ?? [],
+                        total_amount: audit?.totalAmount ?? Number(resultOrder.total_amount),
+                        tendered_amount: audit?.tenderedAmount ?? Number(resultOrder.tendered_amount || 0),
+                        change_amount: audit?.changeAmount ?? Number(resultOrder.change_amount || 0),
+                    },
+                    {
+                        payments: audit?.recordedPayments ?? [],
+                        pos_shift_id: resultOrder.pos_shift_id ?? null,
+                    },
+                    operatorFullName,
+                );
             } catch (postErr: any) {
                 this.logger.warn(`Lỗi post-action sau POS checkout: ${postErr.message}`);
             }

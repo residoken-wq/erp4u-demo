@@ -197,4 +197,10 @@ export class SalesOrder {
   @Index('IDX_sales_orders_pos_shift_id')
   @Column({ type: 'int', nullable: true })
   pos_shift_id: number | null;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  tendered_amount: number;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  change_amount: number;
 }
