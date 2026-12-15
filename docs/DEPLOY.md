@@ -82,6 +82,7 @@ chmod 600 .env
 Chỉnh sửa `.env` và thiết lập các biến bắt buộc:
 1. `POSTGRES_PASSWORD`: Mật khẩu cơ sở dữ liệu ngẫu nhiên mạnh.
 2. `JWT_SECRET`: Khóa ký JWT (bắt buộc ở production, ≥32 ký tự, tạo bằng `openssl rand -hex 32`).
+   - Tuỳ chọn cấu hình thời hạn phiên: `AUTH_SESSION_TTL` (ERP) và `PORTAL_SESSION_TTL` (B2B Portal), định dạng như `1d`, `12h`, `30m` (mặc định `1d`; giá trị sai sẽ log cảnh báo và dùng mặc định `1d`).
 3. `ENCRYPTION_KEY`: Khóa mã hóa AES-256 dữ liệu nhạy cảm PII (bắt buộc ở production, ≥32 ký tự, tạo bằng `openssl rand -hex 32`).
 4. Với VPS demo công khai, đặt cả `DEMO_MODE=true` và `DEMO_MODE_ALLOW_PRODUCTION=true`. Với SaaS, đặt `DEMO_MODE=false`.
 5. `CORS_ORIGINS=https://erp4u-demo.conix.cloud`: Giới hạn origin được gọi API (SaaS hỗ trợ wildcard subdomain: `https://*.erp4u.conix.cloud`).

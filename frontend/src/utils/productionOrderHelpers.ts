@@ -84,15 +84,20 @@ export function getCompletionValidationError(input: {
   warehouse_code?: string | null;
   requires_reconciliation?: boolean;
   receipt_id?: number | null;
+  receipt_ids?: number[] | null;
   block_reasons?: string[];
 }): string | null {
   if (Array.isArray(input.block_reasons) && input.block_reasons.length > 0) {
     return input.block_reasons[0];
   }
   if (input.requires_reconciliation) {
+    const validIds = Array.isArray(input.receipt_ids)
+      ? input.receipt_ids.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0)
+      : [];
     const rId = Number(input.receipt_id);
-    if (!Number.isSafeInteger(rId) || rId <= 0) {
-      return 'Đã có phiếu nhập thành phẩm cho lệnh này — vui lòng chọn phiếu nhập để đối chiếu thay vì nhập tồn lần hai';
+    const hasSingleId = Number.isSafeInteger(rId) && rId > 0;
+    if (validIds.length === 0 && !hasSingleId) {
+      return 'Đã có phiếu nhập thành phẩm cho lệnh này — vui lòng chọn ít nhất một phiếu nhập để đối chiếu thay vì nhập tồn lần hai';
     }
     return null;
   }

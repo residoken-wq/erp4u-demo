@@ -1,0 +1,296 @@
+jest.mock('sanitize-html', () => jest.fn((s: string) => s));
+
+import { Logger } from '@nestjs/common';
+import { SalesOrder } from '../sales-order.entity';
+import { SalesOrderItem } from '../sales-order-item.entity';
+import { SalesChecklist } from '../sales-checklist.entity';
+import { SalesChecklistItem } from '../sales-checklist-item.entity';
+import { Customer } from '../../customers/customer.entity';
+import { SalesService } from '../sales.service';
+
+describe('SalesService post-create order effects recovery (38-05A)', () => {
+  function createHarness(opts?: {
+    logActionImpl?: jest.Mock;
+    notifyImpl?: jest.Mock;
+    checklistImpl?: jest.Mock;
+  }) {
+    const orders: any[] = [];
+    const checklists: any[] = [];
+    const checklistItems: any[] = [];
+    let nextOrderId = 1;
+    let nextChecklistId = 1;
+    let nextChecklistItemId = 1;
+    const events: string[] = [];
+
+    const orderRepo: any = {
+      create: jest.fn((o: any) => ({ ...o })),
+      save: jest.fn(async (o: any) => {
+        const saved = { id: nextOrderId++, ...o };
+        orders.push(saved);
+        events.push(`commit:order:${saved.id}`);
+        return saved;
+      }),
+      update: jest.fn(async (criteria: any, patch: any) => {
+        const target = orders.find((o) => Number(o.id) === Number(criteria.id));
+        if (target) {
+          Object.assign(target, patch);
+          return { affected: 1 };
+        }
+        return { affected: 0 };
+      }),
+      find: jest.fn(async (options?: any) => {
+        const statuses = options?.where?.post_create_status?.value;
+        if (Array.isArray(statuses)) {
+          return orders.filter((o) => statuses.includes(o.post_create_status));
+        }
+        return orders;
+      }),
+      findOne: jest.fn(async ({ where }: any) => orders.find((o) => Number(o.id) === Number(where?.id)) || null),
+      createQueryBuilder: jest.fn(() => ({
+        where: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue(null),
+      })),
+      manager: {
+        create: jest.fn((_e: any, item: any) => ({ ...item })),
+      },
+    };
+
+    const itemRepo: any = {
+      create: jest.fn((i: any) => ({ ...i })),
+      save: jest.fn(async (i: any) => i),
+    };
+
+    const checklistRepo: any = {
+      findOne: jest.fn(async ({ where }: any) =>
+        checklists.find((c) => Number(c.order_id) === Number(where?.order_id)) || null,
+      ),
+      create: jest.fn((c: any) => ({ ...c })),
+      save: jest.fn(async (c: any) => {
+        if (opts?.checklistImpl) {
+          await opts.checklistImpl();
+        }
+        const saved = { id: nextChecklistId++, ...c };
+        checklists.push(saved);
+        events.push(`checklist:${saved.order_id}`);
+        return saved;
+      }),
+    };
+
+    const checklistItemRepo: any = {
+      find: jest.fn(async ({ where }: any) =>
+        checklistItems.filter((it) => Number(it.checklist_id) === Number(where?.checklist_id)),
+      ),
+      create: jest.fn((it: any) => ({ ...it })),
+      save: jest.fn(async (items: any[]) => {
+        for (const it of items) {
+          checklistItems.push({ id: nextChecklistItemId++, ...it });
+        }
+        return items;
+      }),
+    };
+
+    const customerRepo: any = {
+      findOne: jest.fn().mockResolvedValue({ id: 1, name: 'Khách hàng Demo 01', is_active: true }),
+    };
+
+    const systemService: any = {
+      logAction:
+        opts?.logActionImpl ||
+        jest.fn(async () => {
+          events.push('logAction');
+          return {};
+        }),
+    };
+
+    const notificationsService: any = {
+      create:
+        opts?.notifyImpl ||
+        jest.fn(async () => {
+          events.push('notify');
+          return {};
+        }),
+    };
+
+    const mockManager: any = {
+      query: jest.fn().mockResolvedValue([]),
+      create: jest.fn((_e: any, item: any) => ({ ...item })),
+      getRepository: jest.fn((entity: any) => {
+        if (entity === SalesOrder) return orderRepo;
+        if (entity === SalesOrderItem) return itemRepo;
+        if (entity === SalesChecklist) return checklistRepo;
+        if (entity === SalesChecklistItem) return checklistItemRepo;
+        if (entity === Customer) return customerRepo;
+        return {
+          findOne: jest.fn().mockResolvedValue(null),
+          create: jest.fn((x: any) => x),
+          save: jest.fn(async (x: any) => x),
+        };
+      }),
+    };
+
+    const dataSource: any = {
+      options: { type: 'postgres' },
+      transaction: jest.fn(async (cb: (mgr: any) => Promise<any>) => {
+        const res = await cb(mockManager);
+        events.push('tx:committed');
+        return res;
+      }),
+    };
+
+    const service = new SalesService(
+      orderRepo,
+      itemRepo,
+      {} as any,
+      {} as any,
+      { delete: jest.fn() } as any,
+      checklistRepo,
+      checklistItemRepo,
+      systemService,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { delete: jest.fn() } as any,
+      {} as any,
+      customerRepo,
+      {
+        findOneBySku: jest.fn().mockResolvedValue({
+          id: 10,
+          sku: 'SKU-01',
+          name: 'Sản phẩm Demo 01',
+          base_price: 100000,
+          is_active: true,
+        }),
+        getComboComponents: jest.fn().mockResolvedValue([]),
+      } as any,
+      {} as any,
+      {} as any,
+      notificationsService,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      undefined,
+      undefined,
+      undefined,
+      { hasAny: jest.fn().mockResolvedValue(true) } as any,
+      dataSource,
+    );
+
+    return {
+      service,
+      orders,
+      checklists,
+      checklistItems,
+      events,
+      systemService,
+      notificationsService,
+      checklistRepo,
+    };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('commits order first, records FAILED state and logs error when post-create effect fails mid-way, then retries idempotently without duplicates', async () => {
+    const loggerErrorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    let logCalls = 0;
+    const logActionMock = jest.fn(async () => {
+      logCalls += 1;
+      if (logCalls === 1) {
+        throw new Error('Audit log DB timeout');
+      }
+      return {};
+    });
+    const notifyMock = jest.fn(async () => ({}));
+
+    const h = createHarness({
+      logActionImpl: logActionMock,
+      notifyImpl: notifyMock,
+    });
+
+    const saved = await h.service.createOrder({
+      customer_id: 1,
+      assigned_to_id: 99,
+      user_id: 1,
+      username: 'sales01',
+      items: [{ sku: 'SKU-01', quantity: 2, unit_price: 100000 }],
+    });
+
+    // Main commit happened BEFORE post-create effects
+    const commitIdx = h.events.indexOf('tx:committed');
+    expect(commitIdx).toBeGreaterThan(-1);
+    expect(h.events.indexOf('checklist:1')).toBeGreaterThan(commitIdx);
+
+    // Mid-way failure recorded cleanly on the order
+    expect(saved.post_create_status).toBe('FAILED');
+    expect(saved.post_create_error).toContain('Audit log DB timeout');
+    expect(saved.post_create_state?.checklist_done).toBe(true);
+    expect(saved.post_create_state?.log_done).toBe(false);
+    expect(saved.post_create_state?.notification_done).toBe(false);
+    expect(loggerErrorSpy).toHaveBeenCalled();
+    expect(h.checklists).toHaveLength(1);
+    expect(notifyMock).not.toHaveBeenCalled();
+
+    // Retry recovers remaining steps without re-creating checklist
+    const firstRetry = await h.service.retryPendingPostCreateOrderEffects();
+    expect(firstRetry).toEqual({ processed: 1, succeeded: 1, failed: 0 });
+    expect(h.orders[0].post_create_status).toBe('COMPLETED');
+    expect(h.orders[0].post_create_error).toBeNull();
+    expect(h.orders[0].post_create_state?.checklist_done).toBe(true);
+    expect(h.orders[0].post_create_state?.log_done).toBe(true);
+    expect(h.orders[0].post_create_state?.notification_done).toBe(true);
+    expect(h.checklists).toHaveLength(1);
+    expect(logActionMock).toHaveBeenCalledTimes(2);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+
+    // Running retry again is a no-op (no duplicate logs or notifications)
+    const secondRetry = await h.service.retryPendingPostCreateOrderEffects();
+    expect(secondRetry).toEqual({ processed: 0, succeeded: 0, failed: 0 });
+    expect(logActionMock).toHaveBeenCalledTimes(2);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips already-succeeded logAction when only notification failed, avoiding duplicate activity logs', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    const logActionMock = jest.fn(async () => ({}));
+    let notifyCalls = 0;
+    const notifyMock = jest.fn(async () => {
+      notifyCalls += 1;
+      if (notifyCalls === 1) {
+        throw new Error('SSE stream unreachable');
+      }
+      return {};
+    });
+
+    const h = createHarness({
+      logActionImpl: logActionMock,
+      notifyImpl: notifyMock,
+    });
+
+    const saved = await h.service.createOrder({
+      customer_id: 1,
+      assigned_to_id: 55,
+      user_id: 1,
+      username: 'sales01',
+      items: [{ sku: 'SKU-01', quantity: 1, unit_price: 50000 }],
+    });
+
+    expect(saved.post_create_status).toBe('FAILED');
+    expect(saved.post_create_state?.checklist_done).toBe(true);
+    expect(saved.post_create_state?.log_done).toBe(true);
+    expect(saved.post_create_state?.notification_done).toBe(false);
+    expect(logActionMock).toHaveBeenCalledTimes(1);
+
+    const retry = await h.service.retryPendingPostCreateOrderEffects();
+    expect(retry).toEqual({ processed: 1, succeeded: 1, failed: 0 });
+    // logAction must NOT be called a second time
+    expect(logActionMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledTimes(2);
+    expect(h.orders[0].post_create_status).toBe('COMPLETED');
+  });
+});

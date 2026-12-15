@@ -501,29 +501,169 @@ export class SalesService {
         order.status = data.is_quotation ? SalesOrderStatus.QUOTATION : SalesOrderStatus.SO_PENDING;
         order.paid_amount = 0;
         order.payment_status = PaymentStatus.UNPAID;
+        order.post_create_status = 'PENDING';
+        order.post_create_state = {
+            checklist_done: false,
+            log_done: false,
+            notification_done: false,
+            actor_user_id: data.user_id ?? null,
+            actor_username: data.username ?? null,
+            attempts: 0,
+            last_attempt_at: null,
+        };
+        order.post_create_error = null;
 
         return orderRepo.save(order);
     }
 
-    private async runPostCreateOrderEffects(saved: SalesOrder, data: any, manager?: EntityManager) {
-        // AUTO-INIT CHECKLIST
-        await this.applyChecklistStage(saved.id, saved.status, manager);
+    private async persistPostCreateTracking(
+        orderId: number,
+        status: string,
+        state: NonNullable<SalesOrder['post_create_state']>,
+        errorMsg: string | null,
+        manager?: EntityManager,
+    ): Promise<void> {
+        const repo = manager ? manager.getRepository(SalesOrder) : this.orderRepo;
+        if (repo && typeof repo.update === 'function') {
+            await repo.update(
+                { id: orderId },
+                {
+                    post_create_status: status,
+                    post_create_state: state,
+                    post_create_error: errorMsg,
+                } as any,
+            );
+        }
+    }
 
-        await this.systemService.logAction('SALES', 'CREATE_ORDER', `Created Order/Quote ${saved.order_code}`,
-            data.user_id, data.username, saved.order_code, undefined, undefined, undefined, manager);
+    async runPostCreateOrderEffects(saved: SalesOrder, data: any = {}, manager?: EntityManager) {
+        const prevState = saved.post_create_state || {};
+        const state: NonNullable<SalesOrder['post_create_state']> = {
+            checklist_done: Boolean(prevState.checklist_done),
+            log_done: Boolean(prevState.log_done),
+            notification_done: Boolean(prevState.notification_done),
+            actor_user_id: data?.user_id ?? prevState.actor_user_id ?? null,
+            actor_username: data?.username ?? prevState.actor_username ?? null,
+            attempts: Number(prevState.attempts || 0) + 1,
+            last_attempt_at: new Date().toISOString(),
+        };
 
-        // --- NOTIFICATION: Assignee ---
-        if (saved.assigned_to) {
-            const assigneeId = saved.assigned_to.id; // Relations are not fully loaded but id should be there
-            if (assigneeId && Number(assigneeId) !== Number(data.user_id)) {
-                await this.notificationsService.create({
-                    user_id: Number(assigneeId),
-                    title: 'Bạn được giao đơn hàng mới',
-                    message: `Bạn được giao phụ trách đơn hàng ${saved.order_code}`,
-                    type: 'INFO',
-                    link: saved.status === 'QUOTATION' ? `/sales?order=${saved.id}&highlight=order-${saved.id}` : `/orders?order=${saved.id}&highlight=order-${saved.id}`,
-                    is_read: false
+        try {
+            // AUTO-INIT CHECKLIST (idempotent by task_code)
+            if (!state.checklist_done) {
+                await this.applyChecklistStage(saved.id, saved.status, manager);
+                state.checklist_done = true;
+            }
+
+            if (!state.log_done) {
+                await this.systemService.logAction(
+                    'SALES',
+                    'CREATE_ORDER',
+                    `Created Order/Quote ${saved.order_code}`,
+                    state.actor_user_id ?? undefined,
+                    state.actor_username ?? undefined,
+                    saved.order_code,
+                    undefined,
+                    undefined,
+                    undefined,
+                    manager,
+                );
+                state.log_done = true;
+            }
+
+            // --- NOTIFICATION: Assignee ---
+            if (!state.notification_done) {
+                const assigneeId = saved.assigned_to?.id ?? saved.assigned_to_id;
+                if (assigneeId && Number(assigneeId) !== Number(state.actor_user_id)) {
+                    await this.notificationsService.create({
+                        user_id: Number(assigneeId),
+                        title: 'Bạn được giao đơn hàng mới',
+                        message: `Bạn được giao phụ trách đơn hàng ${saved.order_code}`,
+                        type: 'INFO',
+                        link: saved.status === 'QUOTATION' ? `/sales?order=${saved.id}&highlight=order-${saved.id}` : `/orders?order=${saved.id}&highlight=order-${saved.id}`,
+                        is_read: false,
+                    });
+                }
+                state.notification_done = true;
+            }
+
+            saved.post_create_status = 'COMPLETED';
+            saved.post_create_state = state;
+            saved.post_create_error = null;
+            await this.persistPostCreateTracking(saved.id, 'COMPLETED', state, null, manager);
+        } catch (err: any) {
+            const errMsg = err?.message ? String(err.message).slice(0, 1000) : 'Post-create effect failed';
+            this.logger.error(
+                `Post-create order effects failed for ${saved.order_code} (#${saved.id}): ${errMsg}`,
+                err?.stack,
+            );
+            saved.post_create_status = 'FAILED';
+            saved.post_create_state = state;
+            saved.post_create_error = errMsg;
+            try {
+                await this.persistPostCreateTracking(saved.id, 'FAILED', state, errMsg, manager);
+            } catch (persistErr: any) {
+                this.logger.error(
+                    `Failed to persist post-create failure state for order #${saved.id}: ${persistErr?.message || persistErr}`,
+                );
+            }
+        }
+    }
+
+    async retryPendingPostCreateOrderEffects(limit = 50): Promise<{
+        processed: number;
+        succeeded: number;
+        failed: number;
+    }> {
+        if (!this.orderRepo || typeof this.orderRepo.find !== 'function') {
+            return { processed: 0, succeeded: 0, failed: 0 };
+        }
+        const pendingOrders = await this.orderRepo.find({
+            where: { post_create_status: In(['PENDING', 'FAILED']) },
+            order: { id: 'ASC' },
+            take: limit,
+        });
+
+        let processed = 0;
+        let succeeded = 0;
+        let failed = 0;
+        for (const order of pendingOrders || []) {
+            if (order.post_create_status === 'COMPLETED') continue;
+            processed += 1;
+            const state = order.post_create_state || {};
+            await this.runPostCreateOrderEffects(order, {
+                user_id: state.actor_user_id ?? undefined,
+                username: state.actor_username ?? undefined,
+            });
+            if (order.post_create_status === 'COMPLETED') {
+                succeeded += 1;
+            } else {
+                failed += 1;
+            }
+        }
+
+        return { processed, succeeded, failed };
+    }
+
+    @Cron('*/5 * * * *')
+    async retryPendingPostCreateEffectsCron() {
+        const tenants = this.tenantRegistry
+            ? await this.tenantRegistry.list()
+            : [DEFAULT_TENANT_CONTEXT];
+
+        for (const tenant of tenants) {
+            try {
+                await TenantContext.run(tenant, async () => {
+                    if (this.entitlementProvider && !(await this.entitlementProvider.isEnabled(PackageKey.SALES))) {
+                        return;
+                    }
+                    await this.retryPendingPostCreateOrderEffects();
                 });
+            } catch (err) {
+                this.logger.error(
+                    `Failed retryPendingPostCreateEffectsCron for tenant ${tenant.tenantId}:`,
+                    err,
+                );
             }
         }
     }

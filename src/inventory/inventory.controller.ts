@@ -286,8 +286,8 @@ export class InventoryController {
   @Perm('INVENTORY', 'create')
   @Post('goods-issue')
   @RequirePermission('INVENTORY', 'can_create')
-  async createGoodsIssue(@Body() body: any) {
-    return this.inventoryService.createGoodsIssue(body);
+  async createGoodsIssue(@Body() body: any, @Req() req: any) {
+    return this.inventoryService.createGoodsIssue(body, req);
   }
 
   @Perm('INVENTORY', 'update')

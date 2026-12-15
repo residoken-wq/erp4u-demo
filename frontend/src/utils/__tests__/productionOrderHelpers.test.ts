@@ -185,6 +185,23 @@ describe('productionOrderHelpers (PRD-015)', () => {
       getCompletionValidationError({
         received_quantity: 0,
         warehouse_code: 'KHO_TP',
+        requires_reconciliation: true,
+        receipt_ids: [],
+      }),
+    );
+    assert.equal(
+      getCompletionValidationError({
+        received_quantity: 100,
+        warehouse_code: 'KHO_TP',
+        requires_reconciliation: true,
+        receipt_ids: [11, 12],
+      }),
+      null,
+    );
+    assert.ok(
+      getCompletionValidationError({
+        received_quantity: 0,
+        warehouse_code: 'KHO_TP',
       }),
     );
     assert.equal(

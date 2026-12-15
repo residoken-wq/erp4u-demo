@@ -18,6 +18,7 @@ import { CostFormulasService } from '../inventory/cost-formula/cost-formulas.ser
 import { INVENTORY_IDEMPOTENCY_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { acquireClientRequestLock, clientRequestFingerprint } from '../common/utils/client-request-id.util';
 import { ProductionBomLine, productionMaterialQuantity } from '../common/utils/production-bom';
+import { recalculateProductionOrderStatus } from '../common/utils/production-order-status.util';
 import {
   computeGoodStockBefore,
   EvaluatedItemCostResult,
@@ -70,6 +71,7 @@ export interface CompleteProductionOrderDto {
   quantity?: number;
   warehouse_code?: string;
   receipt_id?: number | null;
+  receipt_ids?: number[] | null;
   reconcile_only?: boolean;
   idempotency_key?: string | null;
   note?: string | null;
@@ -394,10 +396,108 @@ export class ProductionService {
   }
 
   async deleteStep(stepId: number) {
-      const step = await this.stepRepo.findOne({ where: { id: stepId } });
-      if (!step) throw new NotFoundException('Step not found');
-      await this.stepRepo.delete(stepId);
-      return { success: true };
+      const txSource =
+        typeof this.stepRepo?.manager?.transaction === 'function'
+          ? this.stepRepo.manager
+          : typeof this.prodRepo?.manager?.transaction === 'function'
+            ? this.prodRepo.manager
+            : null;
+
+      const runDelete = async (manager?: EntityManager) => {
+          const stepRepo = manager ? manager.getRepository(WorkOrderStep) : this.stepRepo;
+          const woRepo = manager ? manager.getRepository(WorkOrder) : this.woRepo;
+          const prodRepo = manager ? manager.getRepository(ProductionOrder) : this.prodRepo;
+          const assignRepo = manager ? manager.getRepository(OutsourcingAssignment) : this.assignRepo;
+
+          const stepRef = await stepRepo.findOne({ where: { id: stepId }, relations: ['work_order'] });
+          if (!stepRef) throw new NotFoundException('Step not found');
+
+          const woId = stepRef.work_order?.id ?? (stepRef as any).work_order_id ?? null;
+          let prodOrderId = stepRef.work_order?.production_order_id ?? null;
+          if (prodOrderId == null && woId != null && typeof woRepo?.findOne === 'function') {
+              const woRef = await woRepo.findOne({ where: { id: woId } });
+              prodOrderId = woRef?.production_order_id ?? null;
+          }
+
+          // Khoá ProductionOrder trước WorkOrder để đồng bộ thứ tự khoá toàn hệ thống
+          if (prodOrderId != null && typeof prodRepo?.findOne === 'function') {
+              const prodOrder = await prodRepo.findOne({
+                  where: { id: prodOrderId },
+                  ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+              });
+              if (prodOrder?.status === 'COMPLETED') {
+                  throw new BadRequestException('Không thể xóa công đoạn khi lệnh sản xuất đã hoàn tất (COMPLETED)');
+              }
+              if (prodOrder?.status === 'CANCELLED') {
+                  throw new BadRequestException('Không thể xóa công đoạn khi lệnh sản xuất đã hủy (CANCELLED)');
+              }
+          }
+
+          if (woId != null && typeof woRepo?.findOne === 'function') {
+              const wo = await woRepo.findOne({
+                  where: { id: woId },
+                  ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+              });
+              if (wo?.status === WorkOrderStatus.CANCELLED) {
+                  throw new BadRequestException('Không thể xóa công đoạn của WorkOrder đã hủy');
+              }
+              if (wo?.status === WorkOrderStatus.COMPLETED) {
+                  throw new BadRequestException('Không thể xóa công đoạn của WorkOrder đã hoàn tất');
+              }
+          }
+
+          const step = await stepRepo.findOne({ where: { id: stepId } });
+          if (!step) throw new NotFoundException('Step not found');
+          if (step.status !== 'PENDING') {
+              throw new BadRequestException('Không thể xóa công đoạn đã bắt đầu hoặc hoàn thành');
+          }
+          if (step.actual_start != null || step.actual_end != null) {
+              throw new BadRequestException('Không thể xóa công đoạn đã có ghi nhận thời gian thực hiện');
+          }
+
+          if (assignRepo && typeof assignRepo.find === 'function') {
+              const linkedAssignments = await assignRepo.find({ where: { step_id: stepId } });
+              const recorded = (linkedAssignments || []).find(
+                  (a) =>
+                      a.status !== AssignmentStatus.CANCELLED ||
+                      Number(a.completed_quantity || 0) > 0 ||
+                      Number(a.defect_quantity || 0) > 0 ||
+                      a.actual_completion_date != null,
+              );
+              if (recorded) {
+                  throw new BadRequestException('Không thể xóa công đoạn đã có phân bổ/ghi nhận gia công');
+              }
+          }
+
+          await stepRepo.delete(stepId);
+
+          if (woId != null && typeof woRepo?.findOne === 'function' && typeof woRepo?.save === 'function') {
+              const woWithSteps = await woRepo.findOne({
+                  where: { id: woId },
+                  relations: ['steps'],
+              });
+              if (woWithSteps && woWithSteps.status !== WorkOrderStatus.CANCELLED) {
+                  const remainingSteps = (woWithSteps.steps || []).filter((s) => Number(s.id) !== Number(stepId));
+                  const allCompleted =
+                      remainingSteps.length > 0 && remainingSteps.every((s) => s.status === 'COMPLETED');
+                  const anyInProgress = remainingSteps.some(
+                      (s) => s.status === 'IN_PROGRESS' || s.status === 'COMPLETED',
+                  );
+                  if (allCompleted) {
+                      woWithSteps.status = WorkOrderStatus.COMPLETED;
+                  } else if (anyInProgress) {
+                      woWithSteps.status = WorkOrderStatus.IN_PROGRESS;
+                  } else {
+                      woWithSteps.status = WorkOrderStatus.PENDING;
+                  }
+                  await woRepo.save(woWithSteps);
+              }
+          }
+
+          return { success: true };
+      };
+
+      return txSource ? txSource.transaction(runDelete) : runDelete(undefined);
   }
 
   async startProduction(id: number, actor?: ProductionActor) {
@@ -640,7 +740,8 @@ export class ProductionService {
       }
 
       order.status = 'IN_PROGRESS';
-      const saved = await prodRepo.save(order);
+      const saved = (await prodRepo.save(order)) || order;
+      await recalculateProductionOrderStatus(saved.id, manager);
 
       if (order.pfo_id != null) {
         const pfo = lockedPfo || (await pfoRepo.findOne({
@@ -1107,6 +1208,7 @@ export class ProductionService {
         });
       });
       savedVoucher.items = await consItemRepo.save(itemsToSave);
+      await recalculateProductionOrderStatus(order.id, manager);
 
       return savedVoucher;
     });
@@ -1286,6 +1388,62 @@ export class ProductionService {
     };
   }
 
+  private async hasUncompletedSameSkuSiblings(
+    order: ProductionOrder,
+    manager: EntityManager,
+  ): Promise<boolean> {
+    if (order.pfo_id == null) return false;
+    const prodRepo = manager.getRepository(ProductionOrder);
+    const pfoSiblings = await prodRepo.find({ where: { pfo_id: order.pfo_id } });
+    return (pfoSiblings || []).some(
+      (s) =>
+        Number(s.id) !== Number(order.id) &&
+        Number(s.product_id) === Number(order.product_id) &&
+        s.status !== 'COMPLETED' &&
+        s.status !== 'CANCELLED',
+    );
+  }
+
+  private resolveReceiptReconciliationPlan(params: {
+    completedReceipts: Array<{ id: number; code: string; product_quantity: number }>;
+    targetQuantity: number;
+    hasUncompletedSameSkuSiblings: boolean;
+  }): {
+    mode: 'NONE' | 'AUTO_MATCH' | 'AMBIGUOUS';
+    receiptIds: number[];
+    totalReceiptQuantity: number;
+  } {
+    const receipts = params.completedReceipts || [];
+    if (receipts.length === 0) {
+      return { mode: 'NONE', receiptIds: [], totalReceiptQuantity: 0 };
+    }
+    const totalReceiptQuantity = round2(
+      receipts.reduce((sum, r) => sum + Number(r.product_quantity || 0), 0),
+    );
+    if (receipts.length === 1) {
+      return {
+        mode: 'AUTO_MATCH',
+        receiptIds: [Number(receipts[0].id)],
+        totalReceiptQuantity,
+      };
+    }
+
+    const targetQty = round2(params.targetQuantity);
+    if (!params.hasUncompletedSameSkuSiblings && targetQty > 0 && totalReceiptQuantity === targetQty) {
+      return {
+        mode: 'AUTO_MATCH',
+        receiptIds: receipts.map((r) => Number(r.id)),
+        totalReceiptQuantity,
+      };
+    }
+
+    return {
+      mode: 'AMBIGUOUS',
+      receiptIds: [],
+      totalReceiptQuantity,
+    };
+  }
+
   async getCompletionPreview(orderId: number) {
     const order = await this.prodRepo.findOne({
       where: { id: orderId },
@@ -1299,6 +1457,13 @@ export class ProductionService {
       order,
       this.prodRepo.manager,
     );
+
+    const hasSiblings = await this.hasUncompletedSameSkuSiblings(order, this.prodRepo.manager);
+    const reconciliationPlan = this.resolveReceiptReconciliationPlan({
+      completedReceipts: check.completedReceipts,
+      targetQuantity: check.plannedRemaining,
+      hasUncompletedSameSkuSiblings: hasSiblings,
+    });
 
     const requiresReconcileOnly =
       check.completedReceipts.length > 0 || check.hasUntrackedStockImports;
@@ -1328,6 +1493,10 @@ export class ProductionService {
       },
       can_complete: canComplete,
       requires_reconciliation: requiresReconcileOnly,
+      reconciliation_mode: reconciliationPlan.mode,
+      is_reconciliation_ambiguous: reconciliationPlan.mode === 'AMBIGUOUS',
+      auto_matched_receipt_ids: reconciliationPlan.receiptIds,
+      existing_completed_receipts_total: reconciliationPlan.totalReceiptQuantity,
       max_direct_receipt_quantity: check.maxDirectQuantity,
       block_reasons: check.blockReasons,
       incomplete_steps: check.incompleteSteps,
@@ -1496,15 +1665,56 @@ export class ProductionService {
           ? String(dto.warehouse_code).trim()
           : 'KHO_TP';
 
-      let requestedReceiptId: number | null = null;
+      const requestedReceiptIds: number[] = [];
+      const seenReceiptIds = new Set<number>();
       if (dto?.receipt_id !== undefined && dto.receipt_id !== null && (dto.receipt_id as any) !== '') {
         const parsedReceipt = Number(dto.receipt_id);
         if (!Number.isSafeInteger(parsedReceipt) || parsedReceipt <= 0) {
           throw new BadRequestException('receipt_id không hợp lệ');
         }
-        requestedReceiptId = parsedReceipt;
-      } else if (dto?.reconcile_only && check.completedReceipts.length === 1) {
-        requestedReceiptId = check.completedReceipts[0].id;
+        if (!seenReceiptIds.has(parsedReceipt)) {
+          seenReceiptIds.add(parsedReceipt);
+          requestedReceiptIds.push(parsedReceipt);
+        }
+      }
+      if (dto?.receipt_ids !== undefined && dto.receipt_ids !== null) {
+        if (!Array.isArray(dto.receipt_ids)) {
+          throw new BadRequestException('receipt_ids không hợp lệ');
+        }
+        for (const rawReceiptId of dto.receipt_ids) {
+          const parsedReceipt = Number(rawReceiptId);
+          if (!Number.isSafeInteger(parsedReceipt) || parsedReceipt <= 0) {
+            throw new BadRequestException('receipt_ids không hợp lệ');
+          }
+          if (!seenReceiptIds.has(parsedReceipt)) {
+            seenReceiptIds.add(parsedReceipt);
+            requestedReceiptIds.push(parsedReceipt);
+          }
+        }
+      }
+
+      const hasUncompletedSameSkuSiblings = await this.hasUncompletedSameSkuSiblings(order, manager);
+      const reconciliationPlan = this.resolveReceiptReconciliationPlan({
+        completedReceipts: check.completedReceipts,
+        targetQuantity: parsedExplicitQty ?? check.plannedRemaining,
+        hasUncompletedSameSkuSiblings,
+      });
+
+      if (requestedReceiptIds.length === 0 && dto?.reconcile_only && check.completedReceipts.length > 0) {
+        if (reconciliationPlan.mode === 'AUTO_MATCH') {
+          requestedReceiptIds.push(...reconciliationPlan.receiptIds);
+        } else if (reconciliationPlan.mode === 'AMBIGUOUS') {
+          const receiptCodes = check.completedReceipts.map((r) => r.code).join(', ');
+          const targetQty = parsedExplicitQty ?? check.plannedRemaining;
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'RECONCILIATION_AMBIGUOUS',
+            message: `Có ${check.completedReceipts.length} phiếu nhập thành phẩm (${receiptCodes}, tổng ${reconciliationPlan.totalReceiptQuantity}) cần đối chiếu nhưng không khớp tự động với số lượng lệnh (${targetQty}). Vui lòng chọn cụ thể các phiếu nhập cần đối chiếu.`,
+            candidate_receipts: check.completedReceipts,
+            target_quantity: targetQty,
+            total_receipt_quantity: reconciliationPlan.totalReceiptQuantity,
+          });
+        }
       }
 
       let finalReceivedQty = 0;
@@ -1518,67 +1728,74 @@ export class ProductionService {
         }
       };
 
-      if (requestedReceiptId != null) {
+      if (requestedReceiptIds.length > 0) {
+        const sortedReceiptIds = [...requestedReceiptIds].sort((a, b) => a - b);
         if (typeof this.inventoryService?.claimReceiptForProductionOrder === 'function') {
-          let hasUncompletedSameSkuSiblings = false;
-          if (order.pfo_id != null) {
-            const pfoSiblings = await prodRepo.find({ where: { pfo_id: order.pfo_id } });
-            hasUncompletedSameSkuSiblings = (pfoSiblings || []).some(
-              (s) =>
-                Number(s.id) !== Number(order.id) &&
-                Number(s.product_id) === Number(order.product_id) &&
-                s.status !== 'COMPLETED' &&
-                s.status !== 'CANCELLED',
+          let totalAllocated = 0;
+          let remainingOrderBudget = parsedExplicitQty ?? check.plannedRemaining;
+          for (const recId of sortedReceiptIds) {
+            const claimed = await this.inventoryService.claimReceiptForProductionOrder(
+              {
+                receiptId: recId,
+                productionOrderId: order.id,
+                productionOrderCode: order.code,
+                productId: order.product_id,
+                pfoId: order.pfo_id ?? null,
+                orderQuantity: sortedReceiptIds.length === 1 ? check.plannedRemaining : remainingOrderBudget,
+                explicitQuantity: sortedReceiptIds.length === 1 ? parsedExplicitQty : null,
+                hasUncompletedSameSkuSiblings,
+              },
+              manager,
+            );
+            totalAllocated = round2(totalAllocated + Number(claimed.allocatedQuantity || 0));
+            remainingOrderBudget = round2(Math.max(0, remainingOrderBudget - Number(claimed.allocatedQuantity || 0)));
+            if (completionReceiptId === null) {
+              completionReceiptId = claimed.receiptId;
+            }
+          }
+          if (sortedReceiptIds.length > 1 && parsedExplicitQty !== null && round2(parsedExplicitQty) !== totalAllocated) {
+            throw new BadRequestException(
+              `Lượng thực nhận (${parsedExplicitQty}) không khớp tổng lượng đã nhập trên các phiếu đã chọn (${totalAllocated})`,
             );
           }
-
-          const claimed = await this.inventoryService.claimReceiptForProductionOrder(
-            {
-              receiptId: requestedReceiptId,
-              productionOrderId: order.id,
-              productionOrderCode: order.code,
-              productId: order.product_id,
-              pfoId: order.pfo_id ?? null,
-              orderQuantity: check.plannedRemaining,
-              explicitQuantity: parsedExplicitQty,
-              hasUncompletedSameSkuSiblings,
-            },
-            manager,
-          );
-          finalReceivedQty = claimed.allocatedQuantity;
-          completionReceiptId = claimed.receiptId;
+          finalReceivedQty = totalAllocated;
         } else {
-          const alreadyLinkedOrder = await prodRepo.findOne({
-            where: { completion_receipt_id: requestedReceiptId },
-          });
-          if (
-            alreadyLinkedOrder &&
-            Number(alreadyLinkedOrder.id) !== Number(order.id) &&
-            Number(alreadyLinkedOrder.product_id) === Number(order.product_id)
-          ) {
-            throw new ConflictException(
-              `Phiếu nhập #${requestedReceiptId} đã được đối chiếu cho lệnh sản xuất ${alreadyLinkedOrder.code}`,
-            );
-          }
+          let totalAllocated = 0;
+          for (const recId of sortedReceiptIds) {
+            const alreadyLinkedOrder = await prodRepo.findOne({
+              where: { completion_receipt_id: recId },
+            });
+            if (
+              alreadyLinkedOrder &&
+              Number(alreadyLinkedOrder.id) !== Number(order.id) &&
+              Number(alreadyLinkedOrder.product_id) === Number(order.product_id)
+            ) {
+              throw new ConflictException(
+                `Phiếu nhập #${recId} đã được đối chiếu cho lệnh sản xuất ${alreadyLinkedOrder.code}`,
+              );
+            }
 
-          const matchedReceipt = check.completedReceipts.find(
-            (r) => Number(r.id) === Number(requestedReceiptId),
-          );
-          if (!matchedReceipt) {
+            const matchedReceipt = check.completedReceipts.find(
+              (r) => Number(r.id) === Number(recId),
+            );
+            if (!matchedReceipt) {
+              throw new BadRequestException(
+                `Phiếu nhập thành phẩm #${recId} không hợp lệ, chưa hoàn tất, hoặc không thuộc sản phẩm/lệnh này`,
+              );
+            }
+
+            const receiptQty = round2(matchedReceipt.product_quantity);
+            totalAllocated = round2(totalAllocated + receiptQty);
+            if (completionReceiptId === null) {
+              completionReceiptId = matchedReceipt.id;
+            }
+          }
+          if (parsedExplicitQty !== null && round2(parsedExplicitQty) !== totalAllocated) {
             throw new BadRequestException(
-              `Phiếu nhập thành phẩm #${requestedReceiptId} không hợp lệ, chưa hoàn tất, hoặc không thuộc sản phẩm/lệnh này`,
+              `Lượng thực nhận (${parsedExplicitQty}) không khớp tổng lượng đã nhập trên các phiếu đã chọn (${totalAllocated})`,
             );
           }
-
-          const receiptQty = round2(matchedReceipt.product_quantity);
-          if (parsedExplicitQty !== null && parsedExplicitQty !== receiptQty) {
-            throw new BadRequestException(
-              `Lượng thực nhận (${parsedExplicitQty}) không khớp lượng đã nhập trên phiếu ${matchedReceipt.code} (${receiptQty})`,
-            );
-          }
-
-          finalReceivedQty = receiptQty;
-          completionReceiptId = matchedReceipt.id;
+          finalReceivedQty = totalAllocated;
         }
         assertQcQuantity(finalReceivedQty);
         if (check.alreadyReceived > 0 && finalReceivedQty > check.plannedRemaining) {
@@ -1590,9 +1807,13 @@ export class ProductionService {
           const receiptTotal = round2(
             check.completedReceipts.reduce((s, r) => s + Number(r.product_quantity || 0), 0),
           );
-          throw new ConflictException(
-            `Đã tồn tại phiếu nhập thành phẩm đã xác nhận (${receiptCodes}, tổng ${receiptTotal}) cho sản phẩm của lệnh này. Vui lòng chọn đối chiếu phiếu nhập đã có thay vì nhập tồn lần hai.`,
-          );
+          throw new ConflictException({
+            statusCode: 409,
+            code: 'RECONCILIATION_REQUIRED',
+            message: `Đã tồn tại phiếu nhập thành phẩm đã xác nhận (${receiptCodes}, tổng ${receiptTotal}) cho sản phẩm của lệnh này. Vui lòng chọn đối chiếu phiếu nhập đã có thay vì nhập tồn lần hai.`,
+            candidate_receipts: check.completedReceipts,
+            total_receipt_quantity: receiptTotal,
+          });
         }
 
         if (check.hasUntrackedStockImports) {
@@ -1716,8 +1937,9 @@ export class ProductionService {
 
       order.actual_received_quantity = round2(check.alreadyReceived + finalReceivedQty);
       order.completion_idempotency_key = idempotencyKey;
-      if (requestedReceiptId == null && finalReceivedQty < check.plannedRemaining) {
+      if (requestedReceiptIds.length === 0 && finalReceivedQty < check.plannedRemaining) {
         await prodRepo.save(order);
+        await recalculateProductionOrderStatus(order.id, manager);
         return (await prodRepo.findOne({
           where: { id: order.id },
           relations: ['product', 'pfo', 'work_orders', 'work_orders.steps'],
@@ -1733,6 +1955,7 @@ export class ProductionService {
       order.completion_receipt_id = completionReceiptId;
       order.completion_note = dto?.note ? String(dto.note).trim() : null;
       await prodRepo.save(order);
+      await recalculateProductionOrderStatus(order.id, manager);
 
       for (const wo of check.workOrders || []) {
         if (
@@ -1764,7 +1987,41 @@ export class ProductionService {
               typeof this.inventoryService?.hasOpenPurchaseOrdersForPfo === 'function'
                 ? await this.inventoryService.hasOpenPurchaseOrdersForPfo(pfo.id, manager)
                 : false;
-            targetPfoStatus = hasOpenPos ? PfoStatus.RECEIVING : PfoStatus.CLOSED;
+            if (hasOpenPos) {
+              targetPfoStatus = PfoStatus.RECEIVING;
+            } else {
+              const pfoWorkOrders = typeof woRepo?.find === 'function'
+                ? await woRepo.find({ where: { pfo_id: pfo.id } })
+                : [];
+              const siblingIds = (siblingOrders || []).map((o) => o.id).filter((oid) => oid != null);
+              const orderWorkOrders = typeof woRepo?.find === 'function' && siblingIds.length > 0
+                ? await woRepo.find({ where: { production_order_id: In(siblingIds) } })
+                : [];
+              const woById = new Map<number, WorkOrder>();
+              for (const w of [...(pfoWorkOrders || []), ...(orderWorkOrders || [])]) {
+                if (w?.id != null) woById.set(Number(w.id), w);
+              }
+              const hasOpenWo = Array.from(woById.values()).some(
+                (w) => w.status !== WorkOrderStatus.COMPLETED && w.status !== WorkOrderStatus.CANCELLED,
+              );
+              let hasOpenMilestones = false;
+              try {
+                const milestoneRepo = typeof manager.getRepository === 'function'
+                  ? manager.getRepository<any>('PfoMilestone')
+                  : null;
+                if (milestoneRepo && typeof milestoneRepo.find === 'function') {
+                  const milestones = await milestoneRepo.find({ where: { pfo_id: pfo.id } });
+                  hasOpenMilestones = (milestones || []).some(
+                    (m: any) => m.status !== 'COMPLETED' && m.status !== 'CANCELLED',
+                  );
+                }
+              } catch {
+                // Ignore in isolated tests without PfoMilestone metadata
+              }
+              targetPfoStatus = hasOpenWo || hasOpenMilestones
+                ? PfoStatus.RECONCILIATION
+                : PfoStatus.CLOSED;
+            }
           }
 
           const currentRank = PFO_STATUS_RANK[pfo.status] ?? 0;

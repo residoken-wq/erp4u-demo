@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Table, Tag, Button, Space, InputNumber, Input, Select, DatePicker, Divider, message, Popconfirm, Empty, Progress, Tooltip } from 'antd';
 import { CarOutlined, PlusOutlined, CheckCircleOutlined, DeleteOutlined, SendOutlined, SaveOutlined, RollbackOutlined, FilterOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
+import { createPaymentRequestId, resolveStableRequestId } from '../../utils/paymentRequestId';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import {
@@ -43,9 +44,11 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
     const [requestMaterial, setRequestMaterial] = useState<any>(null);
     const [requestQty, setRequestQty] = useState<number>(0);
     const [requestNote, setRequestNote] = useState<string>('');
+    const issueRequestIdRef = useRef<string | null>(null);
 
     useEffect(() => {
         if (open && currentPO?.id) {
+            issueRequestIdRef.current = null;
             // Restore delivery info if previously saved
             const savedDelivery = currentPO.outsourcing_delivery_info || currentPO.delivery_info;
             if (savedDelivery) {
@@ -170,11 +173,19 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                 api.put(`/purchasing/${currentPO.id}`, { outsourcing_delivery_info: deliveryInfo }).catch(() => {});
             }
 
+            const requestId = resolveStableRequestId(
+                issueRequestIdRef.current,
+                `pxk-${currentPO.id}`,
+            );
+            issueRequestIdRef.current = requestId;
+
             await api.post(`/inventory/goods-issue`, {
+                client_request_id: requestId,
                 type: 'OUTSOURCING',
                 delivery_mode: deliveryMode,
                 po_id: currentPO.id,
                 supplier_id: currentPO.supplier?.id,
+                pfo_id: currentPO.items?.[0]?.pfo_id || currentPO.pfo_id || currentPO.items?.[0]?.plan_id,
                 plan_id: currentPO.items?.[0]?.pfo_id || currentPO.pfo_id || currentPO.items?.[0]?.plan_id,
                 vehicle,
                 note: note || `Xuất NPL cho GC ${currentPO.po_code}`,
@@ -186,6 +197,7 @@ const OutsourcingMaterialIssueModal: React.FC<OutsourcingMaterialIssueModalProps
                     note: m.item_note
                 }))
             });
+            issueRequestIdRef.current = createPaymentRequestId(`pxk-${currentPO.id}`);
             message.success('Đã tạo phiếu xuất kho NPL thành công');
             // Reset inputs
             setMaterials(prev => prev.map(m => ({ ...m, issue_qty: 0, item_note: '' })));
