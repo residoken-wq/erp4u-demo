@@ -594,7 +594,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         packages: [PackageKey.CORE, PackageKey.SALES],
         permissions: [{"module":"SALES","action":"view"},{"module":"SALES","action":"create"}],
         audience: ["Nhân viên bán hàng"],
-        verifiedAt: {"sha":"730bc11","date":"2026-12-07"},
+        verifiedAt: {"sha":"e46b608","date":"2026-12-15"},
         evidence: [
             "frontend/src/pages/PosPage.tsx:89",
             "frontend/src/pages/PosPage.tsx:660",
@@ -640,7 +640,7 @@ export const HELP_TOPICS: HelpTopic[] = [
             },
             {
                 title: "3. Thanh toán",
-                description: "Kiểm tra tổng tiền và phương thức thanh toán rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
+                description: "Nếu có khuyến mãi, chọn trong ô “Khuyến mãi:”; hệ thống kiểm lại điều kiện khi thanh toán. Trong “Phương thức thanh toán”, có thể bấm “Thêm phương thức” để chia tiền mặt và chuyển khoản hoặc quẹt thẻ, chọn quỹ/tài khoản cho từng dòng. Với tiền mặt, nhập “Tiền khách đưa:” để xem “Tiền thừa trả khách:”. Kiểm tra tổng tiền rồi chọn “Thanh Toán”. Sau “Thanh toán POS thành công!”, kiểm tra đơn trong danh sách. Nếu thấy “Thanh toán thất bại”, đọc lý do hiển thị và kiểm tra đơn trước khi thử lại.",
                 warning: "Cần mở ca thu ngân trong ngày trước khi thanh toán. Nếu ca của hôm trước chưa đóng, đóng ca đó rồi mở ca mới. Quản trị có thể tắt yêu cầu này trong Cài đặt.",
             },
             {
