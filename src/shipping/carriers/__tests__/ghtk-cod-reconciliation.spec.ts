@@ -393,6 +393,17 @@ describe('GHTK COD Reconciliation Webhook (DEC-SALES1)', () => {
         ).rejects.toThrow('boom');
     });
 
+    it('does nothing when pick_money is 0 or missing on status_id=6', async () => {
+        const { ghtkService, transactions } = createHarness({
+            order: { total_amount: 500000, paid_amount: 0, payment_status: PaymentStatus.UNPAID },
+            delivery: { tracking_code: 'S-GHTK-ZERO', pick_money: 0 },
+        });
+
+        const res = await ghtkService.handleWebhook({ label_id: 'S-GHTK-ZERO', status_id: 6 });
+        expect(res).toEqual({ success: true });
+        expect(transactions).toHaveLength(0);
+    });
+
     it('does nothing for finance on status_id=11', async () => {
         const { ghtkService, transactions } = createHarness({
             order: { total_amount: 500000 },

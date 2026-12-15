@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Optional,
   Param,
   ParseIntPipe,
   Patch,
@@ -15,6 +16,7 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { Perm, RequirePermission } from '../auth/permissions.decorator';
+import { PermissionCacheService } from '../auth/permission-cache.service';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
 import { CostVisible, DEFAULT_COST_KEYS } from '../auth/cost-visibility';
@@ -34,7 +36,21 @@ import {
   keys: [...DEFAULT_COST_KEYS, 'unit_cost', 'total_value', 'line_value', 'variance_value'],
 })
 export class InventoryVouchersController {
-  constructor(private readonly vouchersService: InventoryVouchersService) {}
+  constructor(
+    private readonly vouchersService: InventoryVouchersService,
+    @Optional() private readonly permCacheService?: PermissionCacheService,
+  ) {}
+
+  private async buildActor(req: any) {
+    const canViewCost = this.permCacheService
+      ? await this.permCacheService.canViewCostPrice(req?.user, ['INVENTORY', 'FINANCE'])
+      : false;
+    return {
+      id: req?.user?.userId || req?.user?.id || null,
+      name: req?.user?.full_name || req?.user?.username || 'System',
+      can_view_cost: canViewCost,
+    };
+  }
 
   @Perm('INVENTORY', 'view')
   @Get()
@@ -78,10 +94,7 @@ export class InventoryVouchersController {
   @Post()
   @RequirePermission('INVENTORY', 'can_create')
   async create(@Body() dto: CreateInventoryVoucherDto, @Req() req: any) {
-    return this.vouchersService.create(dto, {
-      id: req.user?.userId || req.user?.id || null,
-      name: req.user?.full_name || req.user?.username || 'System',
-    });
+    return this.vouchersService.create(dto, await this.buildActor(req));
   }
 
   @Perm('INVENTORY', 'update')
@@ -92,10 +105,7 @@ export class InventoryVouchersController {
     @Body() dto: UpdateInventoryVoucherDto,
     @Req() req: any,
   ) {
-    return this.vouchersService.update(id, dto, {
-      id: req.user?.userId || req.user?.id || null,
-      name: req.user?.full_name || req.user?.username || 'System',
-    });
+    return this.vouchersService.update(id, dto, await this.buildActor(req));
   }
 
   @Perm('INVENTORY', 'update')
@@ -106,10 +116,7 @@ export class InventoryVouchersController {
     @Body() dto: UpdateInventoryVoucherDto,
     @Req() req: any,
   ) {
-    return this.vouchersService.update(id, dto, {
-      id: req.user?.userId || req.user?.id || null,
-      name: req.user?.full_name || req.user?.username || 'System',
-    });
+    return this.vouchersService.update(id, dto, await this.buildActor(req));
   }
 
   @Perm('INVENTORY', 'update')
@@ -120,10 +127,7 @@ export class InventoryVouchersController {
     @Body() dto: UpdateVoucherCountsDto,
     @Req() req: any,
   ) {
-    return this.vouchersService.updateCounts(id, dto, {
-      id: req.user?.userId || req.user?.id || null,
-      name: req.user?.full_name || req.user?.username || 'System',
-    });
+    return this.vouchersService.updateCounts(id, dto, await this.buildActor(req));
   }
 
   @Perm('INVENTORY', 'update')
@@ -137,10 +141,7 @@ export class InventoryVouchersController {
     return this.vouchersService.resnapshot(
       id,
       { only_changed: body?.only_changed },
-      {
-        id: req.user?.userId || req.user?.id || null,
-        name: req.user?.full_name || req.user?.username || 'System',
-      },
+      await this.buildActor(req),
     );
   }
 
@@ -148,10 +149,7 @@ export class InventoryVouchersController {
   @Post(':id/post')
   @RequirePermission('INVENTORY', 'can_update')
   async post(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.vouchersService.post(id, {
-      id: req.user?.userId || req.user?.id || null,
-      name: req.user?.full_name || req.user?.username || 'System',
-    });
+    return this.vouchersService.post(id, await this.buildActor(req));
   }
 
   @Perm('INVENTORY', 'delete')
