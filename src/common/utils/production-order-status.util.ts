@@ -1,7 +1,6 @@
-import { EntityManager, In } from 'typeorm';
+import { EntityManager } from 'typeorm';
 
 const TERMINAL_ORDER_STATUSES = new Set(['COMPLETED', 'CANCELLED']);
-const CONFIRMED_ISSUE_STATUSES = ['CONFIRMED', 'DELIVERED'];
 
 function round2(value: number): number {
   return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
@@ -15,41 +14,6 @@ function getSafeRepo(manager: EntityManager | undefined, entityName: string): an
   } catch {
     return null;
   }
-}
-
-async function hasIssuedMaterials(order: any, manager: EntityManager): Promise<boolean> {
-  const giRepo = getSafeRepo(manager, 'GoodsIssue');
-  if (giRepo) {
-    const issues = await giRepo.find({
-      where: { production_order_id: order.id, status: In(CONFIRMED_ISSUE_STATUSES) },
-      relations: ['items'],
-    });
-    for (const gi of issues || []) {
-      if ((gi.items || []).some((it: any) => Number(it?.quantity || 0) > 0)) {
-        return true;
-      }
-    }
-  }
-
-  const allocRepo = getSafeRepo(manager, 'ProductionOrderIssueAllocation');
-  if (allocRepo) {
-    const allocs = await allocRepo.find({ where: { production_order_id: order.id } });
-    if ((allocs || []).some((a: any) => Number(a?.allocated_quantity || 0) > 0)) {
-      return true;
-    }
-  }
-
-  const historyRepo = getSafeRepo(manager, 'StockHistory');
-  if (historyRepo && order.code) {
-    const exports = await historyRepo.find({
-      where: { type: 'EXPORT', item_type: 'MATERIAL', reference_code: order.code },
-    });
-    if ((exports || []).some((h: any) => Number(h?.quantity || 0) > 0)) {
-      return true;
-    }
-  }
-
-  return false;
 }
 
 async function hasRecordedConsumption(order: any, manager: EntityManager): Promise<boolean> {
@@ -138,44 +102,6 @@ async function getReceivedQuantity(order: any, manager: EntityManager): Promise<
   return Math.max(round2(receiptTotal + stockImportTotal), round2(actualField));
 }
 
-async function canAutoCompleteOrder(order: any, manager: EntityManager): Promise<boolean> {
-  const woRepo = getSafeRepo(manager, 'WorkOrder');
-  if (woRepo) {
-    const workOrders = await woRepo.find({
-      where: { production_order_id: order.id },
-      relations: ['steps'],
-    });
-    for (const wo of workOrders || []) {
-      if (wo.status === 'CANCELLED') continue;
-      const steps = wo.steps || [];
-      if (steps.length > 0) {
-        if (steps.some((s: any) => s.status !== 'COMPLETED')) return false;
-      } else if (wo.status !== 'COMPLETED') {
-        return false;
-      }
-    }
-  }
-
-  const giRepo = getSafeRepo(manager, 'GoodsIssue');
-  if (giRepo) {
-    const drafts = await giRepo.find({
-      where: { production_order_id: order.id, status: 'DRAFT' },
-    });
-    if ((drafts || []).length > 0) return false;
-  }
-
-  const qcRepo = getSafeRepo(manager, 'PfoQcRecord');
-  if (qcRepo && order.pfo_id != null) {
-    const latestQc = await qcRepo.findOne({
-      where: { pfo_id: order.pfo_id, qc_stage: 'FINAL_INCOMING' },
-      order: { id: 'DESC' },
-    });
-    if (latestQc?.result === 'REJECT') return false;
-  }
-
-  return true;
-}
-
 /**
  * Tính lại trạng thái lệnh sản xuất từ dữ liệu thật (đã xuất NPL, đã nhập TP, tiêu hao)
  * trong cùng transaction. Không bao giờ hạ trạng thái COMPLETED hoặc CANCELLED.
@@ -201,30 +127,19 @@ export async function recalculateProductionOrderStatus(
     return order;
   }
 
-  const [issued, consumed, receivedQty] = await Promise.all([
-    hasIssuedMaterials(order, manager),
+  const [consumed, receivedQty] = await Promise.all([
     hasRecordedConsumption(order, manager),
     getReceivedQuantity(order, manager),
   ]);
 
-  const plannedQty = round2(Number(order.quantity || 0));
   let targetStatus = order.status || 'PLANNED';
   let changed = false;
 
-  if (plannedQty > 0 && receivedQty >= plannedQty && (await canAutoCompleteOrder(order, manager))) {
-    targetStatus = 'COMPLETED';
-    if (Number(order.actual_received_quantity || 0) < receivedQty) {
-      order.actual_received_quantity = receivedQty;
-      changed = true;
-    }
-    if (order.completed_at == null) {
-      order.completed_at = new Date();
-      changed = true;
-    }
-  } else if (receivedQty > 0 || issued || consumed) {
+  // Chỉ phản ánh đã sản xuất: tiêu hao hoặc đã nhập TP → IN_PROGRESS.
+  // Xuất NPL chưa đổi trạng thái (người dùng bấm "Bắt đầu"); hoàn tất vẫn qua finishProduction.
+  if (order.status === 'PLANNED' && (receivedQty > 0 || consumed)) {
     targetStatus = 'IN_PROGRESS';
   }
-
   if (targetStatus !== order.status) {
     order.status = targetStatus;
     changed = true;

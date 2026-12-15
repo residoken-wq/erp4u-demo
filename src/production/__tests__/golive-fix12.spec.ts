@@ -461,10 +461,10 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
   });
 
   describe('33-09: Shared recalculateProductionOrderStatus across warehouse and production operations', () => {
-    it('transitions PLANNED -> IN_PROGRESS on GoodsIssue confirm, partial adjustStock, and consumption, and -> COMPLETED on full TP import', async () => {
+    it('keeps PLANNED after GoodsIssue confirm (start is explicit), stays IN_PROGRESS through consumption/TP import, and never auto-completes', async () => {
       const h = buildFix12Harness();
 
-      // 1. Confirm PXK -> PLANNED transitions to IN_PROGRESS
+      // 1. Confirm PXK -> giữ PLANNED, người dùng bấm Bắt đầu
       const gi = await h.invService.createGoodsIssue({
         type: GoodsIssueType.PRODUCTION,
         pfo_id: 10,
@@ -473,9 +473,10 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         items: [{ material_id: 50, quantity: 10 }],
       });
       await h.invService.confirmGoodsIssue(gi.id, 'Kho Demo');
-      expect(h.state.orders[0].status).toBe('IN_PROGRESS');
+      expect(h.state.orders[0].status).toBe('PLANNED');
 
-      // 2. Record consumption -> stays IN_PROGRESS
+      // 2. Người dùng bấm Bắt đầu (giả lập), ghi tiêu hao -> giữ IN_PROGRESS
+      h.state.orders[0].status = 'IN_PROGRESS';
       const issueItem = h.state.issueItems.find((it) => it.issue_id === gi.id);
       await h.prodService.recordConsumption(
         1,
@@ -497,7 +498,7 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
       );
       expect(h.state.orders[0].status).toBe('IN_PROGRESS');
 
-      // 4. Remaining TP import via adjustStock (total 10/10) -> transitions to COMPLETED
+      // 4. Remaining TP import (10/10) -> vẫn IN_PROGRESS; hoàn tất qua finishProduction
       await h.invService.adjustStock(
         'IMPORT',
         'PRODUCT',
@@ -508,7 +509,7 @@ describe('GOLIVE-FIX12: Production PXK idempotency, order status sync, and step/
         'KHO_TP',
         'Kho Demo',
       );
-      expect(h.state.orders[0].status).toBe('COMPLETED');
+      expect(h.state.orders[0].status).toBe('IN_PROGRESS');
     });
 
     it('transitions PLANNED -> IN_PROGRESS when confirming a partial GoodsReceipt linked to the order', async () => {

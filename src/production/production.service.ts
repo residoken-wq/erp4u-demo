@@ -555,25 +555,7 @@ export class ProductionService {
         }
       }
       if (order.status !== 'PLANNED') {
-        let canResumeDirectIssuedOrder = false;
-        if (
-          order.status === 'IN_PROGRESS' &&
-          order.bom_snapshot == null &&
-          typeof this.inventoryService?.getProductionOrderConfirmedIssues === 'function'
-        ) {
-          const directIssues = await this.inventoryService.getProductionOrderConfirmedIssues(
-            { productionOrderId: order.id, pfoId: order.pfo_id ?? null },
-            manager,
-          );
-          canResumeDirectIssuedOrder = (directIssues || []).some(
-            (gi: any) =>
-              gi?.production_order_id != null &&
-              Number(gi.production_order_id) === Number(order.id),
-          );
-        }
-        if (!canResumeDirectIssuedOrder) {
-          throw new BadRequestException('Chỉ có thể bắt đầu lệnh sản xuất ở trạng thái PLANNED');
-        }
+        throw new BadRequestException('Chỉ có thể bắt đầu lệnh sản xuất ở trạng thái PLANNED');
       }
 
       const product = await productRepo.findOne({ where: { id: order.product_id } });
