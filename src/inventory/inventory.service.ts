@@ -1,3 +1,4 @@
+import { randomCodeSuffix } from '../common/utils/document-code.util';
 import { randomUUID } from 'node:crypto';
 import { lockFinanceRow } from '../finance/finance-locks';
 import {
@@ -2510,7 +2511,7 @@ export class InventoryService {
     }
 
     const gi = giRepo.create({
-      code: data.code || `PXK-${dayjs().format('YYMMDD')}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`,
+      code: data.code || `PXK-${dayjs().format('YYMMDD')}-${randomCodeSuffix()}`,
       type: data.type || 'OUTSOURCING',
       delivery_mode: data.delivery_mode || 'PER_ORDER',
       po_id: poId,
