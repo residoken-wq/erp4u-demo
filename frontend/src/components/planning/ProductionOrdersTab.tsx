@@ -340,7 +340,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     completeForm.setFieldsValue({
       received_quantity: Number(order.quantity || 1),
       warehouse_code: 'KHO_TP',
-      receipt_id: undefined,
+      receipt_ids: [],
       note: '',
     });
 
@@ -363,13 +363,27 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
           : [{ code: 'KHO_TP', name: 'Kho Thành Phẩm' }],
       );
 
-      const firstReceipt = preview?.existing_completed_receipts?.[0];
+      const receipts = Array.isArray(preview?.existing_completed_receipts)
+        ? preview.existing_completed_receipts
+        : [];
+      const autoMatchedIds: number[] = Array.isArray(preview?.auto_matched_receipt_ids)
+        ? preview.auto_matched_receipt_ids.map(Number)
+        : receipts.length === 1
+          ? [Number(receipts[0].id)]
+          : [];
+      const autoMatchedSet = new Set(autoMatchedIds);
+      const autoMatchedQty = receipts
+        .filter((r: any) => autoMatchedSet.has(Number(r.id)))
+        .reduce((sum: number, r: any) => sum + Number(r.product_quantity || 0), 0);
       completeForm.setFieldsValue({
-        received_quantity: firstReceipt
-          ? Number(firstReceipt.product_quantity)
-          : Number(preview?.max_direct_receipt_quantity ?? order.quantity),
+        received_quantity:
+          autoMatchedIds.length > 0
+            ? Math.round((autoMatchedQty + Number.EPSILON) * 100) / 100
+            : receipts.length > 0
+              ? 0
+              : Number(preview?.max_direct_receipt_quantity ?? order.quantity),
         warehouse_code: preview?.default_warehouse || 'KHO_TP',
-        receipt_id: firstReceipt ? firstReceipt.id : undefined,
+        receipt_ids: autoMatchedIds,
       });
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Không tải được điều kiện hoàn tất lệnh');
@@ -381,11 +395,15 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   const handleConfirmComplete = async (values: any) => {
     if (!completeTargetOrder?.id) return;
     const requiresReconcile = Boolean(completionPreview?.requires_reconciliation);
+    const selectedReceiptIds = Array.isArray(values.receipt_ids)
+      ? values.receipt_ids.map(Number).filter((id: number) => Number.isSafeInteger(id) && id > 0)
+      : [];
     const errMsg = getCompletionValidationError({
       received_quantity: values.received_quantity,
       warehouse_code: values.warehouse_code,
       requires_reconciliation: requiresReconcile,
-      receipt_id: values.receipt_id,
+      receipt_id: selectedReceiptIds.length === 1 ? selectedReceiptIds[0] : values.receipt_id,
+      receipt_ids: selectedReceiptIds,
       block_reasons: completionPreview?.block_reasons || [],
     });
     if (errMsg) {
@@ -400,7 +418,8 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       const res = await api.post(`/production/orders/${completeTargetOrder.id}/complete`, {
         received_quantity: Number(values.received_quantity),
         warehouse_code: values.warehouse_code || 'KHO_TP',
-        receipt_id: values.receipt_id ? Number(values.receipt_id) : undefined,
+        receipt_id: selectedReceiptIds.length === 1 ? selectedReceiptIds[0] : undefined,
+        receipt_ids: selectedReceiptIds.length > 0 ? selectedReceiptIds : undefined,
         reconcile_only: requiresReconcile,
         idempotency_key: idemKey,
         note: values.note ? String(values.note).trim() : undefined,
@@ -1343,10 +1362,18 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
 
               {completionPreview?.existing_completed_receipts?.length > 0 && (
                 <Alert
-                  type="warning"
+                  type={completionPreview?.is_reconciliation_ambiguous ? 'info' : 'warning'}
                   showIcon
-                  message="Đã có phiếu nhập thành phẩm đã xác nhận (Q8)"
-                  description="Để tránh nhập tồn kho thành phẩm hai lần, vui lòng chọn phiếu nhập đã có để đối chiếu thay vì nhập kho mới."
+                  message={
+                    completionPreview?.is_reconciliation_ambiguous
+                      ? 'Có nhiều phiếu nhập thành phẩm — vui lòng chọn phiếu đối chiếu'
+                      : 'Đã có phiếu nhập thành phẩm đã xác nhận (Q8)'
+                  }
+                  description={
+                    completionPreview?.is_reconciliation_ambiguous
+                      ? `Tổng các phiếu khả dụng (${Number(completionPreview?.existing_completed_receipts_total || 0).toLocaleString()}) chưa khớp tự động với số lượng còn lại của lệnh. Vui lòng chọn một hoặc nhiều phiếu nhập để đối chiếu.`
+                      : 'Để tránh nhập tồn kho thành phẩm hai lần, vui lòng chọn một hoặc nhiều phiếu nhập đã có để đối chiếu thay vì nhập kho mới.'
+                  }
                 />
               )}
 
@@ -1363,22 +1390,22 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
               <Form form={completeForm} layout="vertical" onFinish={handleConfirmComplete}>
                 {completionPreview?.existing_completed_receipts?.length > 0 && (
                   <Form.Item
-                    name="receipt_id"
+                    name="receipt_ids"
                     label="Phiếu nhập thành phẩm đối chiếu"
-                    rules={[{ required: true, message: 'Vui lòng chọn phiếu nhập để đối chiếu' }]}
+                    rules={[{ required: true, message: 'Vui lòng chọn ít nhất một phiếu nhập để đối chiếu' }]}
                   >
                     <Select
-                      placeholder="Chọn phiếu nhập thành phẩm..."
-                      onChange={(rId) => {
-                        const found = (completionPreview?.existing_completed_receipts || []).find(
-                          (r: any) => Number(r.id) === Number(rId),
+                      mode="multiple"
+                      placeholder="Chọn một hoặc nhiều phiếu nhập thành phẩm..."
+                      onChange={(rIds: number[]) => {
+                        const selectedSet = new Set((rIds || []).map(Number));
+                        const totalQty = (completionPreview?.existing_completed_receipts || [])
+                          .filter((r: any) => selectedSet.has(Number(r.id)))
+                          .reduce((sum: number, r: any) => sum + Number(r.product_quantity || 0), 0);
+                        completeForm.setFieldValue(
+                          'received_quantity',
+                          Math.round((totalQty + Number.EPSILON) * 100) / 100,
                         );
-                        if (found) {
-                          completeForm.setFieldValue(
-                            'received_quantity',
-                            Number(found.product_quantity),
-                          );
-                        }
                       }}
                       options={(completionPreview?.existing_completed_receipts || []).map((r: any) => ({
                         value: r.id,

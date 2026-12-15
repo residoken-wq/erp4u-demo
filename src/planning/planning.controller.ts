@@ -77,8 +77,18 @@ export class PlanningController {
   // --- PFO EXECUTION APIs (Gate 6) - static path ---
   @Perm('PRODUCTION', 'create')
   @Post('pfo/material-issue/:reqId')
-  updateMaterialIssue(@Param('reqId') reqId: number, @Body('issue_qty') issueQty: number) {
-    return this.execSvc.updateMaterialIssue(reqId, issueQty);
+  updateMaterialIssue(
+    @Param('reqId') reqId: number,
+    @Body('issue_qty') issueQty: number,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
+    return this.execSvc.updateMaterialIssue(Number(reqId), Number(issueQty), {
+      client_request_id: body?.client_request_id ?? body?.clientRequestId ?? req?.headers?.['x-client-request-id'],
+      updated_by: req?.user?.full_name || req?.user?.username || 'System',
+      supplier_id: body?.supplier_id ?? null,
+      note: body?.note ?? null,
+    });
   }
 
   // ============================================================

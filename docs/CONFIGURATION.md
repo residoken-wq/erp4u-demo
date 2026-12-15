@@ -31,6 +31,8 @@ Tài liệu này phân loại toàn bộ biến cấu hình trong `src/` theo ki
 | `PORT` | `src/main.ts` | Hạ tầng | Cổng HTTP server |
 | `CORS_ORIGINS` | `src/main.ts` | Hạ tầng | Danh sách origin cho phép CORS |
 | `JWT_SECRET` | `src/auth/jwt.strategy.ts` | Hạ tầng | Khoá ký/xác thực JWT |
+| `AUTH_SESSION_TTL` | `src/auth/auth.module.ts`, `src/common/security/session-ttl.util.ts` | Hạ tầng | Thời hạn token phiên ERP (vd `1d`, `12h`; mặc định `1d`) |
+| `PORTAL_SESSION_TTL` | `src/public/portal.controller.ts`, `src/common/security/session-ttl.util.ts` | Hạ tầng | Thời hạn phiên B2B Portal (vd `1d`, `12h`; mặc định `1d`) |
 | `ENCRYPTION_KEY` | `src/common/encryption/encryption.service.ts`, `src/common/encryption/encryption.transformer.ts` | Hạ tầng | Khoá chủ AES-256-GCM mã hoá PII và cấu hình bí mật |
 | `DEMO_MODE` | `src/common/services/demo-mode.service.ts` | Hạ tầng | Chặn gọi API/email/ZNS ra ngoài ở bản demo |
 | `ENTITLEMENTS_MODE` | `src/common/packages/entitlements.module.ts`, `src/common/packages/me-entitlements.controller.ts` | Hạ tầng | Chế độ kiểm gói tính năng (`all` / `db`) |

@@ -160,6 +160,7 @@ async function runManufacturing(ctx: SupplyScenarioContext, code: 'S03' | 'S04')
     const issue = await manager.getRepository(GoodsIssue).findOneBy({ code: issueCode })
       ?? await inventory.createGoodsIssue({
         code: issueCode, note: marker, pfo_id: pfo.id, po_id: po.id, supplier_id: supplier!.id,
+        client_request_id: `seed-${issueCode}`,
         type: GoodsIssueType.OUTSOURCING, issue_date: date,
         items: [{ material_id: material.id, quantity: quantity * 2 }],
       });
