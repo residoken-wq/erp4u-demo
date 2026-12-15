@@ -2,55 +2,165 @@ import { Repository } from 'typeorm';
 import { findOrderPayments, getOrderAllocatedAmount, receiptCodes, summarizeOrderPayments } from './order-payment';
 import { Transaction } from './transaction.entity';
 
-interface ReceivableOrder {
+export interface ReceivableOrder {
     id: number;
     order_code: string;
     total_amount: number;
     paid_amount?: number;
 }
 
-interface ReturnAmounts {
+export interface ReturnAmounts {
     returned_amount: number;
     refunded_amount: number;
     credited_amount: number;
     refund_transaction_ids?: number[];
 }
 
-type LoadReturns = (ids: number[]) => Promise<ReadonlyMap<number, ReturnAmounts>>;
+export interface OrderReceivableResult {
+    netAmount: number;
+    paidAmount: number;
+    remaining: number;
+}
+
+export interface OrderReceivableDetails extends OrderReceivableResult {
+    basePaidAmount: number;
+    grossPaidAmount: number;
+    returnedAmount: number;
+    refundedAmount: number;
+    creditedAmount: number;
+    depositDate: string | null;
+}
+
+export interface LoadOrderReceivablesOptions {
+    fallbackToRecordedPaid?: boolean;
+    dateRange?: { start: string; end: string };
+}
+
+export type LoadReturns = (ids: number[]) => Promise<ReadonlyMap<number, ReturnAmounts>>;
+
+export interface OrderReturnSummaryServiceLike {
+    getOrderReturnFinancialSummaryWithLinksMap?: (orderIds: number[]) => Promise<ReadonlyMap<number, ReturnAmounts>>;
+    getOrderReturnFinancialSummaryMap?: (orderIds: number[]) => Promise<ReadonlyMap<number, ReturnAmounts>>;
+}
+
+export function resolveOrderReturnSummaryLoader(
+    salesReturnService?: OrderReturnSummaryServiceLike | null,
+): LoadReturns | undefined {
+    if (!salesReturnService) return undefined;
+    if (typeof salesReturnService.getOrderReturnFinancialSummaryWithLinksMap === 'function') {
+        return salesReturnService.getOrderReturnFinancialSummaryWithLinksMap.bind(salesReturnService);
+    }
+    if (typeof salesReturnService.getOrderReturnFinancialSummaryMap === 'function') {
+        return salesReturnService.getOrderReturnFinancialSummaryMap.bind(salesReturnService);
+    }
+    return undefined;
+}
 
 export function orderReceivable(
     totalAmount: number,
     paidAmount: number,
     returnedAmount = 0,
-) {
+): OrderReceivableResult {
     const netAmount = Math.max(0, Number(totalAmount || 0) - Number(returnedAmount || 0));
     const remaining = Math.max(0, Math.round((netAmount - paidAmount) * 100) / 100);
     return { netAmount, paidAmount, remaining };
 }
 
-export function netPaidAfterReturns(basePaid: number, directRefund: number, summary?: Partial<ReturnAmounts>) {
+export function resolveReturnRefundAmount(directRefund: number, summary?: Partial<ReturnAmounts>): number {
     const refunded = Array.isArray(summary?.refund_transaction_ids)
         ? directRefund + Number(summary?.refunded_amount || 0)
         : Math.max(directRefund, Number(summary?.refunded_amount || 0));
+    return Math.round(refunded * 100) / 100;
+}
+
+export function netPaidAfterReturns(basePaid: number, directRefund: number, summary?: Partial<ReturnAmounts>) {
+    const refunded = resolveReturnRefundAmount(directRefund, summary);
     const deducted = refunded + Number(summary?.credited_amount || 0);
     return Math.max(0, Math.round((basePaid - deducted) * 100) / 100);
 }
 
-export async function loadOrderReceivables<T extends ReceivableOrder>(
+export function computeOrderReceivableFromPayments(
+    order: ReceivableOrder,
+    paymentRows?: Partial<Transaction>[],
+    summary?: Partial<ReturnAmounts>,
+    options?: Pick<LoadOrderReceivablesOptions, 'fallbackToRecordedPaid'>,
+): OrderReceivableDetails {
+    const fallbackToRecordedPaid = options?.fallbackToRecordedPaid ?? true;
+    const returnedAmount = Number(summary?.returned_amount || 0);
+    const creditedAmount = Number(summary?.credited_amount || 0);
+
+    // Imported orders without transaction rows can carry a recorded paid_amount when fallback is enabled.
+    if (paymentRows === undefined && fallbackToRecordedPaid) {
+        const paidAmount = Number(order.paid_amount || 0);
+        const base = orderReceivable(order.total_amount, paidAmount, returnedAmount);
+        return {
+            ...base,
+            basePaidAmount: paidAmount,
+            grossPaidAmount: paidAmount,
+            returnedAmount,
+            refundedAmount: Number(summary?.refunded_amount || 0),
+            creditedAmount,
+            depositDate: null,
+        };
+    }
+
+    const validRows = (paymentRows ?? []).filter(row => row.reference_type !== 'SALES_RETURN_COGS_REVERSAL');
+    const receiptRows = validRows.filter(
+        row => String(row.reference_type || '').trim().toUpperCase() !== 'SALES_RETURN_REFUND',
+    );
+    const baseSummary = summarizeOrderPayments(receiptRows, order.order_code);
+    const grossSummary = summarizeOrderPayments(
+        receiptRows.filter(row => row.type !== 'EXPENSE'),
+        order.order_code,
+    );
+    const linkedIds = Array.isArray(summary?.refund_transaction_ids)
+        ? new Set(summary.refund_transaction_ids.map(id => Number(id)).filter(Number.isFinite))
+        : null;
+    const directRefund = Math.round(
+        validRows.reduce((sum, row) => {
+            if (
+                row.type === 'EXPENSE' &&
+                String(row.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND' &&
+                (!row.status || row.status === 'COMPLETED') &&
+                !(linkedIds && row.id != null && linkedIds.has(Number(row.id)))
+            ) {
+                return sum + getOrderAllocatedAmount(row, order.order_code);
+            }
+            return sum;
+        }, 0) * 100,
+    ) / 100;
+
+    const refundedAmount = resolveReturnRefundAmount(directRefund, summary);
+    const paidAmount = netPaidAfterReturns(baseSummary.paid_amount, directRefund, summary);
+    const base = orderReceivable(order.total_amount, paidAmount, returnedAmount);
+    return {
+        ...base,
+        basePaidAmount: baseSummary.paid_amount,
+        grossPaidAmount: grossSummary.paid_amount,
+        returnedAmount,
+        refundedAmount,
+        creditedAmount,
+        depositDate: baseSummary.deposit_date,
+    };
+}
+
+export async function loadOrderReceivableDetails<T extends ReceivableOrder>(
     orders: T[],
     transactions: Repository<Transaction>,
     loadReturns?: LoadReturns,
+    options?: LoadOrderReceivablesOptions,
 ) {
-    const balances = new Map<T, ReturnType<typeof orderReceivable>>();
+    const balances = new Map<T, OrderReceivableDetails>();
     if (orders.length === 0) return balances;
-    const returns = await loadReturns?.(orders.map(order => order.id));
+    const orderIds = orders.map(order => order.id).filter(id => Number.isFinite(id));
+    const returns = orderIds.length > 0 ? await loadReturns?.(orderIds) : undefined;
     const codes = [...new Set(orders.map(order => order.order_code).filter(Boolean))];
     const payments = new Map<string, Transaction[]>();
 
     for (let offset = 0; offset < codes.length && transactions?.find; offset += 1000) {
         const batch = codes.slice(offset, offset + 1000);
         const batchCodes = new Set(batch);
-        for (const row of await findOrderPayments(transactions, batch, true)) {
+        for (const row of await findOrderPayments(transactions, batch, true, options?.dateRange)) {
             if (row.reference_type === 'SALES_RETURN_COGS_REVERSAL') continue;
             for (const code of receiptCodes(row)) {
                 if (!batchCodes.has(code)) continue;
@@ -64,29 +174,25 @@ export async function loadOrderReceivables<T extends ReceivableOrder>(
     for (const order of orders) {
         const summary = returns?.get(order.id);
         const rows = payments.get(order.order_code);
-        // Imported orders can carry a recorded payment without a corresponding receipt.
-        let paid = Number(order.paid_amount || 0);
-        if (rows) {
-            const basePaid = summarizeOrderPayments(rows, order.order_code).paid_amount;
-            const linkedIds = Array.isArray(summary?.refund_transaction_ids)
-                ? new Set(summary.refund_transaction_ids.map(id => Number(id)).filter(Number.isFinite))
-                : null;
-            const directRefund = Math.round(
-                rows.reduce((sum, row) => {
-                    if (
-                        row.type === 'EXPENSE' &&
-                        String(row.reference_type || '').trim().toUpperCase() === 'SALES_RETURN_REFUND' &&
-                        (!row.status || row.status === 'COMPLETED') &&
-                        !(linkedIds && row.id != null && linkedIds.has(Number(row.id)))
-                    ) {
-                        return sum + getOrderAllocatedAmount(row, order.order_code);
-                    }
-                    return sum;
-                }, 0) * 100,
-            ) / 100;
-            paid = netPaidAfterReturns(basePaid, directRefund, summary);
-        }
-        balances.set(order, orderReceivable(order.total_amount, paid, summary?.returned_amount));
+        balances.set(order, computeOrderReceivableFromPayments(order, rows, summary, options));
+    }
+    return balances;
+}
+
+export async function loadOrderReceivables<T extends ReceivableOrder>(
+    orders: T[],
+    transactions: Repository<Transaction>,
+    loadReturns?: LoadReturns,
+    options?: LoadOrderReceivablesOptions,
+) {
+    const details = await loadOrderReceivableDetails(orders, transactions, loadReturns, options);
+    const balances = new Map<T, OrderReceivableResult>();
+    for (const [order, detail] of details.entries()) {
+        balances.set(order, {
+            netAmount: detail.netAmount,
+            paidAmount: detail.paidAmount,
+            remaining: detail.remaining,
+        });
     }
     return balances;
 }

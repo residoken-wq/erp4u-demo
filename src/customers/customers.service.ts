@@ -15,8 +15,7 @@ import { ProductionFulfillmentOrder } from '../planning/pfo.entity';
 import { PortalSession } from '../public/entities/portal-session.entity';
 import { sanitizeHtmlContent } from '../common/security/html-sanitizer';
 import { SystemService } from '../system/system.service';
-import { loadOrderPaymentSummaryMap } from '../finance/order-payment';
-import { loadOrderReceivables } from '../finance/order-receivable';
+import { loadOrderReceivables, resolveOrderReturnSummaryLoader } from '../finance/order-receivable';
 // Chỉ import kiểu: sales-return.service import ngược customers.service; import giá trị ở đây
 // tạo vòng nạp file làm SalesReturnService nhận CustomersService = undefined.
 import type { SalesReturnService } from '../sales/sales-return.service';
@@ -265,8 +264,11 @@ export class CustomersService {
     }
 
     private loadReceivables(orders: SalesOrder[]) {
-        return loadOrderReceivables(orders, this.transRepo,
-            this.salesReturns?.getOrderReturnFinancialSummaryMap?.bind(this.salesReturns));
+        return loadOrderReceivables(
+            orders,
+            this.transRepo,
+            resolveOrderReturnSummaryLoader(this.salesReturns),
+        );
     }
 
     // --- ADVANCED SEARCH FOR AI (VỚI THUẬT TOÁN TÍNH ĐIỂM RELEVANCE SCORE) ---
@@ -356,18 +358,17 @@ export class CustomersService {
         const scope = await this.customerScope(actor);
         if (!matchesOwner(scope, customer)) throw new NotFoundException();
         const orderList = (customer.orders || []).filter(order => matchesOwner(scope, order));
-        const orderCodes = orderList.map((o: any) => o.order_code).filter(Boolean);
-        let paymentMap = new Map<string, { paid_amount: number; deposit_date: string | null }>();
+        let balances = new Map();
         try {
-            paymentMap = await loadOrderPaymentSummaryMap(this.transRepo, orderCodes);
+            balances = await this.loadReceivables(orderList);
         } catch (e) {
-            paymentMap = new Map();
+            balances = new Map();
         }
 
         const ordersWithPayment = orderList.map((order: any) => ({
             ...order,
             total_amount: Number(order.total_amount || 0),
-            paid_amount: paymentMap.get(order.order_code)?.paid_amount || 0,
+            paid_amount: balances.get(order)?.paidAmount ?? 0,
         }));
 
         // Sắp xếp đơn mới nhất lên đầu

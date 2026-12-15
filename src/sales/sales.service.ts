@@ -1,8 +1,14 @@
 import { matchesOwner, OwnerPredicate, SalesOwnerScopeService, ScopeActor } from '../system/sales-owner-scope.service';
 import { ORDER_CODE_LOCK_NAMESPACE, POS_CHECKOUT_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
 import { dayBoundsVN, monthBoundsVN, toBusinessDate, todayVN } from '../common/business-date';
-import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, matchOrderAllocation, summarizeOrderPayments, receiptCodes, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
-import { loadOrderReceivables, netPaidAfterReturns } from '../finance/order-receivable';
+import { findOrderPayments, findPortalOrderPayments, getOrderAllocatedAmount, matchOrderAllocation, summarizeOrderPayments, paymentStatus, toSafePortalPaymentDto } from '../finance/order-payment';
+import {
+    computeOrderReceivableFromPayments,
+    loadOrderReceivableDetails,
+    loadOrderReceivables,
+    OrderReceivableDetails,
+    resolveOrderReturnSummaryLoader,
+} from '../finance/order-receivable';
 import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-balance.util';
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
@@ -926,7 +932,12 @@ export class SalesService {
                 await manager.getRepository(Transaction).save(cogsTx);
             }
 
-            const { paid_amount } = summarizeOrderPayments(receipts, savedOrder.order_code);
+            const { paidAmount: paid_amount } = computeOrderReceivableFromPayments(
+                savedOrder,
+                receipts,
+                undefined,
+                { fallbackToRecordedPaid: false },
+            );
             const status = paymentStatus(paid_amount, Number(savedOrder.total_amount));
             if (Number(savedOrder.paid_amount) !== paid_amount || savedOrder.payment_status !== status) {
                 savedOrder.paid_amount = paid_amount;
@@ -1220,56 +1231,63 @@ export class SalesService {
         return this.dataSource ? this.dataSource.transaction(cancel) : cancel();
     }
 
-    // --- LOGIC TÍNH TOÁN THANH TOÁN (Helper) ---
-    private async calculatePaymentInfo(orderCode: string, orderId?: number) {
-        const payments = await findOrderPayments(this.transRepo, [orderCode]);
-        const returns = await this.salesReturnService?.getOrderReturnFinancialSummary?.(orderId ?? orderCode);
-        return this.summarizePaymentsWithReturns(orderCode, payments, returns);
+    // --- LOGIC TÍNH TOÁN THANH TOÁN (Helper dùng chung từ order-receivable.ts) ---
+    private getOrderReturnSummaryLoader() {
+        return resolveOrderReturnSummaryLoader(this.salesReturnService);
     }
 
-    private async loadPaymentsByOrderCode(codes: string[], dateRange?: { start: string; end: string }) {
-        const orderCodes = [...new Set(codes)];
-        const paymentsByCode = new Map<string, Transaction[]>();
-        for (let offset = 0; offset < orderCodes.length; offset += 1000) {
-            const codes = orderCodes.slice(offset, offset + 1000);
-            const batch = new Set(codes);
-            for (const payment of await findOrderPayments(this.transRepo, codes, false, dateRange)) {
-                for (const code of receiptCodes(payment)) {
-                    if (!batch.has(code)) continue;
-                    const payments = paymentsByCode.get(code) ?? [];
-                    payments.push(payment);
-                    paymentsByCode.set(code, payments);
-                }
-            }
-        }
-        return paymentsByCode;
-    }
-
-    private summarizePaymentsWithReturns(
-        orderCode: string,
-        payments: Transaction[],
-        returns?: { returned_amount: number; refunded_amount: number; credited_amount: number },
-    ): ReturnType<typeof summarizeOrderPayments> & {
-        gross_paid_amount?: number;
-        returned_amount?: number;
-        refunded_amount?: number;
-        credited_amount?: number;
-    } {
-        const paymentRows = payments.filter(row => row.reference_type !== 'SALES_RETURN_COGS_REVERSAL');
-        const payment = summarizeOrderPayments(paymentRows, orderCode);
-        if (!returns) return payment;
-
-        const gross = summarizeOrderPayments(paymentRows.filter(row => row.type !== 'EXPENSE'), orderCode);
-        const refunded = Number(returns.refunded_amount || 0);
-        const credited = Number(returns.credited_amount || 0);
+    private toOrderPaymentInfo(rec: OrderReceivableDetails, includeReturnBreakdown: boolean) {
         return {
-            ...payment,
-            paid_amount: netPaidAfterReturns(payment.paid_amount, 0, returns),
-            gross_paid_amount: gross.paid_amount,
-            returned_amount: Number(returns.returned_amount || 0),
-            refunded_amount: refunded,
-            credited_amount: credited,
+            paid_amount: rec.paidAmount,
+            deposit_date: rec.depositDate,
+            ...(includeReturnBreakdown
+                ? {
+                    gross_paid_amount: rec.grossPaidAmount,
+                    returned_amount: rec.returnedAmount,
+                    refunded_amount: rec.refundedAmount,
+                    credited_amount: rec.creditedAmount,
+                }
+                : {}),
         };
+    }
+
+    private async loadOrdersPaymentInfo(orders: SalesOrder[]) {
+        const loadReturns = this.getOrderReturnSummaryLoader();
+        const receivables = await loadOrderReceivableDetails(orders, this.transRepo, loadReturns);
+        return { receivables, hasReturnFinancialService: Boolean(loadReturns) };
+    }
+
+    private async calculatePaymentInfo(
+        orderCode: string,
+        orderId?: number,
+        totalAmount = 0,
+        recordedPaidAmount = 0,
+    ) {
+        const loadReturns = this.getOrderReturnSummaryLoader();
+        const singleWithLinks = (this.salesReturnService as any)?.getOrderReturnFinancialSummaryWithLinks;
+        const singlePlain = this.salesReturnService?.getOrderReturnFinancialSummary;
+        const singleLoadReturns = loadReturns
+            ? async (ids: number[]) => loadReturns(ids)
+            : typeof singleWithLinks === 'function'
+                ? async () => {
+                    const summary = await singleWithLinks.call(this.salesReturnService, orderId ?? orderCode);
+                    return new Map([[orderId ?? 0, summary]]);
+                }
+                : typeof singlePlain === 'function'
+                    ? async () => {
+                        const summary = await singlePlain.call(this.salesReturnService, orderId ?? orderCode);
+                        return new Map([[orderId ?? 0, summary]]);
+                    }
+                    : undefined;
+        const syntheticOrder = {
+            id: orderId ?? 0,
+            order_code: orderCode,
+            total_amount: totalAmount,
+            paid_amount: recordedPaidAmount,
+        };
+        const balances = await loadOrderReceivableDetails([syntheticOrder], this.transRepo, singleLoadReturns);
+        const rec = balances.get(syntheticOrder)!;
+        return this.toOrderPaymentInfo(rec, Boolean(singleLoadReturns));
     }
 
     // --- FIND ALL (FIX: Tính tổng tiền đã trả) ---
@@ -1301,7 +1319,7 @@ export class SalesService {
                 .andWhere(scope.sql, scope.parameters).getMany()
             : await this.orderRepo.find(options);
 
-        const paymentsByCode = await this.loadPaymentsByOrderCode(orders.map(order => order.order_code));
+        const { receivables, hasReturnFinancialService } = await this.loadOrdersPaymentInfo(orders);
 
         let returnProgressMap = new Map<number, OrderReturnProgress>();
         const hasReturnService = Boolean(
@@ -1312,24 +1330,11 @@ export class SalesService {
             returnProgressMap = await this.salesReturnSourceService!.getOrderReturnProgressMap(orders.map(o => o.id));
         }
 
-        const hasReturnFinancialService = Boolean(
-            this.salesReturnService &&
-            typeof this.salesReturnService.getOrderReturnFinancialSummaryMap === 'function',
-        );
-        const returnFinancialMap = hasReturnFinancialService
-            ? await this.salesReturnService!.getOrderReturnFinancialSummaryMap(orders.map(o => o.id))
-            : undefined;
-
         return orders.map(order => {
             const retProg = returnProgressMap.get(order.id);
-            const payInfo = this.summarizePaymentsWithReturns(
-                order.order_code,
-                paymentsByCode.get(order.order_code) ?? [],
-                hasReturnFinancialService
-                    ? returnFinancialMap?.get(order.id) ?? { returned_amount: 0, refunded_amount: 0, credited_amount: 0 }
-                    : undefined,
-            );
-            const netOrderAmount = Math.max(0, Number(order.total_amount || 0) - (payInfo.returned_amount ?? 0));
+            const rec = receivables.get(order)!;
+            const payInfo = this.toOrderPaymentInfo(rec, hasReturnFinancialService);
+            const netOrderAmount = rec.netAmount;
 
             return {
                 ...order,
@@ -1375,18 +1380,19 @@ export class SalesService {
         query.orderBy('order.order_date', 'DESC');
         const orders = await query.getMany();
 
-        // Map over orders to include payment info
-        const ordersWithPayment = await Promise.all(orders.map(async (order) => {
-            const info = await this.calculatePaymentInfo(order.order_code, order.id);
+        // Map over orders to include payment info via unified receivable helper
+        const { receivables } = await this.loadOrdersPaymentInfo(orders);
+        const ordersWithPayment = orders.map((order) => {
+            const rec = receivables.get(order)!;
             return {
                 ...order,
                 ...(order.customer !== undefined ? { customer: toSafeSalesCustomerDto(order.customer) as any } : {}),
                 customer_name: order.customer?.name || order.customer_name || null,
-                paid_amount: info.paid_amount,
-                payment_status: paymentStatus(info.paid_amount, Math.max(0, Number(order.total_amount || 0) - (info.returned_amount ?? 0))),
-                deposit_date: info.deposit_date
+                paid_amount: rec.paidAmount,
+                payment_status: paymentStatus(rec.paidAmount, rec.netAmount),
+                deposit_date: rec.depositDate
             };
-        }));
+        });
 
         return ordersWithPayment;
     }
@@ -1414,7 +1420,12 @@ export class SalesService {
         if (!order) throw new NotFoundException('Order not found');
 
         // Tính toán số tiền đã trả
-        const info = await this.calculatePaymentInfo(order.order_code, order.id);
+        const info = await this.calculatePaymentInfo(
+            order.order_code,
+            order.id,
+            Number(order.total_amount || 0),
+            Number(order.paid_amount || 0),
+        );
 
         let returnProgress: OrderReturnProgress = {
             return_progress_status: 'NONE',
@@ -2499,7 +2510,12 @@ export class SalesService {
             .filter(t => t.amount !== 0)
             .map(toSafePortalPaymentDto);
 
-        const info = await this.calculatePaymentInfo(order.order_code);
+        const info = await this.calculatePaymentInfo(
+            order.order_code,
+            order.id,
+            Number(order.total_amount || 0),
+            Number(order.paid_amount || 0),
+        );
         return {
             ...order,
             paid_amount: info.paid_amount,
@@ -2554,7 +2570,12 @@ export class SalesService {
     async getPaymentSummary(orderCode: string) {
         const order = await this.orderRepo.findOne({ where: { order_code: orderCode } });
         if (!order) throw new NotFoundException('Order not found');
-        const info = await this.calculatePaymentInfo(order.order_code, order.id);
+        const info = await this.calculatePaymentInfo(
+            order.order_code,
+            order.id,
+            Number(order.total_amount || 0),
+            Number(order.paid_amount || 0),
+        );
         const totalAmount = Number(order.total_amount || 0);
         const netOrderAmount = Math.max(0, totalAmount - (info.returned_amount ?? 0));
         return {
@@ -3581,7 +3602,7 @@ export class SalesService {
         const forecastData = await this.calculateForecastData(scopedFilter);
 
         // === 6. TOP PRODUCTS ===
-        const topProducts = await this.calculateTopProductsData(start, end, assignedToId);
+        const topProducts = await this.calculateTopProductsData(start, end, assignedToId, filters.productType);
 
         // === 7. LOST DEAL ANALYSIS (grouped by lead_source) ===
         const lostReasons = await this.calculateLostReasonData(start, end, scopedFilter);
@@ -3601,7 +3622,7 @@ export class SalesService {
         const highValueLeads = await this.calculateHighValueLeadsData(assignedToId);
 
         // === 12. TOP CATEGORIES ===
-        const topCategories = await this.calculateTopCategoriesData(start, end, assignedToId);
+        const topCategories = await this.calculateTopCategoriesData(start, end, assignedToId, filters.productType);
 
         // === 13. REGION STATS (District & Province) ===
         const regionData = await this.calculateRegionData(start, end, assignedToId);
@@ -3624,10 +3645,20 @@ export class SalesService {
         byItem = false,
     ) {
         const saleInPeriod = 'o.order_date BETWEEN :netSalesStart AND :netSalesEnd';
-        const saleAmount = byItem ? 'i.subtotal' : 'o.total_amount';
+        if (byItem) {
+            query.leftJoin(subquery => subquery
+                .select('oi.order_id', 'order_id')
+                .addSelect('COALESCE(SUM(oi.subtotal), 0)', 'items_subtotal')
+                .from('SalesOrderItem', 'oi')
+                .groupBy('oi.order_id'), 'order_totals', 'order_totals.order_id = o.id');
+        }
+        // Item rankings allocate post-adjustment order revenue (o.total_amount) proportionally by line subtotal,
+        // and subtract line_total (including VAT/discount) for returns to align with order-level net revenue.
+        const saleAmount = byItem
+            ? 'CASE WHEN COALESCE(order_totals.items_subtotal, 0) > 0 THEN (o.total_amount * i.subtotal) / order_totals.items_subtotal ELSE 0 END'
+            : 'o.total_amount';
         const returnKey = byItem ? 'ri.sales_order_item_id' : 'sr.sales_order_id';
-        // Item rankings use pre-tax subtotals. Order totals use the received value including tax.
-        const returnAmount = byItem ? 'ri.pre_tax_amount' : 'sr.total_received_amount';
+        const returnAmount = byItem ? 'ri.line_total' : 'sr.total_received_amount';
 
         query.leftJoin(subquery => {
             const returns = subquery.select(returnKey, 'source_id')
@@ -3765,15 +3796,17 @@ export class SalesService {
         const endStr = toBusinessDate(end);
         const orders = await this.orderRepo.find({
             where: assignedToId ? { assigned_to_id: assignedToId } : {},
-            select: ['order_code', 'status'],
+            select: ['id', 'order_code', 'status', 'total_amount'],
         });
-        const orderCodes = orders
-            .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED)
-            .map(o => o.order_code);
-        const paymentsByCode = await this.loadPaymentsByOrderCode(orderCodes, { start: startStr, end: endStr });
+        const validOrders = orders
+            .filter(o => o.order_code && o.status !== SalesOrderStatus.QUOTATION && o.status !== SalesOrderStatus.CANCELLED);
+        const balances = await loadOrderReceivableDetails(validOrders, this.transRepo, undefined, {
+            fallbackToRecordedPaid: false,
+            dateRange: { start: startStr, end: endStr },
+        });
         let totalCents = 0;
-        for (const code of orderCodes) {
-            totalCents += Math.round(summarizeOrderPayments(paymentsByCode.get(code) ?? [], code).paid_amount * 100);
+        for (const order of validOrders) {
+            totalCents += Math.round((balances.get(order)?.basePaidAmount ?? 0) * 100);
         }
         return totalCents / 100;
     }
@@ -4040,7 +4073,7 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: TOP PRODUCTS =====================
-    private async calculateTopProductsData(start: Date, end: Date, assignedToId?: number) {
+    private async calculateTopProductsData(start: Date, end: Date, assignedToId?: number, productType?: string) {
         try {
             const query = this.itemRepo.createQueryBuilder('i')
                 .select('i.sku', 'sku')
@@ -4049,6 +4082,10 @@ export class SalesService {
                 .innerJoin('i.order', 'o')
                 .leftJoin('i.product', 'p');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
+            const normalizedProductType = productType?.trim();
+            if (normalizedProductType) {
+                query.andWhere('p.product_type = :productType', { productType: normalizedProductType });
+            }
             query.addSelect(`SUM(CASE WHEN ${salesInPeriod} THEN i.quantity ELSE 0 END)`, 'totalQuantity')
                 .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
             query.groupBy('i.sku')
@@ -4062,7 +4099,7 @@ export class SalesService {
                 productName: r.productName || 'N/A',
                 category: r.category || 'N/A',
                 totalQuantity: Number(r.totalQuantity || 0),
-                totalRevenue: Number(r.totalRevenue || 0),
+                totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
                 orderCount: Number(r.orderCount || 0),
             }));
         } catch (e) {
@@ -4072,13 +4109,17 @@ export class SalesService {
     }
 
     // ===================== NEW ANALYTICS: TOP CATEGORIES =====================
-    private async calculateTopCategoriesData(start: Date, end: Date, assignedToId?: number) {
+    private async calculateTopCategoriesData(start: Date, end: Date, assignedToId?: number, productType?: string) {
         try {
             const query = this.itemRepo.createQueryBuilder('i')
                 .select("COALESCE(p.category, 'Chưa phân loại')", 'category')
                 .innerJoin('i.order', 'o')
                 .leftJoin('i.product', 'p');
             const salesInPeriod = this.addNetSalesRevenue(query, start, end, assignedToId, 'totalRevenue', true);
+            const normalizedProductType = productType?.trim();
+            if (normalizedProductType) {
+                query.andWhere('p.product_type = :productType', { productType: normalizedProductType });
+            }
             query.addSelect(`SUM(CASE WHEN ${salesInPeriod} THEN i.quantity ELSE 0 END)`, 'totalQuantity')
                 .addSelect(`COUNT(DISTINCT CASE WHEN ${salesInPeriod} THEN i.order_id END)`, 'orderCount');
 
@@ -4089,7 +4130,7 @@ export class SalesService {
             return results.map(r => ({
                 category: r.category || 'N/A',
                 totalQuantity: Number(r.totalQuantity || 0),
-                totalRevenue: Number(r.totalRevenue || 0),
+                totalRevenue: Math.round(Number(r.totalRevenue || 0) * 100) / 100,
                 orderCount: Number(r.orderCount || 0),
             }));
         } catch (e) {
@@ -4180,8 +4221,11 @@ export class SalesService {
             if (assignedToId) ordersQuery.andWhere('o.assigned_to_id = :uid', { uid: assignedToId });
             const orders = await ordersQuery.getMany();
 
-            const balances = await loadOrderReceivables(orders, this.transRepo,
-                this.salesReturnService?.getOrderReturnFinancialSummaryMap?.bind(this.salesReturnService));
+            const balances = await loadOrderReceivables(
+                orders,
+                this.transRepo,
+                resolveOrderReturnSummaryLoader(this.salesReturnService),
+            );
             const now = new Date();
             const arData: any[] = [];
 

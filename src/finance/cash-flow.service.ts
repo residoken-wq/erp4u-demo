@@ -9,7 +9,7 @@ import { PurchaseReturnsService } from '../inventory/purchase-returns.service';
 import { SystemService } from '../system/system.service';
 import { CashAccountsService } from './cash-accounts.service';
 import { shiftBusinessDate, toBusinessDate, todayVN } from '../common/business-date';
-import { loadOrderReceivables } from './order-receivable';
+import { loadOrderReceivables, resolveOrderReturnSummaryLoader } from './order-receivable';
 import { SalesReturnService } from '../sales/sales-return.service';
 import {
     buildCashFlowSqlCondition,
@@ -225,8 +225,11 @@ export class CashFlowService {
             relations: ['customer']
         });
 
-        const balances = await loadOrderReceivables(orders, this.transRepo,
-            this.salesReturnService?.getOrderReturnFinancialSummaryMap?.bind(this.salesReturnService));
+        const balances = await loadOrderReceivables(
+            orders,
+            this.transRepo,
+            resolveOrderReturnSummaryLoader(this.salesReturnService),
+        );
 
         // Group by customer
         const customerMap = new Map<number, Receivable>();

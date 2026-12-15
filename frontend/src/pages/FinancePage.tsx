@@ -229,9 +229,20 @@ const FinancePage: React.FC = () => {
             // Clean Payload: Remove UI-only fields and customer_id (not in entity)
             const { is_retail, is_other_expense, customer_id, ...restValues } = values;
 
+            const normalizedRefCodes = Array.isArray(values.reference_code)
+                ? values.reference_code.map((s: any) => String(s || '').trim()).filter(Boolean)
+                : [];
+            const resolvedRefCode = Array.isArray(values.reference_code)
+                ? (values.type === 'INCOME' && normalizedRefCodes.length > 1
+                    ? null
+                    : normalizedRefCodes.length === 1
+                        ? normalizedRefCodes[0]
+                        : normalizedRefCodes.join(', ') || null)
+                : values.reference_code;
+
             const payload = {
                 ...restValues,
-                reference_code: Array.isArray(values.reference_code) ? values.reference_code.join(', ') : values.reference_code,
+                reference_code: resolvedRefCode,
                 date: values.date.format('YYYY-MM-DD'),
                 type: values.type,
                 partner_name: finalPartnerName, // Override partner_name
@@ -289,6 +300,8 @@ const FinancePage: React.FC = () => {
             } else if (typeof record.reference_code === 'string') {
                 refCodes = record.reference_code.split(',').map((s: string) => s.trim()).filter(Boolean);
             }
+        } else if (Array.isArray(record.allocations) && record.allocations.length > 0) {
+            refCodes = record.allocations.map((a: any) => a?.refCode).filter(Boolean);
         }
 
         formTrans.setFieldsValue({

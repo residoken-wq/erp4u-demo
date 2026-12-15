@@ -196,9 +196,15 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     cash_account_id: cashAccountId,
                 };
                 if (targetStatus === 'COMPLETED') {
-                    await api.put(`/finance/transactions/${editingPayment.id}/approve`, { draftChanges });
+                    await api.put(`/finance/transactions/${editingPayment.id}/approve`, {
+                        draftChanges,
+                        ...(isOverpaying ? { allow_overpayment: true } : {}),
+                    });
                 } else {
-                    await api.put(`/finance/transactions/${editingPayment.id}`, draftChanges);
+                    await api.put(`/finance/transactions/${editingPayment.id}`, {
+                        ...draftChanges,
+                        ...(isOverpaying ? { allow_overpayment: true } : {}),
+                    });
                 }
                 message.success(targetStatus === 'DRAFT' ? 'Đã cập nhật thanh toán nháp!' : 'Đã xác nhận thu tiền thành công!');
             } else {
@@ -214,6 +220,7 @@ const SalesPayments: React.FC<Props> = ({ orderId, orderCode, totalAmount, paidA
                     status: targetStatus,
                     cash_account_id: cashAccountId,
                     client_request_id: requestId,
+                    ...(isOverpaying ? { allow_overpayment: true } : {}),
                 });
 
                 // 2. If overpayment and COMPLETED, handle based on action

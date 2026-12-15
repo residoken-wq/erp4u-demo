@@ -349,9 +349,9 @@ describe('CustomersService (TEST-COV10)', () => {
           { id: 2, order_code: 'SO-NEW', created_at: '2026-02-01', total_amount: '300000' },
         ],
       });
-      (loadOrderPaymentSummaryMap as jest.Mock).mockResolvedValueOnce(
-        new Map([['SO-NEW', { paid_amount: 100000 }]]),
-      );
+      mockTransRepo.find.mockResolvedValueOnce([
+        { type: 'INCOME', status: 'COMPLETED', reference_code: 'SO-NEW', amount: 100000 },
+      ]);
 
       const orders = await service.getOrders(1);
       expect(orders.map((o: any) => o.order_code)).toEqual(['SO-NEW', 'SO-OLD']);

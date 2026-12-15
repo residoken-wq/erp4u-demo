@@ -239,7 +239,7 @@ describe('CustomersService (Credit, Debt, CRUD, Search, 360)', () => {
                     { order_code: 'SO-NEW', total_amount: 200000, created_at: '2026-02-01T00:00:00Z' },
                 ],
             });
-            (loadOrderPaymentSummaryMap as jest.Mock).mockRejectedValueOnce(new Error('db timeout'));
+            mockTransRepo.find.mockRejectedValueOnce(new Error('db timeout'));
 
             const orders = await service.getOrders(1);
             expect(orders[0].order_code).toBe('SO-NEW');

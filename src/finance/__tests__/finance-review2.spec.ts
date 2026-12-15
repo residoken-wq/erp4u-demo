@@ -248,9 +248,12 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
         ]),
       };
       const transRepo: any = {
-        find: jest.fn(async ({ where }: any) =>
-          bulkAndOffsetTxs.filter((t) => !where?.status || t.status === where.status),
-        ),
+        find: jest.fn(async ({ where }: any) => {
+          const clauses = Array.isArray(where) ? where : [where];
+          return bulkAndOffsetTxs.filter((t) =>
+            clauses.some((clause: any) => !clause?.status || t.status === clause.status),
+          );
+        }),
       };
       const finance = new FinanceService(
         transRepo,
@@ -265,10 +268,12 @@ describe('FIN-REVIEW2 Regressions (Issues #3, #4, #5, #6, #8, #9)', () => {
       const list = await finance.getSOProfitList();
       expect(list).toHaveLength(1);
       expect(list[0].real_income).toBe(60000);
-      expect(transRepo.find).toHaveBeenCalledWith({
-        where: { status: 'COMPLETED' },
+      expect(transRepo.find).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.arrayContaining([
+          expect.objectContaining({ status: 'COMPLETED' }),
+        ]),
         relations: ['category'],
-      });
+      }));
     });
   });
 
