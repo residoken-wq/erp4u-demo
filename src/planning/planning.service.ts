@@ -1,3 +1,4 @@
+import { randomCodeSuffix } from '../common/utils/document-code.util';
 import { SystemService } from '../system/system.service';
 import { calculatePurchaseAmountByVatBasis, getPurchaseVatBasis } from '../purchasing/purchase-vat-basis.util';
 import { EXPORTED_DELIVERY_STATUSES, isExportedDeliveryStatus } from '../sales/delivery-status';
@@ -310,7 +311,7 @@ export class PlanningService {
             const isMaterial = (items as any)[0].material_id !== undefined;
 
             const po = this.poRepo.create({
-                po_code: `PO-${isMaterial ? 'NPL' : 'GC'}-${planId}-${Math.floor(Math.random() * 1000)}`,
+                po_code: `PO-${isMaterial ? 'NPL' : 'GC'}-${planId}-${randomCodeSuffix()}`,
                 type: isMaterial ? POType.MATERIAL : 'OUTSOURCING' as any,
                 pfo_id: planId,
                 vat_basis: vatBasis,

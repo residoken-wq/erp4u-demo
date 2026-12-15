@@ -1,3 +1,4 @@
+import { randomCodeSuffix } from '../common/utils/document-code.util';
 import {
   BadRequestException,
   ConflictException,
@@ -668,7 +669,7 @@ export class InventoryVouchersService {
   private generateCode(voucherType: string): string {
     const prefix = voucherType === InventoryVoucherType.COUNT ? 'KK' : 'TDK';
     const stamp = dayjs().format('YYYYMMDD');
-    const rand = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+    const rand = randomCodeSuffix();
     return `${prefix}-${stamp}-${rand}`;
   }
 

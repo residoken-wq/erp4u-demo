@@ -1,3 +1,4 @@
+import { randomCodeSuffix } from '../common/utils/document-code.util';
 import { Injectable, BadRequestException, ConflictException, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Not, Repository } from 'typeorm';
@@ -118,8 +119,7 @@ export class ProductionService {
 
   private generateOrderCode(): string {
     const stamp = dayjs().format('YYMMDD');
-    const rand = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
-    return `LSX-${stamp}-${rand}`;
+    return `LSX-${stamp}-${randomCodeSuffix()}`;
   }
 
   async createOrder(data: any) {
@@ -2050,7 +2050,7 @@ export class ProductionService {
 
   async createAssignment(data: any) {
     const assignment = this.assignRepo.create({
-      code: data.code || `GC-${dayjs().format('YYMMDD')}-${String(Math.floor(Math.random() * 1000)).padStart(3, '0')}`,
+      code: data.code || `GC-${dayjs().format('YYMMDD')}-${randomCodeSuffix()}`,
       production_order_id: data.production_order_id || null,
       step_id: data.step_id || null,
       supplier_id: data.supplier_id,
