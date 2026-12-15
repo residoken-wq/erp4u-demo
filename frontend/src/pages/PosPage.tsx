@@ -1,7 +1,7 @@
 import usePendingActions from '../hooks/usePendingActions';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Layout, Row, Col, Card, Input, Button, List, Avatar, Badge, message, Select, Typography, Statistic, Divider, Empty, Tag, Drawer, Modal, FloatButton, InputNumber, Space, Alert, Tooltip, QRCode } from 'antd';
-import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined, ClockCircleOutlined, ShopOutlined, SwapOutlined, HistoryOutlined, LockOutlined } from '@ant-design/icons';
+import { SearchOutlined, ShoppingCartOutlined, UserOutlined, DeleteOutlined, PlusOutlined, MinusOutlined, CheckCircleOutlined, WalletOutlined, HomeOutlined, BarcodeOutlined, RollbackOutlined, PrinterOutlined, ClockCircleOutlined, ShopOutlined, SwapOutlined, HistoryOutlined, LockOutlined, GiftOutlined } from '@ant-design/icons';
 import api from '../utils/api';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -18,6 +18,15 @@ import PosShiftCashMovementModal from '../components/sales/PosShiftCashMovementM
 import ClosePosShiftModal from '../components/sales/ClosePosShiftModal';
 import PosShiftHistoryDrawer from '../components/sales/PosShiftHistoryDrawer';
 import { formatCurrencyVND } from '../utils/alertsHelper';
+import {
+    PosPaymentDraftLine,
+    PosPaymentMethod,
+    PosPromotionOption,
+    computePosPaymentBreakdown,
+    evaluatePosPromotion,
+    isCashPaymentMethod,
+    resolveEffectivePosPaymentLines,
+} from '../utils/posPayments';
 import {
     CurrentPosShiftResponse,
     PosShiftRecord,
@@ -67,8 +76,12 @@ const PosPage: React.FC = () => {
     const [companyConfig, setCompanyConfig] = useState<any>(null);
     const [allowNegativeStock, setAllowNegativeStock] = useState<boolean>(false);
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
-    const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
-    const [cashAccountId, setCashAccountId] = useState<number | undefined>(undefined);
+    const [promotions, setPromotions] = useState<PosPromotionOption[]>([]);
+    const [selectedPromotionId, setSelectedPromotionId] = useState<number | undefined>(undefined);
+    const [paymentLines, setPaymentLines] = useState<PosPaymentDraftLine[]>([
+        { id: 'pay-1', method: 'CASH', amount: 0 },
+    ]);
+    const nextPaymentLineSeq = useRef(2);
     const { canView: canViewSales, canCreate: canCheckout } = usePermission('SALES');
     const checkoutPermissionBlockReason = canCheckout ? '' : 'Bạn không có quyền thanh toán POS (SALES:create).';
     const { canCreate: canCreatePosReturn } = usePermission('POS_RETURN');
@@ -139,18 +152,28 @@ const PosPage: React.FC = () => {
         }
     }, [canViewShift]);
 
+    const fetchActivePromotions = useCallback(async () => {
+        try {
+            const res = await api.get('/sales/promotions/active');
+            setPromotions(Array.isArray(res.data) ? res.data : []);
+        } catch {
+            setPromotions([]);
+        }
+    }, []);
+
     // Initial Data Fetch
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const [resProd, resCust, resCompany, resAllowNegative, resShiftReq, resAccounts] = await Promise.allSettled([
+                const [resProd, resCust, resCompany, resAllowNegative, resShiftReq, resAccounts, resPromotions] = await Promise.allSettled([
                     api.get('/products'),
                     api.get('/customers'),
                     api.get('/system/company'),
                     api.get('/system/config/ALLOW_NEGATIVE_STOCK_POS'),
                     api.get('/system/config/POS_SHIFT_REQUIRED'),
                     api.get('/lookups/cash-accounts'),
+                    api.get('/sales/promotions/active'),
                 ]);
                 if (resProd.status === 'fulfilled') setProducts(resProd.value.data || []);
                 if (resCust.status === 'fulfilled') setCustomers(resCust.value.data || []);
@@ -167,7 +190,21 @@ const PosPage: React.FC = () => {
                 if (resAccounts.status === 'fulfilled') {
                     const list = Array.isArray(resAccounts.value.data) ? resAccounts.value.data : [];
                     setCashAccounts(list);
-                    setCashAccountId((prev) => prev ?? pickDefaultCashAccountId(list, undefined, 'CASH'));
+                    setPaymentLines((prev) =>
+                        prev.map((line) => ({
+                            ...line,
+                            cashAccountId:
+                                line.cashAccountId ??
+                                pickDefaultCashAccountId(
+                                    list,
+                                    undefined,
+                                    isCashPaymentMethod(line.method) ? 'CASH' : 'BANK',
+                                ),
+                        })),
+                    );
+                }
+                if (resPromotions.status === 'fulfilled') {
+                    setPromotions(Array.isArray(resPromotions.value.data) ? resPromotions.value.data : []);
                 }
             } catch (error) {
                 message.error('Lỗi tải dữ liệu');
@@ -252,18 +289,146 @@ const PosPage: React.FC = () => {
     }, [products, searchText, selectedCategory]);
 
     const categories = useMemo(() => [...new Set(products.map(p => p.category || 'Khác'))], [products]);
+    const rawSubtotal = useMemo(
+        () => Math.round(cart.reduce((sum, item) => sum + Number(item.qty || 0) * Number(item.base_price || 0), 0)),
+        [cart],
+    );
+    const selectedPromotion = useMemo(
+        () => promotions.find((p) => p.id === selectedPromotionId) ?? null,
+        [promotions, selectedPromotionId],
+    );
+    const promotionEval = useMemo(
+        () =>
+            evaluatePosPromotion(
+                selectedPromotion,
+                cart.map((item) => ({ id: item.id, quantity: item.qty, unit_price: item.base_price })),
+                selectedCustomer?.id ?? null,
+                rawSubtotal,
+            ),
+        [selectedPromotion, cart, selectedCustomer, rawSubtotal],
+    );
     const cartTotals = useMemo(() => {
         return calculateOrderTotals({
             items: cart.map(item => ({ quantity: item.qty, unit_price: item.base_price })),
             discount_rate: 0,
-            discount_amount: 0,
+            discount_amount: promotionEval.eligible ? promotionEval.discountAmount : 0,
             vat_rate: vatRate,
             shipping_fee: shippingFee,
         });
-    }, [cart, vatRate, shippingFee]);
+    }, [cart, promotionEval, vatRate, shippingFee]);
     const subtotalAmount = cartTotals.itemsSubtotal;
+    const discountAmount = cartTotals.discountAmount;
     const vatAmount = cartTotals.vatAmount;
     const totalAmount = cartTotals.totalAmount;
+
+    const effectivePaymentLines = useMemo(
+        () => resolveEffectivePosPaymentLines(totalAmount, paymentLines),
+        [totalAmount, paymentLines],
+    );
+    const paymentBreakdown = useMemo(
+        () => computePosPaymentBreakdown(totalAmount, effectivePaymentLines),
+        [totalAmount, effectivePaymentLines],
+    );
+
+    const handleAddPaymentLine = () => {
+        if (checkingOut) return;
+        const id = `pay-${nextPaymentLineSeq.current++}`;
+        const hasCashLine = paymentLines.some((l) => isCashPaymentMethod(l.method));
+        const defaultMethod: PosPaymentMethod = hasCashLine ? 'TRANSFER' : 'CASH';
+        const defaultAcc = pickDefaultCashAccountId(
+            cashAccounts,
+            undefined,
+            isCashPaymentMethod(defaultMethod) ? 'CASH' : 'BANK',
+        );
+
+        setPaymentLines((prev) => {
+            const materialized = prev.map((line) => {
+                if (
+                    prev.length === 1 &&
+                    isCashPaymentMethod(line.method) &&
+                    line.tenderedAmount === undefined
+                ) {
+                    return { ...line, amount: totalAmount, tenderedAmount: totalAmount };
+                }
+                return line;
+            });
+            const currentSum = materialized.reduce(
+                (sum, l) =>
+                    sum +
+                    (isCashPaymentMethod(l.method)
+                        ? Number(l.tenderedAmount ?? l.amount ?? 0)
+                        : Number(l.amount ?? 0)),
+                0,
+            );
+            const remaining = Math.max(0, totalAmount - currentSum);
+            return [
+                ...materialized,
+                {
+                    id,
+                    method: defaultMethod,
+                    amount: remaining,
+                    ...(isCashPaymentMethod(defaultMethod) ? { tenderedAmount: remaining } : {}),
+                    cashAccountId: defaultAcc,
+                },
+            ];
+        });
+    };
+
+    const handleRemovePaymentLine = (id: string) => {
+        if (checkingOut) return;
+        setPaymentLines((prev) => (prev.length > 1 ? prev.filter((l) => l.id !== id) : prev));
+    };
+
+    const handleUpdatePaymentLine = (id: string, patch: Partial<PosPaymentDraftLine>) => {
+        if (checkingOut) return;
+        setPaymentLines((prev) =>
+            prev.map((line) => {
+                if (line.id !== id) return line;
+                const updated: PosPaymentDraftLine = { ...line, ...patch };
+                if (patch.method !== undefined && patch.method !== line.method) {
+                    const nextIsCash = isCashPaymentMethod(patch.method);
+                    updated.cashAccountId = pickDefaultCashAccountId(
+                        cashAccounts,
+                        undefined,
+                        nextIsCash ? 'CASH' : 'BANK',
+                    );
+                    if (nextIsCash) {
+                        const baseAmt = line.tenderedAmount ?? line.amount ?? 0;
+                        updated.tenderedAmount = prev.length === 1 && baseAmt === 0 ? undefined : baseAmt;
+                        updated.amount = baseAmt;
+                    } else {
+                        updated.amount = line.tenderedAmount ?? (prev.length === 1 ? totalAmount : line.amount) ?? 0;
+                        updated.tenderedAmount = undefined;
+                    }
+                }
+                return updated;
+            }),
+        );
+    };
+
+    const handleFillRemainingForLine = (id: string) => {
+        if (checkingOut) return;
+        setPaymentLines((prev) => {
+            const othersSum = prev
+                .filter((l) => l.id !== id)
+                .reduce(
+                    (sum, l) =>
+                        sum +
+                        (isCashPaymentMethod(l.method)
+                            ? Number(l.tenderedAmount ?? l.amount ?? 0)
+                            : Number(l.amount ?? 0)),
+                    0,
+                );
+            const remaining = Math.max(0, totalAmount - othersSum);
+            return prev.map((line) => {
+                if (line.id !== id) return line;
+                if (isCashPaymentMethod(line.method)) {
+                    return { ...line, amount: remaining, tenderedAmount: remaining };
+                }
+                return { ...line, amount: remaining };
+            });
+        });
+    };
 
     const checkoutPayload = {
         customer_id: selectedCustomer ? selectedCustomer.id : null,
@@ -276,13 +441,8 @@ const PosPage: React.FC = () => {
         })),
         vat_rate: vatRate,
         shipping_fee: shippingFee,
-        payments: [
-            {
-                method: paymentMethod,
-                amount: totalAmount,
-                ...(cashAccountId ? { cash_account_id: cashAccountId } : {}),
-            }
-        ],
+        ...(selectedPromotionId && promotionEval.eligible ? { promotion_id: selectedPromotionId } : {}),
+        payments: paymentBreakdown.normalizedPayments,
         billing_address: 'Tại quầy',
         notes: 'Đơn bán lẻ POS',
         ...(currentShift?.id ? { pos_shift_id: currentShift.id } : {}),
@@ -296,8 +456,14 @@ const PosPage: React.FC = () => {
     const handleCheckout = async () => {
         if (checkoutPermissionBlockReason) return message.warning(checkoutPermissionBlockReason);
         if (cart.length === 0) return message.warning('Giỏ hàng trống');
-        if (cashAccounts.length > 0 && !cashAccountId) {
-            return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền');
+        if (selectedPromotionId && !promotionEval.eligible) {
+            return message.warning(promotionEval.reason || 'Khuyến mãi chưa đủ điều kiện áp dụng');
+        }
+        if (!paymentBreakdown.isSufficient) {
+            return message.warning(paymentBreakdown.errorMessage || 'Thông tin thanh toán chưa hợp lệ');
+        }
+        if (cashAccounts.length > 0 && paymentBreakdown.normalizedPayments.some((p) => !p.cash_account_id)) {
+            return message.warning('Vui lòng chọn quỹ / tài khoản nhận tiền cho từng dòng thanh toán');
         }
 
         if (!start('checkout')) return;
@@ -320,8 +486,18 @@ const PosPage: React.FC = () => {
             checkoutAttempt.current = null;
             setCart([]);
             setSelectedCustomer(null);
+            setSelectedPromotionId(undefined);
             setVatRate(0);
             setShippingFee(0);
+            setPaymentLines([
+                {
+                    id: `pay-${nextPaymentLineSeq.current++}`,
+                    method: 'CASH',
+                    amount: 0,
+                    cashAccountId: pickDefaultCashAccountId(cashAccounts, undefined, 'CASH'),
+                },
+            ]);
+            fetchActivePromotions();
 
             if (res.data) {
                 setPrintedOrder(res.data);
@@ -633,12 +809,45 @@ const PosPage: React.FC = () => {
             </div>
 
             {/* FOOTER TOTALS */}
-            <div style={{ padding: 24, background: '#fafafa', borderTop: '1px solid #e8e8e8' }}>
+            <div style={{ padding: isMobile ? 12 : 20, background: '#fafafa', borderTop: '1px solid #e8e8e8', maxHeight: '62vh', overflowY: 'auto' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                     <Text>Tạm tính:</Text>
                     <Text strong>{Number(subtotalAmount).toLocaleString('vi-VN')}đ</Text>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, alignItems: 'center' }}>
+                <div style={{ marginBottom: 10 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                        <Text><GiftOutlined style={{ color: '#fa8c16', marginRight: 4 }} />Khuyến mãi:</Text>
+                        {discountAmount > 0 && (
+                            <Text type="success" strong>-{Number(discountAmount).toLocaleString('vi-VN')}đ</Text>
+                        )}
+                    </div>
+                    <Select
+                        allowClear
+                        showSearch
+                        size="small"
+                        disabled={checkingOut}
+                        placeholder={promotions.length > 0 ? 'Chọn khuyến mãi đang hiệu lực...' : 'Không có khuyến mãi hiệu lực'}
+                        value={selectedPromotionId}
+                        onChange={(val) => setSelectedPromotionId(val)}
+                        style={{ width: '100%' }}
+                        optionFilterProp="label"
+                        options={promotions.map((p) => {
+                            const discountText = p.discount_type === 'PERCENTAGE'
+                                ? `${p.discount_value}%`
+                                : `${Number(p.discount_value).toLocaleString('vi-VN')}đ`;
+                            return {
+                                value: p.id,
+                                label: `${p.name} (-${discountText})`,
+                            };
+                        })}
+                    />
+                    {selectedPromotion && !promotionEval.eligible && promotionEval.reason && (
+                        <Text type="warning" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                            {promotionEval.reason}
+                        </Text>
+                    )}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, alignItems: 'center' }}>
                     <Text>VAT (%):</Text>
                     <Select disabled={checkingOut} value={vatRate} onChange={(val) => setVatRate(val)} style={{ width: 80, marginLeft: 10 }} size="small">
                         <Option value={0}>0%</Option>
@@ -647,12 +856,12 @@ const PosPage: React.FC = () => {
                     </Select>
                 </div>
                 {vatRate > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                         <Text>Tiền VAT:</Text>
                         <Text strong>{Number(vatAmount).toLocaleString('vi-VN')}đ</Text>
                     </div>
                 )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, alignItems: 'center' }}>
                     <Text>Phí vận chuyển:</Text>
                     <InputNumber
                         disabled={checkingOut}
@@ -667,45 +876,132 @@ const PosPage: React.FC = () => {
                         addonAfter="đ"
                     />
                 </div>
-                <Divider style={{ margin: '12px 0' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, alignItems: 'center' }}>
+                <Divider style={{ margin: '10px 0' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, alignItems: 'center' }}>
                     <Title level={4} style={{ margin: 0 }}>Tổng:</Title>
                     <Title level={3} type="danger" style={{ margin: 0 }}>{Number(totalAmount).toLocaleString('vi-VN')}đ</Title>
                 </div>
 
                 <div style={{ marginBottom: 12 }}>
-                    <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                        <Select
-                            disabled={checkingOut}
-                            value={paymentMethod}
-                            onChange={(m: 'CASH' | 'TRANSFER') => {
-                                setPaymentMethod(m);
-                                const suggested = pickDefaultCashAccountId(
-                                    cashAccounts,
-                                    undefined,
-                                    m === 'TRANSFER' ? 'BANK' : 'CASH',
-                                );
-                                if (suggested) setCashAccountId(suggested);
-                            }}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <Text strong style={{ fontSize: 13 }}>Phương thức thanh toán</Text>
+                        <Button
+                            type="link"
                             size="small"
-                            style={{ width: 135 }}
-                            options={[
-                                { value: 'CASH', label: 'Tiền mặt' },
-                                { value: 'TRANSFER', label: 'Chuyển khoản' },
-                            ]}
-                        />
-                        <div style={{ flex: 1 }}>
-                            <CashAccountSelect
-                                accounts={cashAccounts}
-                                disabled={checkingOut}
-                                value={cashAccountId}
-                                onChange={setCashAccountId}
-                                channel={paymentMethod === 'TRANSFER' ? 'BANK' : 'CASH'}
-                                size="small"
-                                autoSelectDefault
-                            />
-                        </div>
+                            icon={<PlusOutlined />}
+                            disabled={checkingOut}
+                            onClick={handleAddPaymentLine}
+                            style={{ padding: 0, height: 'auto' }}
+                        >
+                            Thêm phương thức
+                        </Button>
                     </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {paymentLines.map((line) => {
+                            const lineIsCash = isCashPaymentMethod(line.method);
+                            const isSingleAutoCash =
+                                paymentLines.length === 1 && lineIsCash && line.tenderedAmount === undefined;
+                            return (
+                                <div
+                                    key={line.id}
+                                    style={{
+                                        background: '#fff',
+                                        border: '1px solid #e8e8e8',
+                                        borderRadius: 6,
+                                        padding: 8,
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
+                                        <Select
+                                            disabled={checkingOut}
+                                            value={line.method}
+                                            onChange={(m: PosPaymentMethod) => handleUpdatePaymentLine(line.id, { method: m })}
+                                            size="small"
+                                            style={{ width: 120 }}
+                                            options={[
+                                                { value: 'CASH', label: 'Tiền mặt' },
+                                                { value: 'TRANSFER', label: 'Chuyển khoản' },
+                                                { value: 'CARD', label: 'Quẹt thẻ' },
+                                            ]}
+                                        />
+                                        <div style={{ flex: 1 }}>
+                                            <CashAccountSelect
+                                                accounts={cashAccounts}
+                                                disabled={checkingOut}
+                                                value={line.cashAccountId}
+                                                onChange={(accId) => handleUpdatePaymentLine(line.id, { cashAccountId: accId })}
+                                                channel={lineIsCash ? 'CASH' : 'BANK'}
+                                                size="small"
+                                                autoSelectDefault
+                                            />
+                                        </div>
+                                        {paymentLines.length > 1 && (
+                                            <Button
+                                                type="text"
+                                                danger
+                                                size="small"
+                                                icon={<DeleteOutlined />}
+                                                disabled={checkingOut}
+                                                onClick={() => handleRemovePaymentLine(line.id)}
+                                            />
+                                        )}
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                        <Text type="secondary" style={{ fontSize: 12 }}>
+                                            {lineIsCash ? 'Tiền khách đưa:' : 'Số tiền:'}
+                                        </Text>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                            {paymentLines.length > 1 && (
+                                                <Button
+                                                    type="link"
+                                                    size="small"
+                                                    disabled={checkingOut}
+                                                    onClick={() => handleFillRemainingForLine(line.id)}
+                                                    style={{ padding: '0 4px', fontSize: 11, height: 'auto' }}
+                                                >
+                                                    Vừa đủ
+                                                </Button>
+                                            )}
+                                            <InputNumber
+                                                disabled={checkingOut}
+                                                size="small"
+                                                min={0}
+                                                precision={0}
+                                                value={lineIsCash ? line.tenderedAmount : line.amount}
+                                                placeholder={isSingleAutoCash ? Number(totalAmount).toLocaleString('vi-VN') : '0'}
+                                                onChange={(val) => {
+                                                    const num = val === null ? undefined : Math.max(0, Number(val));
+                                                    if (lineIsCash) {
+                                                        handleUpdatePaymentLine(line.id, {
+                                                            tenderedAmount: num,
+                                                            amount: num ?? 0,
+                                                        });
+                                                    } else {
+                                                        handleUpdatePaymentLine(line.id, { amount: num ?? 0 });
+                                                    }
+                                                }}
+                                                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                                                parser={(value) => value!.replace(/\$\s?|(,*)/g, '') as any}
+                                                style={{ width: 145 }}
+                                                addonAfter="đ"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                        <Text type="secondary">Tiền thừa trả khách:</Text>
+                        <Text strong style={{ color: paymentBreakdown.changeAmount > 0 ? '#389e0d' : '#595959', fontSize: 14 }}>
+                            {Number(paymentBreakdown.changeAmount).toLocaleString('vi-VN')}đ
+                        </Text>
+                    </div>
+                    {paymentBreakdown.errorMessage && cart.length > 0 && (
+                        <Text type="danger" style={{ display: 'block', fontSize: 12, marginTop: 4 }}>
+                            {paymentBreakdown.errorMessage}
+                        </Text>
+                    )}
                 </div>
 
                 <Row gutter={10}>
@@ -713,7 +1009,7 @@ const PosPage: React.FC = () => {
                         <Button block type="dashed" size="large" onClick={() => navigate('/orders')}>Thoát</Button>
                     </Col>
                     <Col span={12}>
-                        <Tooltip title={checkoutPermissionBlockReason || checkoutShiftBlockReason || ''}>
+                        <Tooltip title={checkoutPermissionBlockReason || checkoutShiftBlockReason || paymentBreakdown.errorMessage || ''}>
                             <span style={{ display: 'block' }}>
                                 <Button
                                     block
@@ -722,7 +1018,14 @@ const PosPage: React.FC = () => {
                                     icon={<WalletOutlined />}
                                     onClick={handleCheckout}
                                     loading={checkingOut}
-                                    disabled={!canCheckout || checkingOut || cart.length === 0 || Boolean(checkoutShiftBlockReason)}
+                                    disabled={
+                                        !canCheckout ||
+                                        checkingOut ||
+                                        cart.length === 0 ||
+                                        Boolean(checkoutShiftBlockReason) ||
+                                        !paymentBreakdown.isSufficient ||
+                                        (Boolean(selectedPromotionId) && !promotionEval.eligible)
+                                    }
                                 >
                                     Thanh Toán
                                 </Button>
@@ -991,6 +1294,12 @@ const PosPage: React.FC = () => {
                         <span>Cộng tiền hàng:</span>
                         <span>{Number(subtotal).toLocaleString('vi-VN')}đ</span>
                     </div>
+                    {Number(printedOrder.discount_amount) > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+                            <span>Giảm giá:</span>
+                            <span>-{Number(printedOrder.discount_amount).toLocaleString('vi-VN')}đ</span>
+                        </div>
+                    )}
                     {printedOrder.vat_rate > 0 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
                             <span>VAT ({printedOrder.vat_rate}%):</span>
@@ -1007,6 +1316,18 @@ const PosPage: React.FC = () => {
                         <span>TỔNG CỘNG:</span>
                         <span>{Number(totalVal).toLocaleString('vi-VN')}đ</span>
                     </div>
+                    {Number(printedOrder.tendered_amount) > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5 }}>
+                            <span>Tiền khách đưa:</span>
+                            <span>{Number(printedOrder.tendered_amount).toLocaleString('vi-VN')}đ</span>
+                        </div>
+                    )}
+                    {Number(printedOrder.change_amount) > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 3 }}>
+                            <span>Tiền thừa:</span>
+                            <span>{Number(printedOrder.change_amount).toLocaleString('vi-VN')}đ</span>
+                        </div>
+                    )}
                     {bankInfo.hasBankInfo && qrcodeUrl ? (
                         <div style={{ textAlign: 'center', marginTop: 20 }}>
                             <div style={{ marginBottom: 5, fontSize: 12 }}>Quét mã để thanh toán / Chuyển khoản</div>

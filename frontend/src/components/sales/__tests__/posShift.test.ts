@@ -437,6 +437,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
           data: [{ id: 5, code: 'CASH-1', name: 'Quỹ tiền mặt', type: 'CASH', is_active: true, is_default: true }],
         };
       }
+      if (url === '/sales/promotions/active') return { data: [] };
       if (url === '/sales/pos/shifts/current') {
         currentShiftCalls += 1;
         return { data: currentShiftResponse };
@@ -462,6 +463,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
   const permModule = await import('../../../hooks/usePermission.ts');
   const salesCalcModule = await import('../../../utils/salesCalculation.ts');
   const posReturnModule = await import('../../../utils/posReturn.ts');
+  const posPaymentsModule = await import('../../../utils/posPayments.ts');
 
   const PosPage = await compileTsxModule(new URL('../../../pages/PosPage.tsx', import.meta.url), {
     react: React,
@@ -492,6 +494,7 @@ test('PosPage disables Thanh Toán when no shift is open, enables when open, sen
     '../components/sales/ClosePosShiftModal': DummyComp,
     '../components/sales/PosShiftHistoryDrawer': DummyComp,
     '../utils/alertsHelper': alertsHelperModule,
+    '../utils/posPayments': posPaymentsModule,
     '../utils/posShiftHelpers': helpersModule,
   });
 

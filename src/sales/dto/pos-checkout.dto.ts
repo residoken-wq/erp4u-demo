@@ -35,6 +35,11 @@ export class PosPaymentDto {
   @IsOptional()
   @IsNumber()
   cash_account_id?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'Tiền khách đưa phải lớn hơn hoặc bằng 0' })
+  tendered_amount?: number;
 }
 
 export class PosCheckoutDto {
@@ -85,6 +90,12 @@ export class PosCheckoutDto {
   @IsInt({ message: 'pos_shift_id phải là số nguyên dương' })
   @Min(1, { message: 'pos_shift_id phải là số nguyên dương' })
   pos_shift_id?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'promotion_id phải là số nguyên dương' })
+  @Min(1, { message: 'promotion_id phải là số nguyên dương' })
+  promotion_id?: number;
 
   @IsOptional()
   @IsString()

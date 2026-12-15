@@ -215,4 +215,10 @@ export class SalesOrder {
 
   @Column({ type: 'text', nullable: true })
   post_create_error: string | null;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  tendered_amount: number;
+
+  @Column('decimal', { precision: 15, scale: 2, default: 0 })
+  change_amount: number;
 }
