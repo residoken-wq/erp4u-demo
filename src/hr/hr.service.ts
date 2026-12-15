@@ -28,7 +28,7 @@ import { TenantConfigService } from '../common/tenancy/tenant-config.service';
 import { TenantContext } from '../common/tenancy/tenant-context';
 import { resolveTenantPublicAppUrl } from '../common/tenancy/public-app-url';
 import { HR_PAYROLL_PERIOD_LOCK_NAMESPACE } from '../common/advisory-lock-keys';
-import { toBusinessDate } from '../common/business-date';
+import { monthBoundsVN, toBusinessDate } from '../common/business-date';
 
 const CANDIDATE_EMAIL_SETTING = 'HR_CANDIDATE_EMAIL_ENABLED';
 const CANDIDATE_EMAIL_SENT = 'SEND_CANDIDATE_EMAIL';
@@ -62,6 +62,36 @@ const PAYSLIP_CALC_INPUT_FIELDS: ReadonlyArray<keyof Payslip> = [
     'tax_income',
     'other_deductions',
 ];
+
+const PAYSLIP_SERVER_MANAGED_FIELDS: ReadonlyArray<keyof Payslip> = [
+    'id',
+    'is_approved',
+    'is_paid',
+    'paid_date',
+    'actual_salary',
+    'gross_income',
+    'bhxh_company',
+    'bhyt_company',
+    'bhtn_company',
+    'bhxh_employee',
+    'bhyt_employee',
+    'bhtn_employee',
+    'net_salary',
+    'work_days_source',
+    'overtime_hours',
+    'created_at',
+    'updated_at',
+];
+
+function stripServerManagedPayslipFields(data: Partial<Payslip>): Partial<Payslip> {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+        if (!PAYSLIP_SERVER_MANAGED_FIELDS.includes(key as keyof Payslip) && key !== 'employee') {
+            cleaned[key] = value;
+        }
+    }
+    return cleaned as Partial<Payslip>;
+}
 
 type PayrollPeriod = Pick<Payslip, 'employee_id' | 'month' | 'year'>;
 const DUPLICATE_PAYSLIP_MESSAGE = 'Nhân viên đã có phiếu lương trong kỳ này.';
@@ -228,6 +258,88 @@ export class HrService {
         });
     }
 
+    private parseShiftClock(clock?: string | null): [number, number, number] | null {
+        if (!clock || typeof clock !== 'string') return null;
+        const parts = clock.trim().split(':').map(Number);
+        if (parts.length < 2) return null;
+        const [hours, minutes, seconds = 0] = parts;
+        if (
+            !Number.isInteger(hours) || hours < 0 || hours > 23 ||
+            !Number.isInteger(minutes) || minutes < 0 || minutes > 59 ||
+            !Number.isInteger(seconds) || seconds < 0 || seconds > 59
+        ) {
+            return null;
+        }
+        return [hours, minutes, seconds];
+    }
+
+    private computeBreakOverlapMs(
+        checkInMs: number,
+        checkOutMs: number,
+        breakStartClock: string,
+        breakEndClock: string,
+    ): number {
+        const startParts = this.parseShiftClock(breakStartClock);
+        const endParts = this.parseShiftClock(breakEndClock);
+        if (!startParts || !endParts) return 0;
+
+        const base = new Date(checkInMs);
+        const breakStart = new Date(base);
+        breakStart.setHours(startParts[0], startParts[1], startParts[2], 0);
+        const breakEnd = new Date(base);
+        breakEnd.setHours(endParts[0], endParts[1], endParts[2], 0);
+
+        const overlap = (aStart: number, aEnd: number) =>
+            Math.max(0, Math.min(checkOutMs, aEnd) - Math.max(checkInMs, aStart));
+
+        if (breakEnd.getTime() <= breakStart.getTime()) {
+            const nextBreakEnd = new Date(breakEnd);
+            nextBreakEnd.setDate(nextBreakEnd.getDate() + 1);
+            const prevBreakStart = new Date(breakStart);
+            prevBreakStart.setDate(prevBreakStart.getDate() - 1);
+            return overlap(breakStart.getTime(), nextBreakEnd.getTime()) +
+                overlap(prevBreakStart.getTime(), breakEnd.getTime());
+        }
+
+        let total = overlap(breakStart.getTime(), breakEnd.getTime());
+        if (checkOutMs > breakEnd.getTime() + 12 * 60 * 60 * 1000) {
+            const nextStart = new Date(breakStart);
+            nextStart.setDate(nextStart.getDate() + 1);
+            const nextEnd = new Date(breakEnd);
+            nextEnd.setDate(nextEnd.getDate() + 1);
+            total += overlap(nextStart.getTime(), nextEnd.getTime());
+        }
+        return total;
+    }
+
+    calculateAttendanceWorkHours(
+        checkInInput: Date | string,
+        checkOutInput: Date | string,
+        workShift?: Pick<WorkShift, 'calc_type' | 'break_start' | 'break_end'> | null,
+    ): number {
+        const checkIn = checkInInput instanceof Date ? checkInInput : new Date(checkInInput);
+        const checkOut = checkOutInput instanceof Date ? checkOutInput : new Date(checkOutInput);
+        if (!Number.isFinite(checkIn.getTime()) || !Number.isFinite(checkOut.getTime())) {
+            return 0;
+        }
+        const rawMs = Math.max(0, checkOut.getTime() - checkIn.getTime());
+        let overlapMs = 0;
+        if (
+            workShift?.calc_type === AttendanceCalcType.HOURLY &&
+            workShift.break_start &&
+            workShift.break_end
+        ) {
+            overlapMs = this.computeBreakOverlapMs(
+                checkIn.getTime(),
+                checkOut.getTime(),
+                workShift.break_start,
+                workShift.break_end,
+            );
+        }
+        const netMs = Math.max(0, rawMs - overlapMs);
+        return Math.round((netMs / (1000 * 60 * 60)) * 100) / 100;
+    }
+
     async checkOut(employeeId: number) {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -250,8 +362,17 @@ export class HrService {
 
         // Calculate work hours
         if (attendance.check_in) {
-            const diffMs = attendance.check_out.getTime() - attendance.check_in.getTime();
-            attendance.work_hours = Math.round((diffMs / (1000 * 60 * 60)) * 100) / 100;
+            const employee = this.employeeRepo
+                ? await this.employeeRepo.findOne({
+                    where: { id: attendance.employee_id },
+                    relations: ['work_shift'],
+                })
+                : null;
+            attendance.work_hours = this.calculateAttendanceWorkHours(
+                attendance.check_in,
+                attendance.check_out,
+                employee?.work_shift,
+            );
         }
 
         return this.attendanceRepo.save(attendance);
@@ -299,7 +420,19 @@ export class HrService {
             await this.lockPayrollPeriod(manager, period);
             await this.assertAttendanceCreationOpen(manager, period);
             const repo = manager.getRepository(Attendance);
-            return repo.save(repo.create({ ...fields, employee_id: employeeId }));
+            const nextFields: Partial<Attendance> = { ...fields, employee_id: employeeId };
+            if (nextFields.check_in && nextFields.check_out) {
+                const employee = await manager.getRepository(Employee).findOne({
+                    where: { id: employeeId },
+                    relations: ['work_shift'],
+                });
+                nextFields.work_hours = this.calculateAttendanceWorkHours(
+                    nextFields.check_in,
+                    nextFields.check_out,
+                    employee?.work_shift,
+                );
+            }
+            return repo.save(repo.create(nextFields));
         });
     }
 
@@ -328,7 +461,23 @@ export class HrService {
         if (employeeId !== attendance.employee_id || date !== attendance.date) {
             await this.assertPayrollOpen(employeeId, date);
         }
-        await this.attendanceRepo.update(id, data);
+        const { id: bodyId, employee: bodyEmp, ...fields } = data;
+        const nextCheckIn = fields.check_in !== undefined ? fields.check_in : attendance.check_in;
+        const nextCheckOut = fields.check_out !== undefined ? fields.check_out : attendance.check_out;
+        if ((fields.check_in !== undefined || fields.check_out !== undefined) && nextCheckIn && nextCheckOut) {
+            const employee = this.employeeRepo
+                ? await this.employeeRepo.findOne({
+                    where: { id: employeeId },
+                    relations: ['work_shift'],
+                })
+                : null;
+            fields.work_hours = this.calculateAttendanceWorkHours(
+                nextCheckIn,
+                nextCheckOut,
+                employee?.work_shift,
+            );
+        }
+        await this.attendanceRepo.update(id, fields);
         return this.attendanceRepo.findOne({ where: { id }, relations: ['employee'] });
     }
 
@@ -514,23 +663,287 @@ export class HrService {
         });
     }
 
+    calcStandardWorkDays(year: number, month: number, daysPerWeek = 6): number {
+        const daysInMonth = new Date(year, month, 0).getDate();
+        let workDays = 0;
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dow = new Date(year, month - 1, day).getDay();
+            if (daysPerWeek === 5) {
+                if (dow >= 1 && dow <= 5) workDays++;
+            } else {
+                if (dow >= 1 && dow <= 6) workDays++;
+            }
+        }
+        return workDays;
+    }
+
+    private toPeriodDateKey(input: Date | string): string | null {
+        if (!input) return null;
+        try {
+            return toBusinessDate(input);
+        } catch {
+            return null;
+        }
+    }
+
+    private countUnpaidLeaveDaysInMonth(
+        leaves: LeaveRequest[],
+        periodStart: string,
+        periodEnd: string,
+    ): number {
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const utcMs = (dateStr: string) => new Date(`${dateStr}T00:00:00.000Z`).getTime();
+        let total = 0;
+
+        for (const leave of leaves) {
+            if (leave.status !== LeaveStatus.APPROVED || leave.leave_type !== LeaveType.UNPAID) {
+                continue;
+            }
+            const leaveStart = this.toPeriodDateKey(leave.start_date);
+            const leaveEnd = this.toPeriodDateKey(leave.end_date);
+            if (!leaveStart || !leaveEnd) continue;
+            if (leaveEnd < periodStart || leaveStart > periodEnd) continue;
+
+            if (leaveStart >= periodStart && leaveEnd <= periodEnd) {
+                const days = Number(leave.days);
+                total += Number.isFinite(days) && days > 0 ? days : 0;
+            } else {
+                const overlapStart = leaveStart > periodStart ? leaveStart : periodStart;
+                const overlapEnd = leaveEnd < periodEnd ? leaveEnd : periodEnd;
+                const overlapCalendarDays = Math.floor((utcMs(overlapEnd) - utcMs(overlapStart)) / DAY_MS) + 1;
+                const totalSpanDays = Math.floor((utcMs(leaveEnd) - utcMs(leaveStart)) / DAY_MS) + 1;
+                const declaredDays = Number(leave.days);
+                if (Number.isFinite(declaredDays) && declaredDays > 0 && declaredDays < totalSpanDays) {
+                    total += Math.min(overlapCalendarDays, declaredDays);
+                } else {
+                    total += overlapCalendarDays;
+                }
+            }
+        }
+        return Math.round(total * 10) / 10;
+    }
+
+    private expandLeaveDateKeys(
+        leaves: LeaveRequest[],
+        periodStart: string,
+        periodEnd: string,
+    ): Set<string> {
+        const keys = new Set<string>();
+        for (const leave of leaves) {
+            if (leave.status !== LeaveStatus.APPROVED || leave.leave_type !== LeaveType.UNPAID) continue;
+            const start = this.toPeriodDateKey(leave.start_date);
+            const end = this.toPeriodDateKey(leave.end_date);
+            if (!start || !end) continue;
+            const from = start > periodStart ? start : periodStart;
+            const to = end < periodEnd ? end : periodEnd;
+            const cursor = new Date(`${from}T00:00:00.000Z`);
+            const last = new Date(`${to}T00:00:00.000Z`).getTime();
+            while (cursor.getTime() <= last) {
+                keys.add(cursor.toISOString().slice(0, 10));
+                cursor.setUTCDate(cursor.getUTCDate() + 1);
+            }
+        }
+        return keys;
+    }
+
+    async getPayslipWorkSummary(
+        employeeId: number,
+        month: number,
+        year: number,
+        standardWorkDaysOverride?: number,
+        preloadedEmployee?: Employee | null,
+    ) {
+        employeeId = Number(employeeId);
+        month = Number(month);
+        year = Number(year);
+        if (
+            !Number.isInteger(employeeId) || employeeId <= 0 ||
+            !Number.isInteger(month) || month < 1 || month > 12 ||
+            !Number.isInteger(year) || year <= 0
+        ) {
+            throw new BadRequestException('Nhân viên hoặc kỳ lương không hợp lệ.');
+        }
+
+        const employee = preloadedEmployee !== undefined
+            ? preloadedEmployee
+            : this.employeeRepo
+                ? await this.employeeRepo.findOne({ where: { id: employeeId }, relations: ['work_shift'] })
+                : null;
+        const calcType = employee?.work_shift?.calc_type ?? AttendanceCalcType.DAILY;
+        const daysPerWeek = employee?.work_shift?.work_days_per_week || 6;
+        const standardWorkDays =
+            standardWorkDaysOverride !== undefined && standardWorkDaysOverride !== null
+                ? Number(standardWorkDaysOverride)
+                : this.calcStandardWorkDays(year, month, daysPerWeek);
+
+        if (!Number.isFinite(standardWorkDays) || standardWorkDays <= 0) {
+            throw new BadRequestException('Cấu hình công chuẩn phải lớn hơn 0.');
+        }
+
+        const bounds = monthBoundsVN(year, month);
+        const rawAttendances = this.attendanceRepo
+            ? await this.attendanceRepo.find({
+                where: {
+                    employee_id: employeeId,
+                    date: Between(bounds.startDate as unknown as Date, bounds.endDate as unknown as Date),
+                },
+            })
+            : [];
+
+        const periodAttendances = rawAttendances.filter((att) => {
+            if (!att.date) return false;
+            const dateKey = this.toPeriodDateKey(att.date);
+            return dateKey !== null && dateKey >= bounds.startDate && dateKey <= bounds.endDate;
+        });
+
+        const rawLeaves = this.leaveRepo
+            ? await this.leaveRepo.find({
+                where: {
+                    employee_id: employeeId,
+                    leave_type: LeaveType.UNPAID,
+                    status: LeaveStatus.APPROVED,
+                },
+            })
+            : [];
+        const unpaidLeaveDays = this.countUnpaidLeaveDaysInMonth(
+            rawLeaves,
+            bounds.startDate,
+            bounds.endDate,
+        );
+
+        const shiftStandardHours = Number(employee?.work_shift?.work_hours) || 0;
+        let overtimeHours = 0;
+        if (shiftStandardHours > 0) {
+            for (const att of periodAttendances) {
+                const worked = Number(att.work_hours) || 0;
+                if (worked > shiftStandardHours) {
+                    overtimeHours += worked - shiftStandardHours;
+                }
+            }
+        }
+        overtimeHours = Math.round(overtimeHours * 100) / 100;
+
+        if (calcType === AttendanceCalcType.HOURLY) {
+            const totalHours = periodAttendances.reduce(
+                (sum, att) => sum + Math.max(0, Number(att.work_hours) || 0),
+                0,
+            );
+            const actualWorkDays = Math.round(totalHours * 100) / 100;
+            return {
+                calc_type: calcType,
+                standard_work_days: standardWorkDays,
+                actual_work_days: actualWorkDays,
+                attendance_records_count: periodAttendances.length,
+                attendance_days: 0,
+                unpaid_leave_days: unpaidLeaveDays,
+                overtime_hours: overtimeHours,
+                work_days_source: periodAttendances.length > 0 ? 'HOURLY_ATTENDANCE' : 'HOURLY_NO_ATTENDANCE',
+            };
+        }
+
+        const dailyMap = new Map<string, number>();
+        periodAttendances.forEach((att, idx) => {
+            const key = this.toPeriodDateKey(att.date) || `row-${att.id ?? idx}`;
+            let value = 1;
+            if (att.status === AttendanceStatus.ABSENT) value = 0;
+            else if (att.status === AttendanceStatus.HALF_DAY) value = 0.5;
+            const prev = dailyMap.get(key) ?? 0;
+            dailyMap.set(key, Math.min(1, prev + value));
+        });
+
+        let attendanceDays = 0;
+        for (const val of dailyMap.values()) {
+            attendanceDays += val;
+        }
+        attendanceDays = Math.round(attendanceDays * 10) / 10;
+
+        if (periodAttendances.length > 0) {
+            // Ngày nghỉ không lương thường không có chấm công nên đã không được tính;
+            // chỉ loại phần công chấm trùng ngày nghỉ đã duyệt để tránh trừ hai lần.
+            const leaveDateKeys = this.expandLeaveDateKeys(rawLeaves, bounds.startDate, bounds.endDate);
+            let overlapDays = 0;
+            for (const [key, val] of dailyMap.entries()) {
+                if (leaveDateKeys.has(key)) overlapDays += val;
+            }
+            const actualWorkDays = Math.max(0, Math.round((attendanceDays - overlapDays) * 10) / 10);
+            return {
+                calc_type: calcType,
+                standard_work_days: standardWorkDays,
+                actual_work_days: actualWorkDays,
+                attendance_records_count: periodAttendances.length,
+                attendance_days: attendanceDays,
+                unpaid_leave_days: unpaidLeaveDays,
+                overtime_hours: overtimeHours,
+                work_days_source: 'ATTENDANCE',
+            };
+        }
+
+        const actualWorkDays = Math.max(0, Math.round((standardWorkDays - unpaidLeaveDays) * 10) / 10);
+        return {
+            calc_type: calcType,
+            standard_work_days: standardWorkDays,
+            actual_work_days: actualWorkDays,
+            attendance_records_count: 0,
+            attendance_days: 0,
+            unpaid_leave_days: unpaidLeaveDays,
+            overtime_hours: overtimeHours,
+            work_days_source: 'STANDARD_FALLBACK',
+        };
+    }
+
+    private parseNonNegativeMoney(value: unknown): number {
+        if (value === undefined || value === null || value === '') return 0;
+        const num = Number(value);
+        if (!Number.isFinite(num) || num < 0) {
+            throw new BadRequestException('Các khoản phụ cấp, thưởng và khấu trừ phải là số không âm.');
+        }
+        return num;
+    }
+
     async createPayslip(data: Partial<Payslip>) {
-        const { id, is_approved, is_paid, paid_date, employee, ...draft } = data;
-        if (id != null) throw new BadRequestException('Không được chỉ định ID khi tạo phiếu lương.');
+        if (data.id != null) throw new BadRequestException('Không được chỉ định ID khi tạo phiếu lương.');
         const period = {
-            employee_id: Number(draft.employee_id ?? employee?.id),
-            month: Number(draft.month),
-            year: Number(draft.year),
+            employee_id: Number(data.employee_id ?? data.employee?.id),
+            month: Number(data.month),
+            year: Number(data.year),
         };
         if (Object.values(period).some(value => !Number.isInteger(value) || value <= 0) || period.month > 12) {
             throw new BadRequestException('Nhân viên hoặc kỳ lương không hợp lệ.');
         }
+        const draft = stripServerManagedPayslipFields(data);
 
         return this.payslipRepo.manager.transaction(async (manager) => {
             await this.lockPayrollPeriod(manager, period);
             const repo = manager.getRepository(Payslip);
             if (await repo.findOne({ where: period })) throw new ConflictException(DUPLICATE_PAYSLIP_MESSAGE);
-            return this.saveCalculatedPayslip({ ...draft, ...period }, repo);
+
+            const employee = await manager.getRepository(Employee).findOne({
+                where: { id: period.employee_id },
+                relations: ['work_shift'],
+            });
+
+            if (this.attendanceRepo && this.leaveRepo) {
+                const summary = await this.getPayslipWorkSummary(
+                    period.employee_id,
+                    period.month,
+                    period.year,
+                    draft.standard_work_days,
+                    employee,
+                );
+                if (draft.actual_work_days === undefined || draft.actual_work_days === null) {
+                    draft.standard_work_days = draft.standard_work_days ?? summary.standard_work_days;
+                    draft.actual_work_days = summary.actual_work_days;
+                    draft.work_days_source = summary.work_days_source;
+                } else {
+                    draft.work_days_source =
+                        Number(draft.actual_work_days) === summary.actual_work_days
+                            ? summary.work_days_source
+                            : 'MANUAL';
+                }
+                draft.overtime_hours = summary.overtime_hours;
+            }
+
+            return this.saveCalculatedPayslip({ ...draft, ...period }, repo, employee);
         }).catch(rethrowPayslipPeriodConflict);
     }
 
@@ -541,29 +954,57 @@ export class HrService {
         );
     }
 
-    private async saveCalculatedPayslip(data: Partial<Payslip>, repo: Repository<Payslip>) {
+    private async saveCalculatedPayslip(
+        data: Partial<Payslip>,
+        repo: Repository<Payslip>,
+        preloadedEmployee?: Employee | null,
+    ) {
         // Fetch employee to check work shift type
         let calcType = AttendanceCalcType.DAILY;
         if (data.employee_id) {
-            const employee = await repo.manager.getRepository(Employee).findOne({
-                where: { id: data.employee_id },
-                relations: ['work_shift']
-            });
+            const employee = preloadedEmployee !== undefined
+                ? preloadedEmployee
+                : await repo.manager.getRepository(Employee).findOne({
+                    where: { id: data.employee_id },
+                    relations: ['work_shift']
+                });
             if (employee && employee.work_shift) {
                 calcType = employee.work_shift.calc_type;
             }
         }
 
         // Calculate derived values
-        const actual = Number(data.actual_work_days ?? 0);
-        const standard = Number(data.standard_work_days ?? 26);
-        const base = Number(data.base_salary ?? 0);
+        const actual = data.actual_work_days === undefined || data.actual_work_days === null
+            ? 0
+            : Number(data.actual_work_days);
+        const standard = data.standard_work_days === undefined || data.standard_work_days === null
+            ? 26
+            : Number(data.standard_work_days);
+        const base = data.base_salary === undefined || data.base_salary === null
+            ? 0
+            : Number(data.base_salary);
         if (!Number.isFinite(standard) || standard <= 0) {
             throw new BadRequestException('Cấu hình công chuẩn phải lớn hơn 0.');
         }
         if (!Number.isFinite(actual) || actual < 0 || !Number.isFinite(base) || base < 0) {
             throw new BadRequestException('Công thực tế và lương cơ bản phải là số không âm.');
         }
+
+        const meal = this.parseNonNegativeMoney(data.allowance_meal);
+        const transport = this.parseNonNegativeMoney(data.allowance_transport);
+        const phone = this.parseNonNegativeMoney(data.allowance_phone);
+        const bonus = this.parseNonNegativeMoney(data.bonus);
+        const unionFee = this.parseNonNegativeMoney(data.union_fee);
+        const taxIncome = this.parseNonNegativeMoney(data.tax_income);
+        const otherDeductions = this.parseNonNegativeMoney(data.other_deductions);
+
+        data.allowance_meal = meal;
+        data.allowance_transport = transport;
+        data.allowance_phone = phone;
+        data.bonus = bonus;
+        data.union_fee = unionFee;
+        data.tax_income = taxIncome;
+        data.other_deductions = otherDeductions;
 
         if (calcType === AttendanceCalcType.HOURLY) {
             // For hourly employees, actual_work_days represents total hours worked
@@ -575,11 +1016,6 @@ export class HrService {
             // Using standard_work_days instead of fixed 25 for better accuracy
             data.actual_salary = Math.round((base / standard * actual) / 1000) * 1000;
         }
-
-        const meal = Number(data.allowance_meal) || 0;
-        const transport = Number(data.allowance_transport) || 0;
-        const phone = Number(data.allowance_phone) || 0;
-        const bonus = Number(data.bonus) || 0;
 
         data.gross_income = data.actual_salary + meal + transport + phone + bonus;
 
@@ -610,9 +1046,9 @@ export class HrService {
             Number(data.bhxh_employee) +
             Number(data.bhyt_employee) +
             Number(data.bhtn_employee) +
-            Number(data.union_fee || 0) +
-            Number(data.tax_income || 0) +
-            Number(data.other_deductions || 0);
+            unionFee +
+            taxIncome +
+            otherDeductions;
 
         data.net_salary = data.gross_income - totalDeductions;
 
@@ -637,16 +1073,35 @@ export class HrService {
     }
 
     async updatePayslip(id: number, data: Partial<Payslip>) {
-        const { id: bodyId, is_approved, is_paid, paid_date, ...rawChanges } = data;
+        const sanitized = stripServerManagedPayslipFields(data);
         const changes = Object.fromEntries(
-            Object.entries(rawChanges).filter(([, value]) => value !== undefined),
+            Object.entries(sanitized).filter(([, value]) => value !== undefined),
         ) as Partial<Payslip>;
         return this.withLockedPayslip(id, async (repo, existing) => {
             if (!existing) throw new NotFoundException('Không tìm thấy phiếu lương.');
             this.assertPayslipEditable(existing);
+            let preloadedEmployee: Employee | null | undefined = undefined;
+            if (changes.actual_work_days !== undefined && this.attendanceRepo && this.leaveRepo && existing.employee_id && existing.month && existing.year) {
+                const targetEmployeeId = Number(changes.employee_id ?? existing.employee_id);
+                preloadedEmployee = this.employeeRepo
+                    ? await this.employeeRepo.findOne({ where: { id: targetEmployeeId }, relations: ['work_shift'] })
+                    : null;
+                const summary = await this.getPayslipWorkSummary(
+                    targetEmployeeId,
+                    Number(changes.month ?? existing.month),
+                    Number(changes.year ?? existing.year),
+                    changes.standard_work_days ?? existing.standard_work_days,
+                    preloadedEmployee,
+                );
+                changes.work_days_source =
+                    Number(changes.actual_work_days) === summary.actual_work_days
+                        ? summary.work_days_source
+                        : 'MANUAL';
+                changes.overtime_hours = summary.overtime_hours;
+            }
             // Tính lại khi có bất kỳ trường đầu vào lương nào (kể cả 0 hoặc false).
             if (this.hasPayslipCalculationInput(changes)) {
-                return this.saveCalculatedPayslip({ ...existing, ...changes }, repo);
+                return this.saveCalculatedPayslip({ ...existing, ...changes }, repo, preloadedEmployee);
             }
             if (Object.keys(changes).length) await repo.update(id, changes);
             return repo.findOne({ where: { id }, relations: ['employee'] });

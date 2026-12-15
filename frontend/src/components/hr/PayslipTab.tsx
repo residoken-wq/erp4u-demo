@@ -6,6 +6,7 @@ import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
+import { calcStandardWorkDays, formatWorkDaysSourceLabel } from '../../utils/payslipHelpers';
 
 const { Option } = Select;
 
@@ -29,6 +30,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
     const [payAccountId, setPayAccountId] = useState<number | undefined>(undefined);
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [payingSubmitting, setPayingSubmitting] = useState(false);
+    const [workSummary, setWorkSummary] = useState<any>(null);
     const screens = Grid.useBreakpoint();
 
     React.useEffect(() => {
@@ -46,6 +48,9 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
         const num = Number(v) || 0;
         return num.toLocaleString('vi-VN');
     };
+
+    const moneyFormatter = (v: number | string | undefined) =>
+        v === undefined || v === null || v === '' ? '' : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
     const [searchText, setSearchText] = useState('');
     const [dateRange, setDateRange] = useState<any>(null);
@@ -71,23 +76,6 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
         return filteredPayslips.reduce((sum, p) => sum + (Number(p.net_salary) || 0), 0);
     }, [filteredPayslips]);
 
-    // Calculate standard work days in a month based on work days per week (5 or 6)
-    const calcStandardWorkDays = (year: number, month: number, daysPerWeek: number = 6): number => {
-        const daysInMonth = new Date(year, month, 0).getDate();
-        let workDays = 0;
-        for (let day = 1; day <= daysInMonth; day++) {
-            const dow = new Date(year, month - 1, day).getDay(); // 0=Sun, 6=Sat
-            if (daysPerWeek === 5) {
-                // Mon-Fri (1-5)
-                if (dow >= 1 && dow <= 5) workDays++;
-            } else {
-                // Mon-Sat (1-6)
-                if (dow >= 1 && dow <= 6) workDays++;
-            }
-        }
-        return workDays;
-    };
-
     // Auto calculate when month/year/employee changes
     const autoCalcDays = async () => {
         const empId = form.getFieldValue('employee_id');
@@ -96,21 +84,23 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
         if (empId && month && year) {
             const emp = employees.find(e => e.id === empId);
             const daysPerWeek = emp?.work_shift?.work_days_per_week || 6;
-            const calcType = emp?.work_shift?.calc_type;
             const stdDays = calcStandardWorkDays(year, month, daysPerWeek);
-            form.setFieldsValue({ standard_work_days: stdDays });
-
-            if (calcType === 'HOURLY') {
-                try {
-                    const res = await api.get('/hr/attendances', { params: { employee_id: empId, month, year } });
-                    const attendances = res.data || [];
-                    const totalHours = attendances.reduce((sum: number, a: any) => sum + (Number(a.work_hours) || 0), 0);
-                    form.setFieldsValue({ actual_work_days: totalHours });
-                } catch (e) {
-                    form.setFieldsValue({ actual_work_days: 0 });
-                }
-            } else {
-                form.setFieldsValue({ actual_work_days: stdDays });
+            try {
+                const res = await api.get('/hr/payslips/work-summary', {
+                    params: { employee_id: empId, month, year },
+                });
+                const summary = res.data;
+                setWorkSummary(summary || null);
+                form.setFieldsValue({
+                    standard_work_days: summary?.standard_work_days ?? stdDays,
+                    actual_work_days: summary?.actual_work_days ?? stdDays,
+                });
+            } catch (e) {
+                setWorkSummary(null);
+                form.setFieldsValue({
+                    standard_work_days: stdDays,
+                    actual_work_days: emp?.work_shift?.calc_type === 'HOURLY' ? 0 : stdDays,
+                });
             }
         }
     };
@@ -127,12 +117,14 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
             setModal(false);
             form.resetFields();
             setEditing(null);
+            setWorkSummary(null);
             onRefresh();
         } catch (e: any) { message.error(e.response?.data?.message || 'Lỗi lưu phiếu'); }
     };
 
     const handleEdit = (payslip: any) => {
         setEditing(payslip);
+        setWorkSummary(null);
         form.setFieldsValue({
             ...payslip,
             employee_id: payslip.employee_id || payslip.employee?.id,
@@ -234,7 +226,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
     return (
         <>
             <Space style={{ marginBottom: 16 }}>
-                {!paymentOnly && canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); form.resetFields(); setModal(true); }}>
+                {!paymentOnly && canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => { setEditing(null); setWorkSummary(null); form.resetFields(); setModal(true); }}>
                     Tạo phiếu lương
                 </Button>}
                 <Input.Search
@@ -262,7 +254,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
             />
 
             {/* Create Modal */}
-            <Modal title={editing ? "Sửa phiếu lương" : "Tạo phiếu lương"} open={modal} onCancel={() => { setModal(false); setEditing(null); form.resetFields(); }} onOk={() => form.submit()} width={650}>
+            <Modal title={editing ? "Sửa phiếu lương" : "Tạo phiếu lương"} open={modal} onCancel={() => { setModal(false); setEditing(null); setWorkSummary(null); form.resetFields(); }} onOk={() => form.submit()} width={650}>
                 <Form form={form} layout="vertical" onFinish={handleSave}>
                     <Form.Item name="employee_id" label="Nhân viên" rules={[{ required: true }]}>
                         <Select onChange={async (id) => {
@@ -290,16 +282,28 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                         </Col>
                         <Col span={6}><Form.Item name="year" label="Năm" rules={[{ required: true }]}><InputNumber min={2020} style={{ width: '100%' }} onChange={() => autoCalcDays()} /></Form.Item></Col>
                         <Col span={6}><Form.Item name="standard_work_days" label="Chuẩn"><InputNumber style={{ width: '100%' }} /></Form.Item></Col>
-                        <Col span={6}><Form.Item name="actual_work_days" label="Thực tế" rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} step={0.5} /></Form.Item></Col>
+                        <Col span={6}><Form.Item name="actual_work_days" label="Thực tế" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} step={0.5} /></Form.Item></Col>
+                    </Row>
+                    {workSummary && (
+                        <div style={{ marginBottom: 12, fontSize: 12, color: '#666' }}>
+                            Nguồn số công: <b>{formatWorkDaysSourceLabel(workSummary.work_days_source)}</b>
+                            {workSummary.unpaid_leave_days > 0 ? ` | Nghỉ không lương: ${workSummary.unpaid_leave_days} ngày` : ''}
+                            {workSummary.overtime_hours > 0 ? ` | OT tham khảo: ${workSummary.overtime_hours} giờ` : ''}
+                        </div>
+                    )}
+                    <Row gutter={16}>
+                        <Col span={12}><Form.Item name="base_salary" label="Lương cơ bản"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
+                        <Col span={12}><Form.Item name="bonus" label="Thưởng"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
                     </Row>
                     <Row gutter={16}>
-                        <Col span={12}><Form.Item name="base_salary" label="Lương cơ bản"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
-                        <Col span={12}><Form.Item name="bonus" label="Thưởng"><InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
+                        <Col span={8}><Form.Item name="allowance_meal" label="PC Ăn trưa"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
+                        <Col span={8}><Form.Item name="allowance_transport" label="PC Đi lại"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
+                        <Col span={8}><Form.Item name="allowance_phone" label="PC Điện thoại"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
                     </Row>
                     <Row gutter={16}>
-                        <Col span={8}><Form.Item name="allowance_meal" label="PC Ăn trưa"><InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
-                        <Col span={8}><Form.Item name="allowance_transport" label="PC Đi lại"><InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
-                        <Col span={8}><Form.Item name="allowance_phone" label="PC Điện thoại"><InputNumber style={{ width: '100%' }} formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /></Form.Item></Col>
+                        <Col span={8}><Form.Item name="union_fee" label="Công đoàn"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
+                        <Col span={8}><Form.Item name="tax_income" label="Thuế TNCN"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
+                        <Col span={8}><Form.Item name="other_deductions" label="Khấu trừ khác"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>
                     </Row>
                     <Form.Item name="include_insurance" valuePropName="checked" initialValue={true}>
                         <Checkbox>Tính các loại Bảo Hiểm (BHXH, BHYT, BHTN)</Checkbox>
@@ -326,6 +330,18 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                         <div style={{ background: '#f5f5f5', padding: 8, marginBottom: 8, fontWeight: 'bold' }}>THU NHẬP</div>
                         <Row><Col span={14}>Lương cơ bản</Col><Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.base_salary)}</Col></Row>
                         <Row><Col span={14}>{viewPayslip.employee?.work_shift?.calc_type === 'HOURLY' ? `Giờ công: ${viewPayslip.actual_work_days}` : `Ngày công: ${viewPayslip.actual_work_days}/${viewPayslip.standard_work_days || 26}`}</Col><Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.actual_salary)}</Col></Row>
+                        {viewPayslip.work_days_source && (
+                            <Row style={{ color: '#666', fontSize: 12 }}>
+                                <Col span={14}>Nguồn số công</Col>
+                                <Col span={10} style={{ textAlign: 'right' }}>{formatWorkDaysSourceLabel(viewPayslip.work_days_source)}</Col>
+                            </Row>
+                        )}
+                        {Number(viewPayslip.overtime_hours) > 0 && (
+                            <Row style={{ color: '#666', fontSize: 12 }}>
+                                <Col span={14}>Giờ làm thêm (OT - tham khảo)</Col>
+                                <Col span={10} style={{ textAlign: 'right' }}>{viewPayslip.overtime_hours} giờ</Col>
+                            </Row>
+                        )}
                         <Row><Col span={14}>PC Ăn trưa</Col><Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.allowance_meal)}</Col></Row>
                         <Row><Col span={14}>PC Đi lại</Col><Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.allowance_transport)}</Col></Row>
                         <Row><Col span={14}>PC Điện thoại</Col><Col span={10} style={{ textAlign: 'right' }}>{formatMoney(viewPayslip.allowance_phone)}</Col></Row>
@@ -338,6 +354,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                         <Row><Col span={14}>BHTN (1%)</Col><Col span={10} style={{ textAlign: 'right', color: '#cf1322' }}>-{formatMoney(viewPayslip.bhtn_employee)}</Col></Row>
                         <Row><Col span={14}>Công đoàn</Col><Col span={10} style={{ textAlign: 'right', color: '#cf1322' }}>-{formatMoney(viewPayslip.union_fee)}</Col></Row>
                         <Row><Col span={14}>Thuế TNCN</Col><Col span={10} style={{ textAlign: 'right', color: '#cf1322' }}>-{formatMoney(viewPayslip.tax_income)}</Col></Row>
+                        <Row><Col span={14}>Khấu trừ khác</Col><Col span={10} style={{ textAlign: 'right', color: '#cf1322' }}>-{formatMoney(viewPayslip.other_deductions)}</Col></Row>
 
                         <Divider style={{ margin: '16px 0 8px' }} />
                         <Row style={{ fontSize: 18, fontWeight: 'bold', color: '#52c41a', background: '#f6ffed', padding: '8px', borderRadius: 4 }}>

@@ -53,11 +53,6 @@ const AttendanceTab: React.FC<Props> = ({ employees, attendances, payslips, onRe
                 const checkOut = values.date.clone().hour(values.check_out_time.hour()).minute(values.check_out_time.minute());
                 data.check_out = checkOut.toISOString();
             }
-            // Calculate work hours
-            if (data.check_in && data.check_out) {
-                const diffMs = new Date(data.check_out).getTime() - new Date(data.check_in).getTime();
-                data.work_hours = Math.round((diffMs / (1000 * 60 * 60)) * 100) / 100;
-            }
 
             if (editing) {
                 await api.put(`/hr/attendances/${editing.id}`, data);
