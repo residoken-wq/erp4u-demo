@@ -3876,6 +3876,13 @@ export class SalesReturnService {
     return result;
   }
 
+  async getOrderReturnFinancialSummaryWithLinksMap(
+    orderIds: number[],
+    manager?: EntityManager,
+  ) {
+    return this.loadOrderReturnFinancialMap(orderIds, manager);
+  }
+
   async getOrderReturnFinancialSummaryWithLinks(
     orderIdOrCode: number | string,
     manager?: EntityManager,
