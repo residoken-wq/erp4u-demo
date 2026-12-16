@@ -13,7 +13,7 @@ import { loadCustomerOpeningOutstanding } from '../customers/customer-opening-ba
 import { toSafeSalesCustomerDto } from '../customers/customer-profile.dto';
 import { Injectable, NotFoundException, ConflictException, Logger, BadRequestException, Optional, Inject, HttpStatus, HttpException, ForbiddenException, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan, MoreThanOrEqual, In, Raw, DataSource, EntityManager, IsNull, FindManyOptions, FindOptionsWhere, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { Repository, LessThan, MoreThanOrEqual, In, Not, Raw, DataSource, EntityManager, IsNull, FindManyOptions, FindOptionsWhere, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { isISO8601 } from 'class-validator';
 import { ENTITLEMENT_PROVIDER, EntitlementProvider } from '../common/packages/entitlement-provider.interface';
@@ -4405,7 +4405,11 @@ export class SalesService {
         }
 
         // Aggregate activities by user
-        const allLeads = await this.customerRepo.find({ where: { type: 'LEAD' as any, ...(assignedToId ? { assigned_to_id: assignedToId } : {}) } });
+        // GOLIVE-FIX19: chỉ lấy lead đã gán người phụ trách và chỉ 3 cột dùng tới (bỏ giải mã cột PII).
+        const allLeads = await this.customerRepo.find({
+            where: { type: 'LEAD' as any, assigned_to_id: assignedToId ? assignedToId : Not(IsNull()) },
+            select: ['id', 'assigned_to_id', 'history'],
+        });
         const activitiesMap = new Map<number, number>();
         for (const lead of allLeads) {
             if (!lead.assigned_to_id) continue;
@@ -4479,8 +4483,14 @@ export class SalesService {
         const actualRevenue = await this.getNetSalesRevenue(currentMonthStart, now, assignedToId);
 
         // Forecast from open deals
+        // GOLIVE-FIX19: loại lead WON/LOST trong SQL (giữ lead_status NULL như cũ), chỉ lấy cột cần tính.
+        const openLeadScope = { type: 'LEAD' as any, ...(assignedToId ? { assigned_to_id: assignedToId } : {}) };
         const openLeads = await this.customerRepo.find({
-            where: { type: 'LEAD' as any, ...(assignedToId ? { assigned_to_id: assignedToId } : {}) },
+            where: [
+                { ...openLeadScope, lead_status: Not(In(['WON', 'LOST'])) },
+                { ...openLeadScope, lead_status: IsNull() },
+            ],
+            select: ['id', 'lead_status', 'potential_value'],
         });
         const currentForecast = openLeads.reduce((sum, lead) => {
             if (lead.lead_status === 'WON' || lead.lead_status === 'LOST') return sum;
