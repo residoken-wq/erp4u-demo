@@ -190,7 +190,7 @@ describe('P0-INV-FIX2: Regression suite for C1–C10, T1–T3, L1', () => {
         ) ?? null),
       };
       const woRepo: any = { find: jest.fn(async () => []), save: jest.fn(async (w: any) => w) };
-      const qcRepo: any = { findOne: jest.fn(async () => null) };
+      const qcRepo: any = { findOne: jest.fn(async () => null), find: jest.fn(async () => []) };
 
       const manager: any = {
         getRepository: jest.fn((entity: any) => {

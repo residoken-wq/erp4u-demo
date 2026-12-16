@@ -8,6 +8,7 @@ import {
   formatConsumptionVariance,
   generateClientIdempotencyKey,
   getCompletionValidationError,
+  getCloseShortValidationError,
   getProductionActualCostSummary,
   getConsumptionLineValidationError,
   getProductionOrderCreateValidationError,
@@ -274,5 +275,22 @@ describe('getProductionActualCostSummary', () => {
       }),
       { actualUnitCost: 5000, standardMaterialUnitCost: 0, standardUnitCost: 0, variance: 5000, variancePercent: null },
     );
+  });
+});
+
+describe('getCloseShortValidationError (GOLIVE-FIX6-REVIEW)', () => {
+  it('requires a reason of at least 5 characters', () => {
+    assert.match(String(getCloseShortValidationError({ reason: ' abc ', can_close_short: true })), /tối thiểu 5/);
+  });
+  it('close without new quantity needs can_close_short', () => {
+    assert.equal(getCloseShortValidationError({ reason: 'Thiếu NPL test', can_close_short: true }), null);
+    assert.ok(getCloseShortValidationError({ reason: 'Thiếu NPL test', can_close_short: false }));
+  });
+  it('close with a final quantity needs can_complete', () => {
+    assert.equal(
+      getCloseShortValidationError({ reason: 'Thiếu NPL test', received_quantity: 5, can_complete: true }),
+      null,
+    );
+    assert.ok(getCloseShortValidationError({ reason: 'Thiếu NPL test', received_quantity: 5, can_complete: false }));
   });
 });

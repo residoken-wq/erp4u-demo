@@ -55,7 +55,7 @@ describe('ProductionService multi-receipt reconciliation (33-11)', () => {
       findOne: jest.fn(async ({ where }: any) => pfos.find((p) => Number(p.id) === Number(where?.id)) ?? null),
       save: jest.fn(async (p: any) => p),
     };
-    const qcRepo: any = { findOne: jest.fn().mockResolvedValue(null) };
+    const qcRepo: any = { findOne: jest.fn().mockResolvedValue(null), find: jest.fn().mockResolvedValue([]) };
 
     const manager: any = {
       getRepository: jest.fn((entity: any) => {

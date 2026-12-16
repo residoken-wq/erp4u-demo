@@ -75,6 +75,7 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
       ] as any[],
       supplierStocks: [] as any[],
       supplierTxs: [] as any[],
+      pfoRequirements: [] as any[],
       suppliers: [{ id: 15, name: 'Xưởng Gia Công Demo', debt: 0 }] as any[],
       pos: [] as any[],
       poItems: [] as any[],
@@ -569,6 +570,12 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
         if (name === 'ProductionConsumptionItem') return consItemRepo;
         if (name === 'SalesOrder') return { findOne: jest.fn(async ({ where }: any) => ({ id: where.id })) };
         if (name === 'SalesOrderItem') return { find: jest.fn(async () => []) };
+        if (name === 'PfoMaterialRequirement') {
+          return {
+            find: jest.fn(async ({ where }: any) =>
+              state.pfoRequirements.filter((r) => matchCondition(r.pfo_id, where?.pfo_id))),
+          };
+        }
         throw new Error(`Unexpected repo ${name}`);
       }),
     };
@@ -1046,6 +1053,89 @@ describe('GOLIVE-FIX8 — Cancellation & BOM Snapshot with Waste Percent (33-01 
         waste_percent: 20,
         bom_planned_quantity: 18,
       });
+    });
+  });
+
+  describe('GOLIVE-FIX6-REVIEW: khấu trừ NPL tại NCC & hoàn NPL khi huỷ lệnh', () => {
+    async function setupSupplierReceipt(h: ReturnType<typeof createHarness>, poType: POType) {
+      const order = await h.prodService.createOrder({
+        code: 'LSX-GC-REVIEW',
+        product_id: 10,
+        pfo_id: 5,
+        assigned_supplier_id: 15,
+        quantity: 10,
+      });
+      h.state.supplierStocks.push({ id: 1, supplier_id: 15, material_id: 50, quantity: 30 });
+      h.state.pos.push({
+        id: 701, code: 'PO-REVIEW-701', type: poType, status: POStatus.CONFIRMED,
+        supplier_id: 15, pfo_id: 5, vat_rate: 0,
+      });
+      h.state.poItems.push({ id: 7001, po_id: 701, product_id: 10, quantity: 10, unit_price: 50000 });
+      h.state.receipts.push({
+        id: 910, code: 'PNK-REVIEW-910', po_id: 701, pfo_id: 5, production_order_id: order.id,
+        status: GoodsReceiptStatus.DRAFT, shipping_fee: 0,
+      });
+      h.state.receiptItems.push({
+        id: 9101, receipt_id: 910, po_item_id: 7001, product_id: 10, production_order_id: order.id, quantity: 4,
+      });
+      return order;
+    }
+
+    it('trừ NPL công ty cấp cho PO gia công (OUTSOURCING)', async () => {
+      const h = createHarness();
+      await setupSupplierReceipt(h, POType.OUTSOURCING);
+      h.state.pfoRequirements.push({ pfo_id: 5, material_id: 50, supply_method: 'COMPANY_SUPPLIED' });
+
+      await h.invService.confirmReceipt(910, undefined, 'KHO_TP', 'Thủ kho Demo');
+
+      // 4 × 2 × 1.1 = 8.8
+      expect(h.state.supplierStocks[0].quantity).toBe(21.2);
+      expect(h.state.supplierTxs.filter((tx) => tx.type === 'CONSUME_NPL')).toHaveLength(1);
+    });
+
+    it('bỏ qua NPL do NCC tự cấp (VENDOR_SUPPLIED)', async () => {
+      const h = createHarness();
+      await setupSupplierReceipt(h, POType.OUTSOURCING);
+      h.state.pfoRequirements.push({ pfo_id: 5, material_id: 50, supply_method: 'VENDOR_SUPPLIED' });
+
+      await h.invService.confirmReceipt(910, undefined, 'KHO_TP', 'Thủ kho Demo');
+
+      expect(h.state.supplierStocks[0].quantity).toBe(30);
+      expect(h.state.supplierTxs.filter((tx) => tx.type === 'CONSUME_NPL')).toHaveLength(0);
+    });
+
+    it('không trừ NPL tại NCC khi PO là PO mua hàng (MATERIAL)', async () => {
+      const h = createHarness();
+      await setupSupplierReceipt(h, POType.MATERIAL);
+
+      await h.invService.confirmReceipt(910, undefined, 'KHO_TP', 'Thủ kho Demo');
+
+      expect(h.state.supplierStocks[0].quantity).toBe(30);
+      expect(h.state.supplierTxs.filter((tx) => tx.type === 'CONSUME_NPL')).toHaveLength(0);
+    });
+
+    it('huỷ lệnh hoàn NPL về kho thì giảm issued_quantity trên nhu cầu NPL của KHSX', async () => {
+      const h = createHarness({ initialMaterialStock: 100, materialCostPrice: 20000 });
+      const pfoExecutionService = {
+        adjustIssuedQuantityOnMaterialReturn: jest.fn(async () => ({ updated: true, pfoClosed: false })),
+      };
+      (h.invService as any).pfoExecutionService = pfoExecutionService;
+
+      const order = await h.prodService.createOrder({
+        code: 'LSX-CANCEL-REVIEW', product_id: 10, pfo_id: 5, quantity: 30,
+      });
+      await h.prodService.startProduction(order.id, { id: 1, name: 'Planner Demo' });
+      await h.controller.cancelOrder(
+        order.id,
+        { reason: 'Đơn hàng test bị huỷ', return_materials: true },
+        { user: { id: 9, full_name: 'Quản lý Demo' } },
+      );
+
+      // Hoàn 66 (30 × 2 × 1.1) → issued_quantity giảm 66 (số dương = chiều hoàn NPL).
+      expect(pfoExecutionService.adjustIssuedQuantityOnMaterialReturn).toHaveBeenCalledTimes(1);
+      expect(pfoExecutionService.adjustIssuedQuantityOnMaterialReturn).toHaveBeenCalledWith(
+        5, 50, 66, h.manager,
+      );
     });
   });
 });

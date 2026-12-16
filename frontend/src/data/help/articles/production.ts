@@ -820,7 +820,7 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.PRODUCTION],
         permissions: [{ module: 'PRODUCTION', action: 'view' }, { module: 'PRODUCTION', action: 'create' }],
         audience: ['Điều độ sản xuất', 'Nhân viên sản xuất'],
-        verifiedAt: { sha: 'b2f31824', date: '2026-12-16' },
+        verifiedAt: { sha: '334a32ce', date: '2026-12-16' },
         evidence: [
             'frontend/src/pages/PlanningPage.tsx:436',
             'frontend/src/components/planning/ProductionOrdersTab.tsx:566',
@@ -856,6 +856,11 @@ export const PRODUCTION_ARTICLES: HelpTopic[] = [
                 title: 'Chốt số lượng thực nhận',
                 description: 'Nếu chưa nhập, điền “Lượng thực nhận thành phẩm” lớn hơn 0, chọn kho đang hoạt động và cho phép chứa thành phẩm, rồi bấm “Xác nhận hoàn tất & Nhập TP”. Nếu đã có phiếu nhập được xác nhận mà hệ thống liệt kê, chọn một hoặc nhiều “Phiếu nhập thành phẩm đối chiếu”, kiểm tra tổng lượng lấy từ các phiếu và bấm “Đối chiếu & Hoàn tất lệnh”. Khi có nhiều phiếu phù hợp mà hệ thống không tự ghép được, màn hình báo “Có nhiều phiếu nhập thành phẩm — vui lòng chọn phiếu đối chiếu” để người dùng tự chọn.',
                 warning: 'Đối chiếu dùng lần nhập đã có. Nếu hệ thống báo mã lệnh đã có giao dịch nhập kho và không có phiếu để đối chiếu, kiểm tra nhật ký cùng Kho. Hệ thống chặn nhập thêm cho mã lệnh đó.',
+            },
+            {
+                title: 'Đóng lệnh thiếu khi không đủ số lượng kế hoạch',
+                description: 'Khi QC cuối đạt có điều kiện, số được nhập không vượt tổng số đạt của mọi lần kiểm QC cuối không bị REJECT. Nếu QC đã kiểm hết số lượng kế hoạch và lần nhập này dùng hết số đạt còn lại, lệnh tự hoàn tất và ghi chú “Tự hoàn tất theo số đạt QC cuối”. Nếu sản xuất không đủ kế hoạch vì lý do khác, tick “Đóng lệnh thiếu”, nhập lý do (tối thiểu 5 ký tự) rồi xác nhận: để lượng thực nhận bằng 0 để chốt lệnh với số đã nhập, hoặc điền số nhập lần cuối. Lý do được lưu vào ghi chú hoàn tất.',
+                warning: 'Chỉ đóng thiếu được khi lệnh đã nhập thành phẩm ít nhất một lần và không còn lý do chặn khác ngoài hạn mức QC. Nếu chưa nhập gì, hãy huỷ lệnh.',
             },
             {
                 title: 'Kiểm tra kết quả',
