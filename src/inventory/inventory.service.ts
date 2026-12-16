@@ -67,6 +67,7 @@ import {
 import { resolveMaterialUnitCost } from './material-unit-cost';
 import { FinanceService } from '../finance/finance.service';
 import { PlanningService } from '../planning/planning.service';
+import { PfoExecutionService } from '../planning/pfo-execution.service';
 import {
   DeliveryExportLineInput,
   ExportComponentSnapshotInput,
@@ -327,6 +328,7 @@ export class InventoryService {
     @Optional() private warehousesService?: WarehousesService,
     @Optional() private inventoryPolicyService?: InventoryPolicyService,
     @Optional() private costFormulasService?: CostFormulasService,
+    @Optional() @Inject(forwardRef(() => PfoExecutionService)) private pfoExecutionService?: PfoExecutionService,
   ) { }
 
   runWithNegativeStockPolicy<T>(allowNegative: boolean, fn: () => Promise<T>): Promise<T> {
@@ -1640,7 +1642,11 @@ export class InventoryService {
       ? await getCostFormulaVatMode(this.systemService)
       : 'EXCLUDE';
     const poItemByReceiptItem = new Map<GoodsReceiptItem, PurchaseOrderItem | null>();
-    const supplierId = linkedPo?.supplier_id;
+    // GOLIVE-FIX6-REVIEW: chỉ PO gia công (OUTSOURCING) hoặc PO gộp (POOLED) mới khấu trừ NPL tại kho NCC.
+    const supplierId =
+      linkedPo && (linkedPo.type === POType.OUTSOURCING || linkedPo.type === POType.POOLED)
+        ? linkedPo.supplier_id
+        : null;
     const supplierConsumption: Array<{ materialId: number; quantity: number; note: string }> = [];
 
     for (const item of sortedItems) {
@@ -1876,8 +1882,13 @@ export class InventoryService {
             const boms = await this.getReceiptMaterialBom(
               receipt, item, poItem, linkedPo, supplierId, prodForBom.sku, lockedProductionOrders, manager,
             );
+            const vendorSupplied = await this.findVendorSuppliedMaterialIds(
+              receipt, item, poItem, linkedPo, lockedProductionOrders, manager,
+            );
             for (const bom of boms || []) {
               const materialId = Number(bom.material_id);
+              // NPL do NCC tự cấp (VENDOR_SUPPLIED) không nằm trong tồn NPL công ty gửi NCC.
+              if (vendorSupplied.has(materialId)) continue;
               const qtyConsumed = Math.round(productionMaterialQuantity(item.quantity, bom) * 1000) / 1000;
               if (materialId > 0 && qtyConsumed > 0) {
                 supplierConsumption.push({
@@ -1984,6 +1995,53 @@ export class InventoryService {
     }
 
     return { message: 'Đã nhập kho thành công', receipt };
+  }
+
+  /**
+   * GOLIVE-FIX6-REVIEW: NPL mà NCC tự cấp (supply_method = VENDOR_SUPPLIED trên mọi dòng nhu cầu NPL của KHSX
+   * liên quan) — không khấu trừ khỏi tồn NPL công ty gửi tại NCC. Không có dòng nhu cầu: coi là công ty cấp.
+   */
+  private async findVendorSuppliedMaterialIds(
+    receipt: GoodsReceipt,
+    item: GoodsReceiptItem,
+    poItem: PurchaseOrderItem | null,
+    po: PurchaseOrder | null,
+    lockedOrders: Map<number, ReceiptProductionOrder>,
+    manager?: EntityManager,
+  ): Promise<Set<number>> {
+    const vendorSupplied = new Set<number>();
+    if (!manager || typeof manager.getRepository !== 'function') return vendorSupplied;
+    const orderId = item.production_order_id ?? receipt.production_order_id;
+    const order = orderId == null ? undefined : lockedOrders.get(orderId);
+    let pfoIds = sortUniqueNumericIds([order?.pfo_id ?? poItem?.pfo_id ?? receipt.pfo_id ?? po?.pfo_id]);
+    if (!pfoIds.length && po?.type === POType.POOLED) {
+      const children = await manager.getRepository(PurchaseOrder).find({
+        where: { parent_po_id: po.id, type: POType.OUTSOURCING, status: Not(POStatus.CANCELLED) },
+      });
+      pfoIds = sortUniqueNumericIds((children || []).map((child) => child.pfo_id));
+    }
+    if (!pfoIds.length) return vendorSupplied;
+
+    let reqRepo: Repository<any> | null = null;
+    try {
+      reqRepo = manager.getRepository<any>('PfoMaterialRequirement');
+    } catch {
+      return vendorSupplied; // test cô lập không có metadata PfoMaterialRequirement
+    }
+    if (typeof reqRepo?.find !== 'function') return vendorSupplied;
+    const requirements: Array<{ material_id: number | null; supply_method: string }> =
+      (await reqRepo.find({ where: { pfo_id: In(pfoIds) } })) || [];
+    const allVendor = new Map<number, boolean>();
+    for (const requirement of requirements) {
+      if (requirement.material_id == null) continue;
+      const materialId = Number(requirement.material_id);
+      const isVendor = requirement.supply_method === 'VENDOR_SUPPLIED'; // SupplyMethod.VENDOR_SUPPLIED (planning), tránh import entity khác gói
+      allVendor.set(materialId, (allVendor.get(materialId) ?? true) && isVendor);
+    }
+    for (const [materialId, isVendor] of allVendor) {
+      if (isVendor) vendorSupplied.add(materialId);
+    }
+    return vendorSupplied;
   }
 
   private async getReceiptMaterialBom(
@@ -4124,6 +4182,14 @@ export class InventoryService {
         formulaVersionId: null,
         snapshot: { goods_issue_item_id: item.id, export_stock_history_id: sourceHistoryId, production_order_id: order.id },
       });
+      // GOLIVE-FIX6-REVIEW: NPL hoàn về kho khi huỷ lệnh → giảm issued_quantity (tăng returned_quantity)
+      // trên nhu cầu NPL của KHSX, cùng chiều với luồng xác nhận hoàn NPL gia công.
+      const pfoId = issue.pfo_id ?? order.pfo_id ?? null;
+      if (pfoId != null && this.pfoExecutionService) {
+        await this.pfoExecutionService.adjustIssuedQuantityOnMaterialReturn(
+          Number(pfoId), item.material_id, quantity, manager,
+        );
+      }
     }
 
     const businessDate = dayjs().format('YYYY-MM-DD');

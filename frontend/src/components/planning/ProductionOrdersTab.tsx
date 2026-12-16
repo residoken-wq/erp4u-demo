@@ -46,6 +46,7 @@ import {
   formatConsumptionVariance,
   generateClientIdempotencyKey,
   getCompletionValidationError,
+  getCloseShortValidationError,
   getConsumptionLineValidationError,
   getProductionActualCostSummary,
   getProductionOrderCreateValidationError,
@@ -123,6 +124,7 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
   const [completeIdemKey, setCompleteIdemKey] = useState<string>('');
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [completeForm] = Form.useForm();
+  const closeShortChecked = Boolean(Form.useWatch('close_short', completeForm));
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelTargetOrder, setCancelTargetOrder] = useState<any>(null);
@@ -345,6 +347,8 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       warehouse_code: 'KHO_TP',
       receipt_ids: [],
       note: '',
+      close_short: false,
+      close_short_reason: '',
     });
 
     try {
@@ -401,7 +405,17 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
     const selectedReceiptIds = Array.isArray(values.receipt_ids)
       ? values.receipt_ids.map(Number).filter((id: number) => Number.isSafeInteger(id) && id > 0)
       : [];
-    const errMsg = getCompletionValidationError({
+    const closeShort = Boolean(values.close_short) && !requiresReconcile;
+    // Đóng lệnh thiếu: SL trống/0 = chỉ chốt lệnh với số đã nhập; SL > 0 = nhập phần cuối rồi chốt.
+    const closeShortQty = Number(values.received_quantity || 0);
+    const errMsg = closeShort
+      ? getCloseShortValidationError({
+          reason: values.close_short_reason,
+          received_quantity: closeShortQty,
+          can_close_short: Boolean(completionPreview?.can_close_short),
+          can_complete: Boolean(completionPreview?.can_complete),
+        })
+      : getCompletionValidationError({
       received_quantity: values.received_quantity,
       warehouse_code: values.warehouse_code,
       requires_reconciliation: requiresReconcile,
@@ -419,7 +433,9 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       const idemKey =
         completeIdemKey || generateClientIdempotencyKey('COMPLETE', completeTargetOrder.id);
       const res = await api.post(`/production/orders/${completeTargetOrder.id}/complete`, {
-        received_quantity: Number(values.received_quantity),
+        received_quantity: closeShort && closeShortQty <= 0 ? undefined : Number(values.received_quantity),
+        close_short: closeShort || undefined,
+        close_short_reason: closeShort ? String(values.close_short_reason).trim() : undefined,
         warehouse_code: values.warehouse_code || 'KHO_TP',
         receipt_id: selectedReceiptIds.length === 1 ? selectedReceiptIds[0] : undefined,
         receipt_ids: selectedReceiptIds.length > 0 ? selectedReceiptIds : undefined,
@@ -431,6 +447,8 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
       const updatedOrder = res.data;
       if (updatedOrder?.status === 'IN_PROGRESS') {
         message.success(`Đã nhập thành phẩm cho lệnh ${completeTargetOrder.code}. Tổng đã nhập ${Number(updatedOrder.actual_received_quantity).toLocaleString()}.`);
+      } else if (closeShort) {
+        message.success(`Đã đóng lệnh thiếu ${completeTargetOrder.code}. Tổng đã nhập ${Number(updatedOrder?.actual_received_quantity ?? 0).toLocaleString()}.`);
       } else if (updatedOrder?.completion_receipt_id) {
         message.success(`Đã hoàn tất lệnh ${completeTargetOrder.code} và đối chiếu phiếu nhập thành phẩm`);
       } else {
@@ -1350,8 +1368,9 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
         okButtonProps={{
           disabled:
             completionPreviewLoading ||
-            !completionPreview?.can_complete ||
-            (completionPreview?.block_reasons?.length || 0) > 0,
+            (closeShortChecked
+              ? !(completionPreview?.can_complete || completionPreview?.can_close_short)
+              : !completionPreview?.can_complete || (completionPreview?.block_reasons?.length || 0) > 0),
         }}
         cancelText="Hủy"
         width={600}
@@ -1455,10 +1474,11 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                     <Form.Item
                       name="received_quantity"
                       label="Lượng thực nhận thành phẩm"
-                      rules={[{ required: true, message: 'Vui lòng nhập lượng thực nhận > 0' }]}
+                      rules={[{ required: !closeShortChecked, message: 'Vui lòng nhập lượng thực nhận > 0' }]}
+                      extra={closeShortChecked ? 'Để 0 nếu không nhập thêm, chỉ chốt lệnh với số đã nhập' : undefined}
                     >
                       <InputNumber
-                        min={0.01}
+                        min={closeShortChecked ? 0 : 0.01}
                         max={completionPreview?.requires_reconciliation ? undefined : completionPreview?.max_direct_receipt_quantity}
                         step={1}
                         style={{ width: '100%' }}
@@ -1484,6 +1504,28 @@ const ProductionOrdersTab: React.FC<ProductionOrdersTabProps> = ({
                     </Form.Item>
                   </Col>
                 </Row>
+
+                {!completionPreview?.requires_reconciliation &&
+                  (completionPreview?.can_close_short || completionPreview?.can_complete) &&
+                  Number(completionPreview?.planned_remaining_quantity ?? 0) > 0 && (
+                    <Form.Item name="close_short" valuePropName="checked" style={{ marginBottom: 8 }}>
+                      <Checkbox>
+                        Đóng lệnh thiếu (hoàn tất với số đã nhập/đạt QC, không chờ đủ kế hoạch)
+                      </Checkbox>
+                    </Form.Item>
+                  )}
+                {closeShortChecked && (
+                  <Form.Item
+                    name="close_short_reason"
+                    label="Lý do đóng lệnh thiếu"
+                    rules={[
+                      { required: true, message: 'Vui lòng nhập lý do đóng lệnh thiếu' },
+                      { min: 5, whitespace: true, message: 'Lý do tối thiểu 5 ký tự' },
+                    ]}
+                  >
+                    <Input.TextArea rows={2} maxLength={500} placeholder="VD: Hết NPL, khách đồng ý giao thiếu" />
+                  </Form.Item>
+                )}
 
                 <Form.Item name="note" label="Ghi chú hoàn tất">
                   <Input placeholder="VD: Nhập kho đủ số lượng đạt chuẩn QC" />

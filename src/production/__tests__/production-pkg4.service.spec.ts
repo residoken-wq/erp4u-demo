@@ -155,6 +155,7 @@ describe('ProductionService & Controller — PRD-019 Consumption & PRD-028 Order
 
     const txQcRepo = {
       findOne: jest.fn(async () => overrides?.latestQc ?? null),
+      find: jest.fn(async () => (overrides?.latestQc ? [overrides.latestQc] : [])),
     };
 
     const txProductRepo = {

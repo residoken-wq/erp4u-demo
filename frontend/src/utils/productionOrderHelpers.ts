@@ -111,6 +111,29 @@ export function getCompletionValidationError(input: {
   return null;
 }
 
+export const CLOSE_SHORT_REASON_MIN_LENGTH = 5;
+
+/**
+ * GOLIVE-FIX6-REVIEW: kiểm tra "Đóng lệnh thiếu". Không nhập thêm (SL trống/0) cần can_close_short;
+ * nhập thêm phần cuối cần can_complete. Lý do bắt buộc, tối thiểu 5 ký tự.
+ */
+export function getCloseShortValidationError(input: {
+  reason?: string | null;
+  received_quantity?: number | null;
+  can_close_short?: boolean;
+  can_complete?: boolean;
+}): string | null {
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (reason.length < CLOSE_SHORT_REASON_MIN_LENGTH) {
+    return `Vui lòng nhập lý do đóng lệnh thiếu (tối thiểu ${CLOSE_SHORT_REASON_MIN_LENGTH} ký tự)`;
+  }
+  const qty = Number(input.received_quantity ?? 0);
+  if (!Number.isFinite(qty) || qty < 0) return 'Lượng thực nhận thành phẩm không hợp lệ';
+  if (qty > 0 && !input.can_complete) return 'Lệnh chưa đủ điều kiện nhập thêm thành phẩm';
+  if (qty === 0 && !input.can_close_short) return 'Lệnh chưa đủ điều kiện đóng thiếu';
+  return null;
+}
+
 export function generateClientIdempotencyKey(prefix: string, orderId: number): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}-${orderId}-${Date.now()}-${rand}`;

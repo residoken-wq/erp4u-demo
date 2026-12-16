@@ -81,6 +81,9 @@ describe('ProductionService — Step Status, Completion Preview & Boundary Guard
       findOne: jest.fn(async ({ where }: any) =>
         qcRecords.find((q) => q.pfo_id === where?.pfo_id && q.qc_stage === where?.qc_stage) ?? null,
       ),
+      find: jest.fn(async ({ where }: any) =>
+        qcRecords.filter((q) => q.pfo_id === where?.pfo_id && q.qc_stage === where?.qc_stage),
+      ),
     };
     const pfoRepo: any = {
       findOne: jest.fn(async () => null),

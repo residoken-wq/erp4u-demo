@@ -76,7 +76,12 @@ export interface CompleteProductionOrderDto {
   reconcile_only?: boolean;
   idempotency_key?: string | null;
   note?: string | null;
+  /** Đóng lệnh thiếu: hoàn tất với số đã nhập/đạt QC dù chưa đủ kế hoạch. Bắt buộc kèm close_short_reason. */
+  close_short?: boolean;
+  close_short_reason?: string | null;
 }
+
+export const CLOSE_SHORT_REASON_MIN_LENGTH = 5;
 
 export const VALID_PRODUCTION_ORDER_STATUSES = [
   'PLANNED',
@@ -1272,39 +1277,51 @@ export class ProductionService {
           )
         : [];
 
-    let latestFinalQc: PfoQcRecord | null = null;
-    if (order.pfo_id != null) {
-      latestFinalQc = await qcRepo.findOne({
-        where: { pfo_id: order.pfo_id, qc_stage: QcStage.FINAL_INCOMING },
-        order: { id: 'DESC' },
-      });
-    }
+    // GOLIVE-FIX6-REVIEW: hạn mức QC cuối tính trên TẤT CẢ bản ghi FINAL_INCOMING của PFO (nhiều đợt kiểm),
+    // không chỉ bản ghi mới nhất.
+    const finalQcRecords: PfoQcRecord[] =
+      order.pfo_id != null
+        ? (await qcRepo.find({
+            where: { pfo_id: order.pfo_id, qc_stage: QcStage.FINAL_INCOMING },
+            order: { id: 'ASC' },
+          })) || []
+        : [];
 
     const prodRepo = manager.getRepository(ProductionOrder);
     const alreadyReceived = round2(Number(order.actual_received_quantity ?? 0));
     const plannedRemaining = round2(Number(order.quantity) - alreadyReceived);
     let qcRemaining: number | null = null;
     let qcBlockReason: string | null = null;
-    if (latestFinalQc?.result === QcResult.REJECT) {
-      qcBlockReason = 'Lô hàng bị REJECT tại khâu QC cuối (FINAL_INCOMING), không thể nhập thành phẩm';
-    } else if (
-      latestFinalQc?.result === QcResult.CONDITIONAL_PASS ||
-      latestFinalQc?.result === QcResult.CONCESSION_APPROVED
-    ) {
-      const passed = Number(latestFinalQc.passed_quantity);
+    // Đã kiểm hết lượng kế hoạch của PFO: phần còn thiếu là do QC loại/giới hạn, sẽ không có thêm hàng đạt.
+    let qcCoversPlan = false;
+    const capResults = [QcResult.CONDITIONAL_PASS, QcResult.CONCESSION_APPROVED, QcResult.REJECT];
+    if (finalQcRecords.some((record) => capResults.includes(record.result))) {
+      const passed = finalQcRecords
+        .filter((record) => record.result !== QcResult.REJECT)
+        .reduce((sum, record) => sum + Number(record.passed_quantity ?? 0), 0);
+      const hasReject = finalQcRecords.some((record) => record.result === QcResult.REJECT);
       if (!Number.isFinite(passed) || passed <= 0) {
-        qcBlockReason = 'QC cuối chưa có số lượng đạt lớn hơn 0, không thể nhập thành phẩm';
+        qcBlockReason = hasReject
+          ? 'Lô hàng bị REJECT tại khâu QC cuối (FINAL_INCOMING), không thể nhập thành phẩm'
+          : 'QC cuối chưa có số lượng đạt lớn hơn 0, không thể nhập thành phẩm';
       } else {
         // Bản ghi QC áp dụng cho cả PFO. Khoá PFO khi nhập để các lệnh dùng chung hạn mức này.
-        const siblings = await prodRepo.find({ where: { pfo_id: order.pfo_id } });
-        const receivedBySiblings = siblings
-          .filter((sibling) => Number(sibling.id) !== Number(order.id))
+        const siblings = (await prodRepo.find({ where: { pfo_id: order.pfo_id } })) || [];
+        const otherSiblings = siblings.filter((sibling) => Number(sibling.id) !== Number(order.id));
+        const receivedBySiblings = otherSiblings
           .reduce((sum, sibling) => sum + Number(sibling.actual_received_quantity ?? 0), 0);
         const passedUnits = Math.floor(passed * 100 * (1 + Number.EPSILON));
         qcRemaining = Math.max(0, (passedUnits - Math.round((alreadyReceived + receivedBySiblings) * 100)) / 100);
         if (qcRemaining === 0) {
           qcBlockReason = 'Đã nhập hết số lượng đạt của QC cuối';
         }
+        const inspectedTotal = finalQcRecords.reduce(
+          (sum, record) => sum + Number(record.passed_quantity ?? 0) + Number(record.rejected_quantity ?? 0), 0,
+        );
+        const plannedTotal = Number(order.quantity) + otherSiblings
+          .filter((sibling) => sibling.status !== 'CANCELLED')
+          .reduce((sum, sibling) => sum + Number(sibling.quantity ?? 0), 0);
+        qcCoversPlan = round2(inspectedTotal) >= round2(plannedTotal);
       }
     }
     const linkedOrders = await prodRepo.find({
@@ -1376,6 +1393,7 @@ export class ProductionService {
       draftIssues,
       qcBlockReason,
       qcRemaining,
+      qcCoversPlan,
       alreadyReceived,
       plannedRemaining,
       maxDirectQuantity: Math.max(0, Math.min(plannedRemaining, qcRemaining ?? plannedRemaining)),
@@ -1498,6 +1516,14 @@ export class ProductionService {
       auto_matched_receipt_ids: reconciliationPlan.receiptIds,
       existing_completed_receipts_total: reconciliationPlan.totalReceiptQuantity,
       max_direct_receipt_quantity: check.maxDirectQuantity,
+      // GOLIVE-FIX6-REVIEW: đóng lệnh thiếu (hoàn tất với số đã nhập) khi chỉ còn vướng hạn mức QC / thiếu SL.
+      can_close_short:
+        check.alreadyReceived > 0 &&
+        check.plannedRemaining > 0 &&
+        check.blockReasons.every((reason) => reason === check.qcBlockReason),
+      already_received_quantity: check.alreadyReceived,
+      planned_remaining_quantity: check.plannedRemaining,
+      qc_remaining_quantity: check.qcRemaining,
       block_reasons: check.blockReasons,
       incomplete_steps: check.incompleteSteps,
       draft_goods_issues: check.draftIssues.map((gi) => ({
@@ -1712,6 +1738,27 @@ export class ProductionService {
         );
       }
 
+      // GOLIVE-FIX6-REVIEW: đóng lệnh thiếu — hoàn tất với số đã nhập/đạt QC, bắt buộc có lý do.
+      const closeShort = dto?.close_short === true;
+      let closeShortReason: string | null = null;
+      if (closeShort) {
+        closeShortReason = typeof dto?.close_short_reason === 'string' ? dto.close_short_reason.trim() : '';
+        if (closeShortReason.length < CLOSE_SHORT_REASON_MIN_LENGTH) {
+          throw new BadRequestException(
+            `Đóng lệnh thiếu phải có lý do (tối thiểu ${CLOSE_SHORT_REASON_MIN_LENGTH} ký tự)`,
+          );
+        }
+      }
+      // Đóng thiếu không nhập thêm: chỉ chốt lệnh với số đã nhập trước đó.
+      const closeShortOnly =
+        closeShort &&
+        dto?.received_quantity === undefined &&
+        dto?.actual_received_quantity === undefined &&
+        dto?.quantity === undefined &&
+        (dto?.receipt_id === undefined || dto.receipt_id === null || (dto.receipt_id as any) === '') &&
+        !(Array.isArray(dto?.receipt_ids) && dto.receipt_ids.length > 0) &&
+        !dto?.reconcile_only;
+
       const check = await this.evaluateCompletionPreconditions(order, manager);
 
       if (check.incompleteSteps.length > 0) {
@@ -1728,7 +1775,21 @@ export class ProductionService {
         );
       }
 
-      if (check.qcBlockReason) throw new BadRequestException(check.qcBlockReason);
+      // Đóng thiếu không nhập thêm thì hạn mức QC không còn là điều kiện chặn.
+      if (check.qcBlockReason && !closeShortOnly) throw new BadRequestException(check.qcBlockReason);
+
+      if (closeShortOnly) {
+        if (check.alreadyReceived <= 0) {
+          throw new BadRequestException(
+            'Lệnh chưa nhập thành phẩm nào, không thể đóng thiếu. Nếu không sản xuất được, hãy huỷ lệnh.',
+          );
+        }
+        if (check.completedReceipts.length > 0 || check.hasUntrackedStockImports) {
+          throw new ConflictException(
+            `Lệnh ${order.code} còn phiếu/giao dịch nhập thành phẩm chưa đối chiếu, vui lòng đối chiếu trước khi đóng thiếu.`,
+          );
+        }
+      }
 
       if (check.draftReceipts.length > 0) {
         const draftCodes = check.draftReceipts.map((r) => r.code).join(', ');
@@ -1927,7 +1988,7 @@ export class ProductionService {
         if (check.alreadyReceived > 0 && finalReceivedQty > check.plannedRemaining) {
           throw new BadRequestException(`Số lượng nhập vượt số lượng kế hoạch còn lại (${check.plannedRemaining})`);
         }
-      } else {
+      } else if (!closeShortOnly) {
         if (check.completedReceipts.length > 0) {
           const receiptCodes = check.completedReceipts.map((r) => r.code).join(', ');
           const receiptTotal = round2(
@@ -2064,7 +2125,18 @@ export class ProductionService {
 
       order.actual_received_quantity = round2(check.alreadyReceived + finalReceivedQty);
       order.completion_idempotency_key = idempotencyKey;
-      if (requestedReceiptIds.length === 0 && finalReceivedQty < check.plannedRemaining) {
+      // Hạn mức QC là giới hạn duy nhất: QC đã kiểm hết lượng kế hoạch và lần nhập này dùng hết số đạt còn lại.
+      const autoClosedByQc =
+        !closeShort &&
+        check.qcCoversPlan &&
+        check.qcRemaining != null &&
+        round2(finalReceivedQty) >= round2(check.qcRemaining);
+      if (
+        requestedReceiptIds.length === 0 &&
+        finalReceivedQty < check.plannedRemaining &&
+        !closeShort &&
+        !autoClosedByQc
+      ) {
         await prodRepo.save(order);
         await recalculateProductionOrderStatus(order.id, manager);
         return (await prodRepo.findOne({
@@ -2080,7 +2152,15 @@ export class ProductionService {
       order.completed_at = new Date();
       order.completion_stock_history_id = completionStockHistoryId;
       order.completion_receipt_id = completionReceiptId;
-      order.completion_note = dto?.note ? String(dto.note).trim() : null;
+      const noteParts: string[] = [];
+      const receivedLabel = `${order.actual_received_quantity}/${round2(Number(order.quantity))}`;
+      if (closeShortReason) {
+        noteParts.push(`Đóng thiếu (${receivedLabel}): ${closeShortReason}`);
+      } else if (autoClosedByQc && finalReceivedQty < check.plannedRemaining) {
+        noteParts.push(`Tự hoàn tất theo số đạt QC cuối (${receivedLabel})`);
+      }
+      if (dto?.note && String(dto.note).trim()) noteParts.push(String(dto.note).trim());
+      order.completion_note = noteParts.length > 0 ? noteParts.join(' | ') : null;
       // GOLIVE-FIX18: chốt giá thành thực tế trong cùng transaction với chuyển COMPLETED.
       await this.applyActualCostSnapshot(order, manager, { standardUnitCost: standardUnitCostBefore });
       await prodRepo.save(order);
