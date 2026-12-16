@@ -7,6 +7,7 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermission, RequireAnyPermission, Perm, AnyPerm } from '../auth/permissions.decorator';
 import { RequiresPackage } from '../common/packages/requires-package.decorator';
 import { PackageKey } from '../common/packages/package.registry';
+import { getRequestClientIp } from '../common/utils/client-ip.util';
 import { hasPermission } from '../auth/rbac-assert.helper';
 import { PermissionCacheService } from '../auth/permission-cache.service';
 import { CostVisible } from '../auth/cost-visibility';
@@ -325,7 +326,7 @@ export class SalesController {
     @Perm('SALES', 'update')
     @Post('portal/:uuid/action')
     customerAction(@Param('uuid') uuid: string, @Body() body: any, @Req() req: any) {
-        const ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress;
+        const ip = getRequestClientIp(req) || undefined;
         const userAgent = req.headers['user-agent'];
         const metadata = { ip, userAgent };
         return this.s.customerAction(uuid, body.action, metadata);

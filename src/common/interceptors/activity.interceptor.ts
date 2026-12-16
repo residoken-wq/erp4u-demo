@@ -3,6 +3,7 @@ import { Observable } from 'rxjs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import { getRequestClientIp } from '../utils/client-ip.util';
 
 @Injectable()
 export class ActivityInterceptor implements NestInterceptor {
@@ -25,7 +26,7 @@ export class ActivityInterceptor implements NestInterceptor {
     private async updateUserActivity(userId: number, req: any) {
         try {
             // Get IP
-            const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+            const ip = getRequestClientIp(req);
             // Get User Agent
             const userAgent = req.headers['user-agent'];
 
@@ -42,7 +43,7 @@ export class ActivityInterceptor implements NestInterceptor {
             // Only update if we really need to? No, just update.
             await this.usersRepository.update(userId, {
                 last_activity_at: now,
-                ip_address: typeof ip === 'string' ? ip : ip?.[0] || '', // Handle array case
+                ip_address: ip,
                 device_info: userAgent || 'Unknown'
             });
         } catch (e) {

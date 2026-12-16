@@ -33,6 +33,7 @@ Tài liệu này phân loại toàn bộ biến cấu hình trong `src/` theo ki
 | `JWT_SECRET` | `src/auth/jwt.strategy.ts` | Hạ tầng | Khoá ký/xác thực JWT |
 | `AUTH_SESSION_TTL` | `src/auth/auth.module.ts`, `src/common/security/session-ttl.util.ts` | Hạ tầng | Thời hạn token phiên ERP (vd `1d`, `12h`, hoặc số giây `3600`; mặc định `1d`, tối đa `30d`) |
 | `PORTAL_SESSION_TTL` | `src/public/portal.controller.ts`, `src/common/security/session-ttl.util.ts` | Hạ tầng | Thời hạn phiên B2B Portal (vd `1d`, `12h`, hoặc số giây `3600`; mặc định `1d`, tối đa `30d`) |
+| `TRUST_PROXY` | `src/bootstrap/configure-app.ts` | Hạ tầng | Số proxy tin cậy trước app để Express tính IP khách (`req.ip`). Mặc định `1` (Nginx). Có CDN (vd Cloudflare) trước Nginx thì đặt `2`; cũng nhận `true`/`false` hoặc danh sách subnet tin cậy |
 | `ENCRYPTION_KEY` | `src/common/encryption/encryption.service.ts`, `src/common/encryption/encryption.transformer.ts` | Hạ tầng | Khoá chủ AES-256-GCM mã hoá PII và cấu hình bí mật |
 | `DEMO_MODE` | `src/common/services/demo-mode.service.ts` | Hạ tầng | Chặn gọi API/email/ZNS ra ngoài ở bản demo |
 | `ENTITLEMENTS_MODE` | `src/common/packages/entitlements.module.ts`, `src/common/packages/me-entitlements.controller.ts` | Hạ tầng | Chế độ kiểm gói tính năng (`all` / `db`) |
