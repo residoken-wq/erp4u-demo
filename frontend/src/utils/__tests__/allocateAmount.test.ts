@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { allocateAmount } from '../allocateAmount.ts';
+import { allocateAmount, buildReceiptAllocations, receiptAllocationError } from '../allocateAmount.ts';
 
 const sum = (xs: number[]) => xs.reduce((s, v) => s + v, 0);
 
@@ -25,5 +25,28 @@ describe('allocateAmount', () => {
     it('handles empty input and zero amount', () => {
         assert.deepEqual(allocateAmount(100, []), []);
         assert.deepEqual(allocateAmount(0, [1, 2]), [0, 0]);
+    });
+});
+
+describe('buildReceiptAllocations / receiptAllocationError', () => {
+    const orders = [
+        { order_code: 'SO-TEST-01', total_amount: 300_000 },
+        { order_code: 'SO-TEST-02', total_amount: 100_000 },
+    ];
+
+    it('builds allocations when the amount is typed after picking several orders', () => {
+        assert.deepEqual(buildReceiptAllocations(['SO-TEST-01', 'SO-TEST-02'], 0, orders), []);
+        const allocs = buildReceiptAllocations(['SO-TEST-01', 'SO-TEST-02'], 200_000, orders);
+        assert.deepEqual(allocs, [
+            { refCode: 'SO-TEST-01', amount: 150_000 },
+            { refCode: 'SO-TEST-02', amount: 50_000 },
+        ]);
+        assert.equal(receiptAllocationError('INCOME', ['SO-TEST-01', 'SO-TEST-02'], allocs), null);
+    });
+
+    it('blocks a multi-order receipt with no allocations, but not single-order or expense', () => {
+        assert.match(String(receiptAllocationError('INCOME', ['SO-TEST-01', 'SO-TEST-02'], [])), /phân bổ/);
+        assert.equal(receiptAllocationError('INCOME', ['SO-TEST-01'], []), null);
+        assert.equal(receiptAllocationError('EXPENSE', ['PO-TEST-01', 'PO-TEST-02'], []), null);
     });
 });

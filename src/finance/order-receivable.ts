@@ -1,5 +1,5 @@
 import { Repository } from 'typeorm';
-import { findOrderPayments, getOrderAllocatedAmount, receiptCodes, summarizeOrderPayments } from './order-payment';
+import { findOrderPayments, getOrderAllocatedAmount, isNonSalesIncome, receiptCodes, summarizeOrderPayments } from './order-payment';
 import { Transaction } from './transaction.entity';
 
 export interface ReceivableOrder {
@@ -104,7 +104,7 @@ export function computeOrderReceivableFromPayments(
         };
     }
 
-    const validRows = (paymentRows ?? []).filter(row => row.reference_type !== 'SALES_RETURN_COGS_REVERSAL');
+    const validRows = (paymentRows ?? []).filter(row => !isNonSalesIncome(row));
     const receiptRows = validRows.filter(
         row => String(row.reference_type || '').trim().toUpperCase() !== 'SALES_RETURN_REFUND',
     );

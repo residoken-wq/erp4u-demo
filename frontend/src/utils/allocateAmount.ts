@@ -18,3 +18,38 @@ export function allocateAmount(amount: number, weights: number[]): number[] {
     for (let k = 0; remainder > 0 && k < order.length; k++, remainder--) floors[order[k].i] += 1;
     return floors;
 }
+
+export interface ReceiptAllocation {
+    refCode: string;
+    amount: number;
+}
+
+function cleanCodes(codes: unknown): string[] {
+    return Array.isArray(codes) ? [...new Set(codes.map(c => String(c ?? '').trim()).filter(Boolean))] : [];
+}
+
+/**
+ * Lập phân bổ phiếu thu/chi theo các mã đơn đã chọn: chia số tiền theo giá trị đơn
+ * (mã không có trong danh sách đơn → trọng số 1). Thiếu mã hoặc số tiền ≤ 0 → không phân bổ.
+ */
+export function buildReceiptAllocations(
+    codes: unknown,
+    amount: unknown,
+    orders: { order_code: string; total_amount?: number | string | null }[],
+): ReceiptAllocation[] {
+    const list = cleanCodes(codes);
+    const total = Number(amount) || 0;
+    if (list.length === 0 || total <= 0) return [];
+    const found = list.map(code => orders.find(s => s.order_code === code));
+    const orderSum = found.reduce((sum, so) => sum + (so ? Number(so.total_amount) || 0 : 0), 0);
+    const weights = found.map(so => (orderSum > 0 && so ? Number(so.total_amount) : 1));
+    const parts = allocateAmount(total, weights);
+    return list.map((refCode, i) => ({ refCode, amount: parts[i] }));
+}
+
+/** Phiếu thu chọn từ 2 mã đơn trở lên mà chưa có phân bổ → trả thông báo lỗi để chặn lưu. */
+export function receiptAllocationError(type: unknown, codes: unknown, allocations: unknown): string | null {
+    if (type !== 'INCOME' || cleanCodes(codes).length < 2) return null;
+    const lines = Array.isArray(allocations) ? allocations.filter((a: any) => a && String(a.refCode ?? '').trim()) : [];
+    return lines.length > 0 ? null : 'Phiếu thu nhiều đơn hàng cần phân bổ số tiền cho từng đơn. Hãy nhập số tiền để hệ thống tự chia, hoặc thêm dòng phân bổ.';
+}

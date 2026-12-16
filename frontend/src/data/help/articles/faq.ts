@@ -914,7 +914,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
         packages: [PackageKey.SALES, PackageKey.FINANCE],
         permissions: [{ module: 'FINANCE', action: 'create' }],
         audience: ['Nhân viên kế toán'],
-        verifiedAt: { sha: 'e46b608', date: '2026-12-15' },
+        verifiedAt: { sha: '064010a', date: '2026-12-16' },
         evidence: [
             'frontend/src/App.tsx:614',
             'frontend/src/components/sales/SalesPayments.tsx:163',
@@ -944,7 +944,7 @@ export const FAQ_ARTICLES: HelpTopic[] = [
             // TODO(KH-014 screenshot): FAQ-025-step-01-vi.png — /orders, Nhân viên kế toán
             {
                 title: '1. Khi gặp “Lỗi lưu thanh toán” hoặc không sửa/xóa được giao dịch',
-                description: 'Xem “Lịch sử thanh toán” để kiểm tra dữ liệu đã lưu, quyền và trạng thái chứng từ. SO đã hoàn thành còn nợ vẫn có thể lập phiếu mới qua “Thêm thanh toán” và duyệt qua “Xác nhận đã thu”. SO/PO đã hủy chặn sửa, duyệt và xóa giao dịch. Với giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành, chỉ sửa được ghi chú/đính kèm trong trường hợp được hệ thống cho phép. Phiếu thu đã duyệt bị khóa sửa. Nếu sai số liệu, lập bút toán điều chỉnh mới. Phiếu thu đơn bán chỉ ghi một mã đơn; thu cho nhiều đơn thì dùng phân bổ, và tổng các dòng phân bổ (kể cả khi chỉ có một dòng) phải bằng số tiền phiếu. Mỗi dòng không được vượt số còn phải thu của đơn; muốn ghi khoản thu dư thì chọn rõ ghi nhận thu dư trên màn thanh toán.',
+                description: 'Xem “Lịch sử thanh toán” để kiểm tra dữ liệu đã lưu, quyền và trạng thái chứng từ. SO đã hoàn thành còn nợ vẫn có thể lập phiếu mới qua “Thêm thanh toán” và duyệt qua “Xác nhận đã thu”. SO/PO đã hủy chặn sửa, duyệt và xóa giao dịch. Với giao dịch đã hạch toán hoặc gắn với SO/PO đã hoàn thành, chỉ sửa được ghi chú/đính kèm trong trường hợp được hệ thống cho phép. Phiếu thu đã duyệt bị khóa sửa. Nếu sai số liệu, lập bút toán điều chỉnh mới. Phiếu thu đơn bán chỉ ghi một mã đơn; thu cho nhiều đơn thì dùng phân bổ, và tổng các dòng phân bổ (kể cả khi chỉ có một dòng) phải bằng số tiền phiếu. Chọn từ hai đơn trở lên mà chưa có dòng phân bổ thì phiếu không lưu được; mã đơn trong dòng phân bổ phải là đơn có thật. Mỗi dòng không được vượt số còn phải thu của đơn; muốn ghi khoản thu dư thì chọn rõ ghi nhận thu dư trên màn thanh toán.',
             },
         ],
     },

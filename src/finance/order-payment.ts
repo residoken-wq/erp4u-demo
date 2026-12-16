@@ -1,6 +1,27 @@
 import { Between, In, Raw, Repository } from 'typeorm';
 import { PaymentStatus } from '../sales/payment-status';
+import { normalizeReferenceType } from './cash-account.utils';
 import { Transaction } from './transaction.entity';
+
+/**
+ * Bút toán INCOME không phải tiền khách trả cho đơn (hoàn giá vốn/NPL, công nợ NCC, kiểm kê...).
+ * Một số loại vẫn gắn allocations[].refCode = mã đơn bán (vd GOODS_RETURN_NPL), nên phải loại ra
+ * khỏi mọi phép tính "đã thu" của đơn.
+ */
+export const NON_SALES_INCOME_REFERENCE_TYPES: ReadonlySet<string> = new Set([
+    'SUPPLIER_DEBT_ADJUSTMENT',
+    'SUPPLIER_CREDIT_APPLIED',
+    'PURCHASE_RETURN_REFUND',
+    'PURCHASE_RETURN_DEBT_OFFSET',
+    'GOODS_RETURN_NPL',
+    'SALES_RETURN_COGS_REVERSAL',
+    'STOCKTAKE_SURPLUS',
+]);
+
+export function isNonSalesIncome(payment: Partial<Transaction>): boolean {
+    if (payment.type === 'EXPENSE') return false;
+    return NON_SALES_INCOME_REFERENCE_TYPES.has(String(normalizeReferenceType(payment.reference_type)));
+}
 
 export interface SafePortalPaymentDto {
     id: number;
@@ -68,6 +89,7 @@ export function summarizeOrderPayments(payments: Partial<Transaction>[], code: s
     let deposit_date: string | null = null;
     for (const payment of payments) {
         if (payment.status && payment.status !== 'COMPLETED') continue;
+        if (isNonSalesIncome(payment)) continue;
         const cents = getOrderAllocatedCents(payment, code);
         if (cents === 0) continue;
 
@@ -109,7 +131,7 @@ export function findPortalOrderPayments(repo: Repository<Transaction>, code: str
     });
 }
 
-export function findOrderPayments(
+export async function findOrderPayments(
     repo: Repository<Transaction>,
     codes: string[],
     includeReturnRefunds = false,
@@ -118,7 +140,7 @@ export function findOrderPayments(
     const allocationsMatch = matchOrderAllocation(codes);
     const refundTypes = includeReturnRefunds ? In(['SALES_REFUND', 'SALES_RETURN_REFUND']) : 'SALES_REFUND';
     const dateFilter = dateRange ? { date: Between(dateRange.start, dateRange.end) } : {};
-    return repo.find({
+    const rows = await repo.find({
         where: [
             { ...dateFilter, type: 'INCOME', status: 'COMPLETED', reference_code: In(codes) },
             { ...dateFilter, type: 'INCOME', status: 'COMPLETED', allocations: allocationsMatch },
@@ -127,6 +149,7 @@ export function findOrderPayments(
         ],
         order: { date: 'ASC', id: 'ASC' },
     });
+    return rows.filter(row => !isNonSalesIncome(row));
 }
 
 export async function loadOrderPaymentSummaryMap(

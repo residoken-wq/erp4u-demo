@@ -38,7 +38,7 @@ import ScanReviewExpenseModal from '../components/documents/ScanReviewExpenseMod
 import OriginalDocumentLink from '../components/documents/OriginalDocumentLink';
 import useAiScan from '../hooks/useAiScan';
 import { hasPermission } from '../utils/permissions';
-import { allocateAmount } from '../utils/allocateAmount';
+import { buildReceiptAllocations, receiptAllocationError } from '../utils/allocateAmount';
 import { summarizeSoProfitRows } from '../utils/moneyDisplayHelpers';
 
 const { Option } = Select;
@@ -240,9 +240,16 @@ const FinancePage: React.FC = () => {
                         : normalizedRefCodes.join(', ') || null)
                 : values.reference_code;
 
+            const allocationError = receiptAllocationError(values.type, normalizedRefCodes, values.allocations);
+            if (allocationError) {
+                message.error(allocationError);
+                return;
+            }
+
             const payload = {
                 ...restValues,
                 reference_code: resolvedRefCode,
+                ...(values.type === 'INCOME' && normalizedRefCodes.length > 1 ? { order_codes: normalizedRefCodes } : {}),
                 date: values.date.format('YYYY-MM-DD'),
                 type: values.type,
                 partner_name: finalPartnerName, // Override partner_name
@@ -1723,6 +1730,13 @@ const FinancePage: React.FC = () => {
                                     style={{ width: '100%' }}
                                     formatter={(v: any) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                                     addonAfter="₫"
+                                    onChange={(v: any) => {
+                                        // Nhập số tiền sau khi đã chọn đơn: chia lại phân bổ cho các đơn đã chọn
+                                        const codes = formTrans.getFieldValue('reference_code');
+                                        if (Array.isArray(codes) && codes.length > 0) {
+                                            formTrans.setFieldsValue({ allocations: buildReceiptAllocations(codes, v, salesOrders) });
+                                        }
+                                    }}
                                 />
                             </Form.Item>
                         </Col>
@@ -1808,25 +1822,10 @@ const FinancePage: React.FC = () => {
                                     };
                                 })}
                                 onChange={(val: string[]) => {
-                                    // Tự động chia đều allocations nếu đã nhập số tiền
-                                    const amount = formTrans.getFieldValue('amount') || 0;
-                                    if (val && val.length > 0 && amount > 0) {
-                                        const totalSOValue = val.reduce((sum, code) => {
-                                            const so = salesOrders.find(s => s.order_code === code);
-                                            return sum + (so ? Number(so.total_amount) : 0);
-                                        }, 0);
-                                        
-                                        // Chia theo tỷ lệ giá trị đơn (hoặc chia đều), theo đồng nguyên, tổng khớp số tiền.
-                                        const weights = val.map(code => {
-                                            const so = salesOrders.find(s => s.order_code === code);
-                                            return totalSOValue > 0 && so ? Number(so.total_amount) : 1;
-                                        });
-                                        const parts = allocateAmount(amount, weights);
-                                        const allocs = val.map((code, i) => ({ refCode: code, amount: parts[i] }));
-                                        formTrans.setFieldsValue({ allocations: allocs });
-                                    } else {
-                                        formTrans.setFieldsValue({ allocations: [] });
-                                    }
+                                    // Tự động chia allocations theo giá trị đơn nếu đã nhập số tiền
+                                    formTrans.setFieldsValue({
+                                        allocations: buildReceiptAllocations(val, formTrans.getFieldValue('amount'), salesOrders),
+                                    });
                                 }}
                             />
                         </Form.Item>
