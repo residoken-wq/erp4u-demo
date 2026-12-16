@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid } from 'antd';
+import { Table, Button, Modal, Form, Input, Select, DatePicker, InputNumber, Row, Col, Tag, message, Divider, Space, Popconfirm, Checkbox, Grid, Alert } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, DollarOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../../utils/api';
 import usePermission from '../../hooks/usePermission';
 import dayjs from 'dayjs';
 import CashAccountSelect from '../finance/CashAccountSelect';
 import { CashAccountOption, pickDefaultCashAccountId } from '../../utils/cashAccountHelpers';
-import { calcStandardWorkDays, formatWorkDaysSourceLabel } from '../../utils/payslipHelpers';
+import { calcStandardWorkDays, formatWorkDaysSourceLabel, getWorkDaysAlternatives } from '../../utils/payslipHelpers';
 
 const { Option } = Select;
 
@@ -31,6 +31,7 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
     const [cashAccounts, setCashAccounts] = useState<CashAccountOption[]>([]);
     const [payingSubmitting, setPayingSubmitting] = useState(false);
     const [workSummary, setWorkSummary] = useState<any>(null);
+    const workDaysAlternatives = useMemo(() => getWorkDaysAlternatives(workSummary), [workSummary]);
     const screens = Grid.useBreakpoint();
 
     React.useEffect(() => {
@@ -288,8 +289,34 @@ const PayslipTab: React.FC<Props> = ({ employees, payslips, onRefresh, paymentOn
                         <div style={{ marginBottom: 12, fontSize: 12, color: '#666' }}>
                             Nguồn số công: <b>{formatWorkDaysSourceLabel(workSummary.work_days_source)}</b>
                             {workSummary.unpaid_leave_days > 0 ? ` | Nghỉ không lương: ${workSummary.unpaid_leave_days} ngày` : ''}
+                            {workSummary.paid_leave_days > 0 ? ` | Nghỉ có lương đã cộng: ${workSummary.paid_leave_days} ngày` : ''}
                             {workSummary.overtime_hours > 0 ? ` | OT tham khảo: ${workSummary.overtime_hours} giờ` : ''}
                         </div>
+                    )}
+                    {workDaysAlternatives && (
+                        <Alert
+                            type="warning"
+                            showIcon
+                            style={{ marginBottom: 12 }}
+                            message="Hai cách tính công đang lệch nhau"
+                            description={(
+                                <div>
+                                    <div>
+                                        Theo chấm công: <b>{workDaysAlternatives.attendanceBasedDays} ngày</b> (ngày có chấm công + nghỉ có lương đã duyệt).
+                                        {' '}Theo công chuẩn: <b>{workDaysAlternatives.standardBasedDays} ngày</b> (công chuẩn trừ nghỉ không lương, ngày vắng và nửa ngày).
+                                    </div>
+                                    <div>Nếu chấm công trong tháng chưa đầy đủ, nên dùng số theo công chuẩn. Kiểm tra lại rồi chọn:</div>
+                                    <Space style={{ marginTop: 8 }} wrap>
+                                        <Button size="small" onClick={() => form.setFieldsValue({ actual_work_days: workDaysAlternatives.attendanceBasedDays })}>
+                                            Dùng theo chấm công ({workDaysAlternatives.attendanceBasedDays})
+                                        </Button>
+                                        <Button size="small" onClick={() => form.setFieldsValue({ actual_work_days: workDaysAlternatives.standardBasedDays })}>
+                                            Dùng theo công chuẩn ({workDaysAlternatives.standardBasedDays})
+                                        </Button>
+                                    </Space>
+                                </div>
+                            )}
+                        />
                     )}
                     <Row gutter={16}>
                         <Col span={12}><Form.Item name="base_salary" label="Lương cơ bản"><InputNumber min={0} precision={0} style={{ width: '100%' }} formatter={moneyFormatter} /></Form.Item></Col>

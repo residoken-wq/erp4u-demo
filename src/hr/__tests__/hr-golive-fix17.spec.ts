@@ -67,6 +67,9 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
   });
 
   describe('35-10: HOURLY break deduction in attendance work_hours', () => {
+    // Mốc giờ dựng tường minh theo +07:00 để kết quả không phụ thuộc múi giờ máy chạy test.
+    const vn = (h: number, m: number) =>
+      new Date(`2026-06-10T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+07:00`);
     const hourlyShift = {
       calc_type: AttendanceCalcType.HOURLY,
       break_start: '12:00',
@@ -76,13 +79,13 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
 
     it('subtracts full break overlap when HOURLY shift covers break_start..break_end', async () => {
       jest.useFakeTimers();
-      jest.setSystemTime(new Date(2026, 5, 10, 17, 0, 0));
+      jest.setSystemTime(vn(17, 0));
 
       mockAttendanceRepo.findOne.mockResolvedValue({
         id: 10,
         employee_id: 1,
         date: new Date(2026, 5, 10),
-        check_in: new Date(2026, 5, 10, 8, 0, 0),
+        check_in: vn(8, 0),
         check_out: null,
       });
       mockEmployeeRepo.findOne.mockResolvedValue({ id: 1, work_shift: hourlyShift });
@@ -93,29 +96,29 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
 
     it('subtracts partial break overlap and never goes negative', () => {
       const partial = service.calculateAttendanceWorkHours(
-        new Date(2026, 5, 10, 8, 0, 0),
-        new Date(2026, 5, 10, 12, 30, 0),
+        vn(8, 0),
+        vn(12, 30),
         hourlyShift,
       );
       expect(partial).toBe(4);
 
       const insideBreak = service.calculateAttendanceWorkHours(
-        new Date(2026, 5, 10, 12, 15, 0),
-        new Date(2026, 5, 10, 12, 45, 0),
+        vn(12, 15),
+        vn(12, 45),
         hourlyShift,
       );
       expect(insideBreak).toBe(0);
 
       const noOverlap = service.calculateAttendanceWorkHours(
-        new Date(2026, 5, 10, 13, 0, 0),
-        new Date(2026, 5, 10, 17, 30, 0),
+        vn(13, 0),
+        vn(17, 30),
         hourlyShift,
       );
       expect(noOverlap).toBe(4.5);
 
       const inverted = service.calculateAttendanceWorkHours(
-        new Date(2026, 5, 10, 17, 0, 0),
-        new Date(2026, 5, 10, 16, 0, 0),
+        vn(17, 0),
+        vn(16, 0),
         hourlyShift,
       );
       expect(inverted).toBe(0);
@@ -123,8 +126,8 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
 
     it('does not subtract break for DAILY shift', () => {
       const dailyHours = service.calculateAttendanceWorkHours(
-        new Date(2026, 5, 10, 8, 0, 0),
-        new Date(2026, 5, 10, 17, 0, 0),
+        vn(8, 0),
+        vn(17, 0),
         { ...hourlyShift, calc_type: AttendanceCalcType.DAILY },
       );
       expect(dailyHours).toBe(9);
@@ -135,8 +138,8 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
       const created = await service.createAttendance({
         employee_id: 1,
         date: '2026-06-10' as any,
-        check_in: new Date(2026, 5, 10, 8, 0, 0),
-        check_out: new Date(2026, 5, 10, 17, 0, 0),
+        check_in: vn(8, 0),
+        check_out: vn(17, 0),
         work_hours: 9,
       });
       expect(created.work_hours).toBe(8);
@@ -145,11 +148,11 @@ describe('GOLIVE-FIX17: HR attendance break deduction, daily payroll summary & d
         id: 22,
         employee_id: 1,
         date: '2026-06-10',
-        check_in: new Date(2026, 5, 10, 8, 0, 0),
-        check_out: new Date(2026, 5, 10, 17, 0, 0),
+        check_in: vn(8, 0),
+        check_out: vn(17, 0),
       });
       await service.updateAttendance(22, {
-        check_out: new Date(2026, 5, 10, 12, 30, 0),
+        check_out: vn(12, 30),
       });
       expect(mockAttendanceRepo.update).toHaveBeenCalledWith(
         22,
