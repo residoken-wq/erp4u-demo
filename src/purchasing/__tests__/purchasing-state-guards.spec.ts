@@ -208,6 +208,32 @@ describe('Purchasing State Guards (STATE-FIX-D2)', () => {
       expect(mockPlanningService.checkAndUpdatePfoStatus).toHaveBeenCalledWith(77);
     });
 
+    it('GOLIVE-REVIEW2 4: cancelling a pooled child locks child and parent PO in ascending id order before recomputing the parent', async () => {
+      const child = { id: 30, po_code: 'PO-30', status: POStatus.CONFIRMED, parent_po_id: 12, total_amount: 100, items: [] };
+      const sibling = { id: 31, po_code: 'PO-31', status: POStatus.CONFIRMED, parent_po_id: 12, total_amount: 200 };
+      const parent = { id: 12, po_code: 'PO-12', status: POStatus.CONFIRMED, total_amount: 300, child_pos: [child, sibling] };
+      mockPoRepo.findOne.mockImplementation(async ({ where }) =>
+        where.id === 30 ? { ...child } : where.id === 12 ? { ...parent, child_pos: [{ ...child }, { ...sibling }] } : null);
+      mockGrRepo.find.mockResolvedValue([]);
+      mockGiRepo.find.mockResolvedValue([]);
+      mockTxRepo.find.mockResolvedValue([]);
+
+      const saved = await service.transitionPO(30, POStatus.CANCELLED);
+
+      expect(saved.status).toBe(POStatus.CANCELLED);
+      const lockedIds = mockPoRepo.findOne.mock.calls
+        .filter(([opts]) => opts?.lock?.mode === 'pessimistic_write')
+        .map(([opts]) => opts.where.id);
+      expect(lockedIds).toEqual([12, 30]);
+      const lastLockCall = Math.max(...mockPoRepo.findOne.mock.invocationCallOrder.filter(
+        (_order, idx) => mockPoRepo.findOne.mock.calls[idx][0]?.lock?.mode === 'pessimistic_write',
+      ));
+      const parentSaveIdx = mockPoRepo.save.mock.calls.findIndex(([po]) => po?.id === 12);
+      expect(parentSaveIdx).toBeGreaterThanOrEqual(0);
+      expect(mockPoRepo.save.mock.calls[parentSaveIdx][0].total_amount).toBe(200);
+      expect(mockPoRepo.save.mock.invocationCallOrder[0]).toBeGreaterThan(lastLockCall);
+    });
+
     it('allows supplier portal REJECT on a paid PO and cancels its draft receipts', async () => {
       mockPoRepo.findOne.mockResolvedValue({ id: 16, po_code: 'PO-16', status: POStatus.SENT, paid_amount: 50000 });
 

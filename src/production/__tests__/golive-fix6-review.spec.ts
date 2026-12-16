@@ -158,6 +158,20 @@ describe('GOLIVE-FIX6-REVIEW — đóng lệnh thiếu & hạn mức QC cuối',
       expect(partial.actual_received_quantity).toBe(40);
     });
 
+    it('không tự hoàn tất khi REJECT rồi kiểm lại hàng làm lại (không đếm trùng lượng đã kiểm)', async () => {
+      const h = createHarness({
+        orders: [{ id: 7, code: 'LSX-DEMO-07', quantity: 100 }],
+        qcRecords: [
+          { result: QcResult.REJECT, passed_quantity: 0, rejected_quantity: 100 },
+          { result: QcResult.PASS, passed_quantity: 40, rejected_quantity: 0 },
+        ],
+      });
+      const partial = await h.service.finishProduction(7, {}, h.actor);
+      expect(h.imports).toEqual([{ quantity: 40, reference: 'LSX-DEMO-07' }]);
+      expect(partial.status).toBe('IN_PROGRESS');
+      expect(partial.actual_received_quantity).toBe(40);
+    });
+
     it('đóng thiếu không nhập thêm: hoàn tất với số đã nhập và lưu lý do', async () => {
       const h = createHarness({
         orders: [{ id: 6, code: 'LSX-DEMO-06', quantity: 100, actual_received_quantity: 40 }],

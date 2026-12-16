@@ -1315,9 +1315,12 @@ export class ProductionService {
         if (qcRemaining === 0) {
           qcBlockReason = 'Đã nhập hết số lượng đạt của QC cuối';
         }
-        const inspectedTotal = finalQcRecords.reduce(
-          (sum, record) => sum + Number(record.passed_quantity ?? 0) + Number(record.rejected_quantity ?? 0), 0,
-        );
+        // Chỉ tính bản ghi không REJECT: lô bị REJECT có thể được làm lại rồi kiểm lại, cộng cả hai sẽ đếm trùng.
+        const inspectedTotal = finalQcRecords
+          .filter((record) => record.result !== QcResult.REJECT)
+          .reduce(
+            (sum, record) => sum + Number(record.passed_quantity ?? 0) + Number(record.rejected_quantity ?? 0), 0,
+          );
         const plannedTotal = Number(order.quantity) + otherSiblings
           .filter((sibling) => sibling.status !== 'CANCELLED')
           .reduce((sum, sibling) => sum + Number(sibling.quantity ?? 0), 0);

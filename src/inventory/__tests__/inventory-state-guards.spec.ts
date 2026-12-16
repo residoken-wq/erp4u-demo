@@ -242,6 +242,78 @@ describe('Inventory State Guards (STATE-FIX-A S4 & S5)', () => {
       expect(mockStockRepo.save).not.toHaveBeenCalled();
     });
 
+    describe('GOLIVE-REVIEW2 2: outsourcing output lines (no po_item_id) on confirm without overrides', () => {
+      const po = {
+        id: 11, type: POType.OUTSOURCING, status: POStatus.PARTIAL_DELIVERED, supplier_id: 1, total_amount: 0,
+        semi_finished_products: [{ product_id: 7, output_quantity: 100 }], items: [] as any[],
+      };
+      const setup = (returnStatus: string | null) => {
+        const receipt = {
+          id: 4, code: 'PNK-004', po_id: 11, status: GoodsReceiptStatus.DRAFT, shipping_fee: 0,
+          items: [{ id: 400, product_id: 7, material_id: null, po_item_id: null, quantity: 20 }],
+          purchase_order: po,
+        };
+        mockReceiptRepo.findOne.mockResolvedValue(receipt);
+        mockPoRepo.findOne.mockResolvedValue(po);
+        mockReceiptRepo.find.mockResolvedValue([
+          { id: 1, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: null, material_id: null, product_id: 7, quantity: 100 }] },
+        ]);
+        const returnItemFind = jest.fn(async ({ where }: any) => (returnStatus && where?.child_po_id === 11
+          ? [{ id: 1, child_po_id: 11, po_item_id: null, material_id: null, product_id: 7, quantity: 20,
+              purchase_return: { return_type: 'VENDOR_RETURN', status: returnStatus } }]
+          : []));
+        (service as any).purchaseReturnItemRepo = { find: returnItemFind };
+        return returnItemFind;
+      };
+
+      it('blocks the replacement draft once the vendor return that opened head-room was cancelled', async () => {
+        setup(null);
+        await expect(service.confirmReceipt(4)).rejects.toThrow('Số lượng nhập vượt số lượng bán thành phẩm còn lại trên đơn mua');
+        expect(mockStockRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('counts the still-active output return as head-room', async () => {
+        const returnItemFind = setup('STOCK_CONFIRMED');
+        mockProductRepo.findOne.mockResolvedValue({ id: 7, sku: 'BTP-DEMO-07', quantity_in_stock: 0 });
+        const res = await service.confirmReceipt(4);
+        expect(res.receipt.status).toBe(GoodsReceiptStatus.COMPLETED);
+        expect(returnItemFind).toHaveBeenCalledWith(expect.objectContaining({
+          where: expect.objectContaining({ child_po_id: 11, product_id: expect.anything() }),
+        }));
+      });
+    });
+
+    describe('GOLIVE-REVIEW2 3: legacy receipt lines without po_item_id matching several PO items', () => {
+      const setup = () => {
+        const po = {
+          id: 12, status: POStatus.PARTIAL_DELIVERED, supplier_id: 1, total_amount: 0,
+          items: [{ id: 1, material_id: 1, quantity: 10 }, { id: 2, material_id: 1, quantity: 10 }],
+        };
+        const receipt = {
+          id: 5, code: 'PNK-005', po_id: 12, status: GoodsReceiptStatus.DRAFT, shipping_fee: 0,
+          items: [{ id: 500, material_id: 1, po_item_id: 1, quantity: 4 }],
+          purchase_order: po,
+        };
+        mockReceiptRepo.findOne.mockResolvedValue(receipt);
+        mockPoRepo.findOne.mockResolvedValue(po);
+        mockReceiptRepo.find.mockResolvedValue([
+          { id: 1, status: GoodsReceiptStatus.COMPLETED, items: [{ po_item_id: null, material_id: 1, quantity: 5 }] },
+        ]);
+      };
+
+      it('does not block confirm without overrides (line skipped as before)', async () => {
+        setup();
+        const res = await service.confirmReceipt(5);
+        expect(res.receipt.status).toBe(GoodsReceiptStatus.COMPLETED);
+      });
+
+      it('keeps the strict check when quantities are overridden', async () => {
+        setup();
+        await expect(service.confirmReceipt(5, { items: [{ id: 500, quantity: 4 }] } as any))
+          .rejects.toThrow('Không xác định được số lượng còn lại');
+      });
+    });
+
     it.each([
       [POStatus.CONFIRMED],
       [POStatus.ORDERED],

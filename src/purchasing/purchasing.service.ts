@@ -619,8 +619,27 @@ export class PurchasingService {
     async transitionPO(id: number, status: POStatus) {
         const saved = await this.poRepo.manager.transaction(async manager => {
             const orders = manager.getRepository(PurchaseOrder);
-            const po = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
-            if (!po) throw new NotFoundException();
+            let po: PurchaseOrder | null;
+            if (status === POStatus.CANCELLED) {
+                // Huỷ PO con của PO gộp sẽ ghi lại tổng PO cha: khoá PO con và PO cha theo id tăng dần
+                // (cùng thứ tự với xác nhận phiếu nhập) để tránh deadlock.
+                const head = await orders.findOne({ where: { id } });
+                if (!head) throw new NotFoundException();
+                const parentId = head.parent_po_id ? Number(head.parent_po_id) : null;
+                const lockIds = [Number(id), ...(parentId && parentId !== Number(id) ? [parentId] : [])].sort((a, b) => a - b);
+                po = null;
+                for (const lockId of lockIds) {
+                    const locked = await orders.findOne({ where: { id: lockId }, lock: { mode: 'pessimistic_write' } });
+                    if (lockId === Number(id)) po = locked;
+                }
+                if (!po) throw new NotFoundException();
+                if ((po.parent_po_id ? Number(po.parent_po_id) : null) !== parentId) {
+                    throw new BadRequestException('PO gộp của đơn mua vừa thay đổi, vui lòng thử lại.');
+                }
+            } else {
+                po = await orders.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+                if (!po) throw new NotFoundException();
+            }
 
             const sources: Partial<Record<POStatus, POStatus[]>> = {
                 [POStatus.SENT]: [POStatus.DRAFT],
@@ -1446,7 +1465,7 @@ export class PurchasingService {
                 : [];
 
             const returnedItems = typeof this.inventoryService.loadConfirmedReturnedPoItems === 'function'
-                ? await this.inventoryService.loadConfirmedReturnedPoItems(poItems, manager)
+                ? await this.inventoryService.loadConfirmedReturnedPoItems(poItems, manager, po)
                 : [];
             const validatedItems = validatePoReceiptItems(po, poItems, existingReceipts, rawItems, returnedItems);
             const receiptItems = validatedItems.map((item) => ({

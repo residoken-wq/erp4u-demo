@@ -66,7 +66,7 @@ import {
   lockStocksInOrder,
   lockWarehousesInOrder,
 } from './inventory-lock.helper';
-import { InventoryService } from './inventory.service';
+import { getOutsourcingOutputLimits, InventoryService, isOutsourcingOutputLine } from './inventory.service';
 import { StockHistory } from './stock-history.entity';
 import {
   PurchaseVatBasis,
@@ -2574,9 +2574,16 @@ export class PurchaseReturnsService {
    */
   private async assertCancelKeepsReceiptsWithinOrdered(
     returnId: number,
-    returnItems: Array<{ po_item_id?: number | null }>,
+    returnItems: Array<{
+      po_item_id?: number | null;
+      material_id?: number | null;
+      product_id?: number | null;
+      child_po_id?: number | null;
+    }>,
     manager: EntityManager,
+    returnPoId?: number | null,
   ): Promise<void> {
+    await this.assertCancelKeepsOutputReceiptsWithinLimit(returnId, returnItems, manager, returnPoId);
     const poItemIds = Array.from(
       new Set(
         returnItems
@@ -2652,6 +2659,101 @@ export class PurchaseReturnsService {
           `Không thể huỷ phiếu trả hàng: dòng đơn mua #${poItem.id} đã có phiếu nhập bù, nếu huỷ thì tổng nhập ` +
             `(${net / 100}) vượt số lượng đặt (${ordered / 100}). Hãy huỷ hoặc điều chỉnh phiếu nhập bù trước.`,
         );
+      }
+    }
+  }
+
+  /**
+   * Như assertCancelKeepsReceiptsWithinOrdered nhưng cho dòng đầu ra PO gia công (không có po_item_id):
+   * tổng nhập (nháp + hoàn tất) trừ các phiếu trả khác còn hiệu lực không được vượt hạn mức đầu ra của PO.
+   */
+  private async assertCancelKeepsOutputReceiptsWithinLimit(
+    returnId: number,
+    returnItems: Array<{
+      po_item_id?: number | null;
+      material_id?: number | null;
+      product_id?: number | null;
+      child_po_id?: number | null;
+    }>,
+    manager: EntityManager,
+    returnPoId?: number | null,
+  ): Promise<void> {
+    const candidates = returnItems.filter(
+      (item) => item.po_item_id == null && item.material_id == null && Number(item.product_id) > 0,
+    );
+    if (candidates.length === 0) return;
+    const poRepo = this.getRepo(PurchaseOrder, this.poRepo, manager);
+    const receiptRepo = this.getRepo(GoodsReceipt, this.receiptRepo, manager);
+    const receiptItemRepo = this.getRepo(GoodsReceiptItem, this.receiptItemRepo, manager);
+    const retRepo = this.getRepo(PurchaseReturn, this.returnRepo, manager);
+    const retItemRepo = this.getRepo(PurchaseReturnItem, this.returnItemRepo, manager);
+    if (
+      typeof poRepo?.findOne !== 'function' ||
+      typeof receiptRepo?.find !== 'function' ||
+      typeof receiptItemRepo?.find !== 'function'
+    ) {
+      return;
+    }
+    const toUnits = (value: unknown) => Math.round(Number(value || 0) * 100);
+    const productsByPo = new Map<number, Set<number>>();
+    for (const item of candidates) {
+      const poId = Number(item.child_po_id || returnPoId);
+      if (!Number.isInteger(poId) || poId <= 0) continue;
+      if (!productsByPo.has(poId)) productsByPo.set(poId, new Set());
+      productsByPo.get(poId)!.add(Number(item.product_id));
+    }
+
+    for (const poId of Array.from(productsByPo.keys()).sort((a, b) => a - b)) {
+      const po = await poRepo.findOne({ where: { id: poId } });
+      const outputLimits = getOutsourcingOutputLimits(po);
+      const productIds = Array.from(productsByPo.get(poId)!).filter((pid) => outputLimits.has(pid));
+      if (productIds.length === 0) continue;
+
+      const liveReceipts = (await receiptRepo.find({
+        where: { po_id: poId, status: In([GoodsReceiptStatus.DRAFT, GoodsReceiptStatus.COMPLETED]) },
+      })) || [];
+      const liveReceiptIds = liveReceipts.map((r) => r.id);
+      const receiptItems = liveReceiptIds.length > 0
+        ? (await receiptItemRepo.find({ where: { receipt_id: In(liveReceiptIds) } })) || []
+        : [];
+      const received = new Map<number, number>();
+      for (const ri of receiptItems) {
+        if (!isOutsourcingOutputLine(ri, outputLimits)) continue;
+        received.set(Number(ri.product_id), (received.get(Number(ri.product_id)) ?? 0) + toUnits(ri.quantity));
+      }
+
+      const otherReturnItems = typeof retItemRepo?.find === 'function'
+        ? ((await retItemRepo.find({ where: { child_po_id: poId } })) || []).filter(
+            (ri) => ri.return_id !== returnId && isOutsourcingOutputLine(ri, outputLimits),
+          )
+        : [];
+      const otherReturnIds = Array.from(new Set(otherReturnItems.map((ri) => ri.return_id).filter(Boolean)));
+      const activeOtherReturnIds = new Set(
+        otherReturnIds.length > 0 && typeof retRepo?.find === 'function'
+          ? ((await retRepo.find({
+              where: {
+                id: In(otherReturnIds),
+                return_type: 'VENDOR_RETURN',
+                status: In(['STOCK_CONFIRMED', 'COMPLETED']),
+              },
+            })) || []).map((r) => r.id)
+          : [],
+      );
+      const returned = new Map<number, number>();
+      for (const ri of otherReturnItems) {
+        if (!activeOtherReturnIds.has(ri.return_id)) continue;
+        returned.set(Number(ri.product_id), (returned.get(Number(ri.product_id)) ?? 0) + toUnits(ri.quantity));
+      }
+
+      for (const productId of productIds) {
+        const net = (received.get(productId) ?? 0) - (returned.get(productId) ?? 0);
+        const limit = outputLimits.get(productId)!;
+        if (net > limit) {
+          throw new BadRequestException(
+            `Không thể huỷ phiếu trả hàng: đầu ra gia công (sản phẩm #${productId}) của đơn mua #${poId} đã có phiếu nhập bù, ` +
+              `nếu huỷ thì tổng nhập (${net / 100}) vượt số lượng đặt (${limit / 100}). Hãy huỷ hoặc điều chỉnh phiếu nhập bù trước.`,
+          );
+        }
       }
     }
   }
@@ -2754,7 +2856,7 @@ export class PurchaseReturnsService {
       const items = (loadedItems && loadedItems.length > 0 ? loadedItems : snapshot.items) || [];
 
       if (wasStockConfirmed && ret.return_type === 'VENDOR_RETURN') {
-        await this.assertCancelKeepsReceiptsWithinOrdered(ret.id, items, manager);
+        await this.assertCancelKeepsReceiptsWithinOrdered(ret.id, items, manager, ret.po_id);
       }
 
       // Defensive only: a return in DRAFT/PENDING_STOCK/STOCK_CONFIRMED never has a refund receipt
